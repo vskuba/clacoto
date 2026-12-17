@@ -5,7 +5,7 @@
   model as JSON; the renderers below draw the widgets client-side, so the interval
   (Today/7d/30d/90d/All/custom), the previous-interval comparison and the project filter
   switch without regeneration. A new section is data + a widget spec, never template code.
-  Tokens: TITLE, PROJECT, DAYS, ROOT, GENERATED, PERIOD, FOOTER, MODEL_JSON.
+  Tokens: TITLE, PROJECT, DAYS, ROOT, GENERATED, UPDATED, REFRESH_META, PERIOD, FOOTER, MODEL_JSON.
   Widget vocabulary: kpi, timeseries, bar, table, list, funnel — one renderer each.
   The file is self-sufficient: inline CSS/JS/SVG, no external addresses; light and dark
   theme tokens by prefers-color-scheme plus a manual toggle; the print rules — for the
@@ -15,6 +15,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{{REFRESH_META}}
 <link rel="icon" href="data:,">
 <title>{{TITLE}}</title>
 <style>
@@ -77,7 +78,7 @@
         background:var(--card);color:var(--ink);max-width:180px}
   .theme{font:inherit;font-size:.85em;cursor:pointer;background:var(--card);color:var(--ink);
         border:1px solid var(--line);border-radius:8px;padding:5px 10px}
-  .sidebar{grid-row:2;background:var(--card);border-right:1px solid var(--line);padding:12px 10px;
+  .sidebar{grid-row:2;align-self:start;background:var(--card);border-right:1px solid var(--line);padding:12px 10px;
         position:sticky;top:var(--topbar-h);height:calc(100vh - var(--topbar-h));overflow-y:auto}
   .group{margin:0 0 12px}
   .group-label{font-size:.72em;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
@@ -106,6 +107,9 @@
   .empty{color:var(--muted);font-size:.9em;padding:8px 0}
   /* Tables: sortable headers, numbers right-aligned, the table scrolls inside its card */
   .twrap{overflow-x:auto}
+  .showall{font:inherit;font-size:.82em;font-weight:600;color:var(--accent);cursor:pointer;
+        background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 12px;margin-top:8px}
+  .showall:hover,.showall:focus-visible{background:var(--menu-bg-hover)}
   table{border-collapse:collapse;width:100%;font-size:.9em}
   th{background:var(--head);text-align:left;cursor:pointer;user-select:none;white-space:nowrap}
   th .arrow{color:var(--accent);font-size:.8em}
@@ -185,7 +189,7 @@
     <div class="brand">
       <h1>{{TITLE}}</h1>
       <span class="meta"><span class="proj">{{PROJECT}}</span> · root: <code>{{ROOT}}</code>
-        · gathered {{GENERATED}} · window {{DAYS}} d <span class="period">{{PERIOD}}</span></span>
+        · updated {{UPDATED}} · window {{DAYS}} d <span class="period">{{PERIOD}}</span></span>
     </div>
     <div class="controls" id="controls">
       <div class="intervals" role="group" aria-label="Interval">
@@ -229,8 +233,33 @@ const state = {
   compare: true,
   project: 'all',
   section: SECTIONS.length ? SECTIONS[0].id : '',
-  sort: {}
+  sort: {},
+  showAll: {}
 };
+/* The page re-reads itself every 15 min (the meta refresh); keep the chosen interval, range,
+   comparison and project across that reload so the view does not jump back to the default. */
+function saveState() {
+  if (!LIVE) return;
+  try {
+    localStorage.setItem('clacoto-report-state', JSON.stringify({
+      interval: state.interval, since: state.since, until: state.until,
+      compare: state.compare, project: state.project
+    }));
+  } catch (e) { /* file:// may refuse */ }
+}
+function restoreState() {
+  if (!LIVE) return;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('clacoto-report-state') || 'null'); } catch (e) { saved = null; }
+  if (!saved || typeof saved !== 'object') return;
+  if (saved.interval) state.interval = saved.interval;
+  if (typeof saved.since === 'string') state.since = saved.since;
+  if (typeof saved.until === 'string') state.until = saved.until;
+  if (typeof saved.compare === 'boolean') state.compare = saved.compare;
+  if (saved.project && (saved.project === 'all' || (META.projects || []).indexOf(saved.project) >= 0)) {
+    state.project = saved.project;
+  }
+}
 const SERIES_COLORS = ['var(--accent)', 'var(--arw)', 'var(--ok)', 'var(--warn)'];
 
 function esc(value) {
@@ -242,7 +271,26 @@ function fmt(value, format) {
   const v = Number(value) || 0;
   if (format === 'pct') return v.toFixed(1) + '%';
   if (format === 'sec') return v.toFixed(2) + ' s';
+  return compact(v);
+}
+/* Compact big numbers (1.66M, 9.1B) for KPIs, bars and tables; the exact value rides in a title
+   tooltip (exactText). Below 10 000 the plain rounded integer stays — small counts read better. */
+function compact(v) {
+  const a = Math.abs(v);
+  if (a >= 1e9) return trimZeros((v / 1e9).toFixed(1)) + 'B';
+  if (a >= 1e6) return trimZeros((v / 1e6).toFixed(2)) + 'M';
+  if (a >= 1e4) return trimZeros((v / 1e3).toFixed(1)) + 'K';
   return String(Math.round(v));
+}
+function trimZeros(s) {
+  return s.indexOf('.') < 0 ? s : s.replace(/0+$/, '').replace(/\.$/, '');
+}
+/* The exact value for a tooltip, grouped for reading; format-aware so pct/sec keep their unit. */
+function exactText(value, format) {
+  const v = Number(value) || 0;
+  if (format === 'pct') return v.toFixed(1) + '%';
+  if (format === 'sec') return v.toFixed(2) + ' s';
+  return Math.round(v).toLocaleString('en-US');
 }
 function daysOf(interval) {
   const days = MODEL.days || [];
@@ -314,7 +362,7 @@ function itemMeta(sec, mapName, itemKey) {
 }
 function itemLabel(sec, mapName, itemKey) {
   const meta = itemMeta(sec, mapName, itemKey);
-  return meta.step || meta.query || itemKey;
+  return meta.short || meta.step || meta.query || itemKey;
 }
 function isPct(w) { return w.format === 'pct' || w.num !== undefined; }
 /* Nearest-rank quantile — the Python _tool_stats_quantile mirrors this exactly. */
@@ -378,14 +426,14 @@ function renderKpi(w, secId, days, prev) {
   const before = prev.length ? kpiCompute(w, secId, prev, state.project) : null;
   const chip = w.value !== undefined ? '' : deltaChip(w, cur, before);
   return '<div class="kpi" data-kpi="' + esc(w.id) + '" data-value="' + esc(cur) + '">'
-    + '<b>' + esc(fmt(cur, w.format)) + '</b>'
+    + '<b title="' + esc(exactText(cur, w.format)) + '">' + esc(fmt(cur, w.format)) + '</b>'
     + '<span class="lbl">' + esc(w.label || '') + '</span>' + chip + '</div>';
 }
 function barRow(label, value, top, extra) {
   const pct = top > 0 ? Math.round(100 * value / top) : 0;
   return '<div class="row"><span class="day" title="' + esc(label) + '">' + esc(label) + '</span>'
     + '<span class="bar"><span class="fill" style="width:' + pct + '%"></span></span>'
-    + '<span class="num">' + esc(fmt(value)) + (extra || '') + '</span></div>';
+    + '<span class="num" title="' + esc(exactText(value)) + '">' + esc(fmt(value)) + (extra || '') + '</span></div>';
 }
 function renderTimeseries(w, sec, days) {
   if (w.bars) {  /* static legacy day bars */
@@ -428,7 +476,7 @@ function renderTimeseries(w, sec, days) {
   const legend = '<div class="legend">' + series.map((s, si) => {
     const total = values[si].reduce((a, b) => a + b, 0);
     return '<span><span class="dot" style="background:' + SERIES_COLORS[si % SERIES_COLORS.length]
-      + '"></span>' + esc(s.label) + ': <b>' + esc(fmt(total)) + '</b></span>';
+      + '"></span>' + esc(s.label) + ': <b title="' + esc(exactText(total)) + '">' + esc(fmt(total)) + '</b></span>';
   }).join('') + '</div>';
   return card(w.title, '<div class="ts">' + svg + '</div>' + legend);
 }
@@ -446,10 +494,13 @@ function renderBar(w, sec, days) {
   } else if (w.items) {
     const agg = aggregate(w.source || sec.id, days, state.project);
     const merged = agg.items[w.items] || {};
-    rows = Object.keys(merged).map(k => ({
-      label: itemLabel(sec, w.items, k), value: itemValue(merged[k], w.value),
-      med: w.show_median ? quantile((agg.tool_durs || {})[k] || [], 0.5) : null
-    }));
+    rows = Object.keys(merged).map(k => {
+      const meta = itemMeta(sec, w.items, k);
+      let label = itemLabel(sec, w.items, k);
+      if (w.label_project && meta.project) label += ' · ' + meta.project;
+      return { label: label, value: itemValue(merged[k], w.value),
+               med: w.show_median ? quantile((agg.tool_durs || {})[k] || [], 0.5) : null };
+    });
   } else {
     const agg = aggregate(w.source || sec.id, days, state.project);
     rows = (w.metrics || []).map(m => ({ label: m.label, value: agg.metrics[m.metric] || 0 }));
@@ -498,7 +549,11 @@ function renderTable(w, sec, days) {
     rows = Object.keys(merged).map(k => {
       const row = merged[k], meta = itemMeta(sec, w.items, k);
       return cols.map(c => {
-        if (c.key === 'key') return itemLabel(sec, w.items, k);
+        if (c.key === 'key') {
+          const label = itemLabel(sec, w.items, k);
+          if (meta.short) return { html: '<span title="' + esc(k) + '">' + esc(label) + '</span>' };
+          return label;
+        }
         if (c.stat) return quantile((agg.tool_durs || {})[k] || [], c.stat === 'median' ? 0.5 : 0.95);
         if (typeof c.key === 'string') {
           if (c.key === 'layer') return meta.layer ? 'yes' : 'no';
@@ -524,6 +579,15 @@ function renderTable(w, sec, days) {
     const firstNum = numeric.indexOf(true);
     if (firstNum >= 0) rows = rows.slice().sort((a, b) => (b[firstNum] || 0) - (a[firstNum] || 0));
   }
+  let capNote = '';
+  if (w.cap && rows.length > w.cap) {
+    if (state.showAll[w.id]) {
+      capNote = '<button class="showall" data-showall="' + esc(w.id) + '">Show top ' + w.cap + '</button>';
+    } else {
+      capNote = '<button class="showall" data-showall="' + esc(w.id) + '">Show all ' + rows.length + ' rows</button>';
+      rows = rows.slice(0, w.cap);
+    }
+  }
   const formats = (w.columns || []).map(c => c.format);
   const ths = head.map((h, i) => {
     const active = sort && sort.col === i;
@@ -532,10 +596,13 @@ function renderTable(w, sec, days) {
       + ' aria-sort="' + (active ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none') + '">'
       + esc(h) + '<span class="arrow">' + arrow + '</span></th>';
   }).join('');
-  const body = rows.map(r => '<tr>' + r.map((v, i) =>
-    '<td' + (numeric[i] ? ' class="num"' : '') + '>' + cellHtml(v, formats[i]) + '</td>').join('') + '</tr>').join('');
+  const body = rows.map(r => '<tr>' + r.map((v, i) => {
+    const cls = numeric[i] ? ' class="num"' : '';
+    const title = numeric[i] && typeof v === 'number' ? ' title="' + esc(exactText(v, formats[i])) + '"' : '';
+    return '<td' + cls + title + '>' + cellHtml(v, formats[i]) + '</td>';
+  }).join('') + '</tr>').join('');
   return card(w.title, '<div class="twrap"><table><thead><tr>' + ths + '</tr></thead><tbody>'
-    + body + '</tbody></table></div>');
+    + body + '</tbody></table></div>' + capNote);
 }
 function renderList(w, sec, days) {
   if (w.lines) {
@@ -547,7 +614,7 @@ function renderList(w, sec, days) {
     .sort((a, b) => b.value - a.value).slice(0, w.top || 15);
   if (!rows.length) return card(w.title, emptyNote());
   return card(w.title, '<ul class="list">' + rows.map(r =>
-    '<li><span class="count">' + esc(fmt(r.value)) + '</span><span class="txt">' + esc(r.label) + '</span></li>').join('') + '</ul>');
+    '<li><span class="count" title="' + esc(exactText(r.value)) + '">' + esc(fmt(r.value)) + '</span><span class="txt">' + esc(r.label) + '</span></li>').join('') + '</ul>');
 }
 function renderFunnel(w, sec, days) {
   const agg = aggregate(w.source || sec.id, days, state.project);
@@ -558,7 +625,7 @@ function renderFunnel(w, sec, days) {
     const conv = i === 0 ? 100 : (steps[i - 1].value ? 100 * s.value / steps[i - 1].value : 0);
     return '<div class="row"><span class="day">' + esc(s.label) + '</span>'
       + '<span class="bar"><span class="fill" style="width:' + Math.round(100 * s.value / top) + '%"></span></span>'
-      + '<span class="num">' + esc(fmt(s.value)) + '</span>'
+      + '<span class="num" title="' + esc(exactText(s.value)) + '">' + esc(fmt(s.value)) + '</span>'
       + '<span class="conv">' + (i === 0 ? '' : conv.toFixed(0) + '%') + '</span></div>';
   }).join('');
   return card(w.title, '<div class="funnel">' + rows + '</div>');
@@ -605,7 +672,8 @@ function renderMenu() {
     '<div class="group"><p class="group-label">' + esc(g.name) + '</p>'
     + g.sections.map(s => '<a href="#' + esc(s.id) + '" data-section="' + esc(s.id) + '"'
       + (s.id === state.section ? ' aria-current="page"' : '') + '>' + esc(s.title) + '</a>').join('')
-    + '</div>').join('');
+    + '</div>').join('')
+    + (META.about ? '<div class="group"><a href="about.html" class="about-link">About Clacoto</a></div>' : '');
 }
 function renderPeriod(days, prev) {
   const el = document.getElementById('period');
@@ -632,6 +700,8 @@ function render() {
     b.setAttribute('aria-pressed', String(b.dataset.interval === state.interval));
   });
   document.getElementById('customRange').hidden = state.interval !== 'custom';
+  syncTopbar();   /* the controls may wrap to a new line (custom range) — keep the sticky offset true */
+  saveState();
 }
 function syncTopbar() {
   document.documentElement.style.setProperty('--topbar-h',
@@ -677,6 +747,13 @@ function init() {
   });
   select.addEventListener('change', e => { state.project = e.target.value; render(); });
   document.getElementById('content').addEventListener('click', e => {
+    const showall = e.target.closest('button[data-showall]');
+    if (showall) {
+      const wid = showall.dataset.showall;
+      state.showAll[wid] = !state.showAll[wid];
+      render();
+      return;
+    }
     const th = e.target.closest('th[data-wid]');
     if (!th) return;
     const wid = th.dataset.wid, col = parseInt(th.dataset.col, 10);
@@ -703,6 +780,11 @@ function init() {
     applyTheme(cur === '' ? 'light' : cur === 'light' ? 'dark' : '');
   });
   window.addEventListener('resize', syncTopbar);
+  restoreState();
+  document.getElementById('compare').checked = state.compare;
+  if (LIVE && projects.length) select.value = state.project;
+  document.getElementById('fromDate').value = state.since;
+  document.getElementById('toDate').value = state.until;
   syncTopbar();
   render();
 }

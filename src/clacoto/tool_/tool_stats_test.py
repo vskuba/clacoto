@@ -105,7 +105,7 @@ def test_main_json_and_files(tmp_path, monkeypatch, capsys):
                         lambda **kw: _model(tmp_path))
     assert _main(['7d', '--json']) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data['version'] == 1 and data['meta']['mode'] == 'live'
+    assert data['version'] == 2 and data['meta']['mode'] == 'live'
     assert any(s['id'] == 'overview' for s in data['sections'])
     html_path = str(tmp_path / 'out.html')
     assert _main(['--html', html_path]) == 0
@@ -128,6 +128,117 @@ def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
     assert _main(['--pdf', out_pdf]) == 0
     printed = capsys.readouterr().out
     assert f'PDF: {out_pdf}' in printed and calls and os.path.isfile(out_pdf)
+
+
+def test_main_default_writes_the_stable_cache(tmp_path, monkeypatch, capsys):
+    """The default machine-wide run writes stats.html + stats.json and prints the stable path."""
+    from clacoto.tool_.tool_stats import tool_stats_report_path
+    calls = []
+    home = _cache_home(tmp_path, monkeypatch, calls)
+    assert _main([]) == 0
+    out = capsys.readouterr().out
+    report = home / '.cache' / 'clacoto' / 'report'
+    assert (report / 'stats.html').is_file() and (report / 'stats.json').is_file()
+    assert f'HTML: {report / "stats.html"}' in out
+    assert tool_stats_report_path() == str(report / 'stats.html')
+    assert len(calls) == 1                                   # collected once
+    assert not (report / 'stats.lock').exists()              # the lock is released
+
+
+def test_main_second_run_answers_from_the_cache(tmp_path, monkeypatch, capsys):
+    """A fresh cache is read, not recollected: the second run does not call the collection."""
+    calls = []
+    _cache_home(tmp_path, monkeypatch, calls)
+    assert _main([]) == 0
+    capsys.readouterr()
+    assert _main([]) == 0
+    assert len(calls) == 1                                   # the second run read the cache
+
+
+def test_main_refresh_forces_recompute(tmp_path, monkeypatch, capsys):
+    """--refresh recollects even when the cache is fresh."""
+    calls = []
+    _cache_home(tmp_path, monkeypatch, calls)
+    assert _main([]) == 0
+    capsys.readouterr()
+    assert _main(['--refresh']) == 0
+    assert len(calls) == 2                                   # forced a second collection
+
+
+def test_main_quiet_prints_nothing(tmp_path, monkeypatch, capsys):
+    """--quiet (the background form) writes the cache but prints no summary or paths."""
+    calls = []
+    home = _cache_home(tmp_path, monkeypatch, calls)
+    assert _main(['--refresh', '--quiet']) == 0
+    assert capsys.readouterr().out == ''
+    assert (home / '.cache' / 'clacoto' / 'report' / 'stats.json').is_file()
+
+
+def test_main_stale_cache_recomputes(tmp_path, monkeypatch, capsys):
+    """A cache older than the TTL is recollected on the next default run."""
+    calls = []
+    home = _cache_home(tmp_path, monkeypatch, calls)
+    assert _main([]) == 0
+    capsys.readouterr()
+    model = home / '.cache' / 'clacoto' / 'report' / 'stats.json'
+    os.utime(model, (0, 0))                                  # ancient — stale
+    assert _main([]) == 0
+    assert len(calls) == 2
+
+
+def test_main_wrong_version_recomputes(tmp_path, monkeypatch, capsys):
+    """A cache of another model version is not trusted — the run recollects."""
+    calls = []
+    home = _cache_home(tmp_path, monkeypatch, calls)
+    assert _main([]) == 0
+    capsys.readouterr()
+    model = home / '.cache' / 'clacoto' / 'report' / 'stats.json'
+    data = json.loads(model.read_text())
+    data['version'] = 999
+    model.write_text(json.dumps(data))
+    assert _main([]) == 0
+    assert len(calls) == 2
+
+
+def test_main_out_writes_a_per_project_copy(tmp_path, monkeypatch, capsys):
+    """--out writes a dated per-project copy beside the stable cache; bare — the reports dir."""
+    calls = []
+    home = _cache_home(tmp_path, monkeypatch, calls)
+    monkeypatch.setenv('TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
+    assert _main(['--out']) == 0
+    capsys.readouterr()
+    reports = list((tmp_path / 'reports').glob('stats-*.html'))
+    assert len(reports) == 1                                 # a dated copy in the reports dir
+    assert (home / '.cache' / 'clacoto' / 'report' / 'stats.html').is_file()
+    explicit = str(tmp_path / 'copy.html')
+    assert _main(['--out', explicit]) == 0
+    assert os.path.isfile(explicit)
+
+
+def test_main_filtered_bypasses_the_cache(tmp_path, monkeypatch, capsys):
+    """A --project request collects fresh and never writes the machine-wide cache."""
+    calls = []
+    home = _cache_home(tmp_path, monkeypatch, calls)
+    monkeypatch.setenv('TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
+    assert _main(['--project', 'proj']) == 0
+    assert len(calls) == 1
+    assert not (home / '.cache' / 'clacoto' / 'report' / 'stats.json').exists()
+
+
+def test_about_copy_absent_and_present(tmp_path, monkeypatch):
+    """The about page copies beside the report when the checkout ships it; absence is graceful."""
+    from clacoto.tool_.tool_stats import _tool_stats_about_copy
+    folder = tmp_path / 'report'
+    folder.mkdir()
+    monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: None)
+    assert _tool_stats_about_copy(str(folder)) is False        # a wheel: no checkout, no page
+    assert not (folder / 'about.html').exists()
+    checkout = tmp_path / 'checkout'
+    (checkout / 'docs' / 'about').mkdir(parents=True)
+    (checkout / 'docs' / 'about' / 'clacoto.html').write_text('<h1>About</h1>')
+    monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: checkout)
+    assert _tool_stats_about_copy(str(folder)) is True
+    assert (folder / 'about.html').read_text() == '<h1>About</h1>'
 
 
 def test_session_cwds_transcript_fallback(tmp_path, monkeypatch):
@@ -173,7 +284,7 @@ def test_recipes_chain_marks(tmp_path):
 def test_model_shape_and_sections(tmp_path):
     """The model carries version, live meta, ordered days and the eight sections with widget specs."""
     model = _model(tmp_path)
-    assert model['version'] == 1 and model['meta']['mode'] == 'live'
+    assert model['version'] == 2 and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto stats'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'hooks', 'tokens', 'deploy', 'projects']
@@ -528,5 +639,15 @@ def _model(tmp_path, **kwargs):
     kwargs.setdefault('missing_path', missing)
     kwargs.setdefault('catalog', CATALOG)
     return tool_stats_model(**kwargs)
+
+
+def _cache_home(tmp_path, monkeypatch, calls):
+    """Point HOME at a temp folder and stand in the collection with a call counter."""
+    home = tmp_path / 'home'
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
+                        lambda **kw: calls.append(kw) or _model(tmp_path))
+    return home
 
 

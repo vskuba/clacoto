@@ -129,7 +129,8 @@ PROJECT_SETUP_CORE_DISPATCH_FILE = 'src/clacoto/clacoto/clacoto_hook.py'
 # A row added to the table without a label here still wires itself, under the generated one.
 PROJECT_SETUP_CORE_LABELS = {
     # the same stray_file as the pre-bash gate: the baseline at the first prompt, the reminder at turn end.
-    'UserPromptSubmit': 'the stray-file baseline and the tool statistics at the prompt',
+    'UserPromptSubmit': 'the stray-file baseline, the tool statistics and the stats report '
+                        'self-refresh at the prompt',
     'PostToolUse:Write|Edit|MultiEdit': 'the code-review gate on written code',
     'Stop': 'the stray-file reminder at the turn end',
     'PreToolUse:Write|Edit|MultiEdit|NotebookEdit': 'the write gates: search first, a ready tool, '

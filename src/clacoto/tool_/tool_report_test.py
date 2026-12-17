@@ -103,9 +103,10 @@ def test_html_custom_layout(tmp_path):
 
 def test_html_defaults_generated_and_footer():
     page = tool_report_html({'project': 'p', 'days': 1, 'root': '/'})
-    assert re.search(r'gathered \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}', page)
+    assert re.search(r'updated \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}', page)
     assert 'clacoto.tool_.tool_report' in page
     assert '"sections":[]' in page  # no kpis and no cards — an empty static model
+    assert 'http-equiv="refresh"' not in page  # a static page has nothing to refresh
 
 
 def test_html_bad_card_raises():
@@ -131,6 +132,28 @@ def test_model_html_requires_sections():
     """A model without a sections list is rejected with a clear ValueError."""
     with pytest.raises(ValueError, match='sections list'):
         tool_report_model_html({'meta': {}, 'days': []})
+
+
+def test_model_html_live_refreshes_and_shows_updated_time():
+    """A live page re-reads itself (meta refresh) and the header reads 'updated HH:MM (date)'."""
+    model = {'version': 2, 'meta': {'title': 'T', 'mode': 'live', 'generated': 1765000000.0},
+             'days': [], 'sections': []}
+    page = tool_report_model_html(model)
+    assert '<meta http-equiv="refresh" content="900">' in page
+    assert re.search(r'updated \d{2}:\d{2} \(\d{2}\.\d{2}\.\d{4}\)', page)
+
+
+def test_model_html_about_item_follows_the_flag():
+    """The about flag rides in the embedded meta; the menu draws the item only when it is set.
+
+    The item itself is drawn client-side (accepted in the browser); here the flag's embedding
+    and the renderer's conditional are pinned.
+    """
+    base = {'version': 2, 'meta': {'title': 'T', 'mode': 'live'}, 'days': [], 'sections': []}
+    page = tool_report_model_html(base)
+    assert '"about":true' not in page and 'META.about' in page
+    flagged = tool_report_model_html({**base, 'meta': {**base['meta'], 'about': True}})
+    assert '"about":true' in flagged
 
 
 def test_model_html_neutralizes_double_braces():

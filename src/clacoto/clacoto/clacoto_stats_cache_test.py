@@ -1,0 +1,192 @@
+"""Tests of the cached stats report's self-refresh: paths, the age check, the lock and the detached spawn.
+
+The spawn is checked against a standing-in `subprocess.Popen` — no real child runs, no stats are
+collected. The age and lock checks take a substituted "now" or an ancient mtime, so the tests
+never wait on the wall clock. The tick's guards (off switch, probe mark, pytest) are checked to
+hold the spawn; the common fresh case is one stat and an immediate answer.
+
+Search: stats cache freshness test, stats refresh lock takeover, detached spawn never twice, tick guards
+"""
+import os
+import subprocess
+import time
+
+import pytest
+
+from clacoto.clacoto import clacoto_stats_cache as cache
+
+
+@pytest.fixture
+def report(tmp_path, monkeypatch):
+    """A temporary home with the report folder; returns the folder path."""
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.delenv('CLACOTO_STATS_REFRESH', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    folder = tmp_path / '.cache' / 'clacoto' / 'report'
+    folder.mkdir(parents=True)
+    return folder
+
+
+def test_paths_expand_the_home_at_call_time(report):
+    """The cache paths follow HOME at call time, not at import."""
+    html, js, lock = cache.clacoto_stats_cache_paths()
+    assert html == str(report / 'stats.html')
+    assert js == str(report / 'stats.json')
+    assert lock == str(report / 'stats.lock')
+    assert cache.clacoto_stats_cache_dir() == str(report)
+
+
+def test_fresh_and_due_by_age(report):
+    """A missing model is due; a young one is fresh; an old one without a lock is due."""
+    assert cache.clacoto_stats_cache_fresh() is False       # no model yet
+    assert cache.clacoto_stats_cache_due() is True          # missing — the first prompt builds it
+    _model(report, age_s=10)
+    assert cache.clacoto_stats_cache_fresh() is True
+    assert cache.clacoto_stats_cache_due() is False
+    _model(report, age_s=cache.CLACOTO_STATS_CACHE_TTL_S + 60)
+    assert cache.clacoto_stats_cache_fresh() is False
+    assert cache.clacoto_stats_cache_due() is True          # stale and no lock — refresh
+
+
+def test_a_fresh_lock_holds_the_refresh(report):
+    """A fresh lock holds a stale model's refresh and is never taken twice."""
+    _model(report, age_s=cache.CLACOTO_STATS_CACHE_TTL_S + 60)
+    assert cache.clacoto_stats_cache_lock_acquire() is True
+    assert cache.clacoto_stats_cache_due() is False         # stale, but a refresher is at work
+    assert cache.clacoto_stats_cache_lock_acquire() is False  # never take a fresh lock twice
+    cache.clacoto_stats_cache_lock_release()
+    assert cache.clacoto_stats_cache_due() is True          # released — due again
+
+
+def test_a_stale_lock_is_taken_over(report):
+    """A lock older than the stale window is a crashed refresher's — the next tick retakes it."""
+    _model(report, age_s=cache.CLACOTO_STATS_CACHE_TTL_S + 60)
+    lock = report / 'stats.lock'
+    lock.write_text('999999 0\n')
+    old = time.time() - cache.CLACOTO_STATS_LOCK_STALE_S - 60
+    os.utime(lock, (old, old))
+    assert cache.clacoto_stats_cache_lock_fresh() is False
+    assert cache.clacoto_stats_cache_lock_acquire() is True  # the crashed refresher's lock is retaken
+    assert str(os.getpid()) in lock.read_text()
+
+
+def test_release_leaves_a_foreign_fresh_lock_but_drops_a_stale_one(report):
+    """Release leaves another pid's fresh lock alone but drops a stale one."""
+    lock = report / 'stats.lock'
+    lock.write_text('999999 0\n')                           # another pid, fresh mtime
+    cache.clacoto_stats_cache_lock_release()
+    assert lock.exists()                                    # not ours and fresh — left alone
+    old = time.time() - cache.CLACOTO_STATS_LOCK_STALE_S - 60
+    os.utime(lock, (old, old))                              # the foreign refresher is gone
+    cache.clacoto_stats_cache_lock_release()
+    assert not lock.exists()                                # stale — dropped anyway
+
+
+def test_spawn_is_detached_low_priority_and_rewrites_the_lock(report, monkeypatch):
+    """The spawn is a detached nice'd child running --refresh --quiet and owns the lock."""
+    calls = []
+
+    def fake_popen(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return _Child(4242)
+
+    monkeypatch.setattr(subprocess, 'Popen', fake_popen)
+    assert cache.clacoto_stats_cache_spawn() is True
+    assert len(calls) == 1
+    argv, kwargs = calls[0]
+    assert argv[1:] == ['-m', 'clacoto.tool_.tool_stats', '--refresh', '--quiet']
+    assert kwargs['start_new_session'] is True              # outlives the hook
+    assert kwargs['stdin'] == subprocess.DEVNULL
+    assert kwargs['preexec_fn'] is cache._clacoto_stats_cache_nice
+    assert 'PYTHONPATH' in kwargs['env']
+    lock = report / 'stats.lock'
+    assert lock.read_text().split()[0] == '4242'            # the child owns the lock now
+    assert (report / 'refresh.log').exists()
+
+
+def test_spawn_never_twice_while_the_lock_is_fresh(report, monkeypatch):
+    """A second spawn while the first lock is fresh does not fork again."""
+    calls = []
+    monkeypatch.setattr(subprocess, 'Popen',
+                        lambda argv, **kw: calls.append(argv) or _Child(4242))
+    assert cache.clacoto_stats_cache_spawn() is True
+    assert cache.clacoto_stats_cache_spawn() is False       # the fresh lock holds the second
+    assert len(calls) == 1
+
+
+def test_spawn_failure_releases_the_lock(report, monkeypatch):
+    """A failed spawn releases the lock so the next prompt may retry."""
+    def boom(argv, **kwargs):
+        raise OSError('no fork')
+    monkeypatch.setattr(subprocess, 'Popen', boom)
+    assert cache.clacoto_stats_cache_spawn() is False
+    assert not (report / 'stats.lock').exists()             # released — the next prompt may retry
+
+
+def test_the_tick_is_one_stat_and_silent_when_fresh(report, monkeypatch):
+    """The common fresh tick is one stat, silent, and well under a millisecond."""
+    _model(report, age_s=10)
+    spawned = []
+    monkeypatch.setattr(cache, 'clacoto_stats_cache_spawn', lambda: spawned.append(1) or True)
+    began = time.perf_counter()
+    for _ in range(200):
+        assert cache.clacoto_stats_cache_tick() == {}
+    took_ms = (time.perf_counter() - began) * 1000 / 200
+    assert spawned == []                                    # fresh — no spawn
+    assert took_ms < 1.0                                    # the common case is about a millisecond
+
+
+def test_the_tick_guards_hold_the_spawn(report, monkeypatch):
+    """The off switch and the probe mark hold the spawn; a person's prompt releases it."""
+    _model(report, age_s=cache.CLACOTO_STATS_CACHE_TTL_S + 60)
+    spawned = []
+    monkeypatch.setattr(cache, 'clacoto_stats_cache_spawn', lambda: spawned.append(1) or True)
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)  # lift the pytest guard to weigh the others
+
+    monkeypatch.setenv('CLACOTO_STATS_REFRESH', '0')
+    assert cache.clacoto_stats_cache_tick() == {}
+    monkeypatch.delenv('CLACOTO_STATS_REFRESH')
+
+    monkeypatch.setenv('CLACOTO_USAGE_PROBE', '1')
+    assert cache.clacoto_stats_cache_tick() == {}
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE')
+
+    assert spawned == []                                    # off switch and probe mark both held
+    assert cache.clacoto_stats_cache_tick() == {}           # now a person's prompt — spawn
+    assert spawned == [1]
+
+
+def test_the_tick_never_spawns_under_pytest(report, monkeypatch):
+    """Under pytest the tick never spawns, however stale the model."""
+    _model(report, age_s=cache.CLACOTO_STATS_CACHE_TTL_S + 60)
+    spawned = []
+    monkeypatch.setattr(cache, 'clacoto_stats_cache_spawn', lambda: spawned.append(1) or True)
+    monkeypatch.setenv('PYTEST_CURRENT_TEST', 'node')
+    assert cache.clacoto_stats_cache_tick() == {}
+    assert spawned == []
+
+
+def test_the_tick_swallows_a_stumble(report, monkeypatch):
+    """A stumbling spawn is swallowed — the tick never breaks the prompt."""
+    _model(report, age_s=cache.CLACOTO_STATS_CACHE_TTL_S + 60)
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+
+    def boom():
+        raise RuntimeError('the spawn stumbled')
+    monkeypatch.setattr(cache, 'clacoto_stats_cache_spawn', boom)
+    assert cache.clacoto_stats_cache_tick() == {}           # never breaks the prompt
+
+
+def _model(report, age_s=0.0):
+    """Lay a stats.json whose mtime is `age_s` seconds in the past; returns its path."""
+    path = report / 'stats.json'
+    path.write_text('{"version": 2}')
+    stamp = time.time() - age_s
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+class _Child:
+    """A standing-in spawned child: only a pid is read off it."""
+    def __init__(self, pid):
+        self.pid = pid

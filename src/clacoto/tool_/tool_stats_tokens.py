@@ -133,7 +133,8 @@ def tool_stats_tokens_buckets(tokens: dict, hook_events: list, data: dict, items
         proj = info['project']
         total = info['total'] or 0
         span = float(info.get('span_ms') or 0.0)
-        metas.setdefault(sid, {'project': proj, 'first_t': info.get('first_t') or 0.0})
+        metas.setdefault(sid, {'project': proj, 'first_t': info.get('first_t') or 0.0,
+                               'short': sid[:8]})
         days = info['days']
         last_day = max(days) if days else ''
         hooks = hook_by_session.get(sid) or {}

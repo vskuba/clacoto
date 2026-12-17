@@ -120,6 +120,7 @@ def test_buckets_and_overhead_share(transcripts, tmp_path):
     assert abs(tot['hook_ms'] - 40.0) < 1e-6
     assert abs(tot['span_ms'] - tokens['sess-d']['span_ms']) < 1.0
     assert 'sess-d' in items['session_tokens']
+    assert items['session_tokens']['sess-d']['short'] == 'sess-d'[:8]   # the short label for the page
 
 
 def test_empty_tree_returns_empty(tmp_path, monkeypatch):

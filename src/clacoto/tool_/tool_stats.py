@@ -10,9 +10,12 @@ Two forms live here, one collection core:
   90-day window into per-day buckets per section; the HTML (`tool_.tool_report`, one layout)
   switches the interval (Today/7d/30d/90d/All/custom), the comparison with the previous interval
   and the project filter client-side over the embedded buckets. `cct stats [7d|30d|90d|all]
-  [--project P] [--open] [--json]` prints 5–10 key KPI lines with deltas and writes the HTML to
-  `.clacoto/report/stats-<YYYYMMDD-HHMM>.html` (gitignored; outside a project —
-  `~/.cache/clacoto/report/`).
+  [--project P] [--open] [--json]` prints 5–10 key KPI lines with deltas. The default machine-wide
+  shape answers from the stable cache `~/.cache/clacoto/report/stats.html` + `stats.json` (the
+  self-refresh keeps it current; `--refresh` forces a recompute, `--quiet` prints nothing); a
+  per-project copy lands in `.clacoto/report/` only with `--out`. A filtered request (`--project`,
+  `--root`, `--days`, `--show-queries`, `all`) keeps the legacy fresh-collect path and writes a
+  dated `stats-<YYYYMMDD-HHMM>.html` to the reports dir.
 * `tool_stats_collect` + `tool_stats_report` — the legacy markdown picture over N days, kept for
   the hook command `/tool-stats` (a deprecated alias of `cct stats`, see `clacoto_alias`).
 
@@ -43,6 +46,11 @@ from html import escape
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
+from clacoto.clacoto.clacoto_stats_cache import (CLACOTO_STATS_CACHE_TTL_S,
+                                                 clacoto_stats_cache_dir,
+                                                 clacoto_stats_cache_lock_acquire,
+                                                 clacoto_stats_cache_lock_release,
+                                                 clacoto_stats_cache_paths)
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
@@ -60,7 +68,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 1
+TOOL_STATS_MODEL_VERSION = 2
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -340,6 +348,10 @@ def tool_stats_write(model: dict, path: str = '') -> str:
         path = os.path.join(tool_stats_reports_dir(), f'stats-{stamp.strftime("%Y%m%d-%H%M")}.html')
     path = os.path.abspath(os.path.expanduser(path))
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    # the about menu item shows only when the page lies beside this report (the cache folder carries it)
+    meta = {**(model.get('meta') or {}),
+            'about': os.path.isfile(os.path.join(os.path.dirname(path), 'about.html'))}
+    model = {**model, 'meta': meta}
     with open(path, 'w', encoding='utf-8') as out:
         out.write(tool_report_model_html(model))
     root = str(model['meta'].get('root') or '')
@@ -350,6 +362,81 @@ def tool_stats_write(model: dict, path: str = '') -> str:
         except Exception:
             pass
     return path
+
+
+def tool_stats_report_path() -> str:
+    """The stable machine-wide HTML report path for extensions: `~/.cache/clacoto/report/stats.html`.
+
+    Search: stats report path for extensions, stable stats html path, tool_stats_report_path
+
+    An extension (a menu button, a link) reads the report from here without recollecting; the
+    self-refresh keeps it current. The path is stable across runs — unlike the dated per-project
+    copies `tool_stats_write` lays down.
+
+    Returns:
+        str: the absolute path of the cached HTML page; it may not exist yet — a refresh builds it.
+    """
+    return clacoto_stats_cache_paths()[0]
+
+
+def tool_stats_cached_model(now: float = 0.0) -> dict | None:
+    """The cached machine-wide model when fresh and of the current version; None — recompute.
+
+    Search: load the cached stats model, fresh stats json load, cached model version check
+
+    Args:
+        now: "now" in epoch seconds; 0 — `time.time()`.
+
+    Returns:
+        dict|None: the model when `stats.json` is younger than the TTL and its version matches;
+        None when missing, stale, unreadable or of another version — the caller recomputes.
+    """
+    now = float(now or time.time())
+    path = clacoto_stats_cache_paths()[1]
+    try:
+        st = os.stat(path)
+        if now - st.st_mtime > CLACOTO_STATS_CACHE_TTL_S:
+            return None
+        with open(path, encoding='utf-8') as handle:
+            model = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(model, dict) or model.get('version') != TOOL_STATS_MODEL_VERSION:
+        return None
+    if not isinstance(model.get('sections'), list) or not isinstance(model.get('days'), list):
+        return None
+    return model
+
+
+def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
+                       now: float = 0.0) -> dict:
+    """Recollect the machine-wide model and write the stable outputs; the lock is taken and released.
+
+    Search: refresh the cached stats report, recompute and write stable stats outputs
+
+    This is what the detached child (`--refresh --quiet`) and a manual `--refresh` run: one
+    collection over the full window, then `stats.html` + `stats.json` (+ `about.html` when the
+    layer carries the page) in the stable cache folder. The refresh lock is taken here when free
+    (so a concurrent tick does not spawn a second refresher) and released at the end, even on a
+    stumble. A filtered request (`--project`, `--root`, `--days`, `--show-queries`, `all`) never
+    comes here — it keeps the legacy fresh-collect path and does not touch the machine-wide cache.
+
+    Args:
+        interval: the initial interval selection for the page; empty — the default.
+        since, until: the custom range bounds (`YYYY-MM-DD`).
+        now: "now" in epoch seconds; 0 — `time.time()`.
+
+    Returns:
+        dict: the freshly collected model, also written to the cache.
+    """
+    clacoto_stats_cache_lock_acquire()
+    try:
+        model = tool_stats_model(days=TOOL_STATS_WINDOW_DAYS,
+                                 interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                 since=since, until=until, now=now)
+        return _tool_stats_cache_write(model)
+    finally:
+        clacoto_stats_cache_lock_release()
 
 
 def tool_stats_report(data: dict) -> str:
@@ -514,6 +601,60 @@ def tool_stats_reports_dir() -> str:
                              os.path.basename(root.rstrip('/')) or 'project')
     value = os.path.expanduser(value or TOOL_STATS_REPORTS_DIR)
     return value if os.path.isabs(value) else os.path.join(root, value)
+
+
+def _tool_stats_cache_write(model: dict) -> dict:
+    """Write the stable outputs (`stats.html`, `stats.json`, `about.html`) atomically; return the model written.
+
+    Search: write the stable stats cache outputs, atomic stats html json write
+
+    The about page is copied beside the report when the installed layer carries it; the model's
+    `meta.about` flag tells the page whether to show the menu item. Each file is written to a
+    temporary sibling and renamed, so a reader (the browser's meta refresh) never sees a half file.
+    The returned model carries the `about` flag — the same one embedded in `stats.json`.
+    """
+    html_path, json_path, _lock = clacoto_stats_cache_paths()
+    folder = os.path.dirname(html_path)
+    os.makedirs(folder, exist_ok=True)
+    about = _tool_stats_about_copy(folder)
+    model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about}}
+    _tool_stats_atomic_write(html_path, tool_report_model_html(model))
+    _tool_stats_atomic_write(json_path, json.dumps(model, ensure_ascii=False))
+    return model
+
+
+def _tool_stats_about_copy(folder: str) -> bool:
+    """Copy `docs/about/clacoto.html` of the installed layer beside the report; True when it is there.
+
+    Search: copy the about clacoto page beside the report, about page presence
+
+    The page is owned by another card and may be absent (the wheel does not ship `docs/`); absence
+    is graceful — the menu item hides. The checkout root comes from `config_root_layer_checkout`
+    (None in a wheel), never a bare `parents[n]` climb. A copy already beside the report (a shared
+    folder) also counts: the relative link works.
+    """
+    import shutil                                           # noqa: PLC0415 — the rare refresh path
+    from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+    target = os.path.join(folder, 'about.html')
+    checkout = config_root_layer_checkout(__file__)
+    source = checkout / 'docs' / 'about' / 'clacoto.html' if checkout else None
+    if source is not None and source.is_file():
+        try:
+            shutil.copyfile(source, target)
+        except OSError:
+            pass
+    return os.path.isfile(target)
+
+
+def _tool_stats_atomic_write(path: str, text: str) -> None:
+    """Write text to a temporary sibling and rename it over the target — a reader never sees a half file.
+
+    Search: atomic text write rename, write a file atomically
+    """
+    tmp = f'{path}.tmp.{os.getpid()}'
+    with open(tmp, 'w', encoding='utf-8') as handle:
+        handle.write(text)
+    os.replace(tmp, path)
 
 
 def _tool_stats_root(root: str = '', project: str = '') -> str:
@@ -940,16 +1081,18 @@ def _tool_stats_sections(show_queries: bool = False) -> list:
              'den': 'span_ms', 'format': 'pct'},
             {'type': 'kpi', 'id': 'sessions', 'label': 'Sessions with tokens',
              'items': 'session_tokens', 'agg': 'keys'},
-            {'type': 'timeseries', 'id': 'tokens_day', 'title': 'Tokens per day',
+            {'type': 'timeseries', 'id': 'tokens_io_day', 'title': 'Input & output per day',
              'series': [{'label': 'Input', 'metric': 'tokens_input'},
-                        {'label': 'Output', 'metric': 'tokens_output'},
-                        {'label': 'Cache read', 'metric': 'tokens_cache_read'},
+                        {'label': 'Output', 'metric': 'tokens_output'}]},
+            {'type': 'timeseries', 'id': 'tokens_cache_day', 'title': 'Cache read & creation per day',
+             'series': [{'label': 'Cache read', 'metric': 'tokens_cache_read'},
                         {'label': 'Cache creation', 'metric': 'tokens_cache_creation'}]},
             {'type': 'bar', 'id': 'top_sessions', 'title': 'Top sessions by tokens',
-             'items': 'session_tokens', 'value': 0, 'top': 10},
+             'items': 'session_tokens', 'value': 0, 'top': 10, 'label_project': True},
             {'type': 'bar', 'id': 'proj_tokens', 'title': 'Tokens per project', 'source': 'tokens',
              'items': 'projects', 'value': 'tokens_total', 'top': 15},
             {'type': 'table', 'id': 'sessions_table', 'title': 'Sessions', 'items': 'session_tokens',
+             'cap': 20,
              'columns': [{'label': 'Session', 'key': 'key'}, {'label': 'Project', 'key': 'project'},
                          {'label': 'Total', 'key': 0}, {'label': 'Input', 'key': 1},
                          {'label': 'Output', 'key': 2}, {'label': 'Cache read', 'key': 3},
@@ -1540,6 +1683,13 @@ def _main(argv=None) -> int:
     ap.add_argument('--pdf', default='', help='also print the PDF report to a file (Chrome is needed)')
     ap.add_argument('--limit', type=int, default=TOOL_STATS_TOP,
                     help='legacy: accepted for compatibility; the HTML tables sort and cut client-side')
+    ap.add_argument('--refresh', action='store_true',
+                    help='force recompute of the cached machine-wide report (ignore the 1 h cache)')
+    ap.add_argument('--quiet', action='store_true',
+                    help='print no summary or paths (the background self-refresh uses this)')
+    ap.add_argument('--out', nargs='?', const='', default=None,
+                    help='also write a per-project copy: bare — a dated file in the reports dir, '
+                         'or an explicit path')
     a = ap.parse_args(argv)
     interval = a.interval.lower()
     if interval and interval not in ('today', 'all', 'custom') and not re.fullmatch(r'\d+d', interval):
@@ -1560,20 +1710,44 @@ def _main(argv=None) -> int:
         match = re.fullmatch(r'(\d+)d', interval)
         if match and int(match.group(1)) > window:
             window = int(match.group(1))
-    model = tool_stats_model(days=window, project=a.project, root=a.root,
-                             interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
-                             since=a.since, until=a.until, show_queries=a.show_queries)
-    if a.json:
-        print(json.dumps(model, ensure_ascii=False, indent=1))
-        return 0
-    html_path = tool_stats_write(model, a.html)
-    print(tool_stats_summary(model, interval or TOOL_STATS_DEFAULT_INTERVAL,
-                             since=a.since, until=a.until))
-    print(f'HTML: {html_path}')
+    # A filtered or legacy request keeps the fresh-collect path and never touches the machine-wide
+    # cache; the default machine-wide shape answers from the cache (recompute when stale or --refresh).
+    filtered = bool(a.project or a.root or a.days or a.show_queries
+                    or interval == 'all' or window > TOOL_STATS_WINDOW_DAYS)
+    if filtered:
+        model = tool_stats_model(days=window, project=a.project, root=a.root,
+                                 interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                 since=a.since, until=a.until, show_queries=a.show_queries)
+        if a.json:
+            print(json.dumps(model, ensure_ascii=False, indent=1))
+            return 0
+        html_path = tool_stats_write(model, a.html or a.out or '')
+        if not a.quiet:
+            print(tool_stats_summary(model, interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                     since=a.since, until=a.until))
+            print(f'HTML: {html_path}')
+    else:
+        model = None if a.refresh else tool_stats_cached_model()
+        if model is None:
+            model = tool_stats_refresh(interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                       since=a.since, until=a.until)
+        if a.json:
+            print(json.dumps(model, ensure_ascii=False, indent=1))
+            return 0
+        html_path = tool_stats_report_path()
+        if a.out is not None:                               # bare — a dated per-project copy; or a path
+            tool_stats_write(model, a.out)
+        if a.html:
+            tool_stats_write(model, a.html)
+        if not a.quiet:
+            print(tool_stats_summary(model, interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                     since=a.since, until=a.until))
+            print(f'HTML: {html_path}')
     if a.pdf:
         os.makedirs(os.path.dirname(os.path.abspath(a.pdf)), exist_ok=True)
         _tool_stats_pdf(html_path, a.pdf)
-        print(f'PDF: {a.pdf}')
+        if not a.quiet:
+            print(f'PDF: {a.pdf}')
     if a.open:
         import webbrowser
         from urllib.request import pathname2url

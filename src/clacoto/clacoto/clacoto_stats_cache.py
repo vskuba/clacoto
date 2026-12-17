@@ -1,0 +1,273 @@
+"""The cached stats report's self-refresh: stable paths, the age check, the lock and the detached spawn.
+
+Search: stats report cache paths, stats refresh due check, stats refresh lock file,
+detached low priority stats refresh spawn, cheap UserPromptSubmit refresh tick.
+
+The base keeps ONE machine-wide report current without an external timer: `tool_.tool_stats`
+writes `~/.cache/clacoto/report/stats.html` + `stats.json` (the model), and a `record` check of
+the hook dispatcher (`claude_hook_stats_refresh`, the `UserPromptSubmit` row) calls
+`clacoto_stats_cache_tick` on every prompt. The tick is one `stat` in the common case (the model
+is younger than an hour): it answers at once and never holds the prompt. When the model is older
+than `CLACOTO_STATS_CACHE_TTL_S` and no fresh lock stands, it spawns a DETACHED low-priority
+`python -m clacoto.tool_.tool_stats --refresh --quiet` (nice, a new session, stdin from /dev/null,
+stdout/stderr into a small `refresh.log`) and returns immediately; the child recollects, rewrites
+the stable outputs and releases the lock. A lock older than `CLACOTO_STATS_LOCK_STALE_S` is a
+crashed refresher's — the next tick may take it over.
+
+This module is stdlib-only at import on purpose: the tick runs on every prompt, so importing it
+must cost about a millisecond, not the whole `tool_stats` collection chain. The common case (a
+fresh model) is one `stat` and an immediate answer — no registry import, no spawn. Only the rare
+stale branch reads the env registry (for the probe mark) and spawns. The heavy work lives in the
+spawned child. `tool_.tool_stats` reads the paths and the TTL from here — one owner.
+
+Guards (the spawn never happens under them): `CLACOTO_STATS_REFRESH=0` — the explicit off switch;
+`CLACOTO_USAGE_PROBE=1` — a probe/smoke/deploy check, not a person's prompt; `PYTEST_CURRENT_TEST`
+— a test run (a test that wants the spawn calls `clacoto_stats_cache_spawn` directly).
+
+Privacy: the lock carries a pid and a timestamp, the log carries the child's own output — no
+prompt text, no command bodies.
+"""
+import os
+import sys
+import time
+
+# The stable machine-wide report folder: stats.html, stats.json, about.html, the lock and the log.
+CLACOTO_STATS_CACHE_DIR = '~/.cache/clacoto/report'
+# The model's freshness window: older than this, `cct stats` recomputes and the tick may spawn.
+CLACOTO_STATS_CACHE_TTL_S = 3600
+# A lock older than this is a crashed refresher's — the next tick takes it over.
+CLACOTO_STATS_LOCK_STALE_S = 900
+# The explicit off switch of the self-refresh (the spawn; the age check stays readable).
+CLACOTO_STATS_REFRESH_ENV = 'CLACOTO_STATS_REFRESH'
+# The spawned refresher's niceness: it recomputes in the background, a person's work comes first.
+CLACOTO_STATS_REFRESH_NICE = 10
+# The page re-reads itself on this period (the layout's meta refresh), seconds.
+CLACOTO_STATS_PAGE_REFRESH_S = 900
+
+
+def clacoto_stats_cache_dir() -> str:
+    """The stable report folder, `~` expanded at call time (a test's temporary home is honored).
+
+    Search: stats report cache directory, stable report folder path
+
+    Returns:
+        str: the absolute folder path; it may not exist yet — the writer creates it.
+    """
+    return os.path.abspath(os.path.expanduser(CLACOTO_STATS_CACHE_DIR))
+
+
+def clacoto_stats_cache_paths() -> tuple:
+    """The three stable paths: `(stats.html, stats.json, stats.lock)` inside the cache folder.
+
+    Search: stats html json lock paths, stable report file paths
+
+    Returns:
+        tuple[str, str, str]: the HTML page, the model JSON, the refresh lock — absolute paths.
+    """
+    folder = clacoto_stats_cache_dir()
+    return (os.path.join(folder, 'stats.html'), os.path.join(folder, 'stats.json'),
+            os.path.join(folder, 'stats.lock'))
+
+
+def clacoto_stats_cache_fresh(now: float = 0.0) -> bool:
+    """Whether the cached model exists and is younger than the TTL — one `stat`, no read.
+
+    Search: is the stats cache fresh, stats json age check
+
+    Args:
+        now: "now" in epoch seconds; 0 — `time.time()` (tests substitute their own).
+
+    Returns:
+        bool: True — a fresh model stands; False — missing or older than the TTL.
+    """
+    now = float(now or time.time())
+    try:
+        st = os.stat(clacoto_stats_cache_paths()[1])
+    except OSError:
+        return False
+    return now - st.st_mtime <= CLACOTO_STATS_CACHE_TTL_S
+
+
+def clacoto_stats_cache_lock_fresh(now: float = 0.0) -> bool:
+    """Whether a refresh lock stands and is younger than the stale window — one `stat`.
+
+    Search: is the stats refresh lock fresh, stats lock age check
+
+    Args:
+        now: "now" in epoch seconds; 0 — `time.time()`.
+
+    Returns:
+        bool: True — a refresher is at work (or was, within the stale window); False — no lock
+        or a stale one (a crashed refresher's, takeable).
+    """
+    now = float(now or time.time())
+    try:
+        st = os.stat(clacoto_stats_cache_paths()[2])
+    except OSError:
+        return False
+    return now - st.st_mtime < CLACOTO_STATS_LOCK_STALE_S
+
+
+def clacoto_stats_cache_due(now: float = 0.0) -> bool:
+    """Whether a background refresh is wanted: the model is stale and no fresh lock stands.
+
+    Search: stats refresh due check, should the stats report refresh
+
+    The common case is one `stat` (a fresh model — not due); a stale model adds the lock's `stat`.
+    A missing model is due — the first prompt builds the report.
+
+    Args:
+        now: "now" in epoch seconds; 0 — `time.time()`.
+
+    Returns:
+        bool: True — spawn a refresher; False — leave the report alone.
+    """
+    now = float(now or time.time())
+    if clacoto_stats_cache_fresh(now):
+        return False
+    return not clacoto_stats_cache_lock_fresh(now)
+
+
+def clacoto_stats_cache_lock_acquire(now: float = 0.0) -> bool:
+    """Take the refresh lock atomically (`O_CREAT|O_EXCL`); a fresh lock held by another — False.
+
+    Search: acquire the stats refresh lock, atomic lock creation
+
+    A stale lock (older than the stale window) is unlinked and retaken — the refresher that left
+    it is gone. The lock carries this process's pid and the timestamp; the spawn rewrote it with
+    the child's pid, so the child owns it and releases it at the end.
+
+    Args:
+        now: "now" in epoch seconds; 0 — `time.time()`.
+
+    Returns:
+        bool: True — the lock is ours; False — another refresher holds it (or the folder is
+        unwritable — the refresh simply does not happen, never an exception).
+    """
+    now = float(now or time.time())
+    lock = clacoto_stats_cache_paths()[2]
+    try:
+        os.makedirs(os.path.dirname(lock), exist_ok=True)
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+    except FileExistsError:
+        if clacoto_stats_cache_lock_fresh(now):
+            return False
+        try:
+            os.unlink(lock)
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except OSError:
+            return False
+    except OSError:
+        return False
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            handle.write(f'{os.getpid()} {now}\n')
+    except OSError:
+        return False
+    return True
+
+
+def clacoto_stats_cache_lock_release() -> None:
+    """Release the refresh lock when this process owns it (or it went stale); failure-soft.
+
+    Search: release the stats refresh lock, remove the stats lock file
+
+    The pid in the lock names the owner: the spawned child (the spawn wrote its pid) or the
+    manual `--refresh` that took the lock. A foreign fresh lock is left alone — its owner is
+    still at work. A stale lock is dropped anyway: its owner is gone.
+    """
+    lock = clacoto_stats_cache_paths()[2]
+    try:
+        with open(lock, encoding='utf-8') as handle:
+            text = handle.read()
+        pid = int(text.split()[0])
+    except (OSError, ValueError, IndexError):
+        pid = -1
+    if pid not in (os.getpid(), -1) and clacoto_stats_cache_lock_fresh():
+        return
+    try:
+        os.unlink(lock)
+    except OSError:
+        pass
+
+
+def clacoto_stats_cache_spawn() -> bool:
+    """Spawn the detached low-priority refresher; the lock must be taken first (or is taken here).
+
+    Search: spawn the detached stats refresh, background stats recompute process
+
+    The child is `python -m clacoto.tool_.tool_stats --refresh --quiet`: a new session
+    (`start_new_session` — it outlives the hook), niceness +10, stdin from /dev/null, stdout and
+    stderr appended to the small `refresh.log` beside the report. The layer's own places go on
+    the child's `PYTHONPATH` (the package dir and the checkout root), so the spawn works from a
+    checkout and from an installed wheel alike. The lock is rewritten with the child's pid — the
+    child owns it and releases it when the refresh lands. A spawn failure releases the lock.
+
+    Returns:
+        bool: True — a refresher was spawned; False — a fresh lock stands or the spawn failed.
+    """
+    if not clacoto_stats_cache_lock_acquire():
+        return False
+    try:
+        import subprocess                                   # the rare spawn path only
+        here = os.path.realpath(__file__)
+        package_dir = os.path.dirname(os.path.dirname(os.path.dirname(here)))   # the dir holding `clacoto`
+        root = os.path.dirname(package_dir)                 # the checkout root (hooks floor, docs)
+        env = dict(os.environ)
+        old = env.get('PYTHONPATH', '')
+        env['PYTHONPATH'] = os.pathsep.join([package_dir, root] + ([old] if old else []))
+        env.pop('PYTEST_CURRENT_TEST', None)
+        folder = clacoto_stats_cache_dir()
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, 'refresh.log'), 'ab') as log:
+            child = subprocess.Popen(
+                [sys.executable, '-m', 'clacoto.tool_.tool_stats', '--refresh', '--quiet'],
+                stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                start_new_session=True, preexec_fn=_clacoto_stats_cache_nice,
+                env=env, cwd=os.getcwd())
+        with open(clacoto_stats_cache_paths()[2], 'w', encoding='utf-8') as handle:
+            handle.write(f'{child.pid} {time.time()}\n')
+        return True
+    except OSError:
+        clacoto_stats_cache_lock_release()
+        return False
+
+
+def clacoto_stats_cache_tick() -> dict:
+    """The cheap `record` check of one prompt: refresh when due, answer at once, never hold the turn.
+
+    Search: stats refresh tick on prompt, cheap record check self refresh
+
+    The common case is one `stat` (a fresh model — not due) and an immediate `{}`: no registry
+    import, no spawn, about a millisecond end to end. Only when the model is stale does the tick
+    weigh the spawn guards — the explicit off switch `CLACOTO_STATS_REFRESH=0`, a pytest run
+    (`PYTEST_CURRENT_TEST`), and the probe mark (`CLACOTO_USAGE_PROBE=1` — a smoke/deploy check,
+    not a person) — and then spawn. Whatever happens, the answer is `{}`: a record speaks nothing,
+    and a stumble here must never break the prompt.
+
+    Returns:
+        dict: always `{}` — the dispatcher merges nothing from this check.
+    """
+    try:
+        if not clacoto_stats_cache_due():
+            return {}                                       # the common case: one stat, no spawn
+        if os.environ.get(CLACOTO_STATS_REFRESH_ENV) == '0':
+            return {}
+        if 'PYTEST_CURRENT_TEST' in os.environ:
+            return {}
+        from clacoto.config_.config_env import TOOL_USAGE_PROBE_ENV   # the stale branch only
+        if os.environ.get(TOOL_USAGE_PROBE_ENV) == '1':
+            return {}
+        clacoto_stats_cache_spawn()
+    except Exception:                                       # noqa: BLE001 — the prompt goes on
+        pass
+    return {}
+
+
+def _clacoto_stats_cache_nice() -> None:
+    """The child's preexec: lower its priority — the background refresh yields to the person's work.
+
+    A hook is one process of one thread, so `preexec_fn` is safe here (the subprocess docs'
+    threading warning does not apply to the dispatcher).
+    """
+    os.nice(CLACOTO_STATS_REFRESH_NICE)

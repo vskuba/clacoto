@@ -19,12 +19,16 @@ compare. Not for one question — for it there are neighboring CLIs (`tool_usage
 §6.6, `tool_missing` §6.7); `cct stats` is the general overview.
 
 ```bash
-cct stats                       # 30 days, all projects: KPI lines + the HTML report path
+cct stats                       # 30 days, all projects: KPI lines + the stable HTML report path
 cct stats 7d                    # a week; also today, 30d, 90d, all
 cct stats all --open            # the whole journal, open the page in the browser
 cct stats 30d --project clacoto # one project (the page filter narrows further, client-side)
 cct stats --since 2026-12-01 --until 2026-12-10   # a custom range
-cct stats --json                # the collected model as JSON, no HTML written
+cct stats --json                # the model as JSON (from the cache when fresh), no HTML written
+cct stats --refresh             # force a recompute of the cached machine-wide report
+cct stats --refresh --quiet     # what the background self-refresh runs: recompute, print nothing
+cct stats --out                 # also write a per-project copy (a dated file in the reports dir)
+cct stats --out copy.html       # also write a per-project copy to an explicit path
 cct stats --show-queries        # embed full journal query texts (default: top words only)
 cct stats --html out.html       # an explicit file; --pdf out.pdf prints PDF (Chrome is needed)
 ```
@@ -55,7 +59,7 @@ renderer. The widget vocabulary is fixed: `kpi` (value + delta), `timeseries`, `
 | Search | finds / hit-rate / followed / zero KPIs, a search funnel, a searches-per-day timeseries, a zero-result list, not-found KPIs and a miss table | find events (probes excluded) + `missing.jsonl` |
 | Recipes | shown / saved / run / new KPIs, a recipes-per-day timeseries, a sortable recipe table | `recipes.jsonl` + recipe runs |
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
-| Tokens & performance | input / output / cache-read / cache-creation / hook-overhead-share / sessions KPIs, a tokens-per-day timeseries, top-sessions and tokens-per-project bars, a sortable per-session table | the Claude transcripts (`message.usage`, counts only, deduped by `message.id`) + `hook.timing` for the overhead share |
+| Tokens & performance | input / output / cache-read / cache-creation / hook-overhead-share / sessions KPIs, two per-day timeseries (input+output; cache-read+creation), top-sessions (labelled by short id + project) and tokens-per-project bars, a sortable per-session table (top 20 by total, "show all" toggle; sessions labelled by short id with the full id in a tooltip) | the Claude transcripts (`message.usage`, counts only, deduped by `message.id`) + `hook.timing` for the overhead share |
 | Deploy / integrate | runs / ok-runs / failed-runs / held-lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns | the unified journal `deploy.integrate` |
 | Projects | runs-per-project bars, a sortable per-project table (runs, searches, hit rate, failures, recipes, not found) | the overview buckets rolled up by project |
 
@@ -131,8 +135,10 @@ collection, and the page's project filter narrows the embedded buckets client-si
 
 | What | Where | Notes |
 |-----|-----|------------|
-| terminal | the CLI's stdout | twelve KPI lines with deltas (`tool_stats_summary`) and the `HTML: <path>` line; `--json` prints the model instead |
-| HTML | `stats-<YYYYMMDD-HHMM>.html` in the reports dir; `--html FILE` | a self-contained app shell: inline CSS/JS/SVG, the model embedded as JSON, a left grouped menu with `#section` hash routing, a top bar with the interval switcher, the compare toggle and the project filter, light/dark tokens plus a manual theme toggle, print rules that show every section. No external libraries or CDN |
+| terminal | the CLI's stdout | twelve KPI lines with deltas (`tool_stats_summary`) and the `HTML: <path>` line; `--json` prints the model instead; `--quiet` prints nothing |
+| Stable HTML | `~/.cache/clacoto/report/stats.html` | the machine-wide report the default `cct stats` answers from; the self-refresh keeps it current (§ 8). `tool_stats_report_path()` returns this path for extensions |
+| Stable model | `~/.cache/clacoto/report/stats.json` | the embedded model `{version, meta, days, sections}`; its mtime is the freshness stamp (1 h TTL). `about.html` is copied beside it when the layer ships the page |
+| HTML | `stats-<YYYYMMDD-HHMM>.html` in the reports dir; `--html FILE`; `--out` | a self-contained app shell: inline CSS/JS/SVG, the model embedded as JSON, a left grouped menu with `#section` hash routing, a top bar with the interval switcher, the compare toggle and the project filter, light/dark tokens plus a manual theme toggle, print rules that show every section. No external libraries or CDN |
 | markdown | the hook's stderr | the legacy `tool_stats_report` (header `# Tools — <project> — over N d.`) |
 | The engine | `src/clacoto/tool_/tool_report.py` | `tool_report_model_html(model, layout='')` — the live page; `tool_report_html(data, layout='')` — the legacy card shape adapted onto static widgets of the same layout; `tool_report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains — `tool_report_chain_html/plain`; the CLI with `--example`/`--example-model` (§ 7) |
 | PDF | `--pdf FILE`; a hook's `pdf` | `pdf_.pdf_.pdf_print_html` (a lazy import); the page's print rules show all sections. The reports dir is `.clacoto/report/` in a project (a `report/` row is added to `.clacoto/.gitignore`), else `~/.cache/clacoto/report/`. Overridden by `TOOL_STATS_REPORTS_DIR` (the environment, then `.env.local` and `.env` of the root; a relative value — from the root). In a project the directory is visible deliberately: snap browsers (Firefox) do not open files from a hidden `~/.cache` |
@@ -188,12 +194,18 @@ One layout serves two data shapes:
 * **The legacy card shape** (`tool_report_html`): `kpis` + `cards` (table/bars/list), adapted onto
   static widgets of the same template so old consumers keep working.
 
-The layout knows eight tokens: `TITLE`, `PROJECT`, `DAYS`, `ROOT`, `GENERATED`, `PERIOD`, `FOOTER`,
-`MODEL_JSON`. The model is embedded as JSON with `</` and `{{` neutralized so a data string cannot
-close the script block or read as an unfilled token; the renderers escape every text node at draw
-time. A widget spec names a `metric` (or `num`/`den` for a rate, or `stat: median|p95` for a duration
-quantile), an `items` map, an optional `source` section (the Projects rollup) and a `type` from the
-vocabulary.
+The layout knows ten tokens: `TITLE`, `PROJECT`, `DAYS`, `ROOT`, `GENERATED`, `UPDATED`,
+`REFRESH_META`, `PERIOD`, `FOOTER`, `MODEL_JSON`. `UPDATED` is the header's "updated HH:MM (date)"
+line (from the collection epoch); `REFRESH_META` is a `<meta http-equiv="refresh" content="900">`
+for a live page (empty for a static one) so the page re-reads itself every 15 minutes and a
+background refresh shows without a manual reload. The model is embedded as JSON with `</` and `{{`
+neutralized so a data string cannot close the script block or read as an unfilled token; the
+renderers escape every text node at draw time. A widget spec names a `metric` (or `num`/`den` for a
+rate, or `stat: median|p95` for a duration quantile), an `items` map, an optional `source` section
+(the Projects rollup), an optional `cap` (a table's top-N with a "show all" toggle) and a `type`
+from the vocabulary. Big numbers render compact (1.66M, 9.1B) with the exact value in a `title`
+tooltip; the chosen interval/range/compare/project persist in `localStorage` across the meta
+refresh so the view does not jump back to the default.
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.tool_report --example > data.json          # the legacy card shape
@@ -205,6 +217,48 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_report --data data.json --layout my_l
 The CLI detects a `sections` key and renders through the model path, otherwise the card path.
 `tool_report_fill(page, tokens)` is the same `{{NAME}}` substitution separately: by it any layout is
 filled by whoever needs a single token.
+
+## 8. The cached report and self-refresh
+
+The default machine-wide `cct stats` answers from a stable cache, not a fresh collection:
+
+* **Stable outputs.** `~/.cache/clacoto/report/stats.html` + `stats.json` (the model, with a
+  `version` field). `tool_stats_report_path()` returns the HTML path for extensions (a menu button,
+  a link) without recollecting. `cct stats` reads `stats.json` when it is younger than
+  `CLACOTO_STATS_CACHE_TTL_S` (3600 s = 1 h) and its `version` matches; otherwise it recomputes.
+  `--refresh` forces a recompute; `--quiet` prints nothing (the background use). A per-project
+  `.clacoto/report/` copy is written only with `--out` (bare — a dated file; or an explicit path).
+* **Filtered requests keep the legacy path.** `--project`, `--root`, `--days`, `--show-queries`,
+  `all`, or a window wider than 90 days collect fresh and write a dated file to the reports dir;
+  they never overwrite the machine-wide cache.
+* **Self-refresh on the prompt.** A `record` check of the hook dispatcher
+  (`hooks/claude_hook/claude_hook_stats_refresh.py`, the `UserPromptSubmit` row) calls
+  `clacoto.clacoto.clacoto_stats_cache.clacoto_stats_cache_tick` on every prompt. The common case is
+  one `stat` of `stats.json`'s age (about a millisecond) and an immediate answer — it never holds
+  the prompt. When the model is older than an hour and no fresh lock stands, it spawns a DETACHED
+  low-priority child (`nice`, `start_new_session`, stdin from `/dev/null`, stdout/stderr into a small
+  `refresh.log`) running `python -m clacoto.tool_.tool_stats --refresh --quiet`, and returns at once.
+  The child recollects, rewrites the stable outputs atomically (tmp + rename) and releases the lock.
+* **The lock.** `~/.cache/clacoto/report/stats.lock` is taken atomically (`O_CREAT|O_EXCL`) and
+  carries the refresher's pid; a second tick sees a fresh lock and does not spawn again. A lock
+  older than `CLACOTO_STATS_LOCK_STALE_S` (900 s = 15 min) is a crashed refresher's — the next tick
+  takes it over. The spawn never happens under `CLACOTO_STATS_REFRESH=0` (the off switch), the probe
+  mark (`CLACOTO_USAGE_PROBE=1` — a smoke/deploy check) or a pytest run.
+* **The page keeps itself current.** The header reads "updated HH:MM (date)"; a live page carries a
+  15-minute meta refresh, so a background refresh shows on its own. The chosen interval, range,
+  comparison and project persist in `localStorage` across that reload.
+* **"About Clacoto" link.** On every refresh `docs/about/clacoto.html` of the installed layer (a
+  page another card owns) is copied to `~/.cache/clacoto/report/about.html` and linked relatively
+  from the menu. The wheel does not ship `docs/`, so the source may be absent — then `meta.about`
+  is false and the menu item hides; the refresh never breaks.
+
+```python
+from clacoto.tool_.tool_stats import tool_stats_report_path, tool_stats_cached_model, tool_stats_refresh
+
+path = tool_stats_report_path()          # ~/.cache/clacoto/report/stats.html (for an extension)
+model = tool_stats_cached_model()        # the fresh cached model, or None when stale/missing
+model = tool_stats_refresh()             # force a recompute and rewrite the stable outputs
+```
 
 ## Pitfalls
 
@@ -243,8 +297,9 @@ filled by whoever needs a single token.
 ## Check
 
 ```bash
-PYTHONPATH=. python3 -m pytest -q src/clacoto/tool_/tool_stats_test.py src/clacoto/tool_/tool_stats_tokens_test.py src/clacoto/tool_/tool_report_test.py hooks/claude_hook/claude_hook_tool_stats_test.py
-cct stats 7d | head                                  # a live run against ~/.cache
+PYTHONPATH=. python3 -m pytest -q src/clacoto/tool_/tool_stats_test.py src/clacoto/tool_/tool_stats_tokens_test.py src/clacoto/tool_/tool_report_test.py src/clacoto/clacoto/clacoto_stats_cache_test.py hooks/claude_hook/claude_hook_stats_refresh_test.py hooks/claude_hook/claude_hook_tool_stats_test.py
+cct stats 7d | head                                  # a live run against the stable cache
+cct stats --refresh --quiet                          # force the machine-wide recompute (background form)
 PYTHONPATH=. python3 -m clacoto.tool_.tool_report --example-model | python3 -m json.tool > /dev/null && echo model intact
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo       # prose before a commit
 ```

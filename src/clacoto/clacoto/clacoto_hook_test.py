@@ -1017,7 +1017,10 @@ def _live(tmp_path, target, payload, env=None):
     (project / '.clacoto').mkdir(parents=True, exist_ok=True)
     (project / '.git').mkdir(exist_ok=True)                # a git root of its own, not this checkout's
     full = {'HOME': str(home), 'PATH': '/usr/bin:/bin',
-            'CLAUDE_PLUGIN_OPTION_PYTHON': sys.executable, 'TMPDIR': str(tmp_path)}
+            'CLAUDE_PLUGIN_OPTION_PYTHON': sys.executable, 'TMPDIR': str(tmp_path),
+            # a test route, not a person's prompt: the stats self-refresh must not spawn a detached
+            # child here (the env is cleared of the pytest/probe marks the tick otherwise reads).
+            'CLACOTO_STATS_REFRESH': '0'}
     full.update(env or {})
     base = dict(os.environ)
     base.clear()

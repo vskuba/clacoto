@@ -235,9 +235,19 @@ def _tool_report_step_parts(step):
 
 def _tool_report_page(model: dict, layout: str = '') -> str:
     """Fill the one layout from a model: the meta tokens plus the embedded JSON (brace-safe)."""
+    from clacoto.clacoto.clacoto_stats_cache import CLACOTO_STATS_PAGE_REFRESH_S  # noqa: PLC0415
     meta = model.get('meta') or {}
     stamp = (meta.get('generated_text') or meta.get('generated')
              or datetime.now().strftime(TOOL_REPORT_TIME_FORMAT))
+    # The header reads "updated HH:MM (date)" from the collection epoch; a legacy static model
+    # carries a ready string instead — it passes through as is.
+    gen = meta.get('generated')
+    updated = (datetime.fromtimestamp(float(gen)).strftime('%H:%M (%d.%m.%Y)')
+               if isinstance(gen, (int, float)) and gen else str(stamp))
+    # A live page re-reads itself on the cache period so a background refresh shows without a
+    # manual reload; a static page (the legacy card shape) has nothing to refresh.
+    refresh = (f'<meta http-equiv="refresh" content="{CLACOTO_STATS_PAGE_REFRESH_S}">'
+               if meta.get('mode') != 'static' else '')
     json_text = json.dumps(model, ensure_ascii=False, separators=(',', ':'))
     # `</` would close the script tag early; `{{` would read as an unfilled layout token —
     # both neutralized inside JSON strings without changing the parsed values.
@@ -248,6 +258,8 @@ def _tool_report_page(model: dict, layout: str = '') -> str:
         'DAYS': _tool_report_text(meta.get('window_days', meta.get('days', ''))),
         'ROOT': _tool_report_text(meta.get('root')),
         'GENERATED': _tool_report_text(stamp),
+        'UPDATED': _tool_report_text(updated),
+        'REFRESH_META': refresh,
         'PERIOD': _tool_report_text(meta.get('period')),
         'FOOTER': _tool_report_text(meta.get('footer') or TOOL_REPORT_FOOTER_DEFAULT),
         'MODEL_JSON': json_text,

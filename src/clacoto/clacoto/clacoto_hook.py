@@ -169,6 +169,13 @@ CLACOTO_HOOK_CHECKS = {
                    'module': 'claude_hook.claude_hook_tool_usage',
                    'func': 'claude_hook_tool_usage',
                    'tools': ('Bash',), 'kind': 'record', 'budget_ms': 400},
+    # The cached stats report refreshes itself: one stat of stats.json's age per prompt; a stale
+    # model spawns a detached low-priority recollector and the check answers at once (record —
+    # never skipped, never holds the turn). The machinery: clacoto.clacoto.clacoto_stats_cache.
+    'stats_refresh': {'file': 'hooks/claude_hook/claude_hook_stats_refresh.py',
+                      'module': 'claude_hook.claude_hook_stats_refresh',
+                      'func': 'claude_hook_stats_refresh',
+                      'tools': (), 'kind': 'record', 'budget_ms': 100},
 }
 
 # The wiring: (event, matcher) → the checks of the event, in order. A row is a migrated
@@ -183,7 +190,7 @@ CLACOTO_HOOK_EVENTS = {
     ('PreToolUse', 'Bash'): ('find_first', 'deploy', 'stray_file'),
     ('PostToolUse', 'Bash'): ('recipe_show', 'tool_usage'),
     ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
-    ('UserPromptSubmit', ''): ('stray_file', 'tool_stats'),
+    ('UserPromptSubmit', ''): ('stray_file', 'tool_stats', 'stats_refresh'),
     ('Stop', ''): ('stray_file',),
 }
 
