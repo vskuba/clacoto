@@ -13,12 +13,10 @@ import sqlite3
 from clacoto.config_.config_ import config_get
 
 # SQLITE3_DIR first, the legacy SQLLITE3_DIR after it — the old .env label still answers.
-_sqlite3_dir = config_get('sqlite3_dir')
-if not _sqlite3_dir:
-    _sqlite3_dir = config_get('sqllite3_dir')
-    if _sqlite3_dir:
-        from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
-        clacoto_alias_warn('SQLLITE3_DIR', 'SQLITE3_DIR', 'env-var')
+# The pair is registered in config_env (SQLLITE3_DIR replaces=SQLITE3_DIR) and the alias
+# registry; the fallback is silent here because a service module does not reach into the
+# core `clacoto_alias` warn (the layer boundary) — the warn lives at the core/adapter seams.
+_sqlite3_dir = config_get('sqlite3_dir') or config_get('sqllite3_dir')
 
 db_path = os.path.join(
     config_get('data_dir'),
