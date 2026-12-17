@@ -13,6 +13,10 @@ the environment, the plugin was not active, and the real `~/.claude/settings.jso
 a venv console script and a systemd user unit were overwritten. The sandbox closes that gap at the
 OS level — a write into the real home is refused by the kernel, not by a convention in the test code.
 
+The automatic route (the re-exec below) needs the plugin loaded — which is why the adoption itself
+is enforced: the `isolation` line of `deploy_precheck` (`tests_isolation_adopt`) stops a repo whose
+conftest dropped the plugin or wrapped it into a `try:`/`if:` branch.
+
 ## 2. The two ways in
 
 * **the wrapper CLI** — `python -m clacoto.tests_.tests_sandbox [--no-sandbox] -- <command...>` — runs
@@ -75,4 +79,5 @@ unchanged.
 
 * [`testing_rules.md`](testing_rules.md) § 5.2 — the shared pytest isolation plugin (the second line).
 * `src/clacoto/tests_/tests_sandbox.py` — the sandbox module.
+* `src/clacoto/tests_/tests_isolation_adopt.py` — the adoption check behind the `isolation` precheck line.
 * `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.

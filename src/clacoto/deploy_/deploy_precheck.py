@@ -28,6 +28,7 @@ every deploy, and it is needed exactly every time.
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias`       | `clacoto_alias`     | an alias site without a registry row, a row whose place is gone, the alias docs page drifted, a row past its `remove_after` |
 | `docs`        | `docs_blocks`       | a generated docs block drifted from its renderer — the table lies about the code it describes |
+| `isolation`   | `tests_isolation_adopt` | the suite conftest dropped the base isolation or made it conditional — exactly where the base is missing, the suite silently runs on the real home |
 | `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
@@ -108,6 +109,7 @@ from clacoto.clacoto.clacoto_alias import (clacoto_alias_expired, clacoto_alias_
                                            clacoto_alias_page_drift, clacoto_alias_rows,
                                            clacoto_alias_sites)
 from clacoto.docs_.docs_blocks import docs_blocks_drift, docs_blocks_layer_dir
+from clacoto.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from clacoto.git_.git_commit import git_commit_ahead, git_commit_shape
 from clacoto.git_.git_ref import git_ref_branch, git_ref_exists
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
@@ -119,7 +121,8 @@ DEPLOY_PRECHECK_STOP = 'stop'
 DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'env', 'alias', 'docs', 'layers', 'js', 'migrations', 'collate',
+DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'env', 'alias', 'docs', 'isolation', 'layers',
+                         'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin', 'hooks')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
@@ -521,6 +524,20 @@ def _check_docs(base: Path, going) -> list[dict]:
     return [{'check': 'docs', 'level': one['level'],
              'where': _short(base, root / one['where']), 'what': one['what']}
             for one in docs_blocks_drift(root)]
+
+
+def _check_isolation(base: Path, going) -> list[dict]:
+    """The base isolation adopted by the repo conftest: a suite must not run on the real home.
+
+    ⚠ Like `docs`, applicability depends on the **repository**, not the change: the check reads
+    the root conftest of any repo and says so in a note where there is no pytest suite at all.
+    A declaration hidden inside `try:`/`if:` is `stop`: exactly on the machine where the base is
+    not installed such a conftest skips the isolation silently, and the suite runs against the
+    real home with a green report. The rule lives with the isolation itself, in
+    `tests_.tests_isolation_adopt`; a suite whose conftest does not load the plugin cannot start
+    — the declaration fails at conftest import.
+    """
+    return tests_isolation_adopt_drift(base)
 
 
 def _check_layers(base: Path, going) -> list[dict]:
@@ -1084,7 +1101,8 @@ def _check_hooks(base: Path, going) -> list[dict]:
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'env': _check_env,
-           'alias': _check_alias, 'docs': _check_docs, 'layers': _check_layers,
+           'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,
+           'layers': _check_layers,
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,

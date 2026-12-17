@@ -158,14 +158,22 @@ the live system; tests that ask for a stub by name get the same object.
 ## 5.2 The shared pytest isolation plugin
 
 `clacoto.tests_.tests_isolation` is **one plugin for every suite** — the layer's own suite, the
-`clacoto-dsh` plugin repo, any project that runs pytest against the layer. Load it either way:
+extension plugin repos, any project that runs pytest against the layer. The adoption point is
+one line in the suite's root conftest — **mandatory, and unconditional**:
 
 ```python
-pytest_plugins = ["clacoto.tests_.tests_isolation"]   # in the suite's conftest (a checkout)
+pytest_plugins = ['clacoto.tests_.tests_isolation']   # module level, not inside try:/if:
 ```
 
-or install the layer (`pip install clacoto`) — the `pytest11` entry point loads it by itself, no
-conftest line needed. What every session gets, for free:
+An installed layer also brings the `pytest11` entry point, which loads the plugin by itself;
+pytest dedupes the two load ways by the module name, so where the plugin is already loaded the
+conftest line costs nothing — but it must stand: it is the place where adoption is visible. The
+`isolation` line of `deploy_precheck` (`tests_isolation_adopt`) reads exactly it: a suite whose
+conftest does not declare the plugin, or declares it inside a `try:`/`if:` branch, is a `stop` —
+a branched line is skipped on the machine where the base is not installed, which is precisely
+the machine that needs the isolation. And with the line present and the plugin not importable,
+pytest fails while loading the conftest — a suite without the isolation refuses to start.
+What every session gets, for free:
 
 1. **a temporary `HOME` per test** — `XDG_CACHE_HOME` and `XDG_CONFIG_HOME` inside it too, so a
    cache or config write lands in the temp home, never in the real `~` (the layer's own journals:

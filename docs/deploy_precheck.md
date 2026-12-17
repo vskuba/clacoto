@@ -16,6 +16,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 |----------|-----|-----------|----------------------------|
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `code_rules.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
 | `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`tool_pattern.md`) |
+| `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `testing_rules.md` §5.2 |
 | `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; `look` is old debt, `stop` is the same line touched now |
 | `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
 | `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |

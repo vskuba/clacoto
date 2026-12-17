@@ -328,6 +328,31 @@ def test_docs_check_reports_a_missing_marker(tmp_path):
     assert any(one['level'] == 'stop' and one['where'] == 'docs/readme.md' for one in found)
 
 
+# ————— the isolation adoption check —————
+
+def test_isolation_check_is_registered_and_ordered():
+    """`isolation` is a check of the set: after `docs` in the order and in the registry."""
+    assert pc.DEPLOY_PRECHECK_ORDER.index('isolation') == pc.DEPLOY_PRECHECK_ORDER.index('docs') + 1
+    assert pc._CHECKS['isolation'] is pc._check_isolation
+
+
+def test_isolation_check_flags_a_conditional_conftest(tmp_path):
+    """A declaration inside `except` — the base-less machine skips it, so the deploy is held."""
+    (tmp_path / 'conftest.py').write_text(
+        'try:\n'
+        '    import clacoto\n'
+        'except ImportError:\n'
+        "    pytest_plugins = ['clacoto.tests_.tests_isolation']\n", encoding='utf-8')
+    found = pc._check_isolation(tmp_path, [])
+    assert [one['level'] for one in found] == [DEPLOY_PRECHECK_STOP]
+    assert found[0]['where'].startswith('conftest.py:')
+
+
+def test_isolation_check_passes_on_the_layer_conftest():
+    """The layer's own root conftest adopts the isolation unconditionally — the check is empty."""
+    assert pc._check_isolation(Path(pc.__file__).resolve().parents[3], []) == []
+
+
 def test_cyrillic_check_a_moved_line_keeps_its_debt_advisory(tmp_path, monkeypatch):
     """A Cyrillic key on a line that only moved — the two functions swapped, the key line
     carried over untouched — keeps its old debt at `look`, the move-aware reading the

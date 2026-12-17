@@ -6,10 +6,19 @@ it), the session-id environment variables the usage journal reads are dropped, a
 marked a verification probe — a test's searches never land in the human's journals. A test that
 needs the real environment opts out with the `clacoto_real_env` marker.
 
-Two ways to load it:
+Two ways reach it, and a suite must name it anyway:
 
-* the suite's conftest: `pytest_plugins = ["clacoto.tests_.tests_isolation"]`;
-* the `pytest11` entry point — automatic when `clacoto` is pip-installed.
+* the suite's root conftest — `pytest_plugins = ['clacoto.tests_.tests_isolation']`, at the
+  module level, unconditional — the adoption point of every suite of the ecosystem, read by the
+  `isolation` line of `deploy_precheck` (`tests_isolation_adopt`): a declaration hidden inside
+  `try:`/`if:` is skipped exactly on the machine where the base is not installed, and the suite
+  then runs on the real home, so a branch around the line is a stop finding;
+* the `pytest11` entry point — automatic when `clacoto` is pip-installed; pytest dedupes the
+  two load ways by the module name, so where the entry point already loaded the plugin, the
+  conftest line costs nothing — but it must stand.
+
+With the line present and the plugin not importable, pytest fails while loading the conftest:
+a suite without the isolation refuses to start.
 
 What every session gets by default:
 
