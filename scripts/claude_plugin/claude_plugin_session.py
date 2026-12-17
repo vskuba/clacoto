@@ -1,6 +1,8 @@
 """
 The plugin's SessionStart: one hint into the session context, without a single extra second.
 
+Search: session start hook hint, quick context message at session start, session start without slowing the session
+
 The hook must fit into a second — it stands at the beginning of every session on any machine.
 So there are exactly two expenses here: parse stdin and find the project marks; everything
 expensive — in the background, in a separate process.
@@ -72,6 +74,8 @@ CLAUDE_PLUGIN_SESSION_CONTEXT = (
 def claude_plugin_session_run(payload: bytes) -> int:
     """One SessionStart call: print the additionalContext, launch the venv build.
 
+    Search: one SessionStart call print context, build the session start additional context payload, launch venv build on session start
+
     Args:
         payload: the hook stdin — JSON with `cwd` and `source`.
 
@@ -92,6 +96,8 @@ def claude_plugin_session_run(payload: bytes) -> int:
 
 def claude_plugin_session_say(cwd=None) -> str:
     """What to say at the start of the session: '' — stay silent (including "everything is already said in CLAUDE.md").
+
+    Search: what to say at session start, session start hint variant by project, silent when CLAUDE.md already has the section
 
     Args:
         cwd: the session directory from the hook input.

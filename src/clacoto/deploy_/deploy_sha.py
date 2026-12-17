@@ -1,5 +1,7 @@
 """Deploying static files to surge and checking by hash: what was pushed is what is served.
 
+Search: static site deploy check by hash, surge deploy sha256 comparison, verify the pushed file is what is served
+
 `deploy_wait` and `deploy_proof` watch the live backend; a static site (an
 exploration map, a report) has a different and shorter question: **did the file
 arrive byte for byte**. By hand this is always the same seven-line chain:
@@ -27,6 +29,8 @@ import httpx
 
 def deploy_sha_push(directory: str, host: str, *, timeout: float = 60.0) -> dict:
     """Push the directory to surge and compare the served sha256 with the local one.
+
+    Search: push directory to surge, compare served hash with the local file, deploy static files by sha256
 
     Args:
         directory: the local directory (flat or with subfolders).

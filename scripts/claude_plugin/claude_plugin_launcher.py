@@ -81,7 +81,10 @@ CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE = ('1', 'true', 'yes', 'on')
 
 
 def claude_plugin_launcher_everywhere() -> bool:
-    """Whether the checkpoints are on in all folders: the userConfig answer or the deprecated env."""
+    """Whether the checkpoints are on in all folders: the userConfig answer or the deprecated env.
+
+    Search: checkpoints on in all folders, plugin works everywhere not only projects, userConfig answer for all folders
+    """
     for name in CLAUDE_PLUGIN_LAUNCHER_EVERYWHERE_ENVS:
         if os.environ.get(name, '').strip().lower() in CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE:
             _launcher_alias_warn(name)
@@ -101,6 +104,8 @@ def claude_plugin_launcher_hook_target(arg: str) -> bool:
 
 def claude_plugin_launcher_project(cwd=None) -> Path:
     """The Clacoto project root by cwd: cwd, else the git repository root; none — None.
+
+    Search: clacoto project root by cwd, detect the project from the git root, project root for the hook
 
     Args:
         cwd: the session start directory (the `cwd` field from the hook input); empty — the current one.
@@ -152,6 +157,8 @@ def claude_plugin_launcher_registered(cwd, arg: str) -> bool:
 def claude_plugin_launcher_data_dir() -> Path:
     """The plugin data directory: `${CLAUDE_PLUGIN_DATA}`, else a search by the name pattern.
 
+    Search: plugin data directory location, find the plugin venv data dir, data dir from env or name pattern
+
     In hook processes the variable is there; in the Bash tool and `bin/cct` it is not — there
     the directory is found by the glob `~/.claude/plugins/data/clacoto*`; empty — the canonical
     path (SessionStart will create it, when the venv was not built yet).
@@ -169,6 +176,8 @@ def claude_plugin_launcher_data_dir() -> Path:
 
 def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
     """The interpreter for the layer code: env, the project's `.venv`, the plugin venv; none — ''.
+
+    Search: which python should the hook use, pick the interpreter for the plugin hook, project venv else plugin venv interpreter
 
     Args:
         root: the project root; empty — the current directory.
@@ -199,6 +208,8 @@ def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
 def claude_plugin_launcher_python_ready(py: str, timeout=CLAUDE_PLUGIN_LAUNCHER_PROBE_TIMEOUT) -> bool:
     """Whether the interpreter is fit for the layer: it imports the layer (PYTHONPATH=plugin) and dotenv.
 
+    Search: is the interpreter fit for the layer, probe python imports layer and dotenv, interpreter ready check before running hooks
+
     The same set as `PROJECT_SETUP_INTERPRETER_MODULES`, but shorter: dotenv — the narrow
     place of bare python3, and the layer import catches too old a venv. The probe — one run
     with a timeout: a hung interpreter must not hang the session.
@@ -216,6 +227,8 @@ def claude_plugin_launcher_python_ready(py: str, timeout=CLAUDE_PLUGIN_LAUNCHER_
 
 def claude_plugin_launcher_plugin_enabled(cwd) -> bool:
     """Whether the clacoto plugin is enabled in any settings (`enabledPlugins: clacoto@…`).
+
+    Search: is the clacoto plugin enabled in settings, skip writing hooks when the plugin is enabled, enabledPlugins check for the launcher
 
     By the same mark `cct_setup --claude-hooks` skips writing the hooks: the plugins
     bring a copy of the hooks with them, and writing them into the settings is not needed.

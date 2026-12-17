@@ -1,6 +1,8 @@
 """
 Wait for the deploy and answer: is prod already on the new code or still old.
 
+Search: wait for the deploy to finish, is prod on the new code yet, poll the CI run until the deploy lands
+
 A deploy takes minutes, and all that time every check on prod is about the
 **old** code. Hence two misses that repeat:
 
@@ -52,6 +54,8 @@ def deploy_wait_run(run_id: str = '', repo_dir: str = '.',
     """
     Wait for the deploy to finish.
 
+    Search: wait for a CI run by its number, poll the deploy workflow until it succeeds, deploy run status with a time limit
+
     Args:
         run_id: the run number; empty — the latest on the current branch.
         repo_dir: the repository directory.
@@ -96,6 +100,8 @@ def deploy_wait_landed(commit: str, probe: str) -> dict:
     """
     Whether this very commit is on prod now.
 
+    Search: is this commit on prod now, verify the deployed commit on the server, ask prod directly which commit runs
+
     Args:
         commit: the expected commit (the first seven characters suffice).
         probe: the command printing a **marker** of the deployed code. What
@@ -129,7 +135,10 @@ def deploy_wait_landed(commit: str, probe: str) -> dict:
 
 
 def deploy_wait_format(run: dict, landed: dict = None) -> str:
-    """Outcome in words: what with the deploy and what is on prod."""
+    """Outcome in words: what with the deploy and what is on prod.
+
+    Search: deploy outcome in words, what with the deploy and what is on prod report, summarize the wait run result
+    """
     mark = {'success': '✓ succeeded', 'failure': '✗ FAILED',
             'cancelled': '⊘ cancelled'}.get(str(run.get('conclusion')),
                                             str(run.get('conclusion') or '—'))

@@ -1,6 +1,8 @@
 """
 Whether prod shows the rules are new: change markers in the live loop.
 
+Search: prove the new code runs on prod, change markers from the diff in the live loop, is the loop working after deploy
+
 `deploy_wait` answers "did the code arrive". This is the next question — "does
 the behaviour work": a commit on prod does not yet mean the loop calls the new
 code (a feature behind a switch, the loop asleep, the container restarted only
@@ -33,6 +35,8 @@ DEPLOY_PROOF_MIN = 12
 def deploy_proof_markers(root: str = '.', base: str = 'origin/master') -> list[str]:
     """Change markers: string literals of the departing code lines.
 
+    Search: change markers from the diff, string literals of new code lines, markers to look for in the prod log
+
     Taken from the **added** lines: literals longer than `DEPLOY_PROOF_MIN` —
     the signature of the new query, the name of a new symbol — that is what
     gets checked: whether the loop has started speaking with a new voice.
@@ -59,13 +63,18 @@ def deploy_proof_markers(root: str = '.', base: str = 'origin/master') -> list[s
 
 
 def deploy_proof_seen(marker: str, logs: str) -> dict:
-    """Whether the marker runs in the log: how many times and as the first line."""
+    """Whether the marker runs in the log: how many times and as the first line.
+
+    Search: marker appears in the log how many times, is the marker visible in prod log output, count marker occurrences in logs
+    """
     hits = [one.strip() for one in logs.splitlines() if marker in one]
     return {'marker': marker, 'hits': len(hits), 'sample': hits[0][:160] if hits else ''}
 
 
 def deploy_proof_verify(markers, logs_command: str) -> list[dict]:
     """Per marker — whether it is visible in the command output.
+
+    Search: check markers against prod log output, per marker visibility in command output, verify new code in the worker log
 
     Args:
         markers: the markers (`deploy_proof_markers` or your own `--marker`).
@@ -84,7 +93,10 @@ def deploy_proof_verify(markers, logs_command: str) -> list[dict]:
 
 
 def deploy_proof_format(report: list[dict]) -> str:
-    """Report in words: the marker runs or it is not visible."""
+    """Report in words: the marker runs or it is not visible.
+
+    Search: proof report in words, marker running or not visible report, format the proof check results
+    """
     if not report:
         return 'no markers — did the change touch no literals? compare with the diff'
 

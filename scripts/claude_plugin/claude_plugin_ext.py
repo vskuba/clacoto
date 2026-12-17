@@ -1,5 +1,7 @@
 """Extension points: foreign modules are found by name on `sys.path`, without a registry or variables.
 
+Search: plugin extension points by module name prefix, discover session hook extension modules on sys.path, extension points without a registry
+
 Clacoto knows nothing about any specific harness: instead of importing a specific package
 it walks `sys.path` and looks for importable modules with a name by prefix —
 `claude_session_ext_*` for session panels and tables, `claude_hook_ext_*` for hooks.
@@ -46,6 +48,8 @@ _CLAUDE_PLUGIN_EXT_CACHE = {}
 def claude_plugin_ext_modules(prefix: str = CLAUDE_PLUGIN_EXT_SESSION) -> list:
     """The `prefix*` modules visible on `sys.path` — in alphabetical order of name.
 
+    Search: list extension modules by name prefix, which extension modules are on sys.path, memoized walk of floors for extension names
+
     One walk over all floors, memoized for `CLAUDE_PLUGIN_EXT_TTL` seconds while `sys.path`
     stays the same: the name is searched by prefix, not by a list of candidates — an unknown
     clacoto extension will be found itself. A module that does not import (broken, no
@@ -79,6 +83,8 @@ def claude_plugin_ext_modules(prefix: str = CLAUDE_PLUGIN_EXT_SESSION) -> list:
 def claude_plugin_ext_call(prefix: str, name: str, *args, **kwargs) -> list:
     """The results of the `name` function of each module of the `prefix` family; the order — by module name.
 
+    Search: call an extension function with a neutral default, results of each extension module, safe extension call when the module is missing
+
     A module without such a function is skipped; a module that threw on the call too:
     an extension that went out of order belongs in the neutral default behavior,
     not in the fall of a hook or a panel.
@@ -102,6 +108,8 @@ def claude_plugin_ext_call(prefix: str, name: str, *args, **kwargs) -> list:
 def claude_plugin_ext_first(prefix: str, name: str, *args, default=None, **kwargs):
     """The first non-empty result of `name` among the family modules; none — `default`.
 
+    Search: first non-empty extension answer, badge caption from extensions, one extension value with default
+
     For badge and caption functions, where the answer of one extension is the answer.
     """
     for value in claude_plugin_ext_call(prefix, name, *args, **kwargs):
@@ -112,12 +120,17 @@ def claude_plugin_ext_first(prefix: str, name: str, *args, default=None, **kwarg
 
 
 def claude_plugin_ext_any(prefix: str, name: str, *args, **kwargs) -> bool:
-    """True if at least one extension answered truthy (thresholds, permissions)."""
+    """True if at least one extension answered truthy (thresholds, permissions).
+
+    Search: any extension answered yes, boolean extension question thresholds permissions, at least one extension agrees
+    """
     return any(claude_plugin_ext_call(prefix, name, *args, **kwargs))
 
 
 def claude_plugin_ext_merge(prefix: str, name: str, *args, default=None, **kwargs) -> dict:
     """The merged dictionary results of `name`: later in alphabetical module — overwrites.
+
+    Search: merge extension dictionary results, table columns weights from all extensions, later module overwrites dict
 
     For table columns and weights, where each extension adds its own.
     """

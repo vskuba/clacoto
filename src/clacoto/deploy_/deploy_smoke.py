@@ -131,6 +131,8 @@ def deploy_smoke_probe(name: str, argv, cwd, env=None, timeout=DEPLOY_SMOKE_PROB
                        stdin=None) -> dict:
     """One probe: run `argv` in a subprocess, return what it answered — a hang is a result, not a crash.
 
+    Search: run one smoke probe in a subprocess, probe timeout is a result not a crash, capture probe exit code and output
+
     The result: `{'name', 'argv', 'rc', 'timed_out', 'out', 'err'}` — `rc` is `None` when the
     probe timed out or the command could not start at all; the reason is in `err` either way.
     """
@@ -178,7 +180,10 @@ def deploy_smoke_env_clean(extra=None) -> dict:
 
 
 def main() -> int:
-    """The CLI over the check: `python -m clacoto.deploy_.deploy_smoke [root]` — exit 1 on a `stop`."""
+    """The CLI over the check: `python -m clacoto.deploy_.deploy_smoke [root]` — exit 1 on a `stop`.
+
+    Search: smoke check CLI entry point, exit 1 when a probe stops, run smoke over the layer checkout
+    """
     import argparse                                             # noqa: PLC0415
     from clacoto.deploy_.deploy_precheck import (               # noqa: PLC0415
         deploy_precheck_format, deploy_precheck_stopped)

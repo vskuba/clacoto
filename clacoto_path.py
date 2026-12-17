@@ -167,6 +167,8 @@ _PLUGIN_FLOORS = {}           # floor-search cache: home -> [(name, floor)] — 
 def clacoto_path_plugin_enabled(name, cwd=None, home=None) -> bool:
     """Whether the plugin `name` is enabled in the Claude Code settings — by the directory name, without plugin names.
 
+    Search: is the plugin enabled in settings, which plugins are enabled in settings.json, plugin enabled by directory name
+
     Places, in increasing priority: the user's `~/.claude/settings.json` (the directory can be
     reassigned via `CLAUDE_CONFIG_DIR`), then the project's `.claude/settings.json` and
     `.claude/settings.local.json` — the project overrides the user. The key —
@@ -219,6 +221,8 @@ def clacoto_path_plugin_enabled(name, cwd=None, home=None) -> bool:
 def clacoto_path_expand(core=None) -> list:
     """Lay out this layout on `sys.path` and return the added entries.
 
+    Search: lay out the layer floors on sys.path, put hooks scripts src on the import path, extend sys.path for the layer
+
     Entries are inserted right after the layer root entry (or at the end if the root is not on the path):
     the project's own packages stay above, stdlib — below. Idempotent: entries already standing
     are not duplicated.
@@ -259,6 +263,8 @@ def clacoto_path_expand(core=None) -> list:
 
 def clacoto_path_package_guard(core=None) -> list:
     """Keep `src/clacoto` (and anything under it) OFF `sys.path`; return the entries removed.
+
+    Search: keep the package directory off sys.path, bare layer name shadowing a library, src only on the import path
 
     The package dir on the path would let a bare layer name shadow a library: `import json`
     would find `src/clacoto/json` before the stdlib. Only `src` belongs on the path; the short
@@ -453,6 +459,8 @@ def _prime_path_finder():
 def clacoto_path_layer_packages(core=None) -> set:
     """The layer's top-level package names: the children of `src/clacoto/` (dirs and modules).
 
+    Search: list the layer top-level package names, which packages exist in src clacoto, layer package name set
+
     The alias finder's name set and the dispatcher's «is this a layer name» question share
     this one listing. An old checkout without `src/clacoto/` gives the empty set.
     """
@@ -475,6 +483,8 @@ def clacoto_path_layer_packages(core=None) -> set:
 
 def clacoto_path_alias_install(core=None) -> bool:
     """Put the short-name alias finder at the front of `sys.meta_path`, once per process.
+
+    Search: install the short-name alias finder, old short module names keep importing, alias finder at the front of meta path
 
     Returns True when the finder was added by this call. The check is by the marker on the
     finder itself, not by a flag in this module: different copies of `clacoto_path` (a
@@ -507,6 +517,8 @@ def clacoto_path_alias_install(core=None) -> bool:
 
 def clacoto_path_conflicts(roots) -> list:
     """Where same-named packages from different path directories still lose content: a report.
+
+    Search: same-named packages losing content silently, which package copy is never imported, package name conflict report
 
     The project package wins over the layer's namesake, and two kinds of loss stay
     silent — the report lists exactly them:
@@ -551,6 +563,8 @@ def clacoto_path_conflicts(roots) -> list:
 
 def clacoto_path_shadowing(file, roots=None) -> list:
     """Rows about one file being created, same shape as `clacoto_path_conflicts`.
+
+    Search: what would a new file shadow, same-named file earlier on the path, shadowing rows for a file being created
 
     The tool gate asks: `file` does not exist yet (or exists half-way); the rows say what
     its creation would hide (the file is earlier on the path) or what would hide it (a
@@ -656,6 +670,8 @@ def _init_is_code(where) -> bool:
 def clacoto_path_layer_root(start=None):
     """Layer root by a file or directory inside it; the old flat checkout too.
 
+    Search: find the layer root, locate the clacoto checkout directory, layer root from a start directory or env variable
+
     A new checkout is recognized by this file, an old one (projects keep a pinned submodule) —
     by the pair `requirements.txt` + `project_/project_.py`. No false hits: a topic
     directory (`tools/dev`) does not have the second marker.
@@ -683,6 +699,8 @@ def clacoto_path_layer_root(start=None):
 
 def clacoto_path_topic_dirs(core=None) -> list:
     """Directories of this layout that should stand on the path: `hooks/`, `scripts/`, `src/`, the old `tools/` topics, an enabled plugin's floor.
+
+    Search: which layer directories to search for tools in, searchable topic directories list, directories the tool search covers
 
     Strings (for `sys.path`); the package list is given by `layer_dirs`. Topics and plugin floors are found
     by listing (topics — directories of `tools/`, floors — the installations registry), not by a list from memory:
@@ -756,6 +774,8 @@ def clacoto_path_layer_dirs(core=None) -> list:
 def clacoto_path_module_name(where, core=None) -> str:
     """Module name by a file path: `src/clacoto/tool_/tool_find.py` → `clacoto.tool_.tool_find`.
 
+    Search: module name from a file path, fold a path into a dotted module name, name a module by its location
+
     The old addresses still fold to their old names (`tools/dev/tool_/tool_find.py` →
     `tool_.tool_find`): the statistics lines of the old years keep their keys. Project
     (not layer) paths are returned as they were: they have no layout floor.
@@ -801,6 +821,8 @@ def clacoto_path_module_name(where, core=None) -> str:
 def clacoto_path_module_path(module: str, core=None):
     """Module file by name: `clacoto.tool_.tool_find` → `.../src/clacoto/tool_/tool_find.py`; none — None.
 
+    Search: module file by its name, find where a module lives on disk, resolve a dotted address to a file path
+
     The short layer address (`tool_.tool_find`) finds the same file — the consumers have
     not migrated yet. The same address that `module_name` prints, in both directions and
     for both layouts — by it statistics decides whose module it is (the layer or this project).
@@ -828,6 +850,8 @@ def clacoto_path_module_path(module: str, core=None):
 
 def clacoto_path_owner(base, path) -> str:
     """Name of the package-area a file inside the root belongs to (layer or tools directory).
+
+    Search: which package area a file belongs to, package-area name of a layer file, area owner by path
 
     Computes the area from the relative path: `src/clacoto/tool_/tool_find.py` → `tool_`,
     `tools/dev/tool_/tool_find.py` → `tool_` (the old layout),
@@ -898,6 +922,8 @@ def _legacy_module_parts(parts: list) -> list:
 def clacoto_path_module_alias(module) -> str:
     """The current module name by its former address: old-year statistics lines.
 
+    Search: current module name from its former address, rename a module keep statistics keys, old address to new module name
+
     `claude_.hook.*` → `claude_hook.*`, `claude_.plugin.*` → `claude_plugin.*`,
     `claude_.claude_ext` → `claude_plugin.claude_plugin_ext`; `claude_.session.*`
     and the rest — as they were. The gates moved once: `claude_hook.gate.claude_gate_*`
@@ -934,6 +960,8 @@ def _package_bases(core: str) -> list:
 
 def clacoto_path_plugin_floors(home=None) -> list:
     """All floors of installed plugins: `(name, floor)` for those that depend on clacoto.
+
+    Search: floors of installed plugins, clacoto-dependent plugin hooks scripts directories, plugin floors from the installations registry
 
     The installations registry — `<settings dir>/plugins/installed_plugins.json` (the directory is configurable
     via `CLAUDE_CONFIG_DIR`); key `<name>@<marketplace>`, value — a list of records by scopes or a
@@ -1032,6 +1060,8 @@ def _real_paths() -> set:
 def clacoto_path_demote(near_file, script_dir: str = ''):
     """Move the launched file's directory below the floors: a `claude_hook.py` next to
     `hooks/claude_hook/claude_hook_dispatch.py` must not shadow the same-named package.
+
+    Search: demote the script directory below the floors, launched file directory must not shadow the packages, sys.path order for a hook file run
 
     Called by the hooks bootstrap (`python <file>`: `sys.path[0]` is the file's directory, and
     `sitecustomize` may have laid out the paths before `__main__` appeared). A repeated

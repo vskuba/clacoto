@@ -85,13 +85,18 @@ def claude_plugin_hooks_build_from(events: dict, command: str = '', timeouts=Non
 
 
 def claude_plugin_hooks_text_from(events: dict, command: str = '', timeouts=None) -> str:
-    """The hooks.json text of an extension's table — stable indentation, for a compare test."""
+    """The hooks.json text of an extension's table — stable indentation, for a compare test.
+
+    Search: extension hooks.json text for compare test, render hooks table to stable JSON string
+    """
     return json.dumps(claude_plugin_hooks_build_from(events, command, timeouts),
                       indent=2, ensure_ascii=False) + '\n'
 
 
 def claude_plugin_hooks_write_from(events: dict, command: str, root, timeouts=None) -> Path:
     """Write the extension's hooks.json under its own root: the manual entry after a table edit.
+
+    Search: write an extension hooks.json file, manual entry after a table edit for extensions
 
     Args:
         events: the extension's `(event, matcher) → checks` table.
@@ -110,12 +115,17 @@ def claude_plugin_hooks_write_from(events: dict, command: str, root, timeouts=No
 
 
 def claude_plugin_hooks_text() -> str:
-    """The hooks.json text — stable indentation, without Cyrillic escaping."""
+    """The hooks.json text — stable indentation, without Cyrillic escaping.
+
+    Search: hooks.json text stable indentation, render base hooks table to JSON string
+    """
     return json.dumps(claude_plugin_hooks_build(), indent=2, ensure_ascii=False) + '\n'
 
 
 def claude_plugin_hooks_write(root=None) -> Path:
     """Regenerate hooks.json in the checkout (the manual entry after editing the table).
+
+    Search: regenerate hooks.json in the checkout, write hooks file after editing the table
 
     Args:
         root: the layer root; empty — from this module.
