@@ -1,16 +1,21 @@
-"""Tests of the "data → HTML" engine: token substitution, escaping, skipping empty cards,
-bar scaling, layout failures and a CLI round trip over a temporary JSON (no live HTTP needed)."""
+"""Tests of the "data → HTML" engine: token substitution, the report model and the legacy card
+adapter, safe JSON embedding, layout failures and a CLI round trip over a temporary JSON.
+
+The page is an app shell: the model is embedded as JSON and the widgets are drawn client-side,
+so these tests pin the embedding and the adapter shape; the rendered DOM is accepted in the
+browser against `docs/frontend_check_rules.md` (numbers, geometry, frames)."""
 import json
 import re
 
 import pytest
 
-from clacoto.tool_.tool_report import (TOOL_REPORT_EXAMPLE, TOOL_REPORT_LAYOUT, _main,
-                               tool_report_fill, tool_report_html)
+from clacoto.tool_.tool_report import (TOOL_REPORT_EXAMPLE, TOOL_REPORT_LAYOUT,
+                               TOOL_REPORT_MODEL_EXAMPLE, _main, _tool_report_model_from_cards,
+                               tool_report_fill, tool_report_html, tool_report_model_html)
 
 # Mini layout: the same tokens the engine knows, and nothing extra.
 MINI_LAYOUT = ('<html><body><h1>{{PROJECT}}: {{DAYS}}</h1><p>{{ROOT}} · {{GENERATED}}</p>'
-               '<div>{{KPI_TILES}}</div>{{CARDS}}<footer>{{FOOTER}}</footer></body></html>')
+               '<div id="app">{{MODEL_JSON}}</div><footer>{{FOOTER}}</footer></body></html>')
 
 
 def test_fill_replaces_tokens():
@@ -27,18 +32,32 @@ def test_html_renders_repo_layout():
     assert page.lstrip().startswith('<!doctype html>')
     assert '{{' not in page and 'acme' in page and '/srv/acme' in page
     assert 'prefers-color-scheme: dark' in page and '@media print' in page
-    assert 'class="kpi"' in page and '<h2>Table</h2>' in page
+    assert 'class="kpi"' in page and 'const MODEL =' in page  # the renderers and the embedded model
     assert 'http://' not in page and 'https://' not in page  # the page is self-contained
 
 
-def test_html_escapes_every_cell():
+def test_html_embeds_the_model_as_json():
+    """The page embeds the static model as parseable JSON with the card titles inside."""
+    page = tool_report_html(_data())
+    start = page.index('const MODEL = ') + len('const MODEL = ')
+    end = page.index(';\n', start)
+    model = json.loads(page[start:end])
+    assert model['meta']['mode'] == 'static' and model['meta']['project'] == 'acme'
+    titles = [w.get('title') for s in model['sections'] for w in s['widgets']]
+    assert 'Table' in titles
+
+
+def test_html_escapes_tokens_and_neutralizes_json():
+    """Header tokens are escaped server-side and a data closing-script tag is neutralized in the JSON."""
     page = tool_report_html(_data(
         project='<b>project</b>', root='a&b',
         cards=[{'title': 'T', 'head': ['<i>'], 'rows': [['<script>x</script>', '«&»']]},
                {'title': 'S', 'items': ['<li>nested</li>']}]))
-    assert '<script>' not in page and '<i>' not in page
-    assert '&lt;script&gt;x&lt;/script&gt;' in page and '&lt;b&gt;project&lt;/b&gt;' in page
-    assert '&amp;' in page
+    # the header tokens are escaped server-side
+    assert '&lt;b&gt;project&lt;/b&gt;' in page and 'a&amp;b' in page
+    # the card data rides as JSON: a closing script tag from the data is neutralized so it
+    # cannot end the script block; the renderers escape every text node at draw time
+    assert '<script>x</script>' not in page and '<\\/script>' in page
 
 
 def test_html_skips_empty_cards():
@@ -48,21 +67,27 @@ def test_html_skips_empty_cards():
         {'title': 'No items', 'items': []},
         {'title': 'Live', 'rows': [['1']]}]))
     assert 'No rows' not in page and 'No bars' not in page and 'No items' not in page
-    assert '<h2>Live</h2>' in page
+    assert 'Live' in page
 
 
-def test_html_bars_scaled_to_max():
-    page = tool_report_html(_data(cards=[{'title': 'By days', 'bars': [
+def test_adapter_keeps_bars_for_client_scaling():
+    """The adapter keeps bar values intact; scaling to the maximum happens in the renderer."""
+    model = _tool_report_model_from_cards(_data(kpis=[], cards=[{'title': 'By days', 'bars': [
         {'date': '2026-12-01', 'value': 10, 'label': '7+3'},
         {'date': '2026-12-02', 'value': 5, 'label': '5+0'},
         {'date': '2026-12-03', 'value': 0, 'label': '0'}]}]))
-    assert re.findall(r'style="width:(\d+)%', page) == ['100', '50', '0']
-    assert '2026-12-02' in page and '7+3' in page
+    widget = model['sections'][0]['widgets'][0]
+    assert widget['type'] == 'timeseries'
+    assert [b['value'] for b in widget['bars']] == [10, 5, 0]  # scaling happens in the renderer
+    assert '2026-12-02' in tool_report_html(_data(cards=[{'title': 'By days', 'bars': [
+        {'date': '2026-12-02', 'value': 5, 'label': '5+0'}]}]))
 
 
-def test_html_zero_bars_do_not_divide_by_zero():
-    assert 'width:0%' in tool_report_html(_data(cards=[{'title': 'Silence',
+def test_adapter_accepts_zero_bars():
+    """A zero-value bar builds without a divide-by-zero at adapter time."""
+    model = _tool_report_model_from_cards(_data(kpis=[], cards=[{'title': 'Silence',
                                                         'bars': [{'date': 'd', 'value': 0}]}]))
+    assert model['sections'][0]['widgets'][0]['bars'][0]['value'] == 0  # no divide-by-zero at build
 
 
 def test_html_missing_layout_raises(tmp_path):
@@ -73,12 +98,14 @@ def test_html_missing_layout_raises(tmp_path):
 def test_html_custom_layout(tmp_path):
     page = tool_report_html(_data(), layout=_mini_layout(tmp_path))
     assert page.startswith('<html>') and 'acme: 7' in page and '/srv/acme' in page
+    assert '{{' not in page
 
 
 def test_html_defaults_generated_and_footer():
     page = tool_report_html({'project': 'p', 'days': 1, 'root': '/'})
     assert re.search(r'gathered \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}', page)
-    assert 'clacoto.tool_.tool_report' in page and 'class="card"' not in page
+    assert 'clacoto.tool_.tool_report' in page
+    assert '"sections":[]' in page  # no kpis and no cards — an empty static model
 
 
 def test_html_bad_card_raises():
@@ -87,6 +114,32 @@ def test_html_bad_card_raises():
     with pytest.raises(ValueError, match='without a number'):
         tool_report_html(_data(cards=[{'title': 'Bars',
                                        'bars': [{'date': 'd', 'value': 'many'}]}]))
+    with pytest.raises(ValueError, match='must be a dict'):
+        tool_report_html(_data(cards=['not a dict']))
+
+
+def test_model_html_embeds_and_renders():
+    """The live model page carries the interval controls, the embedded section and the renderers."""
+    page = tool_report_model_html(TOOL_REPORT_MODEL_EXAMPLE)
+    assert page.lstrip().startswith('<!doctype html>') and '{{' not in page
+    assert 'http://' not in page and 'https://' not in page
+    assert 'data-interval="30d"' in page and 'id="compare"' in page and 'id="project"' in page
+    assert '"id":"overview"' in page and 'function renderTimeseries' in page
+
+
+def test_model_html_requires_sections():
+    """A model without a sections list is rejected with a clear ValueError."""
+    with pytest.raises(ValueError, match='sections list'):
+        tool_report_model_html({'meta': {}, 'days': []})
+
+
+def test_model_html_neutralizes_double_braces():
+    """A double brace in the data is neutralized so it cannot read as an unfilled layout token."""
+    model = {'version': 1, 'meta': {'title': 'T', 'mode': 'live'}, 'days': [],
+             'sections': [{'id': 's', 'title': '{{weird}}', 'group': '', 'order': 1,
+                           'data': {}, 'items': {}, 'widgets': []}]}
+    page = tool_report_model_html(model)  # a `{{` in the data must not read as an unfilled token
+    assert '{{' not in page and '{\\u007b' in page
 
 
 def test_cli_roundtrip(tmp_path, capsys):
@@ -98,7 +151,17 @@ def test_cli_roundtrip(tmp_path, capsys):
     assert '{{' not in out_path.read_text(encoding='utf-8')
 
     assert _main(['--data', str(data_path), '--layout', _mini_layout(tmp_path)]) == 0
-    assert '<h2>Table</h2>' in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert 'Table' in out and '{{' not in out
+
+
+def test_cli_model_shape_detected(tmp_path, capsys):
+    """The CLI detects a sections-bearing JSON and renders it through the model path."""
+    data_path = tmp_path / 'model.json'
+    data_path.write_text(json.dumps(TOOL_REPORT_MODEL_EXAMPLE, ensure_ascii=False), encoding='utf-8')
+    assert _main(['--data', str(data_path)]) == 0
+    out = capsys.readouterr().out
+    assert 'data-interval="30d"' in out and '"id":"overview"' in out
 
 
 def test_cli_bad_input_explained(tmp_path, capsys):
@@ -131,6 +194,15 @@ def test_cli_example_renders(capsys):
     assert kinds == {'rows', 'bars', 'items'}  # the example shows all three kinds of card
     assert '{{' not in tool_report_html(data)
     assert TOOL_REPORT_LAYOUT.endswith('project/report/tool_report.html')
+
+
+def test_cli_example_model_renders(capsys):
+    """--example-model prints the model shape and it renders without unfilled tokens."""
+    assert _main(['--example-model']) == 0
+    model = json.loads(capsys.readouterr().out)
+    assert {'version', 'meta', 'days', 'sections'} <= set(model)
+    assert model['sections'][0]['id'] == 'overview'
+    assert '{{' not in tool_report_model_html(model)
 
 
 # ── implementation details ──

@@ -1,9 +1,12 @@
-"""Tests for the statistics engine: collection from synthetic journals, scopes and the three report forms."""
+"""Tests for the statistics engine: collection from synthetic journals, scopes, the report forms,
+the per-day report model (buckets, intervals, summary deltas) and the CLI."""
 import json
 import os
 import time
 
-from clacoto.tool_.tool_stats import (_main, tool_stats_collect, tool_stats_html, tool_stats_report)
+from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_interval_days,
+                               _tool_stats_previous_days, tool_stats_collect, tool_stats_html,
+                               tool_stats_model, tool_stats_report, tool_stats_summary)
 
 # The tests' "now": fixed, so report dates do not depend on the minute of the run.
 NOW = time.time()
@@ -67,7 +70,7 @@ def test_html_selfcontained(tmp_path):
 
 
 def test_html_layout_template(tmp_path):
-    """Layout comes from the in-repository template: file in place, tokens filled, sections intact."""
+    """Layout comes from the in-repository template: file in place, tokens filled, model embedded."""
     import os
     from clacoto.tool_ import tool_stats as module
     layout = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(module.__file__))),
@@ -75,11 +78,11 @@ def test_html_layout_template(tmp_path):
     assert os.path.isfile(layout), layout
     page = tool_stats_html(_collect(tmp_path))
     assert '{{' not in page  # there are no unfilled tokens
-    for title in ('Statistics', 'Tools', 'By day'):
-        assert f'<h2>{title}</h2>' in page, title
-    assert 'class="kpi"' in page and '@media print' in page
     assert 'Tool usage stats for the project' in page
-    assert page.count('href="#sec-') == page.count('<section class="card"')  # the menu leads to every section
+    assert 'class="kpi"' in page and '@media print' in page and 'const MODEL =' in page
+    for title in ('Statistics', 'Tools', 'By day'):  # the section titles ride in the embedded model
+        assert title in page, title
+    assert 'function renderMenu' in page  # the left menu is drawn from the sections
     import re
     assert re.search(r'\d{2}\.\d{2}\.\d{4} – \d{2}\.\d{2}\.\d{4}', page)  # window period in the title line
 
@@ -88,15 +91,18 @@ def test_html_escapes_queries(tmp_path):
     data = _collect(tmp_path)
     data['weak'].append({'count': 1, 'query': '<script>alert(1)</script>', 'offered': ''})
     page = tool_stats_html(data)
-    assert '<script>alert(1)</script>' not in page and '&lt;script&gt;' in page
+    # the query rides as JSON: a closing script tag from the data is neutralized so it cannot
+    # end the script block; the renderer escapes the text node at draw time (browser acceptance)
+    assert '<script>alert(1)</script>' not in page and '<\\/script>' in page
 
 
 def test_main_json_and_files(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_collect',
-                        lambda **kw: _collect(tmp_path, days=kw.get('days', 7)))
-    assert _main(['--days', '3', '--json']) == 0
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
+                        lambda **kw: _model(tmp_path))
+    assert _main(['7d', '--json']) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data['days'] == 3 and data['totals']['catalog'] == 2
+    assert data['version'] == 1 and data['meta']['mode'] == 'live'
+    assert any(s['id'] == 'overview' for s in data['sections'])
     html_path = str(tmp_path / 'out.html')
     assert _main(['--html', html_path]) == 0
     assert '<!doctype html>' in open(html_path, encoding='utf-8').read()
@@ -110,8 +116,8 @@ def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
         with open(out_pdf, 'w') as out:
             out.write('%PDF-1.4 fake')
 
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_collect',
-                        lambda **kw: _collect(tmp_path, days=kw.get('days', 7)))
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
+                        lambda **kw: _model(tmp_path))
     monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_pdf', fake_pdf)
     out_pdf = str(tmp_path / 'out.pdf')
     assert _main(['--pdf', out_pdf]) == 0
@@ -153,9 +159,132 @@ def test_recipes_chain_marks(tmp_path):
     data['recipes'][0]['chain'] = [{'text': 'step', 'lexical': 'aaa', 'reranker': 'bbb',
                                     'reranker_score': 0.9}]
     page = tool_stats_html(data)
-    assert 'class="chain"' in page and 'tool-y' in page and 'ck-y' in page and 'tool-g' in page
+    # the chain fragment rides as a JSON string (quotes escaped); the colour classes survive
+    assert 'chain-line' in page and 'tool-y' in page and 'ck-y' in page and 'tool-g' in page
     report = tool_stats_report(data)
     assert 'Tool chain' in report and 'aaa ✓ → bbb ✓' in report
+
+
+def test_model_shape_and_sections(tmp_path):
+    """The model carries version, live meta, ordered days and the five sections with widget specs."""
+    model = _model(tmp_path)
+    assert model['version'] == 1 and model['meta']['mode'] == 'live'
+    assert model['meta']['title'] == 'Clacoto stats'
+    ids = [s['id'] for s in model['sections']]
+    assert ids == ['overview', 'tools', 'search', 'recipes', 'projects']
+    assert model['days'] and model['days'] == sorted(model['days'])
+    for section in model['sections']:
+        assert {'id', 'title', 'group', 'order', 'data', 'items', 'widgets'} <= set(section)
+        assert all('type' in w for w in section['widgets'])
+
+
+def test_model_buckets_per_day_and_project(tmp_path):
+    """Runs and searches bucket per day under their own project labels, in-scope and foreign alike."""
+    model = _model(tmp_path)
+    overview = next(s for s in model['sections'] if s['id'] == 'overview')
+    # the in-scope run and the foreign run land on different days under their own project labels
+    runs = sum(b.get('runs', 0) for day in overview['data'].values() for b in day.values())
+    assert runs == 2
+    searches = sum(b.get('searches', 0) for day in overview['data'].values() for b in day.values())
+    assert searches == 2
+    projects = {p for day in overview['data'].values() for p in day}
+    assert 'proj' in projects and 'other' in projects
+
+
+def test_model_tools_layer_and_failures(tmp_path):
+    """The tools section merges run tuples and flags catalog modules as layer, foreign tools as project."""
+    model = _model(tmp_path)
+    tools = next(s for s in model['sections'] if s['id'] == 'tools')
+    merged = _tool_stats_aggregate(model, 'tools', model['days'])
+    assert merged['metrics']['runs'] == 2
+    names = set(merged['items']['tools'])
+    assert 'tool_.tool_stats' in names and 'other_.thing' in names
+    # the layer flag: a catalog module name is layer, a foreign project tool is not
+    meta = tools['items']['tools']
+    assert meta['tool_.tool_stats']['layer'] is True
+    assert meta['other_.thing']['layer'] is False
+
+
+def test_model_search_followed_and_zero(tmp_path):
+    """Search buckets count finds, the zero-result weak search, the followed hit and the new miss group."""
+    model = _model(tmp_path)
+    sea = _tool_stats_aggregate(model, 'search', model['days'])
+    assert sea['metrics']['finds'] == 2
+    assert sea['metrics']['zero'] == 1          # the weak empty search
+    assert sea['metrics']['followed'] == 1      # tool_.tool_stats ran within the window after the hit
+    assert sea['metrics']['miss_events'] == 1
+    assert sea['metrics']['miss_new'] == 1      # first sight of the miss group
+
+
+def test_model_privacy_no_context_no_bodies(tmp_path):
+    """The miss context (last human message) is dropped; only names, counts and query texts ride along."""
+    model = _model(tmp_path)
+    blob = json.dumps(model, ensure_ascii=False)
+    assert 'what is here?' not in blob          # the miss `context` (last human message) is dropped
+    # no command bodies: only tool names, counts and journal query texts ride along
+    assert 'no such module xyz' in blob         # a journal query text is allowed
+    miss = next(s for s in model['sections'] if s['id'] == 'search')
+    assert all('context' not in meta for meta in miss['items'].get('misses', {}).values())
+
+
+def test_model_summary_deltas(tmp_path):
+    """The terminal summary prints the KPI lines; 'all' has no previous interval so no delta chips."""
+    model = _model(tmp_path)
+    text = tool_stats_summary(model, 'all')
+    assert text.startswith('Clacoto stats —')
+    assert 'Runs: 2' in text and 'Searches (probes excluded): 2' in text
+    assert 'Not found events: 1' in text
+    # "all" has no previous interval — no delta chips
+    assert 'vs previous' not in text
+
+
+def test_model_interval_and_previous_days(tmp_path):
+    """Interval selection picks today/Nd/all and the previous span is the equal-length slice before it."""
+    model = _model(tmp_path)
+    days = model['days']
+    assert _tool_stats_interval_days(model, 'all') == days
+    assert _tool_stats_interval_days(model, 'today') == days[-1:]
+    assert _tool_stats_interval_days(model, '1d') == days[-1:]
+    last2 = _tool_stats_interval_days(model, '2d')
+    assert last2 == days[-2:]
+    prev = _tool_stats_previous_days(model, last2)
+    assert prev == days[-4:-2]                  # the equal-length span immediately before
+    assert _tool_stats_previous_days(model, days) == []  # "all" has no previous
+
+
+def test_model_custom_range(tmp_path):
+    """A custom range keeps only the days between since and until, inclusive."""
+    model = _model(tmp_path)
+    days = model['days']
+    picked = _tool_stats_interval_days(model, 'custom', since=days[1], until=days[2])
+    assert picked == [d for d in days if days[1] <= d <= days[2]]
+
+
+def test_model_project_filter_narrows(tmp_path):
+    """Aggregating one project drops the foreign run from the totals."""
+    model = _model(tmp_path)
+    all_runs = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']['runs']
+    proj_runs = _tool_stats_aggregate(model, 'overview', model['days'], 'proj')['metrics']['runs']
+    assert all_runs == 2 and proj_runs == 1     # the foreign 'other' run drops out
+
+
+def test_main_bad_interval_and_dates(tmp_path, monkeypatch, capsys):
+    """An unknown interval or a non-ISO date exits 2 with an explained stderr line."""
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model', lambda **kw: _model(tmp_path))
+    assert _main(['banana']) == 2
+    assert 'unknown interval' in capsys.readouterr().err
+    assert _main(['--since', '12/01/2026']) == 2
+    assert 'YYYY-MM-DD' in capsys.readouterr().err
+
+
+def test_main_summary_and_html_path(tmp_path, monkeypatch, capsys):
+    """The default run prints the summary KPIs and the written HTML path."""
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model', lambda **kw: _model(tmp_path))
+    monkeypatch.setenv('TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
+    assert _main(['all']) == 0
+    out = capsys.readouterr().out
+    assert 'Clacoto stats —' in out and 'Runs: 2' in out
+    assert 'HTML: ' in out and out.rstrip().endswith('.html')
 
 
 def _write(tmp_path, name, rows):
@@ -205,3 +334,17 @@ def _collect(tmp_path, **kwargs):
     kwargs.setdefault('missing_path', missing)
     kwargs.setdefault('catalog', CATALOG)
     return tool_stats_collect(**kwargs)
+
+
+def _model(tmp_path, **kwargs):
+    usage, recipes, missing = _journals(tmp_path)
+    kwargs.setdefault('days', 7)
+    kwargs.setdefault('root', str(tmp_path / 'proj'))
+    kwargs.setdefault('now', NOW)
+    kwargs.setdefault('usage_path', usage)
+    kwargs.setdefault('recipes_path', recipes)
+    kwargs.setdefault('missing_path', missing)
+    kwargs.setdefault('catalog', CATALOG)
+    return tool_stats_model(**kwargs)
+
+

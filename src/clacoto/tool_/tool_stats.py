@@ -1,41 +1,64 @@
-"""The whole picture for the project tools over N days in one shot: CLI and hook command.
+"""The whole picture for the project tools over any period in one shot: `cct stats`, CLI and hook command.
 
-Gathers into one dictionary what was run, how searches ended, which recipes were shown
-and saved, and what was not found — from three journals (`~/.cache/tool_usage/usage.jsonl`,
-the `tool_find_journal` recipe journal, the `tool_missing` miss registry) and the `tool_catalog`
-catalog. The report prints to the terminal (markdown), to an HTML file (single layout `tool_.tool_report`,
-own CSS, no external libraries) or to PDF (Chrome print from `pdf_.pdf_`). The same picture is
-available from Claude Code as the hook command `/tool-stats` without a single model token — see
-`claude_/hook/claude_hook_tool_stats`.
+Gathers what was run, how searches ended, which recipes were shown and saved, and what was not
+found — from three journals (`~/.cache/tool_usage/usage.jsonl`, the `tool_find_journal` recipe
+journal, the `tool_missing` miss registry) and the `tool_catalog` catalog.
+
+Two forms live here, one collection core:
+
+* `tool_stats_model` — the report model `{version, meta, days, sections}`: ONE collection over a
+  90-day window into per-day buckets per section; the HTML (`tool_.tool_report`, one layout)
+  switches the interval (Today/7d/30d/90d/All/custom), the comparison with the previous interval
+  and the project filter client-side over the embedded buckets. `cct stats [7d|30d|90d|all]
+  [--project P] [--open] [--json]` prints 5–10 key KPI lines with deltas and writes the HTML to
+  `.clacoto/report/stats-<YYYYMMDD-HHMM>.html` (gitignored; outside a project —
+  `~/.cache/clacoto/report/`).
+* `tool_stats_collect` + `tool_stats_report` — the legacy markdown picture over N days, kept for
+  the hook command `/tool-stats` (a deprecated alias of `cct stats`, see `clacoto_alias`).
+
+Privacy: the model carries tool names, counts, durations and the query texts the journals already
+store — never prompt text, never command bodies, never the miss `context` (a human message).
 
 ⚠ Event-to-project binding goes by `cwd` (an explicit event field or a session→folder map from
 the recipe journal and transcript slugs), not by the `project` label: search events carry a label
 that may be a module name (`tool_find_steps`), not a project. Old records without `cwd` are
 attributed only by label or session — a documented limitation, see `docs/tool_report.md`.
 
-Search: project statistics; tool usage over days; weak searches and misses report.
+Search: project statistics; tool usage over days; weak searches and misses report;
+cct stats interval report with deltas; per-day buckets stats model.
 """
 import argparse
+import bisect
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import escape
+from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
-from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog
+from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
 from clacoto.tool_.tool_find_journal import tool_find_journal_load
 from clacoto.tool_.tool_missing import tool_missing_load
-from clacoto.tool_.tool_report import tool_report_chain_html, tool_report_chain_plain, tool_report_html
-from clacoto.tool_.tool_usage import tool_usage_load, tool_usage_name_key, tool_usage_stats
+from clacoto.tool_.tool_report import (tool_report_chain_html, tool_report_chain_plain,
+                                       tool_report_html, tool_report_model_html)
+from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
+                                      tool_usage_name_key, tool_usage_stats)
 
 # Default number of days and rows in the report tables.
 TOOL_STATS_DEFAULT_DAYS = 7
 TOOL_STATS_TOP = 25
+
+# The report model: one collection window (the journal retention horizon), per-day buckets.
+TOOL_STATS_WINDOW_DAYS = 90
+TOOL_STATS_MODEL_VERSION = 1
+TOOL_STATS_DEFAULT_INTERVAL = '30d'
+TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
 # Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
 TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
@@ -108,6 +131,180 @@ def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', r
     }
 
 
+def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root: str = '',
+                     now: float = 0.0, usage_path: str = '', recipes_path: str = '',
+                     missing_path: str = '', catalog: list | None = None,
+                     interval: str = '', since: str = '', until: str = '') -> dict:
+    """
+    The report model: one collection over the window into per-day buckets per section.
+
+    Search: collect the stats report model, per-day buckets per section, build the 90-day stats model
+
+    The shape is `{version, meta, days, sections}`; a section is `{id, title, group, order,
+    data, items, widgets}` — `data[day][project]` holds the day's numeric metrics (and the
+    per-item tuples), `items` the static item metadata, `widgets` the render specs. The HTML
+    switches intervals, the previous-interval comparison and the project filter client-side
+    over these buckets; a new section is data + a widget spec, never template code.
+
+    Args:
+        days: collection window in days from `now`; 0 — the whole journal ("all").
+        project: project name or path; empty — all projects (the HTML project filter narrows).
+        root: project root; empty — derived as in `tool_stats_collect`.
+        now: "now" in seconds; 0 — `time.time()`.
+        usage_path, recipes_path, missing_path: journal files for tests; empty — defaults.
+        catalog: a ready `tool_catalog` catalog; empty — built on its own.
+        interval: the initial interval selection (`today`, `7d`, `30d`, `90d`, `all`, `custom`).
+        since, until: the custom range bounds (`YYYY-MM-DD`), with `interval='custom'`.
+
+    Returns:
+        dict: the model. Probe/synthetic events are excluded (`tool_usage_event_live`);
+        no prompt text, no command bodies, no miss `context` — the report may be shared.
+    """
+    now = float(now or time.time())
+    root = _tool_stats_root(root, project) or os.getcwd()
+    short = project if project and _tool_stats_is_name(project) else os.path.basename(root)
+    days = int(days)
+    since_ts = now - days * 86400 if days else 0.0
+    events = [e for e in tool_usage_load(usage_path, days=days) if tool_usage_event_live(e)]
+    recipes = tool_find_journal_load(recipes_path, since=since_ts)
+    miss_rows = tool_missing_load(days=days, path=missing_path)
+    if project:
+        events = [e for e in events
+                  if _tool_stats_in_scope(e, root, short, _tool_stats_session_cwds(e, recipes_path))]
+        recipes = [r for r in recipes
+                   if _tool_stats_is_dir(r.get('cwd', ''), root)
+                   or str(r.get('cwd', '')).rstrip(os.sep).rsplit(os.sep, 1)[-1] == short]
+        miss_rows = [r for r in miss_rows
+                     if _tool_stats_is_dir(r.get('cwd', ''), root) or r.get('project') == short]
+    catalog = tool_catalog(TOOL_CATALOG_ROOT) if catalog is None else catalog
+    funcs = _tool_stats_funcs(catalog)
+    modules = {tool_catalog_module_name(str(r.get('where') or '')) for r in catalog or []
+               if r.get('where')}
+    run_names = {tool_usage_name_key(str(e.get('name') or '')) for e in events
+                 if e.get('kind') == 'run'}
+    used = sum(1 for f in funcs if any(n == f or n.startswith(f + '.') or f.startswith(n + '.')
+                                       for n in run_names))
+    sections = _tool_stats_sections()
+    data = {s['id']: {} for s in sections}
+    items = {s['id']: {} for s in sections}
+    _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path)
+    _tool_stats_cap_items(data, items)
+    overview = data['overview']
+    start = (datetime.fromtimestamp(since_ts).date() if days
+           else _tool_stats_first_date(events, recipes, miss_rows, now))
+    day_list = [(start + timedelta(days=i)).strftime('%Y-%m-%d')
+                for i in range((datetime.fromtimestamp(now).date() - start).days + 1)]
+    for section in sections:
+        section['data'] = data[section['id']]
+        section['items'] = items[section['id']]
+    return {
+        'version': TOOL_STATS_MODEL_VERSION,
+        'meta': {
+            'title': 'Clacoto stats', 'mode': 'live',
+            'project': short if project else 'all projects', 'root': root,
+            'generated': now,
+            'generated_text': datetime.fromtimestamp(now).strftime('%d.%m.%Y %H:%M'),
+            'window_days': days, 'since': since_ts, 'until': now,
+            'interval': interval or TOOL_STATS_DEFAULT_INTERVAL,
+            'custom_since': since, 'custom_until': until,
+            'projects': sorted({p for day in overview.values() for p in day}),
+            'catalog': len(funcs), 'catalog_used': used,
+            'catalog_used_pct': round(100 * used / len(funcs), 1) if funcs else 0.0,
+            'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
+                      'the recipe shown journal, the miss registry. Project attribution goes by cwd; '
+                      'old records without cwd fall back to the session map and the label. '
+                      'Tool names, counts and journal query texts only — no prompt text, '
+                      'no command bodies.',
+        },
+        'days': day_list,
+        'sections': sections,
+    }
+
+
+def tool_stats_summary(model: dict, interval: str = '', project: str = '',
+                       since: str = '', until: str = '') -> str:
+    """
+    The terminal picture: 5–10 key KPI lines with deltas vs the previous equal interval.
+
+    Search: terminal stats summary with deltas, key kpi lines vs previous interval, short stats output
+
+    Args:
+        model: a `tool_stats_model` dictionary.
+        interval: `today`, `Nd`, `all` or `custom`; empty — the model's initial interval.
+        project: a project label to narrow the buckets; empty — all embedded projects.
+        since, until: the custom range bounds (`YYYY-MM-DD`).
+
+    Returns:
+        str: the header line and the KPI lines, ready to print; the HTML path is the caller's line.
+    """
+    days = _tool_stats_interval_days(model, interval, since, until)
+    prev = _tool_stats_previous_days(model, days)
+    cur = _tool_stats_aggregate(model, 'overview', days, project)
+    old = _tool_stats_aggregate(model, 'overview', prev, project) if prev else None
+    sea = _tool_stats_aggregate(model, 'search', days, project)
+    sea_old = _tool_stats_aggregate(model, 'search', prev, project) if prev else None
+    m, o = cur['metrics'], old['metrics'] if old else None
+    s, so = sea['metrics'], sea_old['metrics'] if sea_old else None
+    label = _tool_stats_interval_label(model, days, interval, since, until)
+    span = f'{days[0]} – {days[-1]}' if days else 'no days'
+    lines = [f"Clacoto stats — {model['meta']['project']} — {label} ({span})"
+             + (f' vs previous {len(prev)} d' if prev else '')]
+
+    def add(name, value, before, invert=False, pp=False):
+        text = f'{value:.1f}%' if pp else str(value)
+        delta = _tool_stats_delta(value, before, invert=invert, pp=pp)
+        lines.append(f'{name}: {text}' + (f' ({delta})' if delta else ''))
+
+    def rate(src, num, den):
+        return 100 * src.get(num, 0) / src[den] if src and src.get(den) else (0.0 if src else None)
+
+    add('Runs', m.get('runs', 0), o.get('runs', 0) if o else None)
+    add('Failures (rc!=0)', m.get('failures', 0), o.get('failures', 0) if o else None, invert=True)
+    add('Searches (probes excluded)', m.get('searches', 0), o.get('searches', 0) if o else None)
+    add('Hit rate', rate(s, 'hits', 'finds'), rate(so, 'hits', 'finds'), pp=True)
+    add('Followed by a run', rate(s, 'followed', 'finds'), rate(so, 'followed', 'finds'), pp=True)
+    add('Sessions', len(cur['sessions']), len(old['sessions']) if old else None)
+    shown, shown_old = m.get('recipes_shown', 0), o.get('recipes_shown', 0) if o else None
+    lines.append(f"Recipes shown/run: {shown}/{m.get('recipes_run', 0)}"
+                 + (f" ({_tool_stats_delta(shown, shown_old)})" if shown_old is not None else ''))
+    add('Zero-result searches', m.get('searches_zero', 0), o.get('searches_zero', 0) if o else None,
+        invert=True)
+    add('Not found events', m.get('miss_events', 0), o.get('miss_events', 0) if o else None, invert=True)
+    return '\n'.join(lines)
+
+
+def tool_stats_write(model: dict, path: str = '') -> str:
+    """
+    Write the model as the self-contained HTML report; return the file path.
+
+    Search: write the stats html report file, save the stats report to the report dir, stats html path
+
+    Args:
+        model: a `tool_stats_model` dictionary.
+        path: an explicit file path; empty — `stats-<YYYYMMDD-HHMM>.html` in the reports dir
+            (`tool_stats_reports_dir`: `.clacoto/report/` in a project, `~/.cache/clacoto/report/`
+            elsewhere). A project's `.clacoto/.gitignore` gets `report/` — reports stay out of git.
+
+    Returns:
+        str: the absolute path of the written file.
+    """
+    if not path:
+        stamp = datetime.fromtimestamp(float(model['meta'].get('generated') or time.time()))
+        path = os.path.join(tool_stats_reports_dir(), f'stats-{stamp.strftime("%Y%m%d-%H%M")}.html')
+    path = os.path.abspath(os.path.expanduser(path))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as out:
+        out.write(tool_report_model_html(model))
+    root = str(model['meta'].get('root') or '')
+    if root and path.startswith(os.path.join(root, CLACOTO_DIR) + os.sep):
+        try:  # the project machinery owns the ignore row; a failure must not drop the report
+            from clacoto.project.project_tools import _project_tools_core_ignore
+            _project_tools_core_ignore(Path(root))
+        except Exception:
+            pass
+    return path
+
+
 def tool_stats_report(data: dict) -> str:
     """
     A statistics report in words and tables for the terminal: totals, tools, weak searches,
@@ -161,19 +358,20 @@ def tool_stats_report(data: dict) -> str:
 
 def tool_stats_html(data: dict) -> str:
     """
-    The same report as a self-contained HTML page: the statistics are shaped into the data form
-    of `tool_.tool_report.tool_report_html`, the layout (CSS, header, tiles, cards, print) lives
-    in the `project_/report/tool_report.html` template. Reads on light and dark backgrounds,
-    prints to PDF with the same file.
+    The report as a self-contained HTML page from the one shared layout (`tool_.tool_report`).
 
     Search: statistics as self contained html page, stats shaped into data form, build the stats html report
 
     Args:
-        data: a `tool_stats_collect` dictionary.
+        data: a `tool_stats_model` dictionary (the live report: per-day buckets, client-side
+            intervals) or a legacy `tool_stats_collect` dictionary (static cards — the hook's
+            `/tool-stats html|pdf` path keeps working).
 
     Returns:
         str: a full `<!doctype html>…` document — open as a file or print to PDF.
     """
+    if 'sections' in data:
+        return tool_report_model_html(data)
     t = data['totals']
     days_rows = data.get('daily') or []
     period = ''
@@ -210,6 +408,7 @@ def tool_stats_html(data: dict) -> str:
                                      for d in data['daily']]},
     ]
     return tool_report_html({
+        'title': 'Tool usage stats for the project',
         'project': data['project'], 'days': data['days'], 'root': data['root'],
         'kpis': [(t['catalog'], 'tools in catalog'),
                  (f'{t["catalog_used"]} ({t["catalog_used_pct"]}%)', 'used'),
@@ -508,6 +707,366 @@ def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> l
     return list(reversed(out))
 
 
+def _tool_stats_sections() -> list:
+    """The section registry: id, title, group, order and the widget specs — data only, no template code.
+
+    A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`);
+    `metric`/`num`/`den` name per-day bucket metrics, `items` a per-day item map, `source` another
+    section's buckets (the Projects rollup). A new section adds data + specs here, never template code.
+    """
+    return [
+        {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1, 'widgets': [
+            {'type': 'kpi', 'id': 'runs', 'label': 'Tool runs', 'metric': 'runs'},
+            {'type': 'kpi', 'id': 'failures', 'label': 'Failures (rc!=0)', 'metric': 'failures',
+             'invert': True},
+            {'type': 'kpi', 'id': 'searches', 'label': 'Searches', 'metric': 'searches'},
+            {'type': 'kpi', 'id': 'hit_rate', 'label': 'Hit rate', 'num': 'searches_hits',
+             'den': 'searches', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'sessions', 'label': 'Sessions', 'metric': 'sessions',
+             'agg': 'union'},
+            {'type': 'kpi', 'id': 'recipes_shown', 'label': 'Recipes shown', 'metric': 'recipes_shown'},
+            {'type': 'kpi', 'id': 'recipes_run', 'label': 'Recipe runs', 'metric': 'recipes_run'},
+            {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found', 'metric': 'miss_events',
+             'invert': True},
+            {'type': 'timeseries', 'id': 'activity', 'title': 'Activity per day',
+             'series': [{'label': 'Runs', 'metric': 'runs'},
+                        {'label': 'Searches', 'metric': 'searches'},
+                        {'label': 'Misses', 'metric': 'miss_events'}]},
+        ]},
+        {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2, 'widgets': [
+            {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
+            {'type': 'kpi', 'id': 'unique', 'label': 'Unique tools', 'items': 'tools', 'agg': 'keys'},
+            {'type': 'kpi', 'id': 'failures', 'label': 'Failures (rc!=0)', 'metric': 'failures',
+             'invert': True},
+            {'type': 'kpi', 'id': 'avg_sec', 'label': 'Avg run time', 'num': 'sec_sum', 'den': 'runs',
+             'format': 'sec'},
+            {'type': 'bar', 'id': 'layer_split', 'title': 'Layer vs project tools',
+             'metrics': [{'label': 'Layer tools', 'metric': 'layer_runs'},
+                         {'label': 'Project tools', 'metric': 'project_runs'}]},
+            {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day',
+             'series': [{'label': 'Runs', 'metric': 'runs'},
+                        {'label': 'Failures', 'metric': 'failures'}]},
+            {'type': 'bar', 'id': 'top_tools', 'title': 'Top tools by runs', 'items': 'tools',
+             'value': 0, 'top': 10},
+            {'type': 'bar', 'id': 'top_failures', 'title': 'Top failures (rc!=0)', 'items': 'tools',
+             'value': 1, 'top': 10},
+            {'type': 'table', 'id': 'tools_table', 'title': 'All tools', 'items': 'tools',
+             'columns': [{'label': 'Tool', 'key': 'key'}, {'label': 'Layer', 'key': 'layer'},
+                         {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
+                         {'label': 'Avg sec', 'key': 2, 'per': 0, 'format': 'sec'}]},
+        ]},
+        {'id': 'search', 'title': 'Search', 'group': 'Usage', 'order': 3, 'widgets': [
+            {'type': 'kpi', 'id': 'finds', 'label': 'Searches (probes excluded)', 'metric': 'finds'},
+            {'type': 'kpi', 'id': 'hit_rate', 'label': 'Hit rate', 'num': 'hits', 'den': 'finds',
+             'format': 'pct'},
+            {'type': 'kpi', 'id': 'followed_rate', 'label': 'Followed by a run', 'num': 'followed',
+             'den': 'finds', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'zero', 'label': 'Zero-result searches', 'metric': 'zero',
+             'invert': True},
+            {'type': 'funnel', 'id': 'funnel', 'title': 'Search funnel',
+             'steps': [{'label': 'Searches', 'metric': 'finds'},
+                       {'label': 'With results', 'metric': 'hits'},
+                       {'label': 'Followed by a run', 'metric': 'followed'}]},
+            {'type': 'timeseries', 'id': 'finds_day', 'title': 'Searches per day',
+             'series': [{'label': 'Searches', 'metric': 'finds'},
+                        {'label': 'Zero-result', 'metric': 'zero'}]},
+            {'type': 'list', 'id': 'zero_queries', 'title': 'Zero-result queries',
+             'items': 'zero_queries', 'top': 15},
+            {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found events', 'metric': 'miss_events',
+             'invert': True},
+            {'type': 'kpi', 'id': 'miss_new', 'label': 'New miss groups', 'metric': 'miss_new'},
+            {'type': 'table', 'id': 'miss_table', 'title': 'Not found / requested', 'items': 'misses',
+             'columns': [{'label': 'Query', 'key': 'step'}, {'label': 'Project', 'key': 'project'},
+                         {'label': 'Times', 'key': 0}]},
+        ]},
+        {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4, 'widgets': [
+            {'type': 'kpi', 'id': 'shown', 'label': 'Shown', 'metric': 'shown'},
+            {'type': 'kpi', 'id': 'saved', 'label': 'Saved', 'metric': 'saved'},
+            {'type': 'kpi', 'id': 'run', 'label': 'Run', 'metric': 'run'},
+            {'type': 'kpi', 'id': 'new', 'label': 'New in interval', 'items': 'recipes',
+             'agg': 'new'},
+            {'type': 'timeseries', 'id': 'recipes_day', 'title': 'Recipes per day',
+             'series': [{'label': 'Shown', 'metric': 'shown'}, {'label': 'Run', 'metric': 'run'}]},
+            {'type': 'table', 'id': 'recipes_table', 'title': 'Recipes', 'items': 'recipes',
+             'columns': [{'label': 'Query', 'key': 'query'}, {'label': 'Shown', 'key': 0},
+                         {'label': 'Saved', 'key': 1}, {'label': 'Run', 'key': 2}]},
+        ]},
+        {'id': 'projects', 'title': 'Projects', 'group': 'Projects', 'order': 12, 'widgets': [
+            {'type': 'bar', 'id': 'proj_runs', 'title': 'Runs per project', 'source': 'overview',
+             'items': 'projects', 'value': 'runs', 'top': 15},
+            {'type': 'table', 'id': 'proj_table', 'title': 'Projects', 'source': 'overview',
+             'items': 'projects',
+             'columns': [{'label': 'Project', 'key': 'key'}, {'label': 'Runs', 'key': 'runs'},
+                         {'label': 'Searches', 'key': 'searches'},
+                         {'label': 'Hit rate', 'key': 'searches_hits', 'per': 'searches',
+                          'format': 'pct'},
+                         {'label': 'Failures', 'key': 'failures'},
+                         {'label': 'Recipes shown', 'key': 'recipes_shown'},
+                         {'label': 'Not found', 'key': 'miss_events'}]},
+            {'type': 'list', 'id': 'proj_note', 'title': 'Attribution', 'lines': [
+                'Projects are attributed by cwd; old records without cwd fall back to the session '
+                'map and the journal label.',
+                'Search labels may be module names — the cwd and the session map win over them.']},
+        ]},
+    ]
+
+
+def _tool_stats_slot(data: dict, day: str, proj: str) -> dict:
+    """One day×project bucket of a section, created on first touch."""
+    return data.setdefault(day, {}).setdefault(proj, {})
+
+
+def _tool_stats_event_project(event: dict, recipes_path: str = '') -> str:
+    """The project label of one event: runs trust the label, searches go by cwd/session map first."""
+    if str(event.get('kind') or '') == 'run':
+        return str(event.get('project') or '') or '(unknown)'
+    cwd = str(event.get('cwd') or '')
+    if not cwd:
+        cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
+    if cwd:
+        return str(cwd).rstrip(os.sep).rsplit(os.sep, 1)[-1] or '(unknown)'
+    return str(event.get('project') or '') or '(unknown)'
+
+
+def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict, items: dict,
+                        modules: set, recipes_path: str) -> None:
+    """Fill the per-day×project buckets and the static item metadata of every section in one pass.
+
+    All metrics are additive per day (sums, counts, session-id lists, per-item tuples) so the
+    HTML can aggregate any interval client-side. `followed` is decided here at collect time
+    (a run of a top hit within TOOL_USAGE_WINDOW_MIN after the search) and bucketed by the search day.
+    """
+    # recipe impressions first: the per-recipe run attribution below reads their item metadata
+    for rec in recipes:
+        t = float(rec.get('t') or 0)
+        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        cwd = str(rec.get('cwd') or '')
+        proj = cwd.rstrip(os.sep).rsplit(os.sep, 1)[-1] if cwd else '(unknown)'
+        ov = _tool_stats_slot(data['overview'], day, proj)
+        ov['recipes_shown'] = ov.get('recipes_shown', 0) + 1
+        rb = _tool_stats_slot(data['recipes'], day, proj)
+        rb['shown'] = rb.get('shown', 0) + 1
+        saved = rec.get('saved_recipe') or {}
+        if saved.get('title'):
+            rb['saved'] = rb.get('saved', 0) + 1
+        key = _tool_stats_norm(rec.get('query'))
+        if not key:
+            continue
+        meta = items['recipes'].setdefault('recipes', {}).setdefault(
+            key, {'query': str(rec.get('query') or '')[:80], 'first_t': t, 'why': ''})
+        meta['first_t'] = min(meta['first_t'], t)
+        if saved.get('title'):
+            meta['why'] = str(saved['title'])
+        row = rb.setdefault('recipes', {}).setdefault(key, [0, 0, 0])
+        row[0] += 1
+        row[1] += 1 if saved.get('title') else 0
+    runs_at = sorted((float(e.get('t') or 0), tool_usage_name_key(str(e.get('name') or '')))
+                     for e in events if e.get('kind') == 'run')
+    run_times = [t for t, _n in runs_at]
+    for event in events:
+        t = float(event.get('t') or 0)
+        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        kind = str(event.get('kind') or '')
+        proj = _tool_stats_event_project(event, recipes_path)
+        ov = _tool_stats_slot(data['overview'], day, proj)
+        session = str(event.get('session') or '')
+        if session:
+            ov.setdefault('sessions', []).append(session)
+        if kind == 'run':
+            raw = str(event.get('name') or '')
+            key = tool_usage_name_key(raw)
+            if not key:
+                continue
+            fail = 1 if (event.get('rc', 0) or 0) else 0
+            sec = float(event.get('sec') or 0)
+            layer = (raw.startswith('clacoto.') or key in modules
+                     or key.rsplit('.', 1)[0] in modules)
+            items['tools'].setdefault('tools', {})[key] = {'layer': layer}
+            tb = _tool_stats_slot(data['tools'], day, proj)
+            for bucket in (ov, tb):
+                bucket['runs'] = bucket.get('runs', 0) + 1
+                bucket['failures'] = bucket.get('failures', 0) + fail
+                side = 'layer_runs' if layer else 'project_runs'
+                bucket[side] = bucket.get(side, 0) + 1
+            tb['sec_sum'] = tb.get('sec_sum', 0) + sec
+            row = tb.setdefault('tools', {}).setdefault(key, [0, 0, 0.0])
+            row[0] += 1
+            row[1] += fail
+            row[2] += sec
+        elif kind == 'find':
+            hits = {tool_usage_name_key(str(h)) for h in event.get('hits') or []}
+            zero = not hits
+            followed = False
+            if hits:
+                i = bisect.bisect_left(run_times, t)
+                while i < len(runs_at) and runs_at[i][0] <= t + TOOL_USAGE_WINDOW_MIN * 60:
+                    if runs_at[i][1] in hits:
+                        followed = True
+                        break
+                    i += 1
+            ov['searches'] = ov.get('searches', 0) + 1
+            ov['searches_zero'] = ov.get('searches_zero', 0) + (1 if zero else 0)
+            ov['searches_hits'] = ov.get('searches_hits', 0) + (0 if zero else 1)
+            ov['searches_weak'] = ov.get('searches_weak', 0) + (1 if event.get('weak') else 0)
+            ov['searches_followed'] = ov.get('searches_followed', 0) + (1 if followed else 0)
+            sb = _tool_stats_slot(data['search'], day, proj)
+            sb['finds'] = sb.get('finds', 0) + 1
+            sb['hits'] = sb.get('hits', 0) + (0 if zero else 1)
+            sb['zero'] = sb.get('zero', 0) + (1 if zero else 0)
+            sb['weak'] = sb.get('weak', 0) + (1 if event.get('weak') else 0)
+            sb['followed'] = sb.get('followed', 0) + (1 if followed else 0)
+            if zero:
+                query = ' '.join(str(event.get('query') or '').split())[:120]
+                if query:
+                    zq = sb.setdefault('zero_queries', {})
+                    zq[query] = zq.get(query, 0) + 1
+        elif kind == 'recipe':
+            ov['recipes_run'] = ov.get('recipes_run', 0) + 1
+            rb = _tool_stats_slot(data['recipes'], day, proj)
+            rb['run'] = rb.get('run', 0) + 1
+            title = str(event.get('recipe') or '')
+            if title:
+                for key, meta in (items['recipes'].get('recipes') or {}).items():
+                    if meta.get('why') and title in meta['why']:
+                        row = rb.setdefault('recipes', {}).setdefault(key, [0, 0, 0])
+                        row[2] += 1
+                        break
+    miss_seen = set()
+    for rec in sorted(miss_rows, key=lambda r: float(r.get('t') or 0)):
+        t = float(rec.get('t') or 0)
+        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        proj = str(rec.get('project') or '') or '(unknown)'
+        ov = _tool_stats_slot(data['overview'], day, proj)
+        ov['miss_events'] = ov.get('miss_events', 0) + 1
+        sb = _tool_stats_slot(data['search'], day, proj)
+        sb['miss_events'] = sb.get('miss_events', 0) + 1
+        key = proj + '|' + _tool_stats_norm(rec.get('step'))
+        if key not in miss_seen:
+            miss_seen.add(key)
+            sb['miss_new'] = sb.get('miss_new', 0) + 1
+        items['search'].setdefault('misses', {}).setdefault(
+            key, {'step': str(rec.get('step') or '')[:120], 'project': proj})
+        row = sb.setdefault('misses', {}).setdefault(key, [0])
+        row[0] += 1
+    for day in data['overview'].values():  # session ids: unique per day×project, the union is the client's
+        for bucket in day.values():
+            if 'sessions' in bucket:
+                bucket['sessions'] = sorted(set(bucket['sessions']))
+
+
+def _tool_stats_cap_items(data: dict, items: dict) -> None:
+    """Keep only the top-N text-heavy item maps (queries, misses, recipes) — the embedded file stays small."""
+    for sid, names in (('search', ('zero_queries', 'misses')), ('recipes', ('recipes',))):
+        for name in names:
+            totals = Counter()
+            for day in data[sid].values():
+                for bucket in day.values():
+                    for key, row in (bucket.get(name) or {}).items():
+                        totals[key] += row[0] if isinstance(row, list) else row
+            keep = {k for k, _n in totals.most_common(TOOL_STATS_ITEMS_CAP)}
+            for day in data[sid].values():
+                for bucket in day.values():
+                    if name in bucket:
+                        bucket[name] = {k: v for k, v in bucket[name].items() if k in keep}
+            if name in items[sid]:
+                items[sid][name] = {k: v for k, v in items[sid][name].items() if k in keep}
+
+
+def _tool_stats_first_date(events: list, recipes: list, miss_rows: list, now: float):
+    """The earliest day with data — the start of the day list for an "all" collection."""
+    stamps = [float(r.get('t') or 0) for r in (*events, *recipes, *miss_rows) if r.get('t')]
+    return datetime.fromtimestamp(min(stamps) if stamps else now).date()
+
+
+def _tool_stats_interval_days(model: dict, interval: str = '', since: str = '', until: str = '') -> list:
+    """The day labels of an interval: today, Nd, all, or a custom YYYY-MM-DD range."""
+    days = model.get('days') or []
+    meta = model.get('meta') or {}
+    interval = interval or meta.get('interval') or TOOL_STATS_DEFAULT_INTERVAL
+    if interval == 'all':
+        return list(days)
+    if interval == 'today':
+        return days[-1:]
+    if interval == 'custom':
+        lo = since or meta.get('custom_since') or ''
+        hi = until or meta.get('custom_until') or ''
+        return [d for d in days if (not lo or d >= lo) and (not hi or d <= hi)]
+    match = re.fullmatch(r'(\d+)d', str(interval))
+    n = int(match.group(1)) if match else 30
+    return days[-n:] if n > 0 else list(days)
+
+
+def _tool_stats_previous_days(model: dict, days: list) -> list:
+    """The equal-length span immediately before the interval; empty when there is none."""
+    if not days:
+        return []
+    all_days = model.get('days') or []
+    if days[0] not in all_days:
+        return []
+    i = all_days.index(days[0])
+    return all_days[max(0, i - len(days)):i] if i > 0 else []
+
+
+def _tool_stats_interval_label(model: dict, days: list, interval: str = '',
+                               since: str = '', until: str = '') -> str:
+    """The interval as a word for the header line."""
+    meta = model.get('meta') or {}
+    interval = interval or meta.get('interval') or TOOL_STATS_DEFAULT_INTERVAL
+    if interval == 'custom':
+        lo = since or meta.get('custom_since') or (days[0] if days else '?')
+        hi = until or meta.get('custom_until') or (days[-1] if days else '?')
+        return f'{lo} – {hi}'
+    if interval == 'all':
+        return f'all ({len(days)} d)'
+    return interval
+
+
+def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str = '') -> dict:
+    """Sum a section's buckets over days (one project or all): metrics, merged item tuples, session union.
+
+    The JS aggregator in the layout mirrors this exactly — the terminal and the page must not drift.
+    """
+    sec = next((s for s in model.get('sections') or [] if s.get('id') == section_id), None)
+    metrics, merged, sessions = {}, {}, set()
+    if not sec:
+        return {'metrics': metrics, 'items': merged, 'sessions': sessions}
+    for day in days:
+        by_proj = (sec.get('data') or {}).get(day) or {}
+        for proj in ([project] if project else list(by_proj)):
+            bucket = by_proj.get(proj) or {}
+            for key, value in bucket.items():
+                if key == 'sessions':
+                    sessions.update(value)
+                elif isinstance(value, dict):
+                    dst = merged.setdefault(key, {})
+                    for item_key, row in value.items():
+                        if isinstance(row, list):
+                            cur = dst.setdefault(item_key, [0] * len(row))
+                            for i, v in enumerate(row):
+                                cur[i] += v
+                        else:
+                            dst[item_key] = dst.get(item_key, 0) + row
+                else:
+                    metrics[key] = metrics.get(key, 0) + value
+    return {'metrics': metrics, 'items': merged, 'sessions': sessions}
+
+
+def _tool_stats_delta(value, before, invert=False, pp=False) -> str:
+    """The delta chip text: `+12%`, `-3%`, `+2.1pp`, `new`, `0%`; no previous interval — empty.
+
+    `invert` marks "up is bad" metrics for the page's colouring; the text itself is direction-neutral.
+    """
+    if before is None:
+        return ''
+    if pp:
+        diff = value - before
+        return '0pp' if abs(diff) < 0.05 else f'{diff:+.1f}pp'
+    if before == 0:
+        return 'new' if value else ''
+    pct = 100 * (value - before) / before
+    return '0%' if abs(pct) < 0.5 else f'{pct:+.0f}%'
+
+
 def _tool_stats_pdf(html_path: str, out_pdf: str) -> None:
     """Print HTML to PDF via Chrome from `pdf_.pdf_`; the import is lazy — the layer does not pull pdf_ for nothing."""
     from clacoto.pdf_.pdf_ import pdf_print_html
@@ -515,41 +1074,62 @@ def _tool_stats_pdf(html_path: str, out_pdf: str) -> None:
 
 
 def _main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog='tool_stats', description=__doc__.split('\n')[1])
-    ap.add_argument('--days', type=int, default=TOOL_STATS_DEFAULT_DAYS, help='over how many days')
+    ap = argparse.ArgumentParser(
+        prog='cct stats',
+        description='Clacoto usage stats: key KPI lines with deltas to the terminal, '
+                    'the full picture as one self-contained HTML report.')
+    ap.add_argument('interval', nargs='?', default='',
+                    help='today | 7d | 30d | 90d | all (default 30d; the HTML switches client-side)')
+    ap.add_argument('--days', type=int, default=0,
+                    help='legacy: collect and show exactly N days (0 — the whole journal)')
     ap.add_argument('--project', default='', help='project name or path to its folder')
     ap.add_argument('--root', default='', help='project root instead of deriving it from the current folder')
-    ap.add_argument('--json', action='store_true', help='print JSON instead of markdown')
-    ap.add_argument('--limit', type=int, default=TOOL_STATS_TOP, help='rows in the tables')
-    ap.add_argument('--html', default='', help='write the HTML report to a file')
-    ap.add_argument('--pdf', default='', help='print the PDF report to a file')
+    ap.add_argument('--since', default='', help='custom range start, YYYY-MM-DD')
+    ap.add_argument('--until', default='', help='custom range end, YYYY-MM-DD')
+    ap.add_argument('--json', action='store_true', help='print the collected model as JSON (no HTML written)')
+    ap.add_argument('--open', action='store_true', help='open the HTML report in the browser')
+    ap.add_argument('--html', default='', help='write the HTML report to this file (default: the reports dir)')
+    ap.add_argument('--pdf', default='', help='also print the PDF report to a file (Chrome is needed)')
+    ap.add_argument('--limit', type=int, default=TOOL_STATS_TOP,
+                    help='legacy: accepted for compatibility; the HTML tables sort and cut client-side')
     a = ap.parse_args(argv)
-    data = tool_stats_collect(days=a.days, project=a.project, root=a.root)
-    if a.limit and a.limit != TOOL_STATS_TOP:  # the table is cut at collect time; recount only for tables
-        data['tools'] = data['tools'][:a.limit]
+    interval = a.interval.lower()
+    if interval and interval not in ('today', 'all', 'custom') and not re.fullmatch(r'\d+d', interval):
+        print(f'unknown interval {a.interval}; use today, 7d, 30d, 90d or all', file=sys.stderr)
+        return 2
+    for name, value in (('--since', a.since), ('--until', a.until)):
+        if value and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+            print(f'{name} wants YYYY-MM-DD, got {value}', file=sys.stderr)
+            return 2
+    if a.since or a.until:
+        interval = 'custom'
+    if a.days:
+        window, interval = a.days, f'{a.days}d'
+    elif interval == 'all':
+        window = 0
+    else:
+        window = TOOL_STATS_WINDOW_DAYS
+        match = re.fullmatch(r'(\d+)d', interval)
+        if match and int(match.group(1)) > window:
+            window = int(match.group(1))
+    model = tool_stats_model(days=window, project=a.project, root=a.root,
+                             interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
+                             since=a.since, until=a.until)
     if a.json:
-        print(json.dumps(data, ensure_ascii=False, indent=1))
+        print(json.dumps(model, ensure_ascii=False, indent=1))
         return 0
-    if a.html or a.pdf:
-        html_path = a.html or os.path.join(os.path.dirname(os.path.abspath(a.pdf)), 'tool-stats.html')
-        for path in (html_path, a.pdf):  # the folder may be absent: .clacoto/report is created on its own
-            if path:
-                os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        with open(html_path, 'w', encoding='utf-8') as out:
-            out.write(tool_stats_html(data))
-        print(f'HTML: {html_path}')
-        if a.pdf:
-            import tempfile
-            with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as tmp:
-                tmp.write(tool_stats_html(data))
-                tmp_name = tmp.name
-            try:
-                _tool_stats_pdf(tmp_name, a.pdf)
-                print(f'PDF: {a.pdf}')
-            finally:
-                os.unlink(tmp_name)
-        return 0
-    print(tool_stats_report(data))
+    html_path = tool_stats_write(model, a.html)
+    print(tool_stats_summary(model, interval or TOOL_STATS_DEFAULT_INTERVAL,
+                             since=a.since, until=a.until))
+    print(f'HTML: {html_path}')
+    if a.pdf:
+        os.makedirs(os.path.dirname(os.path.abspath(a.pdf)), exist_ok=True)
+        _tool_stats_pdf(html_path, a.pdf)
+        print(f'PDF: {a.pdf}')
+    if a.open:
+        import webbrowser
+        from urllib.request import pathname2url
+        webbrowser.open_new_tab('file:' + pathname2url(html_path))
     return 0
 
 

@@ -1341,7 +1341,7 @@ def project_tools_main(argv=None) -> int:
 
     if command in ('-h', '--help', 'help'):
         print(f'usage: {project_entry_shown()} <module> [args…]  |  list  |  '
-              f'find "<what you need>"  |  usage  |  init  |  setup  |  migrate', file=sys.stderr)
+              f'find "<what you need>"  |  usage  |  stats  |  init  |  setup  |  migrate', file=sys.stderr)
         return 0
     if command == 'init':
         return _project_tools_init_cmd(root, rest)
@@ -1361,6 +1361,8 @@ def project_tools_main(argv=None) -> int:
         return int(code or 0)
     if command == 'usage':
         return _project_tools_usage_cmd(project, root, rest)
+    if command == 'stats':
+        return project_tools_run('clacoto.tool_.tool_stats', rest, project)
 
     folded = _project_tools_fold_renamed(command)
     if folded != command:

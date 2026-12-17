@@ -233,6 +233,10 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('code_.code_def_order', 'code_.code_lint', 'module',
                     'code_/code_def_order.py:1', '2026-12-15', '2027-01-15',
                     'wrapper shim, emits DeprecationWarning at import; fix the stale docs first'),
+    # — cct command short names —
+    DeprecatedAlias('/tool-stats', 'cct stats', 'cct-command',
+                    'hooks/claude_hook/claude_hook_tool_stats.py:41', '2026-12-17', '',
+                    'the hook slash command stays live; cct stats is the canonical short entry'),
     # — constants re-exported under the old name —
     DeprecatedAlias('PROJECT_AI_DIR', 'CLACOTO_DIR', 'constant',
                     'config_/config_root.py:170', '2026-12-10', '',

@@ -1,77 +1,142 @@
 <!doctype html>
 <!--
-  The layout of the project tool report. The single source of the markup:
-  tool_/tool_stats.py reads this file and substitutes the tokens in double curly braces.
-  View edits — only here; Python assembles only the table and bar lines.
-  Tokens: PROJECT, DAYS, ROOT, GENERATED, KPI_TILES, CARDS, FOOTER.
-  The file is self-sufficient: inline CSS, no JS and no external addresses; a light and a dark
-  theme by prefers-color-scheme; the print rules — for the HTML→PDF path in pdf_.
+  The one report layout: a self-contained app shell for the report model
+  {version, meta, days, sections}. tool_/tool_report.py fills the tokens and embeds the
+  model as JSON; the renderers below draw the widgets client-side, so the interval
+  (Today/7d/30d/90d/All/custom), the previous-interval comparison and the project filter
+  switch without regeneration. A new section is data + a widget spec, never template code.
+  Tokens: TITLE, PROJECT, DAYS, ROOT, GENERATED, PERIOD, FOOTER, MODEL_JSON.
+  Widget vocabulary: kpi, timeseries, bar, table, list, funnel — one renderer each.
+  The file is self-sufficient: inline CSS/JS/SVG, no external addresses; light and dark
+  theme tokens by prefers-color-scheme plus a manual toggle; the print rules — for the
+  HTML→PDF path in pdf_ (all sections print, controls stay out).
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Project tools statistics</title>
+<link rel="icon" href="data:,">
+<title>{{TITLE}}</title>
 <style>
   :root{
     --bg:#f6f7f9; --card:#ffffff; --ink:#1a1d21; --muted:#5c6470;
     --line:#dfe3e8; --head:#eef1f4; --accent:#3d6fa8; --bar:#e6e9ed;
     --tile:#eef9f4; --tile-ink:#175c4c;
-    --arw:#c0662a; --warn:#a8842c; --ok:#2c7a52;
+    --arw:#c0662a; --warn:#a8842c; --ok:#2c7a52; --bad:#b3423a;
     --menu-bg:#e8f0fa; --menu-bg-hover:#d8e6f6;
+    --topbar-h:64px;
   }
   @media (prefers-color-scheme: dark){
     :root{
       --bg:#141519; --card:#1d1f25; --ink:#e8eaed; --muted:#9aa2ad;
       --line:#343841; --head:#262932; --accent:#7aa7d7; --bar:#262932;
       --tile:#1d2a26; --tile-ink:#8fd0b8;
-      --arw:#e0955c; --warn:#d7b428; --ok:#5fbf8a;
+      --arw:#e0955c; --warn:#d7b428; --ok:#5fbf8a; --bad:#e07a72;
       --menu-bg:#1d2735; --menu-bg-hover:#26354a;
     }
   }
-  :root[data-theme="dark"]{--arw:#e0955c;--warn:#d7b428;--ok:#5fbf8a;
-    --menu-bg:#1d2735;--menu-bg-hover:#26354a}
+  :root[data-theme="light"]{
+    --bg:#f6f7f9; --card:#ffffff; --ink:#1a1d21; --muted:#5c6470;
+    --line:#dfe3e8; --head:#eef1f4; --accent:#3d6fa8; --bar:#e6e9ed;
+    --tile:#eef9f4; --tile-ink:#175c4c;
+    --arw:#c0662a; --warn:#a8842c; --ok:#2c7a52; --bad:#b3423a;
+    --menu-bg:#e8f0fa; --menu-bg-hover:#d8e6f6;
+  }
+  :root[data-theme="dark"]{
+    --bg:#141519; --card:#1d1f25; --ink:#e8eaed; --muted:#9aa2ad;
+    --line:#343841; --head:#262932; --accent:#7aa7d7; --bar:#262932;
+    --tile:#1d2a26; --tile-ink:#8fd0b8;
+    --arw:#e0955c; --warn:#d7b428; --ok:#5fbf8a; --bad:#e07a72;
+    --menu-bg:#1d2735; --menu-bg-hover:#26354a;
+  }
   *{box-sizing:border-box}
   body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;
        background:var(--bg);color:var(--ink);line-height:1.45}
-  .page{max-width:none;margin:0;padding-block:10px 40px;
-        padding-left:max(16px,env(safe-area-inset-left,0px));
-        padding-right:max(16px,env(safe-area-inset-right,0px))}
-  header{margin:0 0 10px}
-  header h1{font-size:1.45em;margin:0 0 4px;display:flex;flex-wrap:wrap;align-items:baseline;gap:12px}
-  .hdays{font-size:.6em;font-weight:500;color:var(--muted)}
-  .period{margin-left:auto;font-size:.55em;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
-  header .meta{color:var(--muted);font-size:.9em;margin:0}
-  .proj{color:var(--arw);font-weight:600}
   code{background:var(--head);padding:1px 5px;border-radius:4px;font-size:.92em}
-  /* KPI tiles: one row on a wide screen, a wrap on a narrow one */
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 4px}
+  /* App frame: top bar, left menu, content */
+  .app{display:grid;grid-template-columns:216px minmax(0,1fr);grid-template-rows:auto 1fr;min-height:100vh}
+  .topbar{grid-column:1/-1;position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;
+          align-items:center;gap:8px 14px;background:var(--card);
+          border-bottom:1px solid var(--line);padding:8px 16px}
+  .brand{display:flex;flex-direction:column;gap:2px;margin-right:auto}
+  .brand h1{font-size:1.1em;margin:0}
+  .brand .meta{color:var(--muted);font-size:.78em}
+  .proj{color:var(--arw);font-weight:600}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .intervals{display:flex;flex-wrap:wrap;gap:4px}
+  .ibtn{font:inherit;font-size:.85em;font-weight:600;color:var(--accent);cursor:pointer;
+        background:var(--menu-bg);border:1px solid var(--line);border-radius:8px;padding:5px 10px}
+  .ibtn:hover,.ibtn:focus-visible{background:var(--menu-bg-hover)}
+  .ibtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--card)}
+  .custom-range{display:inline-flex;align-items:center;gap:4px}
+  .custom-range input{font:inherit;font-size:.85em;padding:4px 6px;border:1px solid var(--line);
+        border-radius:6px;background:var(--card);color:var(--ink)}
+  .compare{display:inline-flex;align-items:center;gap:5px;font-size:.85em;color:var(--muted);cursor:pointer}
+  .compare input{accent-color:var(--accent)}
+  #project{font:inherit;font-size:.85em;padding:5px 8px;border:1px solid var(--line);border-radius:8px;
+        background:var(--card);color:var(--ink);max-width:180px}
+  .theme{font:inherit;font-size:.85em;cursor:pointer;background:var(--card);color:var(--ink);
+        border:1px solid var(--line);border-radius:8px;padding:5px 10px}
+  .sidebar{grid-row:2;background:var(--card);border-right:1px solid var(--line);padding:12px 10px;
+        position:sticky;top:var(--topbar-h);align-self:start;max-height:calc(100vh - var(--topbar-h));overflow-y:auto}
+  .group{margin:0 0 12px}
+  .group-label{font-size:.72em;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+        color:var(--muted);margin:0 0 4px;padding:0 8px}
+  .sidebar a{display:block;color:var(--accent);text-decoration:none;font-size:.92em;font-weight:600;
+        padding:6px 8px;border-radius:8px;border:1px solid transparent}
+  .sidebar a:hover,.sidebar a:focus-visible{background:var(--menu-bg-hover)}
+  .sidebar a[aria-current="page"]{background:var(--menu-bg);border-color:var(--accent)}
+  .main{grid-row:2;padding:14px 16px 40px;min-width:0}
+  .period{color:var(--muted);font-size:.85em;margin:0 0 12px;font-variant-numeric:tabular-nums}
+  .sec-title{font-size:1.25em;margin:0 0 12px}
+  /* KPI tiles: value + delta chip */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}
   .kpi{background:var(--tile);color:var(--tile-ink);border:1px solid var(--line);
        border-radius:10px;padding:10px 12px}
-  .kpi b{display:block;font-size:1.35em;line-height:1.2}
-  .kpi span{font-size:.8em;opacity:.85}
-  /* Menu — a full-width horizontal bar above the header, sticks to the top on scroll */
-  .menu{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:2px;
-        background:var(--card);border:1px solid var(--line);border-radius:10px;
-        padding:8px;margin:0 0 10px}
-  .menu a{color:var(--accent);background:var(--menu-bg);border:1px solid var(--accent);
-        text-decoration:none;font-size:1em;font-weight:600;padding:8px 16px;border-radius:8px}
-  .menu a:hover,.menu a:focus-visible{background:var(--menu-bg-hover);color:var(--accent)}
-  /* Section cards */
+  .kpi b{display:block;font-size:1.35em;line-height:1.2;font-variant-numeric:tabular-nums}
+  .kpi .lbl{font-size:.8em;opacity:.85;display:block}
+  .delta{display:inline-block;font-size:.72em;font-weight:700;border-radius:6px;padding:1px 6px;margin-top:4px}
+  .delta.good{color:var(--ok);background:var(--head)}
+  .delta.bad{color:var(--bad);background:var(--head)}
+  .delta.flat{color:var(--muted);background:var(--head)}
+  /* Widget cards */
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
         padding:14px 16px;margin:0 0 16px}
   .card h2{font-size:1.05em;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  .empty{color:var(--muted);font-size:.9em;padding:8px 0}
+  /* Tables: sortable headers, numbers right-aligned, the table scrolls inside its card */
+  .twrap{overflow-x:auto}
   table{border-collapse:collapse;width:100%;font-size:.9em}
-  th{background:var(--head);text-align:left}
+  th{background:var(--head);text-align:left;cursor:pointer;user-select:none;white-space:nowrap}
+  th .arrow{color:var(--accent);font-size:.8em}
   td,th{border:1px solid var(--line);padding:4px 8px;vertical-align:top}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   tbody tr:nth-child(even){background:var(--head)}
-  /* Activity bars by day */
+  /* Bar rows (top-N, funnel, static day bars) */
   .row{display:flex;align-items:center;gap:8px;margin:3px 0}
-  .day{width:90px;font-size:.85em;color:var(--muted);flex:none}
-  .bar{flex:1;background:var(--bar);border-radius:4px;height:14px;overflow:hidden}
+  .day{width:160px;font-size:.85em;color:var(--muted);flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar{flex:1;background:var(--bar);border-radius:4px;height:14px;overflow:hidden;min-width:40px}
   .fill{display:block;height:100%;background:var(--accent);border-radius:4px}
-  .num{width:110px;font-size:.85em;color:var(--muted);flex:none;text-align:right}
-  /* The tool chain in the hook's colors: the arrow orange, the first pick yellow, the result green */
+  .num{width:110px;font-size:.85em;color:var(--muted);flex:none;text-align:right;font-variant-numeric:tabular-nums}
+  .funnel .fill{background:var(--ok)}
+  .conv{width:64px;font-size:.78em;color:var(--muted);flex:none;text-align:right}
+  /* Timeseries: inline SVG + legend */
+  .ts svg{width:100%;height:auto;display:block}
+  .ts .grid{stroke:var(--line);stroke-width:1}
+  .ts .axis-text{fill:var(--muted);font-size:11px}
+  .ts polyline{fill:none;stroke-width:2}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-size:.82em;color:var(--muted)}
+  .legend .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+  /* List with count badges */
+  .list{list-style:none;margin:0;padding:0}
+  .list li{display:flex;align-items:baseline;gap:8px;padding:3px 0;border-bottom:1px solid var(--line)}
+  .list li:last-child{border-bottom:0}
+  .count{flex:none;min-width:34px;text-align:center;font-size:.8em;font-weight:700;color:var(--accent);
+        background:var(--menu-bg);border-radius:6px;padding:1px 6px;font-variant-numeric:tabular-nums}
+  .list .txt{min-width:0;overflow-wrap:anywhere}
+  ul.plain{margin:0;padding-left:20px}
+  ul.plain li{margin:3px 0}
+  /* The tool chain in the hook's colors (legacy static cells) */
   .chain{margin-top:4px;font-size:.85em}
   .chain-line{margin:1px 0}
   .arw{color:var(--arw)}
@@ -79,29 +144,545 @@
   .tool-g,.ck-g{color:var(--ok)}
   .tool-y,.tool-g{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
   footer{color:var(--muted);font-size:.82em;margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
-  /* Print (HTML→PDF): light theme, cards without breaks inside */
+  /* Narrow screens: the menu becomes a horizontal chip bar above the content */
+  @media (max-width:800px){
+    .app{grid-template-columns:1fr}
+    .sidebar{grid-row:auto;position:static;max-height:none;display:flex;gap:6px;overflow-x:auto;
+        border-right:0;border-bottom:1px solid var(--line);padding:8px 12px}
+    .group{display:flex;gap:6px;margin:0}
+    .group-label{display:none}
+    .sidebar a{white-space:nowrap;border:1px solid var(--line);background:var(--menu-bg)}
+    .main{grid-row:auto}
+    .day{width:110px}
+  }
+  @media (max-width:480px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .brand h1{font-size:1em}
+    .num{width:76px}
+    .day{width:88px}
+    .conv{width:48px}
+  }
+  /* Print (HTML→PDF): light theme, every section, no controls, cards without breaks inside */
   @media print{
     :root{--bg:#fff;--card:#fff;--ink:#000;--muted:#444;--line:#bbb;--head:#eee;
           --bar:#ddd;--accent:#33608f;--tile:#eef5f0;--tile-ink:#14503f;
-          --arw:#c0662a;--warn:#a8842c;--ok:#2c7a52;--menu-bg:#e8f0fa;--menu-bg-hover:#d8e6f6}
+          --arw:#c0662a;--warn:#a8842c;--ok:#2c7a52;--bad:#b3423a;
+          --menu-bg:#e8f0fa;--menu-bg-hover:#d8e6f6}
     body{background:#fff}
-    .page{max-width:none;padding:0}
+    .app{display:block}
+    .topbar{position:static;border-bottom:1px solid #bbb}
+    .controls,.theme,.sidebar{display:none}
+    .main{padding:0}
+    .section{display:block !important}
     .card{break-inside:avoid;border-color:#bbb}
-    .kpis{grid-template-columns:repeat(3,1fr)}
-    .menu{display:none}
+    .kpis{grid-template-columns:repeat(4,1fr)}
   }
 </style>
 </head>
 <body>
-<div class="page">
-  <header>
-    <h1>Tool usage stats for the project<span class="hdays">over {{DAYS}} d.</span><span class="period">{{PERIOD}}</span></h1>
-    <p class="meta">root: <code>{{ROOT}}</code> · gathered {{GENERATED}} · <span class="proj">{{PROJECT}}</span></p>
+<div class="app">
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <h1>{{TITLE}}</h1>
+      <span class="meta"><span class="proj">{{PROJECT}}</span> · root: <code>{{ROOT}}</code>
+        · gathered {{GENERATED}} · window {{DAYS}} d <span class="period">{{PERIOD}}</span></span>
+    </div>
+    <div class="controls" id="controls">
+      <div class="intervals" role="group" aria-label="Interval">
+        <button class="ibtn" data-interval="today" aria-pressed="false">Today</button>
+        <button class="ibtn" data-interval="7d" aria-pressed="false">7d</button>
+        <button class="ibtn" data-interval="30d" aria-pressed="false">30d</button>
+        <button class="ibtn" data-interval="90d" aria-pressed="false">90d</button>
+        <button class="ibtn" data-interval="all" aria-pressed="false">All</button>
+        <button class="ibtn" data-interval="custom" aria-pressed="false">Custom</button>
+      </div>
+      <span class="custom-range" id="customRange" hidden>
+        <input type="date" id="fromDate" aria-label="Range start">
+        <input type="date" id="toDate" aria-label="Range end">
+        <button class="ibtn" id="applyRange">Apply</button>
+      </span>
+      <label class="compare"><input type="checkbox" id="compare" checked> vs previous interval</label>
+      <select id="project" aria-label="Project filter"></select>
+    </div>
+    <button class="theme" id="theme" title="Cycle theme: auto, light, dark">◐ auto</button>
   </header>
-  <nav class="menu" aria-label="Report sections">{{MENU}}</nav>
-  <div class="kpis">{{KPI_TILES}}</div>
-  <div class="content">{{CARDS}}</div>
-  <footer>{{FOOTER}}</footer>
+  <nav class="sidebar" id="menu" aria-label="Report sections"></nav>
+  <main class="main">
+    <p class="period" id="period"></p>
+    <div id="content"></div>
+    <footer>{{FOOTER}}</footer>
+  </main>
 </div>
+<noscript><p style="padding:16px">This report is interactive and needs JavaScript; the data is embedded in the page source as JSON.</p></noscript>
+<script>
+'use strict';
+const MODEL = {{MODEL_JSON}};
+const META = MODEL.meta || {};
+const SECTIONS = (MODEL.sections || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+const BY_ID = {};
+SECTIONS.forEach(s => { BY_ID[s.id] = s; });
+const LIVE = META.mode !== 'static';
+const state = {
+  interval: META.interval || '30d',
+  since: META.custom_since || '',
+  until: META.custom_until || '',
+  compare: true,
+  project: 'all',
+  section: SECTIONS.length ? SECTIONS[0].id : '',
+  sort: {}
+};
+const SERIES_COLORS = ['var(--accent)', 'var(--arw)', 'var(--ok)', 'var(--warn)'];
+
+function esc(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function fmt(value, format) {
+  const v = Number(value) || 0;
+  if (format === 'pct') return v.toFixed(1) + '%';
+  if (format === 'sec') return v.toFixed(2) + ' s';
+  return String(Math.round(v));
+}
+function daysOf(interval) {
+  const days = MODEL.days || [];
+  if (interval === 'all') return days.slice();
+  if (interval === 'today') return days.slice(-1);
+  if (interval === 'custom') {
+    const lo = state.since, hi = state.until;
+    return days.filter(d => (!lo || d >= lo) && (!hi || d <= hi));
+  }
+  const m = /^(\d+)d$/.exec(interval);
+  const n = m ? parseInt(m[1], 10) : 30;
+  return n > 0 ? days.slice(-n) : days.slice();
+}
+function prevDays(days) {
+  const all = MODEL.days || [];
+  if (!days.length) return [];
+  const i = all.indexOf(days[0]);
+  if (i <= 0) return [];
+  return all.slice(Math.max(0, i - days.length), i);
+}
+/* Sum a section's per-day buckets over days, one project or all — the Python
+   _tool_stats_aggregate mirrors this; the terminal and the page must not drift. */
+function aggregate(secId, days, project) {
+  const sec = BY_ID[secId];
+  const out = { metrics: {}, items: {}, sessions: new Set() };
+  if (!sec) return out;
+  for (const day of days) {
+    const byProj = (sec.data || {})[day] || {};
+    const projects = project && project !== 'all' ? [project] : Object.keys(byProj);
+    for (const p of projects) {
+      const bucket = byProj[p] || {};
+      for (const key of Object.keys(bucket)) {
+        const value = bucket[key];
+        if (key === 'sessions') { value.forEach(x => out.sessions.add(x)); }
+        else if (value && typeof value === 'object' && !Array.isArray(value)) {
+          const dst = out.items[key] || (out.items[key] = {});
+          for (const itemKey of Object.keys(value)) {
+            const row = value[itemKey];
+            if (Array.isArray(row)) {
+              const cur = dst[itemKey] || (dst[itemKey] = row.map(() => 0));
+              row.forEach((x, i) => { cur[i] += x; });
+            } else {
+              dst[itemKey] = (dst[itemKey] || 0) + row;
+            }
+          }
+        } else if (typeof value === 'number') {
+          out.metrics[key] = (out.metrics[key] || 0) + value;
+        }
+      }
+    }
+  }
+  return out;
+}
+function dayValue(secId, day, metric, project) {
+  const sec = BY_ID[secId];
+  const byProj = ((sec && sec.data) || {})[day] || {};
+  const projects = project && project !== 'all' ? [project] : Object.keys(byProj);
+  let sum = 0;
+  for (const p of projects) sum += (byProj[p] || {})[metric] || 0;
+  return sum;
+}
+function itemMeta(sec, mapName, itemKey) {
+  return ((sec.items || {})[mapName] || {})[itemKey] || {};
+}
+function itemLabel(sec, mapName, itemKey) {
+  const meta = itemMeta(sec, mapName, itemKey);
+  return meta.step || meta.query || itemKey;
+}
+function isPct(w) { return w.format === 'pct' || w.num !== undefined; }
+function kpiCompute(w, secId, days, project) {
+  if (w.value !== undefined) return Number(w.value) || 0;
+  const source = w.source || secId;
+  const agg = aggregate(source, days, project);
+  if (w.agg === 'union') return agg.sessions.size;
+  if (w.agg === 'keys') {
+    const m = agg.items[w.items] || {};
+    return Object.keys(m).filter(k => m[k][0] > 0).length;
+  }
+  if (w.agg === 'new') {
+    const sec = BY_ID[source] || {};
+    const metas = (sec.items || {})[w.items] || {};
+    if (!days.length) return 0;
+    const lo = Date.parse(days[0] + 'T00:00:00') / 1000;
+    const hi = Date.parse(days[days.length - 1] + 'T23:59:59') / 1000;
+    return Object.keys(metas).filter(k => metas[k].first_t >= lo && metas[k].first_t <= hi).length;
+  }
+  if (w.num !== undefined) {
+    const den = agg.metrics[w.den] || 0;
+    return den ? 100 * (agg.metrics[w.num] || 0) / den : 0;
+  }
+  return agg.metrics[w.metric] || 0;
+}
+function deltaChip(w, cur, prev) {
+  if (!state.compare || prev === null || prev === undefined) return '';
+  let text, dir;
+  if (isPct(w)) {
+    const d = cur - prev;
+    if (Math.abs(d) < 0.05) { text = '0pp'; dir = 'flat'; }
+    else { text = (d > 0 ? '+' : '') + d.toFixed(1) + 'pp'; dir = d > 0 ? 'up' : 'down'; }
+  } else if (prev === 0) {
+    if (cur <= 0) return '';
+    text = 'new'; dir = 'up';
+  } else {
+    const p = 100 * (cur - prev) / prev;
+    if (Math.abs(p) < 0.5) { text = '0%'; dir = 'flat'; }
+    else { text = (p > 0 ? '+' : '') + Math.round(p) + '%'; dir = p > 0 ? 'up' : 'down'; }
+  }
+  const good = dir === 'flat' ? null : (dir === 'up') !== !!w.invert;
+  const cls = good === null ? 'flat' : (good ? 'good' : 'bad');
+  return '<span class="delta ' + cls + '">' + esc(text) + '</span>';
+}
+function renderKpi(w, secId, days, prev) {
+  const cur = kpiCompute(w, secId, days, state.project);
+  const before = prev.length ? kpiCompute(w, secId, prev, state.project) : null;
+  const chip = w.value !== undefined ? '' : deltaChip(w, cur, before);
+  return '<div class="kpi" data-kpi="' + esc(w.id) + '" data-value="' + esc(cur) + '">'
+    + '<b>' + esc(fmt(cur, w.format)) + '</b>'
+    + '<span class="lbl">' + esc(w.label || '') + '</span>' + chip + '</div>';
+}
+function barRow(label, value, top, extra) {
+  const pct = top > 0 ? Math.round(100 * value / top) : 0;
+  return '<div class="row"><span class="day" title="' + esc(label) + '">' + esc(label) + '</span>'
+    + '<span class="bar"><span class="fill" style="width:' + pct + '%"></span></span>'
+    + '<span class="num">' + esc(fmt(value)) + (extra || '') + '</span></div>';
+}
+function renderTimeseries(w, sec, days) {
+  if (w.bars) {  /* static legacy day bars */
+    const top = Math.max.apply(null, w.bars.map(b => Number(b.value) || 0).concat([1]));
+    const rows = w.bars.map(b =>
+      '<div class="row"><span class="day">' + esc(b.date || '') + '</span>'
+      + '<span class="bar"><span class="fill" style="width:'
+      + Math.round(100 * (Number(b.value) || 0) / top) + '%"></span></span>'
+      + '<span class="num">' + esc(b.label === undefined ? b.value : b.label) + '</span></div>').join('');
+    return card(w.title, rows || emptyNote());
+  }
+  if (!days.length) return card(w.title, emptyNote());
+  const series = w.series || [];
+  const values = series.map(s => days.map(d => dayValue(w.source || sec.id, d, s.metric, state.project)));
+  const max = Math.max.apply(null, values.flat().concat([1]));
+  const W = 640, H = 200, L = 44, R = 8, T = 12, B = 30;
+  const pw = W - L - R, ph = H - T - B;
+  const x = i => days.length > 1 ? L + pw * i / (days.length - 1) : L + pw / 2;
+  const y = v => T + ph * (1 - v / max);
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(w.title || 'timeseries') + '">';
+  [0, 0.5, 1].forEach(f => {
+    const gv = max * f, gy = y(gv);
+    svg += '<line class="grid" x1="' + L + '" y1="' + gy + '" x2="' + (W - R) + '" y2="' + gy + '"></line>'
+      + '<text class="axis-text" x="' + (L - 6) + '" y="' + (gy + 4) + '" text-anchor="end">' + esc(fmt(gv)) + '</text>';
+  });
+  series.forEach((s, si) => {
+    const color = SERIES_COLORS[si % SERIES_COLORS.length];
+    const pts = values[si].map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ');
+    svg += '<polyline stroke="' + color + '" points="' + pts + '"></polyline>';
+    if (days.length === 1) svg += '<circle fill="' + color + '" cx="' + x(0) + '" cy="' + y(values[si][0]) + '" r="3"></circle>';
+  });
+  const marks = days.length > 2 ? [0, Math.floor((days.length - 1) / 2), days.length - 1] : days.map((d, i) => i);
+  marks.forEach(i => {
+    svg += '<text class="axis-text" x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">'
+      + esc(days[i].slice(5)) + '</text>';
+  });
+  svg += '</svg>';
+  const legend = '<div class="legend">' + series.map((s, si) => {
+    const total = values[si].reduce((a, b) => a + b, 0);
+    return '<span><span class="dot" style="background:' + SERIES_COLORS[si % SERIES_COLORS.length]
+      + '"></span>' + esc(s.label) + ': <b>' + esc(fmt(total)) + '</b></span>';
+  }).join('') + '</div>';
+  return card(w.title, '<div class="ts">' + svg + '</div>' + legend);
+}
+function itemValue(row, idx) {
+  return Array.isArray(row) ? (row[idx || 0] || 0) : (idx ? 0 : row || 0);
+}
+function renderBar(w, sec, days) {
+  let rows = [];
+  if (w.items === 'projects') {
+    const projects = state.project !== 'all' ? [state.project] : (META.projects || []);
+    rows = projects.map(p => {
+      const agg = aggregate(w.source || sec.id, days, p);
+      return { label: p, value: agg.metrics[w.value] || 0 };
+    });
+  } else if (w.items) {
+    const agg = aggregate(w.source || sec.id, days, state.project);
+    const merged = agg.items[w.items] || {};
+    rows = Object.keys(merged).map(k => ({
+      label: itemLabel(sec, w.items, k), value: itemValue(merged[k], w.value)
+    }));
+  } else {
+    const agg = aggregate(w.source || sec.id, days, state.project);
+    rows = (w.metrics || []).map(m => ({ label: m.label, value: agg.metrics[m.metric] || 0 }));
+  }
+  rows.sort((a, b) => b.value - a.value);
+  rows = rows.filter(r => r.value > 0).slice(0, w.top || 10);
+  if (!rows.length) return card(w.title, emptyNote());
+  const top = rows[0].value || 1;
+  return card(w.title, rows.map(r => barRow(r.label, r.value, top)).join(''));
+}
+function cellHtml(value, format) {
+  if (value && typeof value === 'object' && value.html !== undefined) return value.html;
+  if (typeof value === 'number') return esc(fmt(value, format));
+  return esc(value === undefined || value === null ? '—' : value);
+}
+function sortKey(value) {
+  if (value && typeof value === 'object') return String(value.html || '').replace(/<[^>]*>/g, '');
+  return value === undefined || value === null ? '' : value;
+}
+function renderTable(w, sec, days) {
+  let head = [], rows = [], numeric = [];
+  if (w.rows) {  /* static legacy table */
+    head = w.head || [];
+    rows = w.rows || [];
+    numeric = head.map((h, i) => rows.length > 0 && typeof rows[0][i] === 'number');
+  } else if (w.items === 'projects') {
+    const cols = w.columns || [];
+    head = cols.map(c => c.label);
+    const projects = state.project !== 'all' ? [state.project] : (META.projects || []);
+    rows = projects.map(p => {
+      const agg = aggregate(w.source || sec.id, days, p);
+      return cols.map(c => {
+        if (c.key === 'key') return p;
+        let v = agg.metrics[c.key] || 0;
+        if (c.per !== undefined) { const d = agg.metrics[c.per] || 0; v = d ? v / d : 0; if (c.format === 'pct') v *= 100; }
+        return v;
+      });
+    });
+    numeric = cols.map(c => c.key !== 'key');
+  } else {
+    const cols = w.columns || [];
+    head = cols.map(c => c.label);
+    const agg = aggregate(w.source || sec.id, days, state.project);
+    const merged = agg.items[w.items] || {};
+    rows = Object.keys(merged).map(k => {
+      const row = merged[k], meta = itemMeta(sec, w.items, k);
+      return cols.map(c => {
+        if (c.key === 'key') return itemLabel(sec, w.items, k);
+        if (typeof c.key === 'string') {
+          if (c.key === 'layer') return meta.layer ? 'yes' : 'no';
+          return meta[c.key] === undefined ? '—' : meta[c.key];
+        }
+        let v = row[c.key] || 0;
+        if (c.per !== undefined) { const d = row[c.per] || 0; v = d ? v / d : 0; if (c.format === 'pct') v *= 100; }
+        return v;
+      });
+    });
+    numeric = cols.map(c => typeof c.key === 'number');
+  }
+  if (!rows.length) return card(w.title, emptyNote());
+  const sort = state.sort[w.id];
+  if (sort) {
+    rows = rows.slice().sort((a, b) => {
+      const ka = sortKey(a[sort.col]), kb = sortKey(b[sort.col]);
+      const cmp = typeof ka === 'number' && typeof kb === 'number' ? ka - kb
+        : String(ka).localeCompare(String(kb));
+      return cmp * sort.dir;
+    });
+  } else if (w.items) {
+    const firstNum = numeric.indexOf(true);
+    if (firstNum >= 0) rows = rows.slice().sort((a, b) => (b[firstNum] || 0) - (a[firstNum] || 0));
+  }
+  const formats = (w.columns || []).map(c => c.format);
+  const ths = head.map((h, i) => {
+    const active = sort && sort.col === i;
+    const arrow = active ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
+    return '<th scope="col" data-wid="' + esc(w.id) + '" data-col="' + i + '"'
+      + ' aria-sort="' + (active ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none') + '">'
+      + esc(h) + '<span class="arrow">' + arrow + '</span></th>';
+  }).join('');
+  const body = rows.map(r => '<tr>' + r.map((v, i) =>
+    '<td' + (numeric[i] ? ' class="num"' : '') + '>' + cellHtml(v, formats[i]) + '</td>').join('') + '</tr>').join('');
+  return card(w.title, '<div class="twrap"><table><thead><tr>' + ths + '</tr></thead><tbody>'
+    + body + '</tbody></table></div>');
+}
+function renderList(w, sec, days) {
+  if (w.lines) {
+    return card(w.title, '<ul class="plain">' + w.lines.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>');
+  }
+  const agg = aggregate(w.source || sec.id, days, state.project);
+  const merged = agg.items[w.items] || {};
+  const rows = Object.keys(merged).map(k => ({ label: itemLabel(sec, w.items, k), value: itemValue(merged[k], 0) }))
+    .sort((a, b) => b.value - a.value).slice(0, w.top || 15);
+  if (!rows.length) return card(w.title, emptyNote());
+  return card(w.title, '<ul class="list">' + rows.map(r =>
+    '<li><span class="count">' + esc(fmt(r.value)) + '</span><span class="txt">' + esc(r.label) + '</span></li>').join('') + '</ul>');
+}
+function renderFunnel(w, sec, days) {
+  const agg = aggregate(w.source || sec.id, days, state.project);
+  const steps = (w.steps || []).map(s => ({ label: s.label, value: agg.metrics[s.metric] || 0 }));
+  if (!steps.length || !steps[0].value) return card(w.title, emptyNote());
+  const top = steps[0].value;
+  const rows = steps.map((s, i) => {
+    const conv = i === 0 ? 100 : (steps[i - 1].value ? 100 * s.value / steps[i - 1].value : 0);
+    return '<div class="row"><span class="day">' + esc(s.label) + '</span>'
+      + '<span class="bar"><span class="fill" style="width:' + Math.round(100 * s.value / top) + '%"></span></span>'
+      + '<span class="num">' + esc(fmt(s.value)) + '</span>'
+      + '<span class="conv">' + (i === 0 ? '' : conv.toFixed(0) + '%') + '</span></div>';
+  }).join('');
+  return card(w.title, '<div class="funnel">' + rows + '</div>');
+}
+function card(title, inner) {
+  return '<section class="card">' + (title ? '<h2>' + esc(title) + '</h2>' : '') + inner + '</section>';
+}
+function emptyNote() {
+  return '<p class="empty">No data in this interval — widen it, or switch the project filter.</p>';
+}
+function renderSection(sec, days, prev) {
+  const widgets = sec.widgets || [];
+  let inner = '';
+  if (LIVE && !days.length) inner = emptyNote();
+  else if (LIVE) {
+    const agg = aggregate(widgets.length && widgets[0].source ? widgets[0].source : sec.id, days, state.project);
+    const hasData = Object.keys(agg.metrics).length || Object.keys(agg.items).length || agg.sessions.size;
+    if (!hasData) inner = emptyNote();
+  }
+  if (!inner) {
+    const kpis = widgets.filter(w => w.type === 'kpi');
+    if (kpis.length) inner += '<div class="kpis">' + kpis.map(w => renderKpi(w, sec.id, days, prev)).join('') + '</div>';
+    for (const w of widgets) {
+      if (w.type === 'kpi') continue;
+      if (w.type === 'timeseries') inner += renderTimeseries(w, sec, days);
+      else if (w.type === 'bar') inner += renderBar(w, sec, days);
+      else if (w.type === 'table') inner += renderTable(w, sec, days);
+      else if (w.type === 'list') inner += renderList(w, sec, days);
+      else if (w.type === 'funnel') inner += renderFunnel(w, sec, days);
+    }
+  }
+  return '<section class="section" id="sec-' + esc(sec.id) + '"><h2 class="sec-title">'
+    + esc(sec.title) + '</h2>' + inner + '</section>';
+}
+function renderMenu() {
+  const groups = [];
+  SECTIONS.forEach(s => {
+    const name = s.group || 'Sections';
+    let g = groups.find(x => x.name === name);
+    if (!g) { g = { name: name, sections: [] }; groups.push(g); }
+    g.sections.push(s);
+  });
+  document.getElementById('menu').innerHTML = groups.map(g =>
+    '<div class="group"><p class="group-label">' + esc(g.name) + '</p>'
+    + g.sections.map(s => '<a href="#' + esc(s.id) + '" data-section="' + esc(s.id) + '"'
+      + (s.id === state.section ? ' aria-current="page"' : '') + '>' + esc(s.title) + '</a>').join('')
+    + '</div>').join('');
+}
+function renderPeriod(days, prev) {
+  const el = document.getElementById('period');
+  if (!LIVE) { el.textContent = ''; return; }
+  if (!days.length) { el.textContent = 'No days in the selected range.'; return; }
+  let text = days[0] + ' – ' + days[days.length - 1] + ' (' + days.length + ' d)';
+  if (state.compare && prev.length) text += ' · vs previous: ' + prev[0] + ' – ' + prev[prev.length - 1];
+  if (state.project !== 'all') text += ' · project: ' + state.project;
+  el.textContent = text;
+}
+function render() {
+  const days = daysOf(state.interval);
+  const prev = prevDays(days);
+  renderMenu();
+  renderPeriod(days, prev);
+  const content = document.getElementById('content');
+  if (LIVE) {
+    const sec = BY_ID[state.section] || SECTIONS[0];
+    content.innerHTML = sec ? renderSection(sec, days, prev) : emptyNote();
+  } else {
+    content.innerHTML = SECTIONS.map(s => renderSection(s, days, prev)).join('');
+  }
+  document.querySelectorAll('.ibtn[data-interval]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.interval === state.interval));
+  });
+  document.getElementById('customRange').hidden = state.interval !== 'custom';
+}
+function syncTopbar() {
+  document.documentElement.style.setProperty('--topbar-h',
+    document.getElementById('topbar').offsetHeight + 'px');
+}
+function applyTheme(mode) {
+  if (mode) document.documentElement.dataset.theme = mode;
+  else delete document.documentElement.dataset.theme;
+  document.getElementById('theme').textContent =
+    mode === 'light' ? '○ light' : mode === 'dark' ? '● dark' : '◐ auto';
+  try { localStorage.setItem('clacoto-report-theme', mode || ''); } catch (e) { /* file:// may refuse */ }
+}
+function init() {
+  const hash = location.hash.slice(1);
+  if (hash && BY_ID[hash]) state.section = hash;
+  const select = document.getElementById('project');
+  const projects = META.projects || [];
+  if (LIVE && projects.length) {
+    select.innerHTML = '<option value="all">All projects</option>'
+      + projects.map(p => '<option value="' + esc(p) + '">' + esc(p) + '</option>').join('');
+  } else { select.hidden = true; }
+  if (!LIVE) document.getElementById('controls').hidden = true;
+  document.querySelectorAll('.ibtn[data-interval]').forEach(b => {
+    b.addEventListener('click', () => {
+      state.interval = b.dataset.interval;
+      if (state.interval === 'custom') {
+        const days = MODEL.days || [];
+        if (!state.since && days.length) state.since = days[Math.max(0, days.length - 7)];
+        if (!state.until && days.length) state.until = days[days.length - 1];
+        document.getElementById('fromDate').value = state.since;
+        document.getElementById('toDate').value = state.until;
+      }
+      render();
+    });
+  });
+  document.getElementById('applyRange').addEventListener('click', () => {
+    state.since = document.getElementById('fromDate').value;
+    state.until = document.getElementById('toDate').value;
+    render();
+  });
+  document.getElementById('compare').addEventListener('change', e => {
+    state.compare = e.target.checked; render();
+  });
+  select.addEventListener('change', e => { state.project = e.target.value; render(); });
+  document.getElementById('content').addEventListener('click', e => {
+    const th = e.target.closest('th[data-wid]');
+    if (!th) return;
+    const wid = th.dataset.wid, col = parseInt(th.dataset.col, 10);
+    const cur = state.sort[wid];
+    state.sort[wid] = { col: col, dir: cur && cur.col === col ? -cur.dir : -1 };
+    render();
+  });
+  window.addEventListener('hashchange', () => {
+    const id = location.hash.slice(1);
+    if (!BY_ID[id]) return;
+    state.section = id;
+    render();
+    if (!LIVE) {
+      const el = document.getElementById('sec-' + id);
+      if (el) el.scrollIntoView();
+    }
+  });
+  const themeBtn = document.getElementById('theme');
+  let stored = '';
+  try { stored = localStorage.getItem('clacoto-report-theme') || ''; } catch (e) { /* ignore */ }
+  applyTheme(stored);
+  themeBtn.addEventListener('click', () => {
+    const cur = document.documentElement.dataset.theme || '';
+    applyTheme(cur === '' ? 'light' : cur === 'light' ? 'dark' : '');
+  });
+  window.addEventListener('resize', syncTopbar);
+  syncTopbar();
+  render();
+}
+init();
+</script>
 </body>
 </html>

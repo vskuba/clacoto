@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 122 deprecated aliases. A row records the old name, its
+The layer answers to 123 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -16,6 +16,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 
 | Old | New | Kind | Where | Since | Remove after | Note |
 |-----|-----|------|-------|-------|--------------|------|
+| `/tool-stats` | `cct stats` | cct-command | `hooks/claude_hook/claude_hook_tool_stats.py:41` | 2026-12-17 | — | the hook slash command stays live; cct stats is the canonical short entry |
 | `AI_FRAMEWORK_QUEUE_TTL` | `AI_FRAMEWORK_DISPATCH_QUEUE_TTL` | constant | `ai_/framework/ai_framework_dispatch.py:174` | 2026-12-17 | — | RhapsodyAi test_llm_queue_ttl imports it via ai.ai_thread |
 | `BACKUP_ENGINE_DUMP_TIMEOUT` | `MYSQL_BACKUP_DUMP_TIMEOUT` | constant | `mysql_/mysql_backup.py:75` | 2026-12-17 | — |  |
 | `BACKUP_ENGINE_RESTORE_TIMEOUT` | `MYSQL_BACKUP_RESTORE_TIMEOUT` | constant | `mysql_/mysql_backup.py:76` | 2026-12-17 | — |  |

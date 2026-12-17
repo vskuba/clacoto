@@ -1,16 +1,26 @@
-"""Report data → a finished HTML page from a single layout: tiles, tables, bars, list.
+"""Report data → a finished HTML page from a single layout: one template, six widget renderers.
 
-Search: report html, html page from data, report layout, kpi tiles.
+Search: report html, html page from data, report layout, kpi tiles, extensible report model,
+widget renderers kpi timeseries bar table list funnel.
 
 Any report — a dict on input, a self-contained `<!doctype html>` on output. The layout (CSS,
-header, cards, print rules) lives in one file `project_/report/tool_report.html`; here only the
-filling from data is built. The first consumer is the tool statistics
-(`tool_.tool_stats.tool_stats_html`); the layout does not care what the rows are about, so your
-own topic is your own `dict`, not your own renderer. `--example` prints the shape of `data`.
+JS, header, menu, widgets, print rules) lives in one file `project_/report/tool_report.html`;
+here only the filling from data is built. Two data shapes reach the same template:
+
+* the report model `{version, meta, days, sections}` (`tool_report_model_html`): sections of
+  widgets over per-day buckets — the template's JS switches the interval, the comparison with
+  the previous interval and the project filter client-side, routes `#section` off the left menu.
+  A section is data + a widget spec (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`),
+  never template code. The first consumer is `tool_.tool_stats.tool_stats_model`.
+* the legacy card shape (`tool_report_html`): kpis + cards (table/bars/list) — adapted onto a
+  static model of the same widgets, so old consumers keep working through the one template.
+
+`--example` prints the legacy shape; `--example-model` prints the model shape.
 The layout file itself: `src/clacoto/project/report/tool_report.html`.
 
-⚠ All values from `data` are escaped: HTML markup in a data string will not work — it needs its
-own layout, not a tag pasted into a cell.
+⚠ All values from `data` are escaped: HTML markup in a data string will not work — the model is
+embedded as JSON (with `</` and `{{` neutralized) and the renderers escape every text node; a
+static table cell `{'html': fragment}` is the one documented pass-through, the caller owns it.
 ⚠ Double curly braces in the layout are tokens only: `{{` in your own CSS/JS gives a `ValueError`
 as an unfilled token (see `tool_report_fill`).
 ⚠ The text of the title line is a layout string: it is edited in the layout itself or in its copy
@@ -49,10 +59,58 @@ TOOL_REPORT_EXAMPLE = {
 }
 
 
+# The model shape in the example — `--example-model` prints it; the live consumer is tool_stats.
+TOOL_REPORT_MODEL_EXAMPLE = {
+    'version': 1,
+    'meta': {'title': 'Clacoto stats', 'mode': 'live', 'project': 'acme-shop', 'root': '/srv/acme',
+             'generated_text': '09.12.2026 23:40', 'window_days': 90, 'interval': '30d',
+             'projects': ['acme-shop', 'blog'], 'footer': 'Source: the usage journal.'},
+    'days': ['2026-12-07', '2026-12-08', '2026-12-09'],
+    'sections': [
+        {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1,
+         'data': {'2026-12-07': {'acme-shop': {'runs': 41, 'searches': 12}},
+                  '2026-12-08': {'acme-shop': {'runs': 57, 'searches': 9},
+                                 'blog': {'runs': 3, 'searches': 1}}},
+         'items': {},
+         'widgets': [
+             {'type': 'kpi', 'id': 'runs', 'label': 'Tool runs', 'metric': 'runs'},
+             {'type': 'timeseries', 'id': 'activity', 'title': 'Activity per day',
+              'series': [{'label': 'Runs', 'metric': 'runs'},
+                         {'label': 'Searches', 'metric': 'searches'}]},
+         ]},
+    ],
+}
+
+
+def tool_report_model_html(model: dict, layout: str = '') -> str:
+    """
+    The report model as a self-contained HTML page: one layout, client-side intervals and filters.
+
+    Search: render the report model as html, extensible report page from sections and widgets,
+    build the model html report
+
+    Args:
+        model: `{version, meta, days, sections}` — `meta` carries the title/project/root/stamp,
+            `mode` ('live' — per-day buckets with the interval switcher, 'static' — stacked cards),
+            `interval` (the initial selection), `projects` (the filter options); `days` — the
+            ordered day labels; a section — `{id, title, group, order, data, items, widgets}`.
+        layout: the layout file instead of `project_/report/tool_report.html`.
+
+    Returns:
+        str: the full document `<!doctype html>…` — open as a file, share, or print to PDF.
+
+    ⚠ The model is embedded as JSON with `</` and `{{` neutralized; the template's renderers
+    escape every text node, so query texts and labels cannot break out of the page.
+    """
+    model = model or {}
+    if not isinstance(model.get('sections'), list):
+        raise ValueError('the report model wants a sections list: {version, meta, days, sections}')
+    return _tool_report_page(model, layout)
+
+
 def tool_report_html(data: dict, layout: str = '') -> str:
     """
-    A report from data as a self-contained HTML page: indicator tiles, table cards,
-    bars by days and lists — laid out by the shared layout, without external libraries and CDNs.
+    A report from the legacy card data as a self-contained HTML page — through the same one layout.
 
     Search: report from data as self contained html, indicator tiles and table cards, build an html report page
 
@@ -70,16 +128,18 @@ def tool_report_html(data: dict, layout: str = '') -> str:
             A card takes the first content in the order `rows` → `bars` → `items`; an empty one
             (or empty rows/bars/items inside) does not get into the page. Bars scale by the
             maximum `value`; the width — a percentage of it, the label on the right — `label`.
+            The cards become static widgets of the one template (`tool_report_model_html`).
         layout: the layout file instead of `project_/report/tool_report.html` (your own title or theme).
 
     Returns:
         str: the full document `<!doctype html>…` — open as a file or print to PDF.
 
-    ⚠ Every cell, label and item is escaped — markup from the data does not pass.
+    ⚠ Every cell, label and item is escaped — markup from the data does not pass (the one
+    exception: a table cell `{'html': fragment}`, the caller owns its safety).
     ⚠ The layout is missing or a `{{` survived the fill — a `ValueError` with a clear line,
     not a traceback: a layout edit is then seen at once, not by an empty page.
     """
-    return tool_report_fill(_tool_report_layout_read(layout), _tool_report_tokens(data or {}))
+    return _tool_report_page(_tool_report_model_from_cards(data or {}), layout)
 
 
 def tool_report_fill(page: str, tokens: dict) -> str:
@@ -173,21 +233,68 @@ def _tool_report_step_parts(step):
     return claude_hook_recipe_show_step_parts(step)
 
 
-def _tool_report_tokens(data: dict) -> dict:
-    """The layout token dict from `data`: the layout knows only these names."""
-    stamp = data.get('generated') or datetime.now().strftime(TOOL_REPORT_TIME_FORMAT)
-    cards, menu = _tool_report_cards(data.get('cards'))
-    return {
-        'PROJECT': _tool_report_text(data.get('project')),
-        'DAYS': _tool_report_text(data.get('days')),
-        'ROOT': _tool_report_text(data.get('root')),
+def _tool_report_page(model: dict, layout: str = '') -> str:
+    """Fill the one layout from a model: the meta tokens plus the embedded JSON (brace-safe)."""
+    meta = model.get('meta') or {}
+    stamp = (meta.get('generated_text') or meta.get('generated')
+             or datetime.now().strftime(TOOL_REPORT_TIME_FORMAT))
+    json_text = json.dumps(model, ensure_ascii=False, separators=(',', ':'))
+    # `</` would close the script tag early; `{{` would read as an unfilled layout token —
+    # both neutralized inside JSON strings without changing the parsed values.
+    json_text = json_text.replace('</', '<\\/').replace('{{', '{\\u007b')
+    tokens = {
+        'TITLE': _tool_report_text(meta.get('title') or 'Report'),
+        'PROJECT': _tool_report_text(meta.get('project')),
+        'DAYS': _tool_report_text(meta.get('window_days', meta.get('days', ''))),
+        'ROOT': _tool_report_text(meta.get('root')),
         'GENERATED': _tool_report_text(stamp),
-        'KPI_TILES': _tool_report_kpis(data.get('kpis')),
-        'CARDS': cards,
-        'MENU': menu,
-        'PERIOD': _tool_report_text(data.get('period')),
-        'FOOTER': _tool_report_text(data.get('footer') or TOOL_REPORT_FOOTER_DEFAULT),
+        'PERIOD': _tool_report_text(meta.get('period')),
+        'FOOTER': _tool_report_text(meta.get('footer') or TOOL_REPORT_FOOTER_DEFAULT),
+        'MODEL_JSON': json_text,
     }
+    return tool_report_fill(_tool_report_layout_read(layout), tokens)
+
+
+def _tool_report_model_from_cards(data: dict) -> dict:
+    """The legacy kpis/cards shape as a static model of the same widgets — one template for both."""
+    meta = {'title': data.get('title') or 'Report', 'mode': 'static',
+            'project': data.get('project', ''), 'root': data.get('root', ''),
+            'days': data.get('days', ''), 'generated': data.get('generated', ''),
+            'period': data.get('period', ''),
+            'footer': data.get('footer') or TOOL_REPORT_FOOTER_DEFAULT}
+    sections = []
+    kpis = data.get('kpis') or []
+    if kpis:
+        widgets = []
+        for i, kpi in enumerate(kpis):
+            value, label = (list(kpi) + [''])[:2] if isinstance(kpi, (list, tuple)) else (kpi, '')
+            widgets.append({'type': 'kpi', 'id': f'kpi{i}', 'label': label, 'value': value})
+        sections.append({'id': 'summary', 'title': 'Summary', 'group': '', 'order': 0,
+                         'data': {}, 'items': {}, 'widgets': widgets})
+    for i, card in enumerate(data.get('cards') or []):
+        if not isinstance(card, dict):
+            raise ValueError(f'a card must be a dict, not {type(card).__name__}: {card!r}')
+        title = card.get('title')
+        if card.get('rows') or card.get('head'):
+            if not card.get('rows'):
+                continue  # a head without rows draws nothing — the section is skipped entirely
+            widget = {'type': 'table', 'title': title, 'head': card.get('head') or [],
+                      'rows': card.get('rows') or []}
+        elif card.get('bars'):
+            for bar in card['bars']:
+                _tool_report_bar_value(bar)
+            widget = {'type': 'timeseries', 'title': title, 'bars': card['bars']}
+        elif card.get('items'):
+            widget = {'type': 'list', 'title': title, 'lines': card['items']}
+        elif any(k in card for k in ('rows', 'bars', 'items')):
+            continue  # the content is named but empty — the section is skipped entirely
+        else:
+            raise ValueError(f'card «{card.get("title", "")}» has no content: '
+                             f'rows/bars/items are required')
+        widget['id'] = f'card{i}'
+        sections.append({'id': f'card{i}', 'title': title, 'group': '', 'order': i + 1,
+                         'data': {}, 'items': {}, 'widgets': [widget]})
+    return {'version': 1, 'meta': meta, 'days': [], 'sections': sections}
 
 
 def _tool_report_layout_read(layout: str = '') -> str:
@@ -196,78 +303,6 @@ def _tool_report_layout_read(layout: str = '') -> str:
     if not path.is_file():
         raise ValueError(f'no report layout at: {path} — set your own with `--layout FILE`')
     return path.read_text(encoding='utf-8')
-
-
-def _tool_report_kpis(kpis) -> str:
-    """Indicator tiles: `[(value, label), …]`; an item without a label — only the number."""
-    tiles = []
-    for kpi in kpis or []:
-        value, label = (list(kpi) + [''])[:2] if isinstance(kpi, (list, tuple)) else (kpi, '')
-        tiles.append(f'<div class="kpi"><b>{_tool_report_text(value)}</b>'
-                     f'<span>{_tool_report_text(label)}</span></div>')
-    return ''.join(tiles)
-
-
-def _tool_report_cards(cards) -> tuple:
-    """The section cards and the menu to them: table, bars or list; empty ones do not go inside.
-
-    Returns:
-        tuple: `(cards html, menu html)`; every card has the anchor `sec-N`, the menu leads to it.
-    """
-    out, menu = [], []
-    for card in cards or []:
-        if not isinstance(card, dict):
-            raise ValueError(f'a card must be a dict, not {type(card).__name__}: {card!r}')
-        if card.get('rows') or card.get('head'):
-            inner = _tool_report_table(card.get('head'), card.get('rows'))
-        elif card.get('bars'):
-            inner = _tool_report_bars(card['bars'])
-        elif card.get('items'):
-            inner = _tool_report_items(card['items'])
-        elif any(k in card for k in ('rows', 'bars', 'items')):
-            inner = ''  # the content is named but empty — the section is skipped entirely
-        else:
-            raise ValueError(f'card «{card.get("title", "")}» has no content: '
-                             f'rows/bars/items are required')
-        if inner:
-            sid = f'sec-{len(out)}'
-            head = f'<h2>{_tool_report_text(card.get("title"))}</h2>'
-            out.append(f'<section class="card" id="{sid}">{head}{inner}</section>')
-            menu.append(f'<a href="#{sid}">{_tool_report_text(card.get("title"))}</a>')
-    return ''.join(out), ''.join(menu)
-
-
-def _tool_report_table(head, rows) -> str:
-    """The section table: every cell is escaped; without rows there is no table."""
-    if not rows:
-        return ''
-    cells = ''.join(f'<th>{_tool_report_text(c)}</th>' for c in head or [])
-    body = ''.join('<tr>' + ''.join(f'<td>{_tool_report_cell(c)}</td>' for c in row) + '</tr>'
-                   for row in rows)
-    return f'<table><thead><tr>{cells}</tr></thead><tbody>{body}</tbody></table>'
-
-
-def _tool_report_cell(value) -> str:
-    """A cell: text is escaped; the dict `{'html': fragment}` passes as it is —
-    this is how tool chains are drawn, and the caller is responsible for the fragment's safety."""
-    if isinstance(value, dict) and 'html' in value:
-        return str(value['html'])
-    return _tool_report_text(value)
-
-
-def _tool_report_bars(bars) -> str:
-    """Bars by days (or anything with a date): the scale — a share of the maximum `value`."""
-    top = max((_tool_report_bar_value(b) for b in bars), default=1) or 1
-    return ''.join(
-        f'<div class="row"><span class="day">{_tool_report_text(b.get("date"))}</span>'
-        f'<span class="bar"><span class="fill" style="width:'
-        f'{round(100 * _tool_report_bar_value(b) / top)}%"></span></span>'
-        f'<span class="num">{_tool_report_text(b.get("label"))}</span></div>' for b in bars)
-
-
-def _tool_report_items(items) -> str:
-    """The section bullet list (the "how to read" section, explanations, notes)."""
-    return '<ul>' + ''.join(f'<li>{_tool_report_text(i)}</li>' for i in items) + '</ul>'
 
 
 def _tool_report_bar_value(bar) -> float:
@@ -291,10 +326,14 @@ def _main(argv=None) -> int:
     ap.add_argument('--data', default='', help='JSON with the report data — see --example for the shape')
     ap.add_argument('--layout', default='', help='your own layout instead of the shared one from the repository')
     ap.add_argument('--out', default='', help='file for the page; empty — print to stdout')
-    ap.add_argument('--example', action='store_true', help='print an example of the data and exit')
+    ap.add_argument('--example', action='store_true', help='print an example of the legacy card data and exit')
+    ap.add_argument('--example-model', action='store_true', help='print an example of the report model and exit')
     a = ap.parse_args(argv)
     if a.example:
         print(json.dumps(TOOL_REPORT_EXAMPLE, ensure_ascii=False, indent=1))
+        return 0
+    if a.example_model:
+        print(json.dumps(TOOL_REPORT_MODEL_EXAMPLE, ensure_ascii=False, indent=1))
         return 0
     if not a.data:
         print('--data FILE with the report JSON is required; --example shows the shape', file=sys.stderr)
@@ -308,7 +347,8 @@ def _main(argv=None) -> int:
         print(f'data must be an object {{...}}, not {type(data).__name__}', file=sys.stderr)
         return 2
     try:
-        page = tool_report_html(data, layout=a.layout)
+        page = (tool_report_model_html(data, layout=a.layout) if 'sections' in data
+                else tool_report_html(data, layout=a.layout))
     except ValueError as error:
         print(f'report not built: {error}', file=sys.stderr)
         return 1
