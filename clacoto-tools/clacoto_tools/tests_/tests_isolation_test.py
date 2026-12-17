@@ -12,6 +12,7 @@ the assertions are the ones a leaked run would fail: no foreign label in the env
 The child runs with the same checkout (`PYTHONPATH` over `src/`), so it proves the law, not an
 installed copy of it.
 """
+import json
 import os
 import subprocess
 import sys
@@ -62,6 +63,121 @@ def test_suite_launched_from_a_foreign_project_is_isolated(tmp_path):
     assert done.returncode == 0, (done.stdout[-4000:] + done.stderr[-2000:])
     assert '3 passed' in done.stdout
 
+
+# ── the suite-run event (`tests.run`) ──
+
+def test_temp_home_child_writes_nothing_real(tmp_path):
+    """The proof the card asks for: a child pytest under a temporary HOME writes no `tests.run`
+    event into the real home journal — the run is synthetic and skipped before any write.
+
+    Search: temp home child writes nothing real, tests run synthetic child proof.
+    """
+    from clacoto.tests_ import tests_isolation as iso
+    real_journal = Path(iso._REAL_HOME) / '.cache' / 'clacoto' / 'journal' / 'events.jsonl'
+
+    def child_attributable():
+        out = []
+        if not real_journal.is_file():
+            return out
+        for line in real_journal.read_text(encoding='utf-8').splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if event.get('kind') != 'tests.run':
+                continue
+            cwd = str(event.get('cwd') or '')
+            repo = str((event.get('payload') or {}).get('repo') or '')
+            if cwd.startswith(str(tmp_path)) or repo == 'cai-service':
+                out.append(event)
+        return out
+
+    before = child_attributable()
+    done = _child_run(tmp_path)
+    assert done.returncode == 0, (done.stdout[-4000:] + done.stderr[-2000:])
+    assert child_attributable() == before      # the temp-home child left the real journal untouched
+
+
+def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
+    """A real-home session with an explicit temp journal records exactly one `tests.run` event
+    there (never the real journal): the counts, the partial suite kind and the integrate trigger.
+
+    Search: tests run emission one event, suite run counts trigger journal write.
+    """
+    from clacoto.tests_ import tests_isolation as iso
+    journal = tmp_path / 'events.jsonl'
+    foreign = tmp_path / 'proj'
+    foreign.mkdir()
+    (foreign / 'conftest.py').write_text("pytest_plugins = ['clacoto.tests_.tests_isolation']\n",
+                                         encoding='utf-8')
+    (foreign / 'test_x.py').write_text('def test_a():\n    assert True\n', encoding='utf-8')
+    env = {**os.environ, 'HOME': str(iso._REAL_HOME), 'PYTHONPATH': str(SRC),
+           'PYTHONDONTWRITEBYTECODE': '1', 'CLACOTO_JOURNAL_FILE': str(journal),
+           'CLACOTO_TESTS_TRIGGER': 'integrate'}
+    done = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                           str(foreign / 'test_x.py')],
+                          cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, (done.stdout[-4000:] + done.stderr[-2000:])
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines() if one.strip()]
+    runs = [e for e in events if e.get('kind') == 'tests.run']
+    assert len(runs) == 1
+    payload = runs[0]['payload']
+    assert payload['collected'] == 1 and payload['passed'] == 1 and payload['failed'] == 0
+    assert payload['suite'] == 'partial'       # an explicit file argument narrows the run
+    assert payload['trigger'] == 'integrate'   # the launcher's marker reached the plugin
+    assert payload['exitstatus'] == 0
+
+
+def test_synthetic_home_detection(tmp_path):
+    """A pytest temp tree (or any temp dir) is a synthetic launch home; a real home is not.
+
+    Search: synthetic home detection, tests run child home skip.
+    """
+    from clacoto.tests_ import tests_isolation as iso
+    assert iso._clacoto_tests_synthetic_home(tmp_path / 'home')
+    assert iso._clacoto_tests_synthetic_home(Path('/tmp/pytest-of-x/pytest-1/test_0/home'))
+    assert not iso._clacoto_tests_synthetic_home(Path('/home/someone'))
+
+
+def test_suite_kind_and_workers_and_slowest():
+    """The payload helpers: full vs partial selection, the xdist worker count, the slowest ids.
+
+    Search: tests run suite kind workers slowest helpers.
+    """
+    from clacoto.tests_ import tests_isolation as iso
+
+    class Opt:
+        file_or_dir = []
+        keyword = ''
+        markexpr = ''
+        numprocesses = 8
+
+    class Cfg:
+        option = Opt()
+
+    assert iso._clacoto_tests_suite_kind(Cfg()) == 'full'
+    Opt.file_or_dir = ['test_x.py']
+    assert iso._clacoto_tests_suite_kind(Cfg()) == 'partial'
+    Opt.file_or_dir = []
+    Opt.keyword = 'test_a'
+    assert iso._clacoto_tests_suite_kind(Cfg()) == 'partial'
+    assert iso._clacoto_tests_workers(Cfg()) == 8
+    Opt.numprocesses = 'auto'
+    assert iso._clacoto_tests_workers(Cfg()) >= 0
+
+    class Rep:
+        def __init__(self, nodeid, duration, when='call'):
+            self.nodeid, self.duration, self.when = nodeid, duration, when
+
+    stats = {'passed': [Rep('a::t1', 1.0), Rep('a::t2', 5.0)],
+             '': [Rep('a::t2', 2.0, 'setup')],
+             'failed': [Rep('a::t3', 3.0)]}
+    slowest = iso._clacoto_tests_slowest(stats)
+    assert slowest[0] == {'id': 'a::t2', 'sec': 7.0}   # setup+call summed, slowest first
+    assert [s['id'] for s in slowest] == ['a::t2', 'a::t3', 'a::t1']
+
+
+# ── implementation details ──
 
 def _child_run(tmp_path) -> subprocess.CompletedProcess:
     """Launch the child pytest from inside the foreign project dir; give back the whole run."""
