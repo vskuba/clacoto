@@ -3,8 +3,8 @@ the per-day report model (buckets, intervals, summary deltas) and the CLI."""
 import json
 import os
 import subprocess
-import time
 
+from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_anon_key,
                                _tool_stats_delta, _tool_stats_interval_days,
                                _tool_stats_previous_days, _tool_stats_project_for_cwd,
@@ -13,11 +13,9 @@ from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_
                                tool_stats_collect, tool_stats_html, tool_stats_kpi_value,
                                tool_stats_model, tool_stats_report, tool_stats_summary)
 
-# The tests' "now": fixed, so report dates do not depend on the minute of the run.
-# Noon of the current local day, not the raw clock: the events sit up to a day before NOW, so a
-# real `time.time()` just after midnight pushes them onto the previous day and the day bucket
-# vanishes (a daily flake). A stable noon keeps the day buckets predictable whatever the run hour.
-NOW = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
+# The tests' "now": the shared stable clock (local noon of the run day), so report dates do not
+# depend on the minute of the run and the day buckets never straddle midnight.
+NOW = tool_stable_test_clock_now()
 
 CATALOG = [
     {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats.py', 'name': 'tool_stats_collect', 'summary': 'collect'},

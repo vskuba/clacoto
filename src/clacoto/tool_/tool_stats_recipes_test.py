@@ -6,17 +6,14 @@ Search: tool_stats_recipes tests, real recipe stores empty populated, recipe KPI
 """
 import json
 import os
-import time
 from datetime import datetime
 
+from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import tool_stats_model
 from clacoto.tool_.tool_stats_recipes import TOOL_STATS_RECIPE_NESTED_PARENT_MIN_S, \
     _nested_run_ids, tool_stats_recipes_collect
 
-# Noon of the current local day, not the raw clock: the events sit up to a day before NOW, so a
-# real `time.time()` just after midnight pushes them onto the previous day and the day bucket
-# vanishes (a daily flake). A stable noon keeps the day buckets predictable whatever the run hour.
-NOW = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
+NOW = tool_stable_test_clock_now()
 TODAY = datetime.fromtimestamp(NOW).strftime('%Y-%m-%d')
 
 

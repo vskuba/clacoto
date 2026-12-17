@@ -2,18 +2,14 @@
 reads, the per-day buckets and the hook overhead share."""
 import json
 import os
-import time
 from datetime import datetime, timezone
 
 import pytest
 
 from clacoto.tool_ import tool_stats_tokens as T
+from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 
-# The raw clock is right here: the collector's wall span ends at the transcript file's real mtime,
-# so the event timestamps must stay in the real past (a fixed noon would land them in the future
-# before midday and zero the span). The day assertions key on the event's own day, so they hold
-# across midnight without an anchor.
-NOW = time.time()
+NOW = tool_stable_test_clock_now()
 
 
 @pytest.fixture
@@ -30,6 +26,10 @@ def transcripts(tmp_path, monkeypatch):
         with open(path, 'w', encoding='utf-8') as out:
             for row in rows:
                 out.write(json.dumps(row) + '\n')
+        # Stamp the mtime with the stable clock: the collector's wall span is `mtime - first entry`
+        # and the entries sit before NOW, so a raw-clock mtime from a run before noon would make the
+        # span negative (clamped to zero) and the `span_ms > 0` assertions fail.
+        os.utime(path, (NOW, NOW))
         return str(path)
 
     return write

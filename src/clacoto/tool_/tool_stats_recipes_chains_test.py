@@ -5,19 +5,16 @@ whose step refs resolve to an existing file:function — with privacy and the DO
 Search: recipes chains tests, assembled executed candidates, chain gap collapse, recipe KPI mirror.
 """
 import json
-import time
 from datetime import datetime
 from pathlib import Path
 
+from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import (_tool_stats_aggregate, _tool_stats_sections,
                                       tool_stats_kpi_value, tool_stats_model)
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
 
-# Noon of the current local day, not the raw clock: the events sit up to a day before NOW, so a
-# real `time.time()` just after midnight pushes them onto the previous day and the day bucket
-# vanishes (a daily flake). A stable noon keeps the day buckets predictable whatever the run hour.
-NOW = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
+NOW = tool_stable_test_clock_now()
 TODAY = datetime.fromtimestamp(NOW).strftime('%Y-%m-%d')
 CWD = '/home/x/proj'                       # a non-synthetic stand-in folder (basename 'proj')
 
