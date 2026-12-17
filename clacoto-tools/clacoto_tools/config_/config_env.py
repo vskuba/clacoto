@@ -52,6 +52,7 @@ table is the base registry alone, identical on a machine with or without an exte
 import fnmatch
 import importlib.metadata
 import json
+import os
 import re
 from pathlib import Path
 from typing import Callable, NamedTuple, Union
@@ -381,6 +382,34 @@ CONFIG_ENV_VARS = (
 CONFIG_ENV_BY_NAME = {var.name: var for var in CONFIG_ENV_VARS if '*' not in var.name}
 CONFIG_ENV_FAMILIES = tuple(var for var in CONFIG_ENV_VARS if '*' in var.name)
 
+# The declared names a shell carries on its own — the operating system, the machine's tools,
+# the interpreter's plumbing, the console and the layer's own switches — as opposed to what a
+# project's settings inject (`config_env_injected`). A run that hides the launching project
+# keeps every name here: `PATH` of a stranger would break every child command, and the
+# console's markers belong to the isolation of the session, not to a project's identity.
+CONFIG_ENV_MACHINE_CARRIED = (
+    # the operating system and the login session;
+    'PATH', 'HOME', 'SHELL', 'USER', 'TMPDIR', 'DISPLAY', 'XAUTHORITY',
+    # the interpreter and the test runner;
+    'PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'PYTEST_CURRENT_TEST',
+    # the machine's tool roots — installed once, not per project;
+    'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'PLAYWRIGHT_BROWSERS_PATH', 'WIREPROXY_BIN',
+    'WHATSAPP_HOME', 'WHATSAPP_DATA_DIR', 'HF_HUB_OFFLINE', 'HF_HUB_DISABLE_SYMLINKS_WARNING',
+    'PROJECT_SETUP_VENV_REBOOT', 'CODE_OVERENGINEERING_PHP_VENDOR',
+    # the console and its gates, the layer's own switches — dropped by the session isolation,
+    # by their own law, not as a project's settings;
+    'CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID', 'DSH_SHELL', 'CLAUDE_CONFIG_DIR',
+    'CLAUDE_PLUGIN_DATA', 'CLAUDE_PLUGIN_OPTION_PYTHON', 'CLAUDE_PLUGIN_OPTION_EVERYWHERE',
+    'CLAUDE_RECIPE_SHOW_COLOR', 'CLAUDE_SESSION_TRANSCRIPT_HOMES', 'CLAUDE_SESSION_SCRATCH_DIR',
+    'CLAUDE_GATE_SPOT_DIR', 'CLAUDE_GATE_CODE_REVIEW_PASS', 'CLAUDE_GATE_DEPLOY_PASS',
+    'CLAUDE_GATE_FIND_FIRST_PASS', 'CLAUDE_GATE_STRAY_FILE_PASS',
+    'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS', 'CLAUDE_GATE_TOOL_SHADOW_PASS',
+    'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
+    'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',
+    'TOOL_FIND_ROOTS', 'TOOL_FIND_RERANK', 'TOOL_FIND_SEMANTIC', 'TOOL_FIND_JOURNAL_FILE',
+    'TOOL_FIND_MEASURE_DEV', 'TOOL_FIND_MEASURE_ROOT', 'TOOL_MISSING_FILE', 'TOOL_RECIPE',
+    'TOOL_RECIPE_DIR', 'TOOL_STATS_REPORTS_DIR')
+
 # The entry-point group through which an extension declares its own environment variables
 # (docs/ecosystem.md): an entry point resolves to a sequence of ConfigEnvVar records, or to
 # a callable returning one. Like `clacoto.extensions`, the base names the group, never an
@@ -432,6 +461,29 @@ def config_env_known(name: str, root: str = '') -> bool:
         return True
     return any(name == var.name or ('*' in var.name and fnmatch.fnmatchcase(name, var.name))
                for var in config_env_repo_vars(root))
+
+
+def config_env_injected(env=None, root: str = '') -> tuple:
+    """The names of `env` that are the launching project's settings — what it injects into children.
+
+    Search: env vars a project injects, caller project environment, drop registry vars from env
+
+    A project runner puts its settings — the project label, the service addresses and keys —
+    into the environment of every command it launches. A run of the layer's own checks or test
+    suite must answer from the tree under test, not from whichever project launched it: these
+    are the names such a run drops. The set is the registry's (`config_env_known`: exact names,
+    families, extension and repo declarations) minus `CONFIG_ENV_MACHINE_CARRIED` — the machine
+    and console plumbing that travels with a shell, not with a project.
+
+    Args:
+        env: the environment to read; empty — `os.environ`.
+        root: the tree whose repo declaration file also counts (see `config_env_known`).
+
+    Returns:
+        tuple: the project setting names present in the environment, sorted.
+    """
+    return tuple(sorted(key for key in (os.environ if env is None else env)
+                        if config_env_known(key, root) and key not in CONFIG_ENV_MACHINE_CARRIED))
 
 
 def config_env_repo_vars(root: str) -> tuple:
