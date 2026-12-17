@@ -13,6 +13,7 @@ import pytest
 from PIL import Image
 
 import clacoto.web_.web_shot as shot
+from clacoto.config_.config_env import TESTS_SANDBOX_MARKER_BWRAP, TESTS_SANDBOX_MARKER_ENV
 from clacoto.web_.web_shot import (WEB_SHOT_FLAGS, web_shot_argv, web_shot_browser,
                            web_shot_capture, _write_variant)
 
@@ -22,6 +23,7 @@ from clacoto.web_.web_shot import (WEB_SHOT_FLAGS, web_shot_argv, web_shot_brows
 def test_argv_has_browser_first_and_head_flags(monkeypatch):
     """The binary first, the common flags in place, the window — the last pair of pixels."""
     monkeypatch.setattr(shot.os, 'geteuid', lambda: 1000)
+    monkeypatch.delenv(TESTS_SANDBOX_MARKER_ENV, raising=False)  # a sandboxed suite run carries the marker
     args = web_shot_argv('/opt/chrome', (1080, 2400))
     assert args[0] == '/opt/chrome'
     assert all(f in args for f in WEB_SHOT_FLAGS)
@@ -32,9 +34,26 @@ def test_argv_has_browser_first_and_head_flags(monkeypatch):
 def test_argv_adds_size_only_given_and_root_flag(monkeypatch):
     """size=None — no window flag is set; root (euid=0) must get `--no-sandbox`."""
     monkeypatch.setattr(shot.os, 'geteuid', lambda: 1000)
+    monkeypatch.delenv(TESTS_SANDBOX_MARKER_ENV, raising=False)
     assert not any(a.startswith('--window-size') for a in web_shot_argv('/c', None))
     monkeypatch.setattr(shot.os, 'geteuid', lambda: 0)
     assert '--no-sandbox' in web_shot_argv('/c', None)
+
+
+def test_argv_adds_no_sandbox_inside_test_sandbox(monkeypatch):
+    """Under the bwrap marker even a plain user loses Chrome's sandbox — the flag comes on."""
+    monkeypatch.setattr(shot.os, 'geteuid', lambda: 1000)
+    monkeypatch.setenv(TESTS_SANDBOX_MARKER_ENV, TESTS_SANDBOX_MARKER_BWRAP)
+    assert '--no-sandbox' in web_shot_argv('/c', (800, 600))
+
+
+def test_argv_keeps_sandbox_outside_test_sandbox(monkeypatch):
+    """No marker, and the opt-out marker (no bwrap around us) — the plain user keeps protection."""
+    monkeypatch.setattr(shot.os, 'geteuid', lambda: 1000)
+    monkeypatch.delenv(TESTS_SANDBOX_MARKER_ENV, raising=False)
+    assert '--no-sandbox' not in web_shot_argv('/c', None)
+    monkeypatch.setenv(TESTS_SANDBOX_MARKER_ENV, '1')   # the wrapper saw the run, but did not wrap it
+    assert '--no-sandbox' not in web_shot_argv('/c', None)
 
 
 # ————— the browser search (PATH and playwright cache) —————
@@ -60,6 +79,7 @@ def test_browser_from_playwright_cache_by_number(monkeypatch, tmp_path):
 
 
 def test_browser_absent_everywhere_raises(monkeypatch, tmp_path):
+    """PATH and the playwright cache both empty — the search names the miss in a FileNotFoundError."""
     monkeypatch.setattr(shot.shutil, 'which', lambda name: None)
     monkeypatch.setenv('PLAYWRIGHT_BROWSERS_PATH', str(tmp_path))
     with pytest.raises(FileNotFoundError, match='not found'):
@@ -120,6 +140,7 @@ def test_capture_refuses_inject_with_url():
 
 
 def test_capture_refuses_absent_local_file():
+    """An absent local page is named as a miss, and no browser is launched for it."""
     with pytest.raises(FileNotFoundError, match='the page was not found'):
         web_shot_capture('/no/such/page.html', 'x.png', chrome='/c')
 
