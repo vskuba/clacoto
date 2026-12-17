@@ -180,11 +180,6 @@ returns 404), so it stays bare. The other former bare names moved: `ai`, `config
 
 | package | PyPI HTTP | collides with a PyPI distribution |
 |---|---|---|
-<<<<<<< HEAD
-| `sqllite3` | 404 | no |
-=======
-| `flux_schnell` | 404 | no |
->>>>>>> 84dcca08 (Rename sqllite3 namespace to sqlite3_; short memory to ai_/ai_memory_short)
 
 It is safe because `src/clacoto` stays off `sys.path` and the alias finder defers to any
 project package or installed library — the layer never offers a bare name that a consumer
