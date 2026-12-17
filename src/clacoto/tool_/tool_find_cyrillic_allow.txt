@@ -89,7 +89,7 @@ src/clacoto/translate_/translate_review.py:*  # docstring quoting Ukrainian defe
 src/clacoto/translate_/translate_review_test.py:*  # ru→uk translation fixtures: false friends, defects, expected output
 
 # ── src/clacoto ──
-src/clacoto/email_/email__test.py:*  # service fixtures: RU/UK inputs and expected output
+src/clacoto/email_/email_address_test.py:*  # service fixtures: RU/UK inputs and expected output
 src/clacoto/geo_/geo_address_style.py:*  # Ukrainian address forms and examples
 src/clacoto/geo_/geo_address_style_test.py:*  # Ukrainian address fixtures
 src/clacoto/geo_/geo_osm_address.py:*  # Ukrainian address tags and examples
