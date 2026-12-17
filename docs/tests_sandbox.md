@@ -55,7 +55,8 @@ strips capabilities from bwrap children, is not even possible).
 ## 6. Opting out
 
 A run that truly cannot be sandboxed opts out with `--no-sandbox` on the CLI or `CLACOTO_TESTS_SANDBOX_OFF=1`
-in the environment. The marker still says "the wrapper saw this run" so the plugin does not re-exec.
+in the environment; the env weighs the same from any entrance — the wrapper CLI and a plain pytest
+re-exec. The marker still says "the wrapper saw this run" so the plugin does not re-exec.
 
 ## 7. How to check
 

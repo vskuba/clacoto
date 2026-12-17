@@ -208,12 +208,17 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
         command: the command to run — an argv sequence (a bare string would be one word).
         home: the real home to protect; empty — `tests_sandbox_home`.
         cwd: the working directory of the command; empty — inherited.
-        opt_out: run without the sandbox (the explicit opt-out).
+        opt_out: run without the sandbox (the explicit opt-out); the environment carrying
+            `CLACOTO_TESTS_SANDBOX_OFF=1` is the same opt-out and counts from any entrance.
         env: the base environment; empty — `os.environ`.
 
     Returns:
         int: the command's exit code, or `TESTS_SANDBOX_CRASH` when the sandbox cannot start.
     """
+    base = env if env is not None else os.environ
+    # The env opt-out weighs the same as the CLI flag (`docs/tests_sandbox.md` § 6), and the
+    # check lives here so every entrance — the wrapper CLI and the autorun hook — honours it.
+    opt_out = opt_out or base.get(TESTS_SANDBOX_OFF_ENV) == TESTS_SANDBOX_OFF_VALUE
     real = tests_sandbox_home(home)
     child = tests_sandbox_child_env(real, opt_out=opt_out, env=env)
     if opt_out:
@@ -273,6 +278,8 @@ def tests_sandbox_autorun(config) -> Optional[int]:
     through `tests_sandbox_run` before the session starts — the pytest process becomes the parent
     of the sandboxed one and answers with its exit code. A run that already carries the marker
     (the wrapper's own child, an xdist worker) returns None: the hook falls through to pytest.
+    The env opt-out (`CLACOTO_TESTS_SANDBOX_OFF=1`) counts here too — `tests_sandbox_run` sees
+    it in the environment and runs the command unwrapped, the marker telling the child it was seen.
 
     Args:
         config: the pytest config — `invocation_params.args` are the run's own arguments.

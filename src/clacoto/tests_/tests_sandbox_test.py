@@ -215,6 +215,62 @@ def test_autorun_reruns_the_same_arguments_through_the_wrapper(monkeypatch):
     assert seen['cwd'] == '/p'
 
 
+def test_autorun_honours_the_env_opt_out(monkeypatch):
+    """`CLACOTO_TESTS_SANDBOX_OFF=1` without the marker: the plain run is re-run UNWRAPPED,
+    the opt-out marker tells the child it was seen — the env weighs as the CLI flag does."""
+    monkeypatch.delenv(sandbox.TESTS_SANDBOX_MARKER_ENV, raising=False)
+    monkeypatch.setenv(sandbox.TESTS_SANDBOX_OFF_ENV, sandbox.TESTS_SANDBOX_OFF_VALUE)
+    seen = {}
+
+    def record(argv, env, cwd):
+        seen['argv'] = list(argv)
+        seen['marker'] = env[sandbox.TESTS_SANDBOX_MARKER_ENV]
+        return 9
+
+    monkeypatch.setattr(sandbox, '_tests_sandbox_spawn', record)
+    config = types.SimpleNamespace(invocation_params=types.SimpleNamespace(args=('-q',), dir=Path('/p')))
+
+    assert sandbox.tests_sandbox_autorun(config) == 9
+    assert seen['marker'] == sandbox.TESTS_SANDBOX_OFF_VALUE
+    assert seen['argv'][:3] == [sys.executable, '-m', 'pytest']   # the command as is, no bwrap around it
+
+
+def test_env_opt_out_other_value_still_wraps(monkeypatch):
+    """Another value of the opt-out env is not the opt-out: the plain run still goes through bwrap."""
+    monkeypatch.delenv(sandbox.TESTS_SANDBOX_MARKER_ENV, raising=False)
+    monkeypatch.setenv(sandbox.TESTS_SANDBOX_OFF_ENV, '0')
+    monkeypatch.setattr(sandbox, 'tests_sandbox_available', lambda home=None: True)
+    seen = {}
+
+    def record(argv, env, cwd):
+        seen['argv'] = list(argv)
+        return 0
+
+    monkeypatch.setattr(sandbox, '_tests_sandbox_spawn', record)
+    config = types.SimpleNamespace(invocation_params=types.SimpleNamespace(args=('-q',), dir=Path('/p')))
+
+    assert sandbox.tests_sandbox_autorun(config) == 0
+    assert '--bind' in seen['argv']        # the bwrap shape, not the bare command
+
+
+def test_env_opt_out_frees_the_run_from_failing_closed(monkeypatch):
+    """No bubblewrap, the env says off — the command runs directly instead of the crash code (§ 4)."""
+    monkeypatch.delenv(sandbox.TESTS_SANDBOX_MARKER_ENV, raising=False)
+    monkeypatch.setenv(sandbox.TESTS_SANDBOX_OFF_ENV, sandbox.TESTS_SANDBOX_OFF_VALUE)
+    monkeypatch.setattr(sandbox, '_TESTS_SANDBOX_AVAIL', {})
+    monkeypatch.setattr(sandbox.shutil, 'which', lambda name: None)
+    seen = {}
+
+    def record(argv, env, cwd):
+        seen['argv'] = list(argv)
+        return 0
+
+    monkeypatch.setattr(sandbox, '_tests_sandbox_spawn', record)
+
+    assert sandbox.tests_sandbox_run(['pytest'], home='/home/someone') == 0
+    assert seen['argv'] == ['pytest']
+
+
 def test_wrapper_cli_runs_the_command_and_answers_with_its_code():
     """The CLI: `-- <command>` runs the command, its exit code is the wrapper's."""
     root = config_root_layer_checkout(__file__)
