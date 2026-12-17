@@ -268,7 +268,8 @@ def test_find_journal_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):
     fixed = 1765900000.9
     monkeypatch.setattr(time, 'time', lambda: fixed)
     step = {'text': 'q', 'lexical': 'x_.x_y', 'lexical_score': 1.0, 'reranker': None,
-            'reranker_score': None, 'reranker_none': False, 'affinity_moved': False, 'weak': False}
+            'reranker_score': None, 'reranker_none': False, 'affinity_moved': False, 'weak': False,
+            'verdict': 'confident'}
     assert tool_find_journal_add('q', 'flat', [step], saved_recipe=None, path=str(legacy))
     expected = {'t': fixed, 'session': 's1', 'cwd': os.getcwd(), 'kind': 'flat', 'query': 'q',
                 'steps': [step], 'saved_recipe': None}

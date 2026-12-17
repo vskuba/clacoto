@@ -959,6 +959,46 @@ def test_synonym_table_reads_shipped_plus_learned_cache(tmp_path, monkeypatch):
     tf._synonym_groups.cache_clear()
 
 
+def test_margin_path_needs_a_real_lead():
+    """A partial-coverage top stands alone only at a 1.5x lead — the 5% lead that once passed is doubt now: two guesses, not an answer."""
+    near = [_rec('widget_box', 'web_/widget_box.py', 7.0), _rec('widget_store', 'web_/widget_store.py', 5.0)]
+    near[0]['coverage'] = 0.6
+    near[1]['coverage'] = 0.5
+    far = [near[0], _rec('widget_store', 'web_/widget_store.py', 4.0)]
+    far[1]['coverage'] = 0.5
+    assert tf_module.tool_find_confidence(near)[0] == 'weak'       # 7.0 / 5.0 = 1.4 — under the line
+    assert tf_module.tool_find_confidence(far)[0] == 'confident'   # 7.0 / 4.0 = 1.75 — alone
+
+
+def test_margin_path_needs_half_the_query_words():
+    """A top resting on less than half the query words never wears the check, however far it leads."""
+    half = [_rec('widget_box', 'web_/widget_box.py', 20.0)]
+    half[0]['coverage'] = 0.5
+    thin = [_rec('widget_box', 'web_/widget_box.py', 20.0)]
+    thin[0]['coverage'] = 0.45
+    assert tf_module.tool_find_confidence(half)[0] == 'confident'
+    assert tf_module.tool_find_confidence(thin)[0] == 'weak'
+
+
+def test_single_word_query_is_decided_by_its_lead():
+    """Every hit containing the single word of such a query covers it wholly — so the check there
+    is earned by a 1.1x lead over the runner-up, not by the coverage."""
+    tied = [_rec('widget_box', 'web_/widget_box.py', 6.0), _rec('widget_store', 'web_/widget_store.py', 5.6)]
+    ahead = [tied[0], _rec('widget_store', 'web_/widget_store.py', 5.0)]
+    assert tf_module.tool_find_confidence(tied, words=1)[0] == 'weak'        # within 10% — one guess twice written
+    assert tf_module.tool_find_confidence(ahead, words=1)[0] == 'confident'  # 6.0 / 5.0 = 1.2 — the word chose it
+    assert tf_module.tool_find_confidence(tied, words=2)[0] == 'confident'   # two words wholly covered — the cover speaks
+
+
+def test_widget_row_of_the_owner_example_is_not_confident():
+    """'frobnicate the widget': the row matching only `widget` and leading by 5% once wore the check — now it is doubt."""
+    rows = [_rec('cloudflare_widget_box', 'web_/cloudflare_widget_box.py', 5.27),
+            _rec('widget_resize', 'web_/widget_resize.py', 5.1)]
+    for row in rows:
+        row['coverage'] = 0.5
+    assert tf_module.tool_find_confidence(rows, words=2)[0] == 'weak'
+
+
 @pytest.fixture(autouse=True)
 def _no_env_roots(monkeypatch):
     """A foreign machine's environment variable must not mix its roots into the tests."""

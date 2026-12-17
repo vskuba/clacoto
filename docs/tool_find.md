@@ -294,19 +294,21 @@ heir there should be no own copy of these lines:
 |--------------------|-----|
 | shared layer | `search()` calls `tool_find()` **in process**, with the project roots as `roots` — not a subprocess, the ranking is one |
 | header | `show()` prints `Search roots: …` — the same line the CLI prints, with its own roots first |
-| output | its own findings on top, then the shared list `tool_find_text()` unchanged |
-| gluing | its own findings with `score >= strong`, no more than `prepend` of them, deduplication by `path:name`; a finding that rests only on containment (`kin` below `TOOL_FIND_PROJECT_FRAGMENT`) is prepended only when it is at least as strong as the shared top |
-| fallback | the shared layer did not answer (no `clacoto`, import fell) — the answer remains the local index, with the reason |
+| output | one ranked list, `tool_find_text()` as usual: local rows stand by their weight among the shared rows, each with `(weight …)` like every other row |
+| merging | one scorer, not a second ranker: `tool_find_score` runs the local records through the same `_tool_find_rank` as the shared corpus (their summary and `Search:` line join the vocabulary), and the two halves are sorted by `weight`; a local row that duplicates a shared row of the same module stays only when it weighs more than every shared row of that module — a module the shared scan does not see always joins |
+| fallback | the shared layer did not answer (no `clacoto`, import fell) — the answer remains the local index, with the reason, in the local score order |
 | chain | multi-step query (§6.1) — `tool_find_steps` on top of its own search: steps are searched separately, its own modules take part in steps on equal with shared; a step that chose a shared-layer function the project imports is moved to the project wrapper with the `wraps:` mark |
 | journal | one record per chain step (a flat query — one record); no double record: chain probes do not write to the journal |
 
-The output where the local index adds what the shared layer does not see:
+The output where the local index adds what the shared layer does not see — the module row
+is scored on the same scale and sorts by its weight, no special place at the top:
 
 ```
 Search roots: [acme-service-ai/.clacoto], [clacoto]
 
-⚠ shared search does not see module docstrings — the local index adds first:
-  report_query         One-off database query
+  📄 report_/report_query.py            [acme-service-ai/.clacoto]  (weight 6.9)
+      run: cct report_.report_query
+      One-off database query.
 
   🔧 db_/db_query.py:db_query  [acme-service-ai/.clacoto]  (weight 6.0)
       run: cct db_.db_query
@@ -675,7 +677,8 @@ there is no parsing of someone else's output by regularities at all; the hook re
   JSON line to `~/.cache/claude_recipe_show/recipes.jsonl`. Fields: `t` (unix time), `session`
   (session number of the console), `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — `text` of the
   step, `lexical` with weight `lexical_score` (the lexical peak), `reranker` and `reranker_score`
-  (or `null`), `reranker_none` (the reranker believed no candidate), `affinity_moved`;
+  (or `null`), `reranker_none` (the reranker believed no candidate), `affinity_moved`, `weak`, `verdict` (`confident`|`weak`|`none` — the verdict of the top hit,
+   `tool_find_confidence` over the same weights the list shows);
   `saved_recipe` — `title` + `similarity`, or `null`. The record is assembled from what the search
   already counted: the reranker is not called a second time, the inventory is not rebuilt.
   `TOOL_USAGE_OFF=1` — the journal does not write; a write failure is silent (the journal has no
@@ -685,10 +688,16 @@ there is no parsing of someone else's output by regularities at all; the hook re
   of its own session, fresher than the cursor `~/.cache/claude_recipe_show/cursor-<session>`, in
   one `systemMessage` field (up to 8 recipes, beyond — `… N more`; a recipe — up to 15 lines, the
   tail — "…"). Header `Recipe: "query"`, one line per step; for a flat output — one line
-  `Search: "query" → tool ✓ (score)`; the 📒 line — the found saved recipe. Marks: `✓` — the
-  reranker confirmed the lexical peak (yellow, when it called another); `→` — the arrow to the
+  `Search: "query" → tool ✓ (w 13.3)`; the 📒 line — the found saved recipe. Marks: the final
+  check reads the step's `verdict` — `✓` green, the top hit is **confident** (`tool_find_confidence`:
+  the weight over the floor, and either the query words covered — for a one-word query, whose
+  cover promises nothing, at a 1.1 lead — or at least half the words covered at a 1.5 lead
+  over the runner-up), `?` yellow — **weak**, a candidate was shown but the query was not
+  answered, `— nothing found` red — **none**;
+  the first tool's `✓` is yellow when the reranker called another; `→` — the arrow to the
   choice (orange); `↺` — the step moved by affinity; the reranker believed nobody —
-  `→ no suitable tool (score)`. The show is one-shot: after the show the cursor at the time of the
+  `→ no suitable tool`; `(w 13.3)` — the weight of the top finding, `(w …; 0.95)` — with
+  the reranker score beside it. The show is one-shot: after the show the cursor at the time of the
   last shown record; the next call is silent; the exit code is always `0`; its own error — a silent
   skip. The color is turned off by `CLAUDE_RECIPE_SHOW_COLOR=0`; the color does not get into the
   journal. The session table that shows the recipes graduated with the session machinery —
@@ -799,8 +808,9 @@ without tokens. The device, visibility areas, and pitfalls — `tool_report.md`.
    existing tool directories (`.clacoto`, `src`) and only when its own roots are not named at all.
 7. **Project search is not a second ranker.** An heir of `ToolFindProject` that overrides `search()`
    or `show()` loses the roots, the gluing, and the fallback: overriding is allowed for `local()`
-   and `docs()` (§6). And do not forget `score` in your own findings: a record without a weight the
-   base counts as strong, and an unranked local index would drag the shared answer down.
+   and `docs()` (§6). The base scores your findings itself (§6, merging); if `local()` returns
+   records of your own shape, fill `score` — a row without a weight weighs zero and sinks below
+   the shared answer, which is right for junk and wrong for everything else.
 8. **Relatedness does not judge the neighbours of a region.** `ssh_put` versus `ssh_x`,
    `adb_screen_describe` versus `adb_input_wake` — they have the same neighbours, the score is the
    same. Both errors of the §6.1 measurement are exactly such; they are cured by the step

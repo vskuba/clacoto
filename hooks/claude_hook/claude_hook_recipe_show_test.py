@@ -6,7 +6,7 @@ So the records here are put into the journal by hand (one JSON line per show) �
 the message and for the cursor, not for the shape of the record.
 
 Checked: the new records of this session and only them; shown once and then silence; the header
-of the chain and the numbering of the steps; the choice signs (confirmation, change by the reranker, `↺`, weak `⚠`, "nothing found");
+of the chain and the numbering of the steps; the choice signs (confirmation, change by the reranker, `↺`, weak `?`, "nothing found");
 flat search in one line; a saved recipe; the cut of a long recipe and the counter beyond the show;
 the color and its switch; broken input and a foreign tool — a silent zero.
 
@@ -128,8 +128,9 @@ def test_step_without_any_choice_says_not_found(tmp_path):
                      '2. "second step" → db_query ✓']
 
 
-def test_weak_step_shows_warning_instead_of_check(tmp_path):
-    """A weak output — the honest miss: the final `⚠` instead of `✓` — the search showed a candidate but did not answer."""
+def test_weak_step_shows_question_mark_instead_of_check(tmp_path):
+    """A weak output — the honest miss: the final `?` instead of `✓` — the search showed a candidate but did not
+    answer. The record carries no `verdict` — the shape written before verdicts existed: the `weak` flag decides."""
     _add(_journal(tmp_path), 'resolve git merge conflict markers',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
          steps=[_step('resolve git merge conflict markers', lexical='confluence_apm',
@@ -137,11 +138,11 @@ def test_weak_step_shows_warning_instead_of_check(tmp_path):
 
     lines = _text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Search: "resolve git merge conflict markers" → confluence_apm ⚠ (0.31)']
+    assert lines == ['Search: "resolve git merge conflict markers" → confluence_apm ? (0.31)']
 
 
-def test_weak_chain_step_keeps_the_change_mark_and_warns_at_the_end(tmp_path):
-    """A weak step in a chain: the reranker's change keeps its `✓`, the final of the step — `⚠`."""
+def test_weak_chain_step_keeps_the_change_mark_and_asks_at_the_end(tmp_path):
+    """A weak step in a chain: the reranker's change keeps its `✓`, the final of the step — `?`."""
     _add(_journal(tmp_path), 'parse the logs and file a task', when=1.0,
          steps=[_step('parse the logs', lexical='logs_rollout', reranker='logs_count',
                       score=0.31, moved=True, weak=True)])
@@ -149,7 +150,43 @@ def test_weak_chain_step_keeps_the_change_mark_and_warns_at_the_end(tmp_path):
     lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Recipe: "parse the logs and file a task"',
-                     '1. "parse the logs" → logs_rollout ↺ ✓ → logs_count ⚠ (0.31)']
+                     '1. "parse the logs" → logs_rollout ↺ ✓ → logs_count ? (0.31)']
+
+
+def test_confident_step_shows_check_with_the_top_weight(tmp_path):
+    """A confident step: the green `✓` and the weight of the top finding beside it — the same figure
+    the ranked list shows, so the check promises with a number, not by look alone."""
+    _add(_journal(tmp_path), 'capture a page screenshot',
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         steps=[_step('capture a page screenshot', lexical='browser_capture_shot',
+                      weight=13.3, verdict='confident')])
+
+    lines = _text({'session_id': SESSION}).splitlines()
+
+    assert lines == ['Search: "capture a page screenshot" → browser_capture_shot ✓ (w 13.3)']
+
+
+def test_verdict_none_reads_nothing_found_without_a_check(tmp_path):
+    """The verdict `none` — the red "nothing found": no check and no weight; the verdict, not the
+    empty fields, is what decides the line shape."""
+    _add(_journal(tmp_path), 'zyx wvu query', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         steps=[_step('zyx wvu query', verdict='none')])
+
+    lines = _text({'session_id': SESSION}).splitlines()
+
+    assert lines == ['Search: "zyx wvu query" — nothing found']
+
+
+def test_weak_verdict_asks_even_when_a_tool_was_chosen(tmp_path):
+    """The `weak` verdict turns the final `✓` into `?` even when the reranker chose a tool at a
+    confident score: the mark tells the verdict of the finding, not the fact of a choice."""
+    _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         steps=[_step('page screenshot', lexical='deposit_page', reranker='deposit_page',
+                      score=0.9, weight=2.2, verdict='weak')])
+
+    lines = _text({'session_id': SESSION}).splitlines()
+
+    assert lines == ['Search: "page screenshot" → deposit_page ? (w 2.2; 0.90)']
 
 
 def test_legacy_record_without_kind_renders_as_chain(tmp_path):
@@ -334,10 +371,19 @@ def _add(path, query, kind=journal.TOOL_FIND_JOURNAL_KIND_CHAIN, steps=(), saved
         out.write(json.dumps(record, ensure_ascii=False) + '\n')
 
 
-def _step(text, lexical=None, reranker=None, score=None, none=False, moved=False, weak=False):
-    """The step of the record: the fields of choice; what is not set — empty (the shape of the record is kept by the journal)."""
-    return {'text': text, 'lexical': lexical, 'reranker': reranker, 'reranker_score': score,
+def _step(text, lexical=None, reranker=None, score=None, none=False, moved=False, weak=False,
+          weight=None, verdict=None):
+    """The step of the record: the fields of choice; what is not set — empty (the shape of the record is kept by the journal).
+
+    `weight` — the weight of the top finding (`lexical_score`), `verdict` — its verdict; not named —
+    the field is not in the record: the shape of the records written before the verdicts existed."""
+    step = {'text': text, 'lexical': lexical, 'reranker': reranker, 'reranker_score': score,
             'reranker_none': none, 'affinity_moved': moved, 'weak': weak}
+    if weight is not None:
+        step['lexical_score'] = weight
+    if verdict is not None:
+        step['verdict'] = verdict
+    return step
 
 
 def _text(data: dict) -> str:

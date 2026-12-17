@@ -340,6 +340,8 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     add('Failures (rc!=0)', m.get('failures', 0), o.get('failures', 0) if o else None, invert=True)
     add('Searches (probes excluded)', m.get('searches', 0), o.get('searches', 0) if o else None)
     add('Hit rate', rate(s, 'hits', 'finds'), rate(so, 'hits', 'finds'), pp=True)
+    add('Confident hit rate', rate(s, 'shown_confident', 'shown'),
+        rate(so, 'shown_confident', 'shown') if so else None, pp=True)
     add('Followed by a run', rate(s, 'followed', 'finds'), rate(so, 'followed', 'finds'), pp=True)
     add('Sessions', len(cur['sessions']), len(old['sessions']) if old else None)
     shown, shown_old = m.get('recipes_shown', 0), o.get('recipes_shown', 0) if o else None
@@ -1061,6 +1063,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpi', 'id': 'finds', 'label': 'Searches (probes excluded)', 'metric': 'finds'},
             {'type': 'kpi', 'id': 'hit_rate', 'label': 'Hit rate', 'num': 'hits', 'den': 'finds',
              'format': 'pct'},
+            {'type': 'kpi', 'id': 'confident_rate', 'label': 'Confident hit rate',
+             'num': 'shown_confident', 'den': 'shown', 'format': 'pct'},
             {'type': 'kpi', 'id': 'followed_rate', 'label': 'Followed by a run', 'num': 'followed',
              'den': 'finds', 'format': 'pct'},
             {'type': 'kpi', 'id': 'zero', 'label': 'Zero-result searches', 'metric': 'zero',
@@ -1485,14 +1489,28 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         session = str(event.get('session') or '')
         t = float(event.get('t') or 0)
         hits = set()
+        steps = []
         for step in (event.get('payload') or {}).get('steps') or []:
             if not isinstance(step, dict):
                 continue
+            steps.append(step)
             for field in ('lexical', 'reranker'):
                 name = tool_usage_name_key(str(step.get(field) or ''))
                 if name:
                     hits.add(name)
         shows_by_session.setdefault(session, []).append((t, hits))
+        # The honest hit rate, bucketed by day×project: a search counts confident only when
+        # **every** step's top hit is `confident` (the weakest step is what the person would
+        # run blind). This is the number to trust, unlike the "any result" hit rate: a show
+        # that merely returned something is not an answer. Records predating verdicts count in
+        # the denominator, not the numerator — the honest line starts where the field starts.
+        if steps:
+            sday = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+            sb = _tool_stats_slot(data['search'], sday,
+                                  _tool_stats_event_project(event, recipes_path))
+            sb['shown'] = sb.get('shown', 0) + 1
+            if all(str(step.get('verdict') or '') == 'confident' for step in steps):
+                sb['shown_confident'] = sb.get('shown_confident', 0) + 1
     runs_by_session: dict = {}
     for event in runs:
         session = str(event.get('session') or '')

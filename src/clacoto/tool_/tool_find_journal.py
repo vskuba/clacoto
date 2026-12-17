@@ -62,10 +62,10 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
         query: the human's query — what they asked; for a chain the query whole, for a flat
             search the same query (it is also the text of the single step).
         kind: `TOOL_FIND_JOURNAL_KIND_CHAIN` or `TOOL_FIND_JOURNAL_KIND_FLAT` — the kind of search.
-        steps: the search steps — a list of dicts; eight choice fields are taken from each
+        steps: the search steps — a list of dicts; nine choice fields are taken from each
             (`text`, `lexical`, `lexical_score`, `reranker`, `reranker_score`, `reranker_none`,
-            `affinity_moved`, `weak`), the extra is dropped, the missing — empty. An empty list
-            still writes a record: the search happened, the output did not.
+            `affinity_moved`, `weak`, `verdict`), the extra is dropped, the missing — empty. An
+            empty list still writes a record: the search happened, the output did not.
         saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
         path: the journal file; empty — `TOOL_FIND_JOURNAL_FILE` from the environment or the default.
 
@@ -288,13 +288,16 @@ def _journal_note(record: dict) -> None:
 
 
 def _step_of(step) -> dict:
-    """One step of the record: eight choice fields; the extra — pass by, a missing field — empty (the record is read differently)."""
+    """One step of the record: nine choice fields; the extra — pass by, a missing field — empty (the record is read differently)."""
     step = step if isinstance(step, dict) else {}
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
             'lexical_score': _score_of(step.get('lexical_score')),
             'reranker': _tool_name(step.get('reranker')), 'reranker_score': _score_of(step.get('reranker_score')),
             'reranker_none': bool(step.get('reranker_none')), 'affinity_moved': bool(step.get('affinity_moved')),
-            'weak': bool(step.get('weak'))}
+            'weak': bool(step.get('weak')),
+            # the verdict of the top hit — `tool_find_confidence` over the step's findings; a step
+            # built without it (an old caller) gets the honest half of it from the `weak` flag
+            'verdict': str(step.get('verdict') or ('weak' if step.get('weak') else 'confident'))}
 
 
 def _chain_step(step) -> dict:
@@ -307,7 +310,7 @@ def _chain_step(step) -> dict:
             'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
             'reranker_none': bool(rerank.get('none')), 'affinity_moved': bool(step.get('moved')),
-            'weak': bool(step.get('weak'))}
+            'weak': bool(step.get('weak')), 'verdict': _verdict_of(found, str(step.get('text') or ''))}
 
 
 def _flat_step(query: str, hits, rerank=None, weak=None) -> dict:
@@ -318,7 +321,27 @@ def _flat_step(query: str, hits, rerank=None, weak=None) -> dict:
     return {'text': str(query or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
-            'reranker_none': bool(rerank.get('none')), 'affinity_moved': False, 'weak': bool(weak)}
+            'reranker_none': bool(rerank.get('none')), 'affinity_moved': False, 'weak': bool(weak),
+            'verdict': _verdict_of(hits, str(query or ''))}
+
+
+def _verdict_of(hits, query: str = '') -> str:
+    """The verdict of the top hit — `confident` / `weak` / `none` — from the one scorer's numbers.
+
+    `tool_find_confidence` over the step's findings: the weight, the coverage and the lead over
+    the runner-up are already in the records, so the journal does not invent a second measure —
+    the hook's check mark and the statistics' honest hit rate both read this single field. The
+    step's `query` is asked for too: a one-word query is covered wholly by every hit containing
+    the word, so the verdict there turns on the lead, and only the query says it is one word.
+    The import is late: `tool_find` writes this journal, the circle must not close.
+    """
+    try:
+        from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups       # late: tool_find imports this
+        verdict, _ = tool_find_confidence([hit for hit in (hits or []) if isinstance(hit, dict)],
+                                          words=len(tool_find_query_groups(query)))
+        return verdict
+    except Exception:                                       # noqa: BLE001 — a record without a verdict must still be written
+        return 'weak'
 
 
 def _saved_of(saved) -> dict:

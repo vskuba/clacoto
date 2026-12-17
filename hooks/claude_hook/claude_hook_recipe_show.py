@@ -18,21 +18,25 @@ The hook is a show, not a gate:
 Message shape (up to `RECIPE_SHOW_MAX_RECIPES` recipes, up to `MESSAGE_MAX_LINES` lines each):
 
     Recipe: "check the rollout on prod, then look at the errors in the logs"
-    1. "check the rollout on prod" → logs_rollout ✓ (0.95)
-    2. "look at the errors in the logs" → logs_count ↺ ✓ → logs_errors ✓ (0.88)
+    1. "check the rollout on prod" → logs_rollout ✓ (w 13.3)
+    2. "look at the errors in the logs" → logs_count ↺ ✓ → logs_errors ✓ (w 11.9; 0.88)
     📒 saved recipe found: … (similarity 0.42)
 
 Flat search — one query without steps, one line:
 
-    Search: "capture a page screenshot" → browser_capture_shot ✓ (0.95)
+    Search: "capture a page screenshot" → browser_capture_shot ✓ (w 13.3; 0.95)
 
 The start — on a new line (after "PostToolUse:Bash says:"), without a badge: the terminal font
-does not draw emojis. Signs: `→` orange; the final tool of the step — green, like its `✓`;
-`✓` green — the final tool of the step; the reranker changed the choice — the first tool and its
-`✓` yellow, then `→` and its choice with green; `(0.95)` — the reranker score; the reranker believed
-none of the candidates — after the first `✓` yellow, `→` and "no suitable tool" with the best
-score; `↺` — the step was reshuffled by connection with neighbors; for a saved recipe only the
-top is shown (title and similarity), its steps — in the recipes journal itself. The output is cut — what
+does not draw emojis. Signs: `→` orange; the tool name of the lexical pick — green, the one the
+reranker rejected — yellow; `✓` green — the final tool of a **confident** step: the journal said
+the top hit weighs enough to be trusted (`verdict: confident`, `tool_find_confident`); `?` yellow
+— the step is **weak**: a candidate was shown but its weight or lead does not answer the query,
+the mark promises nothing; when the search found nothing at all the line ends with "nothing found"
+in red, without any check — a checkmark on an empty answer lies; the reranker changed the choice —
+the first tool and its `✓` yellow, then `→` and its choice; `↺` — the step was reshuffled by
+connection with neighbors; `(w 13.3)` — the weight of the top finding, the same number the ranked
+list shows, `(w …; 0.95)` — with the reranker score beside it; for a saved recipe only the top is
+shown (title and similarity), its steps — in the recipes journal itself. The output is cut — what
 got parsed, that is shown. The color is dimmed by `CLAUDE_RECIPE_SHOW_COLOR=0`.
 
     echo '{"session_id":"abc","tool_name":"Bash"}' \\
@@ -52,20 +56,23 @@ RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
 RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
 RECIPE_SHOW_RESET = '\x1b[0m'
 RECIPE_SHOW_ORANGE = '\x1b[38;5;208m'                   # the arrow →
-RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the check of the first choice changed by the reranker, and the weak final
+RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the check of the first choice changed by the reranker, and the weak `?`
 RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # the check of the final tool of the step
+RECIPE_SHOW_RED = '\x1b[38;5;196m'                      # "nothing found" — the search came back empty
 
 # Sign marks in the message text: `_paint` colors them, `_plain` — ordinary characters.
 _ARROW, _CHECK_FIRST, _CHECK_FINAL = '\ue001', '\ue002', '\ue003'
 _TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # the tool name — in orange
 _TOOL_REJECTED = '\ue006'                               # the name rejected by the reranker — in yellow
 _TOOL_FINAL = '\ue007'                                  # the final tool of the step — in green
-_CHECK_WEAK = '\ue008'                                  # the weak final — the search showed a candidate but did not answer
+_CHECK_WEAK = '\ue008'                                  # the weak final — a candidate was shown, the query was not answered
+_NOTHING = '\ue009'                                     # the empty answer — "nothing found", in red
 _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW_YELLOW),
-          _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN), _CHECK_WEAK: ('⚠', RECIPE_SHOW_YELLOW)}
+          _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN), _CHECK_WEAK: ('?', RECIPE_SHOW_YELLOW)}
 HEADER_MAX_CHARS = 110          # the header — one terminal line
 LABEL_MAX_CHARS = 70            # the step text in the message line
 RERANK_NONE_TEXT = 'no suitable tool'                  # the reranker believed none of the candidates
+NOTHING_TEXT = 'nothing found'                         # the search found nothing at all — a red line, no check
 
 
 def claude_hook_recipe_show(event: dict) -> dict:
@@ -97,31 +104,36 @@ def claude_hook_recipe_show(event: dict) -> dict:
 def claude_hook_recipe_show_step_parts(step: dict) -> list:
     """
     The step choice signs as a "view → text" structure: the arrow, the tool name, the checks,
-    the score, and "no suitable tool". One source of truth about the chain: the hook paints
-    it in ANSI (`_step_marks`), the HTML report — in CSS classes, so the coloring does not drift apart.
+    the weight and the score, and "no suitable tool". One source of truth about the chain: the
+    hook paints it in ANSI (`_step_marks`), the HTML report — in CSS classes, so the coloring
+    does not drift apart.
 
     Args:
         step: the show journal step (`lexical`, `reranker`, `reranker_none`, `reranker_score`,
-            `affinity_moved`, `weak`).
+            `lexical_score`, `affinity_moved`, `verdict`).
 
     Returns:
         list: `(view, text)` pairs; views: `arrow`, `tool_rejected`, `tool_final`,
-        `check_first`, `check_final`, `check_weak`, `plain` (spaces, score, "↺", rejection).
+        `check_first`, `check_final`, `check_weak`, `nothing`, `plain` (spaces, weight, score,
+        "↺", rejection).
 
     ⚠ The order and spaces of the parts repeat the hook line byte for byte after painting:
     change the view — only here, otherwise the terminal and the report will show different things.
-    A weak step (`weak`) ends with `⚠` instead of the final `✓`: the search showed a candidate but
-    did not answer the query — a record without the field stays as it was (the check `✓`).
+    The mark of the final tool reads the step's **verdict** (`tool_find_confidence`, written into
+    the journal): `confident` — the green `✓`, `weak` — the yellow `?` (a candidate, not an
+    answer), `none` — the red "nothing found" and no check at all. A record without the field —
+    one written before verdicts existed — falls back to the `weak` flag: the check `✓` or the `?`.
         Search: recipe steps split into parts, chain of a recipe
     """
     lexical = str(step.get('lexical') or '')
     chosen = str(step.get('reranker') or '')
     score = _score_of(step, 'reranker_score')
-    tail = f' ({score:.2f})' if score is not None else ''
-    if not lexical and not chosen:
-        return [('plain', '— nothing found')]
+    tail = _weight_tail(step, score)
+    verdict = _verdict_of(step)
+    if verdict == 'none' or (not lexical and not chosen):
+        return [('plain', '— '), ('nothing', NOTHING_TEXT)]
     changed = bool(lexical) and bool(chosen) and chosen != lexical
-    final = ('check_weak', '⚠') if step.get('weak') else ('check_final', '✓')
+    final = ('check_final', '✓') if verdict == 'confident' else ('check_weak', '?')
     parts = [('arrow', '→'), ('plain', ' '),
              ('tool_rejected' if changed else 'tool_final', lexical)]
     if step.get('affinity_moved'):
@@ -224,11 +236,12 @@ def _step_marks(step: dict) -> str:
     """The step choice signs: what the lexical search found, what the reranker chose, and with what score.
 
     The lexical choice — the first, the final tool in green, if the reranker did not change it;
-    changed — the first and its `✓` in yellow, then `→` and the reranker choice with green `✓`. The weak
-    output — the final check `⚠` in yellow instead of `✓`: a candidate was shown but the query was not
-    answered. The reranker believed none of the candidates — after the first `✓` in yellow, `→` and
-    "no suitable tool" with the best score. `↺` — the step was reshuffled by connection with neighbors.
-    Neither choice nor score — "— nothing found".
+    changed — the first and its `✓` in yellow, then `→` and the reranker choice with green `✓`. The
+    verdict of the top hit — the last mark: `confident` — green `✓`, `weak` — yellow `?`: a candidate
+    was shown but the query was not answered; `none` — "nothing found" in red, no check. The reranker
+    believed none of the candidates — after the first `✓` in yellow, `→` and "no suitable tool" with
+    the best score. `(w 13.3)` — the weight of the top finding. `↺` — the step was reshuffled by
+    connection with neighbors. Neither choice nor score — "— nothing found".
     """
     out = []
     for kind, text in claude_hook_recipe_show_step_parts(step):
@@ -240,6 +253,8 @@ def _step_marks(step: dict) -> str:
             out.append(_CHECK_FINAL)
         elif kind == 'check_weak':
             out.append(_CHECK_WEAK)
+        elif kind == 'nothing':
+            out.append(_NOTHING + text)
         elif kind == 'tool_rejected':
             out.append(_tool(text, rejected=True))
         elif kind == 'tool_final':
@@ -271,6 +286,37 @@ def _score_of(record: dict, field: str):
         return None
 
 
+def _verdict_of(step: dict) -> str:
+    """The verdict of the step's top hit: `confident` / `weak` / `none`, as the journal wrote it.
+
+    A record predating verdicts (or built without them) has no `verdict`: the honest half of
+    the truth is the `weak` flag — there either a green check or a yellow question mark, never
+    a red "nothing found": the empty answer always carries its verdict.
+    """
+    verdict = str(step.get('verdict') or '')
+    if verdict in ('confident', 'weak', 'none'):
+        return verdict
+    return 'weak' if step.get('weak') else 'confident'
+
+
+def _weight_tail(step: dict, score) -> str:
+    """The tail of the line: the weight of the top finding, the reranker's score beside it.
+
+    `(w 13.3)` — the number the ranked list shows for the same row: the check mark promises
+    with a figure, not by look alone; with the reranker having scored too — `(w 13.3; 0.88)`.
+    A record predating the weight field keeps the old shape, `(0.95)`: the number then is the
+    reranker's score alone — there is no weight to name.
+    """
+    weight = _score_of(step, 'lexical_score')
+    if weight is not None and score is not None:
+        return f' (w {weight:g}; {score:.2f})'
+    if weight is not None:
+        return f' (w {weight:g})'
+    if score is not None:
+        return f' ({score:.2f})'
+    return ''
+
+
 def _cut(lines: list) -> list:
     """The cut to `MESSAGE_MAX_LINES` lines: the last place is "…", nobody reads the tail anymore."""
     if len(lines) <= MESSAGE_MAX_LINES:
@@ -285,6 +331,7 @@ def _paint(message: str) -> str:
         return _plain(message)
     for mark, (sign, color) in _MARKS.items():
         message = message.replace(mark, f'{color}{sign}{RECIPE_SHOW_BLUE}')
+    message = message.replace(_NOTHING, RECIPE_SHOW_RED)   # "nothing found" — the text after the mark runs in red
     message = (message.replace(_TOOL_REJECTED, RECIPE_SHOW_YELLOW).replace(_TOOL_FINAL, RECIPE_SHOW_GREEN)
                .replace(_TOOL_OPEN, RECIPE_SHOW_ORANGE).replace(_TOOL_CLOSE, RECIPE_SHOW_BLUE))
     return '\n'.join(f'{RECIPE_SHOW_BLUE}{line}{RECIPE_SHOW_RESET}' for line in message.split('\n'))
@@ -294,6 +341,7 @@ def _plain(message: str) -> str:
     """The sign marks — ordinary characters, without color."""
     for mark, (sign, _color) in _MARKS.items():
         message = message.replace(mark, sign)
+    message = message.replace(_NOTHING, '')
     for mark in (_TOOL_REJECTED, _TOOL_FINAL, _TOOL_OPEN, _TOOL_CLOSE):
         message = message.replace(mark, '')
     return message

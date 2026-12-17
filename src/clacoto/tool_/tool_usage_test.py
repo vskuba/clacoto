@@ -189,16 +189,21 @@ def test_format_mentions_causes_and_rate():
 def test_find_project_search_writes_find_event(tmp_path, monkeypatch):
     from clacoto.tool_.tool_find_project import ToolFindProject
 
+    src = tmp_path / 'zed' / 'src'
+    (src / 'z_').mkdir(parents=True)
+    (src / 'z_' / 'z_x.py').write_text('def z_x():\n    """Export the report data."""\n', encoding='utf-8')
+
     class P(ToolFindProject):
-        def roots(self): return []
+        def roots(self): return [src]
         def entry(self): return 'bin/zed find'
-        def local(self, query, limit): return [{'name': 'x', 'where': 'z_/z_x.py', 'summary': 's', 'score': 9}]
+        def local(self, query, limit):
+            return [{'name': 'x', 'where': 'z_/z_x.py', 'summary': 'Export the report data', 'score': 9}]
 
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
-    P().search('do the x')
+    P().search('export report data')
     event = tool_usage_load(str(tmp_path / 'u.jsonl'))[0]
-    assert event['kind'] == 'find' and event['project'] == 'zed' and event['query'] == 'do the x'
+    assert event['kind'] == 'find' and event['project'] == 'zed' and event['query'] == 'export report data'
     assert 'z_.z_x' in event['hits']
 
 

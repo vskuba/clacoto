@@ -589,7 +589,7 @@ def _project_probe():
     """A chain inside a project is searched by the project search — the same law as the project entry.
 
     `cct tool_.tool_find_steps` is the shared entry: without the substitution it probes the plain
-    `tool_find`, and what only the local index sees (the lifting of its own module,
+    `tool_find`, and what only the local index sees (the scored rows of its own modules,
     `ToolFindProject._halves`) does not reach the step — the step takes a layer function instead of
     the project one that `cct find` calls on the same words. When the current directory is a project
     with tools in `.clacoto` (in the unmigrated ones — in `src`), the probes are given to the

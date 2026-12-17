@@ -29,7 +29,6 @@ from clacoto.project.project_tools import (PROJECT_TOOLS_NAME_ENV, PROJECT_TOOLS
                                     project_tools_migrate, project_tools_migrate_plan,
                                     project_tools_project, project_tools_resolve,
                                     project_tools_run, project_tools_usage)
-from clacoto.tool_.tool_find_project import TOOL_FIND_PROJECT_STRONG
 
 REPO = Path(__file__).resolve().parents[3]
 TEMPLATE_ENTRY = (REPO / 'src' / 'clacoto' / 'project' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
@@ -305,7 +304,8 @@ def test_find_local_russian_query_scores_english_docstrings(tmp_path):
     en = project_tools_local_find('hung queue', root=root)
 
     assert ru and ru[0]['module'] == 'queue_.queue_unstick'
-    assert ru[0]['score'] >= TOOL_FIND_PROJECT_STRONG      # strong: reaches the surface over the shared answer
+    # the local scorer's strong line (the old `TOOL_FIND_PROJECT_STRONG`): below it a row weighs too little to head the merged list
+    assert ru[0]['score'] >= 2.0
     assert ru[0]['coverage'] == 1.0                        # both concepts answered, by their English forms
     assert en and en[0]['module'] == 'queue_.queue_unstick'
     assert en[0]['coverage'] == 1.0
@@ -338,8 +338,8 @@ def test_find_local_latin_token_in_russian_query_is_not_a_whole_answer(tmp_path)
 
 def test_find_search_russian_query_puts_project_module_first(tmp_path, monkeypatch):
     """The whole project search over English docstrings: a Russian query puts the project
-    module first (the local-index lift, no `kind` — the shared layer does not see module
-    docstrings), and the English query does the same."""
+    module first — scored with the shared scorer over the same corpus (`kind` `module`, a real
+    `weight`), the English query does the same."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     root = _queue_project(tmp_path)
     finder = project_tools_find_class(root)
@@ -347,7 +347,8 @@ def test_find_search_russian_query_puts_project_module_first(tmp_path, monkeypat
     ru = finder.search('зависла очередь')
     en = finder.search('hung queue')
 
-    assert ru and ru[0]['name'] == 'queue_unstick' and 'kind' not in ru[0]
+    assert ru and ru[0]['name'] == 'queue_unstick' and ru[0]['kind'] == 'module'
+    assert ru[0].get('weight')                                # a scored row now: it heads the list by weight, not by fiat
     assert en and en[0]['name'] == 'queue_unstick'
 
 

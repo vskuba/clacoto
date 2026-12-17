@@ -46,11 +46,13 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert abs(record['t'] - time.time()) < 60          # the write time is not a string and not a date
     assert record['steps'][0] == {'text': 'check the rollout in prod', 'lexical': 'db_query',
                                   'lexical_score': 1.7, 'reranker': 'logs_rollout', 'reranker_score': 1.0,
-                                  'reranker_none': False, 'affinity_moved': False, 'weak': False}
+                                  'reranker_none': False, 'affinity_moved': False, 'weak': False,
+                                  'verdict': 'weak'}      # weight 1.7 is below the confident floor
     assert record['steps'][1]['reranker'] == 'logs_errors' and record['steps'][1]['affinity_moved'] is True
     assert record['steps'][2] == {'text': 'write a comment in Jira', 'lexical': None, 'lexical_score': None,
                                   'reranker': None, 'reranker_score': None,
-                                  'reranker_none': False, 'affinity_moved': False, 'weak': False}
+                                  'reranker_none': False, 'affinity_moved': False, 'weak': False,
+                                  'verdict': 'none'}      # no findings at all
     assert record['saved_recipe'] == {'title': 'check the rollout and write in Jira', 'similarity': 0.42}
 
 
@@ -68,7 +70,8 @@ def test_flat_record_is_one_step_holding_the_query():
     assert record['query'] == 'take a page screenshot'
     assert record['steps'] == [{'text': 'take a page screenshot', 'lexical': 'browser_capture_shot',
                                 'lexical_score': None, 'reranker': 'browser_capture_shot', 'reranker_score': 0.95,
-                                'reranker_none': False, 'affinity_moved': False, 'weak': False}]
+                                'reranker_none': False, 'affinity_moved': False, 'weak': False,
+                                'verdict': 'weak'}]       # the fake top carries no weight — no reason to trust it
     assert record['saved_recipe'] is None                 # there was no recipe — null, not an empty dict
 
 
@@ -81,7 +84,8 @@ def test_reranker_that_believed_no_one_is_remembered():
     step, = journal.tool_find_journal_load()[0]['steps']
 
     assert step == {'text': 'something new', 'lexical': 'db_query', 'lexical_score': None, 'reranker': None,
-                    'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False, 'weak': False}
+                    'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False, 'weak': False,
+                    'verdict': 'weak'}
 
 
 def test_empty_flat_search_still_writes_its_query():
@@ -92,7 +96,8 @@ def test_empty_flat_search_still_writes_its_query():
 
     assert record['steps'] == [{'text': 'an unclear query', 'lexical': None, 'lexical_score': None,
                                 'reranker': None, 'reranker_score': None,
-                                'reranker_none': False, 'affinity_moved': False, 'weak': False}]
+                                'reranker_none': False, 'affinity_moved': False, 'weak': False,
+                                'verdict': 'none'}]
 
 
 def test_weak_search_is_remembered_as_a_miss():
@@ -107,6 +112,20 @@ def test_weak_search_is_remembered_as_a_miss():
     assert flat['steps'][0]['weak'] is True and chain['steps'][0]['weak'] is True
 
 
+def test_one_word_query_reads_the_verdict_by_the_lead():
+    """The journal counts the query's content words itself: the same rows read `weak` for a one-word query and `confident` for a two-word one — there the cover promises nothing, here it promises all."""
+    tied = [{'name': 'widget_box', 'weight': 6.0, 'coverage': 1.0},
+            {'name': 'widget_store', 'weight': 5.6, 'coverage': 1.0}]
+
+    journal.tool_find_journal_flat('widget', tied)
+    journal.tool_find_journal_flat('widget box', tied)
+
+    one, two = journal.tool_find_journal_load()
+
+    assert one['steps'][0]['verdict'] == 'weak'         # both hold `widget` wholly — one guess, twice written
+    assert two['steps'][0]['verdict'] == 'confident'    # both words wholly covered — another matter
+
+
 def test_step_fields_survive_junk():
     """A step is not a dict and the fields are wrong: the record keeps its shape, the extra bypasses, a missing field is empty."""
     journal.tool_find_journal_add('query', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
@@ -115,11 +134,12 @@ def test_step_fields_survive_junk():
 
     steps = journal.tool_find_journal_load()[0]['steps']
     empty = {'text': '', 'lexical': None, 'lexical_score': None, 'reranker': None, 'reranker_score': None,
-             'reranker_none': False, 'affinity_moved': False, 'weak': False}
+             'reranker_none': False, 'affinity_moved': False, 'weak': False, 'verdict': 'confident'}
 
     assert steps[0] == empty and steps[1] == empty       # not a dict — a step without a shape, but the line is there
     assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'lexical_score': None, 'reranker': None,
-                        'reranker_score': None, 'reranker_none': False, 'affinity_moved': True, 'weak': False}
+                        'reranker_score': None, 'reranker_none': False, 'affinity_moved': True, 'weak': False,
+                        'verdict': 'confident'}
 
 
 def test_saved_recipe_without_title_is_dropped():

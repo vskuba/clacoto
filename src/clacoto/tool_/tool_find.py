@@ -110,6 +110,23 @@ TOOL_FIND_PROJECT = 1.15        # a small bonus for a project-root finding in th
 TOOL_FIND_DEPRECATED = 0.5      # a registered deprecated alias ranks below its live twin: the same multiplicative
                                 # penalty idea, so the weight stays the ordering key and the live name wins a tie
 
+# The confident verdict, unlike `weak`, is about the **top** hit, not the whole output — it
+# is what the shows journal records and the console line marks. A green check promises "this
+# is the tool", so every road to it must leave no doubt. The weight floor sits in the journal
+# of the last seven days: of the shown searches whose top weighed below 5, the tool was run in
+# the same session within ten minutes in 1% of cases, no better than a coin that always says
+# "found". A partial-coverage road needs a real lead — 1.5× the runner-up; the earlier 1.05
+# let a top that led by 5% while matching half the query words wear a green check, and a lead
+# that thin is two guesses, not an answer — and at least half the query words matched: a top
+# resting on one word of a multi-word query is a candidate, never an answer. A one-word query
+# is its own trap: every hit that contains the word covers it wholly, so there coverage
+# promises nothing and only a lead of 1.1× separates the tool from the field.
+TOOL_FIND_CONFIDENT_WEIGHT = 5.0    # the top weight below which the hit is not an answer, however it covered
+TOOL_FIND_CONFIDENT_MARGIN = 1.5    # the lead over the runner-up from which a partial-coverage top stands alone
+TOOL_FIND_CONFIDENT_MIN_COVERAGE = 0.5   # the margin road closes below it: half the query words is the least an answer may rest on
+TOOL_FIND_CONFIDENT_SOLO_MARGIN = 1.1    # a one-word query: the lead a full-coverage top needs — its coverage proves nothing here
+TOOL_FIND_CONFIDENT_COVERAGE = TOOL_FIND_WEAK   # the words of the query covered — the same honest line as `weak`
+
 # English suffixes stripped before comparing Latin words — the same idea as
 # `TOOL_FIND_ENDINGS` for Russian: snapshots, capturing, captured normalise to a common
 # root; a doubled consonant left by the suffix folds to one (running → run). Order:
@@ -242,125 +259,43 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     bases, skipped = _roots(roots, root)
     _warn_roots(skipped)
 
-    wanted = _tokens(query + ' ' + tool_find_translate_ru(query)) or _tokens(query)
-    if not wanted:
-        return []
-    groups = tool_find_query_groups(query) or [tuple([w]) for w in wanted]
+    return _tool_find_rank(query, bases, limit, tests)
 
-    records: list[dict] = []
-    rank_of: list[int] = []
-    for rank, base in enumerate(bases):
-        for record in base['records']:
-            if tool_find_is_self(record['where']):
-                continue
-            record = dict(record)  # the root inventory is cached — the edits go only into a copy
-            record['project'] = not base['default']  # the mark of its own root: the chain walk gives such finds a bonus
-            if not base['default'] or len(bases) > 1:
-                record['root'] = base['tag']
-                if record['kind'] == 'func' and (not base['default']
-                                                 or _bin_runner(base['base'])):
-                    # the run line of the layer is shown also for the shared root when a
-                    # project entry sits nearby: in the submodule layout the find can be run,
-                    # and an honest command beats the agent's guesses about `python -m`
-                    record['run'] = _run(base['base'], record['where'])
-            records.append(record)
-            rank_of.append(rank)
 
-    vocab: dict[str, dict[int, float]] = {}
+def tool_find_score(query: str, records, limit: int = 0, root=None,
+                    roots=None, tests: bool = False) -> list[dict]:
+    """Score the caller's records by the **same** lexical scorer that ranks the root inventories.
 
-    for index, record in enumerate(records):
-        if not tests and _is_test(record):
-            # test files are not words: moving tests into a root (or out of it) must not
-            # move the word frequencies — and the weights — in every inventory, like the path floors
-            continue
-        for field, weight in TOOL_FIND_WEIGHT.items():
-            text = str(record.get(field, ''))
-            if field == 'where':
-                text = _where_text(text)
-            elif field != 'name':
-                # in the prose the path floors are not words: `tools/<topic>/pkg/` reads as
-                # `pkg/`, otherwise a layout move shifts the word frequencies in every inventory
-                text = TOOL_FIND_FLOOR.sub('', text)
-            for token in set(_tokens(text)):
-                owners = vocab.setdefault(token, {})
-                if owners.get(index, 0.0) < weight:
-                    owners[index] = weight
+    Search: score records with the shared lexical scorer, rank a record list like tool_find
 
-    score: dict[int, float] = {}
-    covered: dict[int, dict] = {}
-    stems = {token: _stem(token) for token in vocab}
-    # the rarity denominator is the corpus that gave the vocabulary: otherwise the very
-    # fact of how many tests lie (or do not lie) in the roots shifts the weights of the whole output
-    total = len(records) if tests else sum(1 for one in records if not _is_test(one))
+    The scorer is one; only its corpus is wider here: beside the inventories of `roots`
+    the vocabulary and the rarity counts see `records` too, so their weights land on the
+    same scale as the ranked output of `tool_find` over the same roots — one number, one
+    ranking, no second ranker next to the shared one. The caller marks its records itself
+    (`project`, `local`); the scorer keeps the marks and adds `score`, `coverage`, `weight`
+    exactly as `tool_find` does.
 
-    for group in groups:
-        group_best: dict[int, float] = {}
-        for want in group:
-            variants = None  # the words of the synonym group; called only when the direct kinship came out empty
-            # The rarity is counted once per query word — over the total frequency of all its
-            # matches (forms and synonyms). The multiplier is the same for everyone who matched
-            # this word: it decides how much the word itself weighs in the query, not which of
-            # its forms landed somewhere; otherwise the pair "publish/publication", meeting in
-            # two neighbouring descriptions, drops the right answer below an exact match.
-            hits: list[tuple[dict[int, float], float]] = []
-            df_sum = 0
-            for token, owners in vocab.items():
-                kin = _kinship(want, token, stems[token])
-                if not kin:
-                    if variants is None:
-                        variants = _expand(want)
-                    for word in variants:
-                        kin = _kinship(word, token, stems[token]) * TOOL_FIND_SYNONYM
-                        if kin:
-                            break
-                if not kin:
-                    continue
-                df_sum += len(owners)
-                hits.append((owners, kin))
-            rarity = _idf(df_sum, total)
-            for owners, kin in hits:
-                for index, weight in owners.items():
-                    score[index] = score.get(index, 0.0) + weight * rarity * kin
-                    if kin > group_best.get(index, 0.0):
-                        group_best[index] = kin
-        for index, kin in group_best.items():
-            best = covered.setdefault(index, {})
-            if best.get(group, 0.0) < kin:
-                best[group] = kin
+    Args:
+        query: what needs to be done, in plain words — the same query the inventories are
+            ranked by: the records must be comparable with them, not with themselves.
+        records: the records to score; fields — the same inventory shape (`name`,
+            `summary`, `where`, `search`).
+        limit: how many ranked records to return; 0 — everything, the caller's records
+            among them wherever their weight puts them.
+        root: the clacoto root; empty — the one where this file lives.
+        roots: extra roots, as in `tool_find`.
+        tests: whether to keep test files in the corpus, as in `tool_find`.
 
-    if not tests:
-        _drop_tests(records, score, covered)
-
-    unique = len(groups)
-    coverage = {i: sum(best.values()) / unique for i, best in covered.items()}
-
-    # The weight is multiplied by the coverage, not added to it. Otherwise one word that
-    # landed in the function name (weight 5) outweighs three words that landed in the topic
-    # description — and the best answer sinks down, which is what happened on "one-off database query".
-    # the third key — the path without floors: at equal weights the order is by words,
-    # not by "who lives on which floor" (otherwise a package move reshuffles the tail of the output)
-    tie = [TOOL_FIND_FLOOR.sub('', record['where']) for record in records]
-    dep_funcs, dep_mods = _tool_find_deprecated_index()
-    deprecated = {i: _tool_find_deprecated(records[i], dep_funcs, dep_mods) for i in score}
-    boost = {i: (TOOL_FIND_PROJECT if records[i].get('project') else 1.0)
-             * (TOOL_FIND_DEPRECATED if deprecated[i][0] else 1.0) for i in score}
-    ranked = sorted(score, key=lambda i: (-score[i] * coverage[i] * boost[i], rank_of[i], tie[i]))
-
-    out = []
-    for index in ranked[:limit]:
-        record = dict(records[index])
-        record['score'] = round(score[index], 2)
-        record['coverage'] = round(coverage[index], 2)
-        # `weight` is the very ordering key; the same number is printed that the sort is by:
-        # "67% third after 64%" reads by the agent as a broken output.
-        record['weight'] = round(score[index] * coverage[index] * boost[index], 2)
-        new_name, remove_after = deprecated[index]
-        if new_name:
-            record['deprecated'] = new_name
-            record['remove_after'] = remove_after
-        out.append(record)
-
-    return out
+    Returns:
+        list[dict]: the ranked inventory records with the scored `records` merged in by
+        weight — never force-placed: a record that weighs less ranks lower.
+    """
+    bases, skipped = _roots(roots, root)
+    _warn_roots(skipped)
+    rows = [record for record in (records or []) if isinstance(record, dict)]
+    return _tool_find_rank(query, bases,
+                           limit or sum(len(base['records']) for base in bases) + len(rows),
+                           tests, extra=rows)
 
 
 def tool_find_weak(found: list[dict]) -> bool:
@@ -376,13 +311,60 @@ def tool_find_weak(found: list[dict]) -> bool:
     coverage 0.8 between the weak fragment query (0.73) and the lowest strong row (0.82);
     weight 10 between the weak query (6.18) and the lightest weight-saved strong row (11.47).
 
-    Findings of the local index (no `coverage`) count as full coverage — the same rule as
-    `_chain_hit` in the project entry: the `strong` threshold of the local ranker carries them
-    to the surface.
+    Findings with no `coverage` count as full coverage — the shared fallback path of the
+    project entry hands back local records shaped for the printer but not scored (there was
+    no corpus to score against), so their weight says nothing about coverage either; the
+    normal path scores them here, and they carry a real `coverage` like every other row.
     """
     best = max((f.get('coverage', 1.0) for f in found), default=0.0)
     top = max((f.get('weight', 0.0) for f in found), default=0.0)
     return best < TOOL_FIND_WEAK and top < TOOL_FIND_WEAK_WEIGHT
+
+
+def tool_find_confidence(found: list[dict], words: int = 0) -> tuple[str, float | None]:
+    """The verdict of the top hit: `confident` / `weak` / `none`, and its weight.
+
+    Search: is the top hit confident, verdict of a search top, confident weak none ranking verdict
+
+    `confident` — the weight is at or above `TOOL_FIND_CONFIDENT_WEIGHT` and the top leaves no
+    doubt. Either the matched words cover the query (`TOOL_FIND_CONFIDENT_COVERAGE`) — with one
+    exception: a one-word query (`words == 1`) is covered wholly by every hit that contains the
+    word, so there the top must also lead the runner-up by `TOOL_FIND_CONFIDENT_SOLO_MARGIN`.
+    Or the top stands on partial coverage no thinner than `TOOL_FIND_CONFIDENT_MIN_COVERAGE`
+    with a lead of `TOOL_FIND_CONFIDENT_MARGIN` over the runner-up. A thin cover, a tie, a
+    lonely word — a candidate, not an answer: `weak`; with no findings — `none`. The verdict is
+    computed where the search is shown (the journal write), so the console line and the
+    statistics read one number, not two guesses. `words` is the number of content words in the
+    query, 0 when the caller does not know it — then the one-word rule simply never speaks.
+    """
+    rows = [row for row in (found or []) if isinstance(row, dict)]
+    if not rows:
+        return 'none', None
+    top = rows[0]
+    try:
+        weight = float(top.get('weight'))
+    except (TypeError, ValueError):
+        return 'weak', None        # a record the scorer never touched — no honest number about it
+    if weight < TOOL_FIND_CONFIDENT_WEIGHT:
+        return 'weak', weight
+    try:
+        covered = float(top.get('coverage'))
+    except (TypeError, ValueError):
+        covered = 0.0
+    runner_up = None
+    if len(rows) > 1:
+        try:
+            runner_up = float(rows[1].get('weight'))
+        except (TypeError, ValueError):
+            runner_up = None
+    alone = runner_up is not None and runner_up > 0
+    if covered >= TOOL_FIND_CONFIDENT_COVERAGE:
+        if words == 1 and alone and weight < TOOL_FIND_CONFIDENT_SOLO_MARGIN * runner_up:
+            return 'weak', weight  # the cover proves nothing for one word — only the lead decides
+        return 'confident', weight
+    if covered >= TOOL_FIND_CONFIDENT_MIN_COVERAGE and (not alone or weight >= TOOL_FIND_CONFIDENT_MARGIN * runner_up):
+        return 'confident', weight
+    return 'weak', weight
 
 
 def tool_find_semantic_needed(found: list[dict], forced: bool = False) -> bool:
@@ -713,6 +695,135 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
             hits.append(f'{path}:{token.start[0]}: {text}')
 
     return hits
+
+
+def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=()) -> list[dict]:
+    """The shared scorer: the inventories of `bases` plus the caller's `extra`, one corpus, one ranking."""
+    wanted = _tokens(query + ' ' + tool_find_translate_ru(query)) or _tokens(query)
+    if not wanted:
+        return []
+    groups = tool_find_query_groups(query) or [tuple([w]) for w in wanted]
+
+    records: list[dict] = []
+    rank_of: list[int] = []
+    for rank, base in enumerate(bases):
+        for record in base['records']:
+            if tool_find_is_self(record['where']):
+                continue
+            record = dict(record)  # the root inventory is cached — the edits go only into a copy
+            record['project'] = not base['default']  # the mark of its own root: the chain walk gives such finds a bonus
+            if not base['default'] or len(bases) > 1:
+                record['root'] = base['tag']
+                if record['kind'] == 'func' and (not base['default']
+                                                 or _bin_runner(base['base'])):
+                    # the run line of the layer is shown also for the shared root when a
+                    # project entry sits nearby: in the submodule layout the find can be run,
+                    # and an honest command beats the agent's guesses about `python -m`
+                    record['run'] = _run(base['base'], record['where'])
+            records.append(record)
+            rank_of.append(rank)
+
+    for record in extra:
+        # the caller's candidates go into the same corpus: the vocabulary, the rarity counts
+        # and the ranking are shared — their weight is the same scale, not a local index's own
+        records.append(dict(record))
+        rank_of.append(len(bases))  # at an equal weight a root function goes first: a module row is a pointer, not an instrument
+
+    vocab: dict[str, dict[int, float]] = {}
+
+    for index, record in enumerate(records):
+        if not tests and _is_test(record):
+            # test files are not words: moving tests into a root (or out of it) must not
+            # move the word frequencies — and the weights — in every inventory, like the path floors
+            continue
+        for field, weight in TOOL_FIND_WEIGHT.items():
+            text = str(record.get(field, ''))
+            if field == 'where':
+                text = _where_text(text)
+            elif field != 'name':
+                # in the prose the path floors are not words: `tools/<topic>/pkg/` reads as
+                # `pkg/`, otherwise a layout move shifts the word frequencies in every inventory
+                text = TOOL_FIND_FLOOR.sub('', text)
+            for token in set(_tokens(text)):
+                owners = vocab.setdefault(token, {})
+                if owners.get(index, 0.0) < weight:
+                    owners[index] = weight
+
+    score: dict[int, float] = {}
+    covered: dict[int, dict] = {}
+    stems = {token: _stem(token) for token in vocab}
+    # the rarity denominator is the corpus that gave the vocabulary: otherwise the very
+    # fact of how many tests lie (or do not lie) in the roots shifts the weights of the whole output
+    total = len(records) if tests else sum(1 for one in records if not _is_test(one))
+
+    for group in groups:
+        group_best: dict[int, float] = {}
+        for want in group:
+            variants = None  # the words of the synonym group; called only when the direct kinship came out empty
+            # The rarity is counted once per query word — over the total frequency of all its
+            # matches (forms and synonyms). The multiplier is the same for everyone who matched
+            # this word: it decides how much the word itself weighs in the query, not which of
+            # its forms landed somewhere; otherwise the pair "publish/publication", meeting in
+            # two neighbouring descriptions, drops the right answer below an exact match.
+            hits: list[tuple[dict[int, float], float]] = []
+            df_sum = 0
+            for token, owners in vocab.items():
+                kin = _kinship(want, token, stems[token])
+                if not kin:
+                    if variants is None:
+                        variants = _expand(want)
+                    for word in variants:
+                        kin = _kinship(word, token, stems[token]) * TOOL_FIND_SYNONYM
+                        if kin:
+                            break
+                if not kin:
+                    continue
+                df_sum += len(owners)
+                hits.append((owners, kin))
+            rarity = _idf(df_sum, total)
+            for owners, kin in hits:
+                for index, weight in owners.items():
+                    score[index] = score.get(index, 0.0) + weight * rarity * kin
+                    if kin > group_best.get(index, 0.0):
+                        group_best[index] = kin
+        for index, kin in group_best.items():
+            best = covered.setdefault(index, {})
+            if best.get(group, 0.0) < kin:
+                best[group] = kin
+
+    if not tests:
+        _drop_tests(records, score, covered)
+
+    unique = len(groups)
+    coverage = {i: sum(best.values()) / unique for i, best in covered.items()}
+
+    # The weight is multiplied by the coverage, not added to it. Otherwise one word that
+    # landed in the function name (weight 5) outweighs three words that landed in the topic
+    # description — and the best answer sinks down, which is what happened on "one-off database query".
+    # the third key — the path without floors: at equal weights the order is by words,
+    # not by "who lives on which floor" (otherwise a package move reshuffles the tail of the output)
+    tie = [TOOL_FIND_FLOOR.sub('', record['where']) for record in records]
+    dep_funcs, dep_mods = _tool_find_deprecated_index()
+    deprecated = {i: _tool_find_deprecated(records[i], dep_funcs, dep_mods) for i in score}
+    boost = {i: (TOOL_FIND_PROJECT if records[i].get('project') else 1.0)
+             * (TOOL_FIND_DEPRECATED if deprecated[i][0] else 1.0) for i in score}
+    ranked = sorted(score, key=lambda i: (-score[i] * coverage[i] * boost[i], rank_of[i], tie[i]))
+
+    out = []
+    for index in ranked[:limit]:
+        record = dict(records[index])
+        record['score'] = round(score[index], 2)
+        record['coverage'] = round(coverage[index], 2)
+        # `weight` is the very ordering key; the same number is printed that the sort is by:
+        # "67% third after 64%" reads by the agent as a broken output.
+        record['weight'] = round(score[index] * coverage[index] * boost[index], 2)
+        new_name, remove_after = deprecated[index]
+        if new_name:
+            record['deprecated'] = new_name
+            record['remove_after'] = remove_after
+        out.append(record)
+
+    return out
 
 
 def _tool_find_search(ns) -> None:

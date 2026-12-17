@@ -655,8 +655,9 @@ def test_cli_live_repo_gives_chain_of_steps():
 
 
 def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsys):
-    """Inside a project the steps are probed by the project search: its own module lifted by it — the step's
-    pick — loses by weight in the shared layer. Without a project the probes stay common: the pick by weight."""
+    """Inside a project the steps are probed by the project search: its own module joins the step's
+    list by its scored weight, under the layer's top — the pick is by weight, the same pick as
+    outside the project: one scorer law for both views."""
     import clacoto.project.project_tools as tools_module
     import clacoto.tool_.tool_find as find_module
     import clacoto.tool_.tool_find_project as project_module
@@ -696,12 +697,12 @@ def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(sys, 'argv', ['tool_find_steps', *argv])
     steps_module._main()
     out = capsys.readouterr().out
-    assert '→ site_shot_capture' in out                            # the lifted one — first, not by weight
-    assert '→ browser_capture' not in out
+    assert '→ browser_capture' in out                              # inside the project: the pick is by weight too,
+    assert '→ site_shot' not in out                                # the own module no longer closes the step by force
 
     monkeypatch.setattr(find_module, '_auto_roots', lambda: [])    # outside the project
     steps_module._main()
-    assert '→ browser_capture' in capsys.readouterr().out          # the probe is common: weight decides
+    assert '→ browser_capture' in capsys.readouterr().out          # the same pick — one scorer law for both views
 
 
 # ————— the lazy semantic top-up on steps —————

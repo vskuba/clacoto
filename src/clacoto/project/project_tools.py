@@ -137,7 +137,7 @@ PROJECT_TOOLS_FIND_CONTAIN = 0.6  # containment kinship only when the shorter wo
 PROJECT_TOOLS_SUGGEST = 6        # ceiling of the "did you mean" hints
 
 # Generic action words: a local hit resting on one of these alone carries no signal, so it
-# does not reach the "local index adds first" block. Measured, not guessed: word document
+# does not join the ranked list at all. Measured, not guessed: word document
 # frequency over the 539 module summaries/Search lines of the layer (476) plus a consumer
 # project (63). The cut-off is a 1.0% DF share — a word in at least ~1 tool of 100 is common
 # background. Above it the generic actions are check 5.2%, run 4.8%, find 4.5%, search 3.7%,
@@ -425,8 +425,10 @@ def project_tools_local_find(query: str, root=None, records=None, limit: int = 0
             # fully covered, and a chain on soft separators would glue into a single step.
             item['coverage'] = round(sum(best.values()) / len(groups), 2) if groups else 0.0
             # The best kinship any concept reached: the backend tells a real word match (1.0,
-            # or a shared prefix 0.9) from a hit that rests only on containment (0.5) — a
-            # fragment-only hit must not outrank a stronger shared answer (`_halves`).
+            # or a shared prefix 0.9) from a hit that rests only on containment (0.5). The
+            # field rides along as a diagnostic; in the merged list a fragment-only hit no
+            # longer needs a special gate — the shared scorer multiplies by coverage, and a
+            # substring row sinks under a real answer by its weight (`_halves`).
             item['kin'] = round(max(best.values()), 2) if best else 0.0
             out.append(item)
 

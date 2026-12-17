@@ -95,16 +95,36 @@ def test_project_roots_go_to_shared_search_as_roots(project, monkeypatch):
     assert calls['query'] == 'which repository'
 
 
-def test_local_strong_hit_goes_first_shared_order_kept(project, monkeypatch):
-    """A strong own hit stands above the common list, the common order is not touched."""
-    shared = [_shared('db_query', 'db_/db_query.py'), _shared('ns_thing', 'ns_/ns_thing.py')]
-    _layer(monkeypatch, shared)
-    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py')
+def test_local_rows_join_the_ranked_list_by_weight(project, monkeypatch):
+    """An own finding is a row like the rest: the scored module whose docstring answers the query
+    stands above a shared row that only brushes it, and the whole list is one weight order."""
+    _layer(monkeypatch, [_shared('ns_thing', 'ns_/ns_thing.py')])
+    mine = dict(_mine('queue_unstick', project / 'queue_/queue_unstick.py'),
+                summary='Unstick a hung queue')
 
-    hits = _Finder([project], [mine]).search('which repository')
+    hits = _Finder([project], [mine]).search('hung queue')
 
-    assert hits[0] is mine
-    assert [hit['name'] for hit in hits[1:]] == ['db_query', 'ns_thing']
+    assert [hit['name'] for hit in hits] == ['queue_unstick', 'ns_thing']
+    assert hits[0]['kind'] == 'module' and hits[0]['local'] is True
+    weights = [hit['weight'] for hit in hits]
+    assert weights == sorted(weights, reverse=True)
+
+
+def test_page_screenshot_ranks_the_tools_above_the_unrelated_module(project, monkeypatch):
+    """The bug of the 'cashier' project, kept by hand: the local index saw `deposit_page` (its
+    docstring shares a word with the query), the old glue force-placed it above the real
+    screenshot tools of the layer. Scored by the same scorer the module weighs little — and the
+    tools that answer the query stand first, the module below them, with its own weight."""
+    _layer(monkeypatch, [_shared('web_shot_capture', 'browser_/web_shot.py', weight=12.9),
+                         _shared('browser_capture_shot', 'browser_/browser_capture.py', weight=13.3)])
+    mine = dict(_mine('deposit_page', project / 'banking_/deposit_page.py'),
+                summary='Screen of the deposit page')
+
+    hits = _Finder([project], [mine]).search('page screenshot')
+
+    assert [hit['name'] for hit in hits] == ['browser_capture_shot', 'web_shot_capture', 'deposit_page']
+    assert hits[0]['weight'] > hits[2]['weight'] < hits[1]['weight']
+    assert hits[2]['kind'] == 'module' and hits[2]['local'] is True  # shown as a row, not as a verdict
 
 
 def test_local_hit_already_in_shared_output_is_not_repeated(project, monkeypatch):
@@ -117,28 +137,38 @@ def test_local_hit_already_in_shared_output_is_not_repeated(project, monkeypatch
     assert [hit['name'] for hit in hits] == ['db_query']
 
 
-def test_strong_local_hit_lifts_its_module_from_deep_in_shared_list(project, monkeypatch):
-    """The duplicate of a strong own hit does not sink: the record of the same module in the common list stands first."""
-    shared = [_shared('ns_a', 'ns_/ns_a.py'), _shared('ns_b', 'ns_/ns_b.py'),
-              _shared('db_helper', 'db_/db_query.py'), _shared('db_query_other', 'db_/db_query.py')]
+def test_module_row_ranks_among_shared_rows_by_its_own_weight(project, monkeypatch):
+    """The record of the module the layer showed deep in its list neither sinks by force nor jumps
+    the queue: it takes the place its own weight buys — above the function it is about, below the
+    layer's genuinely stronger top."""
+    shared = [_shared('ns_heavy', 'ns_/ns_heavy.py', weight=16.0),
+              _shared('db_helper', 'db_/db_query.py', weight=5.0)]
     _layer(monkeypatch, shared)
     mine = _mine('db_query', project / 'db_/db_query.py')
 
-    hits = _Finder([project], [mine]).search('one-off database query')
+    hits = _Finder([project], [mine]).search('разовый запрос к базе')  # cyrillic-key: Russian query phrase — test data
 
-    assert [hit['name'] for hit in hits] == ['db_helper', 'ns_a', 'ns_b', 'db_query_other']
+    assert [hit['name'] for hit in hits] == ['ns_heavy', 'db_query', 'db_helper']
+    assert hits[1]['kind'] == 'module'
+    assert hits[1]['weight'] > hits[2]['weight']
 
 
-def test_lifted_module_keeps_local_score_order_among_local_hits(project, monkeypatch):
-    """The lifted record stands at the place of its own local hit, not after all its own."""
-    shared = [_shared('ns_a', 'ns_/ns_a.py'), _shared('db_helper', 'db_/db_query.py')]
-    _layer(monkeypatch, shared)
-    best = dict(_mine('db_query', project / 'db_/db_query.py'), score=9.0)
-    weaker = dict(_mine('acme_ci_which', project / 'ci_/acme_ci_which.py'), score=3.0)
+def test_module_row_yields_to_its_shared_function_unless_louder(project, monkeypatch):
+    """Two rows about one module compete by weight, not by block: the quieter duplicate is dropped
+    as a repeat, the louder one stays — a real second finding, not a forced one."""
+    _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py', weight=6.0)])
+    quieter = _mine('db_export', project / 'db_/db_query.py')
 
-    hits = _Finder([project], [best, weaker]).search('one-off database query')
+    hits = _Finder([project], [quieter]).search('one-off database query')
 
-    assert [hit['name'] for hit in hits] == ['db_helper', 'acme_ci_which', 'ns_a']
+    assert [hit['name'] for hit in hits] == ['db_query']  # the module is already shown — the quieter row is its repeat
+
+    _layer(monkeypatch, [_shared('db_helper', 'db_/db_query.py', weight=5.0)])
+    louder = _mine('db_query', project / 'db_/db_query.py')
+
+    hits = _Finder([project], [louder]).search('разовый запрос к базе')  # cyrillic-key: Russian query phrase — test data
+
+    assert [hit['name'] for hit in hits] == ['db_query', 'db_helper']  # 5.4 against 5.0 — the row is louder
 
 
 def test_local_hit_of_shared_module_named_by_dotted_module_is_not_repeated(project, monkeypatch):
@@ -151,35 +181,41 @@ def test_local_hit_of_shared_module_named_by_dotted_module_is_not_repeated(proje
     assert [hit['name'] for hit in hits] == ['db_query']
 
 
-def test_local_hit_of_other_function_in_shared_module_survives(project, monkeypatch):
-    """An own hit about another function of the same module is a new hit, not a repeat."""
+def test_shared_rows_are_never_dropped_by_a_local_row(project, monkeypatch):
+    """Dedup works one way: a quiet local row yields to the function of its module, the shared list
+    never loses a row — even when the module's own record stands above it."""
+    _layer(monkeypatch, [_shared('db_helper', 'db_/db_query.py', weight=5.0),
+                         _shared('ns_a', 'ns_/ns_a.py')])
+    mine = _mine('db_query', project / 'db_/db_query.py')
+
+    hits = _Finder([project], [mine]).search('разовый запрос к базе')  # cyrillic-key: Russian query phrase — test data
+
+    assert [hit['name'] for hit in hits] == ['db_query', 'db_helper', 'ns_a']
+
+
+def test_local_hit_without_a_word_of_the_query_leaves_the_list(project, monkeypatch):
+    """An own finding with no word of the query in it weighs nothing and leaves the list on its
+    own — no local threshold filters it, the shared scorer simply has nothing to give it."""
     _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
-    mine = _mine('db_export', project / 'db_/db_query.py')
+    mine = _mine('telegram_send_file', project / 'telegram_/telegram_send.py')
 
     hits = _Finder([project], [mine]).search('one-off database query')
 
-    assert hits[0] is mine
-
-
-def test_local_hit_below_strong_threshold_stays_out(project, monkeypatch):
-    """A weak match of the local index is not placed over the common answer: it is read first."""
-    _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
-    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py', score=1.0)
-
-    hits = _Finder([project], [mine]).search('which repository')
-
     assert [hit['name'] for hit in hits] == ['db_query']
+    assert all('local' not in hit for hit in hits)
 
 
-def test_local_noise_hit_below_coverage_floor_stays_out(project, monkeypatch):
-    """A local module sharing one common word with a long query passes the score gate but covers
-    almost none of the query words: the coverage floor keeps that noise out of the local block."""
+def test_local_noise_hit_sinks_below_the_shared_answer(project, monkeypatch):
+    """A local module sharing one stray word with a long query weighs next to nothing: the coverage
+    floor is gone — the noise is not filtered out, it simply lands below the shared answer, with
+    its honest weight in the line."""
     _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
-    noisy = dict(_mine('confluence_apm', project / 'wiki_/confluence_apm.py', score=4.95), coverage=0.11)
+    noisy = _mine('confluence_apm', project / 'wiki_/confluence_apm.py')
 
     hits = _Finder([project], [noisy]).search('resolve git merge conflict markers take one side')
 
-    assert [hit['name'] for hit in hits] == ['db_query']
+    assert [hit['name'] for hit in hits] == ['db_query', 'confluence_apm']
+    assert hits[1]['weight'] < 1.0                      # noise weighs less than a single name hit
 
 
 def test_show_says_no_fitting_tool_on_a_weak_query(project, monkeypatch):
@@ -207,64 +243,50 @@ def test_cli_flat_journal_records_the_weak_verdict(project, monkeypatch, tmp_pat
     assert record['steps'][0]['weak'] is True
 
 
-def test_fragment_local_hit_below_shared_top_is_not_prepended(project, monkeypatch):
-    """A local finding that rests only on containment (`kin` 0.5) and is weaker than the shared
-    top is not prepended: a short token merely inside a longer word must not push a strong shared
-    match down. It is fresh (absent from the shared list), so it leaves the output altogether."""
+def test_local_fragment_hit_is_not_gated_it_just_weighs_less(project, monkeypatch):
+    """There is no containment gate any more: a short token inside a longer word buys the module a
+    small real weight, and the weight alone decides the place in the list — under the strong shared
+    match, not forced above it and not filtered out by a kinship ban."""
     _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=7.55)])
-    frag = dict(_mine('dashboard', project / 'dash_/dashboard.py', score=2.5), kin=0.5)
+    frag = _mine('dashboard', project / 'dash_/dashboard.py')
 
     hits = _Finder([project], [frag]).search('show the board line')
 
-    assert hits[0]['name'] == 'board_line'
-    assert all(hit['name'] != 'dashboard' for hit in hits)
+    assert [hit['name'] for hit in hits] == ['board_line', 'dashboard']
+    assert hits[1]['weight'] < hits[0]['weight']
 
 
-def test_fragment_local_hit_at_least_as_strong_as_shared_top_is_prepended(project, monkeypatch):
-    """The same fragment finding, but at least as strong as the shared top, keeps its place on
-    top — the gate is relative strength, not a ban on containment."""
-    _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=2.0)])
-    frag = dict(_mine('dashboard', project / 'dash_/dashboard.py', score=2.5), kin=0.5)
-
-    hits = _Finder([project], [frag]).search('show the board line')
-
-    assert hits[0]['name'] == 'dashboard'
-
-
-def test_word_match_local_hit_prepends_even_over_stronger_shared_top(project, monkeypatch):
-    """A local finding with a real word match (`kin` 1.0) is not gated: it prepends even when the
-    shared top carries more weight — the gate targets fragments, not genuine own findings."""
-    _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=7.55)])
-    exact = dict(_mine('queue_unstick', project / 'queue_/queue_unstick.py', score=2.5), kin=1.0)
-
-    hits = _Finder([project], [exact]).search('hung queue')
-
-    assert hits[0]['name'] == 'queue_unstick'
-
-
-def test_local_block_capped_at_prepend(project, monkeypatch):
-    """No more than `prepend` own hits above the common list: the index does not drown the common answer."""
+def test_every_scoring_local_row_joins_the_list(project, monkeypatch):
+    """There is no cap on the own block: every row the scorer gave a weight to is in the list —
+    three rows out of three, and a fourth with no word of the query stays out by its zero weight."""
     _layer(monkeypatch, [])
-    mine = [_mine(f'ci_part{i}', project / f'ci_/ci_part{i}.py') for i in range(5)]
+    mine = [dict(_mine('queue_unstick', project / 'queue_/queue_unstick.py'), summary='Unstick a hung queue'),
+            dict(_mine('queue_stick', project / 'queue_/queue_stick.py'), summary='Stick a hung queue'),
+            _mine('telegram_send_file', project / 'telegram_/telegram_send.py')]
 
-    hits = _Finder([project], mine, prepend=2).search('which repository')
+    hits = _Finder([project], mine).search('hung queue')
 
-    assert [hit['name'] for hit in hits] == ['ci_part0', 'ci_part1']
+    assert [hit['name'] for hit in hits] == ['queue_stick', 'queue_unstick']  # equal weights — the path orders
+    assert all(hit['weight'] > 0 for hit in hits)
 
 
 def test_fallback_to_local_index_when_shared_search_raises(project, monkeypatch, capsys):
-    """Without the shared layer the search does not break: the local index remains, and the person is warned."""
+    """Without the shared layer the search does not break: the local index remains — every row with
+    its own number (the index's score stands in where the corpus scorer could not run) — and the
+    person is warned."""
     def boom(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
         raise RuntimeError('no Clacoto')
 
     monkeypatch.setattr(base_module, 'tool_find', boom)
-    weak = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py', score=0.5)
+    weak = dict(_mine('acme_ci_which', project / 'ci_/acme_ci_which.py'), score=0.5)
+    finder = _Finder([project], [weak])
 
-    hits = _Finder([project], [weak]).search('which repository')
+    hits = finder.search('which repository')
 
-    assert [hit['name'] for hit in hits] == ['acme_ci_which']  # nothing to divide among the weak
+    assert [hit['name'] for hit in hits] == ['acme_ci_which']
+    assert hits[0]['weight'] == 0.5                      # nothing to divide among the weak — the row still prints
     assert 'shared search did not answer' in capsys.readouterr().err
-    assert 'local index' in _Finder([project], [weak]).show(hits)
+    assert 'local index' in finder.show(hits)
 
 
 def test_show_explains_fallback_even_when_local_index_silent(project, monkeypatch, capsys):
@@ -394,42 +416,44 @@ def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, ca
     a local-index record without `kind` enters the step, and the step's shared layer did not sink in
     the neighbour's words."""
     calls = _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],  # cyrillic-key: Russian query phrases — test data for the Russian search
-                                    'какой CI собирает': []})  # cyrillic-key: tool_find_steps chain — handled elsewhere
+                                    'покажи репозиторий': []})  # cyrillic-key: tool_find_steps chain — handled elsewhere
     _offline_affinity(monkeypatch)
-    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py')
+    mine = dict(_mine('acme_ci_which', project / 'ci_/acme_ci_which.py'),
+                summary='Show which CI builds this repository')
 
     class Local(_Finder):
         def local(self, query, limit):
-            return [mine] if 'какой CI' in query else []  # cyrillic-key: tool_find_steps chain — handled elsewhere
+            return [mine] if 'репозиторий' in query else []  # cyrillic-key: tool_find_steps chain — handled elsewhere
 
-    Local([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'какой', 'CI', 'собирает'])  # cyrillic-key: tool_find_steps chain — handled elsewhere
+    Local([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'покажи', 'репозиторий'])  # cyrillic-key: tool_find_steps chain — handled elsewhere
 
     out = capsys.readouterr().out
-    assert calls == ['разовый запрос к базе', 'какой CI собирает']  # not as a single query  # cyrillic-key: tool_find_steps chain — handled elsewhere
+    assert calls == ['разовый запрос к базе', 'покажи репозиторий']  # not as a single query  # cyrillic-key: tool_find_steps chain — handled elsewhere
     assert 'Chain of 2 steps' in out and 'Search roots:' in out
     assert '→ db_query' in out                            # step 1 — the shared layer, by its own query
     assert '→ acme_ci_which' in out                    # step 2 — by its own module, not "not found"
-    assert '⚠ weak' not in out                     # the step's strong own hit is not weak
+    assert '⚠ weak' not in out                     # the scored own row covers the step's words — the step is not weak
     assert '`bin/proj find --flat`' in out           # the flat list is mentioned under the chain
 
 
 def test_cli_chain_journals_one_event_per_step(project, monkeypatch, capsys):
     """The chain in the journal — one event per step, as in `tool_find_steps`: not the whole query and not twice."""
     _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],  # cyrillic-key: Russian query phrases — test data for the Russian search
-                            'какой CI собирает': []})  # cyrillic-key: tool_find_steps chain — handled elsewhere
+                            'покажи репозиторий': []})  # cyrillic-key: tool_find_steps chain — handled elsewhere
     _offline_affinity(monkeypatch)
     events = _journal(monkeypatch)
-    mine = _mine('acme_ci_which', project / 'ci_/acme_ci_which.py')
+    mine = dict(_mine('acme_ci_which', project / 'ci_/acme_ci_which.py'),
+                summary='Show which CI builds this repository')
 
     class Local(_Finder):
         def local(self, query, limit):
-            return [mine] if 'какой CI' in query else []  # cyrillic-key: tool_find_steps chain — handled elsewhere
+            return [mine] if 'репозиторий' in query else []  # cyrillic-key: tool_find_steps chain — handled elsewhere
 
-    Local([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'какой', 'CI', 'собирает'])  # cyrillic-key: tool_find_steps chain — handled elsewhere
+    Local([project]).main(['разовый', 'запрос', 'к', 'базе', 'потом', 'покажи', 'репозиторий'])  # cyrillic-key: tool_find_steps chain — handled elsewhere
     capsys.readouterr()
 
     finds = [e for e in events if e['kind'] == 'find']  # the recipe block writes its own events — we filter them out
-    assert [e['query'] for e in finds] == ['разовый запрос к базе', 'какой CI собирает']  # cyrillic-key: tool_find_steps chain — handled elsewhere
+    assert [e['query'] for e in finds] == ['разовый запрос к базе', 'покажи репозиторий']  # cyrillic-key: tool_find_steps chain — handled elsewhere
     assert finds[0]['source'] == 'proj' and finds[0]['hits'] == ['db_.db_query']
     assert finds[1]['hits'] == ['ci_.acme_ci_which']
     assert finds[1]['weak'] is False  # the step is closed strongly — the journal must not lie about weakness
@@ -520,9 +544,10 @@ def test_chain_step_votes_by_weight_not_by_halves(project, monkeypatch, capsys):
     assert '→ logs_rollout' in capsys.readouterr().out  # 16 against 2.7 — the layer's is stronger
 
 
-def test_chain_step_winner_matches_flat_find_when_module_is_lifted(project, monkeypatch, capsys):
-    """The same words — the same winner: what the flat search lifted first (its own module that the
-    layer showed somewhere at the bottom of the list), the step takes too — despite the weight of the layer's top."""
+def test_chain_step_winner_matches_flat_find_by_weight(project, monkeypatch, capsys):
+    """The same words — the same winner: what the flat search ranked first by weight, the step takes
+    too. The layer's strong top is not pushed aside by the own module — the module simply ranks
+    where its own weight puts it, and both views agree."""
     _layer_by(monkeypatch, {'разовый запрос к базе':  # cyrillic-key: Russian query phrases — test data for the Russian search
                             [_shared('ns_heavy', 'ns_/ns_heavy.py', weight=16.0),
                              _shared('db_helper', 'db_/db_query.py', weight=5.0)],
@@ -535,13 +560,13 @@ def test_chain_step_winner_matches_flat_find_when_module_is_lifted(project, monk
             return [mine] if 'дашборд' not in query else []  # cyrillic-key: tool_find_steps chain — handled elsewhere
 
     finder = Local([project])
-    assert finder.search('разовый запрос к базе')[0]['name'] == 'db_helper'   # the lifted one — first  # cyrillic-key: tool_find_steps chain — handled elsewhere
+    assert finder.search('разовый запрос к базе')[0]['name'] == 'ns_heavy'  # the layer's top — by weight  # cyrillic-key: Russian query phrases — test data
 
     finder.main(['разовый', 'запрос', 'к', 'базе', 'потом', 'сверь', 'дашборд'])  # cyrillic-key: tool_find_steps chain — handled elsewhere
 
     out = capsys.readouterr().out
-    assert '→ db_helper' in out                                    # the step — the same winner
-    assert '→ ns_heavy' not in out                                 # the order decides, not the weight
+    assert '→ ns_heavy' in out                                   # the step — the same winner as the flat list
+    assert 'db_query' in out                                    # the own module row is in the list too, under it
 
 
 def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):
@@ -614,7 +639,8 @@ def test_main_helper_wires_project_entry_in_three_lines(project, monkeypatch, ca
             return 'bin/app find'
 
         def local(self, query, limit):
-            return [_mine('acme_ci_which', project / 'ci_/acme_ci_which.py')][:limit]
+            return [dict(_mine('acme_ci_which', project / 'ci_/acme_ci_which.py'),
+                         summary='Show which CI builds this repository')][:limit]
 
     tool_find_project_main(AcmeFind, ['which repository'])
 
@@ -710,8 +736,8 @@ def _no_cwd_project(tmp_path, monkeypatch):
 class _Finder(ToolFindProject):
     """A fake project: roots from the fixture, own hits — the list placed by the test.
 
-    The base's fields (`strong`, `prepend`, `limit`) the test changes by a named argument —
-    spawning own subclasses for each threshold is costlier than one typo in setattr.
+    The base's fields (`limit`) the test changes by a named argument — spawning own subclasses
+    for each threshold is costlier than one typo in setattr.
     """
 
     def __init__(self, roots, mine=(), **fields):

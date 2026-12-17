@@ -201,6 +201,8 @@ def tool_report_chain_html(steps: list) -> str:
                 parts.append(f'<span class="ck-g">{escape(text)}</span>')
             elif kind == 'check_weak':
                 parts.append(f'<span class="ck-y">{escape(text)}</span>')
+            elif kind == 'nothing':
+                parts.append(f'<span class="nothing">{escape(text)}</span>')
             else:
                 parts.append(escape(text))
         lines.append(f'<div class="chain-line">«{escape(str(step.get("text") or ""))}» '
