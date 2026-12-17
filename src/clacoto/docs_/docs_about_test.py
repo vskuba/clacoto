@@ -167,6 +167,15 @@ def test_about_blocks_registered_and_converge(tmp_path):
     assert all(one['what'] == 'already current' for one in again)
 
 
+def test_a_pycache_only_leftover_directory_is_not_a_namespace(tmp_path):
+    """A removed package leaves a __pycache__-only directory behind; it must not be counted."""
+    live = tmp_path / 'src' / 'clacoto' / 'live_'
+    live.mkdir(parents=True)
+    (live / 'live_.py').write_text('', encoding='utf-8')
+    (tmp_path / 'src' / 'clacoto' / 'gone_' / '__pycache__').mkdir(parents=True)
+    assert [name for name, _ in da._about_namespaces(tmp_path)] == ['live_']
+
+
 def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: five namespaces, hook tables, a dispatcher, a skill, seams."""
     demo = root / 'src' / 'clacoto' / 'demo_'

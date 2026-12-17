@@ -297,12 +297,13 @@ def docs_about_extensions(root) -> str:
 # --- The private helpers ---
 
 def _about_namespaces(root):
-    """The namespace directories under `src/clacoto`, sorted, as (name, path) pairs."""
+    """The namespace directories under `src/clacoto` that hold Python files, sorted, as (name, path) pairs."""
     src = Path(root) / 'src' / 'clacoto'
     if not src.is_dir():
         return []
+    # a directory with no .py of its own (a leftover __pycache__ of a removed package) is not one
     found = [(d.name, d) for d in src.iterdir()
-             if d.is_dir() and not d.name.startswith('_')]
+             if d.is_dir() and not d.name.startswith('_') and any(d.glob('*.py'))]
     return sorted(found, key=lambda pair: pair[0])
 
 
