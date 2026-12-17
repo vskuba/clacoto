@@ -104,6 +104,8 @@ CLACOTO_PATH_RENAMED = {
     'sqllite3': 'sqlite3_',
     'sqllite3.sqllite3_': 'sqlite3_.sqlite3_',
     'sqllite3.sqllite3_llm_short_memory': 'ai_.ai_memory_short',
+    'translator_': 'translate_',
+    'translator_.translator_': 'translate_.translate_engine',
 }
 
 
@@ -492,9 +494,12 @@ def clacoto_path_alias_install(core=None) -> bool:
     # the old short names of the renamed packages stay intercepted, so a consumer that still
     # says `project_.project_tools` reaches `clacoto.project.project_tools`; a dotted new name
     # is intercepted by its first component (`tests_e2e` — moved under `tests_/e2e/`), and a
-    # dotted old key by its head (`sqllite3.sqllite3_llm_short_memory` — by `sqllite3`)
-    names |= {old.split('.')[0] for old, new in CLACOTO_PATH_RENAMED.items()
-              if new.split('.')[0] in names}
+    # dotted old key by its head (`sqllite3.sqllite3_llm_short_memory` — by `sqllite3`). The
+    # head is claimed when its **saturated** fold lands on a real package, so a chained rename
+    # keeps answering too (`translator` → `translator_` → `translate_`: the bare `translator`
+    # is still intercepted even though `translator_` itself no longer exists)
+    names |= {old.split('.')[0] for old in CLACOTO_PATH_RENAMED
+              if clacoto_path_fold_renamed(old).split('.')[0] in names}
     sys.meta_path.insert(0, _ClacotoAliasFinder(names, package_dir))
     return True
 
