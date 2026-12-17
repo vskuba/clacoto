@@ -50,3 +50,20 @@ def test_deploy_profile_env_keeps_the_callers_own_settings(monkeypatch):
     """A caller setting that is not a drop candidate reaches the command untouched."""
     monkeypatch.setenv('LC_ALL', 'C')
     assert deploy_profile_env()['LC_ALL'] == 'C'
+
+
+def test_deploy_profile_env_drops_the_callers_project_environment(monkeypatch):
+    """The identity and service settings a foreign project exports do not reach the checks.
+
+    A consumer runner exports the project label and registry service settings into every
+    command it launches; the journal a check writes and the settings a check looks for belong
+    to the tree under test, not to whoever started the landing.
+    """
+    for name in ('CLACOTO_NAME', 'PROJECT_AI_NAME', 'OPENSEARCH_STRATEGY'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv('CLACOTO_NAME', 'cai')
+    monkeypatch.setenv('PROJECT_AI_NAME', 'cai')
+    monkeypatch.setenv('OPENSEARCH_STRATEGY', 'launcher-strategy')
+    env = deploy_profile_env()
+    assert 'CLACOTO_NAME' not in env and 'PROJECT_AI_NAME' not in env
+    assert 'OPENSEARCH_STRATEGY' not in env

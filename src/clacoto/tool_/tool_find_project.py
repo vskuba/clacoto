@@ -20,7 +20,11 @@ shows). `tool_find` does not look there, and a search bounded by the shared laye
 module the person is asking about. So the local findings join the ranking — scored by the same
 lexical scorer over the same corpus (`tool_find_score`), printed with the same weight as every
 other row, ordered by that weight — never force-prepended: an unscored row above a weighted
-answer says "the project knows better" without the number to back it. See `local()`.
+answer says "the project knows better" without the number to back it. A row about a module is a
+pointer, not a second voice: where the module already stands in the list by its functions, the
+pointer's weight rides onto the module's own best row; where none of its tools reaches the list,
+the pointer is silent (`_lift`) — a row named after a file address instead of an instrument
+buries the tool the person came for. See `local()`.
 
 A multi-step query ("…, then …") the base answers with a chain, like `tool_find_steps`: the same
 law for all entries. Local findings take part in the steps on equal terms with the shared ones:
@@ -573,21 +577,28 @@ class ToolFindProject(ABC):
         local modules remain invisible to it.
 
         ⚠ A live layer also decides what the local index may add: its list already shows the
-        functions of the module, so the local row of that module joins only where it weighs
-        more than every layer row of the same module — otherwise the layer row stays, the
-        richer one (`_louder`). Weight decides, not place: a module row that genuinely beats
-        its own functions earns the spot; one that merely exists does not.
+        functions of the module, so the local row of that module never joins as a second voice.
+        Weighing less than the module's rows it is a repeat and drops; weighing more, it lifts —
+        the module's best row on the list takes the pointer's weight; below the fold — the
+        pointer is silent (`_lift`). Weight decides, not place: a module row that beats its
+        functions still names no instrument, and a row named after an address is not an answer.
         """
         roots = self._roots_all()
 
+        # The pointer law is judged on the whole ranking, not on the display edge: a chain
+        # probe takes a handful of lines, and the module's function being beyond them does
+        # not make the module invisible — it still stands in the corpus (`_lift`).
+        depth = max(cap, TOOL_FIND_LIMIT)
+
         try:
-            shared = tool_find(query, limit=cap, roots=roots)
+            ranked = tool_find(query, limit=depth, roots=roots)
             failed = None
         except Exception as exc:  # the layer may be unavailable altogether: a foreign venv, a broken import
-            shared, failed = [], exc
+            ranked, failed = [], exc
 
         hidden = {_shadow_key(name) for name in self.shadowed()}
-        shared = [hit for hit in shared if _hit_key(hit, roots) not in hidden]
+        ranked = [hit for hit in ranked if _hit_key(hit, roots) not in hidden]
+        shared = ranked[:cap]
 
         hits = self.local(query, cap)
 
@@ -605,7 +616,7 @@ class ToolFindProject(ABC):
             except Exception:  # the scorer is the same shared machinery — if it fell, the shared list already rules
                 mine = []
 
-        return _louder(mine, shared, roots), shared, None
+        return _lift(mine, ranked, cap, roots), shared, None
 
     def _roots_all(self) -> list:
         """The search roots: the project tools, then its documentation; the shared layer adds `tool_find`."""
@@ -689,26 +700,50 @@ def _hit_path(hit: dict, roots) -> str:
     return way.as_posix()
 
 
-def _louder(mine: list[dict], shared: list[dict], roots) -> list[dict]:
-    """The local rows the shared list does not already say better: dedup by weight, not by place.
+def _lift(mine: list[dict], ranked: list[dict], cap: int, roots) -> list[dict]:
+    """The local rows the shared ranking cannot yet say: a quieter one drops, a louder one lifts.
 
-    A shared finding is fuller — the whole listing stands behind it, — so the local row of a
-    module the layer already showed stays out **unless it outweighs every layer row of that
-    module**: a module docstring that beats its own functions' weights really adds a voice,
-    one that merely repeats the file costs the list a duplicate. A row about a module the
-    layer never showed (its docstring is invisible to the scan) always joins — that is the
-    whole reason the local index exists.
+    A module row is a pointer to its module, not a voice of its own: the summary and the
+    `Search:` lines of a module are made of the words of the functions inside, so a module row
+    nearly always outweighs each of them. Standing in the list under the file's name, it buries
+    the instrument the person came for — found on the consumer bench, 2026-12-18: 'how many
+    messages are in the dead letter queue' stopped at the row of `rabbit_` instead of its
+    `rabbit_stats`, and a chain step steered by `release_prod` instead of the verifying call.
+    So the local row joins under its own name only when its module is absent from the corpus —
+    for such a module the pointer is the only voice, and that is the reason the local index
+    exists. Where the corpus does hold the module, the pointer hands its weight to the module's
+    best row the list already shows (the name echoing the pointer chooses, the weight breaks
+    ties) — and where the module's rows sit below the fold, the pointer is silent: borrowed
+    weight must not carry a tool into a contest it loses on its own words, and a chain step
+    votes over the shown lines. Weighing no more than the module's own rows, the pointer only
+    repeats them and stays out.
     """
-    shown: dict[str, float] = {}
-    for hit in shared:
-        path = _hit_key(hit, roots)
-        shown[path] = max(shown.get(path, 0.0), float(hit.get('weight') or 0.0))
+    shown: dict[str, list[dict]] = {}
+    seen: dict[str, list[dict]] = {}
+    for rank, hit in enumerate(ranked):
+        seen.setdefault(_hit_key(hit, roots), []).append(hit)
+        if rank < cap:
+            shown.setdefault(_hit_key(hit, roots), []).append(hit)
 
     out = []
     for hit in mine:
         path = _hit_key(hit, roots)
-        if path not in shown or float(hit.get('weight') or 0.0) > shown[path]:
-            out.append(hit)
+        rows = seen.get(path)
+        if rows is None:
+            out.append(hit)  # the scan does not know this module — its pointer is its only voice
+            continue
+
+        weight = float(hit.get('weight') or 0.0)
+        if weight <= max(float(row.get('weight') or 0.0) for row in rows):
+            continue  # the module says itself better — the pointer only repeats it
+
+        rows = shown.get(path)
+        if rows is None:
+            continue  # the module's tools are below the fold — borrowed voice does not ride there
+
+        echo = [row for row in rows if _name_words(row, hit)] or rows
+        best = max(echo, key=lambda row: float(row.get('weight') or 0.0))
+        best['weight'] = weight  # the pointer hands its voice to the tool it points at
 
     return out
 

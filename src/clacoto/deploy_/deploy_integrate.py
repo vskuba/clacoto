@@ -476,7 +476,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     """Run the profile's checks in the integration worktree; the first failure stops the run.
 
     The environment is sanitized (`deploy_profile_env`): inherited `PYTHONPATH`, `PYTHONHOME`,
-    `VIRTUAL_ENV` and `PYTEST_*` never reach a check unless the command sets them itself.
+    `VIRTUAL_ENV`, `PYTEST_*` and the launching project's own settings never reach a check
+    unless the command sets them itself.
     With `fast`, the test step runs the `code_deps_tests` selection instead of the whole
     suite — a FULL decision or a command that cannot take paths falls back, with a note.
     """

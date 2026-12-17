@@ -137,10 +137,10 @@ def test_local_hit_already_in_shared_output_is_not_repeated(project, monkeypatch
     assert [hit['name'] for hit in hits] == ['db_query']
 
 
-def test_module_row_ranks_among_shared_rows_by_its_own_weight(project, monkeypatch):
-    """The record of the module the layer showed deep in its list neither sinks by force nor jumps
-    the queue: it takes the place its own weight buys — above the function it is about, below the
-    layer's genuinely stronger top."""
+def test_module_row_hands_its_weight_to_the_function_it_names(project, monkeypatch):
+    """The module row the layer showed deep in its list is a pointer, not a second voice: it neither
+    force-sinks nor takes a place of its own under the file's name — where the module stands in the
+    list, the pointer's number rides onto the module's best function, which buys the place."""
     shared = [_shared('ns_heavy', 'ns_/ns_heavy.py', weight=16.0),
               _shared('db_helper', 'db_/db_query.py', weight=5.0)]
     _layer(monkeypatch, shared)
@@ -148,14 +148,16 @@ def test_module_row_ranks_among_shared_rows_by_its_own_weight(project, monkeypat
 
     hits = _Finder([project], [mine]).search('разовый запрос к базе')  # cyrillic-key: Russian query phrase — test data
 
-    assert [hit['name'] for hit in hits] == ['ns_heavy', 'db_query', 'db_helper']
-    assert hits[1]['kind'] == 'module'
-    assert hits[1]['weight'] > hits[2]['weight']
+    assert [hit['name'] for hit in hits] == ['ns_heavy', 'db_helper']
+    assert hits[1]['kind'] == 'func'                    # the instrument stands, never the address
+    assert hits[1]['weight'] > 5.0                      # the pointer's number rides on its function
+    assert hits[1]['weight'] < 16.0                     # and buys the place below the layer's top
 
 
 def test_module_row_yields_to_its_shared_function_unless_louder(project, monkeypatch):
-    """Two rows about one module compete by weight, not by block: the quieter duplicate is dropped
-    as a repeat, the louder one stays — a real second finding, not a forced one."""
+    """Two rows about one module settle by weight, not by block: the quieter pointer is a repeat of
+    its shown function and drops; the louder one does not take a place of its own — it lifts the
+    function it points at."""
     _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py', weight=6.0)])
     quieter = _mine('db_export', project / 'db_/db_query.py')
 
@@ -168,7 +170,8 @@ def test_module_row_yields_to_its_shared_function_unless_louder(project, monkeyp
 
     hits = _Finder([project], [louder]).search('разовый запрос к базе')  # cyrillic-key: Russian query phrase — test data
 
-    assert [hit['name'] for hit in hits] == ['db_query', 'db_helper']  # 5.4 against 5.0 — the row is louder
+    assert [hit['name'] for hit in hits] == ['db_helper']  # 5.4 against 5.0 — the pointer lifts its function
+    assert hits[0]['weight'] > 5.0
 
 
 def test_local_hit_of_shared_module_named_by_dotted_module_is_not_repeated(project, monkeypatch):
@@ -182,15 +185,62 @@ def test_local_hit_of_shared_module_named_by_dotted_module_is_not_repeated(proje
 
 
 def test_shared_rows_are_never_dropped_by_a_local_row(project, monkeypatch):
-    """Dedup works one way: a quiet local row yields to the function of its module, the shared list
-    never loses a row — even when the module's own record stands above it."""
+    """The pointer law works one way: the module's row lifts its function, the shared list
+    never loses a row — even when the pointer stands louder than every function of its module."""
     _layer(monkeypatch, [_shared('db_helper', 'db_/db_query.py', weight=5.0),
                          _shared('ns_a', 'ns_/ns_a.py')])
     mine = _mine('db_query', project / 'db_/db_query.py')
 
     hits = _Finder([project], [mine]).search('разовый запрос к базе')  # cyrillic-key: Russian query phrase — test data
 
-    assert [hit['name'] for hit in hits] == ['db_query', 'db_helper', 'ns_a']
+    assert [hit['name'] for hit in hits] == ['db_helper', 'ns_a']
+    assert hits[0]['weight'] > 5.0                       # the module row lifted its function — no row died
+
+
+def test_pointer_over_a_counting_function_names_the_instrument_not_the_file(project, monkeypatch):
+    """The shape of the dead-letter regression (the consumer bench, 2026-12-18): a module docstring
+    aggregates the words of the functions inside, so its row outweighs every one of them and, named
+    after the file, buries the counted tool the person came for. The pointer law: the function the
+    pointer names stands in its place, carrying the pointer's number."""
+    _layer(monkeypatch, [_shared('queue_stats', 'queue_/queue_.py', weight=12.8),
+                         _shared('queue_peek', 'queue_/queue_.py', weight=9.0)])
+    mine = dict(_mine('queue_', project / 'queue_/queue_.py'),
+                summary='How many messages are in the queue, dead letter queue depth')
+
+    hits = _Finder([project], [mine]).search('how many messages are in the dead letter queue')
+
+    assert [hit['name'] for hit in hits] == ['queue_stats', 'queue_peek']
+    assert hits[0]['kind'] == 'func' and hits[0]['weight'] > 12.8  # the counted tool, raised by the pointer
+
+
+def test_chain_step_is_not_steered_by_a_module_below_the_fold(project, monkeypatch, capsys):
+    """The shape of the report-check regression (the consumer bench, 2026-12-18): the step's wording
+    misses the module's functions — they sit below the step's short list — and the pointer, louder
+    than the shown rows, would head the step under the file's name. The pointer law: borrowed weight
+    does not carry a tool into a contest it loses on its own words — the step takes what the list
+    shows, the address never stands in it."""
+    _layer_by(monkeypatch, {'open the summary': [_shared('ns_open', 'ns_/ns_open.py', weight=9.0)],
+                            'check the report before publishing':
+                                [_shared('layer_answer', 'ns_/ns_answer.py', weight=11.0),
+                                 _shared('ns_b', 'ns_/ns_b.py', weight=10.0),
+                                 _shared('ns_c', 'ns_/ns_c.py', weight=9.0),
+                                 _shared('ns_d', 'ns_/ns_d.py', weight=8.0),
+                                 _shared('ns_e', 'ns_/ns_e.py', weight=7.0),
+                                 _shared('deep_verify', 'report_/report_check.py', weight=4.0)]})
+    _offline_affinity(monkeypatch)
+    mine = dict(_mine('report_check', project / 'report_/report_check.py'),
+                summary='Check the report before publishing')
+
+    class Local(_Finder):
+        def local(self, query, limit):
+            return [mine] if 'publishing' in query else []
+
+    Local([project]).main(['open', 'the', 'summary;', 'check', 'the', 'report', 'before', 'publishing'])
+
+    out = capsys.readouterr().out
+    assert '→ layer_answer' in out                            # the step — the shown answer, by weight
+    assert '→ report_check' not in out                       # the pointer never heads a step
+    assert ':report_check' not in out                        # its module's tool stays below the fold, unraised
 
 
 def test_local_hit_without_a_word_of_the_query_leaves_the_list(project, monkeypatch):
@@ -333,7 +383,9 @@ def test_show_holds_shared_hits_as_shared_search_prints_them(project, monkeypatc
 
 
 def test_cli_passes_words_and_limit_to_shared_search(project, monkeypatch, capsys):
-    """`--limit` and the query words reach the shared layer once and without loss."""
+    """`--limit` and the query words reach the shared layer once and without loss; the fetch
+    itself takes the common window — the pointer law judges a module on the whole ranking,
+    the list prints the asked few (`_halves`)."""
     calls = _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])
 
     _Finder([project]).main(['one-off', 'query', '--limit', '2'])
@@ -341,7 +393,7 @@ def test_cli_passes_words_and_limit_to_shared_search(project, monkeypatch, capsy
     out = capsys.readouterr().out
     assert 'db_/db_query.py:db_query' in out
     assert 'Search roots:' in out
-    assert calls['query'] == 'one-off query' and calls['limit'] == 2
+    assert calls['query'] == 'one-off query' and calls['limit'] == TOOL_FIND_LIMIT  # fetch wide, print narrow
 
 
 def test_cli_flat_skips_semantic_and_hints_on_strong_card(project, monkeypatch, capsys):
@@ -546,8 +598,8 @@ def test_chain_step_votes_by_weight_not_by_halves(project, monkeypatch, capsys):
 
 def test_chain_step_winner_matches_flat_find_by_weight(project, monkeypatch, capsys):
     """The same words — the same winner: what the flat search ranked first by weight, the step takes
-    too. The layer's strong top is not pushed aside by the own module — the module simply ranks
-    where its own weight puts it, and both views agree."""
+    too. The layer's strong top is not pushed aside by the own module — the module's pointer lifts its
+    function, and both views agree."""
     _layer_by(monkeypatch, {'разовый запрос к базе':  # cyrillic-key: Russian query phrases — test data for the Russian search
                             [_shared('ns_heavy', 'ns_/ns_heavy.py', weight=16.0),
                              _shared('db_helper', 'db_/db_query.py', weight=5.0)],
@@ -566,7 +618,8 @@ def test_chain_step_winner_matches_flat_find_by_weight(project, monkeypatch, cap
 
     out = capsys.readouterr().out
     assert '→ ns_heavy' in out                                   # the step — the same winner as the flat list
-    assert 'db_query' in out                                    # the own module row is in the list too, under it
+    assert ':db_query' not in out                               # the module's pointer lifts its function, never stands itself
+    assert 'db_helper' in out                                   # the lifted function stands in the step's list
 
 
 def test_chain_wrapper_surfaces_by_deep_reprobe(project, monkeypatch, capsys):

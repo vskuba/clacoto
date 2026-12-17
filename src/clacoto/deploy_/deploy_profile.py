@@ -7,15 +7,17 @@ A repository's check profile (`<repo>/.clacoto/dsh.json`, keys `precheck`, `lint
 `smoke`) carries its commands as a shell string or an argv list. This module is the one place
 that turns such a command into a runnable argv — with the path tokens substituted — and builds
 the environment it runs in: the caller's environment without the variables that would redirect
-the command. Two consumers sit here: the integration loop (`deploy_integrate`) runs the
-profile's checks before a landing, and the deploy gate (`claude_hook_gate_deploy`) runs the
-`precheck` command in-process. The profile reader stays in `deploy_integrate` — the format
-lives in one place.
+the command or answer as the caller. Two consumers sit here: the integration loop
+(`deploy_integrate`) runs the profile's checks before a landing, and the deploy gate
+(`claude_hook_gate_deploy`) runs the `precheck` command in-process. The profile reader stays in
+`deploy_integrate` — the format lives in one place.
 
 The tokens a caller fills are `{python}`, `{repo}`, `{worktree}` and `{layer_src}`; every
 other brace in the command is left alone, so a shell command may carry its own (`awk ...`).
 """
 import os
+
+from clacoto.config_.config_env import config_env_injected
 
 # Inherited variables that must not leak into a profile command: a PYTHONPATH pointing at
 # another checkout makes the suite collect the wrong modules. A command that needs one sets
@@ -41,18 +43,24 @@ def deploy_profile_command(cmd, fill: dict) -> list:
 
 
 def deploy_profile_env() -> dict:
-    """The caller's environment without the variables that would redirect a profile command.
+    """The caller's environment without the variables that would redirect or answer as the caller.
 
     Search: sanitized check environment, drop PYTHONPATH env, clean subprocess environment
 
     `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*` are dropped: an inherited
     `PYTHONPATH` pointing at another checkout makes the suite collect the wrong modules.
-    A profile command that needs one sets it explicitly itself — a shell assignment
-    (`PYTHONPATH=src:. ...`) or an `env` wrapper — and that setting is untouched by the drop.
+    On top go the names the env registry declares (`config_env_injected`): a project runner
+    exports the project label and the service settings into every command it launches, and a
+    check belongs to the tree under test — a foreign `CLACOTO_NAME` would label the journal
+    the check writes, a foreign `OPENSEARCH_STRATEGY` would answer where the check expects a
+    missing setting. A command that needs one of them sets it explicitly itself — a shell
+    assignment (`PYTHONPATH=src:. ...`) or an `env` wrapper — and that setting is untouched.
     """
+    injected = set(config_env_injected())
     return {key: value for key, value in os.environ.items()
             if key not in DEPLOY_PROFILE_ENV_DROP
-            and not key.startswith(DEPLOY_PROFILE_ENV_DROP_PREFIXES)}
+            and not key.startswith(DEPLOY_PROFILE_ENV_DROP_PREFIXES)
+            and key not in injected}
 
 
 def _fill(text: str, fill: dict) -> str:

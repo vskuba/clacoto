@@ -107,7 +107,11 @@ from clacoto.cli_.cli_argparse import ToolArgumentParser
 # Clacoto checkout), no file — only os.environ. The project passes its own path to the env
 # file in opensearch_env(env_file=…) or --env-file; the cookie rotation writes there.
 DEFAULT_ENV_FILE = ""
-DEFAULT_STRATEGY = os.environ.get("OPENSEARCH_STRATEGY", "")
+# An import must not bake the launching console's environment into the module: the value is
+# read by `opensearch_env` at call time — from the env file first, from the process second.
+# (A capture at import let a stray `OPENSEARCH_STRATEGY` in the launcher's environment answer
+# for a file that did not name it — the refusal the missing key owes never arrived.)
+DEFAULT_STRATEGY = ""
 UA = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
 
 

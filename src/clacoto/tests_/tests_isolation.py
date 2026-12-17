@@ -21,20 +21,26 @@ What every session gets by default:
    names come from `TOOL_USAGE_SESSION_ENV` — no second copy), the synthetic marker and the DSH
    shell marker, and `CLACOTO_USAGE_PROBE=1` set (`TOOL_USAGE_PROBE_ENV`) — the run is a probe,
    the journals record it probe+synthetic and the decisions report drops it;
-3. the real home watched: per test by size and mtime (a change of a watched file fails the run),
+3. the launching project put away: at configure — before any module import can capture it —
+   every name the env registry declares is dropped (`config_env_injected`: the project label,
+   the service settings; names from the registry, no second copy), and the session stands in a
+   neutral directory, not in the tree the run was launched from — a foreign checkout labels
+   neither the journals nor the settings of someone else's tests;
+4. the real home watched: per test by size and mtime (a change of a watched file fails the run),
    at the end of the session by content — a file that moves on its own (a live session's state)
    is reported as a note, not failed on.
 
 The opt-out marker `clacoto_real_env`: the test runs with the machine's real environment — no
-temporary home, no console drops. For the few tests that read the real env on purpose; the
-end-of-session report still watches the real home, so a write into the watched settings files
-is reported either way.
+temporary home, no console drops, and the dropped project names handed back. For the few tests
+that read the real env on purpose; the end-of-session report still watches the real home, so a
+write into the watched settings files is reported either way.
 
 The pytest hooks live under prefixed names (`tests_isolation_configure` and friends) and are
 exposed to pytest under their fixed names as module aliases — the layer's naming rules own the
 function names, pytest owns the hook names.
 
-Search: pytest isolation plugin, temporary home for tests, drop session id in tests.
+Search: pytest isolation plugin, temporary home for tests, drop session id in tests,
+drop caller project env before collection, neutral cwd for the test session.
 """
 import hashlib
 import os
@@ -44,7 +50,7 @@ import pytest
 
 from clacoto.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
-    TOOL_USAGE_SYNTHETIC_ENV)
+    TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
 
 # The opt-out marker: a test marked with it runs with the machine's real environment.
 ISOLATION_MARKER = 'clacoto_real_env'
@@ -113,10 +119,15 @@ def tests_isolation_home_check(home, before, files=CLACOTO_HOME_STRICT_FILES, de
 
 
 def tests_isolation_configure(config):
-    """Register the opt-out marker and the notes slot of the session report.
+    """Drop the launching project's environment, register the opt-out marker and the notes slot.
 
-    Search: pytest configure isolation, marker registration.
+    Search: pytest configure isolation, marker registration, drop caller project env.
+
+    The drop happens here, before collection: a module that reads the environment at import
+    must not bake the launcher's values into itself — an import-time capture cannot be
+    returned to by any later fixture.
     """
+    _clacoto_project_env_drop()
     config.addinivalue_line(
         'markers',
         f'{ISOLATION_MARKER}: run with the machine\'s real environment — no temporary home, '
@@ -187,6 +198,60 @@ def _clacoto_home_note(home, lines):
 def _clacoto_isolation_off(request) -> bool:
     """The opt-out: a test marked `clacoto_real_env` keeps the machine's real environment."""
     return request.node.get_closest_marker(ISOLATION_MARKER) is not None
+
+
+# What the launching project injected into the environment; kept for the marker's restore.
+_CLACOTO_PROJECT_ENV: dict = {}
+
+
+def _clacoto_project_env_drop() -> None:
+    """The launcher's project environment leaves the process before anything reads it.
+
+    Search: drop caller project env, foreign CLACOTO_NAME in tests, project identity leak suite.
+
+    A project runner exports what the registry names — the label the journals answer with, the
+    service settings — into every command it launches; a layer suite run from that project's
+    shell would answer its tests with a foreign identity (`CLACOTO_NAME` of someone else, a
+    strategy that was supposed to be missing). The names come from the registry
+    (`config_env_injected`) — a newly declared variable is covered without a second copy. The
+    values stay in `_CLACOTO_PROJECT_ENV`; the `clacoto_real_env` marker hands them back.
+    """
+    for name in config_env_injected():
+        _CLACOTO_PROJECT_ENV.setdefault(name, os.environ.pop(name, ''))
+
+
+@pytest.fixture(autouse=True)
+def _clacoto_project_env_guard(monkeypatch, request):
+    """A marked test gets the launcher's project names back: the opt-out covers the drop too.
+
+    A value the code captured at import time cannot be returned by a fixture — the import
+    already happened; that is the marker's honest limit, the drop at configure is what makes
+    imports see the clean environment instead.
+    """
+    if _clacoto_isolation_off(request):
+        for name, value in _CLACOTO_PROJECT_ENV.items():
+            monkeypatch.setenv(name, value)
+
+
+@pytest.fixture(autouse=True, scope='session')
+def _clacoto_neutral_cwd(tmp_path_factory):
+    """The session stands in a neutral dir: the tree that launched the run is not a fixture.
+
+    Search: neutral cwd for the test session, foreign launch directory isolation.
+
+    The suite anchors on files, not on the standing place (the root conftest's own law), so
+    the move is invisible to the tests; what it removes is the accidental reach — a default
+    root taken from the floor, a `.env` of the stranger's tree. The starting place comes back
+    at the end, if it still exists.
+    """
+    started = Path.cwd()
+    stand = tmp_path_factory.mktemp('clacoto-cwd')
+    os.chdir(stand)
+    try:
+        yield stand
+    finally:
+        if started.is_dir():
+            os.chdir(started)
 
 
 @pytest.fixture(autouse=True)
