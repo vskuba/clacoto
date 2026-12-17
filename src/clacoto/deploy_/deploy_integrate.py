@@ -494,6 +494,10 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     bus = Path(f'/run/user/{os.getuid()}/bus')
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
+    # The suite-run trigger: a pytest launched inside the integration loop is an 'integrate' run
+    # (the isolation plugin reads this marker; a bare `pytest` reads 'manual'). Set after the
+    # sanitization so it reaches the test step — it is a launcher marker, not a project setting.
+    env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
     # The directory holding the running `clacoto` package (for PYTHONPATH): one floor up
     # is the package itself in both layouts, its parent is the holder — no constant climb
     # of two floors, which lands in `lib/pythonX` and sweeps site-packages in a wheel.
@@ -516,6 +520,14 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 continue
         argv = deploy_profile_command(cmd, fill)
         rc, out = _check_run(argv, wt, env)
+        last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
+        # The test step journals pytest's machine summary ('8204 passed … in 112 s') — counts and
+        # duration only, the backfill source for suite-run history. The recognizer gates it: any
+        # other output (people's test talk) stays out of the journal, only the log path is kept.
+        summary = ''
+        if name == 'test':
+            from clacoto.tool_.tool_stats_tests import tool_stats_tests_summary_line  # noqa: PLC0415
+            summary = tool_stats_tests_summary_line(last)
         if rc != 0:
             log = base / f'{res["repo"]}-integrate-{name}-{time.strftime("%Y%m%d-%H%M%S")}.log'
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -523,10 +535,13 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             res['log'] = str(log)
             tail = '\n'.join(out.splitlines()[-DEPLOY_INTEGRATE_TAIL:])
             _row(res, name, started, 'fail', f'rc {rc}; full output: {log}')
+            if summary:
+                res['steps'][-1]['summary'] = summary
             raise RuntimeError(f'{name} failed (rc {rc if rc is not None else "timeout"}), '
                                f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
-        last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
         _row(res, name, started, 'ok', (note + '; ' if note else '') + last[:120])
+        if summary:
+            res['steps'][-1]['summary'] = summary
 
 
 def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
@@ -700,9 +715,11 @@ def _journal_run(res: dict) -> None:
     """The run's step rows to the unified journal, one `deploy.integrate` event each.
 
     What lands: the step, its result, its seconds, the repo's name and the PATH of the
-    failing check's log — never the log text, never the row's detail: a check output is
-    people's test talk, the journal stores where it is, not what it says. Failure-soft:
-    the journal must not break the integration report.
+    failing check's log — never the log text, never the row's prose detail: a check output is
+    people's test talk, the journal stores where it is, not what it says. The one exception is
+    the test step's `summary`: pytest's own machine counts line ('8204 passed … in 112 s'), the
+    backfill source for suite-run history — numbers, not people's words. Failure-soft: the journal
+    must not break the integration report.
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
@@ -710,7 +727,8 @@ def _journal_run(res: dict) -> None:
             clacoto_journal_append('deploy.integrate',
                                    {'repo': res['repo'], 'step': row['step'],
                                     'result': row['result'], 'seconds': row['sec'],
-                                    'ok': bool(res['ok']), 'log': res['log']})
+                                    'ok': bool(res['ok']), 'log': res['log'],
+                                    'summary': row.get('summary', '')})
     except Exception:                                       # noqa: BLE001 — the journal must not break the report
         pass
 

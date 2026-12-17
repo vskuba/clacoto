@@ -76,18 +76,7 @@
   figure svg{width:100%;max-width:600px;height:auto;display:block}
   figcaption{color:var(--muted);font-size:12.5px;margin-top:6px}
 
-  /* ---- Pager ----------------------------------------------------------- */
-  .pager{display:flex;align-items:center;gap:12px;margin-top:26px;
-         border-top:1px solid var(--border);padding-top:16px}
-  .pager button{
-    border:1px solid var(--border);background:var(--panel);color:var(--ink);
-    border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer;box-shadow:var(--shadow);
-  }
-  .pager button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
-  .pager button:disabled{opacity:.4;cursor:default}
-  .pager .count{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-  .pager .spacer{flex:1}
-  .hint{color:var(--muted);font-size:12px}
+  /* Navigation is the left section list only; arrow keys still move between slides, silently. */
 
   /* ---- Generated fact blocks ------------------------------------------ */
   .stats{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
@@ -253,7 +242,7 @@
         <figcaption>Projects consume the layer; extensions add to it without the base ever naming them.</figcaption>
       </figure>
       <!-- generated:about-glance -->
-<div class="stats"><div class="stat"><b>91</b><span>namespaces</span></div><div class="stat"><b>1011</b><span>modules</span></div><div class="stat"><b>459</b><span>tests</span></div><div class="stat"><b>12</b><span>hook checks</span></div><div class="stat"><b>6</b><span>event rows</span></div><div class="stat"><b>4</b><span>skills</span></div></div>
+<div class="stats"><div class="stat"><b>91</b><span>namespaces</span></div><div class="stat"><b>1015</b><span>modules</span></div><div class="stat"><b>461</b><span>tests</span></div><div class="stat"><b>12</b><span>hook checks</span></div><div class="stat"><b>6</b><span>event rows</span></div><div class="stat"><b>4</b><span>skills</span></div></div>
 <!-- /generated:about-glance -->
     </section>
 
@@ -619,14 +608,6 @@
         <figcaption>One append-only file, many thin readers; the usage journal is a separate stream.</figcaption>
       </figure>
     </section>
-
-    <div class="pager">
-      <button id="prev" type="button">← Prev</button>
-      <button id="next" type="button">Next →</button>
-      <span class="count" id="count"></span>
-      <span class="spacer"></span>
-      <span class="hint">← / → to navigate · click a section</span>
-    </div>
   </main>
 </div>
 
@@ -637,9 +618,6 @@
   "use strict";
   var slides = Array.prototype.slice.call(document.querySelectorAll('section.slide'));
   var links = Array.prototype.slice.call(document.querySelectorAll('.menu a'));
-  var prev = document.getElementById('prev');
-  var next = document.getElementById('next');
-  var count = document.getElementById('count');
   var current = 0;
 
   function indexOf(id){
@@ -653,9 +631,6 @@
     links.forEach(function(a){
       a.classList.toggle('active', a.getAttribute('href')==='#'+slides[i].id);
     });
-    count.textContent = (i+1)+' / '+slides.length;
-    prev.disabled = (i===0);
-    next.disabled = (i===slides.length-1);
     var id = slides[i].id;
     if (push && location.hash!=='#'+id){ history.replaceState(null,'','#'+id); }
     var active = document.querySelector('.menu a.active');
@@ -667,8 +642,6 @@
     var id = (location.hash||'').replace('#','');
     show(indexOf(id), false);
   }
-  prev.addEventListener('click', function(){ show(current-1, true); });
-  next.addEventListener('click', function(){ show(current+1, true); });
   window.addEventListener('hashchange', fromHash);
   document.addEventListener('keydown', function(e){
     var t = e.target;

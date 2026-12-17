@@ -298,6 +298,11 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_JOURNAL_READ', 'the cut-over readers read the unified journal; 0 — legacy files only',
                  default='1', owner='clacoto/clacoto_journal.py'),
 
+    # --- the test suite's run event (tests_/tests_isolation.py) ---
+    ConfigEnvVar('CLACOTO_TESTS_TRIGGER', 'who launched the pytest session for the tests.run event: '
+                 'integrate / precheck / manual; unset — manual', default='manual',
+                 owner='tests_/tests_isolation.py'),
+
     # --- code analysis ---
     # (Variables owned by graduated domain tools are declared by the extension itself
     # through the `clacoto_env` entry-point group — see the extension slice below.)

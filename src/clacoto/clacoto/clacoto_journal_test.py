@@ -203,7 +203,7 @@ def test_kinds_returns_a_fresh_copy():
     kinds = clacoto_journal_kinds()
     assert set(kinds) == {'tool.run', 'tool.find', 'tool.recipe', 'find.show', 'find.miss',
                           'hook.timing', 'gate.decision', 'gate.stray_file', 'deploy.integrate',
-                          'memory.draft', 'memory.trusted', 'memory.demoted'}
+                          'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run'}
     assert kinds['find.miss']['human_fields'] == ('query', 'step', 'context')
     kinds['tool.run']['text_fields'] = ()
     assert clacoto_journal_kinds()['tool.run']['text_fields'] == ('name',)

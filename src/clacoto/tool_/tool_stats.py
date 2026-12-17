@@ -65,6 +65,9 @@ from clacoto.tool_.tool_report import (tool_report_chain_html, tool_report_chain
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
+from clacoto.tool_.tool_stats_tests import tool_stats_tests_collect
+from clacoto.tool_.tool_stats_development import (tool_stats_development_collect,
+                                                  tool_stats_development_roots)
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
 
@@ -264,6 +267,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     _tool_stats_journal_buckets(journal, data, items, recipes_path, root=root, aliases=aliases)
     tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
                               data['tokens'], items['tokens'])
+    # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
+    tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
+    # Development: tool adds/improves read from the git history of the roots the stats know.
+    tool_stats_development_collect(tool_stats_development_roots(root), since_ts, now,
+                                   data['development'], items['development'])
     _tool_stats_cap_items(data, items)
     for section in sections:
         section['data'] = data[section['id']]
@@ -454,9 +462,13 @@ def tool_stats_write(model: dict, path: str = '') -> str:
         path = os.path.join(tool_stats_reports_dir(), f'stats-{stamp.strftime("%Y%m%d-%H%M")}.html')
     path = os.path.abspath(os.path.expanduser(path))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    # the about menu item shows only when the page lies beside this report (the cache folder carries it)
+    # About rides inside the report (an iframe srcdoc) so it opens even where only stats.html is
+    # exposed (a document portal, the /stats endpoint); about.html is still written beside for
+    # direct use, but no link depends on it. The menu shows when the about content is embedded.
+    folder = os.path.dirname(path)
     meta = {**(model.get('meta') or {}),
-            'about': os.path.isfile(os.path.join(os.path.dirname(path), 'about.html'))}
+            'about': os.path.isfile(os.path.join(folder, 'about.html')),
+            'about_html': _tool_stats_about_html(folder)}
     model = {**model, 'meta': meta}
     with open(path, 'w', encoding='utf-8') as out:
         out.write(tool_report_model_html(model))
@@ -736,13 +748,27 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     source = w.get('source') or section_id
     agg = _tool_stats_aggregate(model, source, days, project)
     if w.get('stat') in ('median', 'p95'):
-        vals = [v for lst in agg['tool_durs'].values() for v in lst]
+        if w.get('dur_key'):
+            vals = list(agg['tool_durs'].get(w['dur_key'], []))
+        else:
+            vals = [v for lst in agg['tool_durs'].values() for v in lst]
         if not vals:
             return None
         return _tool_stats_quantile(vals, 0.5 if w['stat'] == 'median' else 0.95)
     if w.get('agg') == 'union':
         return len(agg['sessions'])
     sec = next((x for x in model.get('sections') or [] if x.get('id') == source), None) or {}
+    if w.get('agg') == 'last':
+        # the latest value of a latest-value metric (the suite's collected count): each project's
+        # most recent day carrying it in the interval, summed across the projects in scope.
+        latest: dict = {}
+        for day in days:
+            by_proj = (sec.get('data') or {}).get(day) or {}
+            for proj in ([project] if project else list(by_proj)):
+                value = (by_proj.get(proj) or {}).get(w.get('metric'))
+                if value is not None:
+                    latest[proj] = value
+        return sum(latest.values()) if latest else 0
     if w.get('agg') == 'active_projects':
         runs: dict = {}
         for day in days:
@@ -792,7 +818,8 @@ def _tool_stats_cache_write(model: dict) -> dict:
     folder = os.path.dirname(html_path)
     os.makedirs(folder, exist_ok=True)
     about = _tool_stats_about_copy(folder)
-    model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about}}
+    model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about,
+                               'about_html': _tool_stats_about_html(folder)}}
     _tool_stats_atomic_write(html_path, tool_report_model_html(model))
     _tool_stats_atomic_write(json_path, json.dumps(model, ensure_ascii=False))
     return model
@@ -845,6 +872,45 @@ def _tool_stats_about_packaged() -> bytes | None:
         return files('clacoto').joinpath('docs_', 'about', 'clacoto.html').read_bytes()
     except (OSError, ValueError, ModuleNotFoundError, FileNotFoundError):
         return None
+
+
+def _tool_stats_about_html(folder: str = '') -> str:
+    """The About page HTML to embed in the report so it opens self-contained — no sibling link.
+
+    Search: about page html embed, self contained report about iframe srcdoc, about content inline
+
+    The report is often opened where only `stats.html` is exposed (a desktop document portal, the
+    clacoto-session `/stats` endpoint), so a relative `about.html` link is dead there. The About
+    page therefore rides inside the report (rendered in an `iframe srcdoc`). The sources match
+    `_tool_stats_about_copy`, freshest first: the checkout's `docs/about/clacoto.html`, the package
+    copy `clacoto/docs_/about/clacoto.html`, then a copy already beside the report. Empty when none
+    is available — the menu item hides. `about.html` is still written beside for direct use.
+    """
+    from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+    checkout = config_root_layer_checkout(__file__)
+    candidates = []
+    if checkout:
+        candidates.append(checkout / 'docs' / 'about' / 'clacoto.html')
+    for src in candidates:
+        try:
+            if src.is_file():
+                return src.read_text(encoding='utf-8')
+        except OSError:
+            pass
+    data = _tool_stats_about_packaged()
+    if data is not None:
+        try:
+            return data.decode('utf-8')
+        except UnicodeDecodeError:
+            pass
+    if folder:
+        try:
+            sibling = Path(folder) / 'about.html'
+            if sibling.is_file():
+                return sibling.read_text(encoding='utf-8')
+        except OSError:
+            pass
+    return ''
 
 
 def _tool_stats_atomic_write(path: str, text: str) -> None:
@@ -1151,16 +1217,21 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     """The section registry: id, title, group, order and the widget specs — data only, no template code.
 
     A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`,
-    `searchlog`, `recipelog`, `chainlog`, `execlog`, `candidates`); `metric`/`num`/`den` name per-day
-    bucket metrics, `items` a per-day item
+    `searchlog`, `console`, `recipelog`, `chainlog`, `execlog`, `candidates`); `metric`/`num`/`den`
+    name per-day bucket metrics, `items` a per-day item
     map, `source` another section's buckets (the Projects rollup), `stat` a duration quantile
     (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
     `kind` (neutral/failure/success/warning) — the renderer picks the palette token, never an index.
+    A section may also carry a reusable `layout` naming widget ids per slot —
+    `{kind: 'chart-left-stack-right', left, right, below}` draws one compact chart left, a stack
+    right and full-width widgets below on wide content, one column in DOM order on narrow content.
     A new section adds data + specs here, never template code. With `show_queries` False the text
     widgets show top words instead of full query texts (the shareable `--hide-queries` page).
     """
     return [
-        {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1, 'widgets': [
+        {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'activity', 'right': ['kpi_list'], 'below': []},
+         'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Tool runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'failures', 'label': 'Failures (rc!=0)', 'metric': 'failures',
              'invert': True},
@@ -1187,14 +1258,22 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'metric': 'tokens_total', 'source': 'tokens'},
             {'type': 'kpi', 'id': 'deploy_pass', 'label': 'Deploy pass rate', 'num': 'ok_runs',
              'den': 'runs', 'format': 'pct', 'source': 'deploy'},
+            {'type': 'kpi', 'id': 'clacoto_runs', 'label': 'Suite runs', 'metric': 'runs',
+             'source': 'clacoto'},
+            {'type': 'kpi', 'id': 'dev_added', 'label': 'Tools added', 'metric': 'dev_added',
+             'source': 'development'},
             {'type': 'kpi', 'id': 'active_projects', 'label': 'Active projects',
              'agg': 'active_projects'},
             {'type': 'timeseries', 'id': 'activity', 'title': 'Activity per day',
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
                         {'label': 'Searches', 'metric': 'searches', 'kind': 'neutral2'},
                         {'label': 'Misses', 'metric': 'miss_events', 'kind': 'failure'}]},
+            {'type': 'kpilist', 'id': 'kpi_list', 'title': 'Key numbers'},
         ]},
-        {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2, 'widgets': [
+        {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day',
+                    'right': ['origin_split', 'top_tools', 'top_failures'], 'below': ['tools_table']},
+         'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'unique', 'label': 'Unique tools', 'items': 'tools', 'agg': 'keys'},
             {'type': 'kpi', 'id': 'failures', 'label': 'Failures (rc!=0)', 'metric': 'failures',
@@ -1220,12 +1299,16 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'}]},
         ]},
-        {'id': 'search', 'title': 'Search', 'group': 'Usage', 'order': 3, 'widgets': [
+        {'id': 'search', 'title': 'Search', 'group': 'Usage', 'order': 3,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'finds_day',
+                    'right': ['funnel'], 'below': ['searchlog']},
+         'widgets': [
             {'type': 'kpi', 'id': 'finds', 'label': 'Searches (probes excluded)', 'metric': 'finds'},
             {'type': 'kpi', 'id': 'hit_rate', 'label': 'Hit rate', 'num': 'hits', 'den': 'finds',
              'format': 'pct'},
             {'type': 'kpi', 'id': 'confident_rate', 'label': 'Confident hit rate',
-             'num': 'shown_confident', 'den': 'shown', 'format': 'pct'},
+             'num': 'shown_confident', 'den': 'shown_verdict', 'format': 'pct',
+             'since': 'shown_verdict'},
             {'type': 'kpi', 'id': 'followed_rate', 'label': 'Followed by a run', 'num': 'followed',
              'den': 'finds', 'format': 'pct'},
             {'type': 'kpi', 'id': 'outcome_used_rate', 'label': 'Found tool used',
@@ -1319,7 +1402,42 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 '(the Tools source, deduped with the unified journal) and the real .recipe stores '
                 '(read-only); live events only.']},
         ]},
-        {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6, 'widgets': [
+        {'id': 'clacoto', 'title': 'Clacoto', 'group': 'Quality', 'order': 5,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'duration_day',
+                    'right': ['runs_trigger', 'test_count'], 'below': ['faillog', 'slowest']},
+         'widgets': [
+            {'type': 'kpi', 'id': 'tests_now', 'label': 'Tests in layer now',
+             'agg': 'last', 'metric': 'tests_collected'},
+            {'type': 'kpi', 'id': 'suite_runs', 'label': 'Suite runs', 'metric': 'runs'},
+            {'type': 'kpi', 'id': 'full_pass_rate', 'label': 'Full-run pass rate',
+             'num': 'full_pass', 'den': 'runs_full', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'median_sec', 'label': 'Median full-suite time',
+             'stat': 'median', 'dur_key': 'full', 'format': 'sec'},
+            {'type': 'kpi', 'id': 'p95_sec', 'label': 'p95 full-suite time',
+             'stat': 'p95', 'dur_key': 'full', 'format': 'sec', 'invert': True},
+            {'type': 'kpi', 'id': 'fail_runs', 'label': 'Failing runs', 'metric': 'fail_runs',
+             'invert': True},
+            {'type': 'timeseries', 'id': 'duration_day', 'title': 'Full-suite duration per day',
+             'series': [{'label': 'Median s', 'metric': 'full_sec_median', 'kind': 'neutral'}]},
+            {'type': 'timeseries', 'id': 'runs_trigger', 'title': 'Runs per day by trigger',
+             'stack': True,
+             'series': [{'label': 'Integrate', 'metric': 'runs_integrate', 'kind': 'neutral'},
+                        {'label': 'Precheck', 'metric': 'runs_precheck', 'kind': 'neutral2'},
+                        {'label': 'Manual', 'metric': 'runs_manual', 'kind': 'success'}]},
+            {'type': 'timeseries', 'id': 'test_count', 'title': 'Test count over time',
+             'series': [{'label': 'Tests collected', 'metric': 'tests_collected', 'kind': 'neutral'}]},
+            {'type': 'console', 'id': 'faillog', 'title': 'Last failing runs',
+             'items': 'faillog', 'top': 20},
+            {'type': 'table', 'id': 'slowest', 'title': 'Slowest tests', 'items': 'slowest', 'top': 20,
+             'columns': [{'label': 'Test', 'key': 'key'},
+                         {'label': 'Median sec', 'stat': 'median', 'format': 'sec'},
+                         {'label': 'Runs', 'key': 0}]},
+        ]},
+        {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'hooks_day',
+                    'right': ['gate_funnel', 'events_bar', 'valves_bar'],
+                    'below': ['events_table', 'checks_table', 'gates_table', 'stray_table', 'hooks_note']},
+         'widgets': [
             {'type': 'kpi', 'id': 'hook_fires', 'label': 'Hook fires', 'metric': 'hook_fires'},
             {'type': 'kpi', 'id': 'denies', 'label': 'Denies', 'metric': 'denies', 'invert': True},
             {'type': 'kpi', 'id': 'asks', 'label': 'Asks', 'metric': 'asks'},
@@ -1372,6 +1490,9 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'find.show, tool.run); live events only.']},
         ]},
         {'id': 'tokens', 'title': 'Tokens & performance', 'group': 'Performance', 'order': 7,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'tokens_io_day',
+                    'right': ['tokens_cache_day', 'top_sessions', 'proj_tokens'],
+                    'below': ['sessions_table', 'tokens_note']},
          'widgets': [
             {'type': 'kpi', 'id': 'tokens_input', 'label': 'Input (uncached)', 'metric': 'tokens_input'},
             {'type': 'kpi', 'id': 'tokens_output', 'label': 'Output', 'metric': 'tokens_output'},
@@ -1410,7 +1531,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'The collector caches each transcript by mtime/size, so an unchanged file is not '
                 'read again and cct stats stays fast.']},
         ]},
-        {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8, 'widgets': [
+        {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'deploy_day',
+                    'right': ['repos_bar'], 'below': ['repos_table', 'steps_table', 'deploy_note']},
+         'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'ok_runs', 'label': 'OK runs', 'metric': 'ok_runs'},
             {'type': 'kpi', 'id': 'fail_runs', 'label': 'Failed runs', 'metric': 'fail_runs',
@@ -1444,6 +1568,22 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'A step that only ever skipped (no ok/fail) is hidden from the steps table; '
                 'skipped steps carry no measured duration and stay out of p50/p95.',
                 'Source: the unified event journal (deploy.integrate); live events only.']},
+        ]},
+        {'id': 'development', 'title': 'Development', 'group': 'Quality', 'order': 9,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'dev_day',
+                    'right': ['kpi_list'], 'below': ['added', 'improved']},
+         'widgets': [
+            {'type': 'kpi', 'id': 'dev_added', 'label': 'Tools added', 'metric': 'dev_added'},
+            {'type': 'kpi', 'id': 'dev_improved', 'label': 'Tools improved',
+             'agg': 'keys', 'items': 'improved'},
+            {'type': 'kpi', 'id': 'dev_commits', 'label': 'Tool commits', 'metric': 'dev_commits'},
+            {'type': 'timeseries', 'id': 'dev_day', 'title': 'Tool development per day',
+             'series': [{'label': 'Added', 'metric': 'dev_added', 'kind': 'success'},
+                        {'label': 'Commits', 'metric': 'dev_commits', 'kind': 'neutral'}]},
+            {'type': 'kpilist', 'id': 'kpi_list', 'title': 'Key numbers'},
+            {'type': 'console', 'id': 'added', 'title': 'Tools added', 'items': 'added', 'top': 30},
+            {'type': 'console', 'id': 'improved', 'title': 'Tools improved',
+             'items': 'improved', 'top': 30},
         ]},
         {'id': 'projects', 'title': 'Projects', 'group': 'Projects', 'order': 12, 'widgets': [
             {'type': 'bar', 'id': 'proj_runs', 'title': 'Runs per project', 'source': 'overview',
@@ -2022,8 +2162,9 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         # The honest hit rate, bucketed by day×project: a search counts confident only when
         # **every** step's top hit is `confident` (the weakest step is what the person would
         # run blind). This is the number to trust, unlike the "any result" hit rate: a show
-        # that merely returned something is not an answer. Records predating verdicts count in
-        # the denominator, not the numerator — the honest line starts where the field starts.
+        # that merely returned something is not an answer. The rate's denominator is the
+        # verdict-carrying shows (`shown_verdict`), not every show — the honest line starts
+        # where the verdict field starts, so verdict-less history never drags it toward zero.
         if steps:
             sday = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
             sproj = _tool_stats_event_project(event, recipes_path, root, aliases)
@@ -2031,7 +2172,14 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 sproj = '(unknown)'      # real machine work from a temp cwd — no project folder
             sb = _tool_stats_slot(data['search'], sday, sproj)
             sb['shown'] = sb.get('shown', 0) + 1
-            if all(str(step.get('verdict') or '') == 'confident' for step in steps):
+            verdicts = [str(step.get('verdict') or '') for step in steps]
+            # The honest confident rate covers only searches whose every step carries a verdict
+            # (the field rides into the journal since bb5c9e0b). A verdict-less search — an old
+            # record, or a session still running pre-verdict code — cannot say confident, so it
+            # stays out of both the numerator and this denominator; `shown` keeps the full count.
+            if all(v in ('confident', 'weak', 'none') for v in verdicts):
+                sb['shown_verdict'] = sb.get('shown_verdict', 0) + 1
+            if all(v == 'confident' for v in verdicts):
                 sb['shown_confident'] = sb.get('shown_confident', 0) + 1
     runs_by_session: dict = {}
     for event in runs:
@@ -2141,9 +2289,13 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
-    """Keep only the top-N text-heavy item maps (search log, misses, recipe chains) — the embedded file stays small."""
+    """Keep only the top-N text-heavy item maps (search log, misses, ranking, recipe chains, the suite
+    and development logs) — the embedded file stays small. Count maps keep the most frequent keys; a
+    console log of one-off events (failing runs) keeps the newest by timestamp instead."""
     for sid, names in (('search', ('misses', 'searchlog', 'ranking')),
-                       ('recipes', ('recipes', 'chains', 'executed'))):
+                       ('recipes', ('recipes', 'chains', 'executed')),
+                       ('clacoto', ('slowest',)),
+                       ('development', ('added', 'improved'))):
         for name in names:
             totals = Counter()
             for day in data[sid].values():
@@ -2151,6 +2303,22 @@ def _tool_stats_cap_items(data: dict, items: dict) -> None:
                     for key, row in (bucket.get(name) or {}).items():
                         totals[key] += row[0] if isinstance(row, list) else row
             keep = {k for k, _n in totals.most_common(TOOL_STATS_ITEMS_CAP)}
+            for day in data[sid].values():
+                for bucket in day.values():
+                    if name in bucket:
+                        bucket[name] = {k: v for k, v in bucket[name].items() if k in keep}
+            if name in items[sid]:
+                items[sid][name] = {k: v for k, v in items[sid][name].items() if k in keep}
+    for sid, names in (('clacoto', ('faillog',)),):
+        for name in names:
+            newest: dict = {}
+            for day in data[sid].values():
+                for bucket in day.values():
+                    for key, row in (bucket.get(name) or {}).items():
+                        stamp = row[-1] if isinstance(row, list) else 0
+                        newest[key] = max(newest.get(key, 0), stamp)
+            keep = {k for k, _t in sorted(newest.items(), key=lambda kv: kv[1],
+                                         reverse=True)[:TOOL_STATS_ITEMS_CAP]}
             for day in data[sid].values():
                 for bucket in day.values():
                     if name in bucket:

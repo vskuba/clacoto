@@ -143,17 +143,73 @@ def test_model_html_live_refreshes_and_shows_updated_time():
     assert re.search(r'updated \d{2}:\d{2} \(\d{2}\.\d{2}\.\d{4}\)', page)
 
 
-def test_model_html_about_item_follows_the_flag():
-    """The about flag rides in the embedded meta; the menu draws the item only when it is set.
+def test_model_html_about_is_embedded_not_a_sibling_link():
+    """About rides inside the report (an iframe srcdoc), never a link to a sibling about.html.
 
-    The item itself is drawn client-side (accepted in the browser); here the flag's embedding
-    and the renderer's conditional are pinned.
+    The page must open self-contained where only stats.html is exposed (a document portal, the
+    /stats endpoint): the about content is embedded in the meta and drawn in an iframe, and no
+    href points at a sibling file. The item is drawn client-side (accepted in the browser); here
+    the embedding and the absence of a sibling link are pinned.
     """
     base = {'version': 2, 'meta': {'title': 'T', 'mode': 'live'}, 'days': [], 'sections': []}
     page = tool_report_model_html(base)
-    assert '"about":true' not in page and 'META.about' in page
-    flagged = tool_report_model_html({**base, 'meta': {**base['meta'], 'about': True}})
-    assert '"about":true' in flagged
+    assert 'href="about.html"' not in page          # no link depends on a sibling file
+    assert 'META.about_html' in page                # the menu gates on the embedded content
+    about = '<html><body><h1>ABOUT-EMBED-MARKER</h1><section id="glance">x</section></body></html>'
+    embedded = tool_report_model_html({**base, 'meta': {**base['meta'], 'about_html': about}})
+    assert 'ABOUT-EMBED-MARKER' in embedded         # the about content rides in the page
+    assert 'ABOUT-EMBED-MARKER' not in page         # ...only when it is embedded
+    assert 'href="about.html"' not in embedded
+    assert 'aboutFrame' in embedded and 'srcdoc' in embedded   # rendered in an iframe
+
+
+def test_model_html_about_view_locks_the_viewport():
+    """The About view locks the app to the viewport so the page never scrolls or shifts under the
+    sticky header: the iframe takes the remaining height, the generation footer hides, and render
+    toggles the about-view mode. The geometry itself is accepted in the browser; the markers pin it.
+    """
+    base = {'version': 2, 'meta': {'title': 'T', 'mode': 'live'}, 'days': [], 'sections': []}
+    page = tool_report_model_html(base)
+    assert '.app.about-view' in page                          # the viewport-locked layout mode
+    assert 'height:100vh' in page and 'overflow:hidden' in page
+    assert '.app.about-view footer' in page and 'display:none' in page   # footer yields the room
+    assert "classList.toggle('about-view'" in page            # render switches the mode
+
+
+def test_model_html_layout_balances_chart_to_the_right_stack():
+    """chart-left-stack-right leaves no void under the chart: the left card stretches to the right
+    stack's height and the plot is re-rendered at that height (viewBox = pixels, so axis text is not
+    stretched). The geometry is accepted in the browser; the balancing mechanism is pinned here.
+    """
+    base = {'version': 2, 'meta': {'title': 'T', 'mode': 'live'}, 'days': [], 'sections': []}
+    page = tool_report_model_html(base)
+    assert 'function balanceLayouts()' in page                # the post-render balancing pass
+    assert 'align-items:stretch' in page                      # both columns share the row height
+    assert 'preserveAspectRatio="none"' in page               # the plot fills its box 1:1 vertically
+    assert 'data-left=' in page and 'grid.dataset.fill' in page   # re-render only when the height changes
+    assert 'balanceLayouts();' in page                        # render() runs the pass
+
+
+def test_model_html_right_stack_bars_show_top_five_with_show_all():
+    """A bar list in the layout's right stack shows the top 5 with a show-all toggle that expands in
+    place, so the stack stays short enough for the chart beside it to balance (no half-screen void).
+    """
+    base = {'version': 2, 'meta': {'title': 'T', 'mode': 'live'}, 'days': [], 'sections': []}
+    page = tool_report_model_html(base)
+    assert 'const cap = stacked ? (w.cap || 5) : (w.top || 10);' in page   # top 5 in the stack
+    assert 'renderBar(w, sec, days, stacked)' in page         # the stack flag reaches the bar renderer
+    assert 'renderWidget(w, sec, days, false, true)' in page  # right-stack widgets render stacked
+
+
+def test_model_html_narrow_drops_median_and_scrolls_the_table():
+    """At narrow width a bar count never wraps (the median suffix hides) and a wide table scrolls
+    inside its card instead of clipping a header. The wrapping/scrolling is accepted in the browser.
+    """
+    base = {'version': 2, 'meta': {'title': 'T', 'mode': 'live'}, 'days': [], 'sections': []}
+    page = tool_report_model_html(base)
+    assert '<span class="med">' in page                       # the median suffix is its own span
+    assert '.med{display:none}' in page                       # ...dropped on narrow widths
+    assert '.twrap table{min-width:560px}' in page            # the table keeps columns and scrolls
 
 
 def test_model_html_neutralizes_double_braces():

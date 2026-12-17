@@ -123,13 +123,16 @@ CLACOTO_JOURNAL_KINDS = {
     'hook.timing': {'text_fields': ('skipped',), 'human_fields': ()},
     'gate.decision': {'text_fields': ('key', 'valve_used'), 'human_fields': ()},
     'gate.stray_file': {'text_fields': ('key', 'root', 'files'), 'human_fields': ()},
-    'deploy.integrate': {'text_fields': ('repo', 'step', 'log'), 'human_fields': ()},
+    'deploy.integrate': {'text_fields': ('repo', 'step', 'log', 'summary'), 'human_fields': ()},
     # The search memory lifecycle (docs/search_memory.md): a draft captured, a record trusted,
     # a trusted record demoted on drift. The query is people's words; the outcome phrase and the
     # intent id are machine facts.
     'memory.draft': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
     'memory.trusted': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
     'memory.demoted': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
+    # One pytest session's outcome: the suite's machine facts (counts, seconds, the slowest
+    # test ids). No test output, no people's words — the ids are repo-relative node ids.
+    'tests.run': {'text_fields': ('repo', 'suite', 'trigger', 'slowest.*.id'), 'human_fields': ()},
 }
 
 

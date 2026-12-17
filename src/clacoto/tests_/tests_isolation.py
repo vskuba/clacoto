@@ -44,6 +44,8 @@ drop caller project env before collection, neutral cwd for the test session.
 """
 import hashlib
 import os
+import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -54,6 +56,12 @@ from clacoto.config_.config_env import (  # the names come from the env registry
 
 # The opt-out marker: a test marked with it runs with the machine's real environment.
 ISOLATION_MARKER = 'clacoto_real_env'
+# The launcher marks who started the suite: integrate / precheck set it when they run pytest;
+# a bare `pytest` carries nothing and reads 'manual'. Captured at configure, before the env drop.
+TESTS_RUN_TRIGGER_ENV = 'CLACOTO_TESTS_TRIGGER'
+TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
+# How many of the slowest test ids one suite-run event carries.
+TESTS_RUN_SLOWEST = 5
 # Env prefixes of plugin options a console carries — dropped for every test (the console guard).
 CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
 
@@ -126,7 +134,17 @@ def tests_isolation_configure(config):
     The drop happens here, before collection: a module that reads the environment at import
     must not bake the launcher's values into itself — an import-time capture cannot be
     returned to by any later fixture.
+
+    The suite-run context (`tests.run`) is captured here too, BEFORE the drop and before any
+    fixture swaps `HOME`: the launch directory, the home the process started with, the trigger
+    marker and the journal path resolved from that home. The per-test temporary homes never
+    touch these — the one event a real session writes lands in the home it was launched with.
     """
+    config._clacoto_tests_cwd = os.getcwd()
+    config._clacoto_tests_home = Path(os.environ.get('HOME') or Path.home()).expanduser()
+    trigger = os.environ.get(TESTS_RUN_TRIGGER_ENV, '').strip()
+    config._clacoto_tests_trigger = trigger if trigger in TESTS_RUN_TRIGGERS else 'manual'
+    config._clacoto_tests_journal = _clacoto_tests_journal_target(config._clacoto_tests_home)
     _clacoto_project_env_drop()
     config.addinivalue_line(
         'markers',
@@ -135,16 +153,26 @@ def tests_isolation_configure(config):
     config._clacoto_home_notes = []
 
 
-def tests_isolation_sessionfinish(session, exitstatus):
-    """The worker's notes travel to the controller through `workeroutput` (an xdist run).
+def tests_isolation_sessionstart(session):
+    """The suite-run clock starts here — the same span pytest's own summary duration measures.
 
-    Search: pytest session finish home notes.
+    Search: pytest session start suite run clock.
+    """
+    session.config._clacoto_tests_start = time.time()
+
+
+def tests_isolation_sessionfinish(session, exitstatus):
+    """The worker's notes travel to the controller through `workeroutput` (an xdist run);
+    the controller records the one `tests.run` event of the session.
+
+    Search: pytest session finish home notes, tests run journal event.
     """
     config = session.config
     if hasattr(config, 'workeroutput'):
         config.workeroutput['clacoto_home_notes'] = list(_CLACOTO_HOME_NOTES)
     else:
         config._clacoto_home_notes = list(_CLACOTO_HOME_NOTES)
+    _clacoto_tests_run_emit(session, exitstatus)
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -172,6 +200,7 @@ def tests_isolation_terminal_summary(terminalreporter):
 # The hook names pytest calls — the module aliases the prefixed functions above. The private
 # section below is read by them at run time, so the definitions come after the publics.
 pytest_configure = tests_isolation_configure
+pytest_sessionstart = tests_isolation_sessionstart
 pytest_sessionfinish = tests_isolation_sessionfinish
 pytest_testnodedown = tests_isolation_testnodedown
 pytest_terminal_summary = tests_isolation_terminal_summary
@@ -328,3 +357,169 @@ def _clacoto_real_home_untouched():
     moved = tests_isolation_home_diff(before, tests_isolation_home_state(_REAL_HOME, deep=True))
     if moved:
         _clacoto_home_note(_REAL_HOME, moved)
+
+
+# ── the suite-run event (`tests.run`) ──
+# One event per real pytest session, written by the controller at session finish from the
+# context captured at configure. A child run launched under a temporary HOME (the plugin's own
+# self-tests, a nested pytest) is synthetic and writes nothing — its captured home is a temp
+# tree, so the event is skipped before any write. The journal path is the one resolved from the
+# launch home BEFORE the per-test fixtures swap HOME, so a real session's event lands in the
+# real home cache and a temp-home child's would land in its own temp tree (it is skipped anyway).
+
+def _clacoto_tests_journal_target(home) -> Path:
+    """The live journal segment for the launch home: the env overrides, else the default layout.
+
+    Search: tests run journal path, suite run journal target from home.
+
+    Resolved here, at configure, rather than by the core journal resolver: that resolver reads
+    the live environment at call time, but the project-env drop (right after this capture)
+    removes `CLACOTO_JOURNAL_FILE`/`CLACOTO_JOURNAL_DIR`, and the per-test fixtures swap `HOME`.
+    The launch home and its overrides are gone by session finish, so the target is fixed now.
+    """
+    from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_DIR_ENV,  # noqa: PLC0415
+                                                 CLACOTO_JOURNAL_FILE_ENV)
+    override = os.environ.get(CLACOTO_JOURNAL_FILE_ENV)
+    if override:
+        return Path(override)
+    folder = os.environ.get(CLACOTO_JOURNAL_DIR_ENV)
+    base = Path(folder) if folder else Path(home) / '.cache' / 'clacoto' / 'journal'
+    return base / 'events.jsonl'
+
+
+def _clacoto_tests_synthetic_home(home) -> bool:
+    """Whether the launch home is a temporary test tree — a child run, not a person's suite.
+
+    Search: tests run synthetic home, child pytest temp home skip.
+    """
+    parts = Path(home).parts
+    if any(one.startswith('pytest-of-') for one in parts):
+        return True
+    tmp = tempfile.gettempdir()
+    return str(home) == tmp or str(home).startswith(tmp + os.sep)
+
+
+def _clacoto_tests_main_root(cwd) -> Path:
+    """The git MAIN checkout of the launch directory — the stats resolver's subject for the run.
+
+    Search: tests run repo main root, suite run worktree to main repo.
+    """
+    from clacoto.config_.config_root import config_root_git, config_root_main_root  # noqa: PLC0415
+    top = config_root_git(cwd, 'rev-parse', '--show-toplevel')
+    base = Path(top) if top else Path(cwd)
+    try:
+        return config_root_main_root(base)
+    except Exception:                    # noqa: BLE001 — a repo fact must not break the report
+        return base
+
+
+def _clacoto_tests_suite_kind(config) -> str:
+    """'partial' when explicit file args or a -k/-m expression narrow the run; else 'full'.
+
+    Search: tests run suite kind full partial, pytest selection narrow.
+    """
+    opt = config.option
+    if getattr(opt, 'file_or_dir', None) or getattr(opt, 'keyword', '') \
+            or getattr(opt, 'markexpr', ''):
+        return 'partial'
+    return 'full'
+
+
+def _clacoto_tests_workers(config) -> int:
+    """The xdist worker count of the run; 0 when the suite ran in one process.
+
+    Search: tests run xdist workers, pytest numprocesses.
+    """
+    n = getattr(config.option, 'numprocesses', 0) or 0
+    if isinstance(n, int):
+        return n
+    if str(n) == 'auto':
+        return os.cpu_count() or 0
+    return 0
+
+
+def _clacoto_tests_slowest(stats) -> list:
+    """The slowest test ids with their total duration (setup+call+teardown), newest report wins.
+
+    Search: tests run slowest tests, pytest per nodeid duration.
+    """
+    durs: dict = {}
+    for reports in stats.values():
+        for rep in reports:
+            if getattr(rep, 'when', None) not in ('setup', 'call', 'teardown'):
+                continue
+            nodeid = getattr(rep, 'nodeid', '')
+            if nodeid:
+                durs[nodeid] = durs.get(nodeid, 0.0) + float(getattr(rep, 'duration', 0) or 0)
+    top = sorted(durs.items(), key=lambda kv: kv[1], reverse=True)[:TESTS_RUN_SLOWEST]
+    return [{'id': nid, 'sec': round(sec, 3)} for nid, sec in top if sec > 0]
+
+
+def _clacoto_tests_run_payload(session, exitstatus):
+    """The session's machine facts: counts, seconds, workers, trigger, the slowest ids; None when
+    nothing ran (a collection-only or empty session is not a suite run).
+
+    Search: tests run payload, pytest session counts duration slowest.
+    """
+    config = session.config
+    tr = config.pluginmanager.get_plugin('terminalreporter')
+    stats = getattr(tr, 'stats', {}) or {}
+    passed = len(stats.get('passed', []))
+    failed = len(stats.get('failed', []))
+    errors = len(stats.get('error', []))
+    skipped = len(stats.get('skipped', []))
+    collected = int(getattr(session, 'testscollected', 0) or 0)
+    if not collected and not (passed or failed or errors or skipped):
+        return None
+    cwd = getattr(config, '_clacoto_tests_cwd', '') or str(config.rootpath)
+    main = _clacoto_tests_main_root(cwd)
+    start = getattr(config, '_clacoto_tests_start', 0)
+    return {
+        'repo': main.name if main else Path(cwd).name,
+        'suite': _clacoto_tests_suite_kind(config),
+        'collected': collected, 'passed': passed, 'failed': failed,
+        'skipped': skipped, 'errors': errors,
+        'seconds': round(time.time() - start, 2) if start else 0.0,
+        'workers': _clacoto_tests_workers(config),
+        'exitstatus': int(exitstatus),
+        'trigger': getattr(config, '_clacoto_tests_trigger', 'manual'),
+        'slowest': _clacoto_tests_slowest(stats),
+    }
+
+
+def _clacoto_tests_run_emit(session, exitstatus) -> None:
+    """Write the one `tests.run` event of a real session; failure-soft, never breaks the suite.
+
+    Search: emit tests run event, pytest session journal write.
+
+    The controller emits (an xdist worker has `workerinput` and stays silent — the controller's
+    terminal reporter holds the aggregated counts). A child run under a temporary HOME is skipped.
+    The event is attributed to the repo's MAIN checkout: a suite run is the repo's health fact,
+    and the stats resolver counts a linked worktree under its project — so the envelope cwd is the
+    main root, the same subject the report buckets by, never the executing worktree or a temp dir.
+    """
+    config = session.config
+    if hasattr(config, 'workerinput'):
+        return
+    home = getattr(config, '_clacoto_tests_home', None)
+    journal = getattr(config, '_clacoto_tests_journal', None)
+    if home is None or journal is None or _clacoto_tests_synthetic_home(home):
+        return
+    if os.environ.get('TOOL_USAGE_OFF') == '1':
+        return
+    try:
+        payload = _clacoto_tests_run_payload(session, exitstatus)
+        if payload is None:
+            return
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append  # noqa: PLC0415
+        cwd = getattr(config, '_clacoto_tests_cwd', '') or os.getcwd()
+        main = _clacoto_tests_main_root(cwd)
+        before = os.getcwd()
+        try:
+            if main.is_dir():
+                os.chdir(main)
+            clacoto_journal_append('tests.run', payload, project=payload['repo'], path=str(journal))
+        finally:
+            os.chdir(before)
+    except Exception:                    # noqa: BLE001 — the journal must not break the suite report
+        pass

@@ -259,6 +259,23 @@ def test_about_packaged_copy_resolves():
     assert data is not None and b'Clacoto' in data
 
 
+def test_about_html_embeds_and_report_is_self_contained(tmp_path, monkeypatch):
+    """The About page is embedded in the report; a written stats.html carries the about content and
+    no link to a sibling about.html — it opens alone from a folder that exposes only stats.html."""
+    from clacoto.tool_.tool_stats import _tool_stats_about_html, tool_stats_write
+    monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: None)
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_about_packaged',
+                        lambda: b'<html><body><h1>ABOUT-EMBED</h1></body></html>')
+    assert 'ABOUT-EMBED' in _tool_stats_about_html('')        # the wheel route embeds package data
+    model = _model(tmp_path)
+    out = tmp_path / 'solo' / 'stats.html'
+    tool_stats_write(model, str(out))
+    page = out.read_text(encoding='utf-8')
+    assert 'ABOUT-EMBED' in page                              # the about content rides in the page
+    assert 'href="about.html"' not in page                    # no link depends on a sibling file
+    assert not (out.parent / 'about.html').exists()           # stats.html stands alone
+
+
 def test_session_cwds_transcript_fallback(tmp_path, monkeypatch):
     # a session without a recipe-journal record is filled by transcript slugs
     monkeypatch.setattr('clacoto.tool_.tool_stats.claude_session_transcript_cwd',
@@ -300,16 +317,37 @@ def test_recipes_chain_marks(tmp_path):
 
 
 def test_model_shape_and_sections(tmp_path):
-    """The model carries version, live meta, ordered days and the eight sections with widget specs."""
+    """The model carries version, live meta, ordered days and the ten sections with widget specs."""
     model = _model(tmp_path)
     assert model['version'] == 4 and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto stats'
     ids = [s['id'] for s in model['sections']]
-    assert ids == ['overview', 'tools', 'search', 'recipes', 'hooks', 'tokens', 'deploy', 'projects']
+    assert ids == ['overview', 'tools', 'search', 'recipes', 'clacoto', 'hooks', 'tokens',
+                   'deploy', 'development', 'projects']
     assert model['days'] and model['days'] == sorted(model['days'])
     for section in model['sections']:
         assert {'id', 'title', 'group', 'order', 'data', 'items', 'widgets'} <= set(section)
         assert all('type' in w for w in section['widgets'])
+
+
+def test_model_section_layout_slots_reference_real_widgets(tmp_path):
+    """A section layout names widget ids per slot; every slot resolves to a real widget of that section."""
+    model = _model(tmp_path)
+    laid = {s['id'] for s in model['sections'] if s.get('layout')}
+    assert {'tools', 'clacoto'} <= laid  # the reusable pattern is applied to Tools and Clacoto
+    for section in model['sections']:
+        # every section with a time-series chart adopts the compact layout — never a full-width giant chart
+        if any(w['type'] == 'timeseries' for w in section['widgets']):
+            assert section.get('layout'), section['id']
+    for section in model['sections']:
+        layout = section.get('layout')
+        if not layout:
+            continue
+        assert layout['kind'] == 'chart-left-stack-right'
+        ids = {w['id'] for w in section['widgets']}
+        slots = [layout['left']] + list(layout.get('right', [])) + list(layout.get('below', []))
+        assert all(slot in ids for slot in slots)
+        assert len(slots) == len(set(slots))  # a widget sits in one slot only
 
 
 def test_model_buckets_per_day_and_project(tmp_path):
@@ -650,12 +688,15 @@ def test_overview_summarizes_every_section_and_mirror(tmp_path):
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
     kpis = {w['id']: w for w in ov['widgets'] if w['type'] == 'kpi'}
     for kid in ('confident_hits', 'recipes_exec', 'gate_denies', 'gate_converted',
-                'tokens_total', 'deploy_pass', 'active_projects'):
+                'tokens_total', 'deploy_pass', 'clacoto_runs', 'dev_added', 'active_projects'):
         assert kid in kpis, kid
     val = lambda kid: tool_stats_kpi_value(model, 'overview', kpis[kid], days)
     assert val('gate_denies') == 3
     assert val('deploy_pass') == 50.0          # 1 ok run of 2
     assert val('active_projects') >= 1
+    # the Clacoto suite-run KPI mirrors the Clacoto buckets (the two integrate backfill runs)
+    cl = _tool_stats_aggregate(model, 'clacoto', days)['metrics']
+    assert val('clacoto_runs') == cl.get('runs', 0) == 2
     sea = _tool_stats_aggregate(model, 'search', days)['metrics']
     assert val('confident_hits') == sea.get('shown_confident', 0)   # the one journal-verdict count
     # the Overview recipe KPI is the executed chains total, mirrored from the Recipes buckets
@@ -760,6 +801,30 @@ def test_confident_metric_is_the_single_journal_verdict_count(tmp_path):
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
     kpi = next(w for w in ov['widgets'] if w.get('id') == 'confident_hits')
     assert tool_stats_kpi_value(model, 'overview', kpi, days) == 1   # same number as the journal
+
+
+def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
+    """The confident rate divides by verdict-carrying shows, not every show: a verdict-less old
+    search cannot say confident and must not drag the rate toward zero."""
+    journal = _write(tmp_path, 'journal.jsonl', [
+        {'v': 1, 't': NOW - 3500, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+         'cwd': str(tmp_path / 'proj'),
+         'payload': {'kind': 'flat', 'query': 'new',
+                     'steps': [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'confident'}]}},
+        {'v': 1, 't': NOW - 7200, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+         'cwd': str(tmp_path / 'proj'),
+         'payload': {'kind': 'flat', 'query': 'old',
+                     'steps': [{'lexical': 'clacoto.tool_.tool_stats'}]}}])
+    model = _model(tmp_path, journal_path=journal,
+                   recipes_path=_write(tmp_path, 'r.jsonl', []),
+                   missing_path=_write(tmp_path, 'm.jsonl', []))
+    days = model['days']
+    sea = _tool_stats_aggregate(model, 'search', days)['metrics']
+    assert sea['shown'] == 2 and sea['shown_verdict'] == 1 and sea['shown_confident'] == 1
+    search = next(s for s in model['sections'] if s['id'] == 'search')
+    kpi = next(w for w in search['widgets'] if w.get('id') == 'confident_rate')
+    assert kpi['den'] == 'shown_verdict'
+    assert tool_stats_kpi_value(model, 'search', kpi, days) == 100.0   # 1 of 1 verdict-carrying, not 1 of 2
 
 
 def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
