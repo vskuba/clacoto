@@ -7,7 +7,10 @@ import time
 from clacoto.tool_ import tool_stats_development as dev
 from clacoto.tool_.tool_stats import tool_stats_kpi_value, tool_stats_model
 
-NOW = time.time()
+# Noon of the current local day, not the raw clock: the events sit up to a day before NOW, so a
+# real `time.time()` just after midnight pushes them onto the previous day and the day bucket
+# vanishes (a daily flake). A stable noon keeps the day buckets predictable whatever the run hour.
+NOW = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
 _GIT_ID = ['-c', 'user.name=test', '-c', 'user.email=test@example.com']
 # Commits are dated to the tests' fixed NOW: under xdist the module is imported at collection time
 # but the test runs later, so a real-time commit would fall outside the window's `--until` cutoff.

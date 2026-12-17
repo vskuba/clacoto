@@ -21,7 +21,10 @@ from clacoto.tool_.recipe.tool_recipe_candidates import (
     tool_recipe_candidates_task, tool_recipe_candidates_why_text, tool_recipe_candidates_auto,
     tool_recipe_candidates_scan)
 
-NOW = time.time()
+# Noon of the current local day, not the raw clock: the events sit up to a day before NOW, so a
+# real `time.time()` just after midnight pushes them onto the previous day and the day bucket
+# vanishes (a daily flake). A stable noon keeps the day buckets predictable whatever the run hour.
+NOW = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
 DAY = time.strftime('%Y-%m-%d', time.localtime(NOW))
 
 

@@ -14,7 +14,10 @@ from clacoto.tool_.outcome import outcome_store as S
 from clacoto.tool_.outcome.outcome import outcome_from_retro, outcome_intent_id
 from clacoto.tool_.tool_find_outcome_test import _ts, _use
 
-NOW = time.time()
+# Noon of the current local day, not the raw clock: the events sit up to a day before NOW, so a
+# real `time.time()` just after midnight pushes them onto the previous day and the day bucket
+# vanishes (a daily flake). A stable noon keeps the day buckets predictable whatever the run hour.
+NOW = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
 _GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME='vskuba', GIT_AUTHOR_EMAIL='vskuba@users.noreply.github.com',
                 GIT_COMMITTER_NAME='vskuba', GIT_COMMITTER_EMAIL='vskuba@users.noreply.github.com')
 

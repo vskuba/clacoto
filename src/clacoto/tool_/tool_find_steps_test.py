@@ -6,6 +6,7 @@ fallback and its fixtures are DATA, kept minimal on purpose. On the real reposit
 tests are smoke ones: the CLI cuts a query into steps and does not fall.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -646,11 +647,13 @@ def test_cli_live_repo_gives_chain_of_steps():
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.tool_.tool_find_steps',
          'make the report in plain words, then a PDF, then send it to WhatsApp'],
-        # The smoke checks the step cut, not the recipe block or the learned memory: both are switched
-        # off so the subprocess does not warm the live bge-m3 encoder (~1 GB) for incidental recipes
-        # nor read the real memory corpus — under the suite's memory cap that load OOM-kills a worker.
-        cwd=REPO, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1',
-                       'TOOL_RECIPE': '0', 'TOOL_FIND_MEMORY': '0'},
+        # The smoke checks the step cut with recipes PRESENT: the inherited environment carries the
+        # isolation plugin's `CLACOTO_TESTS_NO_REAL_MODEL=1` switch (and the temporary home), so the
+        # subprocess cannot warm the live bge-m3 encoder (~1 GB) for incidental recipes — no per-test
+        # `TOOL_RECIPE=0` workaround needed. `TOOL_FIND_MEMORY=0` stays: it isolates the real learned
+        # memory corpus, a separate concern from the encoder.
+        cwd=REPO, env={**os.environ, 'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1',
+                       'TOOL_FIND_MEMORY': '0'},
         capture_output=True, text=True, timeout=180)
 
     assert proc.returncode == 0, proc.stderr

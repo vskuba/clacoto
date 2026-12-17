@@ -14,7 +14,10 @@ from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_
                                tool_stats_model, tool_stats_report, tool_stats_summary)
 
 # The tests' "now": fixed, so report dates do not depend on the minute of the run.
-NOW = time.time()
+# Noon of the current local day, not the raw clock: the events sit up to a day before NOW, so a
+# real `time.time()` just after midnight pushes them onto the previous day and the day bucket
+# vanishes (a daily flake). A stable noon keeps the day buckets predictable whatever the run hour.
+NOW = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
 
 CATALOG = [
     {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats.py', 'name': 'tool_stats_collect', 'summary': 'collect'},

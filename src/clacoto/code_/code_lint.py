@@ -201,10 +201,12 @@ CODE_LINT_TEST_DOCSTRING = 'test_docstring'  # T4: every test_ function says wha
 CODE_LINT_TEST_NETWORK = 'test_network'      # T5: a network import pairs with a stub/guard
 CODE_LINT_TEST_DUPLICATE = 'test_duplicate'  # T7: one helper body copied across >=3 test files
 CODE_LINT_TEST_ASSERT = 'test_assert'        # T8: a test asserts, or raises, or is marked no-assert
+CODE_LINT_TEST_MODEL = 'test_model_import'   # T6: a real-model lib import needs the opt-in marker
 
 # The test-profile kinds (T3 reuses CODE_LINT_DOCSTRING; order reuses the two order kinds).
 CODE_LINT_TEST_KINDS = (CODE_LINT_TEST_SHAPE, CODE_LINT_TEST_NAME, CODE_LINT_TEST_DOCSTRING,
-                        CODE_LINT_TEST_NETWORK, CODE_LINT_TEST_DUPLICATE, CODE_LINT_TEST_ASSERT)
+                        CODE_LINT_TEST_NETWORK, CODE_LINT_TEST_DUPLICATE, CODE_LINT_TEST_ASSERT,
+                        CODE_LINT_TEST_MODEL)
 
 # The hook profile: rules over a hook module of a `hooks/` tree — the layer's `claude_hook/` and
 # a plugin's `claude_dsh/` (`docs/hook_pattern.md`). A hook is not a tool: it answers an event,
@@ -267,6 +269,10 @@ CODE_LINT_NETWORK_LIBS = frozenset({
     'requests', 'httpx', 'urllib', 'urllib3', 'socket', 'paramiko', 'pymysql',
     'aiohttp', 'websockets',
 })
+# T6: libraries that load a real model. A test imports one directly only for an explicit quality
+# bench, marked `clacoto_real_encoder`; otherwise it uses the `fake_encoder` fixture (the isolation
+# plugin forbids a real model in tests). A top-level import without the marker is a stop.
+CODE_LINT_MODEL_LIBS = frozenset({'onnxruntime', 'transformers', 'sentence_transformers'})
 # A file that names any of these is taken to stub its outward calls (heuristic, LOOK only).
 CODE_LINT_STUB_WORDS = ('monkeypatch', 'http_mock_guard', 'fixture', 'mock', 'stub',
                         'fake', 'patch')
@@ -337,6 +343,9 @@ CODE_LINT_HINTS = {
     CODE_LINT_TEST_DOCSTRING: 'a test function needs a one-line docstring saying what it catches',
     CODE_LINT_TEST_NETWORK: 'a network library is imported with no stub/guard in the file — '
                             'stub the outward call (docs/testing_rules.md §5.1)',
+    CODE_LINT_TEST_MODEL: 'a real-model library is imported in a test — use the fake_encoder '
+                          'fixture, or mark the file clacoto_real_encoder for an explicit quality '
+                          'bench (docs/testing_rules.md §5.3)',
     CODE_LINT_TEST_DUPLICATE: 'this helper body is copied across several test files — a shared '
                               'fixture in the family conftest.py would hold it once',
     CODE_LINT_TEST_ASSERT: 'a test asserts something or uses pytest.raises; a documented '
@@ -918,6 +927,9 @@ def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
     # T5 — a network import with no stub/guard in the file (advisory).
     out.extend(_test_network_check(tree, path, text))
 
+    # T6 — a real-model library import without the clacoto_real_encoder opt-in marker (stop).
+    out.extend(_test_model_check(tree, path, text))
+
     if glue:
         return out
 
@@ -1057,6 +1069,35 @@ def _test_network_check(tree, path: Path, text: str) -> list:
             if mod in CODE_LINT_NETWORK_LIBS:
                 out.append(_at(str(path), node.lineno, mod, CODE_LINT_TEST_NETWORK, None,
                                CODE_LINT_HINTS[CODE_LINT_TEST_NETWORK], CODE_LINT_LOOK))
+
+    return out
+
+
+def _test_model_check(tree, path: Path, text: str) -> list:
+    """T6: a top-level real-model library import in a test, without the opt-in marker — a stop.
+
+    A test never runs a real model (docs/testing_rules.md §5.3): it takes the `fake_encoder`
+    fixture. The one exception is an explicit quality bench, marked `clacoto_real_encoder` — a file
+    carrying that marker may import the model library. The check reads the module top (like T5): a
+    lazy import inside a guard test that verifies the refusal is not a module-top model import.
+    """
+    if re.search(r'mark\.clacoto_real_encoder', text):
+        return []
+
+    out = []
+
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            mods = [alias.name.split('.')[0] for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            mods = [node.module.split('.')[0]]
+        else:
+            continue
+
+        for mod in mods:
+            if mod in CODE_LINT_MODEL_LIBS:
+                out.append(_at(str(path), node.lineno, mod, CODE_LINT_TEST_MODEL, None,
+                               CODE_LINT_HINTS[CODE_LINT_TEST_MODEL], CODE_LINT_STOP))
 
     return out
 

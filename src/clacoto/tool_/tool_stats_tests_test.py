@@ -5,7 +5,10 @@ import time
 from clacoto.tool_ import tool_stats_tests as tst
 from clacoto.tool_.tool_stats import tool_stats_kpi_value, tool_stats_model
 
-NOW = time.time()
+# Noon of the current local day, not the raw clock: the events sit up to a day before NOW, so a
+# real `time.time()` just after midnight pushes them onto the previous day and the day bucket
+# vanishes (a daily flake). A stable noon keeps the day buckets predictable whatever the run hour.
+NOW = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))
 
 
 def test_summary_parser_forms():

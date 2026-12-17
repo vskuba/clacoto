@@ -367,6 +367,14 @@ def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
     global _SEMANTIC_ENCODER
     if _SEMANTIC_ENCODER is not None:
         return _SEMANTIC_ENCODER
+    # The ecosystem guard: a test session forbids the real model. Refuse LOUDLY before importing
+    # onnxruntime, so no test process pays the ~1 GB load; the optional top-up and the recipe block
+    # treat the refusal as their usual gentle "no embeddings" skip. The `clacoto_real_encoder`
+    # marker lifts the switch for an explicit quality bench. One owner: clacoto_model_guard.
+    from clacoto.clacoto.clacoto_model_guard import (clacoto_model_guard_active,
+                                                     clacoto_model_guard_forbid)
+    if clacoto_model_guard_active():
+        clacoto_model_guard_forbid('bge-m3 encoder')
     np = _semantic_np()
     import onnxruntime as ort
     from tokenizers import Tokenizer

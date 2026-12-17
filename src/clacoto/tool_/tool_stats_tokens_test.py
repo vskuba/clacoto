@@ -9,6 +9,10 @@ import pytest
 
 from clacoto.tool_ import tool_stats_tokens as T
 
+# The raw clock is right here: the collector's wall span ends at the transcript file's real mtime,
+# so the event timestamps must stay in the real past (a fixed noon would land them in the future
+# before midday and zero the span). The day assertions key on the event's own day, so they hold
+# across midnight without an anchor.
 NOW = time.time()
 
 
