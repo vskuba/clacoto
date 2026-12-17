@@ -1,12 +1,21 @@
 """Checks for `clacoto_stats_sections`: entry-point discovery is failure-soft, collect is time-boxed,
-a broken/slow section degrades to one "unavailable" line, and the model folds a section in.
+a broken/slow section degrades to one "unavailable" line, and the model folds a section in. The
+plugin-mode sidecar (`.clacoto/stats_sections.json`) is the second discovery source — an installed
+Claude Code plugin has no pip entry points, so the hourly refresh reads the sidecar instead.
 
-Search: clacoto_stats_sections tests, fake report section entry point, unavailable section degrade.
+Search: clacoto_stats_sections tests, fake report section entry point, unavailable section degrade,
+plugin sidecar section discovery, fake installed plugin tree.
 """
 import importlib.metadata
+import json
+import os
+import sys
 import time
+import uuid
 from datetime import datetime
+from pathlib import Path
 
+import clacoto_path
 import clacoto.clacoto.clacoto_stats_sections as cs
 from clacoto.tool_.tool_stats import tool_stats_model
 
@@ -159,6 +168,118 @@ def test_model_broken_section_degrades_without_breaking(tmp_path, monkeypatch):
     assert any(s['id'] == 'overview' for s in model['sections'])   # the base report is intact
 
 
+def test_sidecar_discovers_a_plugin_section(tmp_path, monkeypatch):
+    """With no pip entry points, an enabled installed plugin's sidecar still yields its section."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch)
+    found = cs.clacoto_stats_sections()
+    assert len(found) == 1
+    assert found[0]['id'] == 'subagents' and found[0]['title'] == 'Subagents'
+    assert callable(found[0]['collect']) and found[0]['widgets'][0]['type'] == 'kpi'
+
+
+def test_sidecar_entry_point_wins_a_duplicate_id(tmp_path, monkeypatch):
+    """The pip entry point is canonical: a sidecar section with the same id does not double it."""
+    _points(monkeypatch, [_Point('subagents', _registration(id='subagents', title='from-ep'))])
+    _fake_plugin(tmp_path, monkeypatch)
+    found = cs.clacoto_stats_sections()
+    assert len(found) == 1 and found[0]['title'] == 'from-ep'
+
+
+def test_sidecar_disabled_plugin_is_skipped(tmp_path, monkeypatch):
+    """A plugin turned off in the settings contributes nothing (the floors' enabled decision)."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch, enabled=False)
+    assert cs.clacoto_stats_sections() == []
+
+
+def test_sidecar_without_clacoto_dependency_is_skipped(tmp_path, monkeypatch):
+    """A plugin that does not depend on clacoto is not a clacoto extension — its sidecar is ignored."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch, depends=False)
+    assert cs.clacoto_stats_sections() == []
+
+
+def test_sidecar_broken_json_is_failure_soft(tmp_path, monkeypatch):
+    """An unreadable sidecar degrades to nothing, never a crash."""
+    _points(monkeypatch, [])
+    install, _mod = _fake_plugin(tmp_path, monkeypatch)
+    (install / '.clacoto' / 'stats_sections.json').write_text('not json', encoding='utf-8')
+    assert cs.clacoto_stats_sections() == []
+
+
+def test_sidecar_wrong_contract_is_skipped(tmp_path, monkeypatch):
+    """An unknown sidecar contract version is not understood — skipped."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch, sidecar={'contract': 99, 'sections': []})
+    assert cs.clacoto_stats_sections() == []
+
+
+def test_sidecar_missing_module_is_failure_soft(tmp_path, monkeypatch):
+    """A sidecar naming a module that does not import degrades to nothing."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch,
+                 sidecar={'contract': 1, 'sections': [
+                     {'name': 'x', 'path': 'scripts', 'module': 'no_such_module_xyz', 'factory': 'f'}]})
+    assert cs.clacoto_stats_sections() == []
+
+
+def test_sidecar_factory_raise_is_failure_soft(tmp_path, monkeypatch):
+    """A factory that throws drops its section, never breaks discovery."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch, module_src='def subagents():\n    raise RuntimeError("boom")\n')
+    assert cs.clacoto_stats_sections() == []
+
+
+def test_sidecar_slow_factory_is_timeboxed(tmp_path, monkeypatch):
+    """A factory past the time-box is abandoned and its section dropped."""
+    _points(monkeypatch, [])
+    monkeypatch.setattr(cs, 'CLACOTO_STATS_SECTION_TIMEOUT_S', 0.05)
+    _fake_plugin(tmp_path, monkeypatch,
+                 module_src='import time\ndef subagents():\n    time.sleep(0.5)\n    return {}\n')
+    assert cs.clacoto_stats_sections() == []
+
+
+def test_sidecar_path_escape_is_rejected(tmp_path, monkeypatch):
+    """A sidecar path pointing outside the install path is refused (no arbitrary sys.path entry)."""
+    _points(monkeypatch, [])
+    install, mod = _fake_plugin(tmp_path, monkeypatch)
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    (outside / (mod + '.py')).write_text('def subagents():\n    return {}\n', encoding='utf-8')
+    (install / '.clacoto' / 'stats_sections.json').write_text(json.dumps(
+        {'contract': 1, 'sections': [
+            {'name': 'x', 'path': '../outside', 'module': mod, 'factory': 'subagents'}]}),
+        encoding='utf-8')
+    assert cs.clacoto_stats_sections() == []
+
+
+def test_plugin_tool_roots_come_from_the_sidecar(tmp_path, monkeypatch):
+    """The optional tool_roots resolve inside the install path — the stats origin reads them."""
+    _points(monkeypatch, [])
+    install, _mod = _fake_plugin(tmp_path, monkeypatch)
+    roots = cs.clacoto_stats_plugin_tool_roots()
+    assert roots == [str((install / 'scripts').resolve())]
+
+
+def test_model_folds_a_sidecar_section_and_overview_kpi(tmp_path, monkeypatch):
+    """The model discovers the sidecar section and the Overview gains its first KPI (sourced)."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch)
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=time.time(), catalog=[],
+                             usage_path=str(tmp_path / 'u.jsonl'),
+                             recipes_path=str(tmp_path / 'r.jsonl'),
+                             missing_path=str(tmp_path / 'm.jsonl'),
+                             journal_path=str(tmp_path / 'j.jsonl'),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    ids = [s['id'] for s in model['sections']]
+    assert 'subagents' in ids
+    overview = next(s for s in model['sections'] if s['id'] == 'overview')
+    ext_kpi = next(w for w in overview['widgets'] if w.get('id') == 'ext_subagents_cards')
+    assert ext_kpi['source'] == 'subagents'
+    assert ext_kpi['label'] == 'Subagents: Cards'
+
+
 def _collect_ok(window):
     day = datetime.fromtimestamp(window['now']).strftime('%Y-%m-%d')
     return {'data': {day: {'projX': {'runs': 5}}}, 'items': {'note': {'0': {'label': 'hi'}}}}
@@ -188,3 +309,48 @@ class _Point:
 def _points(monkeypatch, points):
     monkeypatch.setattr(importlib.metadata, 'entry_points',
                         lambda group=None: points if group == cs.CLACOTO_STATS_SECTIONS_GROUP else [])
+
+
+# --- the plugin-mode sidecar: a fake installed Claude Code plugin tree -------------------------
+
+def _fake_plugin(tmp_path, monkeypatch, *, enabled=True, depends=True, sidecar=None, module_src=None,
+                 name='fake-ext'):
+    """Build an installed-plugin tree (registry + settings + manifest + sidecar) under a temp HOME.
+
+    The real `clacoto_path` helpers read it: the enabled decision, the registry, the manifest
+    dependency. `sys.path`/`sys.modules` are snapshotted so the sidecar import leaves no residue.
+    Returns `(install_path, module_name)`.
+    """
+    home = tmp_path / 'home'
+    install = tmp_path / 'install'
+    (install / '.claude-plugin').mkdir(parents=True)
+    (install / '.clacoto').mkdir()
+    (install / 'scripts').mkdir()
+    mod_name = 'fake_ext_' + uuid.uuid4().hex[:8]
+    src = module_src if module_src is not None else (
+        "def subagents():\n"
+        "    return {'contract': 1, 'id': 'subagents', 'title': 'Subagents', 'group': 'Extensions',\n"
+        "            'order': 9, 'collect': lambda w: {'data': {}},\n"
+        "            'widgets': [{'type': 'kpi', 'id': 'cards', 'metric': 'cards', 'label': 'Cards'}]}\n")
+    (install / 'scripts' / (mod_name + '.py')).write_text(src, encoding='utf-8')
+    (install / '.claude-plugin' / 'plugin.json').write_text(
+        json.dumps({'name': name, 'dependencies': ['clacoto@clacoto'] if depends else []}),
+        encoding='utf-8')
+    if sidecar is None:
+        sidecar = {'contract': 1,
+                   'sections': [{'name': 'subagents', 'path': 'scripts', 'module': mod_name,
+                                 'factory': 'subagents'}],
+                   'tool_roots': ['scripts']}
+    (install / '.clacoto' / 'stats_sections.json').write_text(json.dumps(sidecar), encoding='utf-8')
+    claude = home / '.claude'
+    (claude / 'plugins').mkdir(parents=True)
+    (claude / 'settings.json').write_text(
+        json.dumps({'enabledPlugins': {f'{name}@mp': enabled}}), encoding='utf-8')
+    (claude / 'plugins' / 'installed_plugins.json').write_text(
+        json.dumps({'plugins': {f'{name}@mp': [{'installPath': str(install)}]}}), encoding='utf-8')
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    monkeypatch.setattr(sys, 'modules', dict(sys.modules))
+    return install, mod_name

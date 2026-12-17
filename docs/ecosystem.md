@@ -147,7 +147,10 @@ automatically. The clean bridge: have the extension's SessionStart `pip install 
 entry point registers and **one** discovery path (`importlib.metadata`) serves both the
 pip/submodule and the plugin mode. A manifest-declared `clacoto` block carrying the same
 fields is the fallback for a plugin that is never pip-installed; the schema is identical, so
-an extension author writes one registration and both installation modes consume it.
+an extension author writes one registration and both installation modes consume it. For the
+**report sections** (and the stats origin's tool roots) the implemented plugin-mode bridge is the
+committed `.clacoto/stats_sections.json` sidecar of §3.5 — it needs no pip install and works under
+the hook interpreter that runs the hourly self-refresh.
 
 ### 3.2 Hooks and skills
 
@@ -240,10 +243,12 @@ subagents_section = {
 
 **The discovery side lives in the base** — `clacoto.clacoto.clacoto_stats_sections`:
 
-* `clacoto_stats_sections()` discovers registrations with
-  `importlib.metadata.entry_points(group="clacoto.stats_sections")`, loads each (calling a
-  factory), normalizes to the schema, and drops a wrong `contract`, a non-callable `collect`, an
-  empty widget list or a duplicate id — **failure-soft**, a broken entry point is "not present".
+* `clacoto_stats_sections()` discovers registrations from **two sources** and merges them:
+  the pip entry points (`importlib.metadata.entry_points(group="clacoto.stats_sections")`) and
+  the **plugin-mode sidecar** below. Each registration is loaded (calling a factory), normalized
+  to the schema, and a wrong `contract`, a non-callable `collect`, an empty widget list or a
+  duplicate id is dropped — **failure-soft**, a broken entry point is "not present". A duplicate
+  id present in both sources resolves to the **entry point** (the pip install is canonical).
 * `clacoto_stats_sections_collect(window)` runs each `collect(window)` in a daemon thread joined
   with a `CLACOTO_STATS_SECTION_TIMEOUT_S` (3 s) timeout and folds the result into a report-model
   section `{id, title, group, order, data, items, widgets}`. A collect that **raises, returns a
@@ -252,7 +257,55 @@ subagents_section = {
 * `tool_stats_model` appends these sections after the base ones; their days extend the "all"
   range and their projects join the filter. A section is data + widget specs, so it inherits the
   interval switch, the previous-interval comparison, the project filter and the semantic palette
-  (`docs/tool_report.md`) for free.
+  (`docs/tool_report.md`) for free. The Overview also folds in **one key KPI per section** — each
+  extension section's first `kpi` widget — so the summary page names every section, extension ones
+  included, without the base naming an extension.
+
+**The plugin-mode sidecar (the second discovery source).** A Claude Code plugin is a git repo
+cached under `~/.claude/plugins/cache/…`, *not* a pip dist — under the hook interpreter that runs
+the hourly self-refresh (`/usr/bin/python3` with the plugin floors on `PYTHONPATH`) there are **no
+entry points to find**, so the pip source alone would silently drop every extension section. The
+extension therefore also commits a **`.clacoto/stats_sections.json`** at its repository root — the
+same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits, not a key in
+`plugin.json`:
+
+```json
+{
+  "contract": 1,
+  "sections": [
+    {"name": "subagents", "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "subagents"},
+    {"name": "retro",     "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "retro"}
+  ],
+  "tool_roots": ["scripts"]
+}
+```
+
+* `sections[]` — `name` matches the entry-point name (the dedupe key is the registration `id`);
+  `path` is a **plugin-relative** directory added to `sys.path` (an absolute path or one escaping
+  the install path is refused); `module` + `factory` address the same registration object the entry
+  point names. The import and the factory call are time-boxed exactly like a collect.
+* `tool_roots[]` (optional) — the extension's tool-root directories, plugin-relative, resolved
+  inside the install path. The report's **origin** classifier reads them
+  (`clacoto_stats_plugin_tool_roots()`) so a tool launched from an extension is attributed to the
+  *extension*, not to a project, even under the hook interpreter where `clacoto.extensions` entry
+  points are likewise absent.
+* The base reads the sidecar only for a plugin that is **enabled** in the Claude Code settings and
+  whose manifest **depends on clacoto** (the same gates as the plugin floors, `clacoto_path`). A
+  missing, broken or wrong-contract file declares nothing — failure-soft. The base names no
+  extension: it walks the installed-plugin registry and reads whatever sidecar each enabled,
+  clacoto-dependent plugin carries.
+
+**Naming rules for extension authors.**
+
+* A section `id` is unique across the whole report (it is the menu anchor and the dedupe key); the
+  sidecar `name` mirrors the entry-point name. Two extensions must not share an id.
+* Address modules by their **current** package name. The origin classifier peels a historical
+  graduation prefix (e.g. `claude_.session.*` → the session extension's `session.*`) and matches
+  the extension's declared tool roots, so a renamed/graduated tool still reads as *extension*.
+* Tool display labels collapse a repeated module-path segment (`logs_.logs_` → `logs_`); the full
+  id stays the item key and rides in the tooltip — keep ids stable, the label is cosmetic.
+* A KPI that is a **ratio** must say what it is a ratio of (and whether it can exceed 100%); an
+  accumulated saving against one window's quota is labelled as such, not shown as a bare percent.
 
 The widget vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`, `searchlog`) and the
 semantic colour tokens are the base's one layout (`project/report/tool_report.html`); a widget spec

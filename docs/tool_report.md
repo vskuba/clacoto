@@ -66,19 +66,23 @@ when present, else its stored top score, else `?` (unknown — never a confident
 
 | Section | Widgets | What fills it |
 |--------|---------|-------------|
-| Overview | KPI tiles (runs, failures, searches, hit rate, sessions, search cards shown, recipe runs, not found), an activity timeseries | the usage journal + the recipe and miss journals, per day |
-| Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, layer-vs-project bars, runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table with a median-sec column | run events + per-run durations; the layer flag from the inventory modules |
-| Search | finds / hit-rate / followed / zero / cards-shown / not-found KPIs, a search funnel, a searches-per-day timeseries (searches, zero-result, cards shown), a console-style search log (confident ✓ / weak ? / pale-pink misses, ×N collapse, newest first) | find events (probes excluded) + `missing.jsonl` + the find show journal ("Search cards shown") |
+| Overview | KPI tiles summarizing **every** section — runs, failures, searches, confident hits, hit rate, sessions, search cards shown, recipes, recipe runs, not found, gate denies + converted %, tokens, deploy pass rate, active projects, plus each extension section's first KPI — and an activity timeseries | the usage journal + the recipe and miss journals, per day; extension KPIs folded from each extension section |
+| Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, an **origin** split (layer / project / extension), runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table (top 50 by runs, a filter box and a "show all" toggle) with a median-sec column and an Origin column; labels collapse a repeated path segment (`logs_.logs_` → `logs_`), the full id rides in the tooltip | run events + per-run durations; origin from the inventory modules, the extension tool roots and the plugin bin shims |
+| Search | finds / confident / hit-rate / followed / zero / cards-shown / not-found KPIs, a search funnel, a searches-per-day timeseries (searches, zero-result, cards shown), a console-style search log (confident ✓ / weak ? / pale-pink misses, ×N collapse, newest first) | find events (probes excluded) + `missing.jsonl` + the find show journal ("Search cards shown") |
 | Recipes | total / new-in-interval / recipe-runs / steps-per-recipe KPIs, by-area and by-storage-reason bars, a console-style chain list ("task" → tool₁ → tool₂, area + reason); an honest empty state ("No recipes saved yet" + the `tool_recipe_save` example) at zero | the real `.recipe/*.jsonl` stores of every known project root (read-only) + recipe run events |
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
 | Tokens & performance | input / output / cache-read / cache-creation / hook-overhead-share / sessions KPIs, two per-day timeseries (input+output; cache-read+creation), top-sessions (labelled by short id + project) and tokens-per-project bars, a sortable per-session table (top 20 by total, "show all" toggle; sessions labelled by short id with the full id in a tooltip) | the Claude transcripts (`message.usage`, counts only, deduped by `message.id`) + `hook.timing` for the overhead share |
-| Deploy / integrate | runs / ok-runs / failed-runs / held-lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns | the unified journal `deploy.integrate` |
-| Projects | runs-per-project bars, a sortable per-project table (runs, searches, hit rate, failures, recipes, not found) | the overview buckets rolled up by project |
+| Deploy / integrate | runs / ok-runs / failed-runs / lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns (a step that only ever skipped is hidden) | the unified journal `deploy.integrate` |
+| Projects | runs-per-project bars, a sortable per-project table (runs, searches, hit rate, failures, recipes, not found); rows with zero runs and zero searches are hidden | the overview buckets rolled up by project; a `cwd` resolves to its git top-level, a linked worktree to its **main** repository |
 
 The terminal summary (`tool_stats_summary`) prints twelve KPI lines with deltas against the previous
 equal interval — runs, failures (rc!=0), searches, hit rate, followed-by-a-run, sessions, recipes
 shown/run, zero-result searches, not-found events, gate denies, converted percent, tokens in/out —
-then the HTML path. "Followed by a run" means a
+then the HTML path. A delta reads **`—`** when the previous interval carries **no data at all** for
+that section (there is nothing to compare against — not a "new" metric); it reads **`new`** only when
+the section did carry data before but this metric itself is new (was 0, now > 0). The page's KPI
+chips mirror this: `—` for an empty previous interval, `new` for a genuinely new metric.
+"Followed by a run" means a
 launch of a top hit within the `TOOL_USAGE_WINDOW_MIN` minutes' window after the search; it is
 decided at collect time and bucketed by the search day. "Failures" counts runs with `rc != 0`.
 "Gate denies" counts `deny` + `cancel_once` verdicts; "Converted" is the share of denies that a
@@ -104,14 +108,19 @@ so `cct stats` stays fast over a large transcripts tree. The hook overhead share
 active days in proportion to the day's tokens; only sessions with a transcript contribute.
 
 **Deploy.** A run is a batch of `deploy.integrate` step events of one repo (consecutive steps within
-`TOOL_STATS_DEPLOY_RUN_GAP`, 600 s); it is OK when no step failed. The integration loop never pushes by
-design, so every successful `land` step counts as a held push (held for the human to push).
+`TOOL_STATS_DEPLOY_RUN_GAP`, 600 s); it is OK when no step failed. The **Lands** KPI counts successful
+`land` steps. The integration loop never pushes by design, but the payload carries no commit or branch,
+so pushed-vs-held cannot be derived from the journal — the report does not claim it (the former
+"lands held (not pushed)" KPI was dropped as unfounded). A step that only ever `skip`ped (e.g. `lint`
+when it is always skipped) is hidden from the steps table and contributes no duration.
 
 Run time is shown as the **median** and **p95** (nearest-rank quantiles over the per-run durations),
 not the mean — a few long-running commands (board waits and the like) dominate a mean and hide the
-typical run. The Tools table and the top-tools bars carry each tool's own median. The quantile is
-computed client-side over any interval from the per-tool duration lists; `_tool_stats_quantile`
-mirrors the layout's `quantile` so the terminal and the page agree.
+typical run. **Unmeasured durations are excluded**: a run stored with `sec == 0` (no timing recorded)
+is not a zero-second run, so it never enters the quantile or a per-tool median; a tool/section with
+nothing measured shows **`n/a`**, never a fake `0`. The Tools table and the top-tools bars carry each
+tool's own median. The quantile is computed client-side over any interval from the per-tool duration
+lists; `_tool_stats_quantile` mirrors the layout's `quantile` so the terminal and the page agree.
 
 **Privacy for sharing.** The report is local (in `~/.cache`), so by default it shows the full journal
 query texts in the console-style search log. `--hide-queries` produces a shareable page: query texts,
@@ -119,8 +128,12 @@ miss-step and recipe-task labels reduce to their top words (letter tokens of len
 group keys are anonymized (a short hash). `--show-queries` is kept as a deprecated no-op alias (full
 queries are now the default). Either way there is no prompt text, no command bodies, no miss
 `context` (a human's last line) and no transcript text — the tokens section carries counts only.
-The header's `window N d` is the real collected span (for `all`, the
-number of days from the first event to today, not 0).
+The header's window label shows the **selected interval** (`7 d`, `30 d`, `90 d`, `all`), not a fixed
+"window 90 d"; the real collected span rides in the label's tooltip (`collected window: N d`, for
+`all` the number of days from the first event to today). On the `30 d` / `90 d` / `all` intervals a
+timeseries starts its x-axis at the **first day that carries data** in the interval (leading all-zero
+days are trimmed) and notes `data since <date>` — an empty leading stretch is not drawn as a flat zero
+line. The sidebar background runs the full page height.
 
 The legacy hook report (`tool_stats_report`, markdown) keeps its own sections: Statistics, Tools,
 Weak and empty searches, Recipes (with a tool chain in the hook's coloring), Not found, By day.
@@ -131,18 +144,23 @@ Historically the journal's records carry no `cwd`: a search is written with a su
 (`tool_find_steps` — not a project), a launch — with an owner's label. Therefore the scope is built
 in three layers:
 
-1. **The new records** carry a `cwd` (`tool_usage_log` writes it for `find` and `run`) — an event
-   belongs to a project if the `cwd` is under the root or its basename equals the short name.
+1. **The new records** carry a `cwd` (`tool_usage_log` writes it for `find` and `run`) — the `cwd` is
+   resolved to a project: its **git top-level**, with a linked worktree mapped to its **main**
+   repository through the git common dir (so `…/<project>/.claude/worktrees/<card>` counts into
+   `<project>`, not into a basename like `dsh-stats-…-7df5`). The resolution is cached per `cwd`.
+   A synthetic temp `cwd` (`/tmp`, `/var/tmp`, a `pytest-of-*`/`pytest-N` folder) is **dropped** from
+   the usage buckets entirely — it is test scaffolding, not a project; a `cwd` inside the collection
+   root is never dropped (the report's own subject stays). Journal (hook/deploy) events from a
+   synthetic `cwd` are kept under `(unknown)` — they are real machine work.
 2. **A map of sessions**: `session → cwd` from `recipes.jsonl` plus `claude_session_transcript_cwd`
    (a slug match, without reading the content — a hook is obliged to be fast). Covers searches
-   without a `cwd`.
+   without a `cwd`; the mapped `cwd` goes through the same resolution.
 3. **A label**: for launches the label is the `cwd`'s owner at the moment of launch, we believe it
    first; for searches the label is unreliable and stays as the last layer.
 
-The project's root: an explicit `--root`/`--project`, else the git top from cwd; a worktree
-`…/<project>/.claude/worktrees/<name>` is raised to `…/<project>` so that sessions from a worktree
-are counted into the main project. The model collects all projects at once; `--project` narrows the
-collection, and the page's project filter narrows the embedded buckets client-side.
+The project's root: an explicit `--root`/`--project`, else the git top from cwd. The model collects
+all projects at once; `--project` narrows the collection, and the page's project filter narrows the
+embedded buckets client-side. The Projects table hides rows with zero runs **and** zero searches.
 
 ## 4. Files and formats
 
@@ -215,10 +233,14 @@ background refresh shows without a manual reload. The model is embedded as JSON 
 neutralized so a data string cannot close the script block or read as an unfilled token; the
 renderers escape every text node at draw time. A widget spec names a `metric` (or `num`/`den` for a
 rate, or `stat: median|p95` for a duration quantile), an `items` map, an optional `source` section
-(the Projects rollup), an optional `cap` (a table's top-N with a "show all" toggle) and a `type`
-from the vocabulary. Big numbers render compact (1.66M, 9.1B) with the exact value in a `title`
-tooltip; the chosen interval/range/compare/project persist in `localStorage` across the meta
-refresh so the view does not jump back to the default.
+(the Projects rollup, or an extension section whose first KPI the Overview folds in), an optional
+`cap` (a table's top-N with a "show all" toggle), an optional `filter: true` (a live filter box over
+the table rows), an optional `hide_zero_cols` (drop table columns that are all zero, e.g. a step that
+only ever skipped) / `hide_zero` (drop rows whose named metrics are all zero, e.g. a project with no
+runs and no searches), and a `type` from the vocabulary. A duration stat with nothing measured renders
+`n/a`; a KPI whose previous interval is empty renders a `—` chip. Big numbers render compact (1.66M,
+9.1B) with the exact value in a `title` tooltip; the chosen interval/range/compare/project persist in
+`localStorage` across the meta refresh so the view does not jump back to the default.
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.tool_report --example > data.json          # the legacy card shape
@@ -252,6 +274,11 @@ The default machine-wide `cct stats` answers from a stable cache, not a fresh co
   low-priority child (`nice`, `start_new_session`, stdin from `/dev/null`, stdout/stderr into a small
   `refresh.log`) running `python -m clacoto.tool_.tool_stats --refresh --quiet`, and returns at once.
   The child recollects, rewrites the stable outputs atomically (tmp + rename) and releases the lock.
+  That child runs under the **hook interpreter** (`/usr/bin/python3` with the plugin floors on
+  `PYTHONPATH`), where extensions are Claude Code plugins, not pip dists — so extension sections are
+  discovered through the committed `.clacoto/stats_sections.json` **sidecar** (`docs/ecosystem.md`
+  §3.5), not entry points; without it the Subagents/Retro/Sessions sections would vanish from the
+  hourly refresh while still showing in a pip-installed `cct stats`.
 * **The lock.** `~/.cache/clacoto/report/stats.lock` is taken atomically (`O_CREAT|O_EXCL`) and
   carries the refresher's pid; a second tick sees a fresh lock and does not spawn again. A lock
   older than `CLACOTO_STATS_LOCK_STALE_S` (900 s = 15 min) is a crashed refresher's — the next tick

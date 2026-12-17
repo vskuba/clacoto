@@ -2,14 +2,16 @@
 the per-day report model (buckets, intervals, summary deltas) and the CLI."""
 import json
 import os
+import subprocess
 import time
 
 from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_anon_key,
                                _tool_stats_delta, _tool_stats_interval_days,
-                               _tool_stats_previous_days, _tool_stats_quantile,
-                               _tool_stats_sections, _tool_stats_top_words, _tool_stats_words,
-                               tool_stats_collect, tool_stats_html, tool_stats_model,
-                               tool_stats_report, tool_stats_summary)
+                               _tool_stats_previous_days, _tool_stats_project_for_cwd,
+                               _tool_stats_quantile, _tool_stats_sections,
+                               _tool_stats_tool_label, _tool_stats_top_words, _tool_stats_words,
+                               tool_stats_collect, tool_stats_html, tool_stats_kpi_value,
+                               tool_stats_model, tool_stats_report, tool_stats_summary)
 
 # The tests' "now": fixed, so report dates do not depend on the minute of the run.
 NOW = time.time()
@@ -105,7 +107,7 @@ def test_main_json_and_files(tmp_path, monkeypatch, capsys):
                         lambda **kw: _model(tmp_path))
     assert _main(['7d', '--json']) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data['version'] == 2 and data['meta']['mode'] == 'live'
+    assert data['version'] == 3 and data['meta']['mode'] == 'live'
     assert any(s['id'] == 'overview' for s in data['sections'])
     html_path = str(tmp_path / 'out.html')
     assert _main(['--html', html_path]) == 0
@@ -300,7 +302,7 @@ def test_recipes_chain_marks(tmp_path):
 def test_model_shape_and_sections(tmp_path):
     """The model carries version, live meta, ordered days and the eight sections with widget specs."""
     model = _model(tmp_path)
-    assert model['version'] == 2 and model['meta']['mode'] == 'live'
+    assert model['version'] == 3 and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto stats'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'hooks', 'tokens', 'deploy', 'projects']
@@ -323,18 +325,19 @@ def test_model_buckets_per_day_and_project(tmp_path):
     assert 'proj' in projects and 'other' in projects
 
 
-def test_model_tools_layer_and_failures(tmp_path):
-    """The tools section merges run tuples and flags catalog modules as layer, foreign tools as project."""
+def test_model_tools_origin_and_failures(tmp_path):
+    """The tools section merges run tuples and classifies origin: catalog modules layer, foreign project."""
     model = _model(tmp_path)
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
     merged = _tool_stats_aggregate(model, 'tools', model['days'])
     assert merged['metrics']['runs'] == 2
     names = set(merged['items']['tools'])
     assert 'tool_.tool_stats' in names and 'other_.thing' in names
-    # the layer flag: a catalog module name is layer, a foreign project tool is not
+    # the origin: a catalog module name is layer, a foreign project tool is project (three-valued)
     meta = tools['items']['tools']
-    assert meta['tool_.tool_stats']['layer'] is True
-    assert meta['other_.thing']['layer'] is False
+    assert meta['tool_.tool_stats']['origin'] == 'layer'
+    assert meta['other_.thing']['origin'] == 'project'
+    assert merged['metrics']['layer_runs'] == 1 and merged['metrics']['project_runs'] == 1
 
 
 def test_model_search_followed_and_zero(tmp_path):
@@ -374,7 +377,7 @@ def test_model_median_p95_durations(tmp_path):
     model = _model(tmp_path)
     agg = _tool_stats_aggregate(model, 'tools', model['days'])
     assert agg['tool_durs']['tool_.tool_stats'] == [1.2]   # the in-scope run's sec
-    assert agg['tool_durs']['other_.thing'] == [0.0]       # the foreign run carried no sec
+    assert 'other_.thing' not in agg['tool_durs']          # unmeasured (sec 0) stays out of the quantiles
     assert _tool_stats_quantile([1.2], 0.5) == 1.2
     assert _tool_stats_quantile([0.0, 1.2], 0.5) == 0.0    # nearest-rank median of two
     assert _tool_stats_quantile([0.0, 1.2], 0.95) == 1.2
@@ -523,13 +526,14 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     assert [s['metric'] for s in funnel['steps']] == ['denies', 'searched', 'converted']
 
 
-def test_model_deploy_runs_steps_held(tmp_path):
-    """Deploy steps group into runs per repo; a failed step fails the run; an ok land is held."""
+def test_model_deploy_runs_steps_lands(tmp_path):
+    """Deploy steps group into runs per repo; a failed step fails the run; an ok land counts as a land."""
     model = _model_j(tmp_path)
     agg = _tool_stats_aggregate(model, 'deploy', model['days'])
     m = agg['metrics']
     assert m['runs'] == 2 and m['ok_runs'] == 1 and m['fail_runs'] == 1
-    assert m['steps_ok'] == 4 and m['steps_fail'] == 1 and m['held_pushes'] == 1
+    assert m['steps_ok'] == 4 and m['steps_fail'] == 1 and m['lands'] == 1
+    assert 'held_pushes' not in m   # the journal carries no commit/branch — pushed/held is not claimed
     assert agg['items']['repos']['clacoto'] == [2, 1, 1]
     assert agg['items']['steps']['land'] == [1, 0, 0]
     assert agg['tool_durs']['clacoto'] == [43.0, 31.0]  # per-run seconds: 1+40+2 and 1+30
@@ -549,6 +553,259 @@ def test_model_journal_privacy_no_text(tmp_path):
     blob = json.dumps(model, ensure_ascii=False)
     assert 'deploy report' not in blob   # the find.show query text does not ride along
     assert '/tmp/x.log' not in blob      # the deploy log path does not ride along
+
+
+# --- the review fixes: origin, labels, project resolution, overview KPIs, deltas, deploy -------
+
+def test_tool_label_dedups_repeated_segments():
+    """A repeated module path segment collapses for display; the full id stays the item key."""
+    assert _tool_stats_tool_label('logs_.logs_') == 'logs_'
+    assert _tool_stats_tool_label('rabbit_.rabbit_') == 'rabbit_'
+    assert _tool_stats_tool_label('code_.map.code_map') == 'code_.map.code_map'
+    assert _tool_stats_tool_label('dsh-board') == 'dsh-board'
+
+
+def test_model_tool_short_label_and_tooltip_key(tmp_path):
+    """A run named logs_.logs_ gets the readable short label; the full id stays the item key."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'logs_.logs_', 'rc': 0, 'sec': 1.0}])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
+    assert 'logs_.logs_' in meta
+    assert meta['logs_.logs_']['short'] == 'logs_'
+
+
+def test_model_origin_three_valued(tmp_path, monkeypatch):
+    """Origin is layer / project / extension: a graduated prefix and a dotless shim are extension."""
+    root = tmp_path / 'extroot'
+    (root / 'session').mkdir(parents=True)
+    (root / 'session' / 'claude_session_goal.py').write_text('def goal():\n    pass\n', encoding='utf-8')
+    (root / 'dsh_').mkdir()
+    (root / 'dsh_' / 'dsh_board_cli.py').write_text('def cli():\n    pass\n', encoding='utf-8')
+    install = tmp_path / 'install'
+    (install / 'bin').mkdir(parents=True)
+    (install / 'bin' / 'dsh-board').write_text('#!/bin/sh\n', encoding='utf-8')
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_tool_roots', lambda: [])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_tool_roots',
+                        lambda: [str(root)])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections._plugin_sidecars',
+                        lambda: [(str(install), {})])
+    names = ['claude_.session.claude_session_goal', 'dsh_.dsh_board_cli', 'dsh-board',
+             'clacoto.tool_.tool_stats', 'proj_.my_tool']
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': n, 'rc': 0, 'sec': 1.0} for n in names])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
+    assert meta['claude_.session.claude_session_goal']['origin'] == 'extension'
+    assert meta['dsh_.dsh_board_cli']['origin'] == 'extension'
+    assert meta['dsh-board']['origin'] == 'extension'
+    assert meta['tool_.tool_stats']['origin'] == 'layer'
+    assert meta['proj_.my_tool']['origin'] == 'project'
+    m = _tool_stats_aggregate(model, 'tools', model['days'])['metrics']
+    assert m['extension_runs'] == 3 and m['layer_runs'] == 1 and m['project_runs'] == 1
+
+
+def test_project_for_cwd_maps_worktree_and_subfolder_to_main_repo(tmp_path):
+    """A linked worktree and a repo subfolder both resolve to the main repository's name."""
+    main = tmp_path / 'myproj'
+    main.mkdir()
+    subprocess.run(['git', 'init', '-q', str(main)], check=True)
+    (main / 'f.txt').write_text('x', encoding='utf-8')
+    (main / 'src').mkdir()
+    subprocess.run(['git', '-C', str(main), 'add', '.'], check=True)
+    subprocess.run(['git', '-C', str(main), '-c', 'user.name=t', '-c', 'user.email=t@t',
+                    'commit', '-qm', 'init'], check=True)
+    wt = main / '.claude' / 'worktrees' / 'card-x'
+    subprocess.run(['git', '-C', str(main), 'worktree', 'add', '-q', str(wt), '-b', 'card-x'],
+                   check=True)
+    # the worktree lives under the collection root (a pytest tmp tree): inside root it is not synthetic
+    assert _tool_stats_project_for_cwd(str(wt), root=str(main)) == 'myproj'
+    assert _tool_stats_project_for_cwd(str(main / 'src'), root=str(main)) == 'myproj'
+    assert _tool_stats_project_for_cwd(str(main), root=str(main)) == 'myproj'
+
+
+def test_project_for_cwd_drops_synthetic_temp_paths(tmp_path):
+    """/tmp and pytest temp folders are synthetic — None (drop); inside the collection root they stay."""
+    assert _tool_stats_project_for_cwd('/tmp/clacoto-perf/empty') is None
+    assert _tool_stats_project_for_cwd('/tmp/pytest-of-x/pytest-12/foo0') is None
+    assert _tool_stats_project_for_cwd('/tmp') is None
+    root = str(tmp_path / 'proj')
+    assert _tool_stats_project_for_cwd(root, root=root) == 'proj'   # the report's own subject
+
+
+def test_overview_summarizes_every_section_and_mirror(tmp_path):
+    """The Overview carries one key KPI per section; tool_stats_kpi_value mirrors the page exactly."""
+    model = _model_j(tmp_path)
+    days = model['days']
+    ov = next(s for s in model['sections'] if s['id'] == 'overview')
+    kpis = {w['id']: w for w in ov['widgets'] if w['type'] == 'kpi'}
+    for kid in ('confident_hits', 'recipes_total', 'gate_denies', 'gate_converted',
+                'tokens_total', 'deploy_pass', 'active_projects'):
+        assert kid in kpis, kid
+    val = lambda kid: tool_stats_kpi_value(model, 'overview', kpis[kid], days)
+    assert val('gate_denies') == 3
+    assert val('deploy_pass') == 50.0          # 1 ok run of 2
+    assert val('active_projects') >= 1
+    sea = _tool_stats_aggregate(model, 'search', days)['metrics']
+    assert val('confident_hits') == sea.get('shown_confident', 0)   # the one journal-verdict count
+    # the duration stat mirror: measured → the quantile; nothing measured → None (the page shows n/a)
+    tools = next(s for s in model['sections'] if s['id'] == 'tools')
+    med = next(w for w in tools['widgets'] if w.get('id') == 'median_sec')
+    assert tool_stats_kpi_value(model, 'tools', med, days) == 1.2
+
+
+def test_kpi_median_none_when_nothing_measured(tmp_path):
+    """A section whose runs all carry sec 0 has no measured median — None, never a fake 0."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0}])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    tools = next(s for s in model['sections'] if s['id'] == 'tools')
+    med = next(w for w in tools['widgets'] if w.get('id') == 'median_sec')
+    assert tool_stats_kpi_value(model, 'tools', med, model['days']) is None
+
+
+def test_summary_dash_when_previous_interval_empty(tmp_path):
+    """Data only in the last days: the previous 7d interval is empty → the delta is '—', not 'new'."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 86400, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.0}])
+    model = tool_stats_model(days=30, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    text = tool_stats_summary(model, '7d')
+    assert 'Runs: 1 (—)' in text
+
+
+def test_summary_new_when_metric_new_but_section_had_data(tmp_path):
+    """A metric that is itself new reads 'new' while the section did carry other data before."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 86400 * 10, 'kind': 'run', 'project': 'proj', 'session': 's0',
+         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.0},
+        {'t': NOW - 86400, 'kind': 'find', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'query': 'tool statistics',
+         'hits': ['clacoto.tool_.tool_stats'], 'n': 1, 'weak': False}])
+    model = tool_stats_model(days=30, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    text = tool_stats_summary(model, '7d')
+    assert 'Searches (probes excluded): 1 (new)' in text
+
+
+def test_deploy_skip_only_step_hidden_and_unmeasured(tmp_path):
+    """A step that only ever skipped is hidden from the steps table and carries no duration."""
+    cwd = str(tmp_path / 'proj')
+
+    def ev(step, result, seconds, t):
+        return {'v': 1, 't': t, 'kind': 'deploy.integrate', 'session': 's1', 'project': 'proj',
+                'cwd': cwd, 'payload': {'repo': 'clacoto', 'step': step, 'result': result,
+                                        'seconds': seconds, 'ok': result == 'ok', 'log': ''}}
+    journal = _write(tmp_path, 'journal.jsonl', [
+        ev('lint', 'skip', 0.0, NOW - 5000),
+        ev('test', 'ok', 40.0, NOW - 4900),
+        ev('land', 'ok', 2.0, NOW - 4800)])
+    model = _model(tmp_path, journal_path=journal)
+    deploy = next(s for s in model['sections'] if s['id'] == 'deploy')
+    steps_table = next(w for w in deploy['widgets'] if w.get('id') == 'steps_table')
+    assert steps_table.get('hide_zero_cols') == [0, 1]
+    agg = _tool_stats_aggregate(model, 'deploy', model['days'])
+    assert agg['items']['steps']['lint'] == [0, 0, 1]      # the skip is counted...
+    assert 'lint' not in agg['tool_durs']                  # ...but carries no measured duration
+    assert agg['tool_durs']['test'] == [40.0]
+    assert agg['metrics']['lands'] == 1
+
+
+def test_confident_metric_is_the_single_journal_verdict_count(tmp_path):
+    """One confident metric: the journal find.show verdict count; the Overview reads the same number."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'find', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'query': 'a query', 'hits': ['clacoto.tool_.tool_stats'],
+         'n': 1, 'best': 0.95}])
+    journal = _write(tmp_path, 'journal.jsonl', [
+        {'v': 1, 't': NOW - 3500, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+         'cwd': str(tmp_path / 'proj'),
+         'payload': {'kind': 'flat', 'query': 'a query',
+                     'steps': [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'confident'}]}}])
+    model = _model(tmp_path, usage_path=usage, journal_path=journal,
+                   recipes_path=_write(tmp_path, 'r.jsonl', []),
+                   missing_path=_write(tmp_path, 'm.jsonl', []))
+    days = model['days']
+    sea = _tool_stats_aggregate(model, 'search', days)['metrics']
+    assert sea['shown_confident'] == 1 and sea['shown'] == 1
+    assert 'confident' not in sea                       # the duplicate usage-find count is gone
+    search = next(s for s in model['sections'] if s['id'] == 'search')
+    ids = [w.get('id') for w in search['widgets']]
+    assert 'confident_rate' in ids and 'confident' not in ids
+    ov = next(s for s in model['sections'] if s['id'] == 'overview')
+    kpi = next(w for w in ov['widgets'] if w.get('id') == 'confident_hits')
+    assert tool_stats_kpi_value(model, 'overview', kpi, days) == 1   # same number as the journal
+
+
+def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
+    """A legacy label ('cai') with no cwd joins the project another record of its session resolved to."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        # a modern record of session s1 carries a cwd that resolves to cashier-service-ai
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'cashier-service-ai', 'session': 's1',
+         'cwd': str(tmp_path / 'cashier-service-ai'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
+        # a legacy record of the SAME session: no cwd, only the old label 'cai'
+        {'t': NOW - 7200, 'kind': 'run', 'project': 'cai', 'session': 's1',
+         'cwd': '', 'name': 'clacoto.tool_.tool_usage', 'rc': 0}])
+    model = tool_stats_model(days=7, root=str(tmp_path), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    projects = model['meta']['projects']
+    assert 'cashier-service-ai' in projects
+    assert 'cai' not in projects                        # the legacy label was aliased, not kept
+    ov = _tool_stats_aggregate(model, 'overview', model['days'], 'cashier-service-ai')['metrics']
+    assert ov['runs'] == 2                              # both records counted under the one project
+
+
+def test_learned_alias_absent_keeps_the_legacy_label(tmp_path):
+    """A legacy label whose session has no resolved-cwd record keeps its label (no hard-coded mapping)."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'cai', 'session': 's9',
+         'cwd': '', 'name': 'clacoto.tool_.tool_stats', 'rc': 0}])
+    model = tool_stats_model(days=7, root=str(tmp_path), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    assert 'cai' in model['meta']['projects']
+
+
+def test_find_show_synthetic_cwd_kept_under_unknown(tmp_path):
+    """A find.show from a synthetic temp cwd is kept under '(unknown)' — never a None project key."""
+    journal = _write(tmp_path, 'journal.jsonl', [
+        {'v': 1, 't': NOW - 3500, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+         'cwd': '/tmp/clacoto-synthetic/empty',
+         'payload': {'kind': 'flat', 'query': 'q',
+                     'steps': [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'confident'}]}}])
+    model = _model(tmp_path, journal_path=journal)
+    assert None not in model['meta']['projects']
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    day = next(iter(sea['data']))
+    assert '(unknown)' in sea['data'][day]
+    assert sea['data'][day]['(unknown)']['shown_confident'] == 1
 
 
 def _write(tmp_path, name, rows):
@@ -670,5 +927,3 @@ def _cache_home(tmp_path, monkeypatch, calls):
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
                         lambda **kw: calls.append(kw) or _model(tmp_path))
     return home
-
-

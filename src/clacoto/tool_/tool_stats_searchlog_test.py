@@ -110,7 +110,8 @@ def _model(tmp_path, events, **kw):
 
 
 def _find(query, hits, best=None, verdict=None, t=None, shown=None):
-    e = {'kind': 'find', 't': t or NOW - 100, 'cwd': str('/tmp/proj'), 'query': query,
+    # a non-synthetic stand-in folder (basename 'proj'); /tmp cwds are dropped as synthetic
+    e = {'kind': 'find', 't': t or NOW - 100, 'cwd': str('/home/x/proj'), 'query': query,
          'hits': hits, 'session': 's1'}
     if best is not None:
         e['best'] = best

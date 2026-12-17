@@ -71,7 +71,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 2
+TOOL_STATS_MODEL_VERSION = 3
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -232,12 +232,15 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     sections = _tool_stats_sections(show_queries)
     data = {s['id']: {} for s in sections}
     items = {s['id']: {} for s in sections}
-    _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries)
+    origin = _tool_stats_origin_resolver(modules)
+    aliases = _tool_stats_session_aliases(events, recipes, journal, root)
+    _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries,
+                        root=root, origin=origin, aliases=aliases)
     # The Recipes section is rebuilt from the REAL .recipe stores (read-only), not the find show
     # journal — those impressions moved to Search as "Search cards shown".
     data['recipes'], items['recipes'] = tool_stats_recipes_collect(
         events, recipes, root, now, show_queries)
-    _tool_stats_journal_buckets(journal, data, items, recipes_path)
+    _tool_stats_journal_buckets(journal, data, items, recipes_path, root=root, aliases=aliases)
     tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
                               data['tokens'], items['tokens'])
     _tool_stats_cap_items(data, items)
@@ -245,11 +248,26 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         section['data'] = data[section['id']]
         section['items'] = items[section['id']]
     # Extension sections (base ← extensions): discovered via the `clacoto.stats_sections` entry-point
-    # group, collected time-boxed and failure-soft — a broken/slow section degrades to one
-    # "unavailable" line, never breaks the report. The base names no extension.
+    # group AND the installed plugins' sidecars (the plugin mode the hourly refresh runs in),
+    # collected time-boxed and failure-soft — a broken/slow section degrades to one "unavailable"
+    # line, never breaks the report. The base names no extension.
     window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
               'project': short if project else '', 'root': root}
-    sections.extend(clacoto_stats_sections_collect(window))
+    ext_sections = clacoto_stats_sections_collect(window)
+    sections.extend(ext_sections)
+    # The Overview summarizes EVERY section: each extension contributes its first KPI widget,
+    # sourced from its own buckets and prefixed with the section title (the base names none).
+    overview = next((s for s in sections if s['id'] == 'overview'), None)
+    if overview is not None:
+        for ext in ext_sections:
+            first = next((w for w in ext.get('widgets') or [] if w.get('type') == 'kpi'), None)
+            if first is None:
+                continue
+            widget = dict(first)
+            widget['source'] = ext['id']
+            widget['id'] = f"ext_{ext['id']}_{first.get('id', 'kpi')}"
+            widget['label'] = f"{ext['title']}: {first.get('label', first.get('id', 'KPI'))}"
+            overview['widgets'].append(widget)
     start = (datetime.fromtimestamp(since_ts).date() if days
            else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens))
     if not days:
@@ -283,7 +301,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                       'the recipe shown journal, the miss registry, the unified event journal '
                       '(hook.timing, gate.decision, gate.stray_file, deploy.integrate, find.show, '
                       'tool.run) and the Claude transcripts (token counts only). Project attribution '
-                      'goes by cwd; old records without cwd fall back to the session map and the label. '
+                      'resolves the cwd to the git main repository (a linked worktree counts under its '
+                      'project); old records without cwd fall back to the session map and the label. '
                       + ('Tool names, counts and journal query texts — no prompt text, no command bodies. '
                          'The report is local; use --hide-queries to reduce queries to top words for sharing.'
                          if show_queries else
@@ -325,36 +344,53 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     lines = [f"Clacoto stats — {model['meta']['project']} — {label} ({span})"
              + (f' vs previous {len(prev)} d' if prev else '')]
 
-    def add(name, value, before, invert=False, pp=False):
+    # A previous interval with NO data at all is not a comparison base: the delta shows '—'
+    # (no comparison), never a misleading 'new' on every KPI. 'new' stays for a metric that is
+    # itself new while the section did carry other data in the previous interval.
+    ov_empty = old is not None and not _tool_stats_agg_has_data(old)
+    sea_empty = sea_old is not None and not _tool_stats_agg_has_data(sea_old)
+
+    def add(name, value, before, invert=False, pp=False, empty_prev=False):
         if value is None:  # an empty section has no rate to show
             lines.append(f'{name}: —')
             return
         text = f'{value:.1f}%' if pp else str(value)
+        if empty_prev:
+            lines.append(f'{name}: {text} (—)')
+            return
         delta = _tool_stats_delta(value, before, invert=invert, pp=pp)
         lines.append(f'{name}: {text}' + (f' ({delta})' if delta else ''))
 
     def rate(src, num, den):
         return 100 * src.get(num, 0) / src[den] if src and src.get(den) else (0.0 if src else None)
 
-    add('Runs', m.get('runs', 0), o.get('runs', 0) if o else None)
-    add('Failures (rc!=0)', m.get('failures', 0), o.get('failures', 0) if o else None, invert=True)
-    add('Searches (probes excluded)', m.get('searches', 0), o.get('searches', 0) if o else None)
-    add('Hit rate', rate(s, 'hits', 'finds'), rate(so, 'hits', 'finds'), pp=True)
+    add('Runs', m.get('runs', 0), o.get('runs', 0) if o else None, empty_prev=ov_empty)
+    add('Failures (rc!=0)', m.get('failures', 0), o.get('failures', 0) if o else None, invert=True,
+        empty_prev=ov_empty)
+    add('Searches (probes excluded)', m.get('searches', 0), o.get('searches', 0) if o else None,
+        empty_prev=ov_empty)
+    add('Hit rate', rate(s, 'hits', 'finds'), rate(so, 'hits', 'finds'), pp=True, empty_prev=sea_empty)
     add('Confident hit rate', rate(s, 'shown_confident', 'shown'),
-        rate(so, 'shown_confident', 'shown') if so else None, pp=True)
-    add('Followed by a run', rate(s, 'followed', 'finds'), rate(so, 'followed', 'finds'), pp=True)
-    add('Sessions', len(cur['sessions']), len(old['sessions']) if old else None)
+        rate(so, 'shown_confident', 'shown') if so else None, pp=True, empty_prev=sea_empty)
+    add('Followed by a run', rate(s, 'followed', 'finds'), rate(so, 'followed', 'finds'), pp=True,
+        empty_prev=sea_empty)
+    add('Sessions', len(cur['sessions']), len(old['sessions']) if old else None, empty_prev=ov_empty)
     shown, shown_old = m.get('recipes_shown', 0), o.get('recipes_shown', 0) if o else None
+    shown_delta = '—' if ov_empty else _tool_stats_delta(shown, shown_old)
     lines.append(f"Search cards shown/recipe runs: {shown}/{m.get('recipes_run', 0)}"
-                 + (f" ({_tool_stats_delta(shown, shown_old)})" if shown_old is not None else ''))
+                 + (f" ({shown_delta})" if shown_old is not None else ''))
     add('Zero-result searches', m.get('searches_zero', 0), o.get('searches_zero', 0) if o else None,
-        invert=True)
-    add('Not found events', m.get('miss_events', 0), o.get('miss_events', 0) if o else None, invert=True)
+        invert=True, empty_prev=ov_empty)
+    add('Not found events', m.get('miss_events', 0), o.get('miss_events', 0) if o else None, invert=True,
+        empty_prev=ov_empty)
     hooks = _tool_stats_aggregate(model, 'hooks', days, project)
     hooks_old = _tool_stats_aggregate(model, 'hooks', prev, project) if prev else None
     h, ho = hooks['metrics'], hooks_old['metrics'] if hooks_old else None
-    add('Gate denies', h.get('denies', 0), ho.get('denies', 0) if ho else None, invert=True)
-    add('Converted', rate(h, 'converted', 'denies'), rate(ho, 'converted', 'denies'), pp=True)
+    hooks_empty = hooks_old is not None and not _tool_stats_agg_has_data(hooks_old)
+    add('Gate denies', h.get('denies', 0), ho.get('denies', 0) if ho else None, invert=True,
+        empty_prev=hooks_empty)
+    add('Converted', rate(h, 'converted', 'denies'), rate(ho, 'converted', 'denies'), pp=True,
+        empty_prev=hooks_empty)
     tok = _tool_stats_aggregate(model, 'tokens', days, project)['metrics']
     tok_in = tok.get('tokens_input', 0) + tok.get('tokens_cache_creation', 0)
     lines.append(f"Tokens in/out: {tok_in}/{tok.get('tokens_output', 0)}")
@@ -634,6 +670,67 @@ def tool_stats_reports_dir() -> str:
                              os.path.basename(root.rstrip('/')) or 'project')
     value = os.path.expanduser(value or TOOL_STATS_REPORTS_DIR)
     return value if os.path.isabs(value) else os.path.join(root, value)
+
+
+def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
+                         project: str = '') -> float | int | None:
+    """One KPI widget's value over an interval — the exact Python mirror of the page's `kpiCompute`.
+
+    Search: kpi value from model, mirror kpiCompute, dom json kpi equality, overview kpi value.
+
+    The DOM-vs-JSON acceptance reads the page's `data-value` and compares it to this: the terminal
+    model and the rendered page must not drift. `source` reads another section's buckets (the
+    Overview's per-section KPIs); a duration stat returns None when nothing was measured (the page
+    shows 'n/a'); a ratio with a zero denominator is 0.
+
+    Args:
+        model: a `tool_stats_model` dictionary.
+        section_id: the section the widget belongs to (its default bucket source).
+        widget: the KPI widget spec (`metric`/`num`/`den`/`stat`/`agg`/`items`/`source`/`value`).
+        days: the interval's day strings.
+        project: a project label to narrow the buckets; empty — all.
+
+    Returns:
+        float|int|None: the value; None — an unmeasured duration stat.
+    """
+    w = widget
+    if w.get('value') is not None:
+        return float(w.get('value') or 0)
+    source = w.get('source') or section_id
+    agg = _tool_stats_aggregate(model, source, days, project)
+    if w.get('stat') in ('median', 'p95'):
+        vals = [v for lst in agg['tool_durs'].values() for v in lst]
+        if not vals:
+            return None
+        return _tool_stats_quantile(vals, 0.5 if w['stat'] == 'median' else 0.95)
+    if w.get('agg') == 'union':
+        return len(agg['sessions'])
+    sec = next((x for x in model.get('sections') or [] if x.get('id') == source), None) or {}
+    if w.get('agg') == 'active_projects':
+        runs: dict = {}
+        for day in days:
+            by_proj = (sec.get('data') or {}).get(day) or {}
+            for p in ([project] if project else list(by_proj)):
+                runs[p] = runs.get(p, 0) + (by_proj.get(p) or {}).get('runs', 0)
+        return sum(1 for v in runs.values() if v > 0)
+    if w.get('agg') == 'keys':
+        merged = agg['items'].get(w.get('items'), {})
+        return sum(1 for row in merged.values()
+                   if (row[0] if isinstance(row, list) else row) > 0)
+    if w.get('agg') == 'new':
+        metas = (sec.get('items') or {}).get(w.get('items'), {})
+        if not days:
+            return 0
+        lo = datetime.strptime(days[0], '%Y-%m-%d').timestamp()
+        hi = datetime.strptime(days[-1], '%Y-%m-%d').timestamp() + 86399
+        return sum(1 for m in metas.values() if lo <= (m.get('first_t') or 0) <= hi)
+    if w.get('num') is not None:
+        den = agg['metrics'].get(w.get('den'), 0) or 0
+        if not den:
+            return 0
+        ratio = (agg['metrics'].get(w['num'], 0) or 0) / den
+        return ratio if w.get('format') == 'dec' else 100 * ratio
+    return agg['metrics'].get(w.get('metric'), 0) or 0
 
 
 def _tool_stats_cache_write(model: dict) -> dict:
@@ -1030,6 +1127,22 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpi', 'id': 'recipes_run', 'label': 'Recipe runs', 'metric': 'recipes_run'},
             {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found', 'metric': 'miss_events',
              'invert': True},
+            # One key KPI per section — the Overview summarizes EVERY section (each extension
+            # section's first KPI is appended at collect time, after discovery).
+            {'type': 'kpi', 'id': 'confident_hits', 'label': 'Confident search hits',
+             'metric': 'shown_confident', 'source': 'search'},
+            {'type': 'kpi', 'id': 'recipes_total', 'label': 'Recipes (total)', 'metric': 'total',
+             'source': 'recipes'},
+            {'type': 'kpi', 'id': 'gate_denies', 'label': 'Gate denies', 'metric': 'denies',
+             'source': 'hooks', 'invert': True},
+            {'type': 'kpi', 'id': 'gate_converted', 'label': 'Gate denies converted',
+             'num': 'converted', 'den': 'denies', 'format': 'pct', 'source': 'hooks'},
+            {'type': 'kpi', 'id': 'tokens_total', 'label': 'Tokens (all kinds)',
+             'metric': 'tokens_total', 'source': 'tokens'},
+            {'type': 'kpi', 'id': 'deploy_pass', 'label': 'Deploy pass rate', 'num': 'ok_runs',
+             'den': 'runs', 'format': 'pct', 'source': 'deploy'},
+            {'type': 'kpi', 'id': 'active_projects', 'label': 'Active projects',
+             'agg': 'active_projects'},
             {'type': 'timeseries', 'id': 'activity', 'title': 'Activity per day',
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
                         {'label': 'Searches', 'metric': 'searches', 'kind': 'neutral2'},
@@ -1044,9 +1157,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'format': 'sec'},
             {'type': 'kpi', 'id': 'p95_sec', 'label': 'p95 run time', 'stat': 'p95',
              'format': 'sec', 'invert': True},
-            {'type': 'bar', 'id': 'layer_split', 'title': 'Layer vs project tools', 'kind': 'neutral',
+            {'type': 'bar', 'id': 'origin_split', 'title': 'Tool origin', 'kind': 'neutral',
              'metrics': [{'label': 'Layer tools', 'metric': 'layer_runs'},
-                         {'label': 'Project tools', 'metric': 'project_runs'}]},
+                         {'label': 'Project tools', 'metric': 'project_runs'},
+                         {'label': 'Extension tools', 'metric': 'extension_runs'}]},
             {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day',
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
                         {'label': 'Failures', 'metric': 'failures', 'kind': 'failure'}]},
@@ -1055,7 +1169,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'bar', 'id': 'top_failures', 'title': 'Top failures (rc!=0)', 'items': 'tools',
              'value': 1, 'top': 10, 'kind': 'failure'},
             {'type': 'table', 'id': 'tools_table', 'title': 'All tools', 'items': 'tools',
-             'columns': [{'label': 'Tool', 'key': 'key'}, {'label': 'Layer', 'key': 'layer'},
+             'cap': 50, 'filter': True,
+             'columns': [{'label': 'Tool', 'key': 'key'}, {'label': 'Origin', 'key': 'origin'},
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'}]},
         ]},
@@ -1192,8 +1307,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpi', 'id': 'ok_runs', 'label': 'OK runs', 'metric': 'ok_runs'},
             {'type': 'kpi', 'id': 'fail_runs', 'label': 'Failed runs', 'metric': 'fail_runs',
              'invert': True},
-            {'type': 'kpi', 'id': 'held_pushes', 'label': 'Lands held (not pushed)',
-             'metric': 'held_pushes'},
+            {'type': 'kpi', 'id': 'lands', 'label': 'Lands (ok land steps)', 'metric': 'lands'},
             {'type': 'kpi', 'id': 'steps_ok', 'label': 'Steps OK', 'metric': 'steps_ok'},
             {'type': 'kpi', 'id': 'steps_fail', 'label': 'Steps failed', 'metric': 'steps_fail',
              'invert': True},
@@ -1208,6 +1322,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'p50 sec', 'stat': 'median', 'format': 'sec'},
                          {'label': 'p95 sec', 'stat': 'p95', 'format': 'sec'}]},
             {'type': 'table', 'id': 'steps_table', 'title': 'Steps', 'items': 'steps',
+             'hide_zero_cols': [0, 1],
              'columns': [{'label': 'Step', 'key': 'key'}, {'label': 'OK', 'key': 0},
                          {'label': 'Fail', 'key': 1}, {'label': 'Skip', 'key': 2},
                          {'label': 'p50 sec', 'stat': 'median', 'format': 'sec'},
@@ -1216,15 +1331,17 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'A run is a batch of deploy.integrate step events of one repo (consecutive steps '
                 'within 10 min); it is OK when no step failed. p50/p95 are over the per-run and '
                 'per-step seconds.',
-                'Lands held: the integration loop never pushes by design — every successful land '
-                'is held for the human to push, so each ok land step counts as a held push.',
+                'Lands: successful land steps. Whether a landed commit was pushed is not in the '
+                'journal payload (no commit/branch fields), so the report does not claim it.',
+                'A step that only ever skipped (no ok/fail) is hidden from the steps table; '
+                'skipped steps carry no measured duration and stay out of p50/p95.',
                 'Source: the unified event journal (deploy.integrate); live events only.']},
         ]},
         {'id': 'projects', 'title': 'Projects', 'group': 'Projects', 'order': 12, 'widgets': [
             {'type': 'bar', 'id': 'proj_runs', 'title': 'Runs per project', 'source': 'overview',
              'items': 'projects', 'value': 'runs', 'top': 15, 'kind': 'neutral'},
             {'type': 'table', 'id': 'proj_table', 'title': 'Projects', 'source': 'overview',
-             'items': 'projects',
+             'items': 'projects', 'hide_zero': ['runs', 'searches'],
              'columns': [{'label': 'Project', 'key': 'key'}, {'label': 'Runs', 'key': 'runs'},
                          {'label': 'Searches', 'key': 'searches'},
                          {'label': 'Hit rate', 'key': 'searches_hits', 'per': 'searches',
@@ -1233,8 +1350,12 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Search cards shown', 'key': 'recipes_shown'},
                          {'label': 'Not found', 'key': 'miss_events'}]},
             {'type': 'list', 'id': 'proj_note', 'title': 'Attribution', 'lines': [
-                'Projects are attributed by cwd; old records without cwd fall back to the session '
-                'map and the journal label.',
+                'Projects are attributed by cwd resolved to the git MAIN repository: a linked '
+                'worktree (.claude/worktrees/*, an integrate checkout) counts under its project, '
+                'a repo subfolder under the repo top-level. Old records without cwd fall back to '
+                'the session map and the journal label.',
+                'Synthetic temp folders (/tmp, pytest trees) are dropped; a project with neither '
+                'runs nor searches in the interval is hidden.',
                 'Search labels may be module names — the cwd and the session map win over them.']},
         ]},
     ]
@@ -1245,20 +1366,201 @@ def _tool_stats_slot(data: dict, day: str, proj: str) -> dict:
     return data.setdefault(day, {}).setdefault(proj, {})
 
 
-def _tool_stats_event_project(event: dict, recipes_path: str = '') -> str:
-    """The project label of one event: runs trust the label, searches go by cwd/session map first."""
-    if str(event.get('kind') or '') == 'run':
-        return str(event.get('project') or '') or '(unknown)'
+# cwd → project resolution cache: many records share a cwd; git is asked once per folder.
+_tool_stats_cwd_project_cache: dict = {}
+
+
+def _tool_stats_cwd_synthetic(cwd: str) -> bool:
+    """Whether a cwd is a synthetic temp folder: /tmp, /var/tmp or a pytest temp tree."""
+    if cwd in ('/tmp', '/var/tmp', '/private/tmp'):
+        return True
+    if cwd.startswith(('/tmp/', '/var/tmp/', '/private/tmp/')):
+        return True
+    return 'pytest-of-' in cwd or bool(re.search(r'/pytest-\d+/', cwd))
+
+
+def _tool_stats_project_for_cwd(cwd: str, root: str = '') -> str | None:
+    """One cwd → its project name: the git MAIN repo (a linked worktree maps to its common dir).
+
+    Search: resolve cwd to project, git toplevel project attribution, worktree to main repo.
+
+    A linked worktree (`.claude/worktrees/*`, an `*-integrate` checkout) resolves through
+    `git rev-parse --git-common-dir` to the main repository, so its runs count under the project,
+    not the card folder. A subfolder of a repo (`src`, `tools`, `.clacoto`) resolves to the repo
+    top-level, not its own basename. Synthetic temp cwds (/tmp, pytest) outside the collection
+    root return None — the caller drops the record entirely. A folder git cannot answer falls
+    back to the worktree path cut, then the basename (the documented old-record limitation).
+    The answer is cached per cwd (`_tool_stats_cwd_project_cache`).
+
+    Args:
+        cwd: the event's working folder.
+        root: the collection root — a cwd inside it is never dropped as synthetic (a test
+            collects over its own tmp root; the report's subject is not junk).
+
+    Returns:
+        str|None: the project name; '' — no folder answer (the caller falls back to the label);
+        None — a synthetic temp folder, drop the record.
+    """
+    cwd = str(cwd or '')
+    if not cwd:
+        return ''
+    root = str(root or '').rstrip(os.sep)
+    inside_root = bool(root) and (cwd == root or cwd.startswith(root + os.sep))
+    if not inside_root and _tool_stats_cwd_synthetic(cwd):
+        return None
+    if cwd in _tool_stats_cwd_project_cache:
+        return _tool_stats_cwd_project_cache[cwd]
+    name = ''
+    if os.path.isdir(cwd):
+        try:
+            out = subprocess.run(['git', '-C', cwd, 'rev-parse', '--path-format=absolute',
+                                  '--show-toplevel', '--git-common-dir'],
+                                 capture_output=True, text=True, timeout=5)
+            lines = [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
+            if out.returncode == 0 and len(lines) >= 2:
+                top, common = lines[0], lines[1]
+                # A linked worktree's common dir is the MAIN repo's .git — its parent is the
+                # project; the main repo itself answers the same way. A bare/unusual layout
+                # falls back to the worktree top-level.
+                main = os.path.dirname(common) if os.path.basename(common) == '.git' else top
+                name = os.path.basename(main.rstrip(os.sep)) if main else ''
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if not name:
+        parts = cwd.split(os.sep)
+        if '.claude' in parts and 'worktrees' in parts:
+            cut = max(i for i, p in enumerate(parts) if p == '.claude')
+            name = os.path.basename(os.sep.join(parts[:cut]).rstrip(os.sep))
+        if not name:
+            name = os.path.basename(cwd.rstrip(os.sep))
+    _tool_stats_cwd_project_cache[cwd] = name
+    return name
+
+
+def _tool_stats_origin_resolver(modules: set):
+    """A run-name classifier: 'layer' | 'project' | 'extension' — built once per model.
+
+    Search: tool origin layer project extension, classify run origin, extension tool namespaces.
+
+    Layer: the base inventory modules (and the `clacoto.` prefix). Extension: the module
+    addresses of the discovered extension tool roots — the `clacoto.extensions` entry points
+    plus the installed plugins' sidecar roots (the plugin mode the hourly refresh runs in).
+    A historical prefix is peeled segment by segment: `claude_.session.X` graduated into the
+    session plugin whose root declares the `session` namespace, so `session.X` matches there.
+    A dotless console name (`dsh-board`) matches an executable shim in an installed extension
+    plugin's `bin/` (or the base checkout's `bin/`). Everything else is a project tool. The
+    base names no extension: the namespaces come from the discovered registrations only.
+    Failure-soft: a discovery problem degrades to the layer/project split.
+    """
+    ext_modules, ext_bins, base_bins = set(), set(), set()
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots  # noqa: PLC0415
+        from clacoto.clacoto.clacoto_stats_sections import (clacoto_stats_plugin_tool_roots,  # noqa: PLC0415
+                                                            _plugin_sidecars)
+        roots = [str(r) for r in clacoto_extensions_tool_roots()]
+        roots += clacoto_stats_plugin_tool_roots()
+        for root in dict.fromkeys(roots):
+            for row in tool_catalog(root) or []:
+                if row.get('where'):
+                    ext_modules.add(tool_catalog_module_name(str(row['where'])))
+        for install, _data in _plugin_sidecars():
+            bin_dir = os.path.join(install, 'bin')
+            if os.path.isdir(bin_dir):
+                ext_bins.update(os.listdir(bin_dir))
+    except Exception:  # noqa: BLE001 — origin is a label; discovery trouble must not drop the report
+        pass
+    try:
+        from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+        checkout = config_root_layer_checkout(__file__)
+        bin_dir = checkout / 'bin' if checkout else None
+        if bin_dir is not None and bin_dir.is_dir():
+            base_bins.update(os.listdir(str(bin_dir)))
+    except Exception:  # noqa: BLE001 — a wheel has no checkout bin; the split still works
+        pass
+
+    def classify(raw: str, key: str) -> str:
+        if raw.startswith('clacoto.'):
+            return 'layer'
+        parts = key.split('.')
+        for i in range(len(parts)):
+            cand = '.'.join(parts[i:])
+            if cand in modules:
+                return 'layer'
+            if cand in ext_modules:
+                return 'extension'
+        if '.' not in key:
+            if key in ext_bins:
+                return 'extension'
+            if key in base_bins:
+                return 'layer'
+        return 'project'
+
+    return classify
+
+
+def _tool_stats_tool_label(key: str) -> str:
+    """The readable tool label: consecutive duplicate path segments collapse (`logs_.logs_` → `logs_`).
+
+    Search: readable tool label, dedup module path segments, tool short label.
+
+    The full id stays the item key (the table/bar tooltip carries it); only the display label
+    shortens. A key without a repeated segment is returned unchanged.
+    """
+    parts = []
+    for piece in str(key or '').split('.'):
+        if not parts or parts[-1] != piece:
+            parts.append(piece)
+    return '.'.join(parts)
+
+
+def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '',
+                              aliases: dict | None = None) -> str | None:
+    """The project label of one event: the resolved cwd (git main repo) wins, the label is the fallback.
+
+    None — a synthetic temp cwd: the caller drops the record. A record without any folder answer
+    consults the learned session alias (another record of the same session resolved to a project)
+    before falling back to its journal label — a legacy label like 'cai' is an alias of the project
+    its own session worked in, never a hard-coded name. With no alias it keeps the label.
+    """
     cwd = str(event.get('cwd') or '')
     if not cwd:
         cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
     if cwd:
-        return str(cwd).rstrip(os.sep).rsplit(os.sep, 1)[-1] or '(unknown)'
+        proj = _tool_stats_project_for_cwd(cwd, root)
+        if proj is None or proj:
+            return proj
+    if aliases:
+        alias = aliases.get(str(event.get('session') or ''))
+        if alias:
+            return alias
     return str(event.get('project') or '') or '(unknown)'
 
 
+def _tool_stats_session_aliases(events: list, recipes: list, journal: list, root: str = '') -> dict:
+    """A learned session→project map: the first record of a session whose cwd resolves to a real project.
+
+    Search: learned project alias, legacy label to project, session resolved cwd alias.
+
+    Old records carry a label but no cwd ('cai'); when another record of the SAME session resolved
+    to a project ('cashier-service-ai'), the label is an alias of that project. The alias is learned
+    from the session's own resolved records — no project name is hard-coded in the layer. A session
+    with no resolved cwd is absent (its records keep their label). Synthetic temp cwds teach nothing.
+    """
+    out: dict = {}
+    for rec in events + recipes + journal:
+        session = str(rec.get('session') or '')
+        cwd = str(rec.get('cwd') or '')
+        if not session or not cwd or session in out:
+            continue
+        proj = _tool_stats_project_for_cwd(cwd, root)
+        if proj:                       # a real project answer (not None/synthetic, not empty)
+            out[session] = proj
+    return out
+
+
 def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict, items: dict,
-                        modules: set, recipes_path: str, show_queries: bool = False) -> None:
+                        modules: set, recipes_path: str, show_queries: bool = False,
+                        root: str = '', origin=None, aliases: dict | None = None) -> None:
     """Fill the per-day×project buckets and the static item metadata of every section in one pass.
 
     All metrics are additive per day (sums, counts, session-id lists, per-item tuples, per-tool
@@ -1266,7 +1568,13 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     at collect time (a run of a top hit within TOOL_USAGE_WINDOW_MIN after the search) and bucketed
     by the search day. With `show_queries` False, query/step/recipe texts are reduced to top words
     (length >= 4) and their group keys anonymized, so the embedded page carries no full query text.
+
+    Projects are attributed by the resolved cwd (the git main repo, `_tool_stats_project_for_cwd`);
+    a synthetic temp cwd drops the record. `origin` classifies a run as layer/project/extension;
+    only measured run durations (sec > 0) enter the per-tool duration lists — an unmeasured run
+    stored as 0 must not drag the medians to zero.
     """
+    classify = origin if origin is not None else (lambda raw, key: 'layer')
     # recipe impressions first: the per-recipe run attribution below reads their item metadata
     # Search-card impressions (the find show journal — search cards shown to the agent; the file name
     # is historical). These belong to the Search section as "Search cards shown", NOT to Recipes:
@@ -1275,7 +1583,10 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         t = float(rec.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         cwd = str(rec.get('cwd') or '')
-        proj = cwd.rstrip(os.sep).rsplit(os.sep, 1)[-1] if cwd else '(unknown)'
+        proj = _tool_stats_project_for_cwd(cwd, root) if cwd else '(unknown)'
+        if proj is None:
+            continue
+        proj = proj or '(unknown)'
         ov = _tool_stats_slot(data['overview'], day, proj)
         ov['recipes_shown'] = ov.get('recipes_shown', 0) + 1
         sb = _tool_stats_slot(data['search'], day, proj)
@@ -1287,7 +1598,9 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         t = float(event.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         kind = str(event.get('kind') or '')
-        proj = _tool_stats_event_project(event, recipes_path)
+        proj = _tool_stats_event_project(event, recipes_path, root, aliases)
+        if proj is None:
+            continue                     # a synthetic temp cwd: not a project's work
         ov = _tool_stats_slot(data['overview'], day, proj)
         session = str(event.get('session') or '')
         if session:
@@ -1299,19 +1612,23 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 continue
             fail = 1 if (event.get('rc', 0) or 0) else 0
             sec = float(event.get('sec') or 0)
-            layer = (raw.startswith('clacoto.') or key in modules
-                     or key.rsplit('.', 1)[0] in modules)
-            items['tools'].setdefault('tools', {})[key] = {'layer': layer}
+            side = classify(raw, key)
+            meta = {'origin': side}
+            label = _tool_stats_tool_label(key)
+            if label != key:
+                meta['short'] = label
+            items['tools'].setdefault('tools', {})[key] = meta
             tb = _tool_stats_slot(data['tools'], day, proj)
             for bucket in (ov, tb):
                 bucket['runs'] = bucket.get('runs', 0) + 1
                 bucket['failures'] = bucket.get('failures', 0) + fail
-                side = 'layer_runs' if layer else 'project_runs'
-                bucket[side] = bucket.get(side, 0) + 1
+                metric = {'layer': 'layer_runs', 'extension': 'extension_runs'}.get(side, 'project_runs')
+                bucket[metric] = bucket.get(metric, 0) + 1
             row = tb.setdefault('tools', {}).setdefault(key, [0, 0])
             row[0] += 1
             row[1] += fail
-            tb.setdefault('tool_durs', {}).setdefault(key, []).append(round(sec, 2))
+            if sec > 0:                  # unmeasured runs (stored 0) stay out of the quantiles
+                tb.setdefault('tool_durs', {}).setdefault(key, []).append(round(sec, 2))
         elif kind == 'find':
             hits = {tool_usage_name_key(str(h)) for h in event.get('hits') or []}
             zero = not hits
@@ -1329,6 +1646,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             ov['searches_weak'] = ov.get('searches_weak', 0) + (1 if event.get('weak') else 0)
             ov['searches_followed'] = ov.get('searches_followed', 0) + (1 if followed else 0)
             sb = _tool_stats_slot(data['search'], day, proj)
+            verdict = _tool_stats_search_verdict(event)
             sb['finds'] = sb.get('finds', 0) + 1
             sb['hits'] = sb.get('hits', 0) + (0 if zero else 1)
             sb['zero'] = sb.get('zero', 0) + (1 if zero else 0)
@@ -1346,7 +1664,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                          else _tool_stats_top_words(event.get('query')))
                 items['search'].setdefault('searchlog', {}).setdefault(
                     qkey, {'query': label, 'tool': tool,
-                           'verdict': _tool_stats_search_verdict(event), 'project': proj})
+                           'verdict': verdict, 'project': proj})
                 row = sb.setdefault('searchlog', {}).setdefault(qkey, [0, 0.0])
                 row[0] += 1
                 row[1] = max(row[1], t)
@@ -1356,7 +1674,12 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     for rec in sorted(miss_rows, key=lambda r: float(r.get('t') or 0)):
         t = float(rec.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
-        proj = str(rec.get('project') or '') or '(unknown)'
+        cwd = str(rec.get('cwd') or '')
+        proj = _tool_stats_project_for_cwd(cwd, root) if cwd else ''
+        if proj is None:
+            continue
+        proj = (proj or (aliases or {}).get(str(rec.get('session') or ''))
+                or str(rec.get('project') or '') or '(unknown)')
         ov = _tool_stats_slot(data['overview'], day, proj)
         ov['miss_events'] = ov.get('miss_events', 0) + 1
         sb = _tool_stats_slot(data['search'], day, proj)
@@ -1385,18 +1708,21 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 bucket['sessions'] = sorted(set(bucket['sessions']))
 
 
-def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_path: str) -> None:
+def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_path: str,
+                                root: str = '', aliases: dict | None = None) -> None:
     """Fill the hooks & gates and deploy/integrate sections from the unified event journal.
 
     Search: bucket hook timings and gate decisions per day, gate effectiveness funnel,
-    deploy integrate runs per repo, held pushes count
+    deploy integrate runs per repo, land count
 
     `hook.timing` gives fires per event and per check, the p50/p95 duration lists, budget overruns
     and record-cap cuts; `gate.decision` gives the verdicts, the valves and the effectiveness funnel
     (a deny → a `find.show` search in the same session within 10 min → the same action passes);
     `gate.stray_file` gives the stray facts; `deploy.integrate` groups into runs per repo (consecutive
-    steps within the gap) with per-step pass/fail and the held lands. Funnel metrics bucket by the
-    deny's day; deploy runs by the run's first step day, steps by their own day.
+    steps within the gap) with per-step pass/fail and the land count. Funnel metrics bucket by the
+    deny's day; deploy runs by the run's first step day, steps by their own day. A journal event
+    from a synthetic temp cwd stays under '(unknown)' (real machine work, no project folder); a
+    skipped step carries no measured duration.
     """
     hooks, deploy = data['hooks'], data['deploy']
     hitems, ditems = items['hooks'], items['deploy']
@@ -1410,7 +1736,9 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     for event in timings:
         t = float(event.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
-        proj = _tool_stats_event_project(event, recipes_path)
+        proj = _tool_stats_event_project(event, recipes_path, root, aliases)
+        if proj is None:
+            proj = '(unknown)'           # real machine work from a temp cwd — no project folder
         payload = event.get('payload') or {}
         bucket = _tool_stats_slot(hooks, day, proj)
         bucket['hook_fires'] = bucket.get('hook_fires', 0) + 1
@@ -1441,7 +1769,9 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     for event in decisions:
         t = float(event.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
-        proj = _tool_stats_event_project(event, recipes_path)
+        proj = _tool_stats_event_project(event, recipes_path, root, aliases)
+        if proj is None:
+            proj = '(unknown)'           # real machine work from a temp cwd — no project folder
         payload = event.get('payload') or {}
         gate = str(payload.get('gate') or '') or '(unknown)'
         verdict = str(payload.get('verdict') or '')
@@ -1474,7 +1804,9 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     for event in stray:
         t = float(event.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
-        proj = _tool_stats_event_project(event, recipes_path)
+        proj = _tool_stats_event_project(event, recipes_path, root, aliases)
+        if proj is None:
+            proj = '(unknown)'           # real machine work from a temp cwd — no project folder
         payload = event.get('payload') or {}
         bucket = _tool_stats_slot(hooks, day, proj)
         bucket['stray_events'] = bucket.get('stray_events', 0) + 1
@@ -1506,8 +1838,10 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         # the denominator, not the numerator — the honest line starts where the field starts.
         if steps:
             sday = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
-            sb = _tool_stats_slot(data['search'], sday,
-                                  _tool_stats_event_project(event, recipes_path))
+            sproj = _tool_stats_event_project(event, recipes_path, root, aliases)
+            if sproj is None:
+                sproj = '(unknown)'      # real machine work from a temp cwd — no project folder
+            sb = _tool_stats_slot(data['search'], sday, sproj)
             sb['shown'] = sb.get('shown', 0) + 1
             if all(str(step.get('verdict') or '') == 'confident' for step in steps):
                 sb['shown_confident'] = sb.get('shown_confident', 0) + 1
@@ -1609,12 +1943,13 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             srow = bucket.setdefault('steps', {}).setdefault(step, [0, 0, 0])
             srow[idx] += 1
             ditems.setdefault('steps', {}).setdefault(step, {})
-            bucket.setdefault('tool_durs', {}).setdefault(step, []).append(round(seconds, 2))
+            if result != 'skip':         # a skipped step measured no work — keep it out of p50/p95
+                bucket.setdefault('tool_durs', {}).setdefault(step, []).append(round(seconds, 2))
             metric = {'ok': 'steps_ok', 'fail': 'steps_fail', 'skip': 'steps_skip'}.get(result)
             if metric:
                 bucket[metric] = bucket.get(metric, 0) + 1
             if step == 'land' and result == 'ok':
-                bucket['held_pushes'] = bucket.get('held_pushes', 0) + 1
+                bucket['lands'] = bucket.get('lands', 0) + 1
 
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
@@ -1737,6 +2072,19 @@ def _tool_stats_delta(value, before, invert=False, pp=False) -> str:
         return 'new' if value else '0%'
     pct = 100 * (value - before) / before
     return '0%' if abs(pct) < 0.5 else f'{pct:+.0f}%'
+
+
+def _tool_stats_agg_has_data(agg: dict) -> bool:
+    """Whether an aggregate carries ANY data: a non-zero metric, an item row, a session or a duration.
+
+    Search: aggregate has data, previous interval empty check, no comparison base.
+
+    The previous-interval comparison shows '—' (no comparison) when this is False — an empty
+    previous interval is not a base to grow from, so every KPI must not read 'new'.
+    """
+    if agg.get('sessions') or agg.get('items') or agg.get('tool_durs'):
+        return True
+    return any(v for v in (agg.get('metrics') or {}).values())
 
 
 def _tool_stats_pdf(html_path: str, out_pdf: str) -> None:
