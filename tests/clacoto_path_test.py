@@ -699,6 +699,27 @@ def test_fold_renamed_longest_prefix_and_saturation():
     assert fold('project_.project_tools') == 'project.project_tools'
     # an unregistered address passes through unchanged
     assert fold('mysql_.mysql_query') == 'mysql_.mysql_query'
+    # a consolidated namespace chains: bare head, underscore add, then the engine move
+    assert fold('translator') == 'translate_'
+    assert fold('translator.translator') == 'translate_.translate_engine'
+    assert fold('translator_.translator_') == 'translate_.translate_engine'
+
+
+def test_alias_chained_bare_head_still_intercepted(tmp_path):
+    """A chained package rename keeps the bare old head intercepted: `translator` →
+    `translator_` → `translate_`, so `translator.translator` reaches the engine even
+    though `translator_` no longer exists as a package — the install claims a head by
+    its saturated fold, not by its immediate target."""
+    core = _layer(tmp_path)
+    _src_pkg(core, 'translate_', {'__init__.py': '', 'translate_engine.py': 'MARK = "engine"\n'})
+    env = {**CLEAN, 'PYTHONPATH': str(core)}
+    code = ('import translator.translator as bare, translator_.translator_ as short\n'
+            'import clacoto.translate_.translate_engine as real\n'
+            'from translator.translator import MARK\n'
+            'print(bare is real, short is real, MARK)\n')
+    done = _run(code, env)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['True', 'True', 'engine']
 
 
 def test_alias_moved_package_falls_through_a_data_folder_of_the_same_name(tmp_path):

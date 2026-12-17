@@ -72,7 +72,7 @@ clacoto/
 ├── src/clacoto/       the single importable package: the 92 packages flat under it
 │   ├── mysql_/ sql_/ json_/ journal_/ redis_ …    databases and data
 │   ├── web_/ browser_/ page_/ uvicorn_ …        web
-│   ├── image_/ pdf_/ video_/ translator_ …        image, sound, video
+│   ├── image_/ pdf_/ video_/ translate_ …         image, sound, video
 │   ├── telegram_/ github_/ whatsapp_ …            service glue
 │   ├── config/ state/ tmux_/ docker_/ adb_ …      environment
 │   ├── tool_/ project_/ ai/ commit_/ …            development (config_/layout.json — the .clacoto folder names)

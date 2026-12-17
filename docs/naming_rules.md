@@ -75,7 +75,7 @@ so the underscore is added. The old bare short name keeps working through the al
 | `config` | `config_` | 200 | namesake `config.py` → `config_.py`; imported widely by short name |
 | `microphone` | `microphone_` | 200 | namesake `microphone.py` → `microphone_.py` |
 | `state` | `state_` | 200 | namesake `state.py` → `state_.py`; `state_watch.py` keeps its name |
-| `translator` | `translator_` | 200 | namesake `translator.py` → `translator_.py` |
+| `translator` | `translator_` | 200 | namesake `translator.py` → `translator_.py`; later consolidated into `translate_/translate_engine.py` (`translate_text` kept, the `translator_` namespace retired) |
 
 ## Moved under another package (1) — `tests_e2e` → `tests_/e2e`
 

@@ -97,7 +97,9 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'mysql_.repository.abstract_repository': '2026-12-17',
                                    'sqllite3': '2026-12-17',
                                    'sqllite3.sqllite3_': '2026-12-17',
-                                   'sqllite3.sqllite3_llm_short_memory': '2026-12-17'}
+                                   'sqllite3.sqllite3_llm_short_memory': '2026-12-17',
+                                   'translator_': '2026-12-17',
+                                   'translator_.translator_': '2026-12-17'}
 
 
 class DeprecatedAlias(NamedTuple):
