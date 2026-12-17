@@ -95,7 +95,7 @@ month that was two different documents with one name.
 | `docs_rules.md` | Docs Rules — documentation format |
 | `docx.md` | .docx without libraries — zip, XML and printed pages |
 | `ecosystem.md` | The Clacoto ecosystem: the base layer and its extensions |
-| `email_make.md` | Email make — a mail address from a name, the way people create them |
+| `email_address.md` | Email address — a mail address from a name, the way people create them |
 | `english_style.md` | English style: docstrings, messages, and documentation |
 | `env_config_rules.md` | Env & Config Rules — environment, secrets, settings |
 | `env_registry.md` | Environment variable registry |

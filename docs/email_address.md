@@ -1,4 +1,4 @@
-# Email make — a mail address from a name, the way people create them
+# Email address — a mail address from a name, the way people create them
 
 > Gluing a name to a domain is one line. The trouble is that one line gives uniformity,
 > and it is visible at once: five hundred addresses like `ivan.petrov7@gmail.com`
@@ -12,7 +12,7 @@ always**. The shares are tuned so the finished list does not give itself away.
 
 ⚠⚠ **A bare name must have a distinguisher.** `sergey@example.com` and `anton@example.net`
 were taken apart two decades ago: nobody registers such a mailbox today, you inherit it. The
-one-name form has an empty tail dropped for this reason (`EMAIL_TAILS_FORCED`) — on
+one-name form has an empty tail dropped for this reason (`EMAIL_ADDRESS_TAILS_FORCED`) — on
 live domains a distinguisher is always there. Forms with a surname may still have no
 digits: `o.petrova@example.net` may still be free.
 
@@ -24,15 +24,15 @@ it breaks for whoever sends mail. The rule — `code_rules.md`, §1.
 ## 2. How to call
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto.email_.email_ Іван Петренко \
+PYTHONPATH=.clacoto/core python3 -m clacoto.email_.email_address Иван Петров \
     --domains "gmail.com:100,ukr.net:45,i.ua:25" -n 10 --seed 7
 ```
 
 | Function | Contract |
 |---------|----------|
-| `email_make(first, last='', domains=(), taken=(), rand=None) -> str` | the whole address; `''` — the name yielded no Latin or no domains were given |
-| `email_local(first, last='', rand=None) -> str` | only the left part: the name form and, sometimes, digits |
-| `email_latin(text) -> str` | a name in address form: transliteration, lowercase, only `a-z` |
+| `email_address_from_name(first, last='', domains=(), taken=(), rand=None) -> str` | the whole address; `''` — the name yielded no Latin or no domains were given |
+| `email_address_local(first, last='', rand=None) -> str` | only the left part: the name form and, sometimes, digits |
+| `email_address_latin(text) -> str` | a name in address form: transliteration, lowercase, only `a-z` |
 
 `domains` — a mapping `{domain: weight}` (the weight sets the share in the output) or a plain
 list (all equal). `taken` — already taken addresses: a colliding one is rebuilt
@@ -41,7 +41,7 @@ with other digits.
 ## 3. ⚠ An empty string is an answer, not a refusal
 
 Names in collected databases come as anything: emoji, punctuation only, `S·Z`.
-You cannot drop the whole run on them, so `email_make` returns `''`, and the
+You cannot drop the whole run on them, so `email_address_from_name` returns `''`, and the
 caller counts the skips and shows their number. On a live base of 503 collected
 buyers the skips turned out to be about a tenth.
 

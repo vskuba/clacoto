@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 111 deprecated aliases. A row records the old name, its
+The layer answers to 122 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -22,6 +22,13 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `CODE_DEF_ORDER_MAIN_LATE` | `CODE_LINT_MAIN_LATE` | constant | `code_/code_def_order.py:22` | 2026-12-15 | 2027-01-15 |  |
 | `CODE_DEF_ORDER_PUBLIC_LATE` | `CODE_LINT_PUBLIC_LATE` | constant | `code_/code_def_order.py:24` | 2026-12-15 | 2027-01-15 |  |
 | `CODE_DEF_ORDER_STOP` | `CODE_LINT_STOP` | constant | `code_/code_def_order.py:25` | 2026-12-15 | 2027-01-15 |  |
+| `EMAIL_LOCAL_MAX` | `EMAIL_ADDRESS_LOCAL_MAX` | constant | `email_/email_address.py:201` | 2026-12-17 | — |  |
+| `EMAIL_SHAPES` | `EMAIL_ADDRESS_SHAPES` | constant | `email_/email_address.py:195` | 2026-12-17 | — |  |
+| `EMAIL_TAILS` | `EMAIL_ADDRESS_TAILS` | constant | `email_/email_address.py:196` | 2026-12-17 | — |  |
+| `EMAIL_TAILS_FORCED` | `EMAIL_ADDRESS_TAILS_FORCED` | constant | `email_/email_address.py:197` | 2026-12-17 | — |  |
+| `EMAIL_TAIL_SEPARATORS` | `EMAIL_ADDRESS_TAIL_SEPARATORS` | constant | `email_/email_address.py:198` | 2026-12-17 | — |  |
+| `EMAIL_YEAR_FROM` | `EMAIL_ADDRESS_YEAR_FROM` | constant | `email_/email_address.py:199` | 2026-12-17 | — |  |
+| `EMAIL_YEAR_TO` | `EMAIL_ADDRESS_YEAR_TO` | constant | `email_/email_address.py:200` | 2026-12-17 | — |  |
 | `PROJECT_AI_ARTIFACT_DIRS` | `CLACOTO_ARTIFACT_DIRS` | constant | `config_/config_root.py:172` | 2026-12-10 | — |  |
 | `PROJECT_AI_DIR` | `CLACOTO_DIR` | constant | `config_/config_root.py:170` | 2026-12-10 | — | re-exported through project.project; project_compat_test asserts the identity |
 | `PROJECT_AI_ENTRY` | `CLACOTO_ENTRY` | constant | `config_/config_root.py:171` | 2026-12-10 | — |  |
@@ -49,6 +56,9 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `code_def_order` | `code_lint` | function | `code_/code_def_order.py:35` | 2026-12-15 | 2027-01-15 | order findings only — the old scope; stale docs still teach it |
 | `code_def_order_fix` | `code_lint_fix` | function | `code_/code_def_order.py:51` | 2026-12-15 | 2027-01-15 |  |
 | `code_def_order_format` | `code_lint_format` | function | `code_/code_def_order.py:43` | 2026-12-15 | 2027-01-15 |  |
+| `email_latin` | `email_address_latin` | function | `email_/email_address.py:194` | 2026-12-17 | — |  |
+| `email_local` | `email_address_local` | function | `email_/email_address.py:193` | 2026-12-17 | — |  |
+| `email_make` | `email_address_from_name` | function | `email_/email_address.py:192` | 2026-12-17 | — | CyberAi imports email_make/email_local via email_.email_ |
 | `mysql_seed_split` | `sql_split_statements` | function | `mysql_/mysql_seed.py:96` | 2026-10-05 | — | a door: two projects call it — find them via the usage journal before removal |
 | `project_git` | `config_root_git` | function | `project/project.py:71` | 2026-12-16 | — | clacoto-patterns code_pattern.py still imports it |
 | `project_layer_checkout` | `config_root_layer_checkout` | function | `project/project.py:68` | 2026-12-16 | — |  |
@@ -99,6 +109,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `claude_.plugin` | `claude_plugin` | module | `clacoto_path.py:825` | 2026-12-12 | — | former address folded for statistics keys (clacoto_path_module_alias) |
 | `code_.code_def_order` | `code_.code_lint` | module | `code_/code_def_order.py:1` | 2026-12-15 | 2027-01-15 | wrapper shim, emits DeprecationWarning at import; fix the stale docs first |
 | `config` | `config_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `email_.email_` | `email_.email_address` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
 | `gnome_` | `gnome` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `gpu_` | `gpu` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `jetbrains_` | `jetbrains` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |

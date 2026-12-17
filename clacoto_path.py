@@ -106,6 +106,7 @@ CLACOTO_PATH_RENAMED = {
     'sqllite3.sqllite3_llm_short_memory': 'ai_.ai_memory_short',
     'translator_': 'translate_',
     'translator_.translator_': 'translate_.translate_engine',
+    'email_.email_': 'email_.email_address',
 }
 
 

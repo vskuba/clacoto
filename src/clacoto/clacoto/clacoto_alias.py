@@ -99,7 +99,8 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'sqllite3.sqllite3_': '2026-12-17',
                                    'sqllite3.sqllite3_llm_short_memory': '2026-12-17',
                                    'translator_': '2026-12-17',
-                                   'translator_.translator_': '2026-12-17'}
+                                   'translator_.translator_': '2026-12-17',
+                                   'email_.email_': '2026-12-17'}
 
 
 class DeprecatedAlias(NamedTuple):
@@ -212,6 +213,13 @@ CLACOTO_ALIASES = (
                     'ai_/ai_memory_short.py:120', '2026-12-17', '', ''),
     DeprecatedAlias('sqllite3_llm_short_memory_messages', 'ai_memory_short_messages', 'function',
                     'ai_/ai_memory_short.py:121', '2026-12-17', '', ''),
+    DeprecatedAlias('email_make', 'email_address_from_name', 'function',
+                    'email_/email_address.py:192', '2026-12-17', '',
+                    'CyberAi imports email_make/email_local via email_.email_'),
+    DeprecatedAlias('email_local', 'email_address_local', 'function',
+                    'email_/email_address.py:193', '2026-12-17', '', ''),
+    DeprecatedAlias('email_latin', 'email_address_latin', 'function',
+                    'email_/email_address.py:194', '2026-12-17', '', ''),
     # — re-export shim modules —
     DeprecatedAlias('tool_.tool_cli', 'cli_.cli_argparse', 'module',
                     'tool_/tool_cli.py:1', '2026-12-16', '2027-01-15',
@@ -261,6 +269,20 @@ CLACOTO_ALIASES = (
                     'mysql_/mysql_backup.py:76', '2026-12-17', '', ''),
     DeprecatedAlias('SQLLITE3_TMP_DIR', 'SQLITE3_TMP_DIR', 'constant',
                     'sqlite3_/sqlite3_.py:227', '2026-12-17', '', ''),
+    DeprecatedAlias('EMAIL_SHAPES', 'EMAIL_ADDRESS_SHAPES', 'constant',
+                    'email_/email_address.py:195', '2026-12-17', '', ''),
+    DeprecatedAlias('EMAIL_TAILS', 'EMAIL_ADDRESS_TAILS', 'constant',
+                    'email_/email_address.py:196', '2026-12-17', '', ''),
+    DeprecatedAlias('EMAIL_TAILS_FORCED', 'EMAIL_ADDRESS_TAILS_FORCED', 'constant',
+                    'email_/email_address.py:197', '2026-12-17', '', ''),
+    DeprecatedAlias('EMAIL_TAIL_SEPARATORS', 'EMAIL_ADDRESS_TAIL_SEPARATORS', 'constant',
+                    'email_/email_address.py:198', '2026-12-17', '', ''),
+    DeprecatedAlias('EMAIL_YEAR_FROM', 'EMAIL_ADDRESS_YEAR_FROM', 'constant',
+                    'email_/email_address.py:199', '2026-12-17', '', ''),
+    DeprecatedAlias('EMAIL_YEAR_TO', 'EMAIL_ADDRESS_YEAR_TO', 'constant',
+                    'email_/email_address.py:200', '2026-12-17', '', ''),
+    DeprecatedAlias('EMAIL_LOCAL_MAX', 'EMAIL_ADDRESS_LOCAL_MAX', 'constant',
+                    'email_/email_address.py:201', '2026-12-17', '', ''),
     # — hook renames —
     DeprecatedAlias('claude_gate_*_seen.json', 'claude_hook_gate_*_seen.json', 'hook',
                     'hooks/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '',

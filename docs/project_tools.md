@@ -652,7 +652,7 @@ The `--json` whole-report contract (versioned, `version` currently 1):
      "evidence": {"search_journal": [{"count": 2, "examples": ["…"], "best": {"score": 0.0, "hit": null}}],
                   "contributed": [{"source": "retro", "kind": "time_sink", "date": "2026-10-12",
                                    "card": "card:1", "minutes": 12.0, "note": "…"}]},
-     "nearest": [{"key": "email_make", "summary": "…", "weight": 3.45}],
+     "nearest": [{"key": "email_address_from_name", "summary": "…", "weight": 3.45}],
      "suggest": {"name": "email_fax", "place": ".clacoto/tools/email_/email_fax.py",
                  "scope": "project", "rule": "docs/naming_rules.md"}}
   ],
