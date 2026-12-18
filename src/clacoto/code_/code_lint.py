@@ -159,6 +159,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path itself
 
 from clacoto.code_.code_change import code_change_map, code_change_stops
+from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW, tool_catalog_search_typos
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from clacoto.config_.config_env import config_env_known
@@ -294,6 +295,12 @@ CODE_LINT_LOOK = 'look'
 # tool rules off them, and `_package_checks` does not judge a suite dir as a package.
 CODE_LINT_SKIP = ('__pycache__', '.venv', 'venv', 'node_modules', '.git',
                   'migrations')
+
+# The branches the lint walk cuts: its own names above plus the shared service branches
+# of `file_walk` (`build`, `dist`, the caches). A lint over a repository counts one tree —
+# a build copy or a dot-directory checkout under the root would count the same files a
+# second time, and the debt ratchet would hold the doubled numbers.
+CODE_LINT_WALK_SKIP = CODE_LINT_SKIP + FILE_WALK_SKIP
 
 # Names that are not tools however they are spelled: pytest's glue. The naming rules do
 # not apply to them (the order rules do).
@@ -640,16 +647,26 @@ def code_lint_hook_card(path) -> dict:
     return {key: ast.literal_eval(value) for key, value in card.items()} if card else {}
 
 
+def _is_nested_checkout(folder: Path) -> bool:
+    """A directory holding a `.git` of its own — a linked worktree or a nested clone.
+
+    Lint counts one repository: a second checkout under the root (`.claude/worktrees/…`,
+    a nested clone) would count the same files a second time. The walk root itself never
+    reaches the predicate — `file_walk` always walks it, so the repo being linted counts
+    whatever `.git` it holds.
+    """
+    return (folder / '.git').exists()
+
+
 def _files_of(path: Path) -> list:
-    """The `.py` files of a file-or-tree path; the skip directories are never walked."""
+    """The `.py` files of a file-or-tree path; the service branches are never walked."""
     if not path.exists():
         raise RuntimeError(f'no such path: {path}')
 
     if path.is_file():
         return [path]
 
-    return sorted(one for one in path.rglob('*.py')
-                  if not any(part in CODE_LINT_SKIP for part in one.parts))
+    return file_walk(path, ('.py',), skip=CODE_LINT_WALK_SKIP, prune=_is_nested_checkout)
 
 
 def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
@@ -1836,10 +1853,7 @@ def _package_checks(root: Path, profile: str, changes) -> list:
     out, seen = [], set()
     taken = frozenset(getattr(sys, 'stdlib_module_names', ()))
 
-    for one in sorted(root.rglob('*.py')):
-        if any(part in CODE_LINT_SKIP for part in one.parts):
-            continue
-
+    for one in file_walk(root, ('.py',), skip=CODE_LINT_WALK_SKIP, prune=_is_nested_checkout):
         if 'tests' in one.parts:
             continue                      # a suite dir is not a package the rule judges
 
