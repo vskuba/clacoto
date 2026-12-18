@@ -134,6 +134,16 @@ def test_cli_check_and_docs_exit_codes(tmp_path, capsys):
     assert 'updated' in out and 'docs blocks are current' in out
 
 
+def test_cli_only_restricts_to_the_named_files(tmp_path, capsys):
+    """--docs --only regenerates just the named registered file; the others stay drifted."""
+    root = _fake_tree(tmp_path)
+    assert db._main(['--root', str(root), '--docs', '--only', 'docs/readme.md']) == 0
+    out = capsys.readouterr().out
+    assert 'docs/readme.md' in out and 'docs/claude/hook/readme.md' not in out
+    assert db._main(['--root', str(root), '--check', '--only', 'docs/readme.md']) == 0
+    assert db._main(['--root', str(root), '--check']) == 1
+
+
 def test_layer_dir_ignores_a_foreign_tree_with_its_own_readme(tmp_path):
     """An extension with docs/readme.md but without the layer's source is not held to the layer's blocks."""
     (tmp_path / 'docs').mkdir()

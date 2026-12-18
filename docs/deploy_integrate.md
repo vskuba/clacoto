@@ -13,7 +13,7 @@
 | Step | What happens | On failure |
 |------|--------------|------------|
 | `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch: commits ahead whose `git patch-id` matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note naming what was dropped (§4) | a dirty worktree or a foreign directory at the stable path stops the run |
-| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§4) is skipped with a note; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)` | anything unresolved: the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts |
+| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§4) is skipped with a note; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)`; when the mechanical resolver cannot finish and every conflicted hunk lies in generated docs, `deploy_.deploy_regen` regenerates them in the worktree and the pick continues, the row says `regenerated: <files>` (§6) | anything unresolved: the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
 | `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); with `--fast` only the selected tests (§3) | the same |
@@ -130,9 +130,20 @@ A failing check prints the tail of its output (20 lines) and saves the whole out
 error text. A conflict is first tried by `git_.git_conflict` (the mechanical kinds: identical
 sides, one-sided changes, additive unions — registry tails, table rows, imports); a fully
 resolved pick is staged and continued with the original author and the profile committer
-identity, and the checks after it are the safety net. Anything unresolved names the files,
-their hunk counts and every unresolved hunk with its base/ours/theirs excerpts before the
-abort, so the report survives the cleanup.
+identity, and the checks after it are the safety net.
+
+When the mechanical resolver cannot finish, `deploy_.deploy_regen` asks whether EVERY
+conflicted hunk lies in generated content the layer can render again: a docs block of the
+`docs_blocks.DOCS_BLOCKS` registry (the about page's fact blocks included), the whole
+generated pages `docs/env_registry.md` and `docs/alias_registry.md`, or the packaged About
+mirror `src/clacoto/docs_/about/clacoto.html`. If so, it takes either side of each hunk,
+reruns the generators in the integration worktree on its own code (`docs_blocks --docs
+--only <files>`, the page modules' `--docs`, the packaged sync), and the pick is staged and
+continued the same way — the row says `regenerated: <files>`. A conflict outside generated
+content, a hunk outside a registered block, or a failed generator refuses the regeneration:
+the pick aborts as before. Anything unresolved names the files, their hunk counts and every
+unresolved hunk with its base/ours/theirs excerpts before the abort, so the report survives
+the cleanup.
 
 ## 7. `--gc` — the loop's own temp outputs
 

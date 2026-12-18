@@ -23,6 +23,7 @@ CLI:
     python -m clacoto.docs_.docs_blocks --check     # drift findings; exit 1 when any
     python -m clacoto.docs_.docs_blocks             # list the registry
     python -m clacoto.docs_.docs_blocks --root DIR  # the tree to work on (default: cwd)
+    python -m clacoto.docs_.docs_blocks --docs --only docs/readme.md  # just these registered files
 """
 import argparse
 import ast
@@ -355,19 +356,25 @@ def _docs_blocks_hook_checks(root: Path) -> dict:
 def _main(argv) -> int:
     ap = argparse.ArgumentParser(prog='docs_blocks', description=__doc__.splitlines()[1])
     ap.add_argument('--root', default='.', help='the tree whose docs blocks are regenerated or checked')
+    ap.add_argument('--only', nargs='+', metavar='FILE',
+                    help='restrict --docs/--check to these registered files (repo-relative paths)')
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument('--docs', action='store_true', help='regenerate the registered blocks in place')
     mode.add_argument('--check', action='store_true', help='report drift findings; exit 1 when any')
     args = ap.parse_args(argv)
     root = Path(args.root)
+    registry = DOCS_BLOCKS
+    if args.only:
+        wanted = {one.replace(os.sep, '/') for one in args.only}
+        registry = [row for row in DOCS_BLOCKS if row[0] in wanted]
     if args.check:
-        findings = docs_blocks_drift(root)
+        findings = docs_blocks_drift(root, registry)
         for one in findings:
             print(f"{one['level']}: {one['where']}: {one['what']}")
         print(f'{len(findings)} finding(s)' if findings else 'docs blocks are current')
         return 1 if findings else 0
     if args.docs:
-        for one in docs_blocks_regenerate(root):
+        for one in docs_blocks_regenerate(root, registry):
             print(f"{one['where']}: {one['what']}")
         return 0
     print('Registered docs blocks:')

@@ -21,6 +21,7 @@ import clacoto.deploy_.deploy_integrate as di
 from clacoto.config_.config_root import config_root_git
 from clacoto.deploy_.deploy_integrate import (deploy_integrate, deploy_integrate_format,
                                               deploy_integrate_profile)
+from clacoto.docs_.docs_blocks import docs_blocks_regenerate
 
 
 # ————— the loop, green paths —————
@@ -223,6 +224,50 @@ def test_pick_auto_resolves_a_registry_tail_conflict(tmp_path):
     assert text == "ORDER = ('a', 'b', 'c', 'd')\n"
     assert config_root_git(res['worktree'], 'status', '--porcelain') == ''
     assert config_root_git(res['worktree'], 'rev-parse', '--verify', 'CHERRY_PICK_HEAD') == ''
+
+
+# ————— generated-docs conflicts, regenerated —————
+
+def test_generated_docs_conflict_lands_with_regeneration(tmp_path):
+    """The busy-period case: both sides regenerated the about-glance counts from their own
+    code; the pick lands with the merged counts and the row names the regenerated files."""
+    repo = _docs_repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _rendered_commit(repo, 'src/clacoto/demo/extra.py', '"""Extra module."""\n', 'feature: a module')
+    _git(repo, 'checkout', '-q', 'master')
+    _rendered_commit(repo, 'src/clacoto/demo/extra_test.py', '"""A test."""\n', 'master: a test')
+    _profile(repo)
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    pick = next(one for one in res['steps'] if one['step'] == 'pick')
+    assert ('regenerated: docs/about/clacoto.html, src/clacoto/docs_/about/clacoto.html'
+            in pick['detail'])
+    page = _git(repo, 'show', 'master:docs/about/clacoto.html')
+    assert '<b>3</b><span>modules</span>' in page      # both sides' files are in the merged tree
+    assert '<b>1</b><span>tests</span>' in page
+    assert config_root_git(res['worktree'], 'status', '--porcelain') == ''
+
+
+def test_generated_and_code_conflict_together_still_stop(tmp_path):
+    """A generated conflict plus a real code conflict in one pick: the run stops as before."""
+    repo = _docs_repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    (repo / 'src/clacoto/demo/mod.py').write_text('"""Feature side."""\n', encoding='utf-8')
+    _rendered_commit(repo, 'src/clacoto/demo/extra.py', '"""Extra module."""\n', 'feature: both')
+    _git(repo, 'checkout', '-q', 'master')
+    (repo / 'src/clacoto/demo/mod.py').write_text('"""Master side."""\n', encoding='utf-8')
+    _rendered_commit(repo, 'src/clacoto/demo/extra_test.py', '"""A test."""\n', 'master: both')
+    _profile(repo)
+    tip = config_root_git(repo, 'rev-parse', 'master')
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert not res['ok']
+    assert 'mod.py' in res['error'] and 'UNRESOLVED' in res['error']
+    assert config_root_git(repo, 'rev-parse', 'master') == tip
+    assert config_root_git(res['worktree'], 'status', '--porcelain') == ''
 
 
 def test_auto_resolved_pick_keeps_author_and_takes_the_profile_committer(tmp_path, monkeypatch):
@@ -920,6 +965,30 @@ def _repo(tmp_path, name='demo') -> Path:
 def _commit(repo, file, text, message) -> None:
     """Write one file and commit it under the test identity."""
     (repo / file).write_text(text, encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', message)
+
+
+def _docs_repo(tmp_path) -> Path:
+    """A synthetic repo with a fake src/clacoto tree and the real rendered docs blocks.
+
+    No `__init__.py` under the fake package: it is a namespace portion, so the generator
+    subprocess still imports the real layer from the fallback path.
+    """
+    repo = _repo(tmp_path)
+    mod = repo / 'src' / 'clacoto' / 'demo' / 'mod.py'
+    mod.parent.mkdir(parents=True)
+    mod.write_text('"""A demo module."""\n', encoding='utf-8')
+    docs_blocks_regenerate(repo)
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'the rendered docs')
+    return repo
+
+
+def _rendered_commit(repo, file, text, message) -> None:
+    """Write one code file, regenerate the docs blocks from the new tree, commit it all."""
+    (repo / file).write_text(text, encoding='utf-8')
+    docs_blocks_regenerate(repo)
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', message)
 

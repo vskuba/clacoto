@@ -17,7 +17,7 @@ report; the default branch is never touched before `--land`, and never pushed.
 | Step       | What happens                                                                    |
 |------------|---------------------------------------------------------------------------------|
 | worktree   | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the default branch: commits ahead whose patch-id matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note listing what was dropped |
-| pick       | cherry-pick each ref; a local branch expands to `default..branch`, oldest first  |
+| pick       | cherry-pick each ref; a local branch expands to `default..branch`, oldest first; a conflict is auto-resolved mechanically, or regenerated when it lies wholly in generated docs |
 | precheck   | the profile's `precheck` command (layer default: `deploy_precheck`)             |
 | lint       | the profile's `lint` command, when set                                          |
 | test       | the profile's `test` command (layer default: the suite under a systemd memory scope); `--fast` runs only the tests the change touches (`code_deps_tests`), the default stays the full suite |
@@ -69,8 +69,13 @@ address is supplied when the environment lacks it.
 one-sided changes, additive unions — registry tails, table rows, imports). A fully resolved
 pick is staged and continued — the author stays the original's, the committer is the profile
 identity when set, else the current one — and the pick row says `auto-resolved N hunk(s)`;
-the checks after it are the safety net. Anything unresolved aborts the pick as before: the
-report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs
+the checks after it are the safety net. When the mechanical resolver cannot finish and EVERY
+conflicted hunk lies in generated content the layer can render again — a docs block of the
+`docs_blocks.DOCS_BLOCKS` registry (the about page included), the env/alias registry pages,
+the packaged About mirror — `deploy_.deploy_regen` takes either side, reruns the generators
+in the integration worktree on its own code, and the pick is staged and continued the same
+way; the pick row says `regenerated: <files>`. Anything unresolved aborts the pick as before:
+the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs
 excerpts; the default branch stays untouched. A commit already in the default branch (or
 already applied under another sha) is skipped with a note saying where it really is — the
 default branch, or the integration branch ahead of it (a kept pick); re-running the same command
@@ -106,6 +111,7 @@ if __package__ in (None, ''):
 
 from clacoto.config_.config_root import config_root_git, config_root_main_root
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
+from clacoto.deploy_.deploy_regen import deploy_regen_conflicts
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
 from clacoto.git_.git_commit import git_commit_ahead, git_commit_patch_id, git_commit_patch_ids
@@ -426,11 +432,13 @@ def _commits_note(wt, shas) -> str:
 def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None:
     """Cherry-pick the resolved commits onto the integration branch; the picks a failed run left
     on the branch are recognised by patch-id and skipped, mechanical conflicts are
-    auto-resolved, the rest abort and are reported."""
+    auto-resolved, conflicts wholly in generated docs are regenerated, the rest abort and
+    are reported."""
     started = time.monotonic()
     wt = res['worktree']
     kept_ids = {one for one in git_commit_patch_ids(wt, res['kept']).values() if one}
     env = _pick_env(wt, profile)
+    python = project_setup_python(str(main))
     picked = []
     for sha in shas:
         if git_ref_is_ancestor(wt, sha):
@@ -444,7 +452,8 @@ def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None
             notes.append(f'{sha[:12]}: already picked on {res["branch"]} '
                          f'(ahead of {res["default"]}) — skipped')
             continue
-        got = git_pick_apply(wt, sha, env=env)
+        got = git_pick_apply(wt, sha, env=env,
+                             regen=lambda repo: deploy_regen_conflicts(repo, python=python))
         if got['status'] == 'empty':
             notes.append(f'{sha[:12]}: already applied — skipped')
             continue
@@ -454,6 +463,8 @@ def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None
         picked.append(sha)
         if got['resolved_hunks']:
             notes.append(f'{sha[:12]}: auto-resolved {got["resolved_hunks"]} hunk(s)')
+        if got.get('regenerated'):
+            notes.append(f'{sha[:12]}: regenerated: {", ".join(got["regenerated"])}')
     res['picked'] = picked
     _row(res, 'pick', started, 'ok',
          '; '.join([f'{len(picked)} commit(s) onto {res["branch"]}', *notes]))

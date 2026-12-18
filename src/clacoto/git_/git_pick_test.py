@@ -1,5 +1,8 @@
-"""Checks for git_pick: a clean pick, an empty skip, a conflict aborted, an additive one resolved."""
+"""Checks for git_pick: a clean pick, an empty skip, a conflict aborted, an additive one resolved,
+a regen callback finishing what the mechanical resolver cannot."""
 import subprocess
+
+from pathlib import Path
 
 import pytest
 
@@ -10,7 +13,7 @@ def test_clean_pick_applies_the_commit(repo):
     """A pick with no conflict lands the commit and reports no resolved hunks."""
     sha = _branch_change(repo, 'b.txt', 'two\n', 'feature: two')
     got = m.git_pick_apply(repo, sha)
-    assert got == {'status': 'picked', 'resolved_hunks': 0}
+    assert got == {'status': 'picked', 'resolved_hunks': 0, 'regenerated': []}
     assert (repo / 'b.txt').read_text() == 'two\n'
 
 
@@ -48,6 +51,66 @@ def test_additive_conflict_is_auto_resolved(repo):
     assert got['status'] == 'picked' and got['resolved_hunks'] >= 1
     assert (repo / 'a.txt').read_text() == 'one\nmaster line\nfeature line\n'
     assert _git(repo, 'status', '--porcelain') == ''
+
+
+def test_regen_callback_finishes_a_conflict_the_resolver_cannot(repo):
+    """A regen callback that rewrites the conflicted file: the pick continues, files named."""
+    sha = _branch_change(repo, 'a.txt', 'feature side\n', 'feature: edit')
+    (repo / 'a.txt').write_text('master side\n')
+    _git(repo, 'add', 'a.txt')
+    _git(repo, 'commit', '-qm', 'master: edit the same line')
+
+    def regen(where):
+        (Path(where) / 'a.txt').write_text('regenerated\n')
+        return ['a.txt']
+
+    got = m.git_pick_apply(repo, sha, regen=regen)
+    assert got['status'] == 'picked' and got['regenerated'] == ['a.txt']
+    assert (repo / 'a.txt').read_text() == 'regenerated\n'
+    assert _git(repo, 'status', '--porcelain') == ''
+    assert _git(repo, 'rev-parse', '--verify', '--quiet', 'CHERRY_PICK_HEAD', check=False) == ''
+
+
+def test_regen_refusal_keeps_the_original_abort_and_report(repo):
+    """A callback returning None changes nothing: the pick aborts with the conflict report."""
+    sha = _branch_change(repo, 'a.txt', 'feature side\n', 'feature: edit')
+    (repo / 'a.txt').write_text('master side\n')
+    _git(repo, 'add', 'a.txt')
+    _git(repo, 'commit', '-qm', 'master: edit the same line')
+    with pytest.raises(RuntimeError) as bad:
+        m.git_pick_apply(repo, sha, regen=lambda where: None)
+    assert 'a.txt' in str(bad.value)
+    assert (repo / 'a.txt').read_text() == 'master side\n'
+    assert _git(repo, 'rev-parse', '--verify', '--quiet', 'CHERRY_PICK_HEAD', check=False) == ''
+
+
+def test_regen_that_leaves_markers_is_not_trusted(repo):
+    """A callback naming files but leaving conflict markers behind: the pick still aborts."""
+    sha = _branch_change(repo, 'a.txt', 'feature side\n', 'feature: edit')
+    (repo / 'a.txt').write_text('master side\n')
+    _git(repo, 'add', 'a.txt')
+    _git(repo, 'commit', '-qm', 'master: edit the same line')
+    with pytest.raises(RuntimeError):
+        m.git_pick_apply(repo, sha, regen=lambda where: ['a.txt'])
+    assert (repo / 'a.txt').read_text() == 'master side\n'
+    assert _git(repo, 'rev-parse', '--verify', '--quiet', 'CHERRY_PICK_HEAD', check=False) == ''
+
+
+def test_regen_error_does_not_replace_the_conflict_report(repo):
+    """A raising callback is a refusal: the pick aborts with git's words, not the callback's."""
+    sha = _branch_change(repo, 'a.txt', 'feature side\n', 'feature: edit')
+    (repo / 'a.txt').write_text('master side\n')
+    _git(repo, 'add', 'a.txt')
+    _git(repo, 'commit', '-qm', 'master: edit the same line')
+
+    def regen(where):
+        raise RuntimeError('generator exploded')
+
+    with pytest.raises(RuntimeError) as bad:
+        m.git_pick_apply(repo, sha, regen=regen)
+    assert 'generator exploded' not in str(bad.value)
+    assert 'a.txt' in str(bad.value)
+    assert _git(repo, 'rev-parse', '--verify', '--quiet', 'CHERRY_PICK_HEAD', check=False) == ''
 
 
 def test_conflicts_counts_the_markers(repo):
