@@ -1,9 +1,11 @@
 """Tests for the Tests section collector: the suite-run records (with the `fast` subset), the
 integrate backfill and its dedupe against live runs, the per-day buckets, the memory fold (peaks,
 worker peak, cap lines, per-run rows), the module coverage snapshot, and the KPI mirror."""
+import time
+
 from clacoto.tool_ import tool_stats_tests as tst
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
-from clacoto.tool_.tool_stats import tool_stats_kpi_value, tool_stats_model
+from clacoto.tool_.tool_stats import TOOL_STATS_FAST_BORN, tool_stats_kpi_value, tool_stats_model
 
 NOW = tool_stable_test_clock_now()
 
@@ -271,9 +273,9 @@ def test_tests_page_spec_and_title():
     """The section is titled 'Tests' in the QUALITY group; the main memory chart is the per-event
     bar timeseries (`eventbars` over `mem_runs`, the run total and the top-worker tick) with the
     cap/look refs and an honest empty note; the memory tiles aggregate the window max; the fast
-    subset series, the coverage ratio series and the per-run table stayed; faillog and slowest
-    stayed; every layout slot names a real widget.
-
+    tile carries its dash semantics (`capable`/`born`/`na`/`note`); the subset series, the
+    coverage ratio series and the per-run table stayed; faillog and slowest stayed; every layout
+    slot names a real widget.
     Search: tests page section spec, eventbars memory chart spec, refs lines widget spec,
     coverage ratio widget, window max memory kpi, layout slots.
     """
@@ -290,6 +292,9 @@ def test_tests_page_spec_and_title():
     assert 'max in window' in widgets['mem_peak']['label']
     runs = widgets['runs_day']
     assert {s['metric'] for s in runs['series']} == {'runs', 'runs_fast'}
+    fast = widgets['fast_runs']
+    assert fast['capable'] == 'runs_integrate' and fast['born'] == TOOL_STATS_FAST_BORN
+    assert fast['na'] == '—' and fast['note'].startswith('since 18.12')
     cov = widgets['coverage_day']['series'][0]
     assert cov['num'] == 'cov_tested' and cov['den'] == 'cov_total'
     assert {c['key'] for c in widgets['mem_runs']['columns']} == {'key', 'project', 'suite', 0, 1}
@@ -317,6 +322,29 @@ def test_coverage_kpi_mirror(tmp_path, monkeypatch):
     kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
     assert tool_stats_kpi_value(model, 'clacoto', kpis['coverage'], model['days']) == 75.0
     assert tool_stats_kpi_value(model, 'clacoto', kpis['fast_runs'], model['days']) == 1
+
+
+def test_fast_tile_dash_when_no_run_could_be_fast(tmp_path, monkeypatch):
+    """A zero of the fast tile is a fact only when some integrate run in the window could have
+    carried the marker. No integrate run at all → None (the page shows the `na` glyph, never a
+    bare 0); an integrate run on or after the born day that was not fast → a real 0; an integrate
+    run that predates the marker's birth → None again — history the marker never covered.
+
+    Search: fast runs kpi dash na, born day marker history, no capable integrate runs.
+    """
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    for name in ('a', 'b', 'c'):
+        (tmp_path / name).mkdir()
+    kpi = {'type': 'kpi', 'id': 'fast_runs', 'metric': 'runs_fast', 'capable': 'runs_integrate',
+           'born': TOOL_STATS_FAST_BORN, 'na': '—'}
+    manual = _model_with([_run(NOW - 3600, trigger='manual')], tmp_path / 'a')
+    assert tool_stats_kpi_value(manual, 'clacoto', kpi, manual['days']) is None
+    integrate = _model_with([_run(NOW - 3600, trigger='integrate')], tmp_path / 'b')
+    assert tool_stats_kpi_value(integrate, 'clacoto', kpi, integrate['days']) == 0
+    old = NOW - 10 * 86400                    # a day before the marker was born
+    assert time.strftime('%Y-%m-%d', time.localtime(old)) < TOOL_STATS_FAST_BORN
+    preborn = _model_with([_run(old, trigger='integrate')], tmp_path / 'c')
+    assert tool_stats_kpi_value(preborn, 'clacoto', kpi, preborn['days']) is None
 
 
 # ── implementation details ──────────────────────────────────────────────────

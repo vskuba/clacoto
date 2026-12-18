@@ -85,7 +85,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 8  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 9  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -94,6 +94,8 @@ TOOL_STATS_MODEL_VERSION = 8  # 5: the All tools table declares value `tabs` (or
                               #    (`neutral3`/`neutral4` join the renderer's palette)
                               # 8: `eventbars` — one bar per event of an item map (the Tests memory
                               #    chart), the item meta carries `t`; a KPI may aggregate `max`
+                              # 9: a KPI may declare `capable`/`born`/`na`/`note` — a zero that
+                              #    could not have been nonzero reads as the `na` glyph, not a 0
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -113,6 +115,10 @@ TOOL_STATS_SEARCHLOG_ROW_LEN = 1 + len(TOOL_FIND_OUTCOME_KINDS) + 1
 TOOL_STATS_GATE_WINDOW_MIN = 10
 # A deploy run: consecutive `deploy.integrate` step events of one repo within this gap are one run.
 TOOL_STATS_DEPLOY_RUN_GAP = 600
+# The day the `CLACOTO_TESTS_FAST` marker was born (`deploy_integrate --fast` started marking the
+# selected runs; commit 28bfb914). A window whose integrate runs all precede it could not have held
+# a fast run at all — the tile says so with '—', never with a bare 0.
+TOOL_STATS_FAST_BORN = '2026-12-18'
 
 # Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
 TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
@@ -840,7 +846,21 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
             return 0
         ratio = (agg['metrics'].get(w['num'], 0) or 0) / den
         return ratio if w.get('format') == 'dec' else 100 * ratio
-    return agg['metrics'].get(w.get('metric'), 0) or 0
+    value = agg['metrics'].get(w.get('metric'), 0) or 0
+    if value == 0 and w.get('capable'):
+        # a zero of a metric that could not have been nonzero here is not a fact, it is silence:
+        # no day in the window carries a run even able to take the marker (`born`) — the tile shows
+        # its `na` glyph with the note, never a bare 0. The JS kpiCompute mirrors this exactly.
+        born = str(w.get('born') or '')
+        for day in days:
+            if born and day < born:
+                continue
+            by_proj = (sec.get('data') or {}).get(day) or {}
+            for proj in ([project] if project else list(by_proj)):
+                if (by_proj.get(proj) or {}).get(w['capable']):
+                    return value
+        return None
+    return value
 
 
 def _tool_stats_acquire(*, refresh=False, interval='', since='', until='', project='', root='',
@@ -1300,7 +1320,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     legend, `kind`/`marker_kind` the palette; the item meta `t` (epoch seconds) orders the bars on
     the time axis and feeds the tooltip, `short`/`project` name the event. It carries the same
     `refs` and an `empty` note for a window with no events — never a fake 0..1 axis. A KPI with
-    `agg: 'max'` is the highest value of its metric over the whole window (the memory tiles).
+    `agg: 'max'` is the highest value of its metric over the whole window (the memory tiles). A
+    KPI may declare `capable` + `born`: a zero whose window holds no day at or after `born` carrying
+    the capable metric could not have been nonzero — the tile shows its `na` glyph instead of the
+    bare 0, and a `note` line under the label explains the reading (the fast-runs tile).
     A table may also declare `tabs` — value tabs over one column/item-meta field:
     `{key, all, order?, labels?}` names the field, the "everything" tab label, the tab order and
     the per-value labels; a renderer that knows tabs draws the strip in place of the plain title
@@ -1541,7 +1564,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'agg': 'last', 'metric': 'tests_collected'},
             {'type': 'kpi', 'id': 'suite_runs', 'label': 'Suite runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'fast_runs', 'label': 'Started with `fast`',
-             'metric': 'runs_fast'},
+             'metric': 'runs_fast', 'capable': 'runs_integrate', 'born': TOOL_STATS_FAST_BORN,
+             'na': '—',
+             'note': f'since {int(TOOL_STATS_FAST_BORN[8:10])}.'
+                     f'{int(TOOL_STATS_FAST_BORN[5:7])} — fast = only the tests of changed modules'},
             {'type': 'kpi', 'id': 'full_pass_rate', 'label': 'Full-run pass rate',
              'num': 'full_pass', 'den': 'runs_full', 'format': 'pct'},
             {'type': 'kpi', 'id': 'coverage', 'label': 'Modules with a co-located test',
@@ -1620,7 +1646,9 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 '"Started with `fast`" is the subset `deploy_integrate --fast` narrowed through '
                 'the `code_deps_tests` selection — recorded at the source (`CLACOTO_TESTS_FAST`, '
                 'only when the selected paths reached the command; a FULL fallback runs the whole '
-                'suite and is not counted as fast).',
+                'suite and is not counted as fast). The tile carries its sub-label since 18.12, '
+                'the day the marker was born: a window with no integrate run at or after that day '
+                'could not have held a fast run, so it reads `—`, never a bare 0.',
                 'Coverage: of a repo\'s TOOL modules (non-test `.py`, test files, conftest/setup '
                 'glue and `tests/` dirs excluded), the percent that has a sibling `<module>_test.py` '
                 'in the same directory. This is coverage of the functionality BY TEST FILES — no '
