@@ -100,9 +100,10 @@ def test_temp_home_child_writes_nothing_real(tmp_path):
 
 def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     """A real-home session with an explicit temp journal records exactly one `tests.run` event
-    there (never the real journal): the counts, the partial suite kind and the integrate trigger.
+    there (never the real journal): the counts, the partial suite kind, the integrate trigger and
+    the fast marker — the `--fast` selection of the loop recorded at its source.
 
-    Search: tests run emission one event, suite run counts trigger journal write.
+    Search: tests run emission one event, suite run counts trigger journal write, fast marker.
     """
     from clacoto.tests_ import tests_isolation as iso
     journal = tmp_path / 'events.jsonl'
@@ -113,7 +114,7 @@ def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     (foreign / 'test_x.py').write_text('def test_a():\n    assert True\n', encoding='utf-8')
     env = {**os.environ, 'HOME': str(iso._REAL_HOME), 'PYTHONPATH': str(SRC),
            'PYTHONDONTWRITEBYTECODE': '1', 'CLACOTO_JOURNAL_FILE': str(journal),
-           'CLACOTO_TESTS_TRIGGER': 'integrate'}
+           'CLACOTO_TESTS_TRIGGER': 'integrate', 'CLACOTO_TESTS_FAST': '1'}
     done = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                            str(foreign / 'test_x.py')],
                           cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
@@ -125,6 +126,7 @@ def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     assert payload['collected'] == 1 and payload['passed'] == 1 and payload['failed'] == 0
     assert payload['suite'] == 'partial'       # an explicit file argument narrows the run
     assert payload['trigger'] == 'integrate'   # the launcher's marker reached the plugin
+    assert payload['fast'] is True             # the selected-run marker reached the event too
     assert payload['exitstatus'] == 0
 
 
@@ -211,7 +213,7 @@ def test_memory_watch_rss_ignores_a_test_sysconf_stub(monkeypatch):
 
 def test_memory_payload_is_the_flat_record_the_report_reads(tmp_path):
     """The `tests.memory` payload: run id, repo, suite kind, timestamp, per-worker peak MiB, the
-    worker sum, top tests."""
+    worker sum, the fast marker, the run's cap, top tests."""
     from clacoto.tests_ import tests_isolation as iso
     from types import SimpleNamespace
 
@@ -222,6 +224,7 @@ def test_memory_payload_is_the_flat_record_the_report_reads(tmp_path):
         _clacoto_mem_top = [[12.3, 'a::t1', 'gw0'], [5.0, 'b::t2', 'gw1']]
         _clacoto_tests_cwd = str(tmp_path)
         _clacoto_tests_start = 1000.0
+        _clacoto_tests_fast = True
 
     class Sess:
         config = Cfg()
@@ -232,10 +235,35 @@ def test_memory_payload_is_the_flat_record_the_report_reads(tmp_path):
     assert payload['total_mib'] == 500.0                # the sum the memory ceiling is judged against
     assert payload['suite'] == 'full'
     assert payload['repo'] == tmp_path.name
+    assert payload['fast'] is True                      # the launcher's selection mark rides too
+    assert isinstance(payload['cap_mib'], float) and payload['cap_mib'] >= 0.0
     assert payload['run'].startswith('1000-')
     assert isinstance(payload['ts'], float)
     assert payload['top'][0] == {'id': 'a::t1', 'grow_mib': 12.3, 'worker': 'gw0'}
     assert iso._clacoto_tests_memory_payload(type('S', (), {'config': type('C', (), {})})()) is None
+
+
+def test_mem_cap_reads_the_run_cgroup(tmp_path):
+    """The cap is the run's own cgroup2 `memory.max` — bytes to MiB; `max`, a foreign hierarchy
+    line, a missing file or a junk value all answer 0: no line, never a guessed one.
+
+    Search: cgroup memory cap read, memory max mib conversion, no cap sentinel zero.
+    """
+    from clacoto.tests_ import tests_isolation as iso
+    proc = tmp_path / 'cgroup'
+    scope = tmp_path / 'cg' / 'user.slice' / 'run-x.scope'
+    scope.mkdir(parents=True)
+    proc.write_text('0::/user.slice/run-x.scope\n', encoding='utf-8')
+    (scope / 'memory.max').write_text('3221225472\n', encoding='utf-8')      # 3 GiB
+    assert iso._tests_isolation_mem_cap_mib(str(proc), str(tmp_path / 'cg')) == 3072.0
+    (scope / 'memory.max').write_text('max\n', encoding='utf-8')
+    assert iso._tests_isolation_mem_cap_mib(str(proc), str(tmp_path / 'cg')) == 0.0
+    (scope / 'memory.max').write_text('junk\n', encoding='utf-8')
+    assert iso._tests_isolation_mem_cap_mib(str(proc), str(tmp_path / 'cg')) == 0.0
+    proc.write_text('1:name=systemd:/x\n', encoding='utf-8')                 # not v2 unified
+    assert iso._tests_isolation_mem_cap_mib(str(proc), str(tmp_path / 'cg')) == 0.0
+    assert iso._tests_isolation_mem_cap_mib(str(tmp_path / 'gone'),
+                                            str(tmp_path / 'cg')) == 0.0
 
 
 # ── the bench level ──

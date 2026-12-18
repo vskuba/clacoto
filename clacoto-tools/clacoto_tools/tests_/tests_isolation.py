@@ -115,6 +115,10 @@ TESTS_BENCH_ENV = 'CLACOTO_TESTS_BENCH'
 # a bare `pytest` carries nothing and reads 'manual'. Captured at configure, before the env drop.
 TESTS_RUN_TRIGGER_ENV = 'CLACOTO_TESTS_TRIGGER'
 TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
+# The launcher marks a SELECTED run: `deploy_integrate --fast` sets it only when its
+# `code_deps_tests` selection actually reached the command (paths appended); a FULL decision
+# falls back to the whole suite and carries no mark. Read at configure, before the env drop.
+TESTS_FAST_ENV = 'CLACOTO_TESTS_FAST'
 # How many of the slowest test ids one suite-run event carries.
 TESTS_RUN_SLOWEST = 5
 # How many of the biggest RSS-growth tests one worker keeps and the session reports.
@@ -236,16 +240,17 @@ def tests_isolation_configure(config):
 
     The suite-run context (`tests.run`) is captured here too, BEFORE the drop and before any
     fixture swaps `HOME`: the launch directory, the home the process started with, the trigger
-    marker and the bench switch. The per-test temporary homes never touch these — the one event a
-    real session writes lands in the home it was launched with. The journal target itself is a core
-    concern: the seam's subscribers capture it from the live launch environment here, before the drop
-    removes the journal env overrides (`tests_seam_configure`), so the universal plugin names no
-    journal path and no core module.
+    marker, the fast marker and the bench switch. The per-test temporary homes never touch these —
+    the one event a real session writes lands in the home it was launched with. The journal target
+    itself is a core concern: the seam's subscribers capture it from the live launch environment
+    here, before the drop removes the journal env overrides (`tests_seam_configure`), so the
+    universal plugin names no journal path and no core module.
     """
     config._clacoto_tests_cwd = os.getcwd()
     config._clacoto_tests_home = Path(os.environ.get('HOME') or Path.home()).expanduser()
     trigger = os.environ.get(TESTS_RUN_TRIGGER_ENV, '').strip()
     config._clacoto_tests_trigger = trigger if trigger in TESTS_RUN_TRIGGERS else 'manual'
+    config._clacoto_tests_fast = os.environ.get(TESTS_FAST_ENV, '').strip() == '1'
     config._clacoto_tests_bench = os.environ.get(TESTS_BENCH_ENV, '').strip() == '1'
     tests_seam.tests_seam_configure({'home': str(config._clacoto_tests_home),
                                      'cwd': config._clacoto_tests_cwd})
@@ -649,8 +654,8 @@ def _clacoto_tests_slowest(stats) -> list:
 
 
 def _clacoto_tests_run_payload(session, exitstatus):
-    """The session's machine facts: counts, seconds, workers, trigger, the slowest ids; None when
-    nothing ran (a collection-only or empty session is not a suite run).
+    """The session's machine facts: counts, seconds, workers, trigger, the fast marker, the
+    slowest ids; None when nothing ran (a collection-only or empty session is not a suite run).
 
     Search: tests run payload, pytest session counts duration slowest.
     """
@@ -676,6 +681,7 @@ def _clacoto_tests_run_payload(session, exitstatus):
         'workers': _clacoto_tests_workers(config),
         'exitstatus': int(exitstatus),
         'trigger': getattr(config, '_clacoto_tests_trigger', 'manual'),
+        'fast': bool(getattr(config, '_clacoto_tests_fast', False)),
         'slowest': _clacoto_tests_slowest(stats),
     }
 
@@ -748,6 +754,40 @@ def _tests_isolation_rss_mib() -> float:
     return _tests_isolation_rss_pages() * _TESTS_MEM_PAGE_SIZE / 1048576.0
 
 
+def _tests_isolation_mem_cap_mib(proc: str = '/proc/self/cgroup',
+                                 base: str = '/sys/fs/cgroup') -> float:
+    """The memory ceiling this process runs under, MiB; 0 — no ceiling to draw against.
+
+    Search: cgroup memory limit of the run, systemd scope memory max read, memory ceiling mib.
+
+    The suite of the ecosystem runs inside a scoped launch (`systemd-run --user --scope -p
+    MemoryMax=…`), so the cap the peaks must be judged against is the process's OWN cgroup2
+    limit, not a number a report repeats from the profile: the journal carries what the run
+    really had. The path comes from `/proc/self/cgroup` (`0::<path>` on the unified hierarchy);
+    an unrestricted cgroup answers `max`. Outside a scope, on a foreign hierarchy or a denied
+    read — 0: no line on the chart, never a guessed one. (`proc`/`base` stand where the kernel
+    files for the tests; production calls read the real ones.)
+    """
+    try:
+        rel = ''
+        with open(proc, encoding='utf-8') as handle:
+            for line in handle:
+                parts = line.rstrip('\n').split(':', 2)
+                if len(parts) == 3 and parts[0] == '0' and parts[2].startswith('/'):
+                    rel = parts[2]
+        if not rel:
+            return 0.0
+        raw = (Path(base) / rel.lstrip('/') / 'memory.max').read_text().strip()
+    except (OSError, ValueError):
+        return 0.0
+    if raw in ('', 'max'):
+        return 0.0
+    try:
+        return round(int(raw) / 1048576.0, 1)
+    except ValueError:
+        return 0.0
+
+
 def _tests_isolation_mem_record(nodeid, delta_mib) -> None:
     """Keep the biggest retained RSS growths of this worker, bounded to TESTS_MEM_TOP_N."""
     delta = round(delta_mib, 1)
@@ -796,7 +836,8 @@ def _tests_isolation_mem_summary(terminalreporter) -> None:
 
 
 def _clacoto_tests_memory_payload(session) -> dict | None:
-    """The session's memory facts: run id, repo, suite kind, timestamp, per-worker peak MiB, sums, top tests.
+    """The session's memory facts: run id, repo, suite kind, timestamp, per-worker peak MiB, sums,
+    the fast marker, top tests.
 
     Search: tests memory payload, worker peak rss top growth record.
 
@@ -821,6 +862,8 @@ def _clacoto_tests_memory_payload(session) -> dict | None:
         'workers': workers,
         'peak': max(workers.values()),
         'total_mib': round(sum(workers.values()), 1),
+        'cap_mib': _tests_isolation_mem_cap_mib(),
+        'fast': bool(getattr(config, '_clacoto_tests_fast', False)),
         'top': top,
     }
 

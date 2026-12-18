@@ -356,6 +356,10 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_TESTS_BENCH', 'run the bench-level tests inside a full run (1 — on); '
                  'unset — they skip out of the default run unless `-m clacoto_bench` asks',
                  owner='tests_/tests_isolation.py'),
+    ConfigEnvVar('CLACOTO_TESTS_FAST', 'the run is the `--fast` selection of deploy_integrate '
+                 '(1 — on): the tests.run/tests.memory events carry `fast: true`; unset — a plain '
+                 'run. Set only when the selected paths reached the command, not on a FULL fallback',
+                 default='', owner='tests_/tests_isolation.py'),
 
     # --- code analysis ---
     # (Variables owned by graduated domain tools are declared by the extension itself
