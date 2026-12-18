@@ -80,13 +80,16 @@ from clacoto.clacoto.code_.code_domain import code_domain_keep, code_domain_of_n
 # What stands for the core: the nested namespace `clacoto.clacoto.*` by prefix, plus the
 # core-in-place packages where they stand — `tool_`, `project`, `code_`, `deploy_`, `cct`,
 # `commit_`, `claude_` — the floors that are core in place (hooks/claude_hook and
-# scripts/claude_plugin do not move), and the root registry/bootstrap `clacoto_path`.
+# scripts/claude_plugin do not move), the root registry/bootstrap `clacoto_path`, and the
+# self-documentation engine `docs_` (the About-page generator and the docs-blocks engine
+# render the layer's own facts — core by nature, so their reads of core constants and
+# discovery helpers are core reading core, not a tool reaching in).
 # This is the one core list the nine rules state (`docs/clacoto.md`, `docs/ecosystem.md`);
 # keep it in step with them. `commit_`/`claude_` are core per ecosystem.md §1;
 # `clacoto_path` is the core path/registry plumbing a universal tool reaches only through
-# its CLI bootstrap — all three must be seen here, not folded into the universal side.
+# its CLI bootstrap — all must be seen here, not folded into the universal side.
 CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_',
-                  'claude_hook', 'claude_plugin', 'clacoto_path')
+                  'claude_hook', 'claude_plugin', 'clacoto_path', 'docs_')
 
 # The universal media floors and their order (owner rule 7: the universal tools depend on
 # each other only top-down — no cycles). Bottom → top: http_ (transport), data_ (mask),

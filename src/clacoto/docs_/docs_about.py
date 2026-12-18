@@ -11,11 +11,17 @@ leaving the page lying. Five blocks live in `docs/about/clacoto.html`:
     about-namespaces    one row per namespace under `src/clacoto`, subject from its docstring
     about-hooks         the hook checks table, rendered from CLACOTO_HOOK_CHECKS / EVENTS
     about-entry-points  console scripts, cct commands, skills, hook targets — from the files
-    about-extensions    the extension seams, rendered from the discovery modules' constants
+    about-extensions    the extension seams from the discovery modules' constants, plus the
+                        installed extension list rendered from discovery (never a hardcoded name)
 
-The renderers walk the tree with `os`, `ast`, `json` and `tomllib` only and never import the
-code they describe. A missing directory degrades to a note row, never a crash; the same tree
-always renders the same bytes, so a regenerated page never drifts on its own.
+`docs_` is core-in-place (`docs/ecosystem.md` §1): the About page renders the layer's own
+facts, so reading the core's registration tables and constants is core reading core. The
+seam tables and constants are still parsed from the tree with `ast` (a docs run describes the
+tree it is pointed at, and is never broken by importing the code it reads); the installed
+extension list alone comes from live discovery — the `clacoto.extensions` entry-point group
+and the enabled clacoto-dependent plugins through the `clacoto_path` registry helpers. A
+missing directory degrades to a note row, never a crash; the same tree always renders the
+same bytes, so a regenerated page never drifts on its own.
 """
 import ast
 import json
@@ -252,15 +258,22 @@ def docs_about_entry_points(root) -> str:
     return ''.join(parts)
 
 
-def docs_about_extensions(root) -> str:
+def docs_about_extensions(root, *, live=False) -> str:
     """The extension seams: the names and constants an extension builds against.
 
     Search: extension seams table, entry point group from code, base version contract
 
     Rendered from the discovery modules themselves — the entry-point group and contract of
     `clacoto_extensions.py`, the module families of `claude_plugin_ext.py` — plus a walk over
-    every `pyproject.toml` in the tree for extensions that declare themselves here. The tree
-    declares none by design: extensions live in their own repositories.
+    every `pyproject.toml` in the tree for extensions that declare themselves here. The base
+    names no extension: the page lists whatever is declared, and a neutral generic line when
+    there is none (the public repository ships that state).
+
+    `live` adds the installed extension list from discovery (`_about_installed_extensions`:
+    the entry-point group and the enabled clacoto-dependent plugins). It is opt-in because the
+    committed block must be reproducible from the tree on every machine — live installed
+    plugins are machine state, not tree state, so the registered (committed/drift-checked)
+    renderer leaves them out and a local live view passes `live=True` to list what is installed.
     """
     base = _about_constants(root, DOCS_ABOUT_EXT_MODULE,
                             ('CLACOTO_EXTENSIONS_GROUP', 'CLACOTO_EXTENSIONS_CONTRACT',
@@ -294,12 +307,17 @@ def docs_about_extensions(root) -> str:
     body = ''.join(f'<tr><td>{_esc(label)}</td><td>{value}</td><td>{_code(what)}</td></tr>'
                    for label, value, what in rows)
     declared = _about_declared(root)
+    installed = _about_installed_extensions() if live else []
+    lines = []
     if declared:
-        names = ', '.join(name for name, _ in declared)
-        tail = _note(f'Declared in this tree: {names}.')
+        lines.append('Declared in this tree: ' + ', '.join(name for name, _ in declared))
+    if installed:
+        lines.append('Installed: ' + ', '.join(installed))
+    if lines:
+        tail = _note('. '.join(lines) + '.')
     else:
         tail = _note('None declared in this tree — extensions live in their own repositories '
-                 '(clacoto-dsh, clacoto-session, clacoto-patterns) and join through the group above.')
+                     'and join through the group above.')
     return ('<div class="tablewrap"><table class="fact"><thead><tr><th>Seam</th>'
             '<th>Declared as</th><th>What it carries</th></tr></thead><tbody>'
             + body + '</tbody></table></div>' + tail)
@@ -355,8 +373,8 @@ def docs_about_html(folder: str = '') -> str:
     Search: about page html embed, self contained report about iframe srcdoc, about content inline,
     read the about clacoto page html
 
-    A report is often opened where only `stats.html` is exposed (a desktop document portal, the
-    clacoto-session `/stats` endpoint), so a relative `about.html` link is dead there. The About
+    A report is often opened where only `stats.html` is exposed (a desktop document portal, an
+    extension's `/stats` endpoint), so a relative `about.html` link is dead there. The About
     page therefore rides inside the report (rendered in an `iframe srcdoc`). The sources, freshest
     first: the checkout's `docs/about/clacoto.html`, the package copy
     `clacoto/docs_/about/clacoto.html`, then a copy already beside the report (`folder`). Empty
@@ -613,6 +631,39 @@ def _about_declared(root):
         for name, target in group.items():
             found.add((str(name), str(target)))
     return sorted(found)
+
+
+def _about_installed_extensions() -> list:
+    """The installed extension names from live discovery — never a hardcoded list.
+
+    Search: installed extensions for the about page, discover extension names, entry point
+    and enabled plugin extension list.
+
+    Two sources mirror the two installation modes (`docs/ecosystem.md` §3.5): the
+    `clacoto.extensions` entry-point group (`clacoto_extensions`) and the enabled Claude Code
+    plugins that depend on clacoto (the `clacoto_path` registry helpers — the same ones the
+    stats-renderer discovery uses). Failure-soft: a missing registry, a broken entry point or
+    an absent helper degrades to "none", never a crash. Sorted and deduplicated; the base
+    names no extension, it lists whatever it finds.
+    """
+    names = set()
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions  # noqa: PLC0415
+        for extension in clacoto_extensions():
+            name = str(extension.get('name') or '').strip()
+            if name:
+                names.add(name)
+    except Exception:  # noqa: BLE001 — no metadata backend / broken install: nothing discovered
+        pass
+    try:
+        from clacoto_path import (_plugin_depends_on_clacoto,  # noqa: PLC0415
+                                  _plugin_install_entries, clacoto_path_plugin_enabled)
+        for name, install in _plugin_install_entries(str(Path.home())):
+            if _plugin_depends_on_clacoto(install) and clacoto_path_plugin_enabled(name):
+                names.add(name)
+    except Exception:  # noqa: BLE001 — no plugin registry / helpers absent: nothing discovered
+        pass
+    return sorted(names)
 
 
 def _about_caption(text):

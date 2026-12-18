@@ -35,8 +35,8 @@ Four layers, one-way dependency arrow (owner, 2026-12-18):
 | **project tools** | a consumer app's `.clacoto/tools/` | universal tools; core only via its public API; never a plugin |
 
 The **core package list is stated once** in `docs/ecosystem.md` §1 (the nested namespace
-plus `tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `clacoto_path`
-and the `claude_hook`/`claude_plugin` floors — core-in-place during the transition).
+plus `tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `clacoto_path`,
+`docs_` and the `claude_hook`/`claude_plugin` floors — core-in-place during the transition).
 `code_deps.CODE_DEPS_CORE` is its mechanical mirror; keep the three in step.
 
 The nine rules:

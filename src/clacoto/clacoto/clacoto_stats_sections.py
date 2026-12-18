@@ -34,9 +34,9 @@ report model's shapes: `data[day][project]` holds the day's numeric metrics (`da
 `items` the static item metadata a `table`/`list`/`funnel` widget reads. `window` carries
 `{since, until, days, now, project, root}` so the section filters to the same interval and project
 as the base. The widget vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`) is the
-dashboard's one layout (`clacoto_dashboard/report_/assets/tool_report.html`); a section is data +
-widget specs, never template code, so a new section inherits the layout, the interval switch, the
-comparison and the project filter for free.
+discovered report page's one layout (the `clacoto.stats_renderer` page's `tool_report.html`); a
+section is data + widget specs, never template code, so a new section inherits the layout, the
+interval switch, the comparison and the project filter for free.
 
 Discovery has TWO sources, because an extension has two installation modes (`docs/ecosystem.md`
 §3.5): a pip dist registers the entry-point group above, while a Claude Code plugin install is a
@@ -46,7 +46,7 @@ interpreter) would silently lose every extension section. The second source is a
 
     {"contract": 1,
      "sections": [{"name": "subagents", "path": "scripts",
-                   "module": "dsh_.dsh_stats_sections", "factory": "subagents"}],
+                   "module": "my_extension.stats_sections", "factory": "subagents"}],
      "tool_roots": ["scripts"]}
 
 `path` is a plugin-relative directory added to `sys.path` for the import (it must stay inside the

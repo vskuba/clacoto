@@ -7,8 +7,14 @@ blocks are checked to converge through the docs_blocks engine.
 """
 from pathlib import Path
 
+import pytest
+
 import clacoto.docs_.docs_about as da
 import clacoto.docs_.docs_blocks as db
+
+# The real discovery helper, captured before the autouse stub replaces the module attribute —
+# the helper's own test calls this reference with its sources monkeypatched.
+_REAL_INSTALLED_EXTENSIONS = da._about_installed_extensions
 
 
 def test_glance_counts_namespaces_modules_tests_tables_skills(tmp_path):
@@ -136,6 +142,63 @@ def test_extensions_declared_in_a_pyproject_are_listed(tmp_path):
     assert 'None declared' not in out
 
 
+def test_extensions_installed_are_listed_from_discovery(tmp_path, monkeypatch):
+    """A live view lists whatever discovery finds — the page names no extension by hand."""
+    monkeypatch.setattr(da, '_about_installed_extensions', lambda: ['another-ext', 'demo-ext'])
+    out = da.docs_about_extensions(_fake_tree(tmp_path), live=True)
+    assert 'Installed: another-ext, demo-ext' in out      # listed from discovery, not hardcoded
+    assert 'None declared' not in out
+
+
+def test_extensions_committed_block_is_reproducible_without_live_plugins(tmp_path, monkeypatch):
+    """The registered (committed/drift-checked) renderer ignores machine-local installed plugins,
+    so the public page renders the same neutral line on every machine."""
+    monkeypatch.setattr(da, '_about_installed_extensions', lambda: ['some-local-ext'])
+    out = da.docs_about_extensions(_fake_tree(tmp_path))           # live defaults to False
+    assert 'Installed:' not in out and 'some-local-ext' not in out
+    assert 'None declared in this tree' in out
+
+
+def test_extensions_neutral_line_when_none_declared_or_installed(tmp_path):
+    """The public-repository state: a neutral generic line, and no watched extension name leaks
+    into the rendered block (checked against the eco manifest, never a hardcoded name)."""
+    from clacoto.clacoto.code_ import code_eco
+    out = da.docs_about_extensions(_fake_tree(tmp_path), live=True)
+    assert 'None declared in this tree' in out
+    assert 'Installed:' not in out
+    extensions, _allow = code_eco.code_eco_allow()
+    pattern = code_eco.code_eco_names(extensions)
+    assert pattern is None or not pattern.search(out)
+
+
+def test_installed_extensions_helper_gathers_both_sources(monkeypatch):
+    """The helper unions entry points and enabled clacoto-dependent plugins, deduped and sorted;
+    a disabled plugin or one that does not depend on clacoto is left out."""
+    import clacoto.clacoto.clacoto_extensions as ce
+    import clacoto_path as cp
+    monkeypatch.setattr(ce, 'clacoto_extensions',
+                        lambda: [{'name': 'pip-ext'}, {'name': 'shared-ext'}])
+    monkeypatch.setattr(cp, '_plugin_install_entries',
+                        lambda home: [('plugin-ext', '/x'), ('shared-ext', '/y'),
+                                      ('off-ext', '/z'), ('foreign-ext', '/w')])
+    monkeypatch.setattr(cp, '_plugin_depends_on_clacoto', lambda install: install != '/w')
+    monkeypatch.setattr(cp, 'clacoto_path_plugin_enabled', lambda name: name != 'off-ext')
+    assert _REAL_INSTALLED_EXTENSIONS() == ['pip-ext', 'plugin-ext', 'shared-ext']
+
+
+def test_installed_extensions_helper_is_failure_soft(monkeypatch):
+    """A broken discovery source degrades to "none", never a crash."""
+    import clacoto.clacoto.clacoto_extensions as ce
+    import clacoto_path as cp
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError('discovery is broken')
+
+    monkeypatch.setattr(ce, 'clacoto_extensions', _boom)
+    monkeypatch.setattr(cp, '_plugin_install_entries', _boom)
+    assert _REAL_INSTALLED_EXTENSIONS() == []
+
+
 def test_extensions_without_discovery_modules_is_a_note(tmp_path):
     """A bare tree has no seams to render and says so."""
     assert 'fact-note' in da.docs_about_extensions(tmp_path)
@@ -216,6 +279,14 @@ def test_committed_packaged_copy_matches_the_checkout_page():
     root = config_root_layer_checkout(da.__file__)
     assert root is not None, 'this test runs in the checkout'
     assert (root / da.DOCS_ABOUT_PACKAGED).read_bytes() == (root / da.DOCS_ABOUT_PAGE).read_bytes()
+
+
+@pytest.fixture(autouse=True)
+def _no_installed_extensions(monkeypatch):
+    """The installed-extension discovery reads the live environment (entry points + the plugin
+    registry under HOME); offline tests stub it to "none" so they never touch the real HOME and
+    render deterministically. A test that exercises the installed list overrides this stub."""
+    monkeypatch.setattr(da, '_about_installed_extensions', lambda: [])
 
 
 def _fake_tree(root: Path) -> Path:

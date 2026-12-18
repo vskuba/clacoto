@@ -5,8 +5,8 @@
 #
 # Interpreter: the userConfig `python` answer (CLAUDE_PLUGIN_OPTION_PYTHON) or the legacy env
 # (CLACOTO_PLUGIN_PYTHON, CLACOTO_PYTHON), then the project's .venv (at hand in cwd),
-# the plugin venv in the data directory (from CLAUDE_PLUGIN_DATA, and without it — a glob by directory
-# name), otherwise python3: the launcher's logic
+# the plugin venv in the data directory (from CLAUDE_PLUGIN_DATA, and without it — a glob by this
+# plugin's own name read from the manifest), otherwise python3: the launcher's logic
 # (`scripts/claude_plugin/claude_plugin_hook.py`) is stdlib-only, and it upholds both
 # "stay silent in a foreign project" and "such a hook is already in settings.json — stay silent".
 #
@@ -26,10 +26,22 @@ if [ -z "$PY" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ -x "$CLAUDE_PLUGIN_DATA
     PY="$CLAUDE_PLUGIN_DATA/venv/bin/python"
 fi
 if [ -z "$PY" ]; then
-    for c in "$HOME"/.claude/plugins/data/clacoto*/venv/bin/python; do
-        case $c in *clacoto-dsh*) continue ;; esac   # the neighbour's venv (clacoto-dsh) is not ours
-        [ -x "$c" ] && PY=$c && break
-    done
+    # This plugin's own name from the manifest (the first `"name"` value). The data directory
+    # is named after the plugin id — `<plugin>@<marketplace>` lands on disk as
+    # `<plugin>-<marketplace>` (legacy: just `<plugin>`) — so only this plugin's venv is ever
+    # picked. The canonical `<name>-<name>` and bare `<name>` directories are tried first (exact,
+    # no prefix collision with a neighbour whose name merely starts with ours), then a glob by
+    # our own name for an exotic marketplace. A neighbour plugin's venv is never touched, and no
+    # extension is named.
+    NAME=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+        "$ROOT/.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
+    if [ -n "$NAME" ]; then
+        for c in "$HOME/.claude/plugins/data/$NAME-$NAME/venv/bin/python" \
+                 "$HOME/.claude/plugins/data/$NAME/venv/bin/python" \
+                 "$HOME"/.claude/plugins/data/"$NAME"-*/venv/bin/python; do
+            [ -x "$c" ] && PY=$c && break
+        done
+    fi
 fi
 [ -n "$PY" ] || PY=python3
 

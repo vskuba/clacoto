@@ -719,7 +719,7 @@ def test_rerun_with_the_same_refs_keeps_the_picks_and_lands(tmp_path):
 
 
 def test_rerun_after_an_auto_resolved_pick_never_conflicts_with_itself(tmp_path):
-    """The clacoto-dsh case: a failed run left an auto-resolved union on the branch; the rerun
+    """The auto-resolved-union case: a failed run left an auto-resolved union on the branch; the rerun
     of the same refs lands the union instead of conflicting with it."""
     repo = _repo(tmp_path)
     _commit(repo, 'reg.py', "ORDER = ('a', 'b')\n", 'registry base')

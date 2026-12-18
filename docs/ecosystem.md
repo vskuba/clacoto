@@ -14,12 +14,13 @@ The base plugin `clacoto` keeps **only the core and the universal tools**:
   environment and `cct` dispatcher (`project`, `cct`), code checks (`code_`), deploy
   (`deploy_`, `commit_`), the hook dispatcher (`hooks/claude_hook`), the plugin/extension
   plumbing (`scripts/claude_plugin`), the Claude-session transcript locator (`claude_`),
-  the root path/registry/bootstrap (`clacoto_path`), and the nested core namespace
-  `clacoto.clacoto.*`. This is the **one** core list: `code_deps.CODE_DEPS_CORE` is its
-  mechanical mirror, and `docs/clacoto.md` points here rather than re-listing it. The
-  packages outside the nested namespace (`tool_`, `project`, `code_`, `deploy_`, `cct`,
-  `commit_`, `claude_`, `clacoto_path` and the two floors) are **core-in-place** during the
-  transition — core where they stand, not universal tools.
+  the root path/registry/bootstrap (`clacoto_path`), the self-documentation engine (`docs_`:
+  the About-page generator and the docs-blocks engine render the layer's own facts), and the
+  nested core namespace `clacoto.clacoto.*`. This is the **one** core list:
+  `code_deps.CODE_DEPS_CORE` is its mechanical mirror, and `docs/clacoto.md` points here
+  rather than re-listing it. The packages outside the nested namespace (`tool_`, `project`,
+  `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `clacoto_path`, `docs_` and the two floors)
+  are **core-in-place** during the transition — core where they stand, not universal tools.
 * **universal** — useful to any project **without domain knowledge**: storage clients,
   config/logging/time/json/file, HTTP, git/ssh/docker, the AI framework base, text quality.
 

@@ -466,14 +466,14 @@
           <text class="lbl" x="180" y="136" text-anchor="middle">base</text>
           <text class="sub-s mono" x="180" y="154" text-anchor="middle">clacoto.extensions</text>
           <rect class="box fill-ext" x="20" y="16" width="150" height="46" rx="8"/>
-          <text class="lbl-s mono" x="95" y="36" text-anchor="middle">clacoto-dsh</text>
-          <text class="sub-s" x="95" y="52" text-anchor="middle">subagent harness</text>
+          <text class="lbl-s mono" x="95" y="36" text-anchor="middle">extension A</text>
+          <text class="sub-s" x="95" y="52" text-anchor="middle">its own repository</text>
           <rect class="box fill-ext" x="190" y="16" width="150" height="46" rx="8"/>
-          <text class="lbl-s mono" x="265" y="36" text-anchor="middle">clacoto-session</text>
-          <text class="sub-s" x="265" y="52" text-anchor="middle">session machinery</text>
+          <text class="lbl-s mono" x="265" y="36" text-anchor="middle">extension B</text>
+          <text class="sub-s" x="265" y="52" text-anchor="middle">its own dispatcher</text>
           <rect class="box fill-ext" x="105" y="218" width="150" height="46" rx="8"/>
-          <text class="lbl-s mono" x="180" y="238" text-anchor="middle">clacoto-patterns</text>
-          <text class="sub-s" x="180" y="254" text-anchor="middle">graduated domain</text>
+          <text class="lbl-s mono" x="180" y="238" text-anchor="middle">extension C</text>
+          <text class="sub-s" x="180" y="254" text-anchor="middle">a graduated domain</text>
           <line class="edge" x1="95" y1="62" x2="130" y2="108" marker-end="url(#arr)"/>
           <line class="edge" x1="265" y1="62" x2="230" y2="108" marker-end="url(#arr)"/>
           <line class="edge" x1="180" y1="218" x2="180" y2="172" marker-end="url(#arr)"/>
@@ -483,7 +483,7 @@
       <details class="factfold">
         <summary>Show the extension seams</summary>
         <!-- generated:about-extensions -->
-<div class="tablewrap"><table class="fact"><thead><tr><th>Seam</th><th>Declared as</th><th>What it carries</th></tr></thead><tbody><tr><td>Entry-point group</td><td><code>clacoto.extensions</code></td><td>an extension declares its tool roots and registration; discovered by <code>clacoto.clacoto.clacoto_extensions</code></td></tr><tr><td>Contract</td><td><code>1</code></td><td>the registration contract number an extension must carry</td></tr><tr><td>Base version</td><td><code>0.1.9</code></td><td>what an extension's <code>min_base_version</code> is checked against</td></tr><tr><td>API level</td><td><code>3</code></td><td>what an extension's <code>min_api_level</code> is checked against (<code>clacoto_api_check</code>)</td></tr><tr><td>Session family</td><td><code>claude_session_ext_</code></td><td>session panels and tables — modules named <code>claude_session_ext_&lt;name&gt;</code> on any floor</td></tr><tr><td>Hook family</td><td><code>claude_hook_ext_</code></td><td>hooks and usage signals — modules named <code>claude_hook_ext_&lt;name&gt;</code> on any floor</td></tr></tbody></table></div><p class="fact-note">None declared in this tree — extensions live in their own repositories (clacoto-dsh, clacoto-session, clacoto-patterns) and join through the group above.</p>
+<div class="tablewrap"><table class="fact"><thead><tr><th>Seam</th><th>Declared as</th><th>What it carries</th></tr></thead><tbody><tr><td>Entry-point group</td><td><code>clacoto.extensions</code></td><td>an extension declares its tool roots and registration; discovered by <code>clacoto.clacoto.clacoto_extensions</code></td></tr><tr><td>Contract</td><td><code>1</code></td><td>the registration contract number an extension must carry</td></tr><tr><td>Base version</td><td><code>0.1.9</code></td><td>what an extension's <code>min_base_version</code> is checked against</td></tr><tr><td>API level</td><td><code>3</code></td><td>what an extension's <code>min_api_level</code> is checked against (<code>clacoto_api_check</code>)</td></tr><tr><td>Session family</td><td><code>claude_session_ext_</code></td><td>session panels and tables — modules named <code>claude_session_ext_&lt;name&gt;</code> on any floor</td></tr><tr><td>Hook family</td><td><code>claude_hook_ext_</code></td><td>hooks and usage signals — modules named <code>claude_hook_ext_&lt;name&gt;</code> on any floor</td></tr></tbody></table></div><p class="fact-note">None declared in this tree — extensions live in their own repositories and join through the group above.</p>
 <!-- /generated:about-extensions -->
       </details>
     </section>
