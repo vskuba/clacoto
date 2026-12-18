@@ -848,6 +848,50 @@ def test_channels_check_reports_the_departing_files(tmp_path, monkeypatch):
     assert found[0]['where'] == 'src/a.py:1'
 
 
+# ————— the frozen-surface check as a gate line —————
+
+def test_surface_check_is_registered_after_channels():
+    """`surface` is a check of the set: in the order after `channels`, in the registry, one line."""
+    assert pc.DEPLOY_PRECHECK_ORDER.index('surface') == pc.DEPLOY_PRECHECK_ORDER.index('channels') + 1
+    assert pc._CHECKS['surface'] is pc._check_surface
+
+
+def test_surface_check_skips_the_base_itself(tmp_path):
+    """The base repo is the surface — there the check is a note, core reading core is legal."""
+    core = tmp_path / 'src' / 'clacoto' / 'clacoto'
+    core.mkdir(parents=True)
+    (core / 'clacoto_api.py').write_text('X = 1\n', encoding='utf-8')
+    found = pc._check_surface(tmp_path, None)
+    assert len(found) == 1 and found[0]['level'] == ''
+    assert 'skipped' in found[0]['what']
+
+
+def test_surface_check_skips_without_code_dirs(tmp_path):
+    """A tree with no code floor — a note, not a finding and not a crash."""
+    found = pc._check_surface(tmp_path, None)
+    assert len(found) == 1 and found[0]['level'] == ''
+    assert 'skipped' in found[0]['what']
+
+
+def test_surface_check_reports_the_departing_files(tmp_path, monkeypatch):
+    """Guard findings land as `surface` rows; untouched files stay out of a departing run."""
+    (src := tmp_path / 'src').mkdir()
+    (src / 'a.py').write_text('from clacoto.clacoto.clacoto_hook import clacoto_hook_run\n',
+                              encoding='utf-8')
+    (src / 'b.py').write_text('import clacoto.ghost\n', encoding='utf-8')
+    monkeypatch.setattr(pc, 'code_surface_findings', lambda root, base='': [
+        {'file': str(src / 'a.py'), 'line': 1, 'name': 'clacoto.clacoto.clacoto_hook:clacoto_hook_run',
+         'kind': 'unfrozen', 'level': 'stop',
+         'what': 'core name `clacoto.clacoto.clacoto_hook:clacoto_hook_run` is not in '
+                 'CLACOTO_API_NAMES — freeze it with a level bump'},
+        {'file': str(src / 'b.py'), 'line': 1, 'name': 'clacoto.ghost', 'kind': 'phantom',
+         'level': 'look', 'what': 'module `clacoto.ghost` is not in the base clacoto tree'}])
+    found = pc._check_surface(tmp_path, ['src/a.py'])
+    assert len(found) == 1 and found[0]['check'] == 'surface'
+    assert found[0]['level'] == 'stop' and 'clacoto_hook_run' in found[0]['what']
+    assert found[0]['where'] == 'src/a.py:1'
+
+
 # ————— fakes —————
 
 def _git(cwd, *args, env=None):

@@ -1,0 +1,202 @@
+"""The frozen-surface guard: an extension may import the base only through its public face.
+
+Search: frozen surface guard, extension import check, off-surface clacoto imports,
+private phantom unfrozen, API names coverage.
+
+The base's plugin-facing surface is two-tier (`docs/ecosystem.md` §4.1): the core — the nested
+`clacoto.clacoto.*` and the core-in-place packages of `code_deps.CODE_DEPS_CORE` — may be crossed
+only at the frozen `module:name` pairs of `clacoto_api.CLACOTO_API_NAMES`; every other package
+under `src/clacoto/` is a universal tool, and its public names are surface as they stand. This
+walks a repo's Python files and flags every import of `clacoto.*` or `clacoto_path` that leaves
+that face (`docs/ecosystem.md` §8, guard iii): `private` — an underscore-prefixed name or module,
+internals; `phantom` — a module the base does not have; `unfrozen` — a public core name with no
+line in the frozen list, to be frozen with a level bump. A module-level import of an existing
+public module passes in either tier: importing the module is reaching the face, not a name behind
+it. Constants that merely look like modules — an entry-point group name, an `importorskip` probe —
+are not import sites; only `import`, `from`, lazy imports and `import_module` calls are judged.
+
+Nothing here knows an extension: the list of frozen names is read live from its declaration, the
+package layout from the base tree this module ships in. The base repo itself is the surface — the
+`api` check there holds names and level together; this guard runs where a repo CONSUMES the face.
+The stop/look split is the `code_eco` one: a finding on a new or changed line is `stop`, one on an
+already-committed line is `look` — existing debt is a survey, adding to it is not.
+
+    PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_surface [root] [--base REF]
+"""
+import sys
+from pathlib import Path
+
+import clacoto
+from clacoto.file_.file_walk import file_walk
+from clacoto.project.project import project_is_layer_dir
+from clacoto.clacoto.clacoto_api import CLACOTO_API_NAMES
+from clacoto.clacoto.code_.code_deps import (CODE_DEPS_CONST, CODE_DEPS_CORE, CODE_DEPS_SKIP,
+                                             CODE_DEPS_STOP, _file_refs, _level_of, _shown)
+
+# The finding kinds, one per way an import can leave the surface.
+CODE_SURFACE_PRIVATE = 'private'
+CODE_SURFACE_PHANTOM = 'phantom'
+CODE_SURFACE_UNFROZEN = 'unfrozen'
+
+# The root namespaces of the base: the package, and the one top-level bootstrap module.
+# Anything else named `clacoto_something` is a sibling extension — not this contract.
+CODE_SURFACE_ROOTS = ('clacoto', 'clacoto_path')
+
+# The base package directory: `clacoto.<pkg>` lives under it — the package's own place,
+# the same in a source tree (`src/clacoto`) and installed (`site-packages/clacoto`), so
+# the module lookups below need no climb from this file's own floors.
+CODE_SURFACE_PKG = Path(clacoto.__file__).resolve().parent
+
+# Layer roots where `clacoto_path.py` stands beside the package: the repo root of a source
+# tree (with `{base}` on the path), the site-packages directory of an installed one.
+CODE_SURFACE_LAYER = (CODE_SURFACE_PKG.parent, CODE_SURFACE_PKG.parent.parent)
+
+# The frozen names as they are declared now — one set for lookups, never a copied list.
+CODE_SURFACE_FROZEN = frozenset(CLACOTO_API_NAMES)
+
+
+def code_surface_findings(root='.', base='') -> list[dict]:
+    """The off-surface imports of the base in one repo: what the public face does not allow.
+
+    Search: off-surface import findings, frozen surface guard walk.
+
+    Args:
+        root: the repo whose Python files are walked — a consumer of the base, not the base.
+        base: git ref the stop/look split compares against (empty — HEAD and the working tree).
+
+    Returns:
+        list[dict]: `{'file', 'line', 'name', 'kind', 'level', 'what'}` per finding, sorted by
+        place. `name` is the dotted module for a module finding and `module:name` for a name one;
+        `kind` is `private`, `phantom` or `unfrozen`; `level` — `stop` on a new or changed line,
+        `look` on already-committed. Imports of roots other than the base's, public names of a
+        universal tool, and module-level imports of an existing public module are on the face —
+        no entry. A broken file is skipped silently, as in `code_deps`.
+    """
+    top = Path(root)
+    diffs, found, seen = {}, [], set()
+    for path in file_walk(top, ('.py',), skip=CODE_DEPS_SKIP, prune=project_is_layer_dir):
+        for ref in _file_refs(path):
+            if ref['kind'] == CODE_DEPS_CONST:
+                continue        # a dotted constant is not an import site: an entry-point
+                                # group name or an `importorskip` probe, judged at runtime
+            for one in _surface_verdicts(ref):
+                key = (str(path), ref['line'], one['name'])
+                if key in seen:
+                    continue
+                seen.add(key)
+                found.append({'file': str(path), 'line': ref['line'],
+                              'level': _level_of(diffs, base, str(path), ref['line']), **one})
+    return sorted(found, key=lambda one: (one['file'], one['line'], one['name']))
+
+
+def code_surface_format(found) -> str:
+    """The surface report in words; no findings — the repo crosses the base only on its face.
+
+    Search: surface guard report text.
+    """
+    if not found:
+        return 'No off-surface imports of the base.'
+    stop = sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
+    out = [f'{len(found)} off-surface import(s), of them stop {stop}.']
+    for one in found[:40]:
+        out.append(f"  {one['level']:5} {_shown(one['file'])}:{one['line']} "
+                   f"{one['kind']}: {one['what']}")
+    if len(found) > 40:
+        out.append(f'  … and {len(found) - 40} more')
+    return '\n'.join(out)
+
+
+def _surface_verdicts(ref) -> list:
+    """The off-surface findings of one import reference, empty when it stands on the face.
+
+    Search: surface verdict per import, private phantom unfrozen flags.
+
+    A leading underscore in any module segment, or a module the base does not have, is a
+    finding on the module itself — names inside it are not judged further. A name equal to
+    its module (`import a.b`) or a module inside it (`from pkg import module`, checked on the
+    base's disk) is a module-level import and passes; a private name is a finding in any tier;
+    a public name crossing into the core needs a line in the frozen list.
+    """
+    module = ref['module']
+    if module.split('.')[0] not in CODE_SURFACE_ROOTS:
+        return []
+    if any(one.startswith('_') for one in module.split('.')):
+        return [{'name': module, 'kind': CODE_SURFACE_PRIVATE,
+                 'what': f'private module `{module}` — internals are not surface'}]
+    if not _module_on_base(module):
+        return [{'name': module, 'kind': CODE_SURFACE_PHANTOM,
+                 'what': f'module `{module}` is not in the base clacoto tree'}]
+
+    core = _is_core_tier(module)
+    out = []
+    for name in ref['names']:
+        if name == module or _module_on_base(f'{module}.{name}'):
+            continue                                  # a module-level import — the face itself
+        if name.startswith('_'):
+            out.append({'name': f'{module}:{name}', 'kind': CODE_SURFACE_PRIVATE,
+                        'what': f'private name `{module}:{name}` — internals are not surface'})
+        elif core and f'{module}:{name}' not in CODE_SURFACE_FROZEN:
+            out.append({'name': f'{module}:{name}', 'kind': CODE_SURFACE_UNFROZEN,
+                        'what': f'core name `{module}:{name}` is not in CLACOTO_API_NAMES — '
+                                f'freeze it with a level bump'})
+    return out
+
+
+def _is_core_tier(dotted: str) -> bool:
+    """Whether this module stands on the core side, where only frozen names may be crossed.
+
+    Search: core tier of a module, nested core and core-in-place packages.
+
+    The nested `clacoto.clacoto.*`, the core-in-place packages named by `CODE_DEPS_CORE`
+    right under the root, and the root bootstrap `clacoto_path`; the package root itself is
+    core plumbing. Everything else under `clacoto.` is a universal tool.
+    """
+    if dotted == 'clacoto_path':
+        return True
+    parts = dotted.split('.')
+    if parts[0] != 'clacoto':
+        return False
+    return len(parts) == 1 or parts[1] == 'clacoto' or parts[1] in CODE_DEPS_CORE
+
+
+def _module_on_base(dotted: str) -> bool:
+    """Whether this dotted module exists in the base tree this guard was shipped with.
+
+    Search: base module existence on disk, clacoto tree layout check.
+
+    `clacoto.<pkg>.<mod>` steps down the package directory — every middle segment a package,
+    the last a package or a module file; `clacoto_path` is the one top-level module, looked for
+    beside the package directory. The tree is read from this file's own place, so the check
+    judges imports against the base that answers them.
+    """
+    parts = dotted.split('.')
+    if parts[0] == 'clacoto_path':
+        return len(parts) == 1 and any((one / 'clacoto_path.py').is_file()
+                                       for one in CODE_SURFACE_LAYER)
+    if parts[0] != 'clacoto':
+        return False
+    spot = CODE_SURFACE_PKG
+    for index, one in enumerate(parts[1:], 1):
+        spot = spot / one
+        if spot.is_dir():
+            continue
+        return index == len(parts) - 1 and spot.with_suffix('.py').is_file()
+    return True
+
+
+def _main(argv) -> int:
+    """CLI: `code_surface [root] [--base REF]`; the exit code is the stop count."""
+    args = list(argv)
+    base = ''
+    if '--base' in args:
+        index = args.index('--base')
+        base = args[index + 1] if index + 1 < len(args) else ''
+        del args[index:index + 2]
+    root = args[0] if args else '.'
+    found = code_surface_findings(root, base=base)
+    print(code_surface_format(found))
+    return sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main(sys.argv[1:]))
