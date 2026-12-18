@@ -154,6 +154,8 @@
   .ok-t{fill:var(--tools-stroke);font:700 13px system-ui,sans-serif}
   .stop-t{fill:var(--stop);font:700 14px system-ui,sans-serif}
   .look-t{fill:var(--look);font:700 14px system-ui,sans-serif}
+  ol.rules{margin:8px 0 0;padding-left:22px;font-size:14px;max-width:70ch}
+  ol.rules li{margin:4px 0}
 
   /* ---- Phone width: menu becomes scrollable tabs ---------------------- */
   @media (max-width:720px){
@@ -249,36 +251,137 @@
     <!-- 2 · Layers -->
     <section class="slide" id="layers">
       <span class="kicker">02 · Structure</span>
-      <h1>Layers &amp; the dependency rule</h1>
-      <p class="lede">Three bands: <b>core</b> (the layer's machinery), <b>tools</b> (universal namespaces),
-        <b>projects</b> (your app's tools). <code>code_deps</code> enforces one rule — a tool must not reach into
-        the core. Existing crossings are <b>look</b> (debt); new ones <b>stop</b>.</p>
+      <h1>Layers &amp; the dependency rules</h1>
+      <p class="lede">Four layers: <b>core</b> (the layer's machinery), <b>universal tools</b> (self-sufficient
+        namespaces), <b>plugins</b> (extensions on top of the base) and <b>project tools</b> (your app's
+        <code>.clacoto/tools/</code>). An arrow points from the code that uses to the code it uses; a red dashed
+        arrow is forbidden. Nine rules, decided 2026-12-18. Today <code>code_deps</code> enforces the
+        tools&nbsp;→&nbsp;core boundary (existing crossings <b>look</b>, new ones <b>stop</b>); the guard for the
+        other rules is being built.</p>
+
+      <h4>Who may depend on whom · rules 1–4, 6, 8</h4>
       <figure>
-        <svg viewBox="0 0 360 330" role="img" aria-label="Dependency direction between core, tools and projects">
-          <rect class="box fill-core" x="20" y="14" width="320" height="66" rx="9"/>
-          <text class="lbl" x="180" y="38" text-anchor="middle">core</text>
-          <text class="sub-s mono" x="180" y="56" text-anchor="middle">clacoto.clacoto.*</text>
-          <text class="sub-s" x="180" y="72" text-anchor="middle">+ CODE_DEPS_CORE transition</text>
-          <rect class="box fill-tools" x="20" y="130" width="320" height="52" rx="9"/>
-          <text class="lbl" x="180" y="152" text-anchor="middle">tools</text>
-          <text class="sub-s" x="180" y="170" text-anchor="middle">universal namespaces</text>
-          <rect class="box fill-proj" x="20" y="236" width="320" height="66" rx="9"/>
-          <text class="lbl" x="180" y="260" text-anchor="middle">projects</text>
-          <text class="sub-s mono" x="180" y="278" text-anchor="middle">.clacoto/tools/</text>
-          <text class="sub-s" x="180" y="294" text-anchor="middle">+ clacoto_ adapter doorway</text>
-          <!-- core -> tools : legal; label beside the arrow -->
-          <line class="edge" x1="95" y1="80" x2="95" y2="128" marker-end="url(#arr)"/>
-          <text class="ok-t" x="104" y="108">may import</text>
-          <!-- tools -> core : forbidden; label beside the arrow -->
-          <line class="edge-deny" x1="265" y1="130" x2="265" y2="82" marker-end="url(#arr-deny)"/>
-          <text class="deny-t" x="274" y="108">✗ stop</text>
-          <!-- projects -> layer -->
-          <line class="edge" x1="180" y1="236" x2="180" y2="184" marker-end="url(#arr)"/>
-          <text class="sub-s" x="190" y="212">uses</text>
-          <text class="sub-s" x="180" y="322" text-anchor="middle">allowlist covers only extension seams</text>
+        <svg viewBox="0 0 600 410" role="img" aria-label="Dependency directions between plugins, project tools, the core and universal tools">
+          <rect class="box fill-ext" x="20" y="16" width="250" height="64" rx="9"/>
+          <text class="lbl" x="145" y="44" text-anchor="middle">plugins</text>
+          <text class="sub-s" x="145" y="64" text-anchor="middle">extensions of the base</text>
+          <rect class="box fill-proj" x="330" y="16" width="250" height="64" rx="9"/>
+          <text class="lbl" x="455" y="44" text-anchor="middle">project tools</text>
+          <text class="sub-s mono" x="455" y="64" text-anchor="middle">.clacoto/tools/</text>
+          <rect class="box fill-core" x="150" y="166" width="300" height="76" rx="9"/>
+          <text class="lbl" x="300" y="190" text-anchor="middle">core</text>
+          <text class="sub-s mono" x="300" y="210" text-anchor="middle">clacoto.clacoto.*</text>
+          <text class="sub-s" x="300" y="230" text-anchor="middle">hooks · journal · registry · stats schedule</text>
+          <rect class="box fill-tools" x="20" y="318" width="560" height="76" rx="9"/>
+          <text class="lbl" x="300" y="344" text-anchor="middle">universal tools</text>
+          <text class="sub-s" x="300" y="364" text-anchor="middle">depend only on each other · top-down, no cycles</text>
+          <text class="sub-s" x="300" y="384" text-anchor="middle">includes the shared test isolation</text>
+          <!-- allowed -->
+          <line class="edge" x1="205" y1="80" x2="245" y2="164" marker-end="url(#arr)"/>
+          <text class="ok-t" x="232" y="118">uses</text>
+          <line class="edge" x1="50" y1="80" x2="50" y2="316" marker-end="url(#arr)"/>
+          <text class="ok-t" x="58" y="200">uses</text>
+          <line class="edge" x1="395" y1="80" x2="355" y2="164" marker-end="url(#arr)"/>
+          <text class="ok-t" x="392" y="118">public API only</text>
+          <line class="edge" x1="550" y1="80" x2="550" y2="316" marker-end="url(#arr)"/>
+          <text class="ok-t" x="542" y="200" text-anchor="end">uses</text>
+          <line class="edge" x1="250" y1="242" x2="250" y2="316" marker-end="url(#arr)"/>
+          <text class="ok-t" x="242" y="284" text-anchor="end">may use</text>
+          <!-- forbidden -->
+          <line class="edge-deny" x1="350" y1="318" x2="350" y2="244" marker-end="url(#arr-deny)"/>
+          <text class="deny-t" x="358" y="284">✗ never up</text>
+          <line class="edge-deny" x1="328" y1="48" x2="272" y2="48" marker-end="url(#arr-deny)"/>
+          <text class="deny-t" x="300" y="38" text-anchor="middle">✗</text>
         </svg>
-        <figcaption>Green arrow is legal; the dashed red arrow is the boundary <code>code_deps</code> stops on new lines.</figcaption>
+        <figcaption>Plugins use the core and universal tools. Project tools use universal tools and, when they
+          must, the core — only through its public API, never its internals, and never a plugin. The core
+          uses universal tools and names no plugin or project. Universal tools reach nothing above them.</figcaption>
       </figure>
+
+      <h4>Plugin ↔ plugin · rules 5, 6</h4>
+      <figure>
+        <svg viewBox="0 0 600 250" role="img" aria-label="Plugins meet only through extension points">
+          <rect class="box fill-core" x="200" y="16" width="200" height="56" rx="9"/>
+          <text class="lbl" x="300" y="40" text-anchor="middle">core</text>
+          <text class="sub-s" x="300" y="60" text-anchor="middle">offers extension points</text>
+          <rect class="box fill-ext" x="30" y="160" width="200" height="72" rx="9"/>
+          <text class="lbl" x="130" y="188" text-anchor="middle">plugin A</text>
+          <text class="sub-s" x="130" y="208" text-anchor="middle">offers its own seam</text>
+          <rect class="box fill-ext" x="370" y="160" width="200" height="72" rx="9"/>
+          <text class="lbl" x="470" y="188" text-anchor="middle">plugin B</text>
+          <text class="sub-s" x="470" y="208" text-anchor="middle">works if A is absent</text>
+          <line class="edge" x1="150" y1="158" x2="240" y2="74" marker-end="url(#arr)"/>
+          <text class="ok-t" x="186" y="110" text-anchor="end">registers</text>
+          <line class="edge" x1="450" y1="158" x2="360" y2="74" marker-end="url(#arr)"/>
+          <text class="ok-t" x="414" y="110">registers</text>
+          <line class="edge" x1="368" y1="180" x2="232" y2="180" marker-end="url(#arr)"/>
+          <text class="ok-t" x="300" y="172" text-anchor="middle">soft hook-in</text>
+          <line class="edge-deny" x1="236" y1="214" x2="364" y2="214" marker-end="url(#arr-deny)"/>
+          <text class="deny-t" x="300" y="234" text-anchor="middle">✗ import</text>
+          <line class="edge-deny" x1="300" y1="74" x2="300" y2="150" marker-end="url(#arr-deny)"/>
+          <text class="deny-t" x="308" y="142">✗ names none</text>
+        </svg>
+        <figcaption>Plugins never import each other. They meet only through an extension point the core or a
+          plugin offers, and the link is soft: without the other plugin everything still works.</figcaption>
+      </figure>
+
+      <h4>Inside universal tools · rule 7</h4>
+      <figure>
+        <svg viewBox="0 0 600 200" role="img" aria-label="Universal tools in floors, dependencies only downward">
+          <rect class="box fill-tools" x="20" y="10" width="560" height="180" rx="10"/>
+          <rect class="box fill-panel" x="40" y="26" width="520" height="54" rx="8"/>
+          <text class="lbl-s" x="54" y="46">upper floor</text>
+          <text class="sub-s mono" x="300" y="68" text-anchor="middle">pdf_ · browser · image_ · web_</text>
+          <rect class="box fill-panel" x="40" y="124" width="520" height="54" rx="8"/>
+          <text class="lbl-s" x="54" y="144">lower floor — depends on nobody</text>
+          <text class="sub-s mono" x="300" y="166" text-anchor="middle">http_ · data_ · text_ · file_</text>
+          <line class="edge" x1="200" y1="80" x2="200" y2="122" marker-end="url(#arr)"/>
+          <text class="ok-t" x="208" y="106">uses</text>
+          <line class="edge-deny" x1="400" y1="124" x2="400" y2="82" marker-end="url(#arr-deny)"/>
+          <text class="deny-t" x="408" y="106">✗ cycle</text>
+        </svg>
+        <figcaption>Tools depend on each other only top-down, so any one of them can be taken alone. The floors
+          above are an example; a live cycle (http_ → data_ → pdf_ → web_ → http_) is on the list to break.</figcaption>
+      </figure>
+
+      <h4>Not only imports · rule 9</h4>
+      <figure>
+        <svg viewBox="0 0 600 210" role="img" aria-label="Files, env variables, ports and commands have one owner">
+          <rect class="box fill-panel" x="20" y="16" width="230" height="110" rx="9"/>
+          <text class="lbl" x="135" y="42" text-anchor="middle">owner</text>
+          <text class="sub-s" x="135" y="62" text-anchor="middle">declares the name once</text>
+          <text class="sub-s mono" x="135" y="86" text-anchor="middle">file path · env var</text>
+          <text class="sub-s mono" x="135" y="106" text-anchor="middle">HTTP port · command</text>
+          <rect class="box fill-ext" x="350" y="16" width="230" height="110" rx="9"/>
+          <text class="lbl" x="465" y="42" text-anchor="middle">consumer</text>
+          <text class="sub-s" x="465" y="62" text-anchor="middle">asks the owner</text>
+          <text class="sub-s" x="465" y="86" text-anchor="middle">degrades softly</text>
+          <text class="sub-s" x="465" y="106" text-anchor="middle">when the owner is absent</text>
+          <line class="edge" x1="348" y1="56" x2="252" y2="56" marker-end="url(#arr)"/>
+          <text class="ok-t" x="300" y="48" text-anchor="middle">public API</text>
+          <line class="edge-deny" x1="348" y1="100" x2="252" y2="100" marker-end="url(#arr-deny)"/>
+          <text class="deny-t" x="300" y="120" text-anchor="middle">✗ literal</text>
+          <text class="sub-s" x="300" y="160" text-anchor="middle">Files on disk, env variables, HTTP ports and command calls are dependencies too:</text>
+          <text class="sub-s" x="300" y="180" text-anchor="middle">rules 1–8 apply to them. Env names live in docs/env_registry.md.</text>
+        </svg>
+        <figcaption>A path, port or env name of another layer written as a literal is a hidden dependency the
+          guard reports; an env variable missing from the registry is a finding too.</figcaption>
+      </figure>
+
+      <h4>The nine rules</h4>
+      <ol class="rules">
+        <li><b>Core</b> → may use universal tools.</li>
+        <li><b>Universal tools</b> → depend only on each other, on nothing else.</li>
+        <li><b>Plugins</b> → depend on the core and may use universal tools.</li>
+        <li><b>Project tools</b> → universal tools, and the core only through its public API; never a plugin.</li>
+        <li><b>Plugin ↔ plugin</b>: no imports; only extension points; the link is soft.</li>
+        <li><b>Reverse direction</b>: the core names no plugin or project; universal tools know none of them.</li>
+        <li><b>No cycles</b>: universal tools depend on each other only top-down.</li>
+        <li><b>Placement</b>: hooks, the journal, the extension registry and the stats schedule are core; the
+          shared test isolation is a universal tool.</li>
+        <li><b>Not only imports</b>: files, env variables, HTTP ports and command calls follow rules 1–8, each
+          with one owner.</li>
+      </ol>
     </section>
 
     <!-- 3 · Inside the core -->
