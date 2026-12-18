@@ -1,0 +1,139 @@
+"""Search memory M6 tests: the collector behind the Search memory page — rows, projects, privacy.
+
+Every test stands in temp projects (a temp `.clacoto/`), never the real stores: the ones that count
+rows pin the machine's own roots out (`only_temp_roots`), because a machine-wide report legitimately
+includes what THIS machine learned — the layer checkout among them. Nothing here writes outside
+`tmp_path`.
+
+Search: tool_stats_memory tests, search memory page rows collect, learned outcome rows machine-wide.
+"""
+import time
+from datetime import datetime
+
+import pytest
+
+from clacoto.tool_.outcome import outcome_store as store
+from clacoto.tool_.outcome.outcome import OutcomeRecord, outcome_intent_id
+from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION, tool_stats_model)
+from clacoto.tool_.tool_stats_memory import (tool_stats_memory_collect, tool_stats_memory_roots)
+
+
+@pytest.fixture
+def only_temp_roots(monkeypatch):
+    """Pin the machine's own roots (the layer checkout, the extensions) out: the temp dirs are the world.
+
+    A machine-wide report legitimately lists what THIS machine learned, so the collector takes the
+    development roots too; these tests count rows, so they ask for the temp stores only.
+    """
+    monkeypatch.setattr('clacoto.tool_.tool_stats_development.tool_stats_development_roots',
+                        lambda root='': [])
+
+
+def test_no_store_anywhere_is_no_rows(tmp_path, only_temp_roots):
+    """A project with no `.clacoto/`: no rows at all — the page falls to its own honest empty state."""
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    items = {'memory': {}}
+    assert tool_stats_memory_collect([], str(proj), items) == 0
+    assert items['memory'] == {}
+
+
+def test_seeded_records_become_rows_with_their_own_root(tmp_path):
+    """Two learned records: one row each, keyed by root and intent, carrying the pattern and the reads."""
+    proj = tmp_path / 'notify'
+    _seed(proj, 'send a notification to the ops channel', outcome='Use notify_send for the ops channel',
+          do='clacoto.tool_.notify.notify_send', reads={'reads': 4, 'reads_exact': 3,
+                                                        'last_read': time.time()})
+    _seed(proj, 'rotate the api signing key', outcome='Rotate with key_rotate (ops only)',
+          do='clacoto.tool_.keys.key_rotate', reads={'reads': 1, 'reads_similar': 1})
+    items = {'memory': {}}
+    assert tool_stats_memory_collect([], str(proj), items) >= 2
+    intent = outcome_intent_id('send a notification to the ops channel')
+    row = items['memory'][f'{proj}|{intent}']
+    assert row['intent'] == intent and row['project'] == 'notify' and row['root'] == str(proj)
+    assert row['outcome'] == 'Use notify_send for the ops channel' and row['kind'] == 'tool'
+    assert row['do'] == ['clacoto.tool_.notify.notify_send']
+    assert row['queries'] == ['send a notification to the ops channel']
+    assert row['reads'] == 4 and row['reads_exact'] == 3 and row['reads_similar'] == 0
+    assert row['last'] == datetime.now().strftime('%Y-%m-%d')
+    assert row['redundant'] is False and row['relearn'] is False
+    other = items['memory'][f"{proj}|{outcome_intent_id('rotate the api signing key')}"]
+    assert other['reads_similar'] == 1 and other['reads_exact'] == 0 and other['last'] == ''
+
+
+def test_stores_of_the_projects_searched_are_listed_too(tmp_path):
+    """A project that was searched in this window but is not the collection root: its memory is listed."""
+    here, there = tmp_path / 'here', tmp_path / 'there'
+    _seed(there, 'compact the event store', outcome='Compact with store_compact',
+          do='clacoto.tool_.store.store_compact')
+    items = {'memory': {}}
+    tool_stats_memory_collect([{'kind': 'find', 'cwd': str(there)}], str(here), items)
+    rows = [row for row in items['memory'].values() if row['project'] == 'there']
+    assert len(rows) == 1 and rows[0]['root'] == str(there)
+
+
+def test_roots_are_deduplicated_and_unreadable_paths_dropped(tmp_path, only_temp_roots):
+    """The root list is deduped by store; a cwd that no longer exists is skipped, never a crash."""
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    roots = tool_stats_memory_roots([{'cwd': str(proj)}, {'cwd': str(proj)}, {'cwd': str(proj)}],
+                                    str(proj))
+    assert roots.count(str(proj)) == 1
+    assert str(tmp_path / 'gone-does-not-exist') not in tool_stats_memory_roots(
+        [{'cwd': str(tmp_path / 'gone-does-not-exist')}], str(proj))
+
+
+def test_a_broken_record_does_not_empty_the_page(tmp_path):
+    """One unreadable record is a gap, not an empty page: the rest of the store still lists."""
+    proj = tmp_path / 'proj'
+    _seed(proj, 'send a notification to the ops channel', outcome='Use notify_send',
+          do='clacoto.tool_.notify.notify_send')
+    (proj / '.clacoto' / 'memory' / ('f' * 16 + '.json')).write_text('{ not json', encoding='utf-8')
+    items = {'memory': {}}
+    tool_stats_memory_collect([], str(proj), items)
+    assert [row['outcome'] for row in items['memory'].values() if row['project'] == 'proj'] == \
+        ['Use notify_send']
+
+
+def test_wordings_are_reduced_when_queries_are_hidden(tmp_path, only_temp_roots):
+    """`show_queries=False` (a shareable page): a stored wording keeps up to three words, not the text."""
+    proj = tmp_path / 'proj'
+    query = 'please send a notification to the ops channel at once before the deploy finishes'
+    _seed(proj, query, outcome='Use notify_send', do='clacoto.tool_.notify.notify_send')
+    items = {'memory': {}}
+    tool_stats_memory_collect([], str(proj), items, show_queries=False)
+    row = items['memory'][f'{proj}|{outcome_intent_id(query)}']
+    assert row['outcome'] == 'Use notify_send'                      # the phrase is the record, kept
+    assert row['queries'] and all(len(q.split()) <= 3 for q in row['queries'])
+    assert all(q != query for q in row['queries'])                   # the wording itself is not shown
+
+
+def test_section_sits_after_search_and_carries_the_map(tmp_path, only_temp_roots):
+    """The menu neighbour rule: `search_memory` follows `search` by order + id, and its widget declares `map`."""
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    model = tool_stats_model(days=7, root=str(proj), catalog=[],
+                             usage_path=str(tmp_path / 'u.jsonl'),
+                             recipes_path=str(tmp_path / 'r.jsonl'),
+                             missing_path=str(tmp_path / 'm.jsonl'),
+                             journal_path=str(tmp_path / 'j.jsonl'),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 12
+    sections = [section['id'] for section in model['sections']]
+    assert sections.index('search_memory') == sections.index('search') + 1
+    section = next(one for one in model['sections'] if one['id'] == 'search_memory')
+    widget = next(w for w in section['widgets'] if w['type'] == 'memory')
+    assert widget['map'] == 'memory' and widget['filter'] is True   # the empty state rides on `map`
+    assert section['items']['memory'] == {}                        # an empty snapshot is still a map
+
+
+def _seed(proj, query, outcome='Use the ready tool', do='clacoto.tool_.acme.acme_do', reads=None):
+    """One trusted record in a temp store, with this machine's local state written beside it."""
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, OutcomeRecord(
+        outcome=outcome, kind='tool', do=[do], look=['docs/acme.md'], guard=['none'],
+        queries=[query]))
+    state = dict(reads or {})
+    state.setdefault('queries', [query])
+    store.outcome_store_local_save(proj, intent, state)
+    return intent

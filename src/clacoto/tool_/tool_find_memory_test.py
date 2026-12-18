@@ -472,6 +472,65 @@ def test_similar_outranks_draft_in_the_record(proj):
     assert journal._record_memory([{'memory': 'none'}, {'memory': 'draft'}]) == 'draft'
 
 
+# ── M6: the read counters the Search memory page shows ──
+
+
+def test_exact_read_counts_the_record_and_the_pattern_stays_clean(proj, monkeypatch):
+    """A search that hit the record by its own intent: reads grow in `local/`, the committed pattern does not."""
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)      # a real search, not a probe
+    query = 'find a tool by intent in words'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record())
+    store.outcome_store_local_save(proj, intent, {'mine': True})   # an unrelated local key must survive
+    mem.tool_find_memory_read(query)
+    mem.tool_find_memory_read(query)
+    state = store.outcome_store_local_load(proj, intent)
+    assert state['mine'] is True                                    # the mark merged, never replaced
+    assert state['reads'] == 2 and state['reads_exact'] == 2
+    assert state.get('reads_similar', 0) == 0
+    assert state['last_read'] == pytest.approx(time.time(), abs=120)
+    text = (proj / '.clacoto' / 'memory' / f'{intent}.json').read_text(encoding='utf-8')
+    assert 'reads' not in text and 'last_read' not in text          # a pattern ships no counters
+
+
+def test_similar_read_counts_the_record_it_reached(proj, monkeypatch):
+    """A different wording that reached the record through the corpus: the record gains a similar read."""
+    from clacoto.tool_.tool_find import tool_find
+    _m4_env(proj, monkeypatch)
+    stored = 'fuzzle the quokka wamble sledger'
+    intent = outcome_intent_id(stored)
+    store.outcome_store_trusted_save(proj, intent, _record(
+        do='cct acme_.acme_widget "<query>"', outcome='The learned sledger audit flow', queries=[stored]))
+    tool_find('fuzzle the quokka wamble', limit=5)
+    read = mem.tool_find_memory_read('fuzzle the quokka wamble')
+    assert read['memory'] == 'similar'
+    state = store.outcome_store_local_load(proj, intent)
+    assert state['reads'] == 1 and state['reads_similar'] == 1 and state.get('reads_exact', 0) == 0
+
+
+def test_draft_line_counts_a_draft_read(proj, monkeypatch):
+    """The grey unconfirmed line is a read too — counted as `draft`, so the page can say it was demoted."""
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    mem.tool_find_memory_rank([])                             # nothing ranked in this context: no L2
+    query = 'find a tool by intent in words'
+    intent = outcome_intent_id(query)
+    store.outcome_store_local_save(proj, intent, {'record': _record().to_dict(), 'intent': intent})
+    assert mem.tool_find_memory_read(query)['memory'] == 'draft'
+    state = store.outcome_store_local_load(proj, intent)
+    assert state['reads'] == 1 and state['reads_draft'] == 1
+
+
+def test_probe_search_counts_nothing(proj, monkeypatch):
+    """A `--probe` search (the marker the cache and the journal already obey): the record is not counted."""
+    monkeypatch.setenv('CLACOTO_USAGE_PROBE', '1')
+    query = 'find a tool by intent in words'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record())
+    assert mem.tool_find_memory_read(query)['memory'] == 'trusted'
+    state = store.outcome_store_local_load(proj, intent) or {}
+    assert 'reads' not in state and 'last_read' not in state
+
+
 def _record(do='cct tool_.tool_find "<query>"', outcome='Search the layer by intent', queries=None):
     return OutcomeRecord(outcome=outcome, kind='tool', do=[do], look=['docs/tool_find.md'],
                          avoid=['guessing a module name'], guard=['read the docstring first'],

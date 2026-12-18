@@ -206,9 +206,48 @@ unchanged without memory (no store / `TOOL_FIND_MEMORY=0` → no entries, no pen
 (`tool_find_memory_bench`) adds two rows proving the penalty demotes but never removes, and a redundant
 record stops being shown first.
 
-## 10. What is not here yet
+## 10. The memory page (M6)
 
-- the deeper memory pages and reports (M6);
+The dashboard shows what the machine learned as its own page: the `search_memory` section (right after
+Search, `order: 3`), one row per trusted record of every project the report knows. The base ships no
+renderer — it hands the model out (report model version **12**, what `clacoto_report_schema_version`
+answers), and the plugin's layout draws it.
+
+- **The rows are a snapshot, not a flow.** A record says what the project learned and keeps saying
+  until a person fixes it or forgets it, so it is listed as it stands instead of bucketed by day:
+  `tool_stats_memory_collect` walks `tool_usage_memory_records` of each store and fills
+  `items['search_memory']['items']['memory']`. Which stores: the same discovery the Recipes section
+  uses (the window's search cwds and the collection root) plus the development roots — the collection
+  root's main checkout, the layer checkout and the extensions — each resolved by
+  `tool_recipe_store_root_of`, so ten worktrees of one repository give one store. A project without a
+  `.clacoto/` contributes nothing; the collector never writes.
+- **How often a record is read** is the read side's own evidence. `_mark_read` (in
+  `tool_find_memory_read`) counts one read per search that answered from a record, into the record's
+  `local/` state under the store lock: `reads`, `reads_exact` (L1, the record's own intent),
+  `reads_similar` (L2, another wording that ranked to it), `reads_draft` (the grey unconfirmed line —
+  a demoted record speaks, so it is counted as a draft, not as learned) and `last_read`. A `--probe`
+  search (`tool_usage_is_probe`, the marker the result cache and the journal already obey) counts
+  nothing. The counters are machine-local by design: the committed pattern ships none, so a record
+  pulled from a teammate's commit shows zero reads on this machine, and reads never cause a merge
+  conflict.
+- **Fix** edits the record's Outcome phrase through `clacoto_report_memory_edit(intent, outcome, root)`
+  → `tool_usage_memory_edit`: the base lints the result (`outcome_lint`, the same law as every trusted
+  write) and refuses an edit that does not lint; the id and the local state stay, so the record keeps
+  its reads. **Forget** goes through `clacoto_report_memory_forget(intent, root)` →
+  `tool_usage_memory_forget` and drops the pattern and its local state. Both `root`s come from the row:
+  a record of another project is edited in ITS store, never in the one the page's server sits in. The
+  dashboard's `/action/memory` route is gated (Origin + token) and is the only way the page acts — a
+  downloaded HTML file changes nothing.
+- **Empty is said, not faked.** No store anywhere → zero rows → the page's own note: what a record is
+  and how one gets learned. The widget declares `map`, which is the layout's standing permission to
+  render a snapshot widget over its own empty state instead of the generic "no data" line.
+- **The marks are the store's, not the page's guess.** `redundant` and `relearn` are read from
+  `local/` — evidence a search wrote — so the page does no catalog walk and no second opinion.
+  Unconfirmed drafts are not listed: they are not learned yet (`tool_usage_memory_drafts` stays on the
+  CLI side).
+
+## 11. What is not here yet
+
 - the retro reader wired into the agent host (the bridge function exists, the caller is a later card);
 - wiring `outcome_lint` into the deploy precheck as a gate (the lint exists and guards every trusted
   write; a repo-wide gate is a later step).

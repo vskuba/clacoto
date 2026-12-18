@@ -50,6 +50,11 @@ M5 makes the learned outcomes improve the tools (design §1 P5). Two read-side e
   own intent (`TOOL_FIND_AVOID_PENALTY`, a small bounded multiplier). It only lowers the weight, never
   removes the tool from the corpus, and only for the exact intent the Avoid was learned about. No
   memory, no penalty: the layer and consumer benches without a store rank exactly as before.
+
+M6 answers what the memory page asks about a record: how often it is read, when last, and whether the
+reads come from its own intent or from wording variants. Each answer counts one read in the record's
+`local/` state (`_mark_read`) — the counters are machine-local, so the committed pattern stays free of
+them. `tool_stats` reads the store and ships the rows; the dashboard's page edits and forgets them.
 """
 import contextvars
 import functools
@@ -74,6 +79,12 @@ TOOL_FIND_CACHE_FOLDER = 'find-cache'
 TOOL_FIND_CACHE_MAX = 500                          # LRU bound: the least recently used entry goes out
 TOOL_FIND_CACHE_VERSION = 2                        # cache payload format; editing the shape — +1
 TOOL_FIND_MEMORY_ENV = 'TOOL_FIND_MEMORY'          # '0' — the read side off (memory and cache)
+
+# The read levels counted in a record's `local/` state (search memory M6): `exact` — the search's own
+# intent hit the trusted record (L1); `similar` — another wording reached the record through the
+# ranking corpus (L2); `draft` — the grey unconfirmed line. Machine-local evidence: the counters ride
+# the `local/` file, never the committed pattern, which ships no counters and no timestamps.
+TOOL_FIND_MEMORY_READ_LEVELS = ('exact', 'similar', 'draft')
 
 # The Avoid penalty (search memory M5): a trusted record's Avoid names a tool the search wrongly
 # offered for this intent. For that intent the named tool's weight is multiplied by this factor —
@@ -419,6 +430,11 @@ def tool_find_memory_read(query, bases=None) -> dict:
     `memory: 'draft'` (the `record` still carries it, the row rendering does not hide it). No
     `.clacoto/`, the off switch, or nothing found → `memory: 'none'`. `learn_fp` is the inventory
     fingerprint stored at learning (baselined on the first read when absent).
+
+    Every answer counts one read of the record that spoke (M6): `_mark_read` writes the counters into
+    that intent's `local/` state, so the report's Search memory page can say how often a record is
+    read, when last, and by what — the record's own intent or a wording variant. A demoted record
+    (gone tools, redundant) speaks, so it is not counted.
     """
     out = {'memory': 'none', 'intent': '', 'record': None, 'relearn': False,
            'learn_fp': '', 'root': None, 'gone': [], 'similar': None, 'redundant': False}
@@ -448,11 +464,15 @@ def tool_find_memory_read(query, bases=None) -> dict:
                 learn_fp = tool_find_memory_inventory_fingerprint(bases)
                 _store_learn_fp(root, intent, learn_fp)
             out['learn_fp'] = learn_fp
+            _mark_read(root, intent, 'exact')       # the record answered its own intent: one read
             return out                        # the exact record speaks for itself: no similar noise
     state = outcome_store_local_load(root, intent)
     if state and isinstance(state.get('record'), dict) and state['record'].get('outcome'):
         out['memory'], out['record'] = 'draft', state['record']
+        _mark_read(root, intent, 'draft')           # the grey line showed: counted, not yet learned
     _memory_l2(out, query)                    # wording variants: a learned entry of another intent
+    if out['similar']:
+        _mark_read(root, str(out['similar'].get('intent') or ''), 'similar')
     return out
 
 
@@ -794,6 +814,33 @@ def _store_learn_fp(root, intent: str, fp: str) -> None:
             state['fp'] = fp
             outcome_store_local_save(root, intent, state)
     except OSError:
+        pass
+
+
+def _mark_read(root, intent: str, level: str) -> None:
+    """Count one search that read this record — `reads`, the per-level split and `last_read`.
+
+    Search: count learned record reads, last read time of a memory record, exact similar read split
+
+    The counters ride the intent's `local/` state (machine-local, never the committed pattern), so
+    the report's Search memory page answers "is this record earning its place, and how is it
+    reached" without a second store. `reads` counts every read; `reads_exact` / `reads_similar` /
+    `reads_draft` split them by the level that spoke (`TOOL_FIND_MEMORY_READ_LEVELS`). A probe
+    (`cct find --probe`, `CLACOTO_USAGE_PROBE=1`) counts nothing: a search run to CHECK the ranking
+    is not a search that needed the answer. Failure-soft and under the intent's lock — a search
+    that cannot write its mark still answers. No intent — no mark.
+    """
+    if not intent or level not in TOOL_FIND_MEMORY_READ_LEVELS or tool_usage_is_probe():
+        return
+    try:
+        with outcome_store_lock(root, intent):
+            state = outcome_store_local_load(root, intent) or {}
+            state['reads'] = int(state.get('reads') or 0) + 1
+            key = f'reads_{level}'
+            state[key] = int(state.get(key) or 0) + 1
+            state['last_read'] = time.time()
+            outcome_store_local_save(root, intent, state)
+    except (OSError, TypeError, ValueError):
         pass
 
 

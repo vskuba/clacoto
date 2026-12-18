@@ -1,0 +1,115 @@
+"""Search memory M6: the learned outcomes the report lists, machine-wide, read-only.
+
+Search: learned outcome report rows, search memory page rows, memory records machine-wide collect,
+list learned outcomes of every project
+
+A trusted record is not a per-day flow: it says what the project learned and keeps saying until a
+person edits it or forgets it. So it is listed as it stands (`tool_usage_memory_records`) instead of
+being bucketed by day — the rows land in `items['memory']` of the `search_memory` section, and the
+dashboard's Search memory page shows them. Its Fix and Forget buttons go through the base's memory
+actions, which take the record's own `root` — a record of another project is edited in ITS store,
+never in the one the page's server happens to sit in.
+
+Which projects: the ones the report already knows — the cwds of the window's searches, the collection
+root and the development roots of this checkout, each resolved to its MAIN checkout (a linked worktree
+shares its repository's store, `outcome_store_root`). No `.clacoto/` store — the project contributes
+nothing. Nothing here writes: the page's actions do, through the facade.
+
+How often is a record read? From its machine-local state (the read side's `_mark_read`): `reads` with
+the exact/similar/draft split and the day of the last read. A committed pattern carries no counters,
+so a teammate's record pulled from git shows zero reads here — the counters are this machine's
+evidence, and the page says so in its own words. `redundant` and `relearn` are the store's own marks:
+evidence a search recorded, not this collector's guess about the catalog.
+"""
+import os
+from datetime import datetime
+
+# A row's `queries` are cut to this many wordings — the list is a hint at what reached the record,
+# not a transcript; the store itself keeps at most OUTCOME_QUERIES_MAX.
+TOOL_STATS_MEMORY_QUERIES_MAX = 4
+
+
+def tool_stats_memory_roots(events, root='') -> list:
+    """The MAIN store roots the report knows: the window's search cwds, the collection root, the development roots.
+
+    Search: memory store roots machine wide, which projects have learned outcomes, outcome stores to list
+
+    Same discovery the Recipes section uses for its saved recipes, plus the development roots (a
+    project with memory but no search in this window still shows what it learned). Each cwd resolves
+    through the recipes' own resolver to the MAIN checkout, so ten worktrees of one repository
+    contribute one store, and the list is deduplicated by that root. A path that cannot be resolved
+    or no longer exists is dropped: this list is read straight into the stores, so it holds only
+    directories that could hold one.
+    """
+    from clacoto.tool_.recipe.tool_recipe_store import tool_recipe_store_root_of  # noqa: PLC0415
+    cwds = {str(e.get('cwd')) for e in events or [] if e.get('cwd')}
+    if root:
+        cwds.add(str(root))
+    try:
+        from clacoto.tool_.tool_stats_development import tool_stats_development_roots  # noqa: PLC0415
+        cwds |= {str(one) for one in tool_stats_development_roots(root or None)}
+    except Exception:  # noqa: BLE001 — the discovery is a bonus; the cwds alone are enough
+        pass
+    roots: dict = {}
+    for cwd in sorted(cwds):
+        try:
+            owner = str(tool_recipe_store_root_of(cwd))
+        except Exception:  # noqa: BLE001 — an unresolvable cwd is skipped, never a crash
+            continue
+        if not os.path.isdir(owner):
+            continue                                       # a directory that is gone has no store
+        if owner not in roots:
+            roots[owner] = True
+    return sorted(roots)
+
+
+def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = True) -> int:
+    """Fill `items['memory']` with one row per trusted record of every project the report knows.
+
+    Search: collect learned outcome rows, memory rows per project, learned outcome report item map
+
+    Args:
+        events: the window's usage events — their cwds are the projects searched in.
+        root: the collection root of this report run.
+        items: the section's item maps (`items['memory']` is filled in place); None — nothing written.
+        show_queries: False — the stored wordings are reduced to their top words (a shareable page).
+
+    Returns:
+        int: how many rows the store gave (0 — no memory anywhere; the page shows its empty state).
+    """
+    from clacoto.tool_.tool_usage_memory import tool_usage_memory_records  # noqa: PLC0415
+    from clacoto.tool_.tool_stats import _tool_stats_top_words            # noqa: PLC0415 — the label law
+    if items is None:
+        return 0
+    rows = items.setdefault('memory', {})
+    total = 0
+    for owner in tool_stats_memory_roots(events, root):
+        try:
+            found = tool_usage_memory_records(owner)
+        except Exception:  # noqa: BLE001 — one unreadable store must not empty the page
+            continue
+        project = os.path.basename(owner.rstrip(os.sep)) or '(unknown)'
+        for one in found:
+            record, state = one.get('record'), one.get('state') or {}
+            intent = str(one.get('intent') or '')
+            if record is None or not intent:
+                continue
+            wordings = [str(q) for q in (record.queries or [])][:TOOL_STATS_MEMORY_QUERIES_MAX]
+            if not show_queries:
+                wordings = [_tool_stats_top_words(q) for q in wordings]
+            stamp = float(state.get('last_read') or 0)
+            rows[f'{owner}|{intent}'] = {
+                'intent': intent, 'project': project, 'root': owner,
+                'kind': str(record.kind or ''), 'outcome': str(record.outcome or ''),
+                'do': [str(step) for step in record.do], 'look': [str(step) for step in record.look],
+                'avoid': str(record.avoid or ''), 'guard': str(record.guard or ''),
+                'queries': [str(q) for q in wordings if q],
+                'reads': int(state.get('reads') or 0),
+                'reads_exact': int(state.get('reads_exact') or 0),
+                'reads_similar': int(state.get('reads_similar') or 0),
+                'reads_draft': int(state.get('reads_draft') or 0),
+                'last': datetime.fromtimestamp(stamp).strftime('%Y-%m-%d') if stamp else '',
+                'redundant': bool(one.get('redundant')), 'relearn': bool(state.get('relearn')),
+            }
+            total += 1
+    return total
