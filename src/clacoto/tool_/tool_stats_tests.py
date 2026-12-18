@@ -302,11 +302,12 @@ def _tests_memory_bucket(journal: list, data: dict, items: dict) -> None:
     (worker peaks summed) and the highest single-worker peak, in MiB, from full-suite runs only
     (a partial run measures a slice, not the suite); the run's own cgroup ceiling becomes the
     day's cap line (`mem_cap_mib`) and 0.85 of it the look line (`mem_look_mib`). Every full-suite
-    run also stands in the `mem_runs` item map — the Heaviest runs table row: the run id is the
-    key, `[total_mib, worker_mib]` the numbers, the repo and the suite kind the meta.
+    run also stands in the `mem_runs` item map — the Heaviest runs table row AND the per-run bar
+    chart: the run id is the key, `[total_mib, worker_mib]` the numbers, the repo, the suite kind
+    and the event time `t` (epoch seconds — the bar's place on the time axis) the meta.
 
     Search: suite memory peak bucket, tests memory event fold, worker peaks summed MiB,
-    single worker peak mib, memory cap line journal, heaviest runs per run table.
+    single worker peak mib, memory cap line journal, heaviest runs per run table, per run bar time.
     """
     for event in sorted(journal, key=lambda e: float(e.get('t') or 0)):
         if event.get('kind') != 'tests.memory':
@@ -340,7 +341,7 @@ def _tests_memory_bucket(journal: list, data: dict, items: dict) -> None:
         row[0] = max(float(row[0]), round(peak, 1))
         row[1] = max(float(row[1]), round(worker, 1))
         items.setdefault('mem_runs', {}).setdefault(
-            key, {'short': run, 'project': repo, 'suite': suite})
+            key, {'short': run, 'project': repo, 'suite': suite, 't': t})
 
 
 def _tests_faillog(bucket: dict, items: dict, rec: dict, day: str) -> None:

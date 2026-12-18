@@ -157,10 +157,11 @@ def test_fast_runs_count_as_a_subset():
 
 def test_memory_bucket_worker_peak_and_cap_line():
     """Full-suite memory events also fold the highest single worker, the day's cap line and its
-    85 % look share, and one row per run into the `mem_runs` table map; a legacy event without
+    85 % look share, and one row per run into the `mem_runs` item map (the table AND the per-run
+    bar chart), the event time `t` in the meta ordering the bars; a legacy event without
     `cap_mib` draws no line.
 
-    Search: worker peak bucket, cap look reference lines stats, heaviest runs item map.
+    Search: worker peak bucket, cap look reference lines stats, heaviest runs item map, bar time.
     """
     data, items = {}, {}
     journal = [_ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'run': '11-1',
@@ -181,8 +182,29 @@ def test_memory_bucket_worker_peak_and_cap_line():
     assert bucket['mem_runs']['clacoto|11-1'] == [2400.0, 1500.0]
     assert bucket['mem_runs']['clacoto|22-2'] == [2600.0, 2600.0]
     assert items['mem_runs']['clacoto|11-1'] == {'short': '11-1', 'project': 'clacoto',
-                                                 'suite': 'full'}
+                                                 'suite': 'full', 't': NOW - 7000}
+    assert items['mem_runs']['clacoto|22-2']['t'] == NOW - 3000   # the bar's place on the axis
     assert 'mem_cap_mib' not in data[day]['other']     # no cap known — no line, never a guess
+
+
+def test_memory_kpis_are_the_window_max(tmp_path, monkeypatch):
+    """The memory tiles read the highest run total / single worker over the WHOLE window — an
+    earlier, heavier day wins over a lighter last day (the old 'last day' aggregate understated).
+
+    Search: memory kpi window max, run peak rss max in window, worker peak max not last day.
+    """
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    journal = [_ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'run': 'a-1',
+                                    'workers': {'gw0': 2800.0}, 'total_mib': 2900.0,
+                                    'cap_mib': 3072.0}, NOW - 86400 * 2),
+               _ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'run': 'b-2',
+                                    'workers': {'gw0': 900.0}, 'total_mib': 1200.0,
+                                    'cap_mib': 3072.0}, NOW - 3600)]
+    model = _model_with(journal, tmp_path)
+    cl = next(s for s in model['sections'] if s['id'] == 'clacoto')
+    kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
+    assert tool_stats_kpi_value(model, 'clacoto', kpis['mem_peak'], model['days']) == 2900.0
+    assert tool_stats_kpi_value(model, 'clacoto', kpis['mem_worker'], model['days']) == 2800.0
 
 
 def test_coverage_snapshot_counts_co_located_tests(tmp_path):
@@ -246,19 +268,26 @@ def test_coverage_records_once_per_day(tmp_path):
 
 
 def test_tests_page_spec_and_title():
-    """The section is titled 'Tests' in the QUALITY group; the page specs carry the memory cap
-    lines, the fast subset series, the coverage ratio series and the per-run table; faillog and
-    slowest stayed; every layout slot names a real widget.
+    """The section is titled 'Tests' in the QUALITY group; the main memory chart is the per-event
+    bar timeseries (`eventbars` over `mem_runs`, the run total and the top-worker tick) with the
+    cap/look refs and an honest empty note; the memory tiles aggregate the window max; the fast
+    subset series, the coverage ratio series and the per-run table stayed; faillog and slowest
+    stayed; every layout slot names a real widget.
 
-    Search: tests page section spec, refs lines widget spec, coverage ratio widget, layout slots.
+    Search: tests page section spec, eventbars memory chart spec, refs lines widget spec,
+    coverage ratio widget, window max memory kpi, layout slots.
     """
     from clacoto.tool_.tool_stats import _tool_stats_sections
     section = next(s for s in _tool_stats_sections() if s['id'] == 'clacoto')
     assert section['title'] == 'Tests' and section['group'] == 'Quality'
     widgets = {w['id']: w for w in section['widgets']}
     mem = widgets['mem_day']
-    assert {s['metric'] for s in mem['series']} == {'mem_peak_mib', 'mem_worker_peak_mib'}
+    assert mem['type'] == 'eventbars'
+    assert mem['items'] == 'mem_runs' and mem['value'] == 0 and mem['marker'] == 1
     assert {r['metric'] for r in mem['refs']} == {'mem_cap_mib', 'mem_look_mib'}
+    assert 'No suite runs recorded in this window' in mem['empty']
+    assert widgets['mem_peak']['agg'] == 'max' and widgets['mem_worker']['agg'] == 'max'
+    assert 'max in window' in widgets['mem_peak']['label']
     runs = widgets['runs_day']
     assert {s['metric'] for s in runs['series']} == {'runs', 'runs_fast'}
     cov = widgets['coverage_day']['series'][0]

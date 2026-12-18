@@ -92,6 +92,8 @@ TOOL_STATS_MODEL_VERSION = 8  # 5: the All tools table declares value `tabs` (or
                               # 8: the Overview `activity` chart splits Runs into universal/project
                               #    tool runs and recipe runs — five series over four volume kinds
                               #    (`neutral3`/`neutral4` join the renderer's palette)
+                              # 8: `eventbars` — one bar per event of an item map (the Tests memory
+                              #    chart), the item meta carries `t`; a KPI may aggregate `max`
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -793,6 +795,17 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
                 if value is not None:
                     latest[proj] = value
         return sum(latest.values()) if latest else 0
+    if w.get('agg') == 'max':
+        # the highest value of the metric over the whole window — across the days and the projects
+        # in scope (the memory tiles: the highest run total / single worker, not the last day's).
+        top = None
+        for day in days:
+            by_proj = (sec.get('data') or {}).get(day) or {}
+            for proj in ([project] if project else list(by_proj)):
+                value = (by_proj.get(proj) or {}).get(w.get('metric'))
+                if value is not None and (top is None or value > top):
+                    top = value
+        return top if top is not None else 0
     if w.get('agg') == 'active_projects':
         runs: dict = {}
         for day in days:
@@ -1264,8 +1277,9 @@ def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> l
 def _tool_stats_sections(show_queries: bool = True) -> list:
     """The section registry: id, title, group, order and the widget specs — data only, no template code.
 
-    A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`,
-    `searchlog`, `console`, `recipelog`, `chainlog`, `execlog`, `candidates`); `metric`/`num`/`den`
+    A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `eventbars`, `bar`, `table`,
+    `list`, `funnel`, `searchlog`, `console`, `recipelog`, `chainlog`, `execlog`, `candidates`);
+    `metric`/`num`/`den`
     name per-day bucket metrics, `items` a per-day item
     map, `source` another section's buckets (the Projects rollup), `stat` a duration quantile
     (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
@@ -1281,6 +1295,12 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     timeseries may carry `refs` — horizontal reference lines at the interval max of a named
     bucket metric (`[{metric, label, kind}]`); a renderer that does not know an option draws the
     plain chart. Both are data, never template code.
+    An `eventbars` widget is the per-event bar timeseries: `items` names an item map, `value` and
+    `marker` the row slots (the bar height and the tick on it), `value_label`/`marker_label` the
+    legend, `kind`/`marker_kind` the palette; the item meta `t` (epoch seconds) orders the bars on
+    the time axis and feeds the tooltip, `short`/`project` name the event. It carries the same
+    `refs` and an `empty` note for a window with no events — never a fake 0..1 axis. A KPI with
+    `agg: 'max'` is the highest value of its metric over the whole window (the memory tiles).
     A table may also declare `tabs` — value tabs over one column/item-meta field:
     `{key, all, order?, labels?}` names the field, the "everything" tab label, the tab order and
     the per-value labels; a renderer that knows tabs draws the strip in place of the plain title
@@ -1533,24 +1553,28 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'stat': 'p95', 'dur_key': 'full', 'format': 'sec', 'invert': True},
             {'type': 'kpi', 'id': 'fail_runs', 'label': 'Failing runs', 'metric': 'fail_runs',
              'invert': True},
-            {'type': 'kpi', 'id': 'mem_peak', 'label': 'Run peak RSS, MiB (last day)',
-             'agg': 'last', 'metric': 'mem_peak_mib', 'invert': True},
-            {'type': 'kpi', 'id': 'mem_worker', 'label': 'Worker peak RSS, MiB (last day)',
-             'agg': 'last', 'metric': 'mem_worker_peak_mib', 'invert': True},
-            # MAIN chart: memory of test runs — the summed worker peaks per full-suite run against
-            # the run's own cgroup ceiling. `refs` draws horizontal reference lines at the interval
-            # max of a named metric (the cap the suite ran under, and 85 % of it — the precheck
-            # `memory` look threshold); a renderer that does not know `refs` draws the plain chart.
-            {'type': 'timeseries', 'id': 'mem_day',
+            {'type': 'kpi', 'id': 'mem_peak', 'label': 'Run peak RSS, MiB (max in window)',
+             'agg': 'max', 'metric': 'mem_peak_mib', 'invert': True},
+            {'type': 'kpi', 'id': 'mem_worker', 'label': 'Worker peak RSS, MiB (max in window)',
+             'agg': 'max', 'metric': 'mem_worker_peak_mib', 'invert': True},
+            # MAIN chart: one BAR per full-suite run (`eventbars` — the generic per-event bar
+            # timeseries), the summed worker peaks against the run's own cgroup ceiling. `value`
+            # and `marker` name the row slots of the `mem_runs` item map (the run total and the top
+            # worker); the meta `t` orders the bars on the time axis and feeds the tooltip. `refs`
+            # draws dashed horizontal reference lines at the interval max of a named metric (the
+            # cap the suite ran under, and 85 % of it — the precheck `memory` look threshold). No
+            # runs in the window — the honest `empty` note, never a 0..1 axis.
+            {'type': 'eventbars', 'id': 'mem_day',
              'title': 'Suite memory per run: summed worker peaks vs the cap (MiB)',
-             'series': [{'label': 'Run total (worker peaks summed)', 'metric': 'mem_peak_mib',
-                         'kind': 'warning'},
-                        {'label': 'Top worker', 'metric': 'mem_worker_peak_mib',
-                         'kind': 'neutral2'}],
+             'items': 'mem_runs', 'value': 0, 'marker': 1, 'unit': 'MiB',
+             'value_label': 'Run total (worker peaks summed)', 'marker_label': 'Top worker',
+             'kind': 'warning', 'marker_kind': 'neutral2',
              'refs': [{'metric': 'mem_cap_mib', 'label': 'cap (MemoryMax of the run)',
                        'kind': 'failure'},
                       {'metric': 'mem_look_mib', 'label': 'look: 85 % of the cap',
-                       'kind': 'warning'}]},
+                       'kind': 'warning'}],
+             'empty': 'No suite runs recorded in this window — a full-suite run draws one bar '
+                      'when its `tests.memory` event reaches the journal.'},
             # Runs per day with the `--fast`-started subset in the same chart (a subset of the day's
             # total, never a fourth trigger — so the lines are not stacked).
             {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day (all vs `fast`-started)',
@@ -1579,15 +1603,18 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Total MiB', 'key': 0},
                          {'label': 'Worker MiB', 'key': 1}]},
             {'type': 'list', 'id': 'tests_note', 'title': 'How to read this', 'lines': [
-                'Memory: the chart plots the `tests.memory` events the isolation plugin writes — '
-                '"Run total" is the sum of the per-worker peak RSS of a FULL-suite run (the number '
-                'the systemd `MemoryMax` kills against), "Top worker" the highest single worker. '
-                'The dashed lines are the ceiling the run itself recorded: `cap` is the cgroup '
-                'memory.max of the scope pytest ran in (the profile names `MemoryMax=3G` for the '
-                'layer suite), `look` 85 % of it — past that the deploy precheck `memory` check '
-                'says the next run risks the wall. A run that knew no ceiling records none, and no '
-                'line is guessed. Partial (`fast`) runs measure a slice, so they never move the '
-                'trend; the Heaviest runs table lists the full-suite runs one by one, per worker.',
+                'Memory: the chart draws one BAR per full-suite run from the `tests.memory` events '
+                'the isolation plugin writes — the bar height is "Run total", the sum of the '
+                'per-worker peak RSS (the number the systemd `MemoryMax` kills against); the tick '
+                'on the bar is "Top worker", the highest single worker. Hover a bar for the run id, '
+                'the repo, the time and both numbers. The dashed lines are the ceiling the run '
+                'itself recorded: `cap` is the cgroup memory.max of the scope pytest ran in (the '
+                'profile names `MemoryMax=3G` for the layer suite), `look` 85 % of it — past that '
+                'the deploy precheck `memory` check says the next run risks the wall. A run that '
+                'knew no ceiling records none, and no line is guessed. Partial (`fast`) runs '
+                'measure a slice, so they draw no bar; the Heaviest runs table lists the full-suite '
+                'runs one by one. The two memory tiles are the highest run total / single worker '
+                'over the WHOLE window, not the last day.',
                 'Runs: the daily counts read the `tests.run` events (before the plugin existed, '
                 'the `deploy.integrate` test steps were backfilled from pytest\'s summary line). '
                 '"Started with `fast`" is the subset `deploy_integrate --fast` narrowed through '
