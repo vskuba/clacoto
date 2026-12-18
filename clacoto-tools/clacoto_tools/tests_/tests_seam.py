@@ -21,6 +21,12 @@ with any of these optional keys:
 * ``record(kind, payload, context)`` — called by the controller at session finish for each suite
   event; the core writes it to the journal. Failure-soft: a subscriber that raises never breaks the
   suite report.
+* ``relay(child_home, context)`` — called by the OS sandbox wrapper (`tests_sandbox`) after the
+  sandboxed child exits, BEFORE its ephemeral home is removed. A sandboxed session captures its
+  journal target from its own fresh temp `HOME`, so its suite events land in a home that is about
+  to be deleted; the subscriber moves them into the real machine journal (the target captured at
+  configure, else the live launch environment). `context` carries ``home`` (the REAL home the
+  sandbox protects) and ``cwd`` (the launch directory). Failure-soft like the other hooks.
 * ``caches`` — a ``(dict_table, lru_table, singleton_table)`` triple declaring the core's
   process-lifetime caches for the per-test reset (the same shapes `tests_isolation_cache_reset`
   walks). The universal side merges its own universal caches with these.
@@ -37,7 +43,7 @@ An absent subscriber degrades softly: no subscription, no journal write, no core
 the isolation itself (temporary home, clean env, model guard) keeps working regardless.
 
 Search: tests seam discover subscribers, tests seam configure context, tests seam emit event,
-tests seam caches merge, entry point group clacoto.tests_seam.
+tests seam relay sandbox journal, tests seam caches merge, entry point group clacoto.tests_seam.
 """
 import importlib
 import importlib.metadata
@@ -112,6 +118,29 @@ def tests_seam_emit(kind, payload, context) -> None:
             try:
                 hook(kind, payload, context)
             except Exception:                # noqa: BLE001 — the journal must not break the suite
+                pass
+
+
+def tests_seam_relay(child_home, context) -> None:
+    """Hand a finished sandboxed run's ephemeral home to every subscriber's `relay`; failure-soft.
+
+    Search: tests seam relay sandbox child home, persist suite events before the fresh home dies.
+
+    The OS sandbox gives the child a fresh temp `HOME` and removes it after the run; the suite
+    events the child wrote into that home's journal would die with it. The wrapper calls this
+    before the removal so the core subscriber can move them into the real machine journal.
+
+    Args:
+        child_home: the sandboxed run's ephemeral home, about to be removed.
+        context: ``{'home': str, 'cwd': str}`` — the REAL home the sandbox protects and the
+            launch directory.
+    """
+    for sub in tests_seam_discover():
+        hook = sub.get('relay')
+        if callable(hook):
+            try:
+                hook(child_home, context)
+            except Exception:                # noqa: BLE001 — the relay must not break the wrapper
                 pass
 
 

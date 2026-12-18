@@ -22,6 +22,13 @@ it), the real home is re-mounted read-only on top of it (`--ro-bind`), `/dev`, `
 the run. When bubblewrap is not available the run **fails closed** (exit `TESTS_SANDBOX_CRASH`)
 with the reason named, unless it opts out with `--no-sandbox` / `CLACOTO_TESTS_SANDBOX_OFF=1`.
 
+The fresh home is ephemeral, but the suite's own facts are not: the child's `tests.run` /
+`tests.memory` journal lines land in that home (its `HOME` at configure), so before the cleanup
+the wrapper hands the home to the universal seam (`tests_seam.tests_seam_relay`) — the core
+subscriber moves the suite events into the real machine journal, keeping a person's run live and
+a card/probe run synthetic. The real home stays read-only inside the sandbox: the write happens
+here, outside, after the child exits. No subscriber — no relay, the cleanup still runs.
+
 A run that already carries the marker — a nested re-exec from inside a sandbox — does not wrap
 again: it runs directly in the sandbox it is already in, with a fresh home of its own. The sandbox
 shape is inherited by child processes, so a nested bwrap is not needed (and, on a machine whose
@@ -43,6 +50,7 @@ from typing import Optional, Sequence, Tuple, Union
 # `tests_sandbox.TESTS_SANDBOX_*`.
 from clacoto.config_.config_env import (TESTS_SANDBOX_MARKER_ENV,
                                         TESTS_SANDBOX_MARKER_BWRAP)
+from clacoto.tests_ import tests_seam  # the universal seam: the core relays the suite events out
 
 # The marker the wrapper sets in the sandboxed process. The isolation plugin reads it and does not
 # re-exec again — a nested run would otherwise re-exec forever. The value names the shape
@@ -198,10 +206,12 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
     Search: run a command in the test sandbox, bubblewrap run with exit code, fail closed sandbox.
 
     The sandboxed mode: a fresh temp home for the run (`HOME` and the XDG dirs point at it), the
-    real home read-only, the command's exit code passed through as it is; the fresh home is removed
-    after the run. A run that already carries the marker is already inside a sandbox: the command
+    real home read-only, the command's exit code passed through as it is; the suite events the child
+    wrote into that home are relayed to the real journal through the seam, then the fresh home is
+    removed. A run that already carries the marker is already inside a sandbox: the command
     runs directly — it inherits the sandbox's mounts, the real home is already read-only — and still
-    gets a fresh home of its own. The opt-out mode: the command runs in the environment as given —
+    gets a fresh home of its own (its suite events relay into the enclosing run's journal, which the
+    outermost wrapper persists). The opt-out mode: the command runs in the environment as given —
     the marker and the real home are still set, so a nested plugin sees the run was seen.
 
     Args:
@@ -240,6 +250,12 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
         return _tests_sandbox_spawn(
             tests_sandbox_bwrap(real, command, extra), child, cwd)
     finally:
+        # The suite events the child wrote into its ephemeral home journal must survive the
+        # cleanup: the seam's core subscriber moves them into the real machine journal (the
+        # write happens here, OUTSIDE the sandbox — the real home stays read-only within it).
+        # Failure-soft: no subscriber or a broken relay never blocks the cleanup.
+        tests_seam.tests_seam_relay(fresh, {'home': str(real),
+                                            'cwd': str(Path(cwd or os.getcwd()).resolve())})
         shutil.rmtree(fresh, ignore_errors=True)
 
 

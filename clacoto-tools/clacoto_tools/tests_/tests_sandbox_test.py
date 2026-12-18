@@ -183,6 +183,57 @@ def test_run_sandboxed_gives_the_child_a_fresh_home_and_cleans_it(capfd):
     assert not fresh.exists(), 'the fresh home survived the run — the cleanup did not happen'
 
 
+def test_run_relays_the_child_home_before_cleanup(monkeypatch, tmp_path):
+    """The seam's relay sees the fresh home WHILE it still stands, with the real home and the
+    launch cwd as context — the suite events must leave the ephemeral home before it dies."""
+    monkeypatch.setenv(sandbox.TESTS_SANDBOX_MARKER_ENV, sandbox.TESTS_SANDBOX_MARKER_BWRAP)
+    seen = {}
+
+    def relay(child_home, context):
+        seen['child_home'] = child_home
+        seen['context'] = context
+        seen['existed'] = Path(child_home).is_dir()
+
+    monkeypatch.setattr(sandbox.tests_seam, 'tests_seam_relay', relay)
+    code = sandbox.tests_sandbox_run(
+        [sys.executable, '-c', 'import os; print(os.environ["HOME"])'],
+        home=str(tmp_path / 'real'), cwd=str(tmp_path))
+
+    assert code == 0
+    assert seen['existed'] is True, 'the relay ran after the cleanup — the events were already gone'
+    assert sandbox.TESTS_SANDBOX_FRESH_PREFIX in seen['child_home']
+    assert seen['context']['home'] == str((tmp_path / 'real').resolve())
+    assert seen['context']['cwd'] == str(tmp_path.resolve())
+    assert not Path(seen['child_home']).exists(), 'the fresh home survived the run'
+
+
+def test_run_opt_out_does_not_relay(monkeypatch, tmp_path):
+    """The opt-out keeps the environment as given — the child writes its journal directly, there
+    is no ephemeral home to relay."""
+    def refuse(*args):
+        raise AssertionError('the opt-out run has no ephemeral home to relay')
+
+    monkeypatch.setattr(sandbox.tests_seam, 'tests_seam_relay', refuse)
+    code = sandbox.tests_sandbox_run([sys.executable, '-c', 'pass'],
+                                     home=str(tmp_path), opt_out=True)
+    assert code == 0
+
+
+def test_run_cleanup_survives_a_broken_relay_subscriber(monkeypatch, tmp_path):
+    """A subscriber whose relay raises never blocks the wrapper: the seam swallows it, the fresh
+    home is still removed and the run's exit code stands."""
+    monkeypatch.setenv(sandbox.TESTS_SANDBOX_MARKER_ENV, sandbox.TESTS_SANDBOX_MARKER_BWRAP)
+
+    def boom(*args):
+        raise RuntimeError('relay subscriber broke')
+
+    monkeypatch.setattr(sandbox.tests_seam, '_TESTS_SEAM_SUBSCRIPTIONS', [{'relay': boom}])
+    code = sandbox.tests_sandbox_run(
+        [sys.executable, '-c', 'import os; print(os.environ["HOME"])'],
+        home=str(tmp_path / 'real'), cwd=str(tmp_path))
+    assert code == 0
+
+
 def test_autorun_returns_none_when_the_marker_is_set(monkeypatch):
     """A run that already carries the marker falls through: the hook returns None, no re-exec."""
     monkeypatch.setenv(sandbox.TESTS_SANDBOX_MARKER_ENV, sandbox.TESTS_SANDBOX_MARKER_BWRAP)

@@ -6,10 +6,12 @@ seam caches merge test, absent subscriber degrades softly.
 The seam (`tests_seam`) is how the universal isolation plugin reaches the core without importing it:
 the core subscribes through the `clacoto.tests_seam` entry-point group, discovered installed
 (metadata) or, in a source checkout, from the layer's own `pyproject.toml`. These tests prove the
-contract — discovery finds the core subscription, configure/emit hand the context and event to the
-subscriber, the cache tables merge, a raising subscriber never breaks the caller, and an absent
-subscriber degrades softly. The end-to-end journal write through the real subscription is proved by
-`tests_isolation_test` (a real session writes one `tests.run` to the named journal).
+contract — discovery finds the core subscription, configure/emit/relay hand the context, the event
+and the sandbox child home to the subscriber, the cache tables merge, a raising subscriber never
+breaks the caller, and an absent subscriber degrades softly. The end-to-end journal write through
+the real subscription is proved by `tests_isolation_test` (a real session writes one `tests.run` to
+the named journal) and by `clacoto_tests_seam_test` (a sandboxed session's events are relayed out
+of the ephemeral home into the launch journal).
 """
 import pytest
 
@@ -60,6 +62,18 @@ def test_emit_hands_the_event_to_the_subscriber(seam_state):
     assert seen == [('tests.run', {'repo': 'x'}, {'home': '/h', 'cwd': '/c'})]
 
 
+def test_relay_hands_the_child_home_to_the_subscriber(seam_state):
+    """relay passes the ephemeral child home and the real-home context to every subscriber.
+
+    Search: tests seam relay child home handed to subscriber.
+    """
+    seen = []
+    seam_state.setattr(tests_seam, '_TESTS_SEAM_SUBSCRIPTIONS',
+                       [{'relay': lambda home, ctx: seen.append((home, ctx))}])
+    tests_seam.tests_seam_relay('/tmp/fresh', {'home': '/real', 'cwd': '/repo'})
+    assert seen == [('/tmp/fresh', {'home': '/real', 'cwd': '/repo'})]
+
+
 def test_emit_and_configure_are_failure_soft(seam_state):
     """A subscriber that raises never breaks the caller — the seam swallows the failure.
 
@@ -68,10 +82,11 @@ def test_emit_and_configure_are_failure_soft(seam_state):
     def boom(*args):
         raise RuntimeError('subscriber broke')
     seam_state.setattr(tests_seam, '_TESTS_SEAM_SUBSCRIPTIONS',
-                       [{'configure': boom, 'record': boom}])
+                       [{'configure': boom, 'record': boom, 'relay': boom}])
     # must not raise — the seam swallows the subscriber's failure and returns None
     assert tests_seam.tests_seam_configure({'home': '/h', 'cwd': '/c'}) is None
     assert tests_seam.tests_seam_emit('tests.run', {}, {'home': '/h', 'cwd': '/c'}) is None
+    assert tests_seam.tests_seam_relay('/tmp/fresh', {'home': '/h', 'cwd': '/c'}) is None
 
 
 def test_caches_merge_the_subscriber_tables(seam_state):
@@ -98,6 +113,7 @@ def test_absent_subscriber_degrades_softly(seam_state):
     seam_state.setattr(tests_seam, '_TESTS_SEAM_SUBSCRIPTIONS', [])
     tests_seam.tests_seam_configure({'home': '/h', 'cwd': '/c'})   # no-op, no raise
     tests_seam.tests_seam_emit('tests.run', {}, {'home': '/h', 'cwd': '/c'})   # no-op, no raise
+    tests_seam.tests_seam_relay('/tmp/fresh', {'home': '/h', 'cwd': '/c'})   # no-op, no raise
     assert tests_seam.tests_seam_caches() == ((), (), ())
 
 
