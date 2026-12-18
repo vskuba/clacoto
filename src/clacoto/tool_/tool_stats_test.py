@@ -13,8 +13,8 @@ import time
 import types
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
-from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION, _main, _tool_stats_aggregate,
-                               _tool_stats_anon_key,
+from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION, TOOL_STATS_ORIGIN_LABELS, _main,
+                               _tool_stats_aggregate, _tool_stats_anon_key,
                                _tool_stats_delta, _tool_stats_interval_days,
                                _tool_stats_previous_days, _tool_stats_project_for_cwd,
                                _tool_stats_quantile, _tool_stats_sections,
@@ -507,16 +507,45 @@ def test_model_tools_origin_and_failures(tmp_path):
 def test_model_tools_table_declares_origin_tabs():
     """The All tools table declares declarative tabs over the origin column — data, no rendering.
 
-    The owner's Tools-page ask (18.12): All tools | Layer | Project | Extension above the table.
-    The option rides in the widget spec; the base never renders it (the renderer draws the strip).
+    The owner's Tools-page ask (18.12): All tools | Universal | Project | Extension above the
+    table. The option rides in the widget spec; the base never renders it (the renderer draws
+    the strip).
     """
     table = next(w for w in _tool_stats_sections()[1]['widgets'] if w['id'] == 'tools_table')
     tabs = table['tabs']
     assert tabs['key'] == 'origin' and tabs['all'] == 'All tools'
     assert tabs['order'] == ['layer', 'project', 'extension']
-    assert tabs['labels'] == {'layer': 'Layer', 'project': 'Project', 'extension': 'Extension'}
+    assert tabs['labels'] == TOOL_STATS_ORIGIN_LABELS
     # the tab key names a real column of the table (the renderer reads the cell it shows)
     assert any(c.get('key') == tabs['key'] for c in table['columns'])
+
+
+def test_tool_origin_reads_from_one_display_map(tmp_path):
+    """Owner 18.12 (second ask): the origin "layer" reads "Universal" everywhere, from ONE map.
+
+    The display word lives in `TOOL_STATS_ORIGIN_LABELS` only — the Tools origin bar legend, the
+    All-tools table tabs, the table's Origin column and the Overview activity series all read it —
+    while the STORED value stays `layer`: the item meta, the tab `key`/`order` and the bucket metric
+    are journal and model addresses, not prose."""
+    assert TOOL_STATS_ORIGIN_LABELS == {'layer': 'Universal', 'project': 'Project',
+                                        'extension': 'Extension'}
+    secs = {s['id']: s for s in _tool_stats_sections()}
+    widgets = {w['id']: w for w in secs['tools']['widgets']}
+    bar = {m['metric']: m['label'] for m in widgets['origin_split']['metrics']}
+    assert bar['layer_runs'] == TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools'
+    table = widgets['tools_table']
+    assert table['tabs']['labels'] == TOOL_STATS_ORIGIN_LABELS
+    assert table['tabs']['order'] == ['layer', 'project', 'extension']   # the order is by value
+    column = next(c for c in table['columns'] if c.get('key') == 'origin')
+    assert column['labels'] == TOOL_STATS_ORIGIN_LABELS
+    activity = next(w for w in secs['overview']['widgets'] if w['id'] == 'activity')
+    assert activity['series'][0]['label'] == TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools'
+    # no widget spec spells the origin word for itself any more
+    assert 'Layer' not in json.dumps(_tool_stats_sections())
+    # and the data half still carries the stored value
+    model = _model(tmp_path)
+    meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
+    assert any(one.get('origin') == 'layer' for one in meta.values()), meta
 
 
 def test_model_search_followed_and_zero(tmp_path):

@@ -95,6 +95,14 @@ TOOL_STATS_MODEL_VERSION = 8  # 5: the All tools table declares value `tabs` (or
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
+# The tool origin as the owner reads it (18.12): the base's tools are the UNIVERSAL tools layer, so
+# no page says "layer" where it means a class of tools. The STORED value stays `layer` — the journal
+# record, the bucket metric (`layer_runs`) and the tab's `order`/filter key are untouched; only the
+# display word changes, and it comes from this one map: the Tools origin bar legend, the All-tools
+# table tabs (`tabs.labels`), the table's Origin column (a column's `labels` map, drawn by the
+# renderer) and the Overview activity series.
+TOOL_STATS_ORIGIN_LABELS = {'layer': 'Universal', 'project': 'Project', 'extension': 'Extension'}
+
 # The search-log row: [count, <one count per outcome kind>, last_t]. The outcome counts sit between
 # the count and the timestamp so the client's mergeLog sums them and keeps the newest timestamp.
 TOOL_STATS_SEARCHLOG_ROW_LEN = 1 + len(TOOL_FIND_OUTCOME_KINDS) + 1
@@ -1324,7 +1332,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             # cannot drift. Searches and Misses stay. Five series ride four volume tiers plus
             # failure — see the renderer's palette (`neutral3`/`neutral4`).
             {'type': 'timeseries', 'id': 'activity', 'title': 'Activity per day',
-             'series': [{'label': 'Universal tools', 'metric': 'layer_runs', 'kind': 'neutral'},
+             'series': [{'label': TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools',
+                         'metric': 'layer_runs', 'kind': 'neutral'},
                         {'label': 'Project tools', 'metric': 'project_runs', 'kind': 'neutral2'},
                         {'label': 'Recipes', 'metric': 'recipes_run', 'kind': 'neutral3'},
                         {'label': 'Searches', 'metric': 'searches', 'kind': 'neutral4'},
@@ -1344,9 +1353,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpi', 'id': 'p95_sec', 'label': 'p95 run time', 'stat': 'p95',
              'format': 'sec', 'invert': True},
             {'type': 'bar', 'id': 'origin_split', 'title': 'Tool origin', 'kind': 'neutral',
-             'metrics': [{'label': 'Layer tools', 'metric': 'layer_runs'},
-                         {'label': 'Project tools', 'metric': 'project_runs'},
-                         {'label': 'Extension tools', 'metric': 'extension_runs'}]},
+             'metrics': [{'label': TOOL_STATS_ORIGIN_LABELS[side] + ' tools', 'metric': metric}
+                         for side, metric in (('layer', 'layer_runs'),
+                                              ('project', 'project_runs'),
+                                              ('extension', 'extension_runs'))]},
             {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day',
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
                         {'label': 'Failures', 'metric': 'failures', 'kind': 'failure'}]},
@@ -1358,9 +1368,14 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'cap': 50, 'filter': True,
              # Owner 18.12: the All tools table switches by tool origin — the tabs ride on the
              # table's own `origin` column; the page renderer draws the strip, the base ships data.
+             # Owner 18.12 (second ask): the origin reads in the owner's word, from one map —
+             # `TOOL_STATS_ORIGIN_LABELS`. The stored value stays `layer` (the tab's `key` and
+             # `order`, the bucket metric, the journal): `tabs.labels` names the tab, the column's
+             # `labels` map names the cell — a renderer option, like the tabs, never template code.
              'tabs': {'key': 'origin', 'all': 'All tools', 'order': ['layer', 'project', 'extension'],
-                      'labels': {'layer': 'Layer', 'project': 'Project', 'extension': 'Extension'}},
-             'columns': [{'label': 'Tool', 'key': 'key'}, {'label': 'Origin', 'key': 'origin'},
+                      'labels': TOOL_STATS_ORIGIN_LABELS},
+             'columns': [{'label': 'Tool', 'key': 'key'},
+                         {'label': 'Origin', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'}]},
         ]},
