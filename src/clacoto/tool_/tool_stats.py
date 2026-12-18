@@ -7,15 +7,17 @@ journal, the `tool_missing` miss registry) and the `tool_catalog` catalog.
 Two forms live here, one collection core:
 
 * `tool_stats_model` — the report model `{version, meta, days, sections}`: ONE collection over a
-  90-day window into per-day buckets per section; the HTML (`tool_.tool_report`, one layout)
-  switches the interval (Today/7d/30d/90d/All/custom), the comparison with the previous interval
-  and the project filter client-side over the embedded buckets. `cct stats [7d|30d|90d|all]
-  [--project P] [--open] [--json]` prints 5–10 key KPI lines with deltas. The default machine-wide
-  shape answers from the stable cache `~/.cache/clacoto/report/stats.html` + `stats.json` (the
-  self-refresh keeps it current; `--refresh` forces a recompute, `--quiet` prints nothing); a
+  90-day window into per-day buckets per section. The base owns the data and the model; the HTML
+  page is rendered by the `clacoto-dashboard` extension through a public seam
+  (`tool_stats_dashboard_renderer`), which switches the interval (Today/7d/30d/90d/All/custom),
+  the comparison with the previous interval and the project filter client-side over the embedded
+  buckets. `cct stats [7d|30d|90d|all] [--project P] [--open] [--json]` prints 5–10 key KPI lines
+  with deltas; `--html/--open/--pdf` delegate to the dashboard when it is installed and otherwise
+  say plainly how to install it. The default machine-wide shape answers from the stable cache
+  `~/.cache/clacoto/report/stats.json` (+ `stats.html` when the dashboard renders it; the
+  self-refresh keeps it current, `--refresh` forces a recompute, `--quiet` prints nothing); a
   per-project copy lands in `.clacoto/report/` only with `--out`. A filtered request (`--project`,
-  `--root`, `--days`, `--hide-queries`, `all`) keeps the legacy fresh-collect path and writes a
-  dated `stats-<YYYYMMDD-HHMM>.html` to the reports dir.
+  `--root`, `--days`, `--hide-queries`, `all`) keeps the legacy fresh-collect path.
 * `tool_stats_collect` + `tool_stats_report` — the legacy markdown picture over N days, kept for
   the hook command `/tool-stats` (a deprecated alias of `cct stats`, see `clacoto_alias`).
 
@@ -43,7 +45,6 @@ import sys
 import time
 from collections import Counter
 from datetime import datetime, timedelta
-from html import escape
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
@@ -54,14 +55,13 @@ from clacoto.clacoto.clacoto_stats_cache import (CLACOTO_STATS_CACHE_TTL_S,
                                                  clacoto_stats_cache_paths)
 from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
+from clacoto.docs_.docs_about import docs_about_html, docs_about_packaged
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
 from clacoto.tool_.tool_find_journal import tool_find_journal_load
 from clacoto.tool_.tool_find_outcome import (TOOL_FIND_OUTCOME_KINDS, TOOL_FIND_OUTCOME_SOLVED,
                                              tool_find_outcome_collect)
 from clacoto.tool_.tool_missing import tool_missing_load
-from clacoto.tool_.tool_report import (tool_report_chain_html, tool_report_chain_plain,
-                                       tool_report_html, tool_report_model_html)
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
@@ -99,6 +99,15 @@ TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # override from the environme
 # carries a `verdict` (confident/weak/none) once the search writes it; older events are classified by
 # their stored top score, and a scoreless old event stays '?' (unknown) — never a confident ✓.
 TOOL_STATS_SEARCH_CONFIDENT_SCORE = 0.75
+
+# The HTML page left the base for the clacoto-dashboard extension. When it is not installed the
+# base says plainly how to get it instead of rendering nothing silently. The terminal summary,
+# the model and the cache stay the base's regardless.
+TOOL_STATS_DASHBOARD_HINT = ('The HTML report is rendered by the clacoto-dashboard extension, '
+                             'which is not installed here. Install it with '
+                             '`pip install clacoto-dashboard` (or enable the clacoto-dashboard '
+                             'plugin), then run `clacoto-dashboard --html OUT`. '
+                             'The terminal summary above and `cct stats --json` work without it.')
 
 
 def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', root: str = '',
@@ -452,57 +461,18 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     return '\n'.join(lines)
 
 
-def tool_stats_write(model: dict, path: str = '') -> str:
-    """
-    Write the model as the self-contained HTML report; return the file path.
-
-    Search: write the stats html report file, save the stats report to the report dir, stats html path
-
-    Args:
-        model: a `tool_stats_model` dictionary.
-        path: an explicit file path; empty — `stats-<YYYYMMDD-HHMM>.html` in the reports dir
-            (`tool_stats_reports_dir`: `.clacoto/report/` in a project, `~/.cache/clacoto/report/`
-            elsewhere). A project's `.clacoto/.gitignore` gets `report/` — reports stay out of git.
-
-    Returns:
-        str: the absolute path of the written file.
-    """
-    if not path:
-        stamp = datetime.fromtimestamp(float(model['meta'].get('generated') or time.time()))
-        path = os.path.join(tool_stats_reports_dir(), f'stats-{stamp.strftime("%Y%m%d-%H%M")}.html')
-    path = os.path.abspath(os.path.expanduser(path))
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    # About rides inside the report (an iframe srcdoc) so it opens even where only stats.html is
-    # exposed (a document portal, the /stats endpoint); about.html is still written beside for
-    # direct use, but no link depends on it. The menu shows when the about content is embedded.
-    folder = os.path.dirname(path)
-    meta = {**(model.get('meta') or {}),
-            'about': os.path.isfile(os.path.join(folder, 'about.html')),
-            'about_html': _tool_stats_about_html(folder)}
-    model = {**model, 'meta': meta}
-    with open(path, 'w', encoding='utf-8') as out:
-        out.write(tool_report_model_html(model))
-    root = str(model['meta'].get('root') or '')
-    if root and path.startswith(os.path.join(root, CLACOTO_DIR) + os.sep):
-        try:  # the project machinery owns the ignore row; a failure must not drop the report
-            from clacoto.project.project_tools import _project_tools_core_ignore
-            _project_tools_core_ignore(Path(root))
-        except Exception:
-            pass
-    return path
-
-
 def tool_stats_report_path() -> str:
     """The stable machine-wide HTML report path for extensions: `~/.cache/clacoto/report/stats.html`.
 
     Search: stats report path for extensions, stable stats html path, tool_stats_report_path
 
     An extension (a menu button, a link) reads the report from here without recollecting; the
-    self-refresh keeps it current. The path is stable across runs — unlike the dated per-project
-    copies `tool_stats_write` lays down.
+    self-refresh keeps it current (the dashboard renders the page when installed). The path is
+    stable across runs — unlike the dated per-project copies a `--out` request lays down.
 
     Returns:
-        str: the absolute path of the cached HTML page; it may not exist yet — a refresh builds it.
+        str: the absolute path of the cached HTML page; it may not exist yet — a refresh builds it
+        when the dashboard renderer is installed.
     """
     return clacoto_stats_cache_paths()[0]
 
@@ -567,6 +537,69 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
         clacoto_stats_cache_lock_release()
 
 
+def tool_stats_dashboard_renderer():
+    """The dashboard's page writer `(model, path) -> path` when installed; None when absent.
+
+    Search: find the dashboard stats renderer, dashboard page writer seam, stats html delegate
+
+    The base owns the model; the page is the dashboard's. Two seams, in order: the importable
+    package (`clacoto_dashboard.stats_.stats.stats_write`) and, failing that, the console script
+    `clacoto-dashboard` on PATH (a separate install/venv). The import is lazy and optional — the
+    base never needs the extension to collect, summarize or cache the model. None means "not
+    installed": the caller prints `TOOL_STATS_DASHBOARD_HINT` rather than rendering nothing.
+    """
+    try:
+        from clacoto_dashboard.stats_ import stats               # noqa: PLC0415 — optional seam
+        return stats.stats_write
+    except ImportError:
+        pass
+    import shutil                                                  # noqa: PLC0415 — the rare fallback
+    exe = shutil.which('clacoto-dashboard')
+    if exe:
+        return lambda model, path='': _tool_stats_render_via_console(exe, model, path)
+    return None
+
+
+def tool_stats_render_page(model: dict, path: str = '') -> str:
+    """The model as the HTML page through the dashboard; the written path, or '' when not installed.
+
+    Search: render the stats model page via dashboard, stats html page delegate, write stats page
+
+    The single seam the CLI and the cache use to turn the base model into the self-contained page.
+    '' means the dashboard is absent — the caller decides whether that is a plain hint (the default
+    run) or an error (an explicit `--html/--out/--open/--pdf`). A page written into a project's
+    `.clacoto/` keeps the base's gitignore plumbing (`report/` stays out of git).
+    """
+    renderer = tool_stats_dashboard_renderer()
+    if renderer is None:
+        return ''
+    path = renderer(model, path)
+    root = str((model.get('meta') or {}).get('root') or '')
+    if path and root and path.startswith(os.path.join(root, CLACOTO_DIR) + os.sep):
+        try:  # the project machinery owns the ignore row; a failure must not drop the report
+            from clacoto.project.project_tools import _project_tools_core_ignore
+            _project_tools_core_ignore(Path(root))
+        except Exception:
+            pass
+    return path
+
+
+def tool_stats_render_legacy_html(data: dict) -> str:
+    """The legacy `tool_stats_collect` dict as the HTML page through the dashboard; '' when absent.
+
+    Search: render legacy stats collect html via dashboard, hook tool-stats html delegate
+
+    The hook's `/tool-stats html|pdf` path keeps working: the card-building and the layout live in
+    the dashboard now (`stats_legacy_html`), the base only forwards the collect dict. '' means the
+    dashboard is not installed — the hook shows the install hint instead of a file.
+    """
+    try:
+        from clacoto_dashboard.stats_ import stats               # noqa: PLC0415 — optional seam
+        return stats.stats_legacy_html(data)
+    except ImportError:
+        return ''
+
+
 def tool_stats_report(data: dict) -> str:
     """
     A statistics report in words and tables for the terminal: totals, tools, weak searches,
@@ -604,7 +637,7 @@ def tool_stats_report(data: dict) -> str:
         lines += ['## Recipes', '| Query | Shown | Saved | Run | Last | Why | Tool chain |',
                   '|---|---|---|---|---|---|---|']
         lines += [f"| {r['query']} | {r['shown']} | {r['saved']} | {r['runs']} | {r['last']} "
-                  f"| {r['why'] or '—'} | {tool_report_chain_plain(r['chain'])} |" for r in data['recipes']]
+                  f"| {r['why'] or '—'} | {_tool_stats_chain_plain(r['chain'])} |" for r in data['recipes']]
         lines.append('')
     if data['misses']:
         lines += ['## Not found / requested', '| Times | Project | Query | Sessions | Last '
@@ -616,70 +649,6 @@ def tool_stats_report(data: dict) -> str:
         lines += ['## By day', '| Date | Searches | Runs | Misses |', '|---|---|---|---|']
         lines += [f"| {r['date']} | {r['searches']} | {r['runs']} | {r['misses']} |" for r in data['daily']]
     return '\n'.join(lines)
-
-
-def tool_stats_html(data: dict) -> str:
-    """
-    The report as a self-contained HTML page from the one shared layout (`tool_.tool_report`).
-
-    Search: statistics as self contained html page, stats shaped into data form, build the stats html report
-
-    Args:
-        data: a `tool_stats_model` dictionary (the live report: per-day buckets, client-side
-            intervals) or a legacy `tool_stats_collect` dictionary (static cards — the hook's
-            `/tool-stats html|pdf` path keeps working).
-
-    Returns:
-        str: a full `<!doctype html>…` document — open as a file or print to PDF.
-    """
-    if 'sections' in data:
-        return tool_report_model_html(data)
-    t = data['totals']
-    days_rows = data.get('daily') or []
-    period = ''
-    if days_rows:  # window period as dates: the first and last day of the daily breakdown
-        fmt = lambda s: datetime.strptime(s, '%Y-%m-%d').strftime('%d.%m.%Y')
-        period = f'{fmt(days_rows[0]["date"])} – {fmt(days_rows[-1]["date"])}'
-    cards = [
-        {'title': 'Statistics', 'items': [
-            f'Catalog: {t["catalog"]} functions, launched {t["catalog_used"]} ({t["catalog_used_pct"]}%)',
-            f'Searches: {t["searches"]}; empty {t["searches_zero"]}, weak {t["searches_weak"]}, '
-            f'ended in a launch {t["searches_followed"]} ({t["followed_pct"]}%)',
-            f'Runs: {t["runs"]}; sessions: {t["sessions"]}',
-            f'Search cards shown: {t["recipes_shown"]}; recipe runs: {t["recipes_run"]}',
-            f'Not found: {t["miss_events"]} events, {t["miss_groups"]} distinct queries']},
-        {'title': 'Tools',
-         'head': ['Tool', 'Runs', 'Shown in search', 'Shown but not run',
-                  'Last run'],
-         'rows': [[r['name'], r['runs'], r['shown'], 'yes' if r['shown_not_run'] else '—', r['last']]
-                  for r in data['tools']]},
-        {'title': 'Weak and empty searches', 'head': ['Times', 'Query', 'What the lexicon offered'],
-         'rows': [[r['count'], f'«{r["query"]}»', r['offered'] or '—'] for r in data['weak']]},
-        {'title': 'Recipes',
-         'head': ['Query and chain', 'Shown', 'Saved', 'Run', 'Last', 'Why'],
-         'rows': [[{'html': escape(r['query']) + tool_report_chain_html(r.get('chain'))},
-                   r['shown'], r['saved'], r['runs'], r['last'], r['why'] or '—']
-                  for r in data['recipes']]},
-        {'title': 'Not found / requested',
-         'head': ['Times', 'Project', 'Query', 'Sessions', 'Last', 'Context'],
-         'rows': [[r['count'], r['project'], f'«{r["step"]}»', r['sessions'], r['last'],
-                   r['context'][:60]] for r in data['misses']]},
-        {'title': 'By day', 'bars': [{'date': d['date'],
-                                      'value': d['searches'] + d['runs'] + d['misses'],
-                                      'label': f"{d['searches']}+{d['runs']}+{d['misses']}"}
-                                     for d in data['daily']]},
-    ]
-    return tool_report_html({
-        'title': 'Tool usage stats for the project',
-        'project': data['project'], 'days': data['days'], 'root': data['root'],
-        'kpis': [(t['catalog'], 'tools in catalog'),
-                 (f'{t["catalog_used"]} ({t["catalog_used_pct"]}%)', 'used'),
-                 (t['searches'], 'searches'), (t['runs'], 'runs'),
-                 (t['recipes_shown'], 'search cards shown'), (t['miss_events'], 'not found')],
-        'cards': cards, 'period': period,
-        'footer': 'Sources: the search and run journal, the recipe shown journal, '
-                  'the miss registry. "Not found" is the reranker answer "nothing fits"; '
-                  'context is the last human message of the session.'})
 
 
 def tool_stats_reports_dir() -> str:
@@ -816,12 +785,69 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     return agg['metrics'].get(w.get('metric'), 0) or 0
 
 
+def _tool_stats_chain_plain(steps: list) -> str:
+    """The step chain as plain text (markdown report): «step text» and the choice marks without colour.
+
+    Search: step chain as plain markdown text, choice marks without colour, render the chain as text
+    """
+    out = []
+    for step in steps or []:
+        marks = ''.join(text for _kind, text in _tool_stats_step_parts(step))
+        out.append(f'«{step.get("text") or ""}» {marks}'.strip())
+    return '; '.join(out) or '—'
+
+
+def _tool_stats_step_parts(step):
+    """The show hook's step marks; without the hooks floor (a wheel) — the plain step text.
+
+    The import is lazy: `claude_hook` lives in `hooks/`, outside the wheel; importing
+    this module must not need it.
+    """
+    try:
+        from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
+    except ImportError:
+        return [('plain', str(step.get('text') or ''))]
+    return claude_hook_recipe_show_step_parts(step)
+
+
+def _tool_stats_render_via_console(exe: str, model: dict, path: str = '') -> str:
+    """Render through the `clacoto-dashboard` console script: a temp model JSON in, the page path out.
+
+    Search: render stats via dashboard console script, subprocess dashboard html render
+    """
+    import tempfile                                                # noqa: PLC0415 — the rare fallback
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as tmp:
+        json.dump(model, tmp, ensure_ascii=False)
+        model_path = tmp.name
+    try:
+        cmd = [exe, '--model', model_path, '--quiet']
+        if path:
+            cmd += ['--html', path]
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            return ''
+        if path:
+            return os.path.abspath(os.path.expanduser(path))
+        for line in (done.stdout or '').splitlines():
+            if line.startswith('HTML: '):
+                return line.split(': ', 1)[1]
+        return ''
+    finally:
+        try:
+            os.unlink(model_path)
+        except OSError:
+            pass
+
+
 def _tool_stats_cache_write(model: dict) -> dict:
-    """Write the stable outputs (`stats.html`, `stats.json`, `about.html`) atomically; return the model written.
+    """Write the stable outputs atomically; return the model written.
 
-    Search: write the stable stats cache outputs, atomic stats html json write
+    Search: write the stable stats cache outputs, atomic stats json write, cache stats html via dashboard
 
-    The about page is copied beside the report when the installed layer carries it; the model's
+    `stats.json` and `about.html` are the base's own; the HTML page (`stats.html`) is the
+    dashboard's — written here only when its renderer is installed. Without the dashboard the
+    cache still holds the model and the About page, and `cct stats` says how to install it. The
+    about page is copied beside the report when the installed layer carries it; the model's
     `meta.about` flag tells the page whether to show the menu item. Each file is written to a
     temporary sibling and renamed, so a reader (the browser's meta refresh) never sees a half file.
     The returned model carries the `about` flag — the same one embedded in `stats.json`.
@@ -831,8 +857,10 @@ def _tool_stats_cache_write(model: dict) -> dict:
     os.makedirs(folder, exist_ok=True)
     about = _tool_stats_about_copy(folder)
     model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about,
-                               'about_html': _tool_stats_about_html(folder)}}
-    _tool_stats_atomic_write(html_path, tool_report_model_html(model))
+                               'about_html': docs_about_html(folder)}}
+    renderer = tool_stats_dashboard_renderer()
+    if renderer is not None:
+        renderer(model, html_path)
     _tool_stats_atomic_write(json_path, json.dumps(model, ensure_ascii=False))
     return model
 
@@ -861,7 +889,7 @@ def _tool_stats_about_copy(folder: str) -> bool:
         except OSError:
             pass
     elif not os.path.isfile(target):
-        data = _tool_stats_about_packaged()
+        data = docs_about_packaged()
         if data is not None:
             try:
                 with open(target, 'wb') as out:
@@ -869,60 +897,6 @@ def _tool_stats_about_copy(folder: str) -> bool:
             except OSError:
                 pass
     return os.path.isfile(target)
-
-
-def _tool_stats_about_packaged() -> bytes | None:
-    """The About page shipped inside the package (a wheel has no `docs/`); None when absent.
-
-    Search: about page package data, importlib.resources about clacoto html
-
-    The copy lives at `clacoto/docs_/about/clacoto.html`, mirrored from `docs/about/clacoto.html`
-    by `clacoto.docs_.docs_about.docs_about_packaged_sync` so the wheel and the checkout never drift.
-    """
-    try:
-        from importlib.resources import files               # noqa: PLC0415 — the rare refresh path
-        return files('clacoto').joinpath('docs_', 'about', 'clacoto.html').read_bytes()
-    except (OSError, ValueError, ModuleNotFoundError, FileNotFoundError):
-        return None
-
-
-def _tool_stats_about_html(folder: str = '') -> str:
-    """The About page HTML to embed in the report so it opens self-contained — no sibling link.
-
-    Search: about page html embed, self contained report about iframe srcdoc, about content inline
-
-    The report is often opened where only `stats.html` is exposed (a desktop document portal, the
-    clacoto-session `/stats` endpoint), so a relative `about.html` link is dead there. The About
-    page therefore rides inside the report (rendered in an `iframe srcdoc`). The sources match
-    `_tool_stats_about_copy`, freshest first: the checkout's `docs/about/clacoto.html`, the package
-    copy `clacoto/docs_/about/clacoto.html`, then a copy already beside the report. Empty when none
-    is available — the menu item hides. `about.html` is still written beside for direct use.
-    """
-    from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
-    checkout = config_root_layer_checkout(__file__)
-    candidates = []
-    if checkout:
-        candidates.append(checkout / 'docs' / 'about' / 'clacoto.html')
-    for src in candidates:
-        try:
-            if src.is_file():
-                return src.read_text(encoding='utf-8')
-        except OSError:
-            pass
-    data = _tool_stats_about_packaged()
-    if data is not None:
-        try:
-            return data.decode('utf-8')
-        except UnicodeDecodeError:
-            pass
-    if folder:
-        try:
-            sibling = Path(folder) / 'about.html'
-            if sibling.is_file():
-                return sibling.read_text(encoding='utf-8')
-        except OSError:
-            pass
-    return ''
 
 
 def _tool_stats_atomic_write(path: str, text: str) -> None:
@@ -2510,8 +2484,8 @@ def _tool_stats_pdf(html_path: str, out_pdf: str) -> None:
 def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog='cct stats',
-        description='Clacoto usage stats: key KPI lines with deltas to the terminal, '
-                    'the full picture as one self-contained HTML report.')
+        description='Clacoto usage stats: key KPI lines with deltas to the terminal; '
+                    'the HTML page is rendered by the clacoto-dashboard extension.')
     ap.add_argument('interval', nargs='?', default='',
                     help='today | 7d | 30d | 90d | all (default 30d; the HTML switches client-side)')
     ap.add_argument('--days', type=int, default=0,
@@ -2566,37 +2540,54 @@ def _main(argv=None) -> int:
         model = tool_stats_model(days=window, project=a.project, root=a.root,
                                  interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
                                  since=a.since, until=a.until, show_queries=not a.hide_queries)
-        if a.json:
-            print(json.dumps(model, ensure_ascii=False, indent=1))
-            return 0
-        html_path = tool_stats_write(model, a.html or a.out or '')
-        if not a.quiet:
-            print(tool_stats_summary(model, interval or TOOL_STATS_DEFAULT_INTERVAL,
-                                     since=a.since, until=a.until))
-            print(f'HTML: {html_path}')
     else:
         model = None if a.refresh else tool_stats_cached_model()
         if model is None:
             model = tool_stats_refresh(interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
                                        since=a.since, until=a.until)
-        if a.json:
-            print(json.dumps(model, ensure_ascii=False, indent=1))
-            return 0
-        html_path = tool_stats_report_path()
-        if a.out is not None:                               # bare — a dated per-project copy; or a path
-            tool_stats_write(model, a.out)
-        if a.html:
-            tool_stats_write(model, a.html)
-        if not a.quiet:
-            print(tool_stats_summary(model, interval or TOOL_STATS_DEFAULT_INTERVAL,
-                                     since=a.since, until=a.until))
+    if a.json:
+        print(json.dumps(model, ensure_ascii=False, indent=1))
+        return 0
+
+    # The HTML page is the dashboard's now. An explicit page request (--html/--out/--open/--pdf)
+    # without the dashboard is a plain install hint (exit 2), not a silent no-op; the default run
+    # still prints the terminal summary and either the page path or the hint.
+    wants_page = bool(a.html or a.out is not None or a.open or a.pdf)
+    renderer = tool_stats_dashboard_renderer()
+    if wants_page and renderer is None:
+        print(TOOL_STATS_DASHBOARD_HINT, file=sys.stderr)
+        return 2
+
+    html_path = ''
+    if filtered:
+        if renderer is not None:
+            html_path = renderer(model, a.html or a.out or '')
+    else:
+        html_path = tool_stats_report_path()   # the stable cache page (a refresh renders it)
+        if renderer is not None:
+            if a.out is not None:              # bare — a dated per-project copy; or a path
+                renderer(model, a.out)
+            if a.html:
+                html_path = renderer(model, a.html)
+            elif not os.path.isfile(html_path):
+                renderer(model, html_path)     # ensure the stable page exists for a plain run
+    if not a.quiet:
+        print(tool_stats_summary(model, interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                 since=a.since, until=a.until))
+        if html_path and os.path.isfile(html_path):
             print(f'HTML: {html_path}')
+        else:
+            print(TOOL_STATS_DASHBOARD_HINT)
     if a.pdf:
-        os.makedirs(os.path.dirname(os.path.abspath(a.pdf)), exist_ok=True)
-        _tool_stats_pdf(html_path, a.pdf)
-        if not a.quiet:
-            print(f'PDF: {a.pdf}')
-    if a.open:
+        source = html_path if (html_path and os.path.isfile(html_path)) else ''
+        if not source and renderer is not None:
+            source = renderer(model, '')       # a dated page in the reports dir to print from
+        if source:
+            os.makedirs(os.path.dirname(os.path.abspath(a.pdf)), exist_ok=True)
+            _tool_stats_pdf(source, a.pdf)
+            if not a.quiet:
+                print(f'PDF: {a.pdf}')
+    if a.open and html_path and os.path.isfile(html_path):
         import webbrowser
         from urllib.request import pathname2url
         webbrowser.open_new_tab('file:' + pathname2url(html_path))

@@ -95,6 +95,15 @@ def test_write_failure_degrades_gracefully(monkeypatch):
     assert '# Tools' in reason and 'Report saved:' not in reason
 
 
+def test_no_dashboard_shows_the_install_hint(monkeypatch):
+    """Without the dashboard the text report still shows, plus a plain install hint — no file."""
+    _stub(monkeypatch, html=lambda stats: '')   # the legacy seam returns '' when the dashboard is absent
+
+    reason = _say('/tool-stats html')['reason']
+    assert '# Tools' in reason and 'Report saved:' not in reason
+    assert 'clacoto-dashboard' in reason and 'pip install' in reason
+
+
 def test_the_card_says_what_the_wiring_says():
     """The card says what the wiring says."""
     assert hook.HOOK['event'] == 'UserPromptSubmit'
@@ -117,7 +126,7 @@ def _fake_html(stats):
 def _stub(monkeypatch, collect=None, report=None, html=None):
     monkeypatch.setattr(core, 'tool_stats_collect', collect or _fake_stats)
     monkeypatch.setattr(core, 'tool_stats_report', report or _fake_report)
-    monkeypatch.setattr(core, 'tool_stats_html', html or _fake_html)
+    monkeypatch.setattr(core, 'tool_stats_render_legacy_html', html or _fake_html)
 
 
 def _say(prompt, cwd='/demo'):

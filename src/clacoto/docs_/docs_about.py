@@ -309,7 +309,7 @@ def docs_about_packaged_sync(root) -> bool:
 
     The checkout page (`DOCS_ABOUT_PAGE`) is the source; this copies it byte-for-byte to
     `DOCS_ABOUT_PACKAGED` under `src/clacoto`, which the package-data glob ships and
-    `tool_stats._tool_stats_about_packaged` reads in a wheel install. Already current — no write,
+    `docs_about_packaged` reads in a wheel install. Already current — no write,
     False; the source absent — False, never a crash. `docs_blocks_regenerate` calls it after the
     blocks land, and a test asserts the two files never drift.
     """
@@ -323,6 +323,64 @@ def docs_about_packaged_sync(root) -> bool:
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(data)
     return True
+
+
+# --- The public reader ---
+
+def docs_about_packaged() -> bytes | None:
+    """The About page shipped inside the package (a wheel has no `docs/`); None when absent.
+
+    Search: about page package data, importlib.resources about clacoto html, packaged about bytes
+
+    The copy lives at `clacoto/docs_/about/clacoto.html`, mirrored from `docs/about/clacoto.html`
+    by `docs_about_packaged_sync` so the wheel and the checkout never drift. This is the public
+    reader the report renderers use (the base cache and the dashboard) so the About sources live
+    in one place.
+    """
+    try:
+        from importlib.resources import files               # noqa: PLC0415 — the rare refresh path
+        return files('clacoto').joinpath('docs_', 'about', 'clacoto.html').read_bytes()
+    except (OSError, ValueError, ModuleNotFoundError, FileNotFoundError):
+        return None
+
+
+def docs_about_html(folder: str = '') -> str:
+    """The About page HTML to embed in a report so it opens self-contained — no sibling link.
+
+    Search: about page html embed, self contained report about iframe srcdoc, about content inline,
+    read the about clacoto page html
+
+    A report is often opened where only `stats.html` is exposed (a desktop document portal, the
+    clacoto-session `/stats` endpoint), so a relative `about.html` link is dead there. The About
+    page therefore rides inside the report (rendered in an `iframe srcdoc`). The sources, freshest
+    first: the checkout's `docs/about/clacoto.html`, the package copy
+    `clacoto/docs_/about/clacoto.html`, then a copy already beside the report (`folder`). Empty
+    when none is available — the menu item hides. This is the public seam the base and the
+    dashboard renderers share.
+    """
+    from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+    checkout = config_root_layer_checkout(__file__)
+    if checkout:
+        src = checkout / 'docs' / 'about' / 'clacoto.html'
+        try:
+            if src.is_file():
+                return src.read_text(encoding='utf-8')
+        except OSError:
+            pass
+    data = docs_about_packaged()
+    if data is not None:
+        try:
+            return data.decode('utf-8')
+        except UnicodeDecodeError:
+            pass
+    if folder:
+        try:
+            sibling = Path(folder) / 'about.html'
+            if sibling.is_file():
+                return sibling.read_text(encoding='utf-8')
+        except OSError:
+            pass
+    return ''
 
 
 # --- The private helpers ---

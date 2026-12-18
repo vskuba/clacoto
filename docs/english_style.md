@@ -82,7 +82,7 @@ Short and actionable — one line when possible, a maximum of two:
 - identifiers: function names, keys, class names, module names;
 - environment-variable names and CLI flags;
 - the cache pickle format (`TOOL_CATALOG_CACHE_VERSION`), so an existing cache stays valid;
-- `{{TOKENS}}` in layout templates (`tool_report.html`), the marks API used by other modules
+- `{{TOKENS}}` in layout templates (the dashboard's `report_/assets/tool_report.html`), the marks API used by other modules
   (`claude_hook_recipe_show_step_parts`), and the journal field names;
 - regexes and data that are deliberately Russian: `TOOL_FIND_SPLIT`, `TOOL_RECIPE_SAVE_SLUG_SPLIT`,
   morphology suffix lists, stop-words, `tool_instead` marks — these match Russian input by design.

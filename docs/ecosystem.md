@@ -39,6 +39,14 @@ The arrow points one way:
   `pyproject.toml` dependencies, not in the plugin manifest, not in a hook command. If the
   base needs a behaviour an extension provides, it exposes an **extension point** and stays
   neutral when no extension is present (the `claude_plugin_ext` pattern).
+* **One deliberate exception — a lazy optional delegation seam.** The HTML report page graduated
+  to the `clacoto-dashboard` extension, but `cct stats --html/--open/--pdf` must keep working when
+  it is installed. So `tool_stats` may, **inside a function and only on demand**, try to import
+  `clacoto_dashboard.stats_.stats` (or fall back to the `clacoto-dashboard` console script) to render
+  the page; absent it, the base prints a plain install hint and keeps the terminal summary, the
+  model cache and `--json`. The import is never at module load, never a dependency, and the base
+  still collects and summarizes with no extension present — the dependency rule holds at import
+  time. This is delegation of a rendered artifact, not the base reading an extension's domain.
 
 This is the existing core/tools boundary (`code_deps`) turned outward: the base is the
 stable floor; extensions are leaves that may read it but that it never reads.
@@ -308,7 +316,8 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   accumulated saving against one window's quota is labelled as such, not shown as a bare percent.
 
 The widget vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`, `searchlog`) and the
-semantic colour tokens are the base's one layout (`project/report/tool_report.html`); a widget spec
+semantic colour tokens live in the dashboard's one layout
+(`clacoto_dashboard/report_/assets/tool_report.html`); a widget spec
 names a **meaning** (e.g. a series `kind: "failure"`), the renderer picks the token — so a new
 section inherits the palette without naming colours. The base only **discovers and folds**; it
 names no extension. Reading the stores and shaping the buckets is the extension's side.

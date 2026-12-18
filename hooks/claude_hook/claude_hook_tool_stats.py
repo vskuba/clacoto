@@ -9,7 +9,8 @@ not a single token. The hook reads only journals and the listing — it does not
       | python3 hooks/claude_hook/claude_hook_tool_stats.py
 
 After the command you may give the number of days (`/tool-stats 30`) and the file format (`html` or `pdf`):
-the report is also written to `<project root>/.clacoto/report/`, and the file path — as the last line.
+the page is rendered by the clacoto-dashboard extension and written to `<project root>/.clacoto/report/`,
+the file path — as the last line. Without the dashboard the text report still shows, plus a plain install hint.
 Any failure inside — a silent exit 0: the hook has no right to drop the human's input.
 
 ⚠ Code 2 in Claude Code means "prompt blocked, show the human the text from stderr":
@@ -73,29 +74,38 @@ def claude_hook_tool_stats(event: dict) -> dict:
     cwd = str((event or {}).get('cwd') or os.getcwd())
     stats = tool_stats_collect(days=command['days'], root=cwd)
     report = tool_stats_report(stats)
-    path = _claude_hook_tool_stats_save(stats, command['fmt'])
-    if path:
-        report += f'\nReport saved: {path}'
+    if command['fmt']:
+        from clacoto.tool_.tool_stats import (TOOL_STATS_DASHBOARD_HINT,    # the layer: at call time
+                                              tool_stats_render_legacy_html)
+        page = tool_stats_render_legacy_html(stats)
+        if page:
+            path = _claude_hook_tool_stats_save(page, command['fmt'])
+            if path:
+                report += f'\nReport saved: {path}'
+        else:
+            report += '\n' + TOOL_STATS_DASHBOARD_HINT   # the dashboard renders the page; say how to get it
 
     return {'decision': 'block', 'reason': report}
 
 
-def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
-    """Write the report to `<project root>/.clacoto/report/` in the asked format; the path — the last line.
+def _claude_hook_tool_stats_save(page: str, fmt: str) -> str:
+    """Write the rendered page to `<project root>/.clacoto/report/` in the asked format; the path — the last line.
 
-    A stumble here — an empty line: the text report is shown without the file anyway.
+    The page is the dashboard's (`tool_stats_render_legacy_html`); the hook only lays it down as
+    HTML or prints it to PDF (the base's `_tool_stats_pdf`). A stumble here — an empty line: the
+    text report is shown without the file anyway.
 
     Args:
-        stats: the `tool_stats_collect` dict — HTML and PDF are built from it.
+        page: the rendered HTML page (the dashboard's legacy card render of the collect dict).
         fmt: `'html'` or `'pdf'`; empty — no file is needed.
 
     Returns:
         str: the absolute path of the written file; empty — the file was not written or the write failed
         (an unreadable home, no Chrome for PDF): the report is printed anyway.
     """
-    if not fmt:
+    if not fmt or not page:
         return ''
-    from clacoto.tool_.tool_stats import tool_stats_html, tool_stats_reports_dir    # the layer: at call time
+    from clacoto.tool_.tool_stats import tool_stats_reports_dir    # the layer: at call time
 
     try:
         target = tool_stats_reports_dir()
@@ -107,7 +117,7 @@ def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
             from clacoto.tool_.tool_stats import _tool_stats_pdf
 
             with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as tmp:
-                tmp.write(tool_stats_html(stats))
+                tmp.write(page)
                 tmp_name = tmp.name
             try:
                 _tool_stats_pdf(tmp_name, path)
@@ -115,7 +125,7 @@ def _claude_hook_tool_stats_save(stats: dict, fmt: str) -> str:
                 os.unlink(tmp_name)
         else:
             with open(path, 'w', encoding='utf-8') as out:
-                out.write(tool_stats_html(stats))
+                out.write(page)
         return path
     except Exception:
         return ''

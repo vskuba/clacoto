@@ -29,8 +29,8 @@ cct = "clacoto.cct:cct_main"
 where = ["src"]
 namespaces = true
 
-# The data files the shipped code reads at runtime: templates, word lists, the report
-# layout, the bridge scripts. Globs are relative to the `clacoto` package directory.
+# The data files the shipped code reads at runtime: templates, word lists, the About page,
+# the bridge scripts. Globs are relative to the `clacoto` package directory.
 [tool.setuptools.package-data]
 clacoto = [
     "**/*.tmpl",

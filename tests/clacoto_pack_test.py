@@ -39,7 +39,6 @@ PACK_COPY_IGNORE = shutil.ignore_patterns(
 PACK_DATA_FILES = (
     'clacoto/cct.py',
     'clacoto/__init__.py',
-    'clacoto/project/report/tool_report.html',
     'clacoto/project/bin/cct_setup',
     'clacoto/project/bin/project_ai_setup',
     'clacoto/project/template/conftest.py.tmpl',

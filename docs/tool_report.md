@@ -1,19 +1,24 @@
-# Tool Report — one extensible HTML layout; the first consumer is the tools' statistics
+# Tool Report — the statistics engine in the base; the HTML page in clacoto-dashboard
 
-> `src/clacoto/tool_/tool_report.py` turns a report dictionary into a ready, self-contained HTML
-> page through the single layout `src/clacoto/project/report/tool_report.html`. The layout is an
-> app shell: the report model is embedded as JSON and the widgets are drawn client-side, so the
-> interval, the comparison with the previous interval and the project filter switch without
-> regeneration. The first consumer is `src/clacoto/tool_/tool_stats.py`: the `usage.jsonl` journals
-> (searches and launches), `recipes.jsonl` (the find show journal — search cards shown and the chains
-> the search assembled; the file name is historical), `missing.jsonl` (what was not found), the unified
-> event journal (`tool.run` merged into the usage runs — the chains actually executed, the same source
-> the Tools section counts; `find.show`/`tool.find`, hooks, deploy) and
-> the real `.recipe/*.jsonl` stores of every known project root (read-only) plus the inventory are
-> collected once over a 90-day window into per-day buckets per section. The
-> short entry is `cct stats`; the terminal prints a handful of KPI lines with deltas and the HTML
-> path, the full picture lives in the page. The `/tool-stats` hook command keeps working and answers
-> a human without a single token of the model.
+> The report is split across two repositories (`docs/ecosystem.md` §1). The **base** owns the
+> statistics engine: `src/clacoto/tool_/tool_stats.py` collects the journals into the versioned
+> report model `{version, meta, days, sections}`, prints the terminal summary and keeps the stable
+> cache. The **clacoto-dashboard** extension owns the rendering: the single layout
+> `report_/assets/tool_report.html` and the report engine that turns the model into a ready,
+> self-contained HTML page. The layout is an app shell: the model is embedded as JSON and the
+> widgets are drawn client-side, so the interval, the comparison with the previous interval and the
+> project filter switch without regeneration. The base delegates the page to the dashboard through a
+> lazy seam (`tool_stats_render_page`); without the extension installed it prints a plain install
+> hint and keeps the terminal summary and `--json`. The first consumer is the tools' statistics: the
+> `usage.jsonl` journals (searches and launches), `recipes.jsonl` (the find show journal — search
+> cards shown and the chains the search assembled; the file name is historical), `missing.jsonl`
+> (what was not found), the unified event journal (`tool.run` merged into the usage runs — the chains
+> actually executed, the same source the Tools section counts; `find.show`/`tool.find`, hooks, deploy)
+> and the real `.recipe/*.jsonl` stores of every known project root (read-only) plus the inventory are
+> collected once over a 90-day window into per-day buckets per section. The short entry is `cct stats`;
+> the terminal prints a handful of KPI lines with deltas and the HTML path (when the dashboard is
+> installed), the full picture lives in the page. The `/tool-stats` hook command keeps working and
+> answers a human without a single token of the model.
 
 ## 1. When to call it
 
@@ -46,7 +51,8 @@ A hook-command — the very same right in a Claude Code session, without tokens:
 `/tool-stats`, `stats`, or «статистика инструментов» (the Russian phrase "tool statistics" — a live
 trigger; a number of days and a format are allowed: `/tool-stats 30 pdf`) is printed to a human in
 full through stderr, the input being thereby consumed (exit 2), the model is not called. The hook
-keeps the legacy markdown/HTML/PDF path (`tool_stats_collect` → `tool_stats_report`/`tool_stats_html`);
+keeps the legacy markdown/HTML/PDF path (`tool_stats_collect` → `tool_stats_report` for markdown,
+`tool_stats_render_legacy_html` for the page through the dashboard);
 `/tool-stats` is registered in the alias registry as the old entry of `cct stats`.
 
 ## 2. What is in the report
@@ -249,7 +255,7 @@ embedded buckets client-side. The Projects table hides rows with zero runs **and
 | Stable model | `~/.cache/clacoto/report/stats.json` | the embedded model `{version, meta, days, sections}`; its mtime is the freshness stamp (1 h TTL). `about.html` is copied beside it when the layer ships the page |
 | HTML | `stats-<YYYYMMDD-HHMM>.html` in the reports dir; `--html FILE`; `--out` | a self-contained app shell: inline CSS/JS/SVG, the model embedded as JSON, a left grouped menu with `#section` hash routing, a top bar with the interval switcher, the compare toggle and the project filter, light/dark tokens plus a manual theme toggle, print rules that show every section. No external libraries or CDN |
 | markdown | the hook's stderr | the legacy `tool_stats_report` (header `# Tools — <project> — over N d.`) |
-| The engine | `src/clacoto/tool_/tool_report.py` | `tool_report_model_html(model, layout='')` — the live page; `tool_report_html(data, layout='')` — the legacy card shape adapted onto static widgets of the same layout; `tool_report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains — `tool_report_chain_html/plain`; the CLI with `--example`/`--example-model` (§ 7) |
+| The engine | the **clacoto-dashboard** extension (`report_/report.py`) | `report_model_html(model, layout='')` — the live page; `report_html(data, layout='')` — the legacy card shape adapted onto static widgets of the same layout; `report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains — `report_chain_html/plain`; the `clacoto-dashboard` CLI with `--example`/`--example-model` (§ 7). The base reaches it through `tool_stats_render_page` / `tool_stats_render_legacy_html` |
 | PDF | `--pdf FILE`; a hook's `pdf` | `pdf_.pdf_.pdf_print_html` (a lazy import); the page's print rules show all sections. The reports dir is `.clacoto/report/` in a project (a `report/` row is added to `.clacoto/.gitignore`), else `~/.cache/clacoto/report/`. Overridden by `TOOL_STATS_REPORTS_DIR` (the environment, then `.env.local` and `.env` of the root; a relative value — from the root). In a project the directory is visible deliberately: snap browsers (Firefox) do not open files from a hidden `~/.cache` |
 
 On a file write failure the hook still prints the report: a file is an addition, not a condition.
@@ -267,31 +273,35 @@ On a file write failure the hook still prints the report: a file is an addition,
 ## 6. Code
 
 ```python
-from clacoto.tool_.tool_stats import tool_stats_model, tool_stats_summary, tool_stats_write
+from clacoto.tool_.tool_stats import tool_stats_model, tool_stats_summary, tool_stats_render_page
 
 model = tool_stats_model(days=90, project='')      # {version, meta, days, sections}
 print(tool_stats_summary(model, '30d'))            # the KPI lines with deltas
-path = tool_stats_write(model)                     # the self-contained HTML page, returns the path
+path = tool_stats_render_page(model)               # the page via the dashboard; '' when not installed
 ```
 
-The legacy form still works (the hook uses it):
+The legacy form still works (the hook uses it); the markdown stays in the base, the page is the
+dashboard's:
 
 ```python
-from clacoto.tool_.tool_stats import tool_stats_collect, tool_stats_report, tool_stats_html
+from clacoto.tool_.tool_stats import (tool_stats_collect, tool_stats_report,
+                                      tool_stats_render_legacy_html)
 
 data = tool_stats_collect(days=7, project='clacoto')   # totals/tools/weak/recipes/misses/daily
 print(tool_stats_report(data))                        # markdown
-open('out.html', 'w').write(tool_stats_html(data))    # the same layout, static cards
+html = tool_stats_render_legacy_html(data)            # the page via the dashboard; '' when absent
 ```
 
-`tool_stats_html` accepts both shapes: a model (a `sections` key) goes through
-`tool_report_model_html`, a legacy collect dictionary through the card adapter.
+`tool_stats_render_page` takes the model; `tool_stats_render_legacy_html` takes a legacy collect
+dictionary and forwards it to the dashboard's card adapter (`stats_legacy_html`). Both return `''`
+when the dashboard is not installed — the caller prints `TOOL_STATS_DASHBOARD_HINT`.
 
-## 7. The report engine
+## 7. The report engine (in clacoto-dashboard)
 
+The rendering engine lives in the dashboard extension; the base produces the model it consumes.
 One layout serves two data shapes:
 
-* **The report model** `{version, meta, days, sections}` (`tool_report_model_html`). `meta` carries
+* **The report model** `{version, meta, days, sections}` (`report_model_html`). `meta` carries
   the title/project/root/stamp, `mode` (`live` — per-day buckets with the interval switcher;
   `static` — stacked cards), the initial `interval` and the `projects` filter options; `days` are the
   ordered day labels; a section is `{id, title, group, order, data, items, widgets}`. `data[day][project]`
@@ -302,7 +312,7 @@ One layout serves two data shapes:
   do not drift. The console-log renderers (`searchlog`, `chainlog`, `execlog`) share one bucket pass
   (`mergeLog`) that sums the count columns but keeps the **latest** timestamp (a summed timestamp
   would be meaningless) and collects the projects.
-* **The legacy card shape** (`tool_report_html`): `kpis` + `cards` (table/bars/list), adapted onto
+* **The legacy card shape** (`report_html`): `kpis` + `cards` (table/bars/list), adapted onto
   static widgets of the same template so old consumers keep working.
 
 The layout knows ten tokens: `TITLE`, `PROJECT`, `DAYS`, `ROOT`, `GENERATED`, `UPDATED`,
@@ -323,14 +333,14 @@ runs and no searches), and a `type` from the vocabulary. A duration stat with no
 `localStorage` across the meta refresh so the view does not jump back to the default.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.tool_.tool_report --example > data.json          # the legacy card shape
-PYTHONPATH=. python3 -m clacoto.tool_.tool_report --example-model > model.json   # the report model shape
-PYTHONPATH=. python3 -m clacoto.tool_.tool_report --data model.json --out report.html
-PYTHONPATH=. python3 -m clacoto.tool_.tool_report --data data.json --layout my_layout.html
+clacoto-dashboard --example > data.json          # the legacy card shape
+clacoto-dashboard --example-model > model.json   # the report model shape
+clacoto-dashboard --data model.json --out report.html
+clacoto-dashboard --data data.json --layout my_layout.html
 ```
 
 The CLI detects a `sections` key and renders through the model path, otherwise the card path.
-`tool_report_fill(page, tokens)` is the same `{{NAME}}` substitution separately: by it any layout is
+`report_fill(page, tokens)` is the same `{{NAME}}` substitution separately: by it any layout is
 filled by whoever needs a single token.
 
 ## 8. The cached report and self-refresh
@@ -417,12 +427,13 @@ model = tool_stats_refresh()             # force a recompute and rewrite the sta
 ## Check
 
 ```bash
-PYTHONPATH=. python3 -m pytest -q src/clacoto/tool_/tool_stats_test.py src/clacoto/tool_/tool_stats_tokens_test.py src/clacoto/tool_/tool_report_test.py src/clacoto/clacoto/clacoto_stats_cache_test.py hooks/claude_hook/claude_hook_stats_refresh_test.py hooks/claude_hook/claude_hook_tool_stats_test.py
+PYTHONPATH=. python3 -m pytest -q src/clacoto/tool_/tool_stats_test.py src/clacoto/tool_/tool_stats_tokens_test.py src/clacoto/clacoto/clacoto_stats_cache_test.py hooks/claude_hook/claude_hook_stats_refresh_test.py hooks/claude_hook/claude_hook_tool_stats_test.py
 cct stats 7d | head                                  # a live run against the stable cache
 cct stats --refresh --quiet                          # force the machine-wide recompute (background form)
-PYTHONPATH=. python3 -m clacoto.tool_.tool_report --example-model | python3 -m json.tool > /dev/null && echo model intact
+PYTHONPATH=. python3 -c "from clacoto.tool_.tool_stats import tool_stats_model; import json; json.dumps(tool_stats_model(days=7))" && echo model intact
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo       # prose before a commit
 ```
 
-The page is accepted against `docs/frontend_check_rules.md`: numbers from the DOM against `--json`,
-geometry at three widths, frames in both themes, the console clean.
+The page itself is accepted in the dashboard repository against `docs/frontend_check_rules.md`:
+numbers from the DOM against `--json`, geometry at three widths, frames in both themes, the console
+clean. The dashboard's golden-render guard pins the page byte-for-byte against the pre-split base.

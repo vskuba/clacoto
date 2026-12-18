@@ -204,7 +204,7 @@ month that was two different documents with one name.
 | `tool_cost.md` | Tool Cost — how long the agent would have taken to make a tool itself |
 | `tool_find.md` | Tool Find — find a tool by intent, not by memory |
 | `tool_pattern.md` | Tool pattern: the one shape of a module tool (`code_lint`) |
-| `tool_report.md` | Tool Report — one extensible HTML layout; the first consumer is the tools' statistics |
+| `tool_report.md` | Tool Report — the statistics engine in the base; the HTML page in clacoto-dashboard |
 | `tool_rules.md` | Tool Rules — auto-discoverable tools for an LLM |
 | `tool_typo.md` | Tool Typo — traces of a botched edit in prose, before a commit |
 | `translate.md` | Proofreading a translation: spelling, false friends, meaning |

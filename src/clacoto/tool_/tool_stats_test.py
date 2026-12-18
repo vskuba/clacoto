@@ -1,8 +1,15 @@
 """Tests for the statistics engine: collection from synthetic journals, scopes, the report forms,
-the per-day report model (buckets, intervals, summary deltas) and the CLI."""
+the per-day report model (buckets, intervals, summary deltas), the CLI and the dashboard seam.
+
+The HTML page itself left the base for the clacoto-dashboard extension; its rendering tests live
+there. Here the page is stood in by a fake renderer so the base's delegation, cache and summary
+behavior are pinned without the extension installed."""
 import json
 import os
 import subprocess
+import sys
+import time
+import types
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_anon_key,
@@ -10,8 +17,9 @@ from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_
                                _tool_stats_previous_days, _tool_stats_project_for_cwd,
                                _tool_stats_quantile, _tool_stats_sections,
                                _tool_stats_tool_label, _tool_stats_top_words, _tool_stats_words,
-                               tool_stats_collect, tool_stats_html, tool_stats_kpi_value,
-                               tool_stats_model, tool_stats_report, tool_stats_summary)
+                               tool_stats_collect, tool_stats_kpi_value,
+                               tool_stats_model, tool_stats_report, tool_stats_reports_dir,
+                               tool_stats_summary)
 
 # The tests' "now": the shared stable clock (local noon of the run day), so report dates do not
 # depend on the minute of the run and the day buckets never straddle midnight.
@@ -68,56 +76,93 @@ def test_report_headers(tmp_path):
     assert 'Catalog: 2 functions' in report
 
 
-def test_html_selfcontained(tmp_path):
-    from clacoto.tool_.tool_report import tool_report_external_urls
-    page = tool_stats_html(_collect(tmp_path))
-    assert page.startswith('<!doctype html>') and 'prefers-color-scheme: dark' in page
-    assert tool_report_external_urls(page) == []  # no external libraries and CDN; local server is fine
-    assert 'clacoto.tool_.tool_stats' in page
+def test_dashboard_renderer_absent(monkeypatch):
+    """With neither the package nor the console script, the renderer seam is None."""
+    from clacoto.tool_.tool_stats import tool_stats_dashboard_renderer
+    _no_dashboard(monkeypatch)
+    assert tool_stats_dashboard_renderer() is None
 
 
-def test_html_layout_template(tmp_path):
-    """Layout comes from the in-repository template: file in place, tokens filled, model embedded."""
-    import os
-    from clacoto.tool_ import tool_stats as module
-    layout = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(module.__file__))),
-                          'project', 'report', 'tool_report.html')
-    assert os.path.isfile(layout), layout
-    page = tool_stats_html(_collect(tmp_path))
-    assert '{{' not in page  # there are no unfilled tokens
-    assert 'Tool usage stats for the project' in page
-    assert 'class="kpi"' in page and '@media print' in page and 'const MODEL =' in page
-    for title in ('Statistics', 'Tools', 'By day'):  # the section titles ride in the embedded model
-        assert title in page, title
-    assert 'function renderMenu' in page  # the left menu is drawn from the sections
-    import re
-    assert re.search(r'\d{2}\.\d{2}\.\d{4} – \d{2}\.\d{2}\.\d{4}', page)  # window period in the title line
+def test_dashboard_renderer_import_seam(monkeypatch):
+    """An importable dashboard supplies its stats_write as the page writer."""
+    from clacoto.tool_.tool_stats import tool_stats_dashboard_renderer
+    sentinel = lambda model, path='': path
+    pkg = types.ModuleType('clacoto_dashboard'); pkg.__path__ = []
+    sub = types.ModuleType('clacoto_dashboard.stats_'); sub.__path__ = []
+    mod = types.ModuleType('clacoto_dashboard.stats_.stats'); mod.stats_write = sentinel
+    sub.stats = mod
+    monkeypatch.setitem(sys.modules, 'clacoto_dashboard', pkg)
+    monkeypatch.setitem(sys.modules, 'clacoto_dashboard.stats_', sub)
+    monkeypatch.setitem(sys.modules, 'clacoto_dashboard.stats_.stats', mod)
+    assert tool_stats_dashboard_renderer() is sentinel
 
 
-def test_html_escapes_queries(tmp_path):
-    data = _collect(tmp_path)
-    data['weak'].append({'count': 1, 'query': '<script>alert(1)</script>', 'offered': ''})
-    page = tool_stats_html(data)
-    # the query rides as JSON: a closing script tag from the data is neutralized so it cannot
-    # end the script block; the renderer escapes the text node at draw time (browser acceptance)
-    assert '<script>alert(1)</script>' not in page and '<\\/script>' in page
+def test_dashboard_renderer_console_fallback(monkeypatch):
+    """Without the package but with the console script on PATH, the seam falls back to it."""
+    from clacoto.tool_.tool_stats import tool_stats_dashboard_renderer
+    monkeypatch.setitem(sys.modules, 'clacoto_dashboard', None)
+    monkeypatch.setattr('shutil.which',
+                        lambda name: '/usr/bin/clacoto-dashboard' if name == 'clacoto-dashboard' else None)
+    assert callable(tool_stats_dashboard_renderer())
+
+
+def test_render_page_seam(monkeypatch, tmp_path):
+    """tool_stats_render_page forwards to the dashboard writer; '' when the dashboard is absent."""
+    from clacoto.tool_.tool_stats import tool_stats_render_page
+    _no_dashboard(monkeypatch)
+    assert tool_stats_render_page(_model(tmp_path), str(tmp_path / 'x.html')) == ''
+    _fake_renderer(monkeypatch)
+    out = str(tmp_path / 'x.html')
+    assert tool_stats_render_page(_model(tmp_path), out) == out
+    assert open(out, encoding='utf-8').read().startswith('<!doctype html>')
+
+
+def test_render_legacy_html_absent(monkeypatch, tmp_path):
+    """The legacy collect-dict seam returns '' when the dashboard is not installed."""
+    from clacoto.tool_.tool_stats import tool_stats_render_legacy_html
+    _no_dashboard(monkeypatch)
+    assert tool_stats_render_legacy_html(_collect(tmp_path)) == ''
+
+
+def test_main_html_without_dashboard_hints(monkeypatch, tmp_path, capsys):
+    """An explicit --html without the dashboard exits 2 with a plain install hint on stderr."""
+    _no_dashboard(monkeypatch)
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model', lambda **kw: _model(tmp_path))
+    assert _main(['--html', str(tmp_path / 'out.html')]) == 2
+    err = capsys.readouterr().err
+    assert 'clacoto-dashboard' in err and 'pip install' in err
+    assert not (tmp_path / 'out.html').exists()
+
+
+def test_main_default_without_dashboard_shows_summary_and_hint(monkeypatch, tmp_path, capsys):
+    """The default run without the dashboard still caches the model and prints summary + hint."""
+    calls = []
+    home = _cache_home(tmp_path, monkeypatch, calls)
+    _no_dashboard(monkeypatch)
+    assert _main([]) == 0
+    out = capsys.readouterr().out
+    report = home / '.cache' / 'clacoto' / 'report'
+    assert (report / 'stats.json').is_file()                   # the model cache stays the base's
+    assert not (report / 'stats.html').exists()                # the page is the dashboard's
+    assert 'Clacoto dashboard —' in out and 'pip install clacoto-dashboard' in out
 
 
 def test_main_json_and_files(tmp_path, monkeypatch, capsys):
-    """--json prints the live model; --html writes a self-contained page to the given file."""
+    """--json prints the live model; --html delegates the page to the dashboard writer."""
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
                         lambda **kw: _model(tmp_path))
     assert _main(['7d', '--json']) == 0
     data = json.loads(capsys.readouterr().out)
     assert data['version'] == 4 and data['meta']['mode'] == 'live'
     assert any(s['id'] == 'overview' for s in data['sections'])
+    _fake_renderer(monkeypatch)
     html_path = str(tmp_path / 'out.html')
     assert _main(['--html', html_path]) == 0
     assert '<!doctype html>' in open(html_path, encoding='utf-8').read()
 
 
 def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
-    """--pdf prints the HTML to PDF through the lazy pdf helper and reports the PDF path."""
+    """--pdf prints the dashboard page to PDF through the lazy pdf helper and reports the PDF path."""
     calls = []
 
     def fake_pdf(html_path, out_pdf, chrome=None, timeout_s=30):
@@ -128,6 +173,7 @@ def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
                         lambda **kw: _model(tmp_path))
     monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_pdf', fake_pdf)
+    _fake_renderer(monkeypatch)
     out_pdf = str(tmp_path / 'out.pdf')
     assert _main(['--pdf', out_pdf]) == 0
     printed = capsys.readouterr().out
@@ -135,10 +181,11 @@ def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
 
 
 def test_main_default_writes_the_stable_cache(tmp_path, monkeypatch, capsys):
-    """The default machine-wide run writes stats.html + stats.json and prints the stable path."""
+    """The default machine-wide run caches stats.json and (via the dashboard) stats.html, printing the path."""
     from clacoto.tool_.tool_stats import tool_stats_report_path
     calls = []
     home = _cache_home(tmp_path, monkeypatch, calls)
+    _fake_renderer(monkeypatch)
     assert _main([]) == 0
     out = capsys.readouterr().out
     report = home / '.cache' / 'clacoto' / 'report'
@@ -208,6 +255,7 @@ def test_main_out_writes_a_per_project_copy(tmp_path, monkeypatch, capsys):
     """--out writes a dated per-project copy beside the stable cache; bare — the reports dir."""
     calls = []
     home = _cache_home(tmp_path, monkeypatch, calls)
+    _fake_renderer(monkeypatch)
     monkeypatch.setenv('TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
     assert _main(['--out']) == 0
     capsys.readouterr()
@@ -236,11 +284,11 @@ def test_about_copy_absent_and_present(tmp_path, monkeypatch):
     folder.mkdir()
     # No checkout AND no packaged copy — a truly bare install: graceful absence, the menu hides.
     monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: None)
-    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_about_packaged', lambda: None)
+    monkeypatch.setattr('clacoto.tool_.tool_stats.docs_about_packaged', lambda: None)
     assert _tool_stats_about_copy(str(folder)) is False
     assert not (folder / 'about.html').exists()
     # No checkout (a wheel) but the packaged copy ships — the page lands from package data.
-    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_about_packaged',
+    monkeypatch.setattr('clacoto.tool_.tool_stats.docs_about_packaged',
                         lambda: b'<h1>Wheel about</h1>')
     assert _tool_stats_about_copy(str(folder)) is True
     assert (folder / 'about.html').read_text() == '<h1>Wheel about</h1>'
@@ -255,27 +303,28 @@ def test_about_copy_absent_and_present(tmp_path, monkeypatch):
 
 
 def test_about_packaged_copy_resolves():
-    """The packaged About copy ships in the tree and reads back via importlib.resources (wheel route)."""
-    from clacoto.tool_.tool_stats import _tool_stats_about_packaged
-    data = _tool_stats_about_packaged()
+    """The packaged About copy ships in the tree and reads back via the public reader (wheel route)."""
+    from clacoto.docs_.docs_about import docs_about_packaged
+    data = docs_about_packaged()
     assert data is not None and b'Clacoto' in data
 
 
-def test_about_html_embeds_and_report_is_self_contained(tmp_path, monkeypatch):
-    """The About page is embedded in the report; a written stats.html carries the about content and
-    no link to a sibling about.html — it opens alone from a folder that exposes only stats.html."""
-    from clacoto.tool_.tool_stats import _tool_stats_about_html, tool_stats_write
+def test_about_html_public_reader_embeds_package_data(tmp_path, monkeypatch):
+    """The public about reader embeds the About HTML so a report opens self-contained (wheel route).
+
+    The page rendering itself is the dashboard's; here the base's public reader is pinned: with no
+    checkout it falls back to the packaged copy, and a sibling about.html is the last resort.
+    """
+    from clacoto.docs_.docs_about import docs_about_html
     monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: None)
-    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_about_packaged',
+    monkeypatch.setattr('clacoto.docs_.docs_about.docs_about_packaged',
                         lambda: b'<html><body><h1>ABOUT-EMBED</h1></body></html>')
-    assert 'ABOUT-EMBED' in _tool_stats_about_html('')        # the wheel route embeds package data
-    model = _model(tmp_path)
-    out = tmp_path / 'solo' / 'stats.html'
-    tool_stats_write(model, str(out))
-    page = out.read_text(encoding='utf-8')
-    assert 'ABOUT-EMBED' in page                              # the about content rides in the page
-    assert 'href="about.html"' not in page                    # no link depends on a sibling file
-    assert not (out.parent / 'about.html').exists()           # stats.html stands alone
+    assert 'ABOUT-EMBED' in docs_about_html('')              # the wheel route embeds package data
+    # a sibling copy beside the report is the last resort when no checkout and no package copy
+    monkeypatch.setattr('clacoto.docs_.docs_about.docs_about_packaged', lambda: None)
+    (tmp_path / 'about.html').write_text('<h1>SIBLING</h1>', encoding='utf-8')
+    assert 'SIBLING' in docs_about_html(str(tmp_path))
+    assert docs_about_html(str(tmp_path / 'empty')) == ''    # nothing available — graceful empty
 
 
 def test_session_cwds_transcript_fallback(tmp_path, monkeypatch):
@@ -307,13 +356,14 @@ def test_reports_dir_env_local_and_default(tmp_path, monkeypatch):
 
 
 def test_recipes_chain_marks(tmp_path):
-    """Tool chain next to the recipe: hook colors in HTML and marks in markdown."""
+    """Tool chain next to the recipe in the markdown report: the choice marks without colour.
+
+    The coloured HTML chain is the dashboard's now (its report tests pin it); the base keeps the
+    plain markdown chain for the terminal report.
+    """
     data = _collect(tmp_path)
     data['recipes'][0]['chain'] = [{'text': 'step', 'lexical': 'aaa', 'reranker': 'bbb',
                                     'reranker_score': 0.9}]
-    page = tool_stats_html(data)
-    # the chain fragment rides as a JSON string (quotes escaped); the colour classes survive
-    assert 'chain-line' in page and 'tool-y' in page and 'ck-y' in page and 'tool-g' in page
     report = tool_stats_report(data)
     assert 'Tool chain' in report and 'aaa ✓ → bbb ✓' in report
 
@@ -521,6 +571,7 @@ def test_main_summary_and_html_path(tmp_path, monkeypatch, capsys):
     """The default run prints the summary KPIs and the written HTML path."""
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model', lambda **kw: _model(tmp_path))
     monkeypatch.setenv('TOOL_STATS_REPORTS_DIR', str(tmp_path / 'reports'))
+    _fake_renderer(monkeypatch)
     assert _main(['all']) == 0
     out = capsys.readouterr().out
     assert 'Clacoto dashboard —' in out and 'Runs: 2' in out
@@ -997,3 +1048,29 @@ def _cache_home(tmp_path, monkeypatch, calls):
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
                         lambda **kw: calls.append(kw) or _model(tmp_path))
     return home
+
+
+def _fake_renderer(monkeypatch):
+    """Stand in for the dashboard: a writer that lays down a minimal page carrying the about content.
+
+    The base delegates the page to the dashboard; these tests pin the delegation, not the layout.
+    The fake writes a doctype page (with the model's embedded about, if any) and returns the path.
+    """
+    def write(model, path=''):
+        if not path:
+            stamp = time.strftime('%Y%m%d-%H%M')
+            path = os.path.join(tool_stats_reports_dir(), f'stats-{stamp}.html')
+        path = os.path.abspath(os.path.expanduser(path))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        about = (model.get('meta') or {}).get('about_html') or ''
+        with open(path, 'w', encoding='utf-8') as out:
+            out.write('<!doctype html><html><body>' + about + '</body></html>')
+        return path
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_dashboard_renderer', lambda: write)
+    return write
+
+
+def _no_dashboard(monkeypatch):
+    """Force the dashboard absent: block the package import and the console-script fallback."""
+    monkeypatch.setitem(sys.modules, 'clacoto_dashboard', None)
+    monkeypatch.setattr('shutil.which', lambda name: None)
