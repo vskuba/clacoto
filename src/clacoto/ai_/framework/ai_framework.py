@@ -1,3 +1,15 @@
+"""The AI framework base: prepare an agent over a provider's model, run it, handle its result.
+
+Search: ai framework base, abstract ai framework engine run, agent rate limit error,
+framework result text message history
+
+`AbstractAiFramework` is the contract a concrete framework implements (engine_prepare,
+engine_run, engine_result_handle, framework_run); the provider's model is resolved through
+the registry. The heavy `pydantic_ai` stack stays out of module import — Agent and Model
+live in annotations and answer as attributes only when read.
+"""
+from __future__ import annotations
+
 import uuid
 
 import httpx
@@ -5,8 +17,15 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic_ai import Agent
-from pydantic_ai.models import Model
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pydantic_ai (~85 MB RSS with openai/anthropic behind it) at call time, not at import:
+# Agent and Model live in annotations only (strings, via __future__); the public names
+# still answer through the module __getattr__ for whoever reads them as attributes.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'Agent': ('pydantic_ai', 'Agent'),
+    'Model': ('pydantic_ai.models', 'Model'),
+})
 
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_model_get

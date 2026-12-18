@@ -17,10 +17,20 @@ stands for a nonexistent login: comparing against it costs exactly as much as
 against a real one, so response timing cannot be used to enumerate usernames.
 """
 
+from __future__ import annotations
+
 import secrets
 
 import bcrypt
-from fastapi import Request
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# fastapi (~60 MB RSS, logfire and requests behind it) at call time, not at import:
+# Request lives in annotations only (strings, via __future__). This module is imported
+# by every auth test in every worker — a top-level fastapi import lands in all of them.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'Request': ('fastapi', 'Request'),
+})
 
 
 # Headers a token is accepted from. Two, because `Bearer` is the standard and

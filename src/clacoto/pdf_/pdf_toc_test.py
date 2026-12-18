@@ -3,15 +3,8 @@ import os
 import re
 
 import pytest
-from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from clacoto.pdf_.pdf_toc import _atomic_write, pdf_build_toc, pdf_toc_entries
-
-_RES = DictionaryObject({NameObject('/Font'): DictionaryObject(
-    {NameObject('/F1'): DictionaryObject({
-        NameObject('/Type'): NameObject('/Font'),
-        NameObject('/BaseFont'): NameObject('/Helvetica')})})})
 
 
 def test_pdf_toc_entries_takes_text_from_the_neighbour_t_span(tmp_path):
@@ -108,6 +101,21 @@ def test_atomic_edit_leaves_no_debris(tmp_path):
     _atomic_write(str(src), 'two')
     assert src.read_text(encoding='utf-8') == 'two'
     assert sorted(p.name for p in tmp_path.iterdir()) == ['doc.html']
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _pypdf_modules():
+    """pypdf (~30 MB RSS) at run time, not at collection: every xdist worker collects every
+    file, so a collection-time import lands in all workers at once. With `--dist loadfile`
+    only the worker that owns this file pays. _RES is built here too — it is a pypdf object."""
+    global PdfWriter, DecodedStreamObject, DictionaryObject, NameObject, _RES
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+    _RES = DictionaryObject({NameObject('/Font'): DictionaryObject(
+        {NameObject('/F1'): DictionaryObject({
+            NameObject('/Type'): NameObject('/Font'),
+            NameObject('/BaseFont'): NameObject('/Helvetica')})})})
+    yield
 
 
 def _html(entries, filled=()):

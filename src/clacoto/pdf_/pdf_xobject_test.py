@@ -5,14 +5,13 @@ is checked by numbers directly; the tokenizer — on the glued `<</MCID 51 >>BDC
 the end-to-end run reads a document where a matrix-stretched picture lies next to
 an untouched copy of the same `/Im1`."""
 import pytest
-from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 
 from clacoto.pdf_.pdf_xobject import (
     PDF_XOBJECT_MM_PER_PT as K,
     _PDF_XOBJECT_TOKENS, _apply, _is_operator, _mat_mul, _rect_mm,
     _resources_xobjects, pdf_xobject_get,
 )
+
 
 _HEIGHT = 842.0  # A4 by height, the expected mm are computed on it
 
@@ -152,6 +151,17 @@ def test_pdf_xobject_get_rotated_reports_matrix(tmp_path):
     [got] = pdf_xobject_get(path)
     assert got['transform'] == [0.0, 20.0, -30.0, 0.0, 100.0, 200.0]
     assert got['rect_mm'] == pytest.approx([70 * K, (842 - 220) * K, 30 * K, 20 * K])
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _pypdf_modules():
+    """pypdf (~30 MB RSS) at run time, not at collection: every xdist worker collects every
+    file, so a collection-time import lands in all workers at once. With `--dist loadfile`
+    only the worker that owns this file pays."""
+    global PdfWriter, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+    yield
 
 
 # ————— the page Resources —————

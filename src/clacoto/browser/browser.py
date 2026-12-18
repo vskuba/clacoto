@@ -49,9 +49,17 @@ from clacoto.browser.browser_pool import (browser_pool_session_close, browser_po
                                    browser_pool_stop)
 from clacoto.browser.browser_read import browser_read_page  # noqa: E402
 from clacoto.browser.scenario.browser_scenario import BrowserScenario  # noqa: E402
-from clacoto.browser.scenario.browser_scenario_run import browser_scenario_run  # noqa: E402
-from clacoto.browser.browser_snapshot import browser_snapshot_take  # noqa: E402
+from clacoto.function_.function_lazy_importer import function_lazy_importer  # noqa: E402
 from clacoto.cli_.cli_argparse import ToolArgumentParser
+
+# The scenario engine and the snapshot handler build fastapi routers at import (~60 MB RSS,
+# logfire and requests behind them) — at call time, not here: every pytest worker collects
+# every test file. The test's monkeypatch of these names is kept: ensure never replaces a
+# cached name.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'browser_scenario_run': ('clacoto.browser.scenario.browser_scenario_run', 'browser_scenario_run'),
+    'browser_snapshot_take': ('clacoto.browser.browser_snapshot', 'browser_snapshot_take'),
+})
 
 # How long we wait for a page to load. More than the container's: the command is run
 # by hand, and "didn't open in half a minute" is fairer here than failing on a slow network.
@@ -151,6 +159,7 @@ async def _command_read(entry: dict, args) -> int:
 
 async def _command_snapshot(session_id: str, args) -> int:
     """The accessibility tree and the list of elements with selectors — what steps are written against."""
+    _lazy('browser_snapshot_take')
     result = await browser_snapshot_take(session_id=session_id, selector=args.selector,
                                          interactive_only=not args.all, keep_session=True)
 
@@ -200,6 +209,7 @@ async def _command_run(args) -> int:
     scenario = BrowserScenario(**json.loads(Path(args.file).read_text(encoding='utf-8')))
     variables = dict(item.split('=', 1) for item in args.var if '=' in item)
 
+    _lazy('browser_scenario_run')
     result = await browser_scenario_run(scenario, variables=variables)
 
     print(f'{result["status"]}: steps {len(result["steps"])} of {len(scenario.steps)}, '

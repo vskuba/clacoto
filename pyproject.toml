@@ -30,6 +30,14 @@ cct = "clacoto.cct:cct_main"
 [project.entry-points."clacoto.tests_seam"]
 clacoto = "clacoto.clacoto.clacoto_tests_seam:clacoto_tests_seam_subscription"
 
+# The installed `logfire` ships two pytest plugins (entry points `logfire` and
+# `pytest_logfire`) that pytest autoloads at startup, pulling logfire (~47 MB RSS) and
+# requests (~21 MB) into every worker before any test runs — although no code here uses
+# logfire. They only add observability, never change test results, so the suite blocks them
+# to keep the duplicated collection floor small. Production keeps its logfire integration.
+[tool.pytest.ini_options]
+addopts = "-p no:logfire -p no:pytest_logfire"
+
 # Standard src layout: the 92 packages sit flat under src/clacoto and ship as the single
 # importable package `clacoto`. No path bootstrap, no floors — a plain installed package.
 # namespaces=true: a third of the packages are namespace dirs (no __init__.py).

@@ -12,7 +12,14 @@ here, at the caller, which has a database.
 """
 
 import httpx
-from fastapi import HTTPException
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# fastapi (~60 MB RSS, logfire and requests behind it) at call time, not at import:
+# HTTPException is raised only inside the request; the public name stays.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'HTTPException': ('fastapi', 'HTTPException'),
+})
 
 from clacoto.config_.config_ import config_get
 
@@ -60,6 +67,7 @@ async def browser_upstream_request(method: str, path: str, payload: dict | None 
     ⚠ The address moves, not the contract: the token and the code relay are shared. A different
     `base` is another container with the same expectations, not another protocol.
     """
+    _lazy('HTTPException')
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.request(method, (base or BROWSER_UPSTREAM_URL) + path,

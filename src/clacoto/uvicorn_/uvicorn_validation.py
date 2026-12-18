@@ -15,9 +15,19 @@ and the field's name, not at pydantic's English text: the text changes from vers
 version, the type and the path do not.
 """
 
-from fastapi import Request, status
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from __future__ import annotations
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# fastapi (~60 MB RSS, logfire and requests behind it) at call time, not at import:
+# Request and RequestValidationError live in annotations only (strings, via __future__);
+# status and JSONResponse are used in the handler at run time. The public names stay.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'Request': ('fastapi', 'Request'),
+    'status': ('fastapi', 'status'),
+    'RequestValidationError': ('fastapi.exceptions', 'RequestValidationError'),
+    'JSONResponse': ('fastapi.responses', 'JSONResponse'),
+})
 
 # How a field is called for a human. What is not in the list is shown as is:
 # "site_id" in the message is better than silence about where exactly the error is.
@@ -88,6 +98,7 @@ async def uvicorn_validation_handler(request: Request, exc: RequestValidationErr
 
     Search: answer to bad input like other refusals, detail shaped validation error, unify validation response
     """
+    _lazy('JSONResponse', 'status')
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                         content={'detail': uvicorn_validation_message(exc.errors())})
 

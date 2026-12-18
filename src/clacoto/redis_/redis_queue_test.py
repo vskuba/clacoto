@@ -9,7 +9,7 @@ import socket
 import sys
 from pathlib import Path
 
-from rq import Queue
+import pytest
 
 # pytest slips this file's directory into sys.path, and `import redis_` trips
 # over the neighbouring `redis_.py`; we unfold the paths the way the layer modules do.
@@ -81,6 +81,16 @@ def test_redis_queue_setup_opens_no_socket(monkeypatch):
     _no_sockets(monkeypatch)
 
     assert redis_queue_init(['emails'])['emails'] is not None
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _rq_modules():
+    """rq (~33 MB RSS, redis behind it) at run time, not at collection: every xdist worker
+    collects every file, so a collection-time import lands in all workers at once. With
+    `--dist loadfile` only the worker that owns this file pays."""
+    global Queue
+    from rq import Queue
+    yield
 
 
 # ————— helpers —————

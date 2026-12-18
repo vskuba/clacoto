@@ -38,6 +38,13 @@ from pathlib import Path
 # results are identical with OpenCL off (measured: same keypoints and matches).
 os.environ.setdefault('OPENCV_OPENCL_RUNTIME', 'disabled')
 
+# Pydantic discovers plugins by entry point the first time a BaseModel class is built, and
+# the installed `logfire` plugin pulls logfire (~47 MB RSS) and requests (~21 MB) into every
+# worker at collection — although no code here uses logfire. The plugin only adds observability
+# hooks, never changes validation results, so tests run identically with plugins off. This is
+# a test-environment setting (like the OpenCV one above); production keeps its plugins.
+os.environ.setdefault('PYDANTIC_DISABLE_PLUGINS', '1')
+
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)

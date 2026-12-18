@@ -7,7 +7,7 @@ job. The frame is unrolled with the real `image_uri_bytes`: both the `data:` str
 import asyncio
 import base64
 
-from fastapi import HTTPException
+import pytest
 
 import clacoto.browser.browser_session as session
 
@@ -126,6 +126,16 @@ def test_close_swallows_any_failure(monkeypatch):
         _patch(monkeypatch, error=error)
 
         assert asyncio.run(session.browser_session_close('s7')) is None, error
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays."""
+    global HTTPException
+    from fastapi import HTTPException
+    yield
 
 
 class _Upstream:

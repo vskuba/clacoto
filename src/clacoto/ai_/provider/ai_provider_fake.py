@@ -45,9 +45,16 @@ Text quality, judge work, meaningfulness of parsing decisions — everything the
 model is needed for. That stays with the live run (`LLM_LIVE=1`), and it is still
 the only way to make sure the agent really answers sensibly.
 """
-from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
+from __future__ import annotations
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pydantic_ai at call time, not at import (the ~85 MB chain must not land in every worker).
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'Model': ('pydantic_ai.models', 'Model'),
+    'OpenAIChatModel': ('pydantic_ai.models.openai', 'OpenAIChatModel'),
+    'OpenAIProvider': ('pydantic_ai.providers.openai', 'OpenAIProvider'),
+})
 
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.ai_.provider.ai_provider import AiProvider
@@ -89,6 +96,7 @@ class AiProviderFake(AiProvider):
         # we are escaping here.
         session = str(getattr(framework_model, 'session_uuid', '') or '').strip()
 
+        _lazy('OpenAIProvider', 'OpenAIChatModel')
         if session and self.http_client is not None:
             self.http_client.headers[AI_PROVIDER_FAKE_SESSION_HEADER] = session
 

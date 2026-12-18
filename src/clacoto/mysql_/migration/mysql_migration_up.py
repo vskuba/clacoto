@@ -3,7 +3,14 @@
 Search: apply migrations, yoyo migrations up, create database if missing, run migrations at start, migrate schema.
 """
 import os
-import pymysql
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
+# test file. The test's monkeypatch of `pymysql` is kept: ensure never replaces a cached name.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'pymysql': ('pymysql', None),
+})
 
 from urllib.parse import urlparse
 from yoyo import read_migrations, get_backend
@@ -38,6 +45,7 @@ def mysql_migration_up():
 
     logger_info(f'Yoyo: checking whether the database {db_name} exists...')
 
+    _lazy('pymysql')
     try:
         conn = pymysql.connect(
             host=parsed.hostname or 'mysql',

@@ -17,9 +17,16 @@ is not needed here — the key is the same.
 Its model name is two-level: `openrouter/deepseek/deepseek-v4-flash-0731`. Before the
 first slash — the router itself, after — the name there, together with the model author.
 """
-from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openrouter import OpenRouterProvider
+from __future__ import annotations
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pydantic_ai at call time, not at import (the ~85 MB chain must not land in every worker).
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'Model': ('pydantic_ai.models', 'Model'),
+    'OpenAIChatModel': ('pydantic_ai.models.openai', 'OpenAIChatModel'),
+    'OpenRouterProvider': ('pydantic_ai.providers.openrouter', 'OpenRouterProvider'),
+})
 
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.ai_.provider.ai_provider import AiProvider
@@ -30,6 +37,7 @@ class AiProviderOpenrouter(AiProvider):
     name = 'openrouter'
 
     def model_get(self, model_name: str, framework_model: AiFrameworkModel) -> Model:
+        _lazy('OpenRouterProvider', 'OpenAIChatModel')
         provider = OpenRouterProvider(
             api_key=config_get(self.name.upper() + '_API_KEY'),
             http_client=self.http_client,

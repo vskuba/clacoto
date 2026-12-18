@@ -10,9 +10,16 @@ Thinking meanwhile is silenced by the same unified key as the neighbours': pydan
 itself translates it into `thinking_budget=0`. No need to parse this here — that is
 what the common key is good for.
 """
-from pydantic_ai.models import Model
-from pydantic_ai.models.google import GoogleModel
-from pydantic_ai.providers.google import GoogleProvider
+from __future__ import annotations
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pydantic_ai at call time, not at import (the ~85 MB chain must not land in every worker).
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'Model': ('pydantic_ai.models', 'Model'),
+    'GoogleModel': ('pydantic_ai.models.google', 'GoogleModel'),
+    'GoogleProvider': ('pydantic_ai.providers.google', 'GoogleProvider'),
+})
 
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.ai_.provider.ai_provider import AiProvider
@@ -23,6 +30,7 @@ class AiProviderGemini(AiProvider):
     name = 'gemini'
 
     def model_get(self, model_name: str, framework_model: AiFrameworkModel) -> Model:
+        _lazy('GoogleProvider', 'GoogleModel')
         provider = GoogleProvider(
             base_url=config_get(self.name.upper() + '_API_URL'),
             api_key=config_get(self.name.upper() + '_API_KEY'),

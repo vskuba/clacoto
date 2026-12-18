@@ -10,10 +10,6 @@ import sys
 import types
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import Response
 
 import clacoto.x402_.x402_serve as serve
 
@@ -132,6 +128,19 @@ def test_cli_rejects_unknown_command(monkeypatch):
     """The only command is demo; anything else makes argparse exit with an error."""
     with pytest.raises(SystemExit):
         _run_cli(monkeypatch, ['x402_serve', 'charge'])
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays."""
+    global FastAPI, TestClient, BaseHTTPMiddleware, Response
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from starlette.middleware.base import BaseHTTPMiddleware
+    from starlette.responses import Response
+    yield
 
 
 # ————— fake x402 SDK —————

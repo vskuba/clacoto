@@ -14,8 +14,13 @@ and compresses the result itself: the function returns text, not a file.
 import io
 from datetime import datetime, timezone
 
-import pymysql
-import pymysql.converters
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
+# test file. `import pymysql` brings converters with it (the package imports them itself).
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'pymysql': ('pymysql', None),
+})
 
 
 def mysql_export_value(value) -> str:
@@ -29,6 +34,7 @@ def mysql_export_value(value) -> str:
         return '1' if value else '0'
     if isinstance(value, (int, float)):
         return str(value)
+    _lazy('pymysql')
     if isinstance(value, (bytes, bytearray)):
         return "'" + pymysql.converters.escape_string(value.decode('utf-8', errors='replace')) + "'"
 

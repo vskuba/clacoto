@@ -18,11 +18,21 @@ The model name carries the service too: `openrouter/deepseek/deepseek-v4-flash-0
 slash — who serves it, after — what it is called there. The parsing is common, it is
 here; everything else is decided by the concrete strategy.
 """
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 
 import httpx
-from pydantic_ai import ModelSettings
-from pydantic_ai.models import Model
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pydantic_ai at call time, not at import: every pytest worker collects every test file,
+# and the pydantic_ai chain (~85 MB RSS) must not land in all of them. ModelSettings is
+# used at run time in thinking_settings; Model lives in annotations only.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'ModelSettings': ('pydantic_ai', 'ModelSettings'),
+    'Model': ('pydantic_ai.models', 'Model'),
+})
 
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
 from clacoto.config_.config_ import config_get
@@ -168,6 +178,7 @@ class AiProvider(ABC):
         drop the whole call. The profile shape differs across versions too — object versus
         dict, we read both.
         """
+        _lazy('ModelSettings')
         if 'thinking' not in getattr(ModelSettings, '__annotations__', {}):
             return ModelSettings()
 

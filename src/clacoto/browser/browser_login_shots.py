@@ -82,9 +82,16 @@ from clacoto.browser.browser_pool import (
     browser_pool_stop,
 )
 from clacoto.browser.scenario.browser_scenario import BrowserScenario, BrowserScenarioStep
-from clacoto.browser.scenario.browser_scenario_run import browser_scenario_run
+from clacoto.function_.function_lazy_importer import function_lazy_importer
 from clacoto.image_.image_arrow import image_arrows
 from clacoto.image_.image_fix import image_fix_blur
+
+# browser_scenario_run builds a fastapi router at import (~60 MB RSS, logfire and requests
+# behind it) — at call time, not here: every pytest worker collects every test file. The
+# test's monkeypatch of `browser_scenario_run` is kept: ensure never replaces a cached name.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'browser_scenario_run': ('clacoto.browser.scenario.browser_scenario_run', 'browser_scenario_run'),
+})
 
 BROWSER_LOGIN_SHOTS_WAIT_MS = 6000
 BROWSER_LOGIN_SHOTS_VIEWPORT = {'width': 1600, 'height': 900}
@@ -133,6 +140,7 @@ async def browser_login_shots(base: str, fields: dict, secrets: dict, pages: lis
             a mark or PII selector found no element, or a blur window fell outside
             the frame — with the file name and selector, the frame does not stay under the name.
     """
+    _lazy('browser_scenario_run')
     step = BrowserScenarioStep
     steps = [step(action='goto', url=base + login_path)]
     steps += [step(action='fill', selector=sel, value='{{%s}}' % name) for sel, name in fields.items()]

@@ -10,20 +10,7 @@ import subprocess
 import time
 
 import pytest
-from fastapi import HTTPException
 
-import clacoto.browser.browser_record as record_mod
-from clacoto.browser.browser_record import (
-    BROWSER_RECORD_JS,
-    BROWSER_RECORD_KEY_LIMIT,
-    BROWSER_RECORD_SELECTOR_LIMIT,
-    BROWSER_RECORD_VALUE_LIMIT,
-    BROWSER_RECORD_SECRET_VALUE,
-    _emit,
-    _record_info,
-    _step_add,
-    _step_clean,
-)
 from clacoto.browser.scenario.browser_scenario import BROWSER_SCENARIO_STEP_LIMIT
 
 NODE = shutil.which('node')
@@ -322,6 +309,32 @@ def test_record_js_parses(tmp_path):
     done = subprocess.run([NODE, '--check', str(script)], capture_output=True, text=True)
 
     assert done.returncode == 0, done.stderr
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays. The router
+    module builds its routes at import, so it comes here too."""
+    global HTTPException, record_mod
+    global BROWSER_RECORD_JS, BROWSER_RECORD_KEY_LIMIT, BROWSER_RECORD_SELECTOR_LIMIT
+    global BROWSER_RECORD_VALUE_LIMIT, BROWSER_RECORD_SECRET_VALUE
+    global _emit, _record_info, _step_add, _step_clean
+    from fastapi import HTTPException
+    import clacoto.browser.browser_record as record_mod
+    from clacoto.browser.browser_record import (
+        BROWSER_RECORD_JS,
+        BROWSER_RECORD_KEY_LIMIT,
+        BROWSER_RECORD_SELECTOR_LIMIT,
+        BROWSER_RECORD_VALUE_LIMIT,
+        BROWSER_RECORD_SECRET_VALUE,
+        _emit,
+        _record_info,
+        _step_add,
+        _step_clean,
+    )
+    yield
 
 
 def _record(steps=None, start_url='https://site.test/a', name='walkthrough', started_at=None):
