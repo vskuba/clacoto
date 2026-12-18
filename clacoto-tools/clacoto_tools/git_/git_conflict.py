@@ -23,7 +23,9 @@ and classifies each conflict hunk:
 
 Identical added lines are deduped; a resolved `.py` file must pass `ast.parse` — a union that
 breaks the syntax restores the markers for the whole file and is reported. Unresolved hunks
-keep their markers and are reported with line numbers and base/ours/theirs excerpts.
+keep their markers and are reported with line numbers and base/ours/theirs excerpts. Shared
+counters (an API level, a stats model version) are deliberately NOT a kind here: their merge
+needs the ecosystem rule (`deploy_.deploy_counters`), not a line-level pick.
 
 ⚠ Nothing is staged, committed or continued: the caller decides (`deploy_integrate` stages
 and continues a fully resolved pick; the checks after it are the safety net). `--dry` writes
