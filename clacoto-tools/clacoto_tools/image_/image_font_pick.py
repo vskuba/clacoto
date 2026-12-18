@@ -40,6 +40,7 @@ needed — and cost a process per caption.
 """
 
 import pathlib
+from typing import NamedTuple
 
 # Where to look for fonts. ⚠ The order is an order of preference: DejaVu
 # first, it has the widest coverage among packaged ones (Cyrillic, Greek,
@@ -73,6 +74,33 @@ IMAGE_FONT_PICK_SCAN_MAX = 60
 # A sign fonts never have: the Unicode private area. Its raster is the
 # ".notdef" sample the checked symbols are compared against.
 IMAGE_FONT_PICK_ABSENT = '\ue000'
+
+
+class ImageFontPickDefaults(NamedTuple):
+    """The font-pick defaults as one value: the known paths, the walked dirs, the scan limit and the absent sign.
+
+    Search: image font pick defaults paths dirs scan max absent, one value of the font defaults
+
+    The four constants keep their names for the layer and for the tests; this record is the public
+    face of the same four names — a consumer reads the defaults through it and never owns the
+    private constants.
+    """
+    paths: tuple
+    dirs: tuple
+    scan_max: int
+    absent: str
+
+
+def image_font_pick_defaults() -> ImageFontPickDefaults:
+    """The font-pick defaults: the known paths, the walked dirs, the scan limit and the absent sign.
+
+    Search: get the image font pick defaults, the paths dirs scan max and absent sign
+
+    A consumer that wants the defaults without owning them calls this and passes the values on;
+    the `IMAGE_FONT_PICK_*` constants stay the single source it reads from.
+    """
+    return ImageFontPickDefaults(paths=IMAGE_FONT_PICK_PATHS, dirs=IMAGE_FONT_PICK_DIRS,
+                                 scan_max=IMAGE_FONT_PICK_SCAN_MAX, absent=IMAGE_FONT_PICK_ABSENT)
 
 
 def image_font_pick(size: int, text: str = ''):

@@ -684,6 +684,126 @@ def clacoto_path_module_alias(module) -> str:
     return '.'.join(_legacy_module_parts(str(module).split('.')))
 
 
+class ClacotoBootstrap:
+    """What one public bootstrap answers: the clacoto base it put on the path and its registry entry.
+
+    Search: bootstrap result fields install path commit sha version, what the clacoto bootstrap returns
+
+    `install_path` is the base's own path (the resolved root); `git_commit_sha` and `version` come
+    from the installations registry card when one stands for it, empty otherwise (a dev checkout or
+    an importable wheel has no registry card). Tuple-like: the three fields unpack in order.
+    """
+    __slots__ = ('install_path', 'git_commit_sha', 'version')
+
+    def __init__(self, install_path, git_commit_sha, version):
+        self.install_path = install_path
+        self.git_commit_sha = git_commit_sha
+        self.version = version
+
+    def __iter__(self):
+        return iter((self.install_path, self.git_commit_sha, self.version))
+
+    def __eq__(self, other):
+        return isinstance(other, ClacotoBootstrap) and tuple(self) == tuple(other)
+
+    def __repr__(self):
+        return (f'ClacotoBootstrap(install_path={self.install_path!r}, '
+                f'git_commit_sha={self.git_commit_sha!r}, version={self.version!r})')
+
+
+# The two signs of a clacoto root: the logic launcher in its place — the current layout, then the
+# former one kept for older installations. The same two signs an extension's own probe reads.
+_PLUGIN_ROOT_MARKER_NEW = ('scripts', 'claude_plugin', 'claude_plugin_hook.py')
+_PLUGIN_ROOT_MARKER_OLD = ('harness', 'claude_', 'plugin', 'claude_plugin_hook.py')
+
+
+def _is_clacoto_root(candidate) -> bool:
+    """Whether the directory is a clacoto root: the logic launcher in its place.
+
+    Search: is this directory a clacoto root, clacoto root marker check
+
+    Both the current and the former layout answer; anything else (a stray directory, a foreign
+    plugin) does not. `os` only — this runs while the layer is being put together.
+    """
+    return any(os.path.isfile(os.path.join(str(candidate), *parts))
+               for parts in (_PLUGIN_ROOT_MARKER_NEW, _PLUGIN_ROOT_MARKER_OLD))
+
+
+def _plugin_clacoto_card(settings_dir=None):
+    """The first valid `clacoto@<marketplace>` card of the installations registry, or None.
+
+    Search: read the clacoto card from the plugin install registry, first clacoto installation record
+
+    The card is the full record — `installPath` (required, a clacoto root), `gitCommitSha` and
+    `version` — the pairs `_plugin_install_entries` hands out for floors drop the last two. The
+    settings dir: the argument, else `CLAUDE_CONFIG_DIR`, else `$HOME/.claude`. A value of a list
+    of records by scopes or a single record; a flat dictionary of keys is also accepted.
+    """
+    if settings_dir is None:
+        settings_dir = os.environ.get(CLAUDE_SETTINGS_DIR_ENV) or os.path.join(os.path.expanduser('~'), '.claude')
+    else:
+        settings_dir = str(settings_dir)
+    try:
+        import json    # lazily: the layer startup does not need json until plugins are installed
+        with open(os.path.join(settings_dir, _PLUGIN_INSTALLS_DIR, _PLUGIN_INSTALLED_FILE), encoding='utf-8') as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    rows = data.get('plugins') if isinstance(data, dict) else None
+    if not isinstance(rows, dict):
+        rows = data if isinstance(data, dict) else {}   # a flat dictionary of keys is also accepted
+    for key, value in rows.items():
+        if not isinstance(key, str) or '@' not in key or key.split('@', 1)[0] != 'clacoto':
+            continue
+        for card in (value if isinstance(value, list) else [value]):
+            if isinstance(card, dict):
+                install = card.get('installPath')
+                if isinstance(install, str) and install and _is_clacoto_root(install):
+                    return card
+    return None
+
+
+def clacoto_path_bootstrap(settings_dir=None, root=None):
+    """The one public bootstrap: the clacoto base from the plugin registry, on the path, with its floors.
+
+    Search: bootstrap the clacoto base onto sys.path, put the installed clacoto on the import path, one public bootstrap
+
+    This is the single place an extension calls to put the base on the path: it reads the
+    installations registry for the `clacoto@<marketplace>` card, puts the base root on `sys.path`
+    and lays its floors through `clacoto_path_expand`, then answers a `ClacotoBootstrap` — the
+    base's path and its registry entry (`git_commit_sha`, `version`).
+
+    Args:
+        settings_dir: the settings dir whose registry is read; empty — `CLAUDE_CONFIG_DIR`, then
+            `$HOME/.claude`. The directory the `installed_plugins.json` lives in (under `plugins/`).
+        root: the base root already found by a caller's own search (a dev checkout, an env pointer,
+            an importable wheel); empty — the registry card answers. A root that is not a clacoto
+            root is refused (None), so a caller's stray path never lands on the import path.
+
+    Returns:
+        ClacotoBootstrap or None: None when there is no clacoto base to put (no registry card and no
+        usable root); otherwise the record — `install_path` is the base's path, the registry entry's
+        `git_commit_sha`/`version` when a card stands for it, empty otherwise.
+    """
+    card = _plugin_clacoto_card(settings_dir)
+    if root is None:
+        if card is None:
+            return None
+        root = card['installPath']
+    root = os.path.realpath(str(root))
+    if not _is_clacoto_root(root):
+        return None
+    if root in sys.path:
+        sys.path.remove(root)
+    sys.path.insert(0, root)
+    clacoto_path_expand(root)
+    sha = version = ''
+    if card is not None and os.path.realpath(str(card['installPath'])) == root:
+        sha = card.get('gitCommitSha', '') or ''
+        version = card.get('version', '') or ''
+    return ClacotoBootstrap(install_path=root, git_commit_sha=sha, version=version)
+
+
 def clacoto_path_plugin_floors(home=None) -> list:
     """All floors of installed plugins: `(name, floor)` for those that depend on clacoto.
 
