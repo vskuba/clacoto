@@ -132,6 +132,62 @@ def test_no_smoke_skips_the_smoke_step(tmp_path):
     assert smoke['result'] == 'skip' and '--no-smoke' in smoke['detail']
 
 
+# ————— the dependent step: extension tests against the integrated base —————
+
+def test_dependent_skips_when_no_extension_declares(tmp_path, monkeypatch):
+    """No discovered extension declares dependent_tests — the step skips with a note."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'skip' and 'no extension declares' in row['detail']
+
+
+def test_dependent_runs_the_declared_command_against_the_worktree(tmp_path, monkeypatch):
+    """A discovered plan runs in the extension root with {base} filled to the integration worktree."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    seen = {}
+
+    def fake_plans():
+        return [{'root': ext, 'command': 'echo {base} > out.txt; pwd'}]
+
+    monkeypatch.setattr(di, 'deploy_dependent_plans', fake_plans)
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'ok'
+    # the command ran in the extension root (pwd) with {base} filled to the integration worktree
+    assert str(ext) in row['detail']
+    assert (ext / 'out.txt').read_text(encoding='utf-8').strip() == res['worktree']
+
+
+def test_dependent_failure_stops_the_run_and_saves_the_log(tmp_path, monkeypatch):
+    """A failing dependent command stops the loop before identity/land and saves its output."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    monkeypatch.setattr(di, 'deploy_dependent_plans',
+                        lambda: [{'root': ext, 'command': 'echo broken-contract >&2; false'}])
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert not res['ok']
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'fail' and 'ext' in row['detail']
+    assert res['log'] and Path(res['log']).is_file()
+    assert 'broken-contract' in Path(res['log']).read_text(encoding='utf-8')
+    assert not any(one['step'] == 'identity' for one in res['steps'])
+
+
 def test_profile_command_placeholders_are_substituted(tmp_path):
     """`{python}` becomes a working interpreter; foreign braces in a command survive."""
     repo = _repo(tmp_path)

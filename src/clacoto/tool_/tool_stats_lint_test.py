@@ -1,5 +1,5 @@
 """Tests for the lint-debt collector: the latest-snapshot buckets, the rule|repo item keys,
-multi-repo separation, and the Clacoto section's last-value table wiring."""
+multi-repo separation, the per-day total, and the Code lint section's table + trend wiring."""
 import json
 import time
 
@@ -51,16 +51,41 @@ def test_empty_journal_no_buckets():
     assert data == {} and items == {}
 
 
-def test_clacoto_section_carries_the_last_value_table(tmp_path, monkeypatch):
-    """The model wires a `lint_debt` last-value table into the Clacoto section, fed by the buckets."""
+def test_code_lint_section_carries_the_last_value_table(tmp_path, monkeypatch):
+    """The model wires a `lint_debt` last-value table into the Code lint section, fed by the buckets."""
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
     model = _model_with([_debt(NOW - 3600, {'search_line': 642})], tmp_path)
-    cl = next(s for s in model['sections'] if s['id'] == 'clacoto')
+    cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
+    assert cl['title'] == 'Code lint' and cl['group'] == 'Clacoto Core'
     widget = next(w for w in cl['widgets'] if w['id'] == 'lint_debt')
     assert widget['type'] == 'table' and widget['last'] is True and widget['items'] == 'lint_debt'
     day = sorted(cl['data'])[-1]
     assert cl['data'][day]['clacoto']['lint_debt']['search_line|clacoto'][0] == 642
     assert cl['items']['lint_debt']['search_line|clacoto']['short'] == 'search_line'
+    # the lint-debt table left the Clacoto (tests) section
+    tests = next(s for s in model['sections'] if s['id'] == 'clacoto')
+    assert not any(w['id'] == 'lint_debt' for w in tests['widgets'])
+
+
+def test_code_lint_section_carries_the_total_trend(tmp_path, monkeypatch):
+    """The Code lint section draws the total-debt trend: a per-day total metric and a timeseries."""
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    model = _model_with([_debt(NOW - 3600, {'search_line': 642, 'test_docstring': 1955})], tmp_path)
+    cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
+    trend = next(w for w in cl['widgets'] if w['type'] == 'timeseries')
+    assert trend['series'][0]['metric'] == 'lint_debt_total'
+    day = sorted(cl['data'])[-1]
+    assert cl['data'][day]['clacoto']['lint_debt_total'] == 642 + 1955
+
+
+def test_total_is_the_latest_snapshot_sum_not_a_sum_of_runs():
+    """Two runs of one day: the total is the sum of the later snapshot, never both runs added."""
+    data, items = {}, {}
+    journal = [_debt(NOW - 7200, {'search_line': 600, 'test_docstring': 1900}),
+               _debt(NOW - 3600, {'search_line': 642, 'test_docstring': 1955})]
+    tsl.tool_stats_lint_collect(journal, data, items)
+    day = sorted(data)[-1]
+    assert data[day]['clacoto']['lint_debt_total'] == 642 + 1955
 
 
 # ── implementation details ──────────────────────────────────────────────────

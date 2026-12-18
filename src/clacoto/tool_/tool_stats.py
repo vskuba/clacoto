@@ -280,8 +280,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                               data['tokens'], items['tokens'])
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
-    # Clacoto: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
-    tool_stats_lint_collect(journal, data['clacoto'], items['clacoto'])
+    # Code lint: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
+    tool_stats_lint_collect(journal, data['code_lint'], items['code_lint'])
     # Development: tool adds/improves read from the git history of the roots the stats know.
     tool_stats_development_collect(tool_stats_development_roots(root), since_ts, now,
                                    data['development'], items['development'])
@@ -1413,7 +1413,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         ]},
         {'id': 'clacoto', 'title': 'Clacoto', 'group': 'Quality', 'order': 5,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'duration_day',
-                    'right': ['runs_trigger', 'test_count'], 'below': ['faillog', 'slowest', 'lint_debt']},
+                    'right': ['runs_trigger', 'test_count'], 'below': ['faillog', 'slowest']},
          'widgets': [
             {'type': 'kpi', 'id': 'tests_now', 'label': 'Tests in layer now',
              'agg': 'last', 'metric': 'tests_collected'},
@@ -1441,6 +1441,22 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'columns': [{'label': 'Test', 'key': 'key'},
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'},
                          {'label': 'Runs', 'key': 0}]},
+        ]},
+        # The lint-debt trail lives in its own "Clacoto Core" group: the per-rule last-value table
+        # (moved out of the Clacoto/tests section) plus the total-debt trend over the interval. The
+        # Clacoto section keeps the suite health and becomes the Tests page in a later round.
+        {'id': 'code_lint', 'title': 'Code lint', 'group': 'Clacoto Core', 'order': 13,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'debt_day',
+                    'right': ['debt_kpis'], 'below': ['lint_debt']},
+         'widgets': [
+            {'type': 'kpi', 'id': 'debt_now', 'label': 'Lint debt (latest)',
+             'agg': 'last', 'metric': 'lint_debt_total', 'invert': True},
+            {'type': 'kpi', 'id': 'debt_rules', 'label': 'Rules in debt', 'items': 'lint_debt',
+             'agg': 'keys'},
+            {'type': 'timeseries', 'id': 'debt_day', 'title': 'Lint debt total per day',
+             'series': [{'label': 'Total debt', 'metric': 'lint_debt_total', 'kind': 'warning'}]},
+            {'type': 'kpilist', 'id': 'debt_kpis', 'title': 'Lint debt',
+             'ids': ['debt_now', 'debt_rules']},
             {'type': 'table', 'id': 'lint_debt', 'title': 'Lint debt (per rule, latest run)',
              'items': 'lint_debt', 'last': True, 'cap': 20, 'filter': True,
              'columns': [{'label': 'Rule', 'key': 'key'},
@@ -2325,7 +2341,8 @@ def _tool_stats_cap_items(data: dict, items: dict) -> None:
     console log of one-off events (failing runs) keeps the newest by timestamp instead."""
     for sid, names in (('search', ('misses', 'searchlog', 'ranking')),
                        ('recipes', ('recipes', 'chains', 'executed')),
-                       ('clacoto', ('slowest', 'lint_debt')),
+                       ('clacoto', ('slowest',)),
+                       ('code_lint', ('lint_debt',)),
                        ('development', ('added', 'improved'))):
         for name in names:
             totals = Counter()

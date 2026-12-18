@@ -1,7 +1,7 @@
-"""The lint-debt slice of the Clacoto stats section: per-rule `--full` counts over time.
+"""The lint-debt slice of the Code lint stats section: per-rule `--full` counts over time.
 
 Search: lint debt stats, per rule debt counts over time, lint debt table data,
-debt trend per repo, ratchet trail in the report.
+debt trend per repo, ratchet trail in the report, lint debt total per day.
 
 One source is the `lint.debt` journal event the deploy precheck writes per run (the ratchet's
 trail, `docs/tool_pattern.md`): a repo name and a `{rule: count}` map of the whole-tree debt.
@@ -14,20 +14,29 @@ The bucket map is keyed `rule|repo` (globally unique, so the section-wide item m
 not collide across repos); the meta carries the bare rule as its label and the repo as a
 column. The buckets are per day×repo like every other section, so the project filter narrows
 them the same way.
+
+Alongside the per-rule map each day×repo bucket carries a `lint_debt_total` metric — the sum
+of the day's latest per-rule counts — so the section can draw the total-debt trend over the
+interval (a snapshot total per day, not a sum of snapshots across days).
 """
 from datetime import datetime
 
 
 def tool_stats_lint_collect(journal: list, data: dict, items: dict) -> None:
-    """Fill the Clacoto section's lint-debt buckets from `lint.debt` events; `data`/`items`
+    """Fill the Code lint section's lint-debt buckets from `lint.debt` events; `data`/`items`
     are the section's own dicts (filled in place).
 
-    Search: collect lint debt buckets, lint debt section data, per rule debt snapshot.
+    Search: collect lint debt buckets, lint debt section data, per rule debt snapshot,
+    lint debt total per day.
+
+    Each day×repo bucket holds the per-rule latest snapshot (`lint_debt`) and the day's total
+    debt (`lint_debt_total`, the sum of those latest counts) for the trend widget.
     """
     events = sorted((e for e in journal if e.get('kind') == 'lint.debt'),
                     key=lambda e: float(e.get('t') or 0))
     for event in events:
         _lint_debt_bucket(event, data, items)
+    _lint_debt_totals(data)
 
 
 def _lint_debt_bucket(event: dict, data: dict, items: dict) -> None:
@@ -49,3 +58,17 @@ def _lint_debt_bucket(event: dict, data: dict, items: dict) -> None:
         key = f'{rule}|{repo}'
         debt[key] = [int(count), t]
         metas.setdefault(key, {'short': str(rule), 'project': repo})
+
+
+def _lint_debt_totals(data: dict) -> None:
+    """The day's total debt per day×repo bucket: the sum of its latest per-rule counts.
+
+    Search: lint debt total per day, sum latest rule counts, debt trend metric.
+
+    Runs after every event landed, so each bucket's `lint_debt` map already holds the day's
+    last snapshot per rule; the total is their sum (a snapshot total, never a sum across runs).
+    """
+    for day in data.values():
+        for bucket in day.values():
+            debt = bucket.get('lint_debt') or {}
+            bucket['lint_debt_total'] = sum(int(row[0]) for row in debt.values())

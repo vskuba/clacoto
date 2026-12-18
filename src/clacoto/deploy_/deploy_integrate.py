@@ -22,6 +22,7 @@ report; the default branch is never touched before `--land`, and never pushed.
 | lint       | the profile's `lint` command, when set                                          |
 | test       | the profile's `test` command (layer default: the suite under a systemd memory scope); `--fast` runs only the tests the change touches (`code_deps_tests`), the default stays the full suite |
 | smoke      | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips |
+| dependent  | the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree; no extension declares one — skip |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
 | gc         | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
@@ -48,6 +49,16 @@ selector's FULL decision (a conftest, pytest config, dependencies, the isolation
 hub module) runs the whole suite and the step row says why; a profile command that cannot
 take paths (no `pytest` in it) falls back to the full suite with a note; no affected tests
 skip the step. Without `--fast` nothing changes — the full suite is the default.
+
+The `dependent` step runs the tests extensions declare against the integrated base: an
+extension fills `dependent_tests` in its own committed `.clacoto/dsh.json` (a shell string or
+argv list), and the loop discovers every installed enabled clacoto-dependent plugin and every
+`clacoto.extensions` entry-point registration (`deploy_dependent`, generic — no extension named
+in the base), running each declared command in the extension root with `{base}` filled to the
+integration worktree (plus `{python}`, `{extension}`, `{layer_src}`, `{repo}`, `{worktree}`). A
+base change that breaks an extension's contract — the dashboard's render identity, say — is
+caught here before landing; an extension that declares nothing contributes nothing and the step
+skips.
 
 ⚠⚠ The integration branch is **scratch**, and a rerun recognises itself: its commits ahead of
 the default branch are compared with the requested refs by `git patch-id` — a commit whose patch
@@ -110,6 +121,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
 
 from clacoto.config_.config_root import config_root_git, config_root_main_root
+from clacoto.deploy_.deploy_dependent import deploy_dependent_plans
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_regen import deploy_regen_conflicts
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
@@ -210,6 +222,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         # always show every commit the branch carries over the default branch.
         res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
         _checks(res, main, profile, no_smoke, base, fast)
+        _phase(res, 'dependent', _dependent, res, main, base)
         _phase(res, 'identity', _identity, res, profile)
         if land:
             _phase(res, 'land', _land, res, main, base_tip)
@@ -566,6 +579,52 @@ def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
     except OSError as bad:
         return 127, f'could not run: {bad}'
     return done.returncode, (done.stdout or '') + (done.stderr or '')
+
+
+def _dependent(res: dict, main: Path, base: Path) -> None:
+    """Run the dependent tests the discovered extensions declare, against the integrated worktree.
+
+    Search: integration dependent tests step, run extension dependent tests against the worktree,
+    catch an extension contract break before landing.
+
+    Each plan's command runs in the extension root with `{base}` filled to the integration
+    worktree, so the extension's tests import the integrated base, not the installed snapshot.
+    No extension declares `dependent_tests` — the step skips with a note. The first failing
+    command stops the run with its saved log; the discovery itself is generic (no extension
+    named in the base).
+    """
+    plans = deploy_dependent_plans()
+    if not plans:
+        _row(res, 'dependent', time.monotonic(), 'skip', 'no extension declares dependent_tests')
+        return
+    wt = Path(res['worktree'])
+    python = project_setup_python(str(main))
+    env = deploy_profile_env()
+    bus = Path(f'/run/user/{os.getuid()}/bus')
+    if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
+        env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
+    env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
+    layer_src = str(Path(__file__).resolve().parents[1].parent)
+    for plan in plans:
+        started = time.monotonic()
+        root = plan['root']
+        fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
+                'layer_src': layer_src, 'base': str(wt), 'extension': str(root)}
+        argv = deploy_profile_command(plan['command'], fill)
+        rc, out = _check_run(argv, root, env)
+        last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
+        if rc != 0:
+            log = base / f'{res["repo"]}-integrate-dependent-{root.name}-' \
+                       f'{time.strftime("%Y%m%d-%H%M%S")}.log'
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(out, encoding='utf-8')
+            res['log'] = str(log)
+            tail = '\n'.join(out.splitlines()[-DEPLOY_INTEGRATE_TAIL:])
+            _row(res, 'dependent', started, 'fail', f'{root.name}: rc {rc}; full output: {log}')
+            raise RuntimeError(f'dependent tests of {root.name} failed '
+                               f'(rc {rc if rc is not None else "timeout"}), '
+                               f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
+        _row(res, 'dependent', started, 'ok', f'{root.name}: {last[:100]}')
 
 
 def _fast_select(wt: Path, default: str, python: str):
