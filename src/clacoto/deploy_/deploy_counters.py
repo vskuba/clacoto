@@ -93,6 +93,11 @@ DEPLOY_COUNTERS_RUN_TIMEOUT = 900.0
 # Git questions of this module are local and fast.
 DEPLOY_COUNTERS_GIT_TIMEOUT = 60.0
 
+# The repo's check profile — the same file `deploy_integrate` reads. The path stands here
+# so the golden step reads it without importing the integrate module back: that module
+# imports this one at load, the ring must not close.
+DEPLOY_COUNTERS_PROFILE = '.clacoto/dsh.json'
+
 
 def deploy_counters_regen(repo, python=None) -> list:
     """The pick-conflict resolver of the shared counters; the files it rewrote, or None.
@@ -156,7 +161,7 @@ def deploy_counters_merge(repo, python=None) -> dict:
     return res
 
 
-def deploy_counters_repair(repo, base='', python=None, sides=None) -> dict:
+def deploy_counters_repair(repo, base='', python=None, sides=None, profile=None) -> dict:
     """Post-pick: the drift rules over the merged tree — counters, generated docs, goldens.
 
     Search: repair counter drift after picks, api level bump when names differ from master,
@@ -169,6 +174,8 @@ def deploy_counters_repair(repo, base='', python=None, sides=None) -> dict:
         sides: the requested refs whose branches contributed names; when TWO or more of them
             (or a side plus the default) added names of their own, the level the picked commits
             carry is not enough for the union — max over base and all sides + 1.
+        profile: the repo's check profile when the caller already holds it (the integrate
+            loop passes the worktree's own); None — the golden step reads the profile file.
 
     Returns:
         dict: `{'ok', 'changes', 'regenerated', 'error'}` — `changes` one entry per repaired
@@ -196,7 +203,7 @@ def deploy_counters_repair(repo, base='', python=None, sides=None) -> dict:
     if changes:
         from clacoto.deploy_.deploy_regen import deploy_regen_pages_and_blocks
         res['regenerated'] = deploy_regen_pages_and_blocks(root, python=python)
-    goldens, error = _regen_goldens(root, python)
+    goldens, error = _regen_goldens(root, python, profile)
     res['error'] = error
     if goldens:
         res['regenerated'] = sorted(set(res['regenerated']) | set(goldens))
@@ -569,7 +576,7 @@ def _stage_text(root: Path, sha: str):
 
 # ————— the generators and the goldens —————
 
-def _regen_goldens(root: Path, python) -> tuple:
+def _regen_goldens(root: Path, python, profile=None) -> tuple:
     """The profile's optional `regen_goldens` command: (changed files, error).
 
     A repo whose dashboard render-identity goldens live outside the docs machinery declares
@@ -577,9 +584,10 @@ def _regen_goldens(root: Path, python) -> tuple:
     `"regen_goldens": "PYTHONPATH=src:. {python} -m tool_.tool_dashboard_golden --regen"`.
     It runs in the worktree after the picks; the files it left modified are returned for the
     counters commit and reported in the row. No key — nothing runs; a failing or hanging
-    command is the error the caller shows — never a silent skip.
+    command is the error the caller shows — never a silent skip. `profile` — the caller's
+    own read of the profile when it holds one; None — the golden step reads the file.
     """
-    command = _profile_golden_command(root)
+    command = _profile_golden_command(root, profile)
     if not command:
         return [], ''
     fill = {'python': python or sys.executable, 'repo': str(root), 'worktree': str(root),
@@ -606,10 +614,23 @@ def _regen_goldens(root: Path, python) -> tuple:
     return sorted(set(out.splitlines()) | set(untracked.splitlines())), ''
 
 
-def _profile_golden_command(root: Path):
-    """The `regen_goldens` value of the repo's profile; '' when absent or unreadable."""
-    from clacoto.deploy_.deploy_integrate import deploy_integrate_profile
-    value = deploy_integrate_profile(root).get('regen_goldens')
+def _profile_golden_command(root: Path, profile=None):
+    """The `regen_goldens` value of the repo's profile; '' when absent or unreadable.
+
+    The caller that already holds the profile passes it in (the integrate loop); without
+    one the profile file is read here — the trivial read stands inline on purpose:
+    importing `deploy_integrate` back would close the ring, that module imports this one
+    at load.
+    """
+    if profile is None:
+        try:
+            with open(Path(root) / DEPLOY_COUNTERS_PROFILE, encoding='utf-8') as handle:
+                profile = json.load(handle)
+        except (OSError, ValueError):
+            profile = {}
+        if not isinstance(profile, dict):
+            profile = {}
+    value = profile.get('regen_goldens')
     return value if isinstance(value, (str, list)) and value else ''
 
 

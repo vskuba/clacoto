@@ -208,6 +208,30 @@ def test_a_failing_golden_command_is_reported_as_the_error(tmp_path):
     assert 'rc 3' in got['error']
 
 
+def test_repair_uses_the_profile_the_caller_passes(tmp_path):
+    """The integrate loop hands its own profile read down — the golden step runs from it."""
+    repo = _counters_repo(tmp_path)
+    (repo / 'golden.html').write_text('old\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'a golden')
+
+    got = deploy_counters_repair(repo, base='master', profile={
+        'regen_goldens': '{python} -c "open(\'golden.html\',\'w\').write(\'new\\n\')"'})
+
+    assert got['regenerated'] == ['golden.html']
+    assert (repo / 'golden.html').read_text(encoding='utf-8') == 'new\n'
+
+
+def test_an_empty_profile_from_the_caller_runs_no_goldens(tmp_path):
+    """An explicitly empty profile is the caller's answer — the file on disk is not consulted."""
+    repo = _counters_repo(tmp_path)
+    _profile(repo, {'regen_goldens': 'exit 3'})
+
+    got = deploy_counters_repair(repo, base='master', profile={})
+
+    assert got == {'ok': True, 'changes': [], 'regenerated': [], 'error': ''}
+
+
 # ————— helpers —————
 
 def _counters_repo(tmp_path) -> Path:

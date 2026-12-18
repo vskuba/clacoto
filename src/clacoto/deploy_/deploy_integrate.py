@@ -818,7 +818,10 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
     started = time.monotonic()
     wt = Path(res['worktree'])
     python = project_setup_python(str(main))
-    got = deploy_counters_repair(wt, base=res['default'], python=python, sides=sides)
+    # The worktree's OWN profile goes to the golden step (the `profile` above is the main
+    # checkout's, for the commit identity): the counters read it here, never import back.
+    got = deploy_counters_repair(wt, base=res['default'], python=python, sides=sides,
+                                 profile=deploy_integrate_profile(wt))
     if got['error']:
         _row(res, 'counters', started, 'fail', got['error'])
         raise RuntimeError(f'counters step failed: {got["error"]}')

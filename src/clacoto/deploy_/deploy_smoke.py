@@ -179,14 +179,11 @@ def deploy_smoke_env_clean(extra=None) -> dict:
     return env
 
 
-def main() -> int:
-    """The CLI over the check: `python -m clacoto.deploy_.deploy_smoke [root]` — exit 1 on a `stop`.
-
-    Search: smoke check CLI entry point, exit 1 when a probe stops, run smoke over the layer checkout
-    """
+def _main() -> int:
+    """The CLI over the check: `python -m clacoto.deploy_.deploy_smoke [root]` — exit 1 on a `stop`."""
     import argparse                                             # noqa: PLC0415
-    from clacoto.deploy_.deploy_precheck import (               # noqa: PLC0415
-        deploy_precheck_format, deploy_precheck_stopped)
+    from clacoto.deploy_.deploy_report import (                 # noqa: PLC0415
+        deploy_report_format, deploy_report_stopped)
 
     parser = argparse.ArgumentParser(
         prog='deploy_smoke', description='Smoke check of the layer entry points.')
@@ -194,8 +191,8 @@ def main() -> int:
     args = parser.parse_args()
 
     found = deploy_smoke(args.root)
-    print(deploy_precheck_format(found))
-    return 1 if deploy_precheck_stopped(found) else 0
+    print(deploy_report_format(found))
+    return 1 if deploy_report_stopped(found) else 0
 
 
 # ————— internals —————
@@ -521,4 +518,4 @@ _DEPLOY_SMOKE_PLUGIN_PROBES = (_deploy_smoke_probe_plugin_installed,)
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(_main())

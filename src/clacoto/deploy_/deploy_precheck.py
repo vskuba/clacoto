@@ -114,6 +114,13 @@ from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
 from clacoto.deploy_.deploy_lock import deploy_lock_drift
 from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_LAYER_DEFAULTS,
                                               deploy_integrate_profile)
+# The report vocabulary and renderer live in the leaf `deploy_report`: the smoke and hooks
+# CLIs import them there, never back from this module (it imports their checks at load).
+# The historical public addresses stay here — the names are re-exported, not renamed.
+from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_ORDER,
+                                           DEPLOY_PRECHECK_SHOW, DEPLOY_PRECHECK_STOP,
+                                           deploy_report_format as deploy_precheck_format,
+                                           deploy_report_stopped as deploy_precheck_stopped)
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
@@ -131,19 +138,6 @@ from clacoto.git_.git_ref import git_ref_branch, git_ref_exists
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR)
 
-# Strictness levels. ⚠ Only `stop` may hold a deploy: a set that fires on guesses
-# gets switched off entirely — and real findings go away with the guesses.
-DEPLOY_PRECHECK_STOP = 'stop'
-DEPLOY_PRECHECK_LOOK = 'look'
-
-# Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'api',
-                         'lock',
-                         'layers', 'eco', 'channels', 'surface',
-                         'js', 'migrations', 'collate',
-                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin',
-                         'hooks', 'memory')
-
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
 # everything on disk: gate scripts are code too.
 DEPLOY_PRECHECK_SRCS = (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
@@ -154,10 +148,6 @@ DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 # The memory headroom line: the last full suite peak above this share of the profile's
 # `MemoryMax` is a `look` — the wall is close, the run itself is not stopped.
 DEPLOY_PRECHECK_MEMORY_RATIO = 0.85
-
-# How many findings to show per check: the rest as a count. ⚠ Long reports are read
-# diagonally, and the first finding shown usually explains the rest.
-DEPLOY_PRECHECK_SHOW = 8
 
 # The branch to compare against for "what is departing". ⚠ Without it the working
 # tree remains: a fresh clone or a differently named branch must not crash the set.
@@ -267,55 +257,6 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
                           'where': '', 'what': f'check crashed: {bad}'})
 
     return found
-
-
-def deploy_precheck_format(found, show=DEPLOY_PRECHECK_SHOW) -> str:
-    """Findings in words. Empty — the checks passed.
-
-    Search: the precheck findings as text; pre-deploy output in words.
-    """
-    if not found:
-        return 'Pre-deploy checks passed.'
-
-    out = []
-
-    for name in DEPLOY_PRECHECK_ORDER:
-        rows = [one for one in found if one['check'] == name]
-        if not rows:
-            continue
-
-        notes = [one for one in rows if not one['level']]
-        real = [one for one in rows if one['level']]
-
-        if not real:
-            out.append(f"  {name}: {notes[0]['what']}")
-            continue
-
-        stop = sum(1 for one in real if one['level'] == DEPLOY_PRECHECK_STOP)
-        mark = '✗' if stop else '·'
-        out.append(f"\n{mark} {name} — {len(real)} findings"
-                   + (f', of them stop {stop}' if stop else ''))
-
-        for one in real[:show]:
-            place = f"{one['where']}: " if one['where'] else ''
-            out.append(f"    {one['level']:6} {place}{one['what']}")
-
-        if len(real) > show:
-            out.append(f"    … and {len(real) - show} more")
-
-    stopped = deploy_precheck_stopped(found)
-    out.append(f"\n{'✗ Deploy is held' if stopped else '· No blocking findings'}"
-               f": {stopped} stop findings.")
-
-    return '\n'.join(out)
-
-
-def deploy_precheck_stopped(found) -> int:
-    """How many findings hold the deploy. Zero — you can deploy.
-
-    Search: how many findings block the deploy, is the deploy held, stop findings count.
-    """
-    return sum(1 for one in found if one.get('level') == DEPLOY_PRECHECK_STOP)
 
 
 def deploy_precheck_main() -> int:

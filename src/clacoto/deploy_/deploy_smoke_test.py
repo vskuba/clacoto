@@ -20,7 +20,7 @@ from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_probe
                                           _deploy_smoke_probe_cct_pip_nested,
                                           _deploy_smoke_probe_cct_status, _deploy_smoke_verdict,
                                           deploy_smoke, deploy_smoke_applies,
-                                          deploy_smoke_env_clean, deploy_smoke_probe, main)
+                                          deploy_smoke_env_clean, deploy_smoke_probe, _main)
 
 REPO = Path(__file__).resolve().parents[3]     # the checkout: bin/cct lives here
 
@@ -147,7 +147,7 @@ def test_cli_on_a_broken_layer_reports_and_exits_one(tmp_path, monkeypatch, caps
     (tmp_path / 'hooks' / 'claude_hook').mkdir(parents=True)
     monkeypatch.setattr(sys, 'argv', ['deploy_smoke', str(tmp_path)])
 
-    assert main() == 1
+    assert _main() == 1
     out = capsys.readouterr().out
     assert 'Deploy is held' in out and 'smoke' in out
 

@@ -307,8 +307,8 @@ def deploy_hooks(root='.') -> list:
 def _main() -> int:
     """The CLI over the check: `python -m clacoto.deploy_.deploy_hooks [root]` — exit 1 on a `stop`."""
     import argparse                                             # noqa: PLC0415
-    from clacoto.deploy_.deploy_precheck import (               # noqa: PLC0415
-        deploy_precheck_format, deploy_precheck_stopped)
+    from clacoto.deploy_.deploy_report import (                 # noqa: PLC0415
+        deploy_report_format, deploy_report_stopped)
 
     parser = argparse.ArgumentParser(prog='deploy_hooks',
                                      description='Live check of the hook wiring.')
@@ -316,8 +316,8 @@ def _main() -> int:
     args = parser.parse_args()
 
     found = deploy_hooks(args.root)
-    print(deploy_precheck_format(found))
-    return 1 if deploy_precheck_stopped(found) else 0
+    print(deploy_report_format(found))
+    return 1 if deploy_report_stopped(found) else 0
 
 
 # ————— internals —————
