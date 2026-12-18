@@ -22,7 +22,7 @@ report; the default branch is never touched before `--land`, and never pushed.
 | lint       | the profile's `lint` command, when set                                          |
 | test       | the profile's `test` command (layer default: the suite under a systemd memory scope); `--fast` runs only the tests the change touches (`code_deps_tests`), the default stays the full suite |
 | smoke      | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips |
-| dependent  | the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree; no extension declares one — skip |
+| dependent  | only when the integrated repo is the base (it has `src/clacoto/clacoto`): the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree; no extension declares one — skip |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
 | gc         | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
@@ -599,6 +599,11 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
     command stops the run with its saved log; the discovery itself is generic (no extension
     named in the base).
     """
+    if not (main / 'src' / 'clacoto' / 'clacoto').is_dir():
+        # Dependent tests pin an extension against the BASE; integrating any other repo (an
+        # extension, a project) cannot break that contract, so the step stays out of its way.
+        _row(res, 'dependent', time.monotonic(), 'skip', 'not the clacoto base: no dependent tests')
+        return
     plans = deploy_dependent_plans()
     if not plans:
         _row(res, 'dependent', time.monotonic(), 'skip', 'no extension declares dependent_tests')

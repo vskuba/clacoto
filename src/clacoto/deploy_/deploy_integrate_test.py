@@ -136,7 +136,7 @@ def test_no_smoke_skips_the_smoke_step(tmp_path):
 
 def test_dependent_skips_when_no_extension_declares(tmp_path, monkeypatch):
     """No discovered extension declares dependent_tests — the step skips with a note."""
-    repo = _repo(tmp_path)
+    repo = _base_repo(tmp_path)
     _profile(repo)
     monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
 
@@ -149,7 +149,7 @@ def test_dependent_skips_when_no_extension_declares(tmp_path, monkeypatch):
 
 def test_dependent_runs_the_declared_command_against_the_worktree(tmp_path, monkeypatch):
     """A discovered plan runs in the extension root with {base} filled to the integration worktree."""
-    repo = _repo(tmp_path)
+    repo = _base_repo(tmp_path)
     _profile(repo)
     ext = tmp_path / 'ext'
     ext.mkdir()
@@ -171,7 +171,7 @@ def test_dependent_runs_the_declared_command_against_the_worktree(tmp_path, monk
 
 def test_dependent_failure_stops_the_run_and_saves_the_log(tmp_path, monkeypatch):
     """A failing dependent command stops the loop before identity/land and saves its output."""
-    repo = _repo(tmp_path)
+    repo = _base_repo(tmp_path)
     _profile(repo)
     ext = tmp_path / 'ext'
     ext.mkdir()
@@ -186,6 +186,20 @@ def test_dependent_failure_stops_the_run_and_saves_the_log(tmp_path, monkeypatch
     assert res['log'] and Path(res['log']).is_file()
     assert 'broken-contract' in Path(res['log']).read_text(encoding='utf-8')
     assert not any(one['step'] == 'identity' for one in res['steps'])
+
+
+def test_dependent_skips_when_the_repo_is_not_the_base(tmp_path, monkeypatch):
+    """Integrating an extension or a project never runs the extensions' dependent tests."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    monkeypatch.setattr(di, 'deploy_dependent_plans',
+                        lambda: [{'root': tmp_path, 'command': 'false'}])
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'skip' and 'not the clacoto base' in row['detail']
 
 
 def test_profile_command_placeholders_are_substituted(tmp_path):
@@ -1015,6 +1029,14 @@ def _repo(tmp_path, name='demo') -> Path:
     repo.mkdir(parents=True)
     _git(repo, 'init', '-q', '-b', 'master')
     _commit(repo, 'file.txt', 'base\n', 'base')
+    return repo
+
+
+def _base_repo(tmp_path) -> Path:
+    """A synthetic repo shaped like the clacoto base: it carries the core folder src/clacoto/clacoto."""
+    repo = _repo(tmp_path)
+    (repo / 'src' / 'clacoto' / 'clacoto').mkdir(parents=True)
+    _commit(repo, 'src/clacoto/clacoto/core.txt', 'core\n', 'core')
     return repo
 
 
