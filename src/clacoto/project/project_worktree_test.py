@@ -1,7 +1,7 @@
 """`project_worktree_test`: docker and git are stand-ins, the file system is real (tmp_path).
 
 There is no live docker: the whole container mechanics is covered by a double of `subprocess.run`,
-`git` by a double of `project_git`, HTTP by a double of `http_pool_client`. What gets checked are
+`git` by a double of `config_root_git`, HTTP by a double of `http_pool_client`. What gets checked are
 the module's decisions: parsing `compose ps` (the ports line is a string, not a list!), the choice
 of `restart` over `up` by the sign of being raised, the image name for a build-only service, the
 copy at `/app` instead of the main checkout, a secret through a 600 env file rather than argv, the
@@ -394,7 +394,7 @@ def _fake(monkeypatch, *, ps_rows=(), ps_after=None, config=None, port='0.0.0.0:
         argv = [str(item) for item in argv]
         calls.append((argv, kwargs))
         if argv[0] == 'git':
-            raise AssertionError('git must go through project_git')
+            raise AssertionError('git must go through config_root_git')
         if argv[:2] == ['docker', 'compose']:
             if '--services' in argv:
                 return subprocess.CompletedProcess(

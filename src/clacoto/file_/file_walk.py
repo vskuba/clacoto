@@ -21,6 +21,7 @@ import argparse
 import os
 
 from pathlib import Path
+from typing import NamedTuple
 
 # The branches never entered: other people's code, caches, the service stuff. Cut
 # DURING the walk (`dirs[:]`), not by a filter after it — that is the whole saving.
@@ -34,6 +35,30 @@ FILE_WALK_SKIP = ('.venv', 'venv', '__pycache__', '.git', 'node_modules',
 # The dot that is not «junk»: `.clacoto/` — the working directory of the project tools,
 # it is walked by both find and the inventory, and by pytest. Any dot is cut, except the named one.
 FILE_WALK_DOT_KEEP = ('.clacoto',)
+
+
+class FileWalkDefaults(NamedTuple):
+    """The walk defaults as one value: the branches never entered and the dot folder that is kept.
+
+    Search: file walk defaults skip and dot keep, one value of the walk branches
+
+    The two constants keep their names for the layer and for the tests; this record is the public
+    face of the same two names — a consumer reads the defaults through it and never owns the
+    private constants.
+    """
+    skip: tuple
+    dot_keep: tuple
+
+
+def file_walk_defaults() -> FileWalkDefaults:
+    """The walk defaults: the branches never entered and the dot folder that is kept.
+
+    Search: get the file walk defaults, the skip list and the dot keep of a tree walk
+
+    A consumer that wants the defaults without owning them calls this and passes the values on;
+    `FILE_WALK_SKIP` and `FILE_WALK_DOT_KEEP` stay the single source it reads from.
+    """
+    return FileWalkDefaults(skip=FILE_WALK_SKIP, dot_keep=FILE_WALK_DOT_KEEP)
 
 
 def file_walk(root='.', suffixes=(), skip=FILE_WALK_SKIP, prune=None) -> list:

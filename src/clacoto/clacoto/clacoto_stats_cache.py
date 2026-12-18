@@ -56,6 +56,24 @@ def clacoto_stats_cache_dir() -> str:
     return os.path.abspath(os.path.expanduser(CLACOTO_STATS_CACHE_DIR))
 
 
+def clacoto_report_dir(*parts: str) -> str:
+    """A path inside the machine-wide report folder, `~` expanded at call time.
+
+    Search: report directory path inside the cache, a path under the clacoto report folder
+
+    The owner of `~/.cache/clacoto/report` hands out its paths through this — a consumer asks for
+    the folder or a file inside it and never spells the cache root out. `clacoto_stats_cache_dir()`
+    is the folder itself; `clacoto_report_dir('stats.json')` is a file inside it.
+
+    Args:
+        *parts: folder or file names joined under the report folder; empty — the folder itself.
+
+    Returns:
+        str: the absolute path; it may not exist yet — the writer creates it.
+    """
+    return os.path.join(clacoto_stats_cache_dir(), *parts)
+
+
 def clacoto_stats_cache_paths() -> tuple:
     """The three stable paths: `(stats.html, stats.json, stats.lock)` inside the cache folder.
 

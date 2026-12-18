@@ -41,7 +41,10 @@ import sys
 # API (rule 4 — the same one plugins use): the bench row scoring (`tool_find_bench_row_good`,
 # `tool_find_bench_row_checks`) and the project find base `ToolFindProject` at its frozen
 # address — its public `chain` is the CLI's exact chain, wrapper swap included.
-CLACOTO_API_LEVEL = 4
+# Level 5 added the read-only accessor seam the pickers read without importing the private
+# constants (`file_walk_defaults`, `image_font_pick_defaults`, `clacoto_report_dir`) and the
+# one public bootstrap an extension calls to put the base on the path (`clacoto_path_bootstrap`).
+CLACOTO_API_LEVEL = 5
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -79,6 +82,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_order_default',
     'clacoto.clacoto.clacoto_report:clacoto_report_summary',
     'clacoto.clacoto.clacoto_report:clacoto_report_usage_apply',
+    'clacoto.clacoto.clacoto_stats_cache:clacoto_report_dir',
     'clacoto.clacoto.clacoto_stats_renderer:CLACOTO_STATS_RENDERER_CONTRACT',
     'clacoto.clacoto.clacoto_stats_renderer:CLACOTO_STATS_RENDERER_GROUP',
     'clacoto.clacoto.clacoto_stats_renderer:clacoto_stats_renderer',
@@ -94,10 +98,15 @@ CLACOTO_API_NAMES = (
     'clacoto.tool_.tool_find_bench:tool_find_bench_row_checks',
     'clacoto.tool_.tool_find_bench:tool_find_bench_row_good',
     'clacoto.tool_.tool_find_project:ToolFindProject',
+    'clacoto.file_.file_walk:file_walk_defaults',
+    'clacoto.image_.image_font_pick:image_font_pick_defaults',
     'clacoto.tool_.tool_usage:TOOL_USAGE_FILE',
     'clacoto.tool_.tool_usage_session:tool_usage_session_counts',
     'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_SIGNALS_VERSION',
     'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_DECISIONS_VERSION',
+    # The first top-level (not `clacoto.*`) frozen name: the one public bootstrap an extension
+    # calls to put the base on the path. It lives at the layer root, beside the package.
+    'clacoto_path:clacoto_path_bootstrap',
 )
 
 

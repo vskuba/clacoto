@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 134 deprecated aliases. A row records the old name, its
+The layer answers to 133 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -64,10 +64,9 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `email_local` | `email_address_local` | function | `email_/email_address.py:193` | 2026-12-17 | — |  |
 | `email_make` | `email_address_from_name` | function | `email_/email_address.py:192` | 2026-12-17 | — | consumers import email_make/email_local via email_.email_ |
 | `mysql_seed_split` | `sql_split_statements` | function | `mysql_/mysql_seed.py:96` | 2026-10-05 | — | a door: two projects call it — find them via the usage journal before removal |
-| `project_git` | `config_root_git` | function | `project/project.py:71` | 2026-12-16 | — | clacoto-patterns code_pattern.py still imports it |
 | `project_layer_checkout` | `config_root_layer_checkout` | function | `project/project.py:68` | 2026-12-16 | — |  |
 | `project_layer_up` | `config_root_layer_up` | function | `project/project.py:67` | 2026-12-16 | — |  |
-| `project_layout` | `config_root_layout` | function | `project/project.py:72` | 2026-12-16 | 2027-01-15 | no live callers; only project_layout_test.py via the shim |
+| `project_layout` | `config_root_layout` | function | `project/project.py:71` | 2026-12-16 | 2027-01-15 | no live callers; only project_layout_test.py via the shim |
 | `project_main_root` | `config_root_main_root` | function | `project/project.py:66` | 2026-12-16 | — |  |
 | `project_path_in_install` | `config_root_in_install` | function | `project/project.py:70` | 2026-12-16 | 2027-01-15 | zero live callers; only project__test.py |
 | `project_root` | `config_root_project_root` | function | `project/project.py:65` | 2026-12-16 | — | still the layer's own primary name; 17 files import it from project.project |

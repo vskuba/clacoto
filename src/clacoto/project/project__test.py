@@ -26,7 +26,6 @@ def test_root_aliases_reexport_the_resolver():
     assert mod.project_layer_checkout is cr.config_root_layer_checkout
     assert mod.project_root_of_checkout is cr.config_root_of_checkout
     assert mod.project_path_in_install is cr.config_root_in_install
-    assert mod.project_git is cr.config_root_git
     assert mod.project_layout is cr.config_root_layout
 
 

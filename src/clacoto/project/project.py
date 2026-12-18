@@ -68,7 +68,6 @@ project_layer_up = config_root_layer_up
 project_layer_checkout = config_root_layer_checkout
 project_root_of_checkout = config_root_of_checkout
 project_path_in_install = config_root_in_install
-project_git = config_root_git
 project_layout = config_root_layout
 
 

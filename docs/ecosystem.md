@@ -474,7 +474,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **4**.
+API level: **5**.
 
 | Name | Address |
 |---|---|
@@ -509,6 +509,7 @@ API level: **4**.
 | `clacoto_report_sections_order_default` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_summary` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_usage_apply` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_dir` | `clacoto.clacoto.clacoto_stats_cache` |
 | `CLACOTO_STATS_RENDERER_CONTRACT` | `clacoto.clacoto.clacoto_stats_renderer` |
 | `CLACOTO_STATS_RENDERER_GROUP` | `clacoto.clacoto.clacoto_stats_renderer` |
 | `clacoto_stats_renderer` | `clacoto.clacoto.clacoto_stats_renderer` |
@@ -524,10 +525,13 @@ API level: **4**.
 | `tool_find_bench_row_checks` | `clacoto.tool_.tool_find_bench` |
 | `tool_find_bench_row_good` | `clacoto.tool_.tool_find_bench` |
 | `ToolFindProject` | `clacoto.tool_.tool_find_project` |
+| `file_walk_defaults` | `clacoto.file_.file_walk` |
+| `image_font_pick_defaults` | `clacoto.image_.image_font_pick` |
 | `TOOL_USAGE_FILE` | `clacoto.tool_.tool_usage` |
 | `tool_usage_session_counts` | `clacoto.tool_.tool_usage_session` |
 | `TOOL_USAGE_SIGNALS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
 | `TOOL_USAGE_DECISIONS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
+| `clacoto_path_bootstrap` | `clacoto_path` |
 <!-- /generated:api-names -->
 
 The contracts in detail:
