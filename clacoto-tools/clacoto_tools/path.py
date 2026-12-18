@@ -292,170 +292,6 @@ def clacoto_path_package_guard(core=None) -> list:
     return removed
 
 
-# ------------------------------------------------- the short-name alias finder (transition)
-
-
-class _ClacotoAliasLoader:
-    """Loader of an alias: the module object is the already-imported `clacoto.<name>`.
-
-    `create_module` returns the real module (importing it once through the ordinary
-    machinery), `exec_module` runs nothing — the code has already run under the real name.
-    The import system sets `__spec__` to this alias spec and it stays: the spec is shared by
-    both names (one module object), and its loader serves `get_code` for either name — the
-    short one `runpy` asks for and the real one — compiling through the real loader captured
-    before the alias was built. Going back to `find_spec(real)` for the code would recurse
-    (the cached spec is this alias), and restoring the real spec would make `runpy` hand the
-    short name to a `SourceFileLoader` that only answers to the real one.
-    """
-
-    def __init__(self, real: str, real_spec):
-        self._real = real
-        self._real_spec = real_spec
-
-    def create_module(self, spec):
-        import importlib
-        return importlib.import_module(self._real)
-
-    def exec_module(self, module):
-        return None    # the code already ran under the real name; the alias spec stays put
-
-    def get_code(self, fullname):
-        loader = getattr(self._real_spec, 'loader', None)
-        if loader is None or not hasattr(loader, 'get_code'):
-            return None
-        return loader.get_code(self._real)
-
-
-class _ClacotoAliasFinder:
-    """Meta-path finder: a short layer name imports the SAME module as `clacoto.<name>`.
-
-    Top-level `X` of the layer: when the first `sys.path` hit is the layer's own
-    `src/clacoto/X`, the name aliases `clacoto.X`; a project directory earlier on the
-    path wins and passes through untouched (its missing submodules still fall back to
-    the layer's, below). An installed library of the same name is never aliased over.
-
-    Submodule `X.sub`: a file found in the project's own package passes through; a file
-    found under the layer's `src/clacoto/` (including a directory the `extend_path` glue
-    added to the project package's `__path__`) aliases `clacoto.X.sub`; nothing found —
-    the alias is offered when `clacoto.X.sub` exists.
-
-    Only the layer's own top-level names are intercepted; everything else passes
-    (`None`), so the usual import chain keeps its say. One extra pass: a `clacoto.`
-    address whose tail starts with a registered old name folds to the new one — the old
-    full spelling (`clacoto.tests_e2e.…`, `clacoto.ai_.ai_thread`) reaches the moved
-    package or module too.
-    """
-
-    _clacoto_alias_finder = True    # marker: the finder is installed once per process
-    _path_finder = None             # `importlib.machinery.PathFinder`, primed once
-    _loading = False                # re-entry guard for the priming import
-
-    def __init__(self, names, package_dir):
-        self._names = frozenset(names)
-        self._package_dir = os.path.realpath(package_dir)
-        self._renamed = CLACOTO_PATH_RENAMED
-        # the heads a fold can start from: a package name, or the namespace of a moved module
-        self._renamed_heads = {old.split('.')[0] for old in self._renamed}
-
-    def find_spec(self, fullname, path=None, target=None):
-        parts = fullname.split('.')
-        top = parts[0]
-        if top == CLACOTO_PATH_PACKAGE:
-            # the old full address of a renamed package or module: `clacoto.tests_e2e.tests_e2e_run`
-            # reaches `clacoto.tests_.e2e.tests_e2e_run`, `clacoto.ai_.ai_thread` reaches
-            # `clacoto.ai_.framework.ai_framework_dispatch` — the short one's twin
-            if self._loading or len(parts) < 2 or parts[1] not in self._renamed_heads:
-                return None
-            folded = self._canonical('.'.join(parts[1:]))
-            if folded == '.'.join(parts[1:]):
-                return None
-            return self._alias_spec(fullname, f'{CLACOTO_PATH_PACKAGE}.{folded}')
-        if top not in self._names or self._loading:
-            return None
-        if top in sys.builtin_module_names or top in getattr(sys, 'stdlib_module_names', ()):
-            return None           # a stdlib name is never aliased (the layer's naming avoids these)
-        if self._path_finder is None:
-            self._path_finder = _prime_path_finder()
-            if self._path_finder is None:
-                return None           # the machinery failed to load: the usual chain decides
-        if path is None:
-            spec = self._path_finder.PathFinder.find_spec(fullname, None)
-            if spec is None:
-                return self._alias_spec(fullname)
-            where = _spec_home(spec)
-            if where is None or not self._under_layer(where):
-                return None           # a project package or an installed library wins
-            return self._alias_spec(fullname)
-        spec = self._path_finder.PathFinder.find_spec(fullname, path)
-        if spec is not None:
-            where = _spec_home(spec)
-            if where is None or not self._under_layer(where):
-                return None           # the project's own submodule
-            return self._alias_spec(fullname)
-        return self._alias_spec(fullname)   # missing in the project — the layer's, if it exists
-
-    def _under_layer(self, where: str) -> bool:
-        return os.path.realpath(where).startswith(self._package_dir + os.sep)
-
-    def _canonical(self, fullname: str) -> str:
-        """A short address with its renamed components folded to the new names.
-
-        `project_` → `project`, `project_.project_tools` → `project.project_tools`, the
-        namesake module `project_.project_` → `project.project`, and a moved module
-        `ai_.ai_thread` → `ai_.framework.ai_framework_dispatch`. A name that did not
-        rename passes through unchanged. The fold itself is `clacoto_path_fold_renamed`.
-        """
-        return clacoto_path_fold_renamed(fullname)
-
-    def _alias_spec(self, fullname: str, real: str = ''):
-        import importlib.util
-        real = real or f'{CLACOTO_PATH_PACKAGE}.{self._canonical(fullname)}'
-        try:
-            found = importlib.util.find_spec(real)
-        except (ImportError, ValueError, ModuleNotFoundError):
-            return None
-        if found is None:
-            return None
-        spec = importlib.util.spec_from_loader(fullname, _ClacotoAliasLoader(real, found),
-                                               origin=found.origin)
-        if spec is not None and found.submodule_search_locations is not None:
-            spec.submodule_search_locations = list(found.submodule_search_locations)
-        return spec
-
-
-def _spec_home(spec):
-    """The directory or file a found spec lives at: its origin, or the first search location."""
-    if spec.origin:
-        return spec.origin
-    locations = spec.submodule_search_locations
-    try:
-        return str(locations[0])
-    except (IndexError, TypeError):
-        return None
-
-
-def _prime_path_finder():
-    """`importlib.machinery` for the finder: from `sys.modules`, importing only under the guard.
-
-    ⚠ The import inside `find_spec` is dangerous: loading a module from the finder re-enters
-    `sys.meta_path` — and this very finder. The `_loading` guard makes that re-entry a
-    pass-through, so the machinery can be brought in once here and the finder body never
-    imports again. In practice `sys.modules` usually has it already (`site` pulls the
-    importlib machinery in during startup).
-    """
-    machinery = sys.modules.get('importlib.machinery')
-    if machinery is None:
-        _ClacotoAliasFinder._loading = True
-        try:
-            import importlib.machinery as machinery_mod      # noqa: F811 — once, guarded
-            machinery = machinery_mod
-        except ImportError:
-            machinery = None
-        finally:
-            _ClacotoAliasFinder._loading = False
-    return machinery if getattr(machinery, 'PathFinder', None) is not None else None
-
-
 def clacoto_path_layer_packages(core=None) -> set:
     """The layer's top-level package names: the children of `src/clacoto/` (dirs and modules).
 
@@ -595,76 +431,6 @@ def clacoto_path_shadowing(file, roots=None) -> list:
         spots.append(own)
     return [row for row in _conflict_rows(pkg, spots, pending=(own, base))
             if row['winner'] == where or row['hidden'] == where]
-
-
-def _conflict_rows(name: str, spots, pending=None) -> list:
-    """Conflicts of one package name across its directories, earlier spot wins.
-
-    `pending=(spot, file)` pretends that `spot/file` exists: the tool gate asks about a
-    file that is being created and is not on the disk yet.
-    """
-    uniq = []
-    for spot in spots:
-        if not any(os.path.realpath(one) == os.path.realpath(spot) for one in uniq):
-            uniq.append(spot)
-    if len(uniq) < 2:
-        return []
-    files = []
-    for spot in uniq:
-        try:
-            with os.scandir(spot) as it:
-                names = {entry.name for entry in it}
-        except OSError:
-            names = set()
-        if pending and pending[0] == spot:
-            names = names | {pending[1]}
-        files.append(names)
-    rows = []
-    for i, later in enumerate(uniq[1:], start=1):
-        for one in sorted(files[i]):
-            if not one.endswith('.py'):
-                continue
-            winner = None
-            for j in range(i):
-                if one in files[j]:
-                    winner = uniq[j]
-                    break
-            if winner is None:
-                continue
-            if one == '__init__.py':
-                if _init_is_code(os.path.join(later, one)):
-                    rows.append({'kind': 'init', 'package': name,
-                                 'winner': os.path.join(winner, one),
-                                 'hidden': os.path.join(later, one)})
-            else:
-                rows.append({'kind': 'module', 'package': name,
-                             'winner': os.path.join(winner, one),
-                             'hidden': os.path.join(later, one)})
-    return rows
-
-
-def _init_is_code(where) -> bool:
-    """Whether the package `__init__.py` holds more than a docstring and `extend_path` glue."""
-    try:
-        import ast      # lazily: the conflict report needs it, the layer startup does not
-        with open(where, encoding='utf-8', errors='replace') as fh:
-            tree = ast.parse(fh.read())
-    except (OSError, ValueError):
-        return True                             # unreadable is not glue
-    body = list(tree.body)
-    if (body and isinstance(body[0], ast.Expr)
-            and isinstance(body[0].value, ast.Constant)
-            and isinstance(body[0].value.value, str)):
-        body = body[1:]                         # the module docstring
-    for node in body:
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            continue                            # `from pkgutil import extend_path`
-        if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and node.targets[0].id == '__path__'):
-            continue                            # `__path__ = extend_path(__path__, __name__)`
-        return True
-    return False
 
 
 def clacoto_path_layer_root(start=None):
@@ -897,28 +663,6 @@ _LEGACY_MODULE_PREFIXES = {('claude_', 'hook'): ('claude_hook',),
                            ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext')}
 
 
-def _legacy_module_parts(parts: list) -> list:
-    """Folded former names: `claude_.hook.*` → `claude_hook.*`, `claude_.claude_ext` → the new address.
-
-    A pass until saturation: folding a former address may open the next move — the gates moved once:
-    `claude_hook.gate.claude_gate_*` → `claude_hook.gate.claude_hook_gate_*`
-    (and in the former layout `claude_.hook.gate.claude_gate_*` — first the floor, then the name).
-    """
-    parts = list(parts)
-    changed = True
-    while changed:
-        changed = False
-        for old, new in _LEGACY_MODULE_PREFIXES.items():
-            if tuple(parts[:len(old)]) == old:
-                parts = list(new) + parts[len(old):]
-                changed = True
-        if (len(parts) > 2 and tuple(parts[:2]) == ('claude_hook', 'gate')
-                and str(parts[2]).startswith('claude_gate')):
-            parts[2] = str(parts[2]).replace('claude_gate', 'claude_hook_gate', 1)
-            changed = True
-    return parts
-
-
 def clacoto_path_module_alias(module) -> str:
     """The current module name by its former address: old-year statistics lines.
 
@@ -931,31 +675,6 @@ def clacoto_path_module_alias(module) -> str:
     keys into one.
     """
     return '.'.join(_legacy_module_parts(str(module).split('.')))
-
-
-# ------------------------------------------------------------------ internals
-
-
-def _package_bases(core: str) -> list:
-    """Directories whose children are the layer's packages: the showcase bases, in order."""
-    bases = []
-    for name in CLACOTO_PATH_FLOORS:
-        floor = os.path.join(core, name)
-        if os.path.isdir(floor):
-            bases.append(floor)
-    package = os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
-    if os.path.isdir(package):
-        bases.append(package)
-    tools = os.path.join(core, CLACOTO_PATH_TOOLS)
-    if os.path.isdir(tools):
-        try:
-            with os.scandir(tools) as it:
-                bases.extend(sorted(entry.path for entry in it
-                                    if entry.is_dir() and not entry.name.startswith(('__', '.'))))
-        except OSError:
-            pass
-    bases.extend(floor for _, floor in clacoto_path_plugin_floors())
-    return bases
 
 
 def clacoto_path_plugin_floors(home=None) -> list:
@@ -987,6 +706,304 @@ def clacoto_path_plugin_floors(home=None) -> list:
                     floors.append((name, os.path.abspath(floor)))
         _PLUGIN_FLOORS[key] = floors
     return _PLUGIN_FLOORS[key]
+
+
+def clacoto_path_demote(near_file, script_dir: str = ''):
+    """Move the launched file's directory below the floors: a `claude_hook.py` next to
+    `hooks/claude_hook/claude_hook_dispatch.py` must not shadow the same-named package.
+
+    Search: demote the script directory below the floors, launched file directory must not shadow the packages, sys.path order for a hook file run
+
+    Called by the hooks bootstrap (`python <file>`: `sys.path[0]` is the file's directory, and
+    `sitecustomize` may have laid out the paths before `__main__` appeared). A repeated
+    import of `clacoto_path` does not reshuffle the floors, so the hook calls this itself.
+    """
+    if not script_dir and near_file:
+        script_dir = os.path.dirname(os.path.realpath(near_file))
+    for one in [item for item in sys.path if os.path.realpath(item or os.getcwd()) == script_dir]:
+        sys.path.remove(one)
+    sys.path.append(script_dir)
+
+
+# ------------------------------------------------- the short-name alias finder (transition)
+
+
+class _ClacotoAliasLoader:
+    """Loader of an alias: the module object is the already-imported `clacoto.<name>`.
+
+    `create_module` returns the real module (importing it once through the ordinary
+    machinery), `exec_module` runs nothing — the code has already run under the real name.
+    The import system sets `__spec__` to this alias spec and it stays: the spec is shared by
+    both names (one module object), and its loader serves `get_code` for either name — the
+    short one `runpy` asks for and the real one — compiling through the real loader captured
+    before the alias was built. Going back to `find_spec(real)` for the code would recurse
+    (the cached spec is this alias), and restoring the real spec would make `runpy` hand the
+    short name to a `SourceFileLoader` that only answers to the real one.
+    """
+
+    def __init__(self, real: str, real_spec):
+        self._real = real
+        self._real_spec = real_spec
+
+    def create_module(self, spec):
+        import importlib
+        return importlib.import_module(self._real)
+
+    def exec_module(self, module):
+        return None    # the code already ran under the real name; the alias spec stays put
+
+    def get_code(self, fullname):
+        loader = getattr(self._real_spec, 'loader', None)
+        if loader is None or not hasattr(loader, 'get_code'):
+            return None
+        return loader.get_code(self._real)
+
+
+class _ClacotoAliasFinder:
+    """Meta-path finder: a short layer name imports the SAME module as `clacoto.<name>`.
+
+    Top-level `X` of the layer: when the first `sys.path` hit is the layer's own
+    `src/clacoto/X`, the name aliases `clacoto.X`; a project directory earlier on the
+    path wins and passes through untouched (its missing submodules still fall back to
+    the layer's, below). An installed library of the same name is never aliased over.
+
+    Submodule `X.sub`: a file found in the project's own package passes through; a file
+    found under the layer's `src/clacoto/` (including a directory the `extend_path` glue
+    added to the project package's `__path__`) aliases `clacoto.X.sub`; nothing found —
+    the alias is offered when `clacoto.X.sub` exists.
+
+    Only the layer's own top-level names are intercepted; everything else passes
+    (`None`), so the usual import chain keeps its say. One extra pass: a `clacoto.`
+    address whose tail starts with a registered old name folds to the new one — the old
+    full spelling (`clacoto.tests_e2e.…`, `clacoto.ai_.ai_thread`) reaches the moved
+    package or module too.
+    """
+
+    _clacoto_alias_finder = True    # marker: the finder is installed once per process
+    _path_finder = None             # `importlib.machinery.PathFinder`, primed once
+    _loading = False                # re-entry guard for the priming import
+
+    def __init__(self, names, package_dir):
+        self._names = frozenset(names)
+        self._package_dir = os.path.realpath(package_dir)
+        self._renamed = CLACOTO_PATH_RENAMED
+        # the heads a fold can start from: a package name, or the namespace of a moved module
+        self._renamed_heads = {old.split('.')[0] for old in self._renamed}
+
+    def find_spec(self, fullname, path=None, target=None):
+        parts = fullname.split('.')
+        top = parts[0]
+        if top == CLACOTO_PATH_PACKAGE:
+            # the old full address of a renamed package or module: `clacoto.tests_e2e.tests_e2e_run`
+            # reaches `clacoto.tests_.e2e.tests_e2e_run`, `clacoto.ai_.ai_thread` reaches
+            # `clacoto.ai_.framework.ai_framework_dispatch` — the short one's twin
+            if self._loading or len(parts) < 2 or parts[1] not in self._renamed_heads:
+                return None
+            folded = self._canonical('.'.join(parts[1:]))
+            if folded == '.'.join(parts[1:]):
+                return None
+            return self._alias_spec(fullname, f'{CLACOTO_PATH_PACKAGE}.{folded}')
+        if top not in self._names or self._loading:
+            return None
+        if top in sys.builtin_module_names or top in getattr(sys, 'stdlib_module_names', ()):
+            return None           # a stdlib name is never aliased (the layer's naming avoids these)
+        if self._path_finder is None:
+            self._path_finder = _prime_path_finder()
+            if self._path_finder is None:
+                return None           # the machinery failed to load: the usual chain decides
+        if path is None:
+            spec = self._path_finder.PathFinder.find_spec(fullname, None)
+            if spec is None:
+                return self._alias_spec(fullname)
+            where = _spec_home(spec)
+            if where is None or not self._under_layer(where):
+                return None           # a project package or an installed library wins
+            return self._alias_spec(fullname)
+        spec = self._path_finder.PathFinder.find_spec(fullname, path)
+        if spec is not None:
+            where = _spec_home(spec)
+            if where is None or not self._under_layer(where):
+                return None           # the project's own submodule
+            return self._alias_spec(fullname)
+        return self._alias_spec(fullname)   # missing in the project — the layer's, if it exists
+
+    def _under_layer(self, where: str) -> bool:
+        return os.path.realpath(where).startswith(self._package_dir + os.sep)
+
+    def _canonical(self, fullname: str) -> str:
+        """A short address with its renamed components folded to the new names.
+
+        `project_` → `project`, `project_.project_tools` → `project.project_tools`, the
+        namesake module `project_.project_` → `project.project`, and a moved module
+        `ai_.ai_thread` → `ai_.framework.ai_framework_dispatch`. A name that did not
+        rename passes through unchanged. The fold itself is `clacoto_path_fold_renamed`.
+        """
+        return clacoto_path_fold_renamed(fullname)
+
+    def _alias_spec(self, fullname: str, real: str = ''):
+        import importlib.util
+        real = real or f'{CLACOTO_PATH_PACKAGE}.{self._canonical(fullname)}'
+        try:
+            found = importlib.util.find_spec(real)
+        except (ImportError, ValueError, ModuleNotFoundError):
+            return None
+        if found is None:
+            return None
+        spec = importlib.util.spec_from_loader(fullname, _ClacotoAliasLoader(real, found),
+                                               origin=found.origin)
+        if spec is not None and found.submodule_search_locations is not None:
+            spec.submodule_search_locations = list(found.submodule_search_locations)
+        return spec
+
+
+def _spec_home(spec):
+    """The directory or file a found spec lives at: its origin, or the first search location."""
+    if spec.origin:
+        return spec.origin
+    locations = spec.submodule_search_locations
+    try:
+        return str(locations[0])
+    except (IndexError, TypeError):
+        return None
+
+
+def _prime_path_finder():
+    """`importlib.machinery` for the finder: from `sys.modules`, importing only under the guard.
+
+    ⚠ The import inside `find_spec` is dangerous: loading a module from the finder re-enters
+    `sys.meta_path` — and this very finder. The `_loading` guard makes that re-entry a
+    pass-through, so the machinery can be brought in once here and the finder body never
+    imports again. In practice `sys.modules` usually has it already (`site` pulls the
+    importlib machinery in during startup).
+    """
+    machinery = sys.modules.get('importlib.machinery')
+    if machinery is None:
+        _ClacotoAliasFinder._loading = True
+        try:
+            import importlib.machinery as machinery_mod      # noqa: F811 — once, guarded
+            machinery = machinery_mod
+        except ImportError:
+            machinery = None
+        finally:
+            _ClacotoAliasFinder._loading = False
+    return machinery if getattr(machinery, 'PathFinder', None) is not None else None
+
+
+def _conflict_rows(name: str, spots, pending=None) -> list:
+    """Conflicts of one package name across its directories, earlier spot wins.
+
+    `pending=(spot, file)` pretends that `spot/file` exists: the tool gate asks about a
+    file that is being created and is not on the disk yet.
+    """
+    uniq = []
+    for spot in spots:
+        if not any(os.path.realpath(one) == os.path.realpath(spot) for one in uniq):
+            uniq.append(spot)
+    if len(uniq) < 2:
+        return []
+    files = []
+    for spot in uniq:
+        try:
+            with os.scandir(spot) as it:
+                names = {entry.name for entry in it}
+        except OSError:
+            names = set()
+        if pending and pending[0] == spot:
+            names = names | {pending[1]}
+        files.append(names)
+    rows = []
+    for i, later in enumerate(uniq[1:], start=1):
+        for one in sorted(files[i]):
+            if not one.endswith('.py'):
+                continue
+            winner = None
+            for j in range(i):
+                if one in files[j]:
+                    winner = uniq[j]
+                    break
+            if winner is None:
+                continue
+            if one == '__init__.py':
+                if _init_is_code(os.path.join(later, one)):
+                    rows.append({'kind': 'init', 'package': name,
+                                 'winner': os.path.join(winner, one),
+                                 'hidden': os.path.join(later, one)})
+            else:
+                rows.append({'kind': 'module', 'package': name,
+                             'winner': os.path.join(winner, one),
+                             'hidden': os.path.join(later, one)})
+    return rows
+
+
+def _init_is_code(where) -> bool:
+    """Whether the package `__init__.py` holds more than a docstring and `extend_path` glue."""
+    try:
+        import ast      # lazily: the conflict report needs it, the layer startup does not
+        with open(where, encoding='utf-8', errors='replace') as fh:
+            tree = ast.parse(fh.read())
+    except (OSError, ValueError):
+        return True                             # unreadable is not glue
+    body = list(tree.body)
+    if (body and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)):
+        body = body[1:]                         # the module docstring
+    for node in body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue                            # `from pkgutil import extend_path`
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == '__path__'):
+            continue                            # `__path__ = extend_path(__path__, __name__)`
+        return True
+    return False
+
+
+def _legacy_module_parts(parts: list) -> list:
+    """Folded former names: `claude_.hook.*` → `claude_hook.*`, `claude_.claude_ext` → the new address.
+
+    A pass until saturation: folding a former address may open the next move — the gates moved once:
+    `claude_hook.gate.claude_gate_*` → `claude_hook.gate.claude_hook_gate_*`
+    (and in the former layout `claude_.hook.gate.claude_gate_*` — first the floor, then the name).
+    """
+    parts = list(parts)
+    changed = True
+    while changed:
+        changed = False
+        for old, new in _LEGACY_MODULE_PREFIXES.items():
+            if tuple(parts[:len(old)]) == old:
+                parts = list(new) + parts[len(old):]
+                changed = True
+        if (len(parts) > 2 and tuple(parts[:2]) == ('claude_hook', 'gate')
+                and str(parts[2]).startswith('claude_gate')):
+            parts[2] = str(parts[2]).replace('claude_gate', 'claude_hook_gate', 1)
+            changed = True
+    return parts
+
+
+# ------------------------------------------------------------------ internals
+
+
+def _package_bases(core: str) -> list:
+    """Directories whose children are the layer's packages: the showcase bases, in order."""
+    bases = []
+    for name in CLACOTO_PATH_FLOORS:
+        floor = os.path.join(core, name)
+        if os.path.isdir(floor):
+            bases.append(floor)
+    package = os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
+    if os.path.isdir(package):
+        bases.append(package)
+    tools = os.path.join(core, CLACOTO_PATH_TOOLS)
+    if os.path.isdir(tools):
+        try:
+            with os.scandir(tools) as it:
+                bases.extend(sorted(entry.path for entry in it
+                                    if entry.is_dir() and not entry.name.startswith(('__', '.'))))
+        except OSError:
+            pass
+    bases.extend(floor for _, floor in clacoto_path_plugin_floors())
+    return bases
 
 
 def _plugin_install_entries(home: str) -> list:
@@ -1055,23 +1072,6 @@ def _real_paths() -> set:
     """Realized paths of the whole sys.path (PYTHONPATH can be relative)."""
     cwd = os.getcwd()
     return {os.path.realpath(item or cwd) for item in sys.path}
-
-
-def clacoto_path_demote(near_file, script_dir: str = ''):
-    """Move the launched file's directory below the floors: a `claude_hook.py` next to
-    `hooks/claude_hook/claude_hook_dispatch.py` must not shadow the same-named package.
-
-    Search: demote the script directory below the floors, launched file directory must not shadow the packages, sys.path order for a hook file run
-
-    Called by the hooks bootstrap (`python <file>`: `sys.path[0]` is the file's directory, and
-    `sitecustomize` may have laid out the paths before `__main__` appeared). A repeated
-    import of `clacoto_path` does not reshuffle the floors, so the hook calls this itself.
-    """
-    if not script_dir and near_file:
-        script_dir = os.path.dirname(os.path.realpath(near_file))
-    for one in [item for item in sys.path if os.path.realpath(item or os.getcwd()) == script_dir]:
-        sys.path.remove(one)
-    sys.path.append(script_dir)
 
 
 def _script_dirs() -> set:
