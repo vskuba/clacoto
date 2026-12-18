@@ -35,7 +35,7 @@ def browser_profile_cookies_db(profile_dir: str) -> str:
 
     Search: find the cookie file in the profile, locate cookies sqlite, where are the profile cookies
 
-    Public: session cookies (`d`/`b`/`x`/`ss`) are looked for by both web_/web_rpc.py chats and
+    Public: session cookies (`d`/`b`/`x`/`ss`) are looked for by both media_/web_/web_rpc.py chats and
     slack_/slack_.py — one locator, so as not to breed a duplicate across namespaces.
     """
     for rel in ('storage/default/cookies.sqlite', 'cookies.sqlite', 'Default/Cookies',

@@ -212,20 +212,22 @@ def data_mask_sweep_text(text: str, values) -> tuple:
     return hits, None
 
 
-def data_mask_sweep(paths, values) -> tuple:
-    """Are forbidden values present in artifacts: files and trees, PDF — via its text layer.
+def data_mask_sweep(paths, values, reader=None) -> tuple:
+    """Are forbidden values present in artifacts: files and trees; PDF text comes from the `reader`.
 
     Search: forbidden values across files and trees, secret leak sweep of artifacts, pdf text layer checked for secrets
 
-    A shared safety net for builders (the `http_.http_card` card, the
+    A shared safety net for builders (the `media_/http_/http_card` card, the
     `pdf_.pdf_report` report) and a "manual run before publishing": PNG is not
     scanned (no text layer), the inputs are scanned — JSON specs, HTML, Markdown, and
-    PDF, from which the text is first extracted. Trees are walked with `file_walk` —
-    without `.venv` and service branches.
+    PDF. Trees are walked with `file_walk` — without `.venv` and service branches.
 
     Args:
         paths: files and/or directories (list elements or a string).
         values: real values that must not appear in the artifacts.
+        reader: a callable `reader(path) -> str` that extracts text from PDF files
+            (the `pdf_` package passes its own `pdf_text`); None — a PDF is read
+            as raw bytes and scanned as text.
 
     Returns:
         ({'scanned': int, 'hits': [{'file', 'value', 'count'}]}, None) — PASS
@@ -251,9 +253,8 @@ def data_mask_sweep(paths, values) -> tuple:
     files = list(dict.fromkeys(Path(f).resolve() for f in files))
     scanned, hits = 0, []
     for f in files:
-        if str(f).lower().endswith('.pdf'):
-            from clacoto.pdf_.pdf_ import pdf_text  # lazy: pdf_ wheels are not in the data_ core
-            text = pdf_text(str(f))
+        if str(f).lower().endswith('.pdf') and reader is not None:
+            text = reader(str(f))  # the caller's text extractor (the `pdf_` package passes pdf_text)
         else:
             text = Path(f).read_bytes().decode('utf-8', 'replace')
         found, err = data_mask_sweep_text(text, vals)

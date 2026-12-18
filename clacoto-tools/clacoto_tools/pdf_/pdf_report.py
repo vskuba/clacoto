@@ -94,7 +94,7 @@ def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
     work = os.path.splitext(out_pdf)[0] + '-out'
     os.makedirs(work, exist_ok=True)
     do_print(html_path, out_pdf)
-    from clacoto.pdf_.pdf_ import pdf_render
+    from clacoto.pdf_.pdf_ import pdf_render, pdf_text
     from clacoto.pdf_.pdf_sheet import pdf_contact_sheet
     pages = pdf_render(out_pdf, work, dpi=PDF_REPORT_PREVIEW_DPI)
     sheet = pdf_contact_sheet(out_pdf, os.path.join(work, 'contact-sheet.png'))['out']
@@ -106,7 +106,7 @@ def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
         if err:
             raise RuntimeError(f'forbid: {err}')
         targets = ([src] if os.path.isdir(src) else [src]) + [html_path, out_pdf]
-        swept, err = data_mask_sweep(targets, values)
+        swept, err = data_mask_sweep(targets, values, reader=pdf_text)  # the PDF text layer — pdf_'s own extractor
         if err:
             raise RuntimeError(f'forbid: {err}')
     return {'pdf': out_pdf, 'html': html_path, 'pages': pages, 'sheet': sheet,
@@ -491,10 +491,11 @@ def _cli(argv=None):
                                   skip_pages=skip_pages)
         hits = []
         if forbid:
+            from clacoto.pdf_.pdf_ import pdf_text
             values, err = data_mask_values(forbid)
             if err:
                 raise SystemExit(f'error: forbid: {err}')
-            swept, err = data_mask_sweep([ns.src], values)
+            swept, err = data_mask_sweep([ns.src], values, reader=pdf_text)
             if err:
                 raise SystemExit(f'error: forbid: {err}')
             hits = swept['hits']

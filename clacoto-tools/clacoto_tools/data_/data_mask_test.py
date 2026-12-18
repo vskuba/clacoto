@@ -69,6 +69,19 @@ def test_sweep_files_and_trees(tmp_path):
     assert len(got2['hits']) == 1 and got2['scanned'] == 2
 
 
+def test_sweep_pdf_reader_or_raw_bytes(tmp_path):
+    """The PDF branch of the sweep: with a `reader` the caller's text is scanned (the value
+    lives only in the reader's answer); without one the file is read as raw bytes."""
+    pdf = tmp_path / 'report.pdf'
+    pdf.write_bytes(b'%PDF-1.4 raw bytes only\n')
+    got, err = data_mask_sweep([str(pdf)], ['deadbeefcafe1234'],
+                               reader=lambda path: 'the reader sees deadbeefcafe1234')
+    assert err is None and got['scanned'] == 1
+    assert got['hits'] == [{'value': 'deadbeefca', 'count': 1, 'file': str(pdf)}]
+    got2, _ = data_mask_sweep([str(pdf)], ['deadbeefcafe1234'])   # no reader — raw bytes
+    assert got2['hits'] == [] and got2['scanned'] == 1
+
+
 def test_data_mask_values_file_or_list(tmp_path):
     f = tmp_path / 'values.txt'
     f.write_text('["one", "two"]\n', encoding='utf-8')
