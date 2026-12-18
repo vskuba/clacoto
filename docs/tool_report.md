@@ -67,11 +67,9 @@ each with a copyable `tool_recipe_save` command) — one renderer each in the la
 semantic **`kind`** — the volume tiers `neutral`/`volume` (blue), `neutral2` (pale blue),
 `neutral3` (petrol), `neutral4` (violet) for plain counts, and the verdicts `failure`/`miss`/`deny`
 (pale pink), `success` (green), `warning` (amber) — and the renderer picks the palette token by
-meaning, never by series
-index, so a new section inherits the one colour scheme (the `--neutral`, `--neutral2`,
-`--neutral3`, `--neutral4`, `--failure`, `--success`, `--warning` theme tokens, light and dark; the
-dark pale pink keeps WCAG non-text contrast ≥ 3:1
-against the card). The `searchlog` widget mirrors the PostToolUse show-hook line
+meaning, never by series index, so a new section inherits the one colour scheme (the `--neutral`,
+`--neutral2`, `--neutral3`, `--neutral4`, `--failure`, `--success`, `--warning` theme tokens, light
+and dark; the dark pale pink keeps WCAG non-text contrast ≥ 3:1 against the card). The `searchlog` widget mirrors the PostToolUse show-hook line
 `Search: "query" → tool ✓`: a confident exact match is a green ✓, a found-but-not-confident hit a
 yellow `?`, a miss a pale-pink "nothing found"; identical queries collapse with a ×N badge, newest
 first, filterable by interval and project. The verdict comes from the find event's `verdict` field
