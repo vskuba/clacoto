@@ -53,6 +53,7 @@ import argparse
 import datetime
 import pathlib
 import re
+import sys
 import time
 
 from clacoto.slack_.slack_ import slack_api_call
@@ -205,6 +206,54 @@ def slack_alerts_event_lines(events: list, brief: bool = False) -> list:
     return lines
 
 
+def slack_alerts_main(argv=None) -> int:
+    """The alert channel CLI: print the summary of firings or the event feed for an env file.
+
+    Search: slack alerts cli, alert channel summary in the shell, alert events command line
+
+    Args:
+        argv: the arguments; empty — `sys.argv[1:]`, the usual `python -m` run.
+
+    Returns:
+        int: the exit code — 0 when the channel was read (an empty one printed in words
+        too), 1 on a refusal (no channel id, a token or history error).
+    """
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
+    ap.add_argument('--env-file', required=True)
+    ap.add_argument('--channel', default='', help='channel id')
+    ap.add_argument('--channel-var', default='SLACK_CHANNEL_ALERTS_CRITICAL',
+                    help='env-file key holding the channel id (if --channel is empty)')
+    ap.add_argument('--days', type=float, default=14)
+    ap.add_argument('--limit', type=int, default=1000)
+    ap.add_argument('--events', action='store_true', help='event feed instead of the summary')
+    ap.add_argument('--brief', action='store_true', help='feed one line per event, no alert body')
+    args = ap.parse_args(argv)
+    channel = args.channel or _env_read(args.env_file).get(args.channel_var, '')
+    if not channel:
+        print(f'no channel id: --channel or {args.channel_var} in {args.env_file}', file=sys.stderr)
+        return 1
+    try:
+        token = slack_alerts_bot_token(args.env_file)
+        messages = slack_alerts_history(token, channel, time.time() - args.days * 86400, args.limit)
+    except RuntimeError as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 1
+    events = slack_alerts_events(messages)
+    if not events:  # emptiness is indistinguishable from breakage — name the silence in words
+        print(f'no alerts for {args.days:g} d (channel {channel})')
+        return 0
+    print(SLACK_ALERTS_UTC_HEADER)  # the times below are UTC, no shift to the local zone
+    if args.events:
+        for line in slack_alerts_event_lines(events, brief=args.brief):
+            print(line)
+        return 0
+    for row in slack_alerts_summary(events):
+        print(f"{slack_alerts_format_ts(row['first'])} .. {slack_alerts_format_ts(row['last'])}  "
+              f"fired={row['fired']:<3} resolved={row['resolved']:<3} {row['state'] or '-':<8} "
+              f"{row['name']:<50} {row['subject']}")
+    return 0
+
+
 def _events_of(ts: float, title: str, text: str, sender: str = '', fields: list | None = None) -> list:
     """One attachment → events: `*Alert:*` blocks for Alertmanager, otherwise a single event.
 
@@ -319,39 +368,5 @@ def _env_write(env_file: str, values: dict) -> None:
     path.write_text(text)
 
 
-def _main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
-    ap.add_argument('--env-file', required=True)
-    ap.add_argument('--channel', default='', help='channel id')
-    ap.add_argument('--channel-var', default='SLACK_CHANNEL_ALERTS_CRITICAL',
-                    help='env-file key holding the channel id (if --channel is empty)')
-    ap.add_argument('--days', type=float, default=14)
-    ap.add_argument('--limit', type=int, default=1000)
-    ap.add_argument('--events', action='store_true', help='event feed instead of the summary')
-    ap.add_argument('--brief', action='store_true', help='feed one line per event, no alert body')
-    args = ap.parse_args()
-    channel = args.channel or _env_read(args.env_file).get(args.channel_var, '')
-    if not channel:
-        raise SystemExit(f'no channel id: --channel or {args.channel_var} in {args.env_file}')
-    try:
-        token = slack_alerts_bot_token(args.env_file)
-        messages = slack_alerts_history(token, channel, time.time() - args.days * 86400, args.limit)
-    except RuntimeError as exc:
-        raise SystemExit(f'error: {exc}')
-    events = slack_alerts_events(messages)
-    if not events:  # emptiness is indistinguishable from breakage — name the silence in words
-        print(f'no alerts for {args.days:g} d (channel {channel})')
-        return
-    print(SLACK_ALERTS_UTC_HEADER)  # the times below are UTC, no shift to the local zone
-    if args.events:
-        for line in slack_alerts_event_lines(events, brief=args.brief):
-            print(line)
-        return
-    for row in slack_alerts_summary(events):
-        print(f"{slack_alerts_format_ts(row['first'])} .. {slack_alerts_format_ts(row['last'])}  "
-              f"fired={row['fired']:<3} resolved={row['resolved']:<3} {row['state'] or '-':<8} "
-              f"{row['name']:<50} {row['subject']}")
-
-
 if __name__ == '__main__':
-    _main()
+    raise SystemExit(slack_alerts_main(sys.argv[1:]))

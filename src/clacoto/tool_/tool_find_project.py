@@ -413,6 +413,49 @@ class ToolFindProject(ABC):
             return
         self._search_print(ns)
 
+    def chain(self, query: str) -> dict | None:
+        """The full project find chain: split + steps + wrapper swap; None if there is one step.
+
+        The public entry of the exact chain `main()` answers a multi-step query with — the
+        bench measures the CLI through it (`tool_find_bench(..., find_steps=FIND.chain)`).
+
+        The same law as the shared layer: `tool_find_steps_split` gives more than one step — the query
+        is multi-step, and the answer must be a chain, not a bag of words where the words of one step
+        drown another (`tool_find_steps`). One step — None: the output stays a plain ranked list,
+        byte for byte as it was.
+
+        The step-by-step search is not `search()` but `_halves` with `_merge`: the chain calls
+        the search several times per step (wordings, part checks on a soft cut), and `search()`
+        writes a journal entry per call — the chain would record one query ten times. The chain
+        journal — one event per step, as `tool_find_steps` does; it is kept by `main()`.
+
+        ⚠ A shared layer that did not answer on any step tells the reason once in `stderr`: a
+        chain where all steps are closed by the local index only would look like a successful
+        answer without this line.
+
+        ⚠ The order of the step candidates — the same as the flat output, one `_merge` for
+        both: by weight, the scored local rows where their weight puts them. A local module
+        picked by one common word must not overtake, by its first voice, a layer function that
+        has all the query words in its docstring — and it no longer can: the word "first" in
+        the merge used to be the bug.
+        """
+        failed: list[Exception] = []
+
+        def probe(text: str, limit: int) -> list[dict]:
+            mine, shared, error = self._halves(text, limit)
+            if error is not None:
+                failed.append(error)
+            return self._merge(mine, shared)
+
+        if len(tool_find_steps_split(query, search=probe)) < 2:
+            return None
+
+        result = tool_find_steps(query, roots=self._roots_all(), search=probe)
+        if failed:
+            print(f'⚠ shared search did not answer ({failed[0]}) — the chain has only local findings',
+                  file=sys.stderr)
+        return self._wrapped(result, probe)
+
     def _search_print(self, ns) -> None:
         """The search body of `main`, the flag namespace already parsed — the probe scope, when
         the run is one, is set by `main` around this call."""
@@ -428,7 +471,7 @@ class ToolFindProject(ABC):
         query = ' '.join(ns.query)
 
         if not ns.flat:
-            chain = self._chain(query)
+            chain = self.chain(query)
             if chain is not None:
                 print(self._chain_text(chain, query, sem=ns.all or ns.sem))
                 # The journal — one event per step, like `tool_find_steps`: the chain was not
@@ -475,46 +518,6 @@ class ToolFindProject(ABC):
         tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe,
                                weak=tool_find_weak(found),
                                cache=tool_find_memory_cache_status(), memory=self._memory)
-
-    def _chain(self, query: str) -> dict | None:
-        """A chain for a multi-step query: `tool_find_steps` over the project search; None if there is one step.
-
-        The same law as the shared layer: `tool_find_steps_split` gives more than one step — the query
-        is multi-step, and the answer must be a chain, not a bag of words where the words of one step
-        drown another (`tool_find_steps`). One step — None: the output stays a plain ranked list,
-        byte for byte as it was.
-
-        The step-by-step search is not `search()` but `_halves` with `_merge`: the chain calls
-        the search several times per step (wordings, part checks on a soft cut), and `search()`
-        writes a journal entry per call — the chain would record one query ten times. The chain
-        journal — one event per step, as `tool_find_steps` does; it is kept by `main()`.
-
-        ⚠ A shared layer that did not answer on any step tells the reason once in `stderr`: a
-        chain where all steps are closed by the local index only would look like a successful
-        answer without this line.
-
-        ⚠ The order of the step candidates — the same as the flat output, one `_merge` for
-        both: by weight, the scored local rows where their weight puts them. A local module
-        picked by one common word must not overtake, by its first voice, a layer function that
-        has all the query words in its docstring — and it no longer can: the word "first" in
-        the merge used to be the bug.
-        """
-        failed: list[Exception] = []
-
-        def probe(text: str, limit: int) -> list[dict]:
-            mine, shared, error = self._halves(text, limit)
-            if error is not None:
-                failed.append(error)
-            return self._merge(mine, shared)
-
-        if len(tool_find_steps_split(query, search=probe)) < 2:
-            return None
-
-        result = tool_find_steps(query, roots=self._roots_all(), search=probe)
-        if failed:
-            print(f'⚠ shared search did not answer ({failed[0]}) — the chain has only local findings',
-                  file=sys.stderr)
-        return self._wrapped(result, probe)
 
     def _wrapped(self, result: dict, probe) -> dict:
         """The step pick — the project wrapper: the tool the project actually uses.

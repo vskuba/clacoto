@@ -683,6 +683,40 @@ def test_chain_wrapper_prefers_name_echo_over_weight(project, monkeypatch, capsy
     assert '→ dash_rollout' in out                                  # the name echoes — it is the pick
 
 
+def test_public_chain_is_the_exact_cli_chain_for_the_bench(project, monkeypatch):
+    """`chain()` is the public entry of the exact chain: a two-step query gives the same chain
+    `main()` answers with, wrapper swap included; a one-step query — None. The bench measures
+    the project through it: `tool_find_bench(..., find_steps=FIND.chain)`."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _write(project / 'dash_/dash_.py', '''
+        def dash_rollout(env):
+            """Открыть экран выката."""  # cyrillic-key: tool_find_steps chain — handled elsewhere
+            from logs_.logs_rollout import logs_rollout
+    ''')
+    deep = [_shared('logs_rollout', 'logs_/logs_rollout.py', weight=9.0),
+            {**_shared('dash_rollout', 'dash_/dash_.py', weight=0.3),
+             'run': 'bin/app dash_.dash_rollout', 'project': True}]
+
+    def fake(query, limit=TOOL_FIND_LIMIT, roots=None, **fields):
+        return [dict(hit) for hit in deep if query == 'покажи поды на проде'][:limit]  # cyrillic-key: tool_find_steps chain — handled elsewhere
+
+    monkeypatch.setattr(base_module, 'tool_find', fake)
+    _offline_affinity(monkeypatch)
+
+    result = _Finder([project]).chain('покажи поды на проде потом сверь дашборд')  # cyrillic-key: tool_find_steps chain — handled elsewhere
+
+    assert [s['found'][0]['name'] for s in result['steps'] if s['found']] == ['dash_rollout']
+    assert result['steps'][0]['found'][0].get('wraps')          # the swap to the project wrapper
+
+
+def test_public_chain_of_one_step_query_is_none(project, monkeypatch):
+    """A single-step query through the public entry — None: the answer stays a plain ranked list."""
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    _layer(monkeypatch, [])
+
+    assert _Finder([project]).chain('разовый запрос к базе') is None  # cyrillic-key: one-step query data, the chain must say None
+
+
 def test_main_helper_wires_project_entry_in_three_lines(project, monkeypatch, capsys):
     """`tool_find_project_main(class)` is the same CLI as `class().main()`: the project writes two words."""
     calls = _layer(monkeypatch, [_shared('db_query', 'db_/db_query.py')])

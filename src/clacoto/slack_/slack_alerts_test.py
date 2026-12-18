@@ -1,6 +1,4 @@
 """Tests for slack_alerts alert parsing and bot-token refresh (no network)."""
-import sys
-
 import clacoto.slack_.slack_alerts as alerts
 
 FIRING_2 = {'ts': '1795013580.0', 'bot_id': 'B1', 'attachments': [{
@@ -96,8 +94,7 @@ def test_slack_alerts_main_events_header_and_body(tmp_path, monkeypatch, capsys)
     env.write_text('SLACK_BOT_TOKEN=live\nSLACK_BOT_TOKEN_EXPIRES_AT=4102444800\n'
                    'SLACK_CHANNEL_ALERTS_CRITICAL=C1\n')
     monkeypatch.setattr(alerts, 'slack_alerts_history', lambda *a, **k: [ALERTMANAGER])
-    monkeypatch.setattr(sys, 'argv', ['slack_alerts', '--env-file', str(env), '--events'])
-    alerts._main()
+    assert alerts.slack_alerts_main(['--env-file', str(env), '--events']) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == 'UTC time' and len(out) == 4  # header + event line + two body lines
 
@@ -108,11 +105,39 @@ def test_slack_alerts_main_summary_header_without_body(tmp_path, monkeypatch, ca
     env.write_text('SLACK_BOT_TOKEN=live\nSLACK_BOT_TOKEN_EXPIRES_AT=4102444800\n'
                    'SLACK_CHANNEL_ALERTS_CRITICAL=C1\n')
     monkeypatch.setattr(alerts, 'slack_alerts_history', lambda *a, **k: [ALERTMANAGER])
-    monkeypatch.setattr(sys, 'argv', ['slack_alerts', '--env-file', str(env)])
-    alerts._main()
+    assert alerts.slack_alerts_main(['--env-file', str(env)]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == 'UTC time' and len(out) == 2
     assert out[1].startswith('11-19 03:48 .. 11-19 03:48  fired=1   resolved=0   FIRING')
+
+
+def test_slack_alerts_main_without_channel_id_is_refusal(tmp_path, capsys):
+    """The env file names no channel — code 1, the reason in stderr, as `SystemExit` said before."""
+    env = tmp_path / '.env'
+    env.write_text('SLACK_BOT_TOKEN=live\n')
+    assert alerts.slack_alerts_main(['--env-file', str(env)]) == 1
+    err = capsys.readouterr().err
+    assert 'no channel id' in err and 'SLACK_CHANNEL_ALERTS_CRITICAL' in err
+
+
+def test_slack_alerts_main_token_error_is_refusal(tmp_path, monkeypatch, capsys):
+    """A bot-token failure reads as a refusal: code 1, one `error:` line in stderr, no traceback."""
+    env = tmp_path / '.env'
+    env.write_text('SLACK_BOT_TOKEN=x\nSLACK_CHANNEL_ALERTS_CRITICAL=C1\n')
+    monkeypatch.setattr(alerts, 'slack_alerts_bot_token',
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError('no token in env')))
+    assert alerts.slack_alerts_main(['--env-file', str(env)]) == 1
+    assert 'error: no token in env' in capsys.readouterr().err
+
+
+def test_slack_alerts_main_empty_channel_names_the_silence(tmp_path, monkeypatch, capsys):
+    """A channel without alerts is not a breakage: code 0 and one honest line."""
+    env = tmp_path / '.env'
+    env.write_text('SLACK_BOT_TOKEN=live\nSLACK_BOT_TOKEN_EXPIRES_AT=4102444800\n'
+                   'SLACK_CHANNEL_ALERTS_CRITICAL=C1\n')
+    monkeypatch.setattr(alerts, 'slack_alerts_history', lambda *a, **k: [])
+    assert alerts.slack_alerts_main(['--env-file', str(env)]) == 0
+    assert 'no alerts' in capsys.readouterr().out
 
 
 def test_slack_alerts_events_skip_human_messages():

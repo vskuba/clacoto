@@ -19,10 +19,11 @@ supplement, and where it saves the encoder. Both thresholds — the weak branch 
 `weak` reference and the strong one on names — are trained by `tool_find_bench_test`.
 
 The bench is not tied to `clacoto`: a project only needs to name its lines and its
-search (`ToolFindProject`, §6) — `tool_find_bench(flat=..., chains=..., find=FIND.search, ...)`,
-and the same rules hold its output already. A step expectation is what a finding
-carries in `name`: a shared-layer function is named by its own name, a local-index
-finding — by the module file name without `.py`.
+search (`ToolFindProject`, §6) — `tool_find_bench(flat=..., chains=..., find=FIND.search,
+find_steps=FIND.chain)`, and the same rules hold its output already. With the project's own
+`chain` the bench measures the CLI's exact chain, wrapper swap included. A step expectation
+is what a finding carries in `name`: a shared-layer function is named by its own name, a
+local-index finding — by the module file name without `.py`.
 """
 import argparse
 import sys
@@ -136,7 +137,9 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
             findings do not carry `coverage`, the project computes weakness itself;
         find: one-query search `query -> hits` — a project only needs `FIND.search`;
         find_steps: chain search `query -> {'steps': [...]}` (or None — one step);
-            defaults to `tool_find_steps` over the same `find`.
+            defaults to `tool_find_steps` over the same `find`. A project passes its own
+            `ToolFindProject.chain` — then the bench measures the CLI's exact chain,
+            wrapper swap included.
 
     ⚠ The name in the reference is the finding's `name` field: a shared-layer function
     is called by its own name, a local-index finding — by the module file name without
@@ -157,7 +160,7 @@ def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=
     return rows
 
 
-def main(argv=None) -> int:
+def tool_find_bench_main(argv=None) -> int:
     """CLI: `python3 -m tool_.tool_find_bench [--top N]` — both bench tables and the totals.
 
     Search: find bench from the command line, run both bench tables and totals as cli, benchmark search in the shell
@@ -187,13 +190,36 @@ def main(argv=None) -> int:
     for title, rows in sets:
         print(f'== {title} set ==')
         _bench_print(rows)
-    good = sum(_bench_row_good(row) for _, rows in sets for row in rows)
-    checks = sum(_bench_row_checks(row) for _, rows in sets for row in rows)
+    good = sum(tool_find_bench_row_good(row) for _, rows in sets for row in rows)
+    checks = sum(tool_find_bench_row_checks(row) for _, rows in sets for row in rows)
     lazy = sum(bool(row.get('weak_path')) for _, rows in sets for row in rows)
     print(f'TOTAL {good}/{checks}')
     print(f'weak paths (supplement called): {lazy} of {sum(len(rows) for _, rows in sets)} rows'
           + (' — the lazy threshold trains only the strong branch on these queries' if not lazy else ''))
     return 0 if good >= checks else 1
+
+
+def tool_find_bench_row_checks(row: dict) -> int:
+    """How many checks in a bench row: a single has one (including the tuple of allowed #1),
+    a chain has one per step; a chain row is recognised by the `seen` field.
+
+    Search: count checks in a bench row, how many checks a bench row carries, bench step count
+    """
+    expected = row['expected']
+    return len(expected) if 'seen' in row else 1
+
+
+def tool_find_bench_row_good(row: dict) -> int:
+    """How many checks of a bench row passed: a wrong chain is wrong step by step, by position,
+    the step criterion the same as `ok` (pick or visible «more»).
+
+    Search: count passed checks in a bench row, bench row score by steps, which bench checks passed
+    """
+    if row['ok']:
+        return tool_find_bench_row_checks(row)
+    if 'seen' not in row:   # a failed single row — zero checks
+        return 0
+    return sum(want in names for want, names in zip(row['expected'], row['seen']))
 
 
 def _bench_print(rows: list[dict]) -> None:
@@ -251,22 +277,8 @@ def _bench_chain_row(query: str, wants: tuple[str, ...], stepper) -> dict:
             'weak_path': any(tool_find_semantic_needed(step['found']) for step in steps)}
 
 
-def _bench_row_checks(row: dict) -> int:
-    """How many checks in a row: a single has one (including the tuple of allowed #1),
-    a chain has one per step; a chain row is recognised by the `seen` field."""
-    expected = row['expected']
-    return len(expected) if 'seen' in row else 1
 
-
-def _bench_row_good(row: dict) -> int:
-    """How many checks of the row passed: a wrong chain is wrong step by step, by position,
-    the step criterion the same as `ok` (pick or visible «more»)."""
-    if row['ok']:
-        return _bench_row_checks(row)
-    if 'seen' not in row:   # a failed single row — zero checks
-        return 0
-    return sum(want in names for want, names in zip(row['expected'], row['seen']))
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(tool_find_bench_main())

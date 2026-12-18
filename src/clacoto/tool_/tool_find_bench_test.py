@@ -9,8 +9,8 @@ The last tests are the generalization: foreign rows and a foreign search run by 
 import pytest
 
 from clacoto.tool_.tool_find import TOOL_FIND_ROOTS_ENV
-from clacoto.tool_.tool_find_bench import (BENCH_CHAINS, BENCH_FLAT, _bench_row_checks, _bench_row_good,
-                                   main, tool_find_bench)
+from clacoto.tool_.tool_find_bench import (BENCH_CHAINS, BENCH_FLAT, tool_find_bench_main, tool_find_bench,
+                                           tool_find_bench_row_checks, tool_find_bench_row_good)
 
 ALL_ROWS = [(query, want) for query, want in BENCH_FLAT] + list(BENCH_CHAINS)
 
@@ -143,17 +143,17 @@ def test_bench_flat_tuple_accepts_any_of_the_names():
 def test_bench_row_counts_single_and_tuple_expected():
     """The row's check count: a flat one — one (including with a tuple reference), a chain —
     by steps; a failed flat row — zero passed."""
-    assert _bench_row_checks({'expected': 'db_query'}) == 1
-    assert _bench_row_checks({'expected': ('a', 'b')}) == 1
-    assert _bench_row_checks({'expected': ['a', 'b'], 'seen': [['a'], ['b']]}) == 2
-    assert _bench_row_good({'expected': ('a', 'b'), 'actual': ['c'], 'ok': False}) == 0
-    assert _bench_row_good({'expected': ['a', 'b'], 'seen': [['a'], ['c']], 'ok': False}) == 1
+    assert tool_find_bench_row_checks({'expected': 'db_query'}) == 1
+    assert tool_find_bench_row_checks({'expected': ('a', 'b')}) == 1
+    assert tool_find_bench_row_checks({'expected': ['a', 'b'], 'seen': [['a'], ['b']]}) == 2
+    assert tool_find_bench_row_good({'expected': ('a', 'b'), 'actual': ['c'], 'ok': False}) == 0
+    assert tool_find_bench_row_good({'expected': ['a', 'b'], 'seen': [['a'], ['c']], 'ok': False}) == 1
 
 
 def test_bench_cli_help_prints_usage(capsys):
     """`--help` prints the usage and exits with code 0: the bench CLI is a real argument parse."""
     with pytest.raises(SystemExit) as info:
-        main(['--help'])
+        tool_find_bench_main(['--help'])
     assert info.value.code == 0
     assert 'usage' in capsys.readouterr().out
 

@@ -37,7 +37,11 @@ import sys
 # the reports dir, the section contract and the fixed action API a dashboard page calls) and
 # the renderer discovery seam (`clacoto_stats_renderer*` — the group a page renderer registers
 # in). An extension on an older base reads the level and degrades to one clear line.
-CLACOTO_API_LEVEL = 3
+# Level 4 added the core-in-place `tool_` seam project benches call through the core's public
+# API (rule 4 — the same one plugins use): the bench row scoring (`tool_find_bench_row_good`,
+# `tool_find_bench_row_checks`) and the project find base `ToolFindProject` at its frozen
+# address — its public `chain` is the CLI's exact chain, wrapper swap included.
+CLACOTO_API_LEVEL = 4
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -87,6 +91,9 @@ CLACOTO_API_NAMES = (
     'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_cwd',
     'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_index',
     'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_pass',
+    'clacoto.tool_.tool_find_bench:tool_find_bench_row_checks',
+    'clacoto.tool_.tool_find_bench:tool_find_bench_row_good',
+    'clacoto.tool_.tool_find_project:ToolFindProject',
     'clacoto.tool_.tool_usage:TOOL_USAGE_FILE',
     'clacoto.tool_.tool_usage_session:tool_usage_session_counts',
     'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_SIGNALS_VERSION',
