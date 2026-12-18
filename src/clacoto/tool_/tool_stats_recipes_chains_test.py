@@ -280,6 +280,132 @@ def test_recipes_section_vocab():
     assert cand.get('cap') == 10                  # top 10 with a "show all N" toggle
 
 
+# ── the search phrases behind a candidate ──
+
+def test_candidate_searches_carry_the_originating_find():
+    """A flat find before each occurrence feeds the phrase list: one distinct query, its count."""
+    events = []
+    for sess in ('s1', 's2', 's3'):
+        events += [_find('deploy then smoke', NOW - 350, session=sess),
+                   _run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
+    _data, items = tool_stats_recipes_collect(events, [], CWD, NOW)
+    meta = next(iter(items['executed'].values()))
+    assert meta['searches'] == [{'query': 'deploy then smoke', 'count': 3}]
+    assert meta['searches_more'] == 0
+
+
+def test_candidate_searches_distinct_queries_most_frequent_first():
+    """Different searches before different occurrences: distinct queries, most frequent first,
+    each with its own count."""
+    plan = [('alpha search', 3), ('beta search', 2), ('gamma search', 1)]
+    events = []
+    sess_n = 0
+    for query, times in plan:
+        for _ in range(times):
+            sess_n += 1
+            sess = f's{sess_n}'
+            events += [_find(query, NOW - 350, session=sess),
+                       _run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
+    _data, items = tool_stats_recipes_collect(events, [], CWD, NOW)
+    meta = next(iter(items['executed'].values()))
+    assert meta['searches'] == [{'query': 'alpha search', 'count': 3},
+                                {'query': 'beta search', 'count': 2},
+                                {'query': 'gamma search', 'count': 1}]
+    assert meta['searches_more'] == 0
+
+
+def test_candidate_searches_cap_with_more_count():
+    """More distinct phrases than the cap: the top 5 by count (ties by text), the rest as a count."""
+    from clacoto.tool_.tool_stats_recipes import TOOL_STATS_RECIPE_SEARCHES_CAP
+    assert TOOL_STATS_RECIPE_SEARCHES_CAP == 5
+    plan = [('alpha search', 3), ('beta search', 2), ('gamma search', 1), ('delta search', 1),
+            ('epsilon search', 1), ('zeta search', 1), ('eta search', 1)]
+    events = []
+    sess_n = 0
+    for query, times in plan:
+        for _ in range(times):
+            sess_n += 1
+            sess = f's{sess_n}'
+            events += [_find(query, NOW - 350, session=sess),
+                       _run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
+    _data, items = tool_stats_recipes_collect(events, [], CWD, NOW)
+    meta = next(iter(items['executed'].values()))
+    assert [s['query'] for s in meta['searches']] == ['alpha search', 'beta search', 'delta search',
+                                                      'epsilon search', 'eta search']
+    assert meta['searches'][0]['count'] == 3 and meta['searches'][1]['count'] == 2
+    assert meta['searches_more'] == 2                 # gamma and zeta stay behind the cap
+
+
+def test_candidate_without_search_has_empty_phrase_list():
+    """A run chain with no find before it: an empty phrase list (the page says so plainly)."""
+    events = []
+    for sess in ('s1', 's2', 's3'):
+        events += [_run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
+    _data, items = tool_stats_recipes_collect(events, [], CWD, NOW)
+    meta = next(iter(items['executed'].values()))
+    assert meta['searches'] == [] and meta['searches_more'] == 0
+
+
+def test_candidate_searches_include_a_chain_search():
+    """A chain search (2+ step impression) before the runs is an originating search too; the
+    task phrase keeps its own chain-search semantics."""
+    steps = [_step('c', 'c_.c', score=0.9), _step('d', 'd_.d', score=0.9)]
+    imp = [_chain('do c then d', steps, NOW - 400, session=sess) for sess in ('s1', 's2', 's3')]
+    events = []
+    for sess in ('s1', 's2', 's3'):
+        events += [_run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
+    _data, items = tool_stats_recipes_collect(events, imp, CWD, NOW)
+    meta = next(iter(items['executed'].values()))
+    assert meta['assembled'] is False                 # c→d assembled, a→b still a candidate
+    assert meta['searches'] == [{'query': 'do c then d', 'count': 3}]
+    assert meta['task'] == 'do c then d'
+
+
+def test_dual_written_search_counts_once_per_occurrence():
+    """One search dual-written as a usage find and a show impression is two adjacent timeline
+    rows — the occurrence attributes only the latest, so the phrase count stays honest."""
+    events = []
+    imp = []
+    for sess in ('s1', 's2', 's3'):
+        events += [_find('deploy then smoke', NOW - 350, session=sess),
+                   _run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
+        imp.append(_chain('deploy then smoke', [_step('a', 'a_.a', score=0.9)],
+                          NOW - 349.5, kind='flat', session=sess))
+    _data, items = tool_stats_recipes_collect(events, imp, CWD, NOW)
+    meta = next(iter(items['executed'].values()))
+    assert meta['searches'] == [{'query': 'deploy then smoke', 'count': 3}]
+
+
+def test_find_outside_the_gap_is_not_an_originating_search():
+    """A find older than the chain gap did not lead to the chain: no phrase attributed."""
+    events = []
+    for sess in ('s1', 's2', 's3'):
+        events += [_find('an old search', NOW - 2000, session=sess),
+                   _run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
+    _data, items = tool_stats_recipes_collect(events, [], CWD, NOW)
+    meta = next(iter(items['executed'].values()))
+    assert meta['searches'] == [] and meta['searches_more'] == 0
+
+
+def test_hide_queries_reduces_and_merges_search_phrases():
+    """--hide-queries reduces the phrases to top words; phrases with the same reduced label
+    merge their counts, and the full query text never reaches the items."""
+    events = []
+    for sess, query in (('s1', 'capture the page now'), ('s2', 'capture the page now'),
+                        ('s3', 'capture the page')):
+        events += [_find(query, NOW - 350, session=sess),
+                   _run('a_.a', NOW - 300, session=sess), _run('b_.b', NOW - 200, session=sess)]
+    _data, items = tool_stats_recipes_collect(events, [], CWD, NOW, show_queries=False)
+    meta = next(iter(items['executed'].values()))
+    assert meta['searches'] == [{'query': 'capture page', 'count': 3}]
+    blob = json.dumps(items, ensure_ascii=False)
+    assert 'capture the page' not in blob
+    _data, items = tool_stats_recipes_collect(events, [], CWD, NOW)
+    meta = next(iter(items['executed'].values()))
+    assert meta['searches'] == [{'query': 'capture the page now', 'count': 2},
+                                {'query': 'capture the page', 'count': 1}]
+
+
 # ── fixtures ──
 
 def _step(text, tool, score=None, verdict=None, weak=False):

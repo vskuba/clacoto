@@ -130,9 +130,17 @@ inventory (the layer + the chain project's own `.clacoto/tools` roots) to an exi
 and verified alive by `tool_recipe_live`; a step that resolves to no existing file:function (e.g. a
 CLI-only module with no public function of that name) marks the candidate "needs manual refs" rather
 than printing a broken command. Candidates are capped to the top 10 by count with a "show all N"
-toggle (like the tools table), and candidates with a ready command sort first. `recipelog` keeps the
-saved `.recipe` chains with an honest empty state at zero. The candidate count is interval-aware
-client-side; the `assembled` flag, the command and the `needs_manual` flag are static item metadata.
+toggle (like the tools table), and candidates with a ready command sort first. Above each candidate
+the page shows the **search phrases behind the chain**: the latest find of any kind within the gap
+before each occurrence (a usage `find` or a find show impression — a dual-written search counts
+once), accumulated per sequence as distinct queries most frequent first, each with its own ×N count
+when it led to the chain more than once; the list is capped at `TOOL_STATS_RECIPE_SEARCHES_CAP` (5)
+with a "+N more" count of the distinct phrases beyond the cap (`searches` / `searches_more` in the
+executed item meta, model version 11). A chain with no preceding search says plainly "no search
+before this chain". `recipelog` keeps the saved `.recipe` chains with an honest empty state at zero.
+The candidate count is interval-aware
+client-side; the `assembled` flag, the command, the `needs_manual` flag and the search phrases are
+static item metadata.
 The chain/exec/candidate console lines wrap inside the card (`overflow-wrap:anywhere`) so a long
 chain never widens the page.
 
@@ -141,7 +149,7 @@ chain never widens the page.
 | Overview | KPI tiles summarizing **every** section — runs, failures, searches, confident hits, hit rate, sessions, search cards shown, executed chains, recipe runs, not found, gate denies + converted %, tokens, deploy pass rate, active projects, plus each extension section's first KPI — and an **activity per day** timeseries of five series — universal tools / project tools / recipe runs / searches / misses, each with its interval total in the legend | the usage journal + the recipe and miss journals, per day; extension KPIs folded from each extension section |
 | Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, an **origin** split (layer / project / extension), runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table (top 50 by runs, a filter box and a "show all" toggle) with a median-sec column and an Origin column, above it **origin tabs** (All tools / Universal / Project / Extension, each with its row count, declared by the table's `tabs` option). The origin **displays** in the owner's word from one map (`TOOL_STATS_ORIGIN_LABELS`: the bar legend, the tabs, the Origin column through a column's `labels` map, the Overview series), while the stored value stays `layer`; labels collapse a repeated path segment (`logs_.logs_` → `logs_`), the full id rides in the tooltip | run events + per-run durations; origin from the inventory modules, the extension tool roots and the plugin bin shims |
 | Search | finds / confident / hit-rate / followed / zero / cards-shown / not-found KPIs, a search funnel, a searches-per-day timeseries (searches, zero-result, cards shown), a console-style search log (confident ✓ / weak ? / pale-pink misses, ×N collapse, newest first) | find events (probes excluded) + `missing.jsonl` + the find show journal ("Search cards shown") |
-| Recipes | chains-assembled-by-search / executed-chains (distinct + total) / saved-recipes / candidates KPIs, a console-style list of chains the search assembled (per-step verdict, "saved ✓", ×N, newest first), a console-style list of chains actually executed (count, projects, "after search ✓", most frequent first), the save candidates with copyable `tool_recipe_save` commands (refs resolved to an existing file:function, else "needs manual refs"), the saved `.recipe` chains (honest empty state at zero) and a "how to read this" note | the find show journal (`recipes.jsonl`, 2+ steps — assembled chains) + the usage runs (the Tools source, deduped with the unified journal's `tool.run`; a new find cuts a chain) + the real `.recipe/*.jsonl` stores of every known project root (read-only) |
+| Recipes | chains-assembled-by-search / executed-chains (distinct + total) / saved-recipes / candidates KPIs, a console-style list of chains the search assembled (per-step verdict, "saved ✓", ×N, newest first), a console-style list of chains actually executed (count, projects, "after search ✓", most frequent first), the save candidates with the search phrases behind each chain (distinct queries most frequent first, ×N per phrase, top 5 with "+N more"; "no search before this chain" when none preceded it) and copyable `tool_recipe_save` commands (refs resolved to an existing file:function, else "needs manual refs"), the saved `.recipe` chains (honest empty state at zero) and a "how to read this" note | the find show journal (`recipes.jsonl`, 2+ steps — assembled chains) + the usage runs (the Tools source, deduped with the unified journal's `tool.run`; a new find cuts a chain) + the real `.recipe/*.jsonl` stores of every known project root (read-only) |
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
 | Tokens & performance | input / output / cache-read / cache-creation / hook-overhead-share / sessions KPIs, two per-day timeseries (input+output; cache-read+creation), top-sessions (labelled by short id + project) and tokens-per-project bars stacked under the input+output chart (`left_below`, so both columns end level), a sortable per-session table (top 20 by total, "show all" toggle; sessions labelled by short id with the full id in a tooltip) | the Claude transcripts (`message.usage`, counts only, deduped by `message.id`) + `hook.timing` for the overhead share |
 | Deploy / integrate | runs / ok-runs / failed-runs / lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns (a step that only ever skipped is hidden) | the unified journal `deploy.integrate` |
@@ -205,8 +213,9 @@ lists; `_tool_stats_quantile` mirrors the layout's `quantile` so the terminal an
 
 **Privacy for sharing.** The report is local (in `~/.cache`), so by default it shows the full journal
 query texts in the console-style search log. `--hide-queries` produces a shareable page: query texts,
-miss-step and recipe-task labels, the assembled-chain query texts and the candidate task/command texts
-reduce to their top words (letter tokens of length >= 4), and the
+miss-step and recipe-task labels, the assembled-chain query texts, the candidate task/command texts
+and the candidate search phrases (`searches`) reduce to their top words (letter tokens of length >= 4;
+phrases that reduce to the same label merge their counts), and the
 group keys are anonymized (a short hash). `--show-queries` is kept as a deprecated no-op alias (full
 queries are now the default). Either way there is no prompt text, no command bodies, no miss
 `context` (a human's last line) and no transcript text — the tokens section carries counts only.

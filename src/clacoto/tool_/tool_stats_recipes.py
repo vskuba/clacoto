@@ -26,7 +26,11 @@ day. This collector rebuilds Recipes around three honest sources, read-only:
    `tool_recipe_save --candidate <id>` act in one click, a step-resolved manual command in the
    "how to save by hand" fold, and the [Not needed] mark (the dismissed store under the machine
    cache) hides it everywhere. Runs launched BY another tool (nested pipeline runs,
-   `_nested_run_ids`) are not chain steps and never form a candidate of their own.
+   `_nested_run_ids`) are not chain steps and never form a candidate of their own. Every
+   executed sequence also carries the **search phrases behind it**: the latest find (of any
+   kind) within the gap before each occurrence, accumulated as distinct queries most frequent
+   first (`searches`, capped at `TOOL_STATS_RECIPE_SEARCHES_CAP` with `searches_more` counting
+   the distinct phrases beyond the cap); an empty list means no search preceded the chain.
 
 The buckets are per-day×project like every section: assembled chains land on the search day,
 executed chains on the chain's first-run day, the saved snapshot on the collection day, "new"
@@ -53,6 +57,9 @@ from clacoto.tool_.tool_usage import tool_usage_name_key
 TOOL_STATS_RECIPE_CHAIN_GAP_MIN = 10
 # A candidate: an executed sequence seen at least this many times that the search does not assemble.
 TOOL_STATS_RECIPE_CANDIDATE_MIN = 3
+# The search phrases behind an executed sequence: at most this many distinct queries shown,
+# most frequent first; the rest ride as a "+N more" count (`searches_more`).
+TOOL_STATS_RECIPE_SEARCHES_CAP = 5
 # A nested pipeline run is a child only of a parent that ran at least this long — a one-second
 # `db_query` cannot be the parent of a parallel run that happened to finish in the same second.
 TOOL_STATS_RECIPE_NESTED_PARENT_MIN_S = 30
@@ -96,8 +103,8 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     Returns:
         tuple: `(data, items)` — `data[day][project]` the numeric buckets, `items` the static
         metadata (`areas`, `reasons`, `recipes` saved; `chains` assembled; `executed` executed
-        with the `assembled` flag and the candidate `command`). Read-only; missing sources are
-        empty, never a crash.
+        with the `assembled` flag, the candidate `command` and the `searches` phrases behind the
+        sequence). Read-only; missing sources are empty, never a crash.
     """
     # Lazy: avoid a cycle — tool_stats imports this collector at module load.
     from clacoto.tool_.tool_stats import (_tool_stats_anon_key, _tool_stats_norm,  # noqa: PLC0415
@@ -173,15 +180,18 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     # Finalize the executed item metadata: the assembled flag (the search does not assemble it →
     # a candidate), the stable candidate id (the report buttons and `tool_recipe_save --candidate`
     # act by it), the dismissed flag (the [Not needed] forget mark in the chain project's outcome
-    # store), and — for a non-assembled sequence — the suggested save command whose step refs are
-    # resolved through the layer + the chain project's tool roots (subcommand rules included) to an
-    # existing file:function (else "needs manual refs").
+    # store), the search phrases behind the sequence (the latest find before each occurrence,
+    # distinct queries most frequent first, privacy-reduced like every query text), and — for a
+    # non-assembled sequence — the suggested save command whose step refs are resolved through the
+    # layer + the chain project's tool roots (subcommand rules included) to an existing
+    # file:function (else "needs manual refs").
     for key, group in exec_groups.items():
         tools = group['tools']
         assembled = any(_contains_subseq(chain, tuple(tools)) for chain in assembled_seqs)
         project = group['projects'].most_common(1)[0][0] if group['projects'] else '(unknown)'
         task_query = group['tasks'].most_common(1)[0][0] if group['tasks'] else ''
         task = label_of(task_query) if task_query else tool_recipe_candidates_task(tools)
+        searches, searches_more = _searches_meta(group['searches'], label_of)
         cid = tool_recipe_candidates_id(tools)
         command, needs_manual = '', False
         if not assembled:
@@ -199,6 +209,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
                                   'assembled': assembled, 'command': command,
                                   'needs_manual': needs_manual, 'task': task, 'project': project,
                                   'id': cid, 'root': str(group.get('root') or ''),
+                                  'searches': searches, 'searches_more': searches_more,
                                   'dismissed': tool_recipe_candidates_forgotten(
                                       group.get('root') or '', task)}
 
@@ -393,9 +404,13 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
     different tools run within `gap` seconds of each other in one session, cut at a gap or a new
     find (a usage `find` or a find show impression), consecutive repeats collapsed. A chain search
     (an impression with 2+ steps) within the gap before the chain's first run marks it "followed"
-    and supplies the candidate task. A chain whose first run sits in a synthetic temp cwd drops
-    (like Tools). Returns the per-sequence groups (tools, count, followed, projects, tasks, root,
-    last_t) for the metadata finalize; the per-day buckets are filled here.
+    and supplies the candidate task. The latest find of ANY kind within the gap before the first
+    run is the occurrence's originating search: its query feeds the group's `searches` phrases
+    (one query per occurrence — a search dual-written as a usage find and a show impression is
+    two adjacent timeline rows, and only the latest counts). A chain whose first run sits in a
+    synthetic temp cwd drops (like Tools). Returns the per-sequence groups (tools, count,
+    followed, projects, tasks, searches, root, last_t) for the metadata finalize; the per-day
+    buckets are filled here.
     """
     nested = _nested_run_ids(events)
     timeline_by_session: dict = {}
@@ -432,20 +447,23 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
         first_t = last_t = 0.0
         first_cwd = ''
         preceding = None                  # the chain search before the current sequence
+        originating = None                # the latest find of any kind before the current sequence
         last_chain_search = None          # (t, query) of the latest chain search in the session
+        last_find = None                  # (t, query) of the latest find of any kind in the session
 
         def flush() -> None:
             if len(cur) >= 2:
                 proj = proj_of_cwd(first_cwd)
                 if proj is None:
                     return                # a synthetic temp cwd: not a project's work (like Tools)
-                _record_executed(tuple(cur), first_t, last_t, proj, preceding,
+                _record_executed(tuple(cur), first_t, last_t, proj, preceding, originating,
                                  root_of_cwd(first_cwd), day_of, slot, groups)
 
         for t, kind, name, cwd, query, is_chain in timeline:
             if kind == 'find':
                 flush()
                 cur = []
+                last_find = (t, query)
                 if is_chain:              # a chain search (find show with 2+ steps)
                     last_chain_search = (t, query)
                 continue
@@ -458,6 +476,7 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
                 first_cwd = cwd
                 preceding = (last_chain_search if last_chain_search
                              and t - last_chain_search[0] <= gap else None)
+                originating = (last_find if last_find and t - last_find[0] <= gap else None)
             if not cur or cur[-1] != name:
                 cur.append(name)
             last_t = t
@@ -466,8 +485,13 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
 
 
 def _record_executed(seq: tuple, first_t: float, last_t: float, proj: str, preceding,
-                     root: str, day_of, slot, groups: dict) -> None:
-    """Bucket one executed chain occurrence and accumulate its per-sequence group."""
+                     originating, root: str, day_of, slot, groups: dict) -> None:
+    """Bucket one executed chain occurrence and accumulate its per-sequence group.
+
+    `preceding` — the chain search before the occurrence (the followed mark and the task phrase);
+    `originating` — the latest find of any kind before it (the search-phrase list). Both are
+    `(t, query)` or None; an empty query carries no phrase and feeds neither list.
+    """
     key = _seq_key(list(seq))
     followed = 1 if preceding else 0
     bucket = slot(day_of(first_t), proj)
@@ -478,14 +502,39 @@ def _record_executed(seq: tuple, first_t: float, last_t: float, proj: str, prece
     row[1] += followed
     row[2] = max(row[2], last_t)
     group = groups.setdefault(key, {'tools': list(seq), 'count': 0, 'followed': 0,
-                                    'projects': Counter(), 'tasks': Counter(), 'root': root,
-                                    'last_t': 0.0})
+                                    'projects': Counter(), 'tasks': Counter(),
+                                    'searches': Counter(), 'root': root, 'last_t': 0.0})
     group['count'] += 1
     group['followed'] += followed
     group['projects'][proj] += 1
     group['last_t'] = max(group['last_t'], last_t)
     if preceding:
         group['tasks'][preceding[1]] += 1
+    if originating and originating[1]:
+        group['searches'][originating[1]] += 1
+
+
+def _searches_meta(queries: Counter, label_of) -> tuple[list, int]:
+    """The search phrases behind an executed sequence: distinct queries, most frequent first.
+
+    Each phrase carries its own occurrence count; the privacy reduction (`label_of`) applies per
+    phrase, and phrases that reduce to the same label merge their counts (the shareable page never
+    shows two identical rows). Ties break by the label text so the order is stable across runs.
+    At most `TOOL_STATS_RECIPE_SEARCHES_CAP` phrases are shown; the number of distinct phrases
+    beyond the cap rides separately so the page can say "+N more".
+
+    Returns:
+        tuple: `([{'query': label, 'count': n}, …], more)` — `more` is 0 when nothing is hidden.
+    """
+    reduced: Counter = Counter()
+    for query, count in queries.items():
+        label = label_of(query)
+        if label:
+            reduced[label] += count
+    ordered = sorted(reduced.items(), key=lambda kv: (-kv[1], kv[0]))
+    shown = [{'query': label, 'count': count}
+             for label, count in ordered[:TOOL_STATS_RECIPE_SEARCHES_CAP]]
+    return shown, len(ordered) - len(shown)
 
 
 def _humanize(fn: str) -> str:

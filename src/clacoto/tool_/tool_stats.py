@@ -85,7 +85,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 10  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 11  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -97,6 +97,10 @@ TOOL_STATS_MODEL_VERSION = 10  # 5: the All tools table declares value `tabs` (o
                               # 9: a KPI may declare `capable`/`born`/`na`/`note` — a zero that
                               #    could not have been nonzero reads as the `na` glyph, not a 0
                               # 10: the Tests page drops the full-suite duration and test count charts
+                              # 11: executed item meta carries `searches` (the originating find
+                              #    queries behind the chain, most frequent first, each with its
+                              #    count, capped) and `searches_more` — the phrases behind each
+                              #    save candidate on the Recipes page
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -1540,7 +1544,11 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'Executed chains show the count, the projects and whether a chain search '
                 'preceded them ("after search ✓"). Most frequent first.',
                 'A candidate is an executed sequence seen 3+ times in the interval that the '
-                'search does not assemble (not a contiguous part of any assembled chain). Each '
+                'search does not assemble (not a contiguous part of any assembled chain). Above '
+                'each candidate sit the search phrases that led to it — the latest search before '
+                'each occurrence, distinct queries most frequent first, a ×N badge when a phrase '
+                'led to the chain more than once (top 5 phrases, "+N more" for the rest); a chain '
+                'with no preceding search says "no search before this chain". Each '
                 'carries a stable id: [Save] writes it in one click — the session server runs '
                 'tool_recipe_save --candidate <id>, which resolves the steps to existing '
                 'file:function now and saves a trusted outcome record into the chain\'s project '
