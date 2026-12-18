@@ -352,20 +352,6 @@ def test_find_search_russian_query_puts_project_module_first(tmp_path, monkeypat
     assert en and en[0]['name'] == 'queue_unstick'
 
 
-def test_kin_containment_needs_substantial_length():
-    """Containment is kinship only when the shorter word is a substantial part of the longer:
-    an inflected form keeps most of the word, a mere substring does not. `board` sits inside
-    `dashboard` and `pay` inside `payment`, but neither is a form of the other — no kinship."""
-    from clacoto.project.project_tools import _project_tools_kin
-
-    assert _project_tools_kin('board', 'dashboard') == 0.0
-    assert _project_tools_kin('pay', 'payment') == 0.0
-    # an inflected form / a real compound keeps its kinship
-    assert _project_tools_kin('payment', 'payments') == 0.9
-    assert _project_tools_kin('login', 'relogin') == 0.5
-    assert _project_tools_kin('queue', 'queue') == 1.0
-
-
 def test_find_local_substring_does_not_outrank_word_match(tmp_path):
     """A `payment` query: the module that actually says `payment` outranks the one whose name
     only contains `pay` as a substring — before the fix `pay` ⊂ `payment` scored the checkout
@@ -472,28 +458,32 @@ def test_find_local_content_match_in_search_line_surfaces():
     assert hits and hits[0]['name'] == 'queue_unstick'  # content `queue`, not the generic `peek`
 
 
-def test_group_generic_judges_by_first_english_form():
-    """The concept classifier: an English word is its own judge; a Cyrillic group is judged by its
-    first English translation; a content subject and an untranslated token are not generic."""
-    from clacoto.project.project_tools import _project_tools_group_generic
-
-    assert _project_tools_group_generic(('check',))
-    assert _project_tools_group_generic(('проверить', 'check', 'verify', 'validate'))
-    assert _project_tools_group_generic(('query',))
-    assert not _project_tools_group_generic(('database',))
-    assert not _project_tools_group_generic(('деплой', 'deploy', 'deployment'))
-    assert not _project_tools_group_generic(('circleci',))
-
-
 def test_find_local_old_name_is_a_deprecated_alias():
-    """The object-first rename keeps the old name as a thin alias for callers outside the layer
-    (a consumer project's clacoto_find imports it): both names are the same scorer, same hits."""
+    """The local scorer moved to the tool_ floor (`tool_find_project_local_find`); both old names
+    keep answering from this package as lazy doors to the same object — a consumer project's
+    clacoto_find imports them, so the names stay."""
     from clacoto.project import project_tools
+    from clacoto.tool_.tool_find_project import tool_find_project_local_find
 
     assert project_tools.project_tools_find_local is project_tools.project_tools_local_find
+    assert project_tools.project_tools_local_find is tool_find_project_local_find
     records = [_gate_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
     assert (project_tools.project_tools_find_local('watch the deploy', records=records)
             == project_tools.project_tools_local_find('watch the deploy', records=records))
+
+
+def test_module_top_stays_free_of_the_search_backend():
+    """`cct list`/run must not pay for the search backend: the dispatcher module imports no `tool_`
+    module at its top — the local-find doors and the default class reach the backend at call time."""
+    import ast
+
+    from clacoto.project import project_tools
+    tree = ast.parse(Path(project_tools.__file__).read_text(encoding='utf-8'))
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom):
+            assert not (node.module or '').startswith('clacoto.tool_'), node.module
+        if isinstance(node, ast.Import):
+            assert not any(a.name.startswith('clacoto.tool_') for a in node.names)
 
 
 def test_find_class_comes_from_fixed_namespace(tmp_path):

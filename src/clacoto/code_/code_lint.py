@@ -144,6 +144,7 @@ import json
 import keyword
 import os
 import re
+import shlex
 import sys
 import tokenize
 from functools import lru_cache
@@ -269,6 +270,16 @@ CODE_LINT_HOOK_PLUMBING = ('claude_hook.py', 'claude_hook_dispatch.py', 'claude_
 # of CLI, and the dispatcher is going to own those moves later.
 CODE_LINT_HOOK_IO_NAMES = ('print', 'exit', 'quit', 'sys.exit', 'sys.stdin', 'sys.stdout',
                            'sys.stderr', 'os._exit')
+
+# The core dispatcher module: its tables are the registration of every event, read through
+# `ast` — a registry argument like `Stop` names the dispatcher. The wiring readers below live
+# here, on the `code_` floor: the hook profile judges by them, and the deploy checks import
+# them (`deploy_` stands above `code_`, the arrow points down — `docs/ecosystem.md` §1.1).
+CODE_LINT_CORE_DISPATCH = ('src', 'clacoto', 'clacoto', 'clacoto_hook.py')
+# The variable a hooks.json command substitutes with the plugin's own install directory.
+CODE_LINT_PLUGIN_ROOT_VAR = '${CLAUDE_PLUGIN_ROOT}'
+# File extensions a bare hook argument is treated as a path with (a bare group name is not a path).
+CODE_LINT_PLUGIN_PATH_EXTS = ('.py', '.sh', '.js', '.mjs', '.ts')
 
 # T5: libraries that reach outward. Importing one is fine when the file also stubs it;
 # the finding is advisory — a lib imported only for its exception classes is legitimate.
@@ -647,6 +658,82 @@ def code_lint_hook_card(path) -> dict:
     return {key: ast.literal_eval(value) for key, value in card.items()} if card else {}
 
 
+def code_lint_hook_dispatcher(base) -> dict:
+    """The core dispatcher's wiring: target `Event[:matcher]` → its checks' files, kinds, budgets.
+
+    Read through `ast`, not imported: registration is data, and the check must not hand its trust
+    (nor its interpreter) to the module under check.
+
+    Search: core dispatcher tables, event target registration, CLACOTO_HOOK_EVENTS
+    """
+    spot = Path(base).joinpath(*CODE_LINT_CORE_DISPATCH)
+    if not spot.is_file():
+        return {}
+
+    try:
+        tree = ast.parse(spot.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, SyntaxError):
+        return {}
+
+    tables = {}
+    for one in tree.body:
+        names = ([t.id for t in one.targets if isinstance(t, ast.Name)]
+                 if isinstance(one, ast.Assign) else [])
+        for name in names:
+            tables[name] = one.value
+
+    checks = tables.get('CLACOTO_HOOK_CHECKS')
+    events = tables.get('CLACOTO_HOOK_EVENTS')
+
+    if not (isinstance(checks, ast.Dict) and isinstance(events, ast.Dict)):
+        return {}
+
+    try:
+        rows = {ast.literal_eval(key): ast.literal_eval(val)
+                for key, val in zip(checks.keys, checks.values)}
+    except ValueError:
+        return {}
+
+    out = {}
+    for key, val in zip(events.keys, events.values):
+        try:
+            event, matcher = ast.literal_eval(key)
+            names = ast.literal_eval(val)
+        except ValueError:
+            continue
+        entries = [rows[name] for name in names if isinstance(rows.get(name), dict)]
+        if len(entries) != len(names):
+            continue                          # a name the checks table does not know — said below
+        out[f'{event}:{matcher}' if matcher else str(event)] = {
+            'event': str(event), 'matcher': str(matcher),
+            'files': [str(one.get('file') or '') for one in entries],
+            'kinds': tuple(str((one.get('kind_by_event') or {}).get(event) or one.get('kind') or '')
+                           for one in entries),
+            'budget_ms': sum(float(one.get('budget_ms') or 0) for one in entries)}
+
+    return out
+
+
+def code_lint_hook_command_tokens(command) -> list:
+    """The path-like tokens of one hooks.json command or arg string, with the plugin root substituted.
+
+    `${CLAUDE_PLUGIN_ROOT}/` goes away with its slash, so a root-anchored command reads as a
+    repo-relative path the caller resolves; a bare `$CLAUDE_PLUGIN_ROOT` leaves no path token at all.
+
+    Search: hooks.json command path tokens, plugin root substitution, command argument paths
+    """
+    substituted = command.replace(f'{CODE_LINT_PLUGIN_ROOT_VAR}/', '').replace('$CLAUDE_PLUGIN_ROOT', '')
+    tokens = []
+    try:
+        parts = shlex.split(substituted)
+    except ValueError:
+        parts = substituted.split()
+    for part in parts:
+        if '/' in part or part.endswith(CODE_LINT_PLUGIN_PATH_EXTS):
+            tokens.append(part)
+    return tokens
+
+
 def _is_nested_checkout(folder: Path) -> bool:
     """A directory holding a `.git` of its own — a linked worktree or a nested clone.
 
@@ -825,19 +912,16 @@ def _hook_base_of(path: Path):
 def _hook_wired_files(base: Path) -> frozenset:
     """Every file the repo's `hooks/hooks.json` references, resolved to absolute paths.
 
-    The same resolution the two prechecks use, reused not copied: the `plugin` check's command
-    tokens (`_deploy_plugin_command_tokens` — `${CLAUDE_PLUGIN_ROOT}` substituted, command and
-    args alike) and the `hooks` check's core dispatcher targets (`_dispatcher_of` — an event
-    argument stands for the files its table lists). A registry that does not read
-    references nothing: the card side of `_is_hook_file` still answers for the files themselves.
+    The same resolution the two prechecks use, reused not copied: the command tokens
+    (`code_lint_hook_command_tokens` — `${CLAUDE_PLUGIN_ROOT}` substituted, command and
+    args alike) and the core dispatcher targets (`code_lint_hook_dispatcher` — an event
+    argument stands for the files its table lists). The readers live on this floor and the
+    deploy checks import them from here — the arrow points down (`code_` < `deploy_`).
+    A registry that does not read references nothing: the card side of `_is_hook_file`
+    still answers for the files themselves.
 
     Search: hooks.json referenced files, plugin root resolution, event target hook files
     """
-    # ⚠ Local imports: `deploy_hooks` imports this module at its top — the resolution is borrowed
-    # at call time, when both modules are whole, not at import time in a circle.
-    from clacoto.deploy_.deploy_hooks import _dispatcher_of   # noqa: PLC0415
-    from clacoto.deploy_.deploy_plugin import _deploy_plugin_command_tokens  # noqa: PLC0415
-
     registry = base / 'hooks' / 'hooks.json'
 
     try:
@@ -853,7 +937,7 @@ def _hook_wired_files(base: Path) -> frozenset:
     if not isinstance(events, dict):
         return frozenset()
 
-    dispatch = _dispatcher_of(base)
+    dispatch = code_lint_hook_dispatcher(base)
     out = set()
 
     def add(token: str) -> None:
@@ -871,7 +955,7 @@ def _hook_wired_files(base: Path) -> frozenset:
                 if not isinstance(entry, dict):
                     continue
 
-                for token in _deploy_plugin_command_tokens(str(entry.get('command') or '')):
+                for token in code_lint_hook_command_tokens(str(entry.get('command') or '')):
                     add(token)
 
                 args = entry.get('args') or []
@@ -886,7 +970,7 @@ def _hook_wired_files(base: Path) -> frozenset:
                         for rel in dispatch[arg]['files']:
                             add(rel)
                     else:
-                        for token in _deploy_plugin_command_tokens(arg):
+                        for token in code_lint_hook_command_tokens(arg):
                             add(token)
 
     return frozenset(out)

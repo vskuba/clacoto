@@ -66,7 +66,6 @@ per dispatcher process, as the agent pays for it: one line, not one per check.
 Search: check the hook wiring before a layer push; run every registered hook live; hooks.json
 against the hook files; is a hook registered and missing.
 """
-import ast
 import json
 import os
 import re
@@ -76,7 +75,8 @@ import time
 
 from pathlib import Path
 
-from clacoto.code_.code_lint import code_lint_hook_card, code_lint_is_hook
+from clacoto.code_.code_lint import (CODE_LINT_CORE_DISPATCH, code_lint_hook_card,
+                                     code_lint_hook_dispatcher, code_lint_is_hook)
 from clacoto.deploy_.deploy_smoke import deploy_smoke_env_clean, deploy_smoke_probe
 from clacoto.file_.file_walk import file_walk
 
@@ -91,9 +91,6 @@ DEPLOY_HOOKS_REGISTRY = ('hooks', 'hooks.json')
 # The group names of the retired group route: a registry that still carries one runs nothing
 # behind it. Same list the launcher passes in silence (`claude_plugin_launcher`).
 DEPLOY_HOOKS_RETIRED_GROUPS = ('pre-write', 'pre-bash', 'post-bash')
-# The core dispatcher module: its tables are the registration of every event, read through
-# `ast` — a registry argument like `Stop` names the dispatcher.
-DEPLOY_HOOKS_CORE_DISPATCH = ('src', 'clacoto', 'clacoto', 'clacoto_hook.py')
 DEPLOY_HOOKS_TARGET_RE = re.compile(r'^[A-Za-z]+(?::[^:]*)?$')
 # `hook.sh` arguments that are not hooks: the launcher routes them itself (`claude_plugin_hook.py`).
 DEPLOY_HOOKS_LAUNCH_ARGS = ('session',)
@@ -198,7 +195,7 @@ def deploy_hooks(root='.') -> list:
     if bad:
         return [_note(f'the registry does not read: {bad}')]
 
-    dispatch = _dispatcher_of(base)
+    dispatch = code_lint_hook_dispatcher(base)
     wired: dict = {}
     targets: dict = {}
 
@@ -265,7 +262,7 @@ def deploy_hooks(root='.') -> list:
 
         # The dispatcher processes, one per registered target: the checks above ran alone, this
         # loop asks the merged process — its cost is the sum of its checks' budgets, one line.
-        core = base.joinpath(*DEPLOY_HOOKS_CORE_DISPATCH)
+        core = base.joinpath(*CODE_LINT_CORE_DISPATCH)
         for arg in sorted(targets):
             left = DEPLOY_HOOKS_BUDGET - (time.monotonic() - started)
             if left <= 0:
@@ -365,62 +362,6 @@ def _registry_of(registry: Path) -> tuple:
                                 'arg': str(arg)})
 
     return out, ''
-
-
-def _dispatcher_of(base: Path) -> dict:
-    """The core dispatcher's wiring: target `Event[:matcher]` → its checks' files, kinds, budgets.
-
-    Read through `ast`, not imported: registration is data, and the check must not hand its trust
-    (nor its interpreter) to the module under check.
-
-    Search: core dispatcher tables, event target registration, CLACOTO_HOOK_EVENTS
-    """
-    spot = base.joinpath(*DEPLOY_HOOKS_CORE_DISPATCH)
-    if not spot.is_file():
-        return {}
-
-    try:
-        tree = ast.parse(spot.read_text(encoding='utf-8'))
-    except (OSError, UnicodeDecodeError, SyntaxError):
-        return {}
-
-    tables = {}
-    for one in tree.body:
-        names = ([t.id for t in one.targets if isinstance(t, ast.Name)]
-                 if isinstance(one, ast.Assign) else [])
-        for name in names:
-            tables[name] = one.value
-
-    checks = tables.get('CLACOTO_HOOK_CHECKS')
-    events = tables.get('CLACOTO_HOOK_EVENTS')
-
-    if not (isinstance(checks, ast.Dict) and isinstance(events, ast.Dict)):
-        return {}
-
-    try:
-        rows = {ast.literal_eval(key): ast.literal_eval(val)
-                for key, val in zip(checks.keys, checks.values)}
-    except ValueError:
-        return {}
-
-    out = {}
-    for key, val in zip(events.keys, events.values):
-        try:
-            event, matcher = ast.literal_eval(key)
-            names = ast.literal_eval(val)
-        except ValueError:
-            continue
-        entries = [rows[name] for name in names if isinstance(rows.get(name), dict)]
-        if len(entries) != len(names):
-            continue                          # a name the checks table does not know — said below
-        out[f'{event}:{matcher}' if matcher else str(event)] = {
-            'event': str(event), 'matcher': str(matcher),
-            'files': [str(one.get('file') or '') for one in entries],
-            'kinds': tuple(str((one.get('kind_by_event') or {}).get(event) or one.get('kind') or '')
-                           for one in entries),
-            'budget_ms': sum(float(one.get('budget_ms') or 0) for one in entries)}
-
-    return out
 
 
 def _of_argument(one: dict, dispatch: dict) -> list:

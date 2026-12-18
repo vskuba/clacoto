@@ -117,55 +117,9 @@ PROJECT_TOOLS_WIDTH = 20
 # Package plumbing is not a tool; tests live next to the module and are not asked into the list.
 PROJECT_TOOLS_SKIP = ('__init__',)
 PROJECT_TOOLS_SUFFIX_SKIP = ('_test',)
-# A word in a module name weighs more than a word in the summary; shorter than three
-# letters is noise, not a word. The "Search:" phrase weighs above the title — it is the
-# author's intent in words — but that phrase alone is not enough: a hit turns strong
-# from two matching words or a matching title on top.
-PROJECT_TOOLS_FIND_WEIGHT = {'name': 3.0, 'summary': 1.0, 'search': 1.5}
-PROJECT_TOOLS_FIND_MIN = 3
 # The English spelling of the layer's search line (the shared pattern matches the Russian one).
 PROJECT_TOOLS_SEARCH_LINE = re.compile(r'^\s*Search:\s*(.+?)\s*\.?\s*$', re.IGNORECASE)
-PROJECT_TOOLS_FIND_STEM = 5      # shared prefix length from which words count as kin —
-                                 # the same as `TOOL_FIND_MIN_STEM` in the layer: three
-                                 # letters ("sear") kinship search with searching, four —
-                                 # resolve with resolution
-PROJECT_TOOLS_FIND_CONTAIN = 0.6  # containment kinship only when the shorter word is at least
-                                 # this fraction of the longer: an inflected form keeps most of
-                                 # the word ("login" in "relogin", 5/7), a mere substring does not
-                                 # ("board" in "dashboard", 5/9; "pay" in "payment", 3/7) — the
-                                 # latter is a letter match, not a sense match
 PROJECT_TOOLS_SUGGEST = 6        # ceiling of the "did you mean" hints
-
-# Generic action words: a local hit resting on one of these alone carries no signal, so it
-# does not join the ranked list at all. Measured, not guessed: word document
-# frequency over the 539 module summaries/Search lines of the layer (476) plus a consumer
-# project (63). The cut-off is a 1.0% DF share — a word in at least ~1 tool of 100 is common
-# background. Above it the generic actions are check 5.2%, run 4.8%, find 4.5%, search 3.7%,
-# list 3.2%, query 2.8%, read 2.8%, test 1.9%, new 1.7%, status 1.3%, take 1.3%, state 1.3%,
-# open 2.2%, create 1.5%. A DF cut-off alone cannot pick the list: the subjects database
-# (4.5%), frame (4.3%), page (10%), code (8.2%), brand (2.8%), prod (2.8%) outrank query/test
-# yet must stay content — the live queries (`~/.cache/tool_usage/usage.jsonl`, synthetic/probe
-# dropped) show a subject pins one namespace (database→db_/mysql_, brand→brand_,
-# processor→provider_) while a generic action spans them or is a mere connector. So the list
-# is the generic *action* verbs/nouns, not every high-DF word. The sub-threshold verbs
-# (show/get/make/do/view/look/see/peek/verify/validate/verification/capture/shoot/fetch/
-# receive/start/launch) are included because the ru->en map uses them as the primary translation
-# of the Russian generic verbs that dominate the live journal (the "check/verify" verb 89x,
-# the "look/show" verb 43x, "find" 18x, "capture/take" 35x, "read" 28x, plus "make" and "get")
-# — a group is judged by its first English form, so those Russian queries gate exactly like
-# their English twins. The benches confirm no right tool rests on a generic word alone.
-# (The measured DF-share cut-off for "common background" behind this list was 1%.)
-PROJECT_TOOLS_FIND_GENERIC = frozenset((
-    'check', 'checks', 'verify', 'validate', 'verification', 'test',
-    'show', 'view', 'look', 'see', 'peek',
-    'get', 'fetch', 'receive',
-    'list', 'run', 'start', 'launch',
-    'find', 'search',
-    'make', 'do', 'new',
-    'status', 'state', 'query', 'read',
-    'take', 'capture', 'shoot',
-    'create', 'add', 'open',
-))
 
 
 def project_tools_declaration(root, rel: str) -> Path:
@@ -339,108 +293,6 @@ def project_tools_list_text(root) -> str:
         lines.append(f'  {record["name"]:<{PROJECT_TOOLS_WIDTH}} {summary}')
         lines.append(f'  {"":<{PROJECT_TOOLS_WIDTH}} run: {project_entry_shown()} {run} [args…]')
     return '\n'.join(lines)
-
-
-def project_tools_local_find(query: str, root=None, records=None, limit: int = 0) -> list[dict]:
-    """Our own hits over module docstrings — what the shared layer does not index.
-
-    Search: search project tools, local index find, module docstring search, find a project tool by intent
-
-    The shared layer ranks **function** docstrings, while a module's intent lives in
-    the **module** docstring (its first line, the same one `list` shows, plus the
-    "Search: ..." lines under it). So that such a module does not get lost in a lucky
-    answer, it is ranked here; the backend decides which hits are strong and how many
-    go first. Kinship is lexical: the same word, a shared prefix, containment — only
-    the main path, `tool_find`, substitutes for morphology.
-
-    A Cyrillic query is expanded by `tool_find_query_groups` — the very function the
-    shared path scores by, no second copy of the dictionary walk: each query word
-    groups with its English translations from `tool_find_ru_en.txt`, every form of the
-    group scores (the same weighting rule as the shared layer), and coverage counts
-    the best kinship per group — concepts, not word forms. So an English module
-    docstring answers a Russian query, and a Latin token inside a Russian query (a
-    queue name) no longer looks like a whole answer on its own. An English query
-    groups into single words and scores exactly as before.
-
-    A hit surfaces only when a **content** word of the query matches it — not a lone generic
-    action (check/query/show/…): `PROJECT_TOOLS_FIND_GENERIC` is the measured generic-word list
-    and `_project_tools_group_generic` judges each concept by its first English form. A module
-    matched only by a generic verb (`report_check` on "check a deploy in CircleCI") is noise and
-    stays out of the block; the right tool that answers a content word still surfaces, including
-    when the local index is its only route.
-
-    Args:
-        query: what needs doing, in plain words.
-        root: the project root; the inventory comes from its tool directories.
-        records: a ready inventory (`project_tools_index`); empty — the inventory of `root`.
-        limit: how many candidates to return; 0 — the shared layer's ceiling.
-
-    Returns:
-        list[dict]: inventory records with a `score` field, the best first; no matches
-        — empty. Field names are the ones the backend expects: `name`, `summary`,
-        `module` — by the latter the backend recognizes a module the shared layer has
-        already shown.
-    """
-    from clacoto.tool_.tool_find import TOOL_FIND_LIMIT, tool_find_query_groups
-
-    groups = tool_find_query_groups(query)
-    records = project_tools_index(root) if records is None else records
-    # The generic concepts of this query: a hit resting on these alone carries no signal and
-    # does not surface (the content gate below). Judged once per query, not per record.
-    generic = {group for group in groups if _project_tools_group_generic(group)}
-
-    out = []
-    for record in records:
-        if record['broken'] or not record['runnable']:
-            continue
-        haystacks = {'name': record['name'].replace('_', ' ').lower(),
-                     'summary': record['summary'].lower(),
-                     'search': (record.get('search') or '').lower()}
-        score = 0.0
-        best = {}
-        content_kin = 0.0   # the best kinship a CONTENT (non-generic) concept reached
-        for group in groups:
-            kin_best = 0.0
-            for token in group:
-                for field, weight in PROJECT_TOOLS_FIND_WEIGHT.items():
-                    kin = max((_project_tools_kin(token, word)
-                               for word in haystacks[field].split()), default=0.0)
-                    score += weight * kin
-                    kin_best = max(kin_best, kin)
-            if kin_best:
-                best[group] = kin_best
-                if group not in generic:
-                    content_kin = max(content_kin, kin_best)
-        # The content gate: a tool enters the local block only when a CONTENT word of the query
-        # matches it — not a lone generic verb/noun (check/query/show/…). `report_check` on
-        # "check a deploy in CircleCI" or `dashboard_` on "query the database" matched only the
-        # generic word and pushed the real answer down; with no content concept matched the hit
-        # is noise and stays out. The score/coverage/kin fields keep their meaning for the rest.
-        if score and content_kin:
-            item = dict(record)
-            item['score'] = round(score, 2)
-            # Coverage — like the shared layer's: by word quality, not by their count,
-            # and by concept (the group), not by word form — a translation does not
-            # dilute it. Without it a module matched by one common word would look
-            # fully covered, and a chain on soft separators would glue into a single step.
-            item['coverage'] = round(sum(best.values()) / len(groups), 2) if groups else 0.0
-            # The best kinship any concept reached: the backend tells a real word match (1.0,
-            # or a shared prefix 0.9) from a hit that rests only on containment (0.5). The
-            # field rides along as a diagnostic; in the merged list a fragment-only hit no
-            # longer needs a special gate — the shared scorer multiplies by coverage, and a
-            # substring row sinks under a real answer by its weight (`_halves`).
-            item['kin'] = round(max(best.values()), 2) if best else 0.0
-            out.append(item)
-
-    out.sort(key=lambda item: (-item['score'], item['module']))
-    return out[:(limit or TOOL_FIND_LIMIT)]
-
-
-# Deprecated alias of `project_tools_local_find` — the object-first name (docs/tool_pattern.md).
-# Kept only for callers outside the layer (a consumer project's `.clacoto/tools/clacoto_/
-# clacoto_find.py` imports the old name); a layer caller uses the new one. An assignment, not a
-# `def`, so the old action-before-object name does not re-enter the grammar gate.
-project_tools_find_local = project_tools_local_find
 
 
 def project_tools_resolve(name: str, root='.', records=None) -> dict:
@@ -1472,7 +1324,7 @@ def _project_tools_default_find_cls() -> type:
     """
     global _PROJECT_TOOLS_FIND_CLS
     if _PROJECT_TOOLS_FIND_CLS is None:
-        from clacoto.tool_.tool_find_project import ToolFindProject
+        from clacoto.tool_.tool_find_project import ToolFindProject, tool_find_project_local_find
 
         class ProjectToolsFind(ToolFindProject):
             """A project's word search without its own search file: the tool roots plus the shared layer."""
@@ -1486,7 +1338,7 @@ def _project_tools_default_find_cls() -> type:
 
             def local(self, query: str, limit: int) -> list[dict]:
                 """Hits over module docstrings — what the shared layer does not index."""
-                return project_tools_local_find(query, root=self._root, limit=limit)
+                return tool_find_project_local_find(query, root=self._root, limit=limit)
 
         _PROJECT_TOOLS_FIND_CLS = ProjectToolsFind
     return _PROJECT_TOOLS_FIND_CLS
@@ -2968,48 +2820,6 @@ def _project_tools_main_guard(tree: ast.Module) -> bool:
     return False
 
 
-def _project_tools_group_generic(group: tuple) -> bool:
-    """Whether a query concept is a generic action that carries no signal on its own.
-
-    A group is judged by its first English form: an English query word is its own group, a
-    Cyrillic word groups with its `tool_find_ru_en.txt` translations and the first translation
-    is the primary one (the Russian verb for "check" groups as check verify validate, judged by
-    `check`). So a Russian generic verb gates exactly like its English twin. A word with no
-    English form (an untranslated Cyrillic token) is content — it may name a subject. The list
-    is `PROJECT_TOOLS_FIND_GENERIC`, measured from the corpus DF and the live queries.
-    """
-    from clacoto.tool_.tool_find import TOOL_FIND_CYRILLIC
-
-    representative = next((token for token in group if not TOOL_FIND_CYRILLIC.search(token)),
-                          group[0])
-    return representative in PROJECT_TOOLS_FIND_GENERIC
-
-
-def _project_tools_kin(want: str, token: str) -> float:
-    """How close a query word is to an index word: identical — 1.0, a common prefix — 0.9, containment — 0.5.
-
-    Containment counts only when the shorter word is a substantial part of the longer
-    (`PROJECT_TOOLS_FIND_CONTAIN`): an inflected form keeps most of the word, while a short
-    token that merely sits inside a longer one ("board" in "dashboard", "pay" in "payment")
-    is a letter match, not a sense match, and earns nothing.
-    """
-    if want == token:
-        return 1.0
-    stem = min(len(want), len(token))
-    common = 0
-    while common < stem and want[common] == token[common]:
-        common += 1
-    if common >= PROJECT_TOOLS_FIND_STEM:
-        return 0.9
-    # containment catches an inflected form, not a preposition against a word: a short word inside
-    # a long one is a letter match, not a sense match, hence the length threshold and the ratio
-    short, long = sorted((len(want), len(token)))
-    if (short >= PROJECT_TOOLS_FIND_MIN and (want in token or token in want)
-            and short / long >= PROJECT_TOOLS_FIND_CONTAIN):
-        return 0.5
-    return 0.0
-
-
 def _project_tools_short(flat: str, root) -> str:
     """A short name — `pkg.mod` by the `/*/flat.py` file in the tool directories, then `flat_.py`; then the layer directory.
 
@@ -3208,6 +3018,19 @@ def _project_tools_event_mine(event: dict, labels: set, root) -> bool:
     except (ValueError, OSError):
         return False
     return True
+
+
+# Deprecated doors of the local scorer: `project_tools_local_find` and its older twin
+# `project_tools_find_local` moved to the tool_ floor as `tool_find_project_local_find` when
+# the core edges were cut (`project` < `tool_`, docs/ecosystem.md §1.1). The names keep answering
+# here for callers outside the layer (a consumer project's clacoto_find imports them); the import
+# stays lazy so `cct list`/run does not pay for the search backend. Both names answer the same
+# object — the alias registry keeps the rows.
+def __getattr__(name: str):
+    if name in ('project_tools_local_find', 'project_tools_find_local'):
+        from clacoto.tool_.tool_find_project import tool_find_project_local_find
+        return tool_find_project_local_find
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 if __name__ == '__main__':

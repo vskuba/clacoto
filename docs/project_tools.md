@@ -229,12 +229,15 @@ If stems match in two packages — the short name refuses to guess and asks for 
 `list` in that case prints the full launch lines right away.
 
 All this — public layer functions, the project does not override them: `project_tools_index(root)`
-(the inventory; accepts both the project root and the tools directory itself), `project_tools_local_find(query,
-records=…, limit=…)` and `project_tools_resolve(name, records=…)` work over a ready inventory,
+(the inventory; accepts both the project root and the tools directory itself) and
+`project_tools_resolve(name, records=…)` work over a ready inventory,
 not touching someone else's files. A copy of the indexer or resolver in the project is not needed — from the project in
-the search only the search subclass (§6) and an optional rename hook remain. The old name
-`project_tools_find_local` is kept as a deprecated alias of `project_tools_local_find` for callers
-outside the layer; new code uses the object-first name.
+the search only the search subclass (§6) and an optional rename hook remain. The local scorer
+stands on the tool_ floor as `tool_find_project_local_find` (`tool_/tool_find_project.py` — it
+ranks with the shared query groups, so it belongs beside them; the core floors, `project` < `tool_`).
+The old names `project_tools_local_find` and `project_tools_find_local` keep answering from
+`project_tools` as lazy doors to the same object for callers outside the layer (the alias registry);
+new code imports the tool_ name.
 
 ## 6. Search and renames: the fixed `clacoto_` files
 
@@ -251,11 +254,11 @@ class ClacotoFind(ToolFindProject):
         return clacoto_tool_dirs(ROOT)   # .clacoto/tools (and the old ones, while they exist)
 
     def local(self, query, limit):  # your own finds on top (optional)
-        return project_tools_local_find(query, records=project_tools_index(ROOT), limit=limit)
+        return tool_find_project_local_find(query, records=project_tools_index(ROOT), limit=limit)
 ```
 
 `local` is needed because the common layer ranks the **function** docstrings, while a project
-module's intention lives in the **module** docstring; `project_tools_local_find` ranks by
+module's intention lives in the **module** docstring; `tool_find_project_local_find` ranks by
 it (the name weighs more than the description, the stop words are common with the layer). A Cyrillic
 query is expanded by the same `tool_find_query_groups` the shared path scores by: every form of a
 word group (the original and its `tool_find_ru_en.txt` translations) scores, and coverage counts

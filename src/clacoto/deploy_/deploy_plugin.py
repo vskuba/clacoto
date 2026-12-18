@@ -21,10 +21,11 @@ Search: plugin manifest check; hook wiring check; stale plugin install; skill fr
 """
 import json
 import os
-import shlex
 import subprocess
 import tomllib
 from pathlib import Path
+
+from clacoto.code_.code_lint import code_lint_hook_command_tokens
 
 DEPLOY_PLUGIN_CHECK = 'plugin'
 DEPLOY_PLUGIN_STOP = 'stop'
@@ -35,13 +36,6 @@ DEPLOY_PLUGIN_DIRS = ('hooks', 'skills', 'scripts')
 
 # Upstream refs tried in order for the version bump and the staleness compare; the first that exists wins.
 DEPLOY_PLUGIN_UPSTREAM_REFS = ('origin/master', 'origin/main')
-
-# The variable a hooks.json command substitutes with the plugin's own install directory.
-DEPLOY_PLUGIN_ROOT_VAR = '${CLAUDE_PLUGIN_ROOT}'
-
-# File extensions a bare hook argument is treated as a path with (a bare group name is not a path).
-DEPLOY_PLUGIN_PATH_EXTS = ('.py', '.sh', '.js', '.mjs', '.ts')
-
 
 def deploy_plugin_manifest_check(base, changed=None, upstream_version=None):
     """Check the plugin manifests of one repo; findings are precheck-shaped (`check`/`level`/`where`/`what`).
@@ -254,12 +248,12 @@ def _deploy_plugin_hook_entry_check(base, event, entry, seen):
         return [_deploy_plugin_stop('hooks/hooks.json', f'event `{event}`: a command hook without a `command`')]
 
     findings = []
-    tokens = _deploy_plugin_command_tokens(command)
+    tokens = code_lint_hook_command_tokens(command)
     args = entry.get('args') or []
     if isinstance(args, str):
         args = [args]
     for arg in args:
-        tokens += _deploy_plugin_command_tokens(str(arg))
+        tokens += code_lint_hook_command_tokens(str(arg))
     for token in tokens:
         if token in seen:
             continue
@@ -394,27 +388,6 @@ def _deploy_plugin_frontmatter(text):
                 fields[key.strip()] = value.strip().strip('"').strip("'")
             return fields
     return None
-
-
-def _deploy_plugin_command_tokens(command):
-    """The path-like tokens of one command or arg string, with the plugin root substituted.
-
-    `${CLAUDE_PLUGIN_ROOT}/` goes away with its slash, so a root-anchored command reads as a
-    repo-relative path the caller resolves; a bare `$CLAUDE_PLUGIN_ROOT` leaves no path token at all.
-    """
-    substituted = command.replace(f'{DEPLOY_PLUGIN_ROOT_VAR}/', '').replace('$CLAUDE_PLUGIN_ROOT', '')
-    tokens = []
-    try:
-        parts = shlex.split(substituted)
-    except ValueError:
-        parts = substituted.split()
-    for part in parts:
-        if '/' in part or part.endswith(DEPLOY_PLUGIN_PATH_EXTS):
-            tokens.append(part)
-    return tokens
-
-
-
 
 
 def _deploy_plugin_wired_text(base):

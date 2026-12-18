@@ -79,7 +79,7 @@ _CLACOTO_ALIAS_ENV_SINCE = {
 # The reader seam where each old env name still supplies a value (the `where` of the derived row).
 # The declaring entry's owner is the place to ask; this is the place the fallback actually runs.
 _CLACOTO_ALIAS_ENV_WHERE = {
-    'PROJECT_AI_NAME': 'project/project_tools.py:3147',
+    'PROJECT_AI_NAME': 'project/project_tools.py:2996',
     'PROJECT_AI_*': 'project/project.py:112',
     'PROJECT_AI_PYTHON': 'scripts/claude_plugin/claude_plugin_launcher.py:79',
     'CLACOTO_PLUGIN_PYTHON': 'scripts/claude_plugin/claude_plugin_launcher.py:79',
@@ -153,9 +153,13 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('project_layout', 'config_root_layout', 'function',
                     'project/project.py:72', '2026-12-16', '2027-01-15',
                     'no live callers; only project_layout_test.py via the shim'),
-    DeprecatedAlias('project_tools_find_local', 'project_tools_local_find', 'function',
-                    'project/project_tools.py:441', '2026-12-15', '2027-01-15',
+    DeprecatedAlias('project_tools_find_local', 'tool_find_project_local_find', 'function',
+                    'project/project_tools.py:3029', '2026-12-15', '2027-01-15',
                     'no callers in repo; kept for older pinned consumer copies'),
+    DeprecatedAlias('project_tools_local_find', 'tool_find_project_local_find', 'function',
+                    'project/project_tools.py:3029', '2026-12-18', '',
+                    'the local scorer moved to the tool_ floor (project < tool_); cashier-service-ai '
+                    'clacoto_find.py imports the old name — a lazy door answers it'),
     DeprecatedAlias('tool_cli_closest', 'cli_argparse_closest', 'function',
                     'tool_/tool_cli.py:19', '2026-12-16', '2027-01-15',
                     'no callers; everyone uses cli_.cli_argparse'),
@@ -363,22 +367,22 @@ CLACOTO_ALIASES = (
                     'former floor folded out of module addresses (old-year statistics)'),
     # — the migrate codemod pairs (a third copy of the rename knowledge; drift-checked) —
     DeprecatedAlias('project_ai_', 'clacoto_', 'layout',
-                    'project/project_tools.py:1272', '2026-12-10', '',
+                    'project/project_tools.py:1136', '2026-12-10', '',
                     'migrate codemod: namespaces and symbols'),
     DeprecatedAlias('PROJECT_AI_', 'CLACOTO_', 'layout',
-                    'project/project_tools.py:1273', '2026-12-10', '',
+                    'project/project_tools.py:1137', '2026-12-10', '',
                     'migrate codemod: env keys and constants'),
     DeprecatedAlias('ProjectAi', 'Clacoto', 'layout',
-                    'project/project_tools.py:1274', '2026-12-10', '',
+                    'project/project_tools.py:1138', '2026-12-10', '',
                     'migrate codemod: class names'),
     DeprecatedAlias('project_ai:begin/end', 'clacoto:begin/end', 'layout',
-                    'project/project_tools.py:1271', '2026-12-10', '',
+                    'project/project_tools.py:1135', '2026-12-10', '',
                     'migrate codemod: the CLAUDE.md section markers'),
     DeprecatedAlias('py_modules', 'clacoto', 'layout',
-                    'project/project_tools.py:1232', '2026-12-10', '',
+                    'project/project_tools.py:1096', '2026-12-10', '',
                     'migrate codemod: the submodule home'),
     DeprecatedAlias('clacoto', '.clacoto/core', 'layout',
-                    'project/project_tools.py:1250', '2026-12-11', '',
+                    'project/project_tools.py:1107', '2026-12-11', '',
                     'migrate codemod: the layer folder into the layout container'),
 )
 

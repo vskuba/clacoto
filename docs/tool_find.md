@@ -258,13 +258,15 @@ layer does not index module docstrings, and the query "one-off database query" f
 database query", which is exactly what the human asked about.
 
 The local index scores by the same Cyrillic→English expansion as the shared layer (§4):
-`project_tools_local_find` takes the query groups from `tool_find_query_groups` — the very function
+`tool_find_project_local_find` (the local scorer of `tool_find_project.py`; it stood in
+`project_tools.py` as `project_tools_local_find` until the core floors were cut, `project` < `tool_`)
+takes the query groups from `tool_find_query_groups` — the very function
 the shared path uses, no second copy of the dictionary walk. Every form of a group scores with the
 local weights (the name 3.0, the summary 1.0, the "Search:" line 1.5), and coverage counts the best
 kinship per group — concepts, not word forms. So an English module docstring answers a Russian query,
 and a Latin token inside a Russian query (a queue name) is one concept of several, not a whole
 answer; an English query scores exactly as before. Containment counts as kinship only when the
-shorter word is a substantial part of the longer (`PROJECT_TOOLS_FIND_CONTAIN`): an inflected form
+shorter word is a substantial part of the longer (`TOOL_FIND_PROJECT_CONTAIN`): an inflected form
 keeps most of the word, while a short token merely sitting inside a longer one (`board` in
 `dashboard`, `pay` in `payment`) is a letter match, not a sense match, and earns nothing.
 
@@ -279,7 +281,7 @@ class ClacotoFind(ToolFindProject):
     def roots(self): return clacoto_tool_dirs(ROOT)    # go into tool_find as roots
 
     def local(self, query, limit):        # what the shared layer does not see
-        return project_tools_local_find(query, records=project_tools_index(ROOT), limit=limit)
+        return tool_find_project_local_find(query, records=project_tools_index(ROOT), limit=limit)
 
 if __name__ == '__main__':
     tool_find_project_main(ClacotoFind)  # argv parsing, output, exit code — in the base

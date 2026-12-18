@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 133 deprecated aliases. A row records the old name, its
+The layer answers to 134 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -46,7 +46,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `CLACOTO_PLUGIN_EVERYWHERE` | `CLAUDE_PLUGIN_OPTION_EVERYWHERE` | env-var | `scripts/claude_plugin/claude_plugin_launcher.py:87` | 2026-12-12 | — | env fallback: the new name is read first, the old second |
 | `CLACOTO_PLUGIN_PYTHON` | `CLAUDE_PLUGIN_OPTION_PYTHON` | env-var | `scripts/claude_plugin/claude_plugin_launcher.py:79` | 2026-12-12 | — | env fallback: the new name is read first, the old second |
 | `PROJECT_AI_*` | `CLACOTO_*` | env-var | `project/project.py:112` | 2026-12-10 | — | env fallback: the new name is read first, the old second |
-| `PROJECT_AI_NAME` | `CLACOTO_NAME` | env-var | `project/project_tools.py:3147` | 2026-12-10 | — | env fallback: the new name is read first, the old second |
+| `PROJECT_AI_NAME` | `CLACOTO_NAME` | env-var | `project/project_tools.py:2996` | 2026-12-10 | — | env fallback: the new name is read first, the old second |
 | `PROJECT_AI_PYTHON` | `CLAUDE_PLUGIN_OPTION_PYTHON` | env-var | `scripts/claude_plugin/claude_plugin_launcher.py:79` | 2026-12-12 | — | env fallback: the new name is read first, the old second |
 | `SQLLITE3_DIR` | `SQLITE3_DIR` | env-var | `ai_/ai_memory_short.py` | 2026-12-17 | — | env fallback: the new name is read first, the old second |
 | `[A-Za-z]+\d+_*` | `LLM_*_API_URL` | env-var | `ai_/ai_local.py:72` | 2026-12-15 | — | machine-shape family fallback (ai_local_env), not a fixed rename; covers every LLM_* suffix, registered on the primary family |
@@ -72,7 +72,8 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `project_path_in_install` | `config_root_in_install` | function | `project/project.py:70` | 2026-12-16 | 2027-01-15 | zero live callers; only project__test.py |
 | `project_root` | `config_root_project_root` | function | `project/project.py:65` | 2026-12-16 | — | still the layer's own primary name; 17 files import it from project.project |
 | `project_root_of_checkout` | `config_root_of_checkout` | function | `project/project.py:69` | 2026-12-16 | 2027-01-15 | zero live callers; only the identity assertion in project__test.py |
-| `project_tools_find_local` | `project_tools_local_find` | function | `project/project_tools.py:441` | 2026-12-15 | 2027-01-15 | no callers in repo; kept for older pinned consumer copies |
+| `project_tools_find_local` | `tool_find_project_local_find` | function | `project/project_tools.py:3029` | 2026-12-15 | 2027-01-15 | no callers in repo; kept for older pinned consumer copies |
+| `project_tools_local_find` | `tool_find_project_local_find` | function | `project/project_tools.py:3029` | 2026-12-18 | — | the local scorer moved to the tool_ floor (project < tool_); cashier-service-ai clacoto_find.py imports the old name — a lazy door answers it |
 | `project_worktree_php_run` | `php_worktree_run` | function | `project/project_worktree_php.py:12` | 2026-12-16 | 2027-01-15 |  |
 | `project_worktree_php_test` | `php_worktree_test` | function | `project/project_worktree_php.py:13` | 2026-12-16 | 2027-01-15 |  |
 | `project_worktree_php_up` | `php_worktree_up` | function | `project/project_worktree_php.py:14` | 2026-12-16 | 2027-01-15 |  |
@@ -94,17 +95,17 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `claude_gate_*_seen.json` | `claude_hook_gate_*_seen.json` | hook | `hooks/claude_hook/gate/claude_hook_gate.py:266` | 2026-12-13 | — | one release read-old-write-new (_seen_legacy) |
 | `claude_hook.gate.claude_gate_*` | `claude_hook.gate.claude_hook_gate_*` | hook | `clacoto_path.py:845` | 2026-12-13 | — | the gates moved once; folded to saturation in statistics |
 | `.clacoto/src/` | `.clacoto/tools/` | layout | `config_/config_root.py:130` | 2026-12-12 | — | CLACOTO_SRC_LEGACY_DIR, the intermediate layout |
-| `PROJECT_AI_` | `CLACOTO_` | layout | `project/project_tools.py:1273` | 2026-12-10 | — | migrate codemod: env keys and constants |
-| `ProjectAi` | `Clacoto` | layout | `project/project_tools.py:1274` | 2026-12-10 | — | migrate codemod: class names |
-| `clacoto` | `.clacoto/core` | layout | `project/project_tools.py:1250` | 2026-12-11 | — | migrate codemod: the layer folder into the layout container |
+| `PROJECT_AI_` | `CLACOTO_` | layout | `project/project_tools.py:1137` | 2026-12-10 | — | migrate codemod: env keys and constants |
+| `ProjectAi` | `Clacoto` | layout | `project/project_tools.py:1138` | 2026-12-10 | — | migrate codemod: class names |
+| `clacoto` | `.clacoto/core` | layout | `project/project_tools.py:1107` | 2026-12-11 | — | migrate codemod: the layer folder into the layout container |
 | `clacoto/` | `.clacoto/core/` | layout | `config_/config_root.py:157` | 2026-12-11 | — | CLACOTO_SUBMODULE_DIR; the rename-era submodule home |
 | `harness/` | `hooks/ + scripts/` | layout | `clacoto_path.py:79` | 2026-12-12 | — | former plugin floor, one more release as a fallback |
 | `plugin/` | `hooks/ + scripts/` | layout | `clacoto_path.py:739` | 2026-12-11 | — | former floor folded out of module addresses (old-year statistics) |
 | `plugins/` | `hooks/ + scripts/` | layout | `clacoto_path.py:81` | 2026-12-11 | — | former floor folded out of module addresses (old-year statistics) |
 | `project_ai/` | `.clacoto/` | layout | `config_/config_root.py:135` | 2026-12-10 | — | CLACOTO_LEGACY_DIR; read until migrate --layout |
-| `project_ai:begin/end` | `clacoto:begin/end` | layout | `project/project_tools.py:1271` | 2026-12-10 | — | migrate codemod: the CLAUDE.md section markers |
-| `project_ai_` | `clacoto_` | layout | `project/project_tools.py:1272` | 2026-12-10 | — | migrate codemod: namespaces and symbols |
-| `py_modules` | `clacoto` | layout | `project/project_tools.py:1232` | 2026-12-10 | — | migrate codemod: the submodule home |
+| `project_ai:begin/end` | `clacoto:begin/end` | layout | `project/project_tools.py:1135` | 2026-12-10 | — | migrate codemod: the CLAUDE.md section markers |
+| `project_ai_` | `clacoto_` | layout | `project/project_tools.py:1136` | 2026-12-10 | — | migrate codemod: namespaces and symbols |
+| `py_modules` | `clacoto` | layout | `project/project_tools.py:1096` | 2026-12-10 | — | migrate codemod: the submodule home |
 | `py_modules/` | `clacoto/` | layout | `config_/config_root.py:158` | 2026-12-10 | — | PROJECT_LEGACY_SUBMODULE_DIR; the submodule home before the rename |
 | `src/` | `.clacoto/tools/` | layout | `config_/config_root.py:146` | 2026-12-10 | — | PROJECT_LEGACY_TOOLS_DIR; the former project tools floor |
 | `tools/` | `src/clacoto/` | layout | `clacoto_path.py:72` | 2026-12-11 | — | the former flat layout floor; old checkouts keep it (_MARKER_OLD) |

@@ -775,6 +775,33 @@ def test_show_card_flag_matches_shared_cli(project, monkeypatch):
     assert tool_find_text(shared) in whole
 
 
+def test_kin_containment_needs_substantial_length():
+    """Containment is kinship only when the shorter word is a substantial part of the longer:
+    an inflected form keeps most of the word, a mere substring does not. `board` sits inside
+    `dashboard` and `pay` inside `payment`, but neither is a form of the other — no kinship."""
+    from clacoto.tool_.tool_find_project import _local_kin
+
+    assert _local_kin('board', 'dashboard') == 0.0
+    assert _local_kin('pay', 'payment') == 0.0
+    # an inflected form / a real compound keeps its kinship
+    assert _local_kin('payment', 'payments') == 0.9
+    assert _local_kin('login', 'relogin') == 0.5
+    assert _local_kin('queue', 'queue') == 1.0
+
+
+def test_group_generic_judges_by_first_english_form():
+    """The concept classifier: an English word is its own judge; a Cyrillic group is judged by its
+    first English translation; a content subject and an untranslated token are not generic."""
+    from clacoto.tool_.tool_find_project import _local_group_generic
+
+    assert _local_group_generic(('check',))
+    assert _local_group_generic(('проверить', 'check', 'verify', 'validate'))  # cyrillic-key: RU verb group — judged by its first English form (data)
+    assert _local_group_generic(('query',))
+    assert not _local_group_generic(('database',))
+    assert not _local_group_generic(('деплой', 'deploy', 'deployment'))  # cyrillic-key: RU subject group — content, not a generic action (data)
+    assert not _local_group_generic(('circleci',))
+
+
 # ————— private helpers —————
 
 @pytest.fixture(autouse=True)

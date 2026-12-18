@@ -14,6 +14,6 @@ from clacoto.cli_.cli_argparse import ToolArgumentParser, cli_argparse_closest
 __all__ = ['ToolArgumentParser', 'tool_cli_closest']
 
 # Deprecated alias of `cli_argparse_closest` — the object-alias pattern
-# (`project_tools_find_local = project_tools_local_find` in project_tools.py): an
+# (`project_git = config_root_git` in project.py): an
 # assignment, not a `def`, so the old name does not re-enter the grammar gate.
 tool_cli_closest = cli_argparse_closest
