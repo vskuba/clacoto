@@ -87,13 +87,16 @@ restates them for a reader of the layer alone.
 9. **Not only imports**: files on disk, env variables, HTTP ports and command calls are
    dependencies too and follow rules 1–8. Each channel has **one owner** that declares its
    name in one place (public API or extension point); consumers ask, never hard-code; an
-   absent owner degrades softly. Env names live in `docs/env_registry.md`.
+   absent owner degrades softly. Env names live in `docs/env_registry.md`; the paths and ports
+   of rule 9 have their own ledger — `clacoto.config_.config_channel` (§3.6).
 
 `code_deps` (`--layers`) enforces rules 1–4/6 on imports today: a universal tool reaching
 into the core is a finding (`stop` on a new/changed line, `look` on existing debt). The
-reverse-leak source guard (`tests/clacoto_ecosystem_test.py`) enforces rule 6 on names.
-The cycle floors (rule 7), the placement move of `tests_isolation` (rule 8) and the
-one-owner channel guard (rule 9) are being built.
+reverse-leak source guard (`tests/clacoto_ecosystem_test.py`) enforces rule 6 on names. The
+channel guard (`clacoto.clacoto.code_.code_channel`, the precheck `channels` line) enforces
+rule 9 on the literals: a path or port another owner declared, hard-coded in code, and env
+reads no registry declares (§3.4, §3.6). The cycle floors (rule 7) and the placement move of
+`tests_isolation` (rule 8) are the guards still being built.
 
 ## 2. How an extension plugs in today
 
@@ -365,6 +368,41 @@ semantic colour tokens live in the dashboard's one layout
 names a **meaning** (e.g. a series `kind: "failure"`), the renderer picks the token — so a new
 section inherits the palette without naming colours. The base only **discovers and folds**; it
 names no extension. Reading the stores and shaping the buckets is the extension's side.
+
+### 3.6 Paths and ports — the channel ledger (implemented)
+
+Rule 9 says a file on disk or an HTTP port is a dependency like an import: one owner declares
+the name, consumers ask. The ledger is `clacoto.config_.config_channel`; the guard is
+`clacoto.clacoto.code_.code_channel`, run as the precheck `channels` line. No extension name
+lives in either: the guard judges whatever is **declared**, and a declaration reaches it three
+ways —
+
+* **the base ledger**: `CONFIG_CHANNELS` names the layer's state folders (journal, report cache,
+  config home); an env row whose name ends in `PORT` and whose default is digits declares a
+  port, and a `~/…` path default declares a path — one place holds the value, the `owner` column
+  says who answers for it (`docs/env_registry.md` stays the same one registry for names).
+* **the repo declaration file** (§3.4): an extension's `.clacoto/env.json` is read by the same
+  derivation — declaring `CLACOTO_<DOMAIN>_PORT` with a default *is* declaring the port channel —
+  and the file may also be an object `{"vars": [...], "channels": [...]}`, the explicit rows
+  being `{"kind": "path"|"port", "name", "purpose", "owner"}`. A plain list keeps declaring
+  variables, so every existing file reads unchanged. The pip route is the same `clacoto_env`
+  registration carrying a `channels` key.
+* **the installed-plugin registry**: a scan of one repository sees the declarations of the other
+  plugins on the machine through `installed_plugins.json` (the file already routes the plugin
+  floors, §2.1) — read-only, failure-soft, self skipped. A plugin that declared nothing still
+  owns its state folder: the first folder under `~/.cache/<name>/` (or config/state/share) that
+  matches an installed plugin is treated as that plugin's channel by shape.
+
+**The verdict is directional, like the rules themselves.** Inside the base: a universal-tool
+file naming a core-owned path is the non-import twin of the tool→core import reach (rule 2); a
+plugin repo naming a core folder of the base is rule 3/9 (ask, don't copy); the base naming a
+plugin's folder is rule 6; plugin↔plugin is rule 5. Tool-owned folders are shared ground —
+rules 1–3 let everyone use tools. The ledger files themselves are exempt by design: the registry
+is exactly the one place where every layer's names live **as data**, and a declaration is not a
+consumer hard-coding; anywhere else the literal is a finding — `stop` on a new/changed line,
+`look` on existing debt (the `code_deps` split). A deliberate foreign literal (a test pinning
+another layer's wire format) carries a `# channel-owner: why` mark on its line and stays visible
+in the source instead of hidden in an allow-file.
 
 ## 4. Versioning: per-repo semver, one API level
 

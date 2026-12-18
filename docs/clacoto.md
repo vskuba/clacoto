@@ -56,7 +56,9 @@ The nine rules:
 `code_deps --layers` enforces the inward boundary (a universal tool reaching into the core
 is `stop` when new, `look` when existing debt); the ecosystem guard
 (`tests/clacoto_ecosystem_test.py`) enforces the reverse rule that the base never names a
-graduated extension. The full contract, the extension points and the versioning are in
+graduated extension; the channel guard (`code_channel`, the precheck `channels` line) enforces
+rule 9 on literals — a path or port of another owner, an env read the registry does not know
+(`docs/ecosystem.md` §3.6). The full contract, the extension points and the versioning are in
 `docs/ecosystem.md`; the rules are drawn in `docs/about/clacoto.html` (slide "Layers").
 
 ## 2. How it is connected

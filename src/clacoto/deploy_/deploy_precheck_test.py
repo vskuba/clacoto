@@ -817,6 +817,37 @@ def test_memory_limit_parsed_from_the_test_command():
     assert pc._memory_limit_mib('python -m pytest') == 0.0
 
 
+# ————— the rule-9 channel check as a gate line —————
+
+def test_channels_check_is_registered_after_eco():
+    """`channels` is a check of the set: in the order after `eco`, in the registry, one line."""
+    assert pc.DEPLOY_PRECHECK_ORDER.index('channels') == pc.DEPLOY_PRECHECK_ORDER.index('eco') + 1
+    assert pc._CHECKS['channels'] is pc._check_channels
+
+
+def test_channels_check_skips_without_code_dirs(tmp_path):
+    """A tree with no code floor — a note, not a finding and not a crash."""
+    found = pc._check_channels(tmp_path, None)
+    assert len(found) == 1 and found[0]['level'] == ''
+    assert 'skipped' in found[0]['what']
+
+
+def test_channels_check_reports_the_departing_files(tmp_path, monkeypatch):
+    """Guard findings land as `channels` rows; untouched files stay out of a departing run."""
+    (src := tmp_path / 'src').mkdir()
+    (src / 'a.py').write_text('X = 1\n', encoding='utf-8')
+    (src / 'b.py').write_text('Y = 2\n', encoding='utf-8')
+    monkeypatch.setattr(pc, 'code_channel_findings', lambda root, base='': [
+        {'file': str(src / 'a.py'), 'line': 1, 'kind': 'port', 'name': '9411', 'level': 'stop',
+         'what': 'hard-coded port of another owner `clacoto-x` (rule 9)'},
+        {'file': str(src / 'b.py'), 'line': 1, 'kind': 'env', 'name': 'CLACOTO_Z', 'level': 'look',
+         'what': 'env read no registry declares (rule 9)'}])
+    found = pc._check_channels(tmp_path, ['src/a.py'])
+    assert len(found) == 1 and found[0]['check'] == 'channels'
+    assert found[0]['level'] == 'stop' and 'port `9411`' in found[0]['what']
+    assert found[0]['where'] == 'src/a.py:1'
+
+
 # ————— fakes —————
 
 def _git(cwd, *args, env=None):

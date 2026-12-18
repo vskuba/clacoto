@@ -33,6 +33,7 @@ every deploy, and it is needed exactly every time.
 | `api`         | `clacoto_api` declarations | the frozen public names list changed without an API level bump — an extension's compatibility contract moved silently |
 | `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
 | `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
+| `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/ecosystem.md` §1.1 rule 9, §3.6); `look` is existing debt, `stop` is a new line |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
 | `collate`     | `mysql_collate_risks` | different collations in prod and locally — failure on prod |
@@ -95,6 +96,7 @@ from clacoto.file_.file_walk import file_walk
 from clacoto.code_.code_lint import code_lint
 from clacoto.clacoto.code_.code_deps import code_deps_layers
 from clacoto.clacoto.code_.code_eco import code_eco_reverse
+from clacoto.clacoto.code_.code_channel import code_channel_findings
 from clacoto.js_.js_check import js_check
 from clacoto.mysql_.migration.mysql_migration_check import mysql_migration_check_check
 from clacoto.mysql_.mysql_collate import mysql_collate_risks
@@ -135,7 +137,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'api',
                          'lock',
-                         'layers', 'eco',
+                         'layers', 'eco', 'channels',
                          'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin',
                          'hooks', 'memory')
@@ -900,6 +902,26 @@ def _check_eco(base: Path, going) -> list[dict]:
             if _going(base, one['file'], going)]
 
 
+def _check_channels(base: Path, going) -> list[dict]:
+    """The rule-9 channel guard: literals of another owner's paths, ports and env names.
+
+    ⚠ As in `layers` and `eco`, the rows are the departing files' in a normal run; `--whole`
+    is the debt survey. A hard-coded path/port of another layer, or an env read no registry
+    declares, is `stop` when its line is new or changed, `look` when existing (`docs/ecosystem.md`
+    §1.1 rule 9, §3.6). The declarations the guard judges come from `config_channel`: the base
+    ledger, this repo's declaration file, installed distributions, and the machine's plugin
+    registry — no extension name is known to the check itself.
+    """
+    if not any((base / one).is_dir() for one in ('src', 'hooks', 'scripts', 'bin')):
+        return [_note('channels', 'no code directory to walk — skipped')]
+
+    return [{'check': 'channels', 'level': one['level'],
+             'where': f"{_short(base, one['file'])}:{one['line']}",
+             'what': f"{one['kind']} `{one['name']}`: {one['what']}"}
+            for one in code_channel_findings(base, base=DEPLOY_PRECHECK_BASE)
+            if _going(base, one['file'], going)]
+
+
 def _check_js(base: Path, going) -> list[dict]:
     """Every page module must parse: a typo is a dead page.
 
@@ -1502,7 +1524,7 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt
            'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,
            'api': _check_api,
            'lock': _check_lock,
-           'layers': _check_layers, 'eco': _check_eco,
+           'layers': _check_layers, 'eco': _check_eco, 'channels': _check_channels,
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
