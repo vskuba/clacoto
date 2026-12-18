@@ -17,7 +17,9 @@ call; the approval stays manual (the button is the owner's).
 * `circleci_release_wait(slug, tag)` — polls the tag pipeline to `hold`
   (stood for approval), `success` or `failed`;
 * `circleci_release_timeline(slug, pipeline_number)` — the pipeline job trace:
-  one line per job, by start time, UTC.
+  one line per job, by start time, UTC;
+* `circleci_release_tag_semver(ref)` — the `(major, minor, patch)` of a
+  `refs/tags/[v]X.Y.Z[^]` ref, None for any other ref.
 
 The trace was born from reconciling a release with prod: `RESULT=SUCCESS` answers
 "the pipeline finished", while people ask another thing — **at what minute did
@@ -101,6 +103,29 @@ _UNRUN = ('', 'not_run', 'blocked', 'queued', 'pending', 'scheduled', 'action_pe
 _NONE = '-'
 
 
+def circleci_release_tag_semver(ref: str) -> tuple[int, int, int] | None:
+    """The release semver of a git ref: (major, minor, patch), None for any other ref.
+
+    Search: parse a tag ref into a semver triple, is this ref a release tag, version
+    numbers of a git ref without a tag object
+
+    A full ref line is read — `refs/tags/v1.2.3`, `refs/tags/1.2.3`, with the optional
+    `^` peeling mark at the end (the `^{}` form ls-remote appends to annotated tags is
+    another ref and does not parse, as `_TAG_RX` has always had it). A bare tag name
+    (`v1.2.3`) is not a ref — None.
+
+    Args:
+        ref: the full ref name, as `git ls-remote` prints it.
+
+    Returns:
+        tuple[int, int, int] | None: the three numbers, None otherwise.
+    """
+    m = _TAG_RX.match(ref)
+    if not m:
+        return None
+    return (int(m.group(2)), int(m.group(3)), int(m.group(4)))
+
+
 def circleci_release_next_tag(repo_dir: str = '.', prefix: str = '') -> str:
     """The next tag from origin tags: max semver + 1 to the patch.
 
@@ -115,11 +140,15 @@ def circleci_release_next_tag(repo_dir: str = '.', prefix: str = '') -> str:
     """
     best = (0, 0, 0, '', 'v')
     for ref in _ls_remote(repo_dir):
-        m = _TAG_RX.match(ref)
-        if m and (prefix == '' or m.group(1) == prefix):
-            got = (int(m.group(2)), int(m.group(3)), int(m.group(4)), ref, m.group(1))
-            if got[:3] > best[:3]:
-                best = got
+        semver = circleci_release_tag_semver(ref)
+        if semver is None:
+            continue
+        mark = 'v' if ref.startswith('refs/tags/v') else ''
+        if prefix != '' and mark != prefix:
+            continue
+        got = (*semver, ref, mark)
+        if got[:3] > best[:3]:
+            best = got
     if best[:3] == (0, 0, 0):
         raise RuntimeError('origin has no semver tag at all — wrong prefix?')
     major, minor, patch, _, mark = best

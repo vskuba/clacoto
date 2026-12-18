@@ -59,6 +59,30 @@ def test_release_tag_existing_tag_raises_without_tagging(monkeypatch):
     assert not any('tag' == argv[3] for argv in calls)
 
 
+def test_tag_semver_reads_release_refs():
+    """`refs/tags/[v]X.Y.Z[^]` becomes three numbers: the optional `v`, the optional `^`."""
+    assert release.circleci_release_tag_semver('refs/tags/v3.7.41') == (3, 7, 41)
+    assert release.circleci_release_tag_semver('refs/tags/0.1.10') == (0, 1, 10)
+    assert release.circleci_release_tag_semver('refs/tags/v1.2.3^') == (1, 2, 3)
+
+
+def test_tag_semver_is_none_for_other_refs():
+    """A branch, an unfinished version, the peel suffix `^{}`, a bare tag name — None."""
+    for ref in ('refs/heads/master', 'refs/tags/v3.7', 'refs/tags/v3.7.41.2',
+                'refs/tags/v3.7.41^{}', 'refs/tags/versionish', 'v3.7.41'):
+        assert release.circleci_release_tag_semver(ref) is None, ref
+
+
+def test_next_tag_reads_refs_through_the_public_parser(monkeypatch):
+    """`next_tag` is built on `tag_semver`: the highest patch rolls up, the prefix filters out
+    the tags that carry no mark, a branch never takes part."""
+    monkeypatch.setattr(release, '_run', _fake_run(
+        [], {'refs/tags/v0.1.9': _SHA, 'refs/tags/v0.2.0': _SHA, 'refs/tags/9.9.9': _SHA,
+             'refs/heads/master': _SHA}))
+
+    assert release.circleci_release_next_tag('/repo', prefix='v') == 'v0.2.1'
+
+
 # ── the trace ──
 
 def test_timeline_orders_jobs_by_start_over_workflows(monkeypatch):
@@ -288,6 +312,7 @@ def test_cli_timeline_needs_tag_or_pipeline(monkeypatch):
 
 
 def test_cli_timeline_without_visible_pipeline_stops(monkeypatch):
+    """The CLI stops by name when the branch shows no visible pipeline."""
     _cli_ready(monkeypatch)
     monkeypatch.setattr(release, 'circleci_api_pipeline', lambda slug, branch='': {})
 
