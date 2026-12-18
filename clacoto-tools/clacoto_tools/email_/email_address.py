@@ -185,7 +185,7 @@ def email_address_latin(text: str) -> str:
 
 
 # ── deprecated names — the old `email_.email_` API answers here, warn-once ──────
-# BotApp and other consumers still import `email_make`/`email_local`/`email_latin` and the
+# External consumers still import `email_make`/`email_local`/`email_latin` and the
 # `EMAIL_*` constants from `email_.email_`; the module path folds to `email_.email_address`
 # and these rebinds keep the old names working. Registered in clacoto_alias.CLACOTO_ALIASES.
 

@@ -247,7 +247,7 @@ async def browser_pool_session_open(name: str = '', url: str = '', storage_state
     Nothing is lost: on the requests themselves `Sec-Fetch-*` is set by Chromium, and set correctly.
 
     ⚠ **Proxy on the context, not on the browser.** Chromium here is one per process, and
-    had we set the exit at launch — all sessions would go through it at once. Match
+    had we set the exit at launch — all sessions would go through it at once. Consumer
     sites need the opposite: accounts are counted by external address, and each
     profile must have its own. That is exactly what a context gives without a second browser.
 

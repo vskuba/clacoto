@@ -9,7 +9,7 @@ which step the flow took and what reached the prompt — and that is decided by 
 substitution, not the answer text. The price of a live model here is high:
 
 * **the model is one for tests and prod.** The same node that answers `pytest` answers
-  live people on a match site; a suite run is answers taken from them;
+  live people on the production site; a suite run is answers taken from them;
 * **the run takes minutes.** Fifteen branching tests — five minutes;
 * **and it is non-deterministic.** A live run dropped the "reply to letter" branch check
   not by a breakdown but by a model decision: the parsing step decided no reply was needed and led
@@ -27,7 +27,7 @@ is already chosen.
 
 ⚠ For a short time a global `LLM_FAKE` lived here, leading any run to the substitute.
 It solved a task that no longer exists: while the suite ran the combat workflows
-of the match node, there was no other way to substitute its model. The tests moved to their own node
+of the prod node, there was no other way to substitute its model. The tests moved to their own node
 (`tests_llm/conftest.py`, header) — and the mode that had to be remembered
 on on the test machine and off on prod disappeared together with the argument.
 

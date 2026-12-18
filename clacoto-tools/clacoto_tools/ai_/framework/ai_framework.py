@@ -209,7 +209,7 @@ class AbstractAiFramework(ABC):
 
         ⚠⚠ For a short time a global `LLM_FAKE` stood here, leading any
         run to the substitute. It solved a task that no longer exists: while the suite ran
-        the combat workflows of the match node, there was no other way to substitute its model. With
+        the combat workflows of the prod node, there was no other way to substitute its model. With
         the tests moving to their own node (`tests_llm/conftest.py`, header) the argument
         disappeared — and with it the mode that had to be remembered on
         on the test machine and off on prod.

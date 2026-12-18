@@ -44,7 +44,7 @@ def redis_text(value, default: str = '') -> str:
     bytes gives the **Python representation**: `b'eyJhbGci…'` — together with the letter
     `b` and the quotes. The string looks almost right, and the eyes do not catch it.
 
-    In ExampleAi the token cache to the match site API was spoiled this way: the token was
+    In ExampleAi the token cache to the site's API was spoiled this way: the token was
     put in correctly, but read as `b'eyJ…'`, the site answered `401 IDX12709: CanReadToken()
     returned false` — and the panel **logged in again on every request** instead of one
     login for 12 hours. The site took it for password brute-forcing and blocked our address

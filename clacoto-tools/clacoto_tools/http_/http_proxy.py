@@ -10,8 +10,8 @@ projects, we would have gotten two assemblies of one URL and two different readi
 
 ## What this is for at all
 
-Match sites count accounts **by the external address**: from one IP they let several
-girls in, further logins get rejected. That is why a profile needs its own exit, and
+Consumer sites count accounts **by the external address**: from one IP they let several
+profiles in, further logins get rejected. That is why a profile needs its own exit, and
 needs it **in all doors at once** — the site sees the same account sometimes from the
 browser, sometimes from our HTTP, and different addresses look worse to it than one
 shared.
