@@ -1,0 +1,158 @@
+"""The cache sweeper on a fake Claude home: installed versions, fresh windows, live processes, throttle.
+
+Search: plugin cache sweep test fake home, keep installed newest two test, housekeeping throttle test.
+
+Every tree here lives under `tmp_path` and the clock is a parameter: the sweep is judged by
+which directories it reports and removes, never by wall-clock luck. The real home is never read.
+"""
+import json
+import os
+import time
+from pathlib import Path
+
+from clacoto.deploy_ import deploy_plugin_cache as pc
+
+NOW = 1_700_000_000.0                       # a fixed clock for every age arithmetic below
+
+
+def test_sweep_keeps_installed_and_the_two_newest_dry_by_default(tmp_path):
+    """Dry run lists the old ones and removes nothing; apply removes exactly them; the installed
+    and the two newest others stay.
+
+    Search: dry run lists without deleting, installed and two newest survive.
+    """
+    installed, others = _tree(tmp_path)
+    report = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, now=NOW)
+    assert sorted(report['dropped']) == sorted(str(one) for one in others[2:])
+    assert report['dropped'] and report['bytes'] > 0
+    assert all(one.is_dir() for one in [installed, *others])   # the report alone touched nothing
+
+    applied = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, apply=True, now=NOW)
+    assert sorted(applied['dropped']) == sorted(str(one) for one in others[2:])
+    assert not any(one.exists() for one in others[2:])
+    assert installed.is_dir() and others[0].is_dir() and others[1].is_dir()
+    assert applied['kept'] == 3 and applied['plugins'] == 1
+
+
+def test_sweep_never_removes_a_version_touched_within_the_window(tmp_path):
+    """Fresh versions stay regardless of the keep count — a running process may be in one; the
+    stale tail still goes.
+
+    Search: fresh twenty-four hours protection beats keep, stale versions still dropped.
+    """
+    installed = _version(tmp_path, 'acme', 'widget', 'installed', 200)
+    fresh = [_version(tmp_path, 'acme', 'widget', f'f{i}', hours)
+             for i, hours in ((0, 2), (1, 3), (2, 4))]
+    stale = _version(tmp_path, 'acme', 'widget', 'old', 50)
+    _registry(tmp_path, installed)
+    report = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, apply=True, now=NOW)
+    assert report['dropped'] == []                 # three fresh: all protected, keep never reached them
+    assert all(one.is_dir() for one in fresh + [installed, stale])
+
+
+def test_sweep_removes_nothing_when_the_registry_does_not_parse(tmp_path):
+    """A registry that exists but cannot be read leaves the installed version unknown — the whole
+    sweep stays read-only, apply included.
+
+    Search: unparseable registry stops deletion, unknown installed version protection.
+    """
+    installed, others = _tree(tmp_path)
+    _registry(tmp_path, installed).write_text('{not json', encoding='utf-8')
+    report = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, apply=True, now=NOW)
+    assert report['dropped'] == []
+    assert any('removes nothing' in one for one in report['notes'])
+    assert all(one.is_dir() for one in [installed, *others])
+
+
+def test_sweep_keeps_the_version_a_live_process_stands_in(tmp_path, monkeypatch):
+    """A process whose cwd is an otherwise-doomed version directory protects that directory.
+
+    Search: live process cwd protects cache version, proc root fake.
+    """
+    installed, others = _tree(tmp_path)
+    doomed = others[2]                             # aged 30 h: second oldest of the doomed pair
+    fake_proc = tmp_path / 'proc'
+    (fake_proc / '4242').mkdir(parents=True)
+    (fake_proc / '4242' / 'cwd').symlink_to(doomed)
+    report = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, apply=True, now=NOW,
+                                         proc_root=fake_proc)
+    assert report['dropped'] == [str(others[3])]   # only the oldest of the doomed pair goes
+    assert doomed.is_dir() and not others[3].exists()
+
+
+def test_sweep_on_a_home_without_cache_reports_and_returns(tmp_path):
+    """No cache directory at all: a note, an empty report, no crash."""
+    report = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, now=NOW)
+    assert report['dropped'] == [] and report['rows'] == []
+    assert any('nothing to sweep' in one for one in report['notes'])
+
+
+def test_installed_paths_collects_every_entry(tmp_path):
+    """The protection set is every `installPath` of the registry, resolved; a missing registry is
+    an empty set with a note, a broken one is `None`.
+
+    Search: registry installPath set, broken registry unsafe.
+    """
+    first, second = tmp_path / 'a', tmp_path / 'b'
+    registry = tmp_path / 'plugins' / 'installed_plugins.json'
+    registry.parent.mkdir(parents=True)
+    registry.write_text(json.dumps({'plugins': {
+        'w@acme': [{'installPath': str(first)}], 'z@acme': [{'installPath': str(second)}, 'junk'],
+        'skipped': 'not-a-list'}}), encoding='utf-8')
+    paths, note = pc.deploy_plugin_cache_installed_paths(tmp_path)
+    assert paths == {first.resolve(), second.resolve()} and note == ''
+    registry.unlink()
+    paths, note = pc.deploy_plugin_cache_installed_paths(tmp_path)
+    assert paths == set() and 'no installed_plugins.json' in note
+    registry.write_text('[1,2]', encoding='utf-8')
+    paths, note = pc.deploy_plugin_cache_installed_paths(tmp_path)
+    assert paths is None and 'no `plugins` table' in note
+
+
+def test_housekeep_runs_once_per_window(tmp_path):
+    """First call sweeps and marks the moment; later calls inside the window say when the last
+    ran; past the window the sweep runs again.
+
+    Search: housekeeping once a day marker, throttle window gc cache row.
+    """
+    marker = tmp_path / 'marker.json'
+    installed, others = _tree(tmp_path)
+    first = pc.deploy_plugin_cache_housekeep(now=NOW, marker=marker, claude_home=tmp_path)
+    assert first['ran'] and sorted(first['report']['dropped']) == sorted(str(one) for one in others[2:])
+    assert not any(one.exists() for one in others[2:])          # the housekeeping half removes
+    assert json.loads(marker.read_text(encoding='utf-8'))['last_run'] == NOW
+
+    quiet = pc.deploy_plugin_cache_housekeep(now=NOW + 6 * 3600, marker=marker, claude_home=tmp_path)
+    assert not quiet['ran'] and '6 h' in quiet['reason']
+
+    again = pc.deploy_plugin_cache_housekeep(now=NOW + 25 * 3600, marker=marker, claude_home=tmp_path)
+    assert again['ran'] and again['report']['rows']               # nothing left to drop, rows still told
+
+
+def _version(root: Path, market: str, plugin: str, name: str, age_hours: float) -> Path:
+    """One cached version directory: a file inside, both touched `age_hours` ago from NOW."""
+    one = root / 'plugins' / 'cache' / market / plugin / name
+    one.mkdir(parents=True)
+    payload = one / 'plugin.json'
+    payload.write_text('{}', encoding='utf-8')
+    stamp = NOW - age_hours * 3600
+    os.utime(payload, (stamp, stamp))
+    os.utime(one, (stamp, stamp))
+    return one
+
+
+def _registry(root: Path, keep: Path):
+    """A registry naming `keep` the installed version of `acme/widget`; the file lands where it lives."""
+    registry = root / 'plugins' / 'installed_plugins.json'
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    registry.write_text(json.dumps(
+        {'plugins': {'widget@acme': [{'installPath': str(keep), 'version': 'z'}]}}), encoding='utf-8')
+    return registry
+
+
+def _tree(root: Path):
+    """`installed` at 200 h, four others aged 40 h to 160 h (all past the fresh window)."""
+    installed = _version(root, 'acme', 'widget', 'installed', 200)
+    others = [_version(root, 'acme', 'widget', f'old{i}', 40 * i) for i in range(1, 5)]
+    _registry(root, installed)
+    return installed, others

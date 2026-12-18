@@ -43,6 +43,7 @@ every deploy, and it is needed exactly every time.
 | `private`     | `code_private`    | traces of the private machine in a public repo: denylist words, routable IPv4, real-domain e-mail |
 | `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 | `plugin`      | `deploy_plugin`   | a hooks.json entry points at a file that does not exist, or a skill without frontmatter — the plugin loads with a hole in it |
+| `memory`      | journal `tests.memory` | the last full suite's peak RSS took more than 85 % of the check profile's `MemoryMax` — the next run risks the OOM wall (`look`, never a stop) |
 
 ⚠⚠ The `dead` selection is **doubly scoped**: dead code in a departing file plus
 dead code whose name stood in the **removed** lines of the change. The second half
@@ -103,6 +104,8 @@ from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.deploy_.deploy_smoke import deploy_smoke
 from clacoto.deploy_.deploy_hooks import deploy_hooks
 from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
+from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_LAYER_DEFAULTS,
+                                              deploy_integrate_profile)
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
@@ -111,7 +114,7 @@ from clacoto.config_.config_root import config_root_git, config_root_main_root
 from clacoto.clacoto.clacoto_alias import (clacoto_alias_expired, clacoto_alias_of,
                                            clacoto_alias_page_drift, clacoto_alias_rows,
                                            clacoto_alias_sites)
-from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+from clacoto.clacoto.clacoto_journal import clacoto_journal_append, clacoto_journal_load
 from clacoto.docs_.docs_blocks import (docs_blocks_drift, docs_blocks_layer_dir,
                                        docs_blocks_prose_numbers)
 from clacoto.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
@@ -128,7 +131,8 @@ DEPLOY_PRECHECK_LOOK = 'look'
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'layers',
                          'js', 'migrations', 'collate',
-                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin', 'hooks')
+                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin',
+                         'hooks', 'memory')
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
 # everything on disk: gate scripts are code too.
@@ -136,6 +140,10 @@ DEPLOY_PRECHECK_SRCS = (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DI
                                            # code directories: the new one and, until migrate, the old ones
 DEPLOY_PRECHECK_HOOKS = 'hooks'
 DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
+
+# The memory headroom line: the last full suite peak above this share of the profile's
+# `MemoryMax` is a `look` — the wall is close, the run itself is not stopped.
+DEPLOY_PRECHECK_MEMORY_RATIO = 0.85
 
 # How many findings to show per check: the rest as a count. ⚠ Long reports are read
 # diagonally, and the first finding shown usually explains the rest.
@@ -1335,6 +1343,62 @@ def _check_hooks(base: Path, going) -> list[dict]:
     return deploy_hooks(base)
 
 
+def _check_memory(base: Path, going) -> list[dict]:
+    """Suite memory headroom: the last full run's peak against the check profile's `MemoryMax` —
+    a `look` past 85 %, never a stop.
+
+    ⚠ Like `smoke`, a fact of the machine and the profile rather than the change: the number is
+    the `tests.memory` journal event the isolation plugin writes (worker peaks summed), the cap
+    the profile's test command names (the layer default elsewhere). No cap in the command or no
+    full-suite record yet — an honest note, not a verdict.
+    """
+    check = 'memory'
+    main = config_root_main_root(Path(base).resolve())
+    profile = deploy_integrate_profile(main)
+    command = str(profile.get('test') or DEPLOY_INTEGRATE_LAYER_DEFAULTS.get('test', ''))
+    limit_mib = _memory_limit_mib(command)
+    if not limit_mib:
+        return [_note(check, 'the test command names no MemoryMax — no headroom to measure')]
+    events = [one for one in clacoto_journal_load(kind='tests.memory')
+              if str((one.get('payload') or {}).get('repo') or '') == main.name
+              or str(one.get('project') or '') == main.name
+              or str(one.get('cwd') or '') == str(main)]
+    payload = None
+    for event in reversed(events):                         # the load answers oldest first
+        one = event.get('payload') or {}
+        if str(one.get('suite') or 'full') != 'partial':  # the era without the key ran the full suite
+            payload = one
+            break
+    if payload is None:
+        return [_note(check, f'no full-suite memory record in the journal yet — cap {limit_mib:.0f} '
+                             f'MiB, nothing measured to compare against')]
+    workers = payload.get('workers') or {}
+    peak = float(payload.get('total_mib')
+                 or (sum(float(one) for one in workers.values()) if workers else 0)
+                 or payload.get('peak') or 0)
+    if peak <= 0:
+        return [_note(check, 'the last memory record carries no peak — nothing to compare against')]
+    notes = [] if payload.get('total_mib') else \
+        [_note(check, 'a record of the older era: the total was summed here from its per-worker peaks')]
+    share = peak / limit_mib
+    if share <= DEPLOY_PRECHECK_MEMORY_RATIO:
+        return notes
+    return notes + [{'check': check, 'level': DEPLOY_PRECHECK_LOOK, 'where': '',
+                     'what': f'the last full suite peak {peak:.0f} MiB took {share:.0%} of the '
+                             f'{limit_mib:.0f} MiB cap — move a heavy bench out of the default run '
+                             f'or raise the cap before the next run meets the wall'}]
+
+
+def _memory_limit_mib(command: str) -> float:
+    """The `MemoryMax=` of the test command in MiB; systemd spells it bare (bytes) or with a
+    K/M/G suffix; no such setting in the line — 0.
+    """
+    found = re.search(r'MemoryMax=(\d+)([KMG]?)', command)
+    if not found:
+        return 0.0
+    return int(found.group(1)) * {'': 1 / 1048576, 'K': 1 / 1024, 'M': 1.0, 'G': 1024.0}[found.group(2)]
+
+
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt,
@@ -1346,7 +1410,7 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
            'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private,
            'commits': _check_commits, 'plugin': _check_plugin,
-           'hooks': _check_hooks}
+           'hooks': _check_hooks, 'memory': _check_memory}
 
 
 if __name__ == '__main__':

@@ -87,7 +87,7 @@ def deploy_plugin_installed_stale(base, claude_home=None):
     base = Path(base)
     home = Path(claude_home) if claude_home else Path(
         os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
-    registry_file = _deploy_plugin_registry_file(home)
+    registry_file = deploy_plugin_registry_file(home)
     if registry_file is None:
         return [_deploy_plugin_note(f'no installed_plugins.json under {home} — installed-copy check skipped')]
 
@@ -128,6 +128,20 @@ def deploy_plugin_installed_stale(base, claude_home=None):
     for entry in entries:
         findings += _deploy_plugin_entry_check(base, key, entry, head, upstream)
     return findings
+
+
+def deploy_plugin_registry_file(home):
+    """The installed-plugins registry: `plugins/installed_plugins.json` first, the home root second.
+
+    Search: installed_plugins.json location, plugins registry file under claude home.
+
+    `home` is the Claude home directory (`None` callers resolve it first: `CLAUDE_CONFIG_DIR`,
+    else `~/.claude`). `None` when the machine has no registry at all.
+    """
+    for candidate in (home / 'plugins' / 'installed_plugins.json', home / 'installed_plugins.json'):
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _deploy_plugin_entry_check(base, key, entry, head, upstream):
@@ -483,14 +497,6 @@ def _deploy_plugin_rel(base, path):
         return str(Path(path).resolve().relative_to(Path(base).resolve()))
     except (ValueError, OSError):
         return str(path)
-
-
-def _deploy_plugin_registry_file(home):
-    """The installed-plugins registry: `plugins/installed_plugins.json` first, the home root second."""
-    for candidate in (home / 'plugins' / 'installed_plugins.json', home / 'installed_plugins.json'):
-        if candidate.is_file():
-            return candidate
-    return None
 
 
 def _deploy_plugin_read_json(path):

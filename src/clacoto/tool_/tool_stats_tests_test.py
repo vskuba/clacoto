@@ -105,6 +105,27 @@ def test_clacoto_empty_when_no_runs(tmp_path, monkeypatch):
     assert cl['items'].get('faillog', {}) == {} and cl['items'].get('slowest', {}) == {}
 
 
+def test_memory_peak_folds_into_days():
+    """`tests.memory` events set the day's peak to the highest full-suite total: partial runs
+    skip out, the legacy single-worker `peak` still counts, a foreign repo keeps its own bucket.
+
+    Search: suite memory peak fold per day, partial run skipped, legacy peak fallback stats.
+    """
+    data, items = {}, {}
+    journal = [_run(NOW - 7200),
+               _ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'total_mib': 2400.0},
+                   NOW - 7100),
+               _ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'total_mib': 2600.0},
+                   NOW - 3500),
+               _ev('tests.memory', {'repo': 'clacoto', 'suite': 'partial', 'total_mib': 900.0},
+                   NOW - 3400),
+               _ev('tests.memory', {'repo': 'other', 'peak': 700.0}, NOW - 3300)]
+    tst.tool_stats_tests_collect(journal, data, items)
+    day = sorted(data)[-1]
+    assert data[day]['clacoto']['mem_peak_mib'] == 2600.0     # the higher full, partial never lowered it
+    assert data[day]['other']['mem_peak_mib'] == 700.0        # a legacy event: one worker's peak
+
+
 # ── implementation details ──────────────────────────────────────────────────
 def _ev(kind, payload, t, repo='clacoto'):
     return {'v': 1, 't': t, 'kind': kind, 'session': 's1', 'project': repo,

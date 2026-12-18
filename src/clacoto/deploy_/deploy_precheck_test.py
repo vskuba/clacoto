@@ -674,6 +674,72 @@ def test_check_plugin_on_a_plain_repo_is_a_note(tmp_path):
     assert len(found) == 1 and not found[0]['level'] and 'plugin.json' in found[0]['what']
 
 
+def test_memory_look_when_the_peak_eats_the_cap(tmp_path, monkeypatch):
+    """Below 85 % of the profile's `MemoryMax` the line is clean; above it — one `look`, never a
+    stop; a command without the setting is an honest note.
+
+    Search: suite memory precheck look, headroom 85 percent of cap, memory max parse.
+    """
+    main = tmp_path / 'repo'
+    monkeypatch.setattr(pc, 'config_root_main_root', lambda path: main)
+    monkeypatch.setattr(pc, 'deploy_integrate_profile',
+                        lambda root: {'test': 'systemd-run -p MemoryMax=3G python -m pytest'})
+    events = [{'kind': 'tests.memory', 't': 1.0, 'cwd': str(main),
+               'payload': {'repo': 'repo', 'suite': 'full', 'total_mib': 2700.0}}]
+    monkeypatch.setattr(pc, 'clacoto_journal_load', lambda **kw: events)
+    events[0]['payload']['total_mib'] = 2700.0             # 88 % of 3072 MiB — the wall is close
+    found = pc._check_memory(tmp_path, [])
+    assert len(found) == 1 and found[0]['level'] == DEPLOY_PRECHECK_LOOK and '88%' in found[0]['what']
+
+    events[0]['payload']['total_mib'] = 2000.0             # 65 % — headroom enough, the line is clean
+    assert pc._check_memory(tmp_path, []) == []
+
+    monkeypatch.setattr(pc, 'deploy_integrate_profile', lambda root: {'test': 'python -m pytest'})
+    found = pc._check_memory(tmp_path, [])
+    assert len(found) == 1 and found[0]['level'] == '' and 'no MemoryMax' in found[0]['what']
+
+
+def test_memory_note_when_the_journal_has_nothing_to_say(tmp_path, monkeypatch):
+    """A partial run is not the suite; a foreign repo is not this repo; an era that summed
+    nothing says so; the last full record of this repo wins over older noise.
+
+    Search: no full-suite memory record note, partial run skipped, legacy peak fallback.
+    """
+    main = tmp_path / 'repo'
+    monkeypatch.setattr(pc, 'config_root_main_root', lambda path: main)
+    monkeypatch.setattr(pc, 'deploy_integrate_profile',
+                        lambda root: {'test': 'systemd-run -p MemoryMax=3G python -m pytest'})
+    monkeypatch.setattr(pc, 'clacoto_journal_load', lambda **kw: [
+        {'kind': 'tests.memory', 't': 1.0, 'payload': {'repo': 'repo', 'suite': 'partial',
+                                                       'total_mib': 3000.0}}])
+    found = pc._check_memory(tmp_path, [])
+    assert len(found) == 1 and found[0]['level'] == '' and 'no full-suite memory record' in found[0]['what']
+
+    monkeypatch.setattr(pc, 'clacoto_journal_load', lambda **kw: [
+        {'kind': 'tests.memory', 't': 1.0, 'payload': {'repo': 'repo', 'suite': 'full',
+                                                       'total_mib': 2700.0}},
+        {'kind': 'tests.memory', 't': 2.0, 'payload': {'repo': 'other', 'suite': 'full',
+                                                       'total_mib': 3000.0}},
+        {'kind': 'tests.memory', 't': 3.0, 'payload': {'repo': 'repo', 'suite': 'partial',
+                                                       'total_mib': 3000.0}}])
+    found = pc._check_memory(tmp_path, [])                     # the foreign repo and the partial skip out
+    assert len(found) == 1 and found[0]['level'] == DEPLOY_PRECHECK_LOOK
+
+    monkeypatch.setattr(pc, 'clacoto_journal_load', lambda **kw: [
+        {'kind': 'tests.memory', 't': 1.0, 'payload': {'repo': 'repo', 'peak': 2700.0}}])
+    found = pc._check_memory(tmp_path, [])                     # older era: one worker's peak, with a note
+    assert len(found) == 2 and found[0]['level'] == '' and found[1]['level'] == DEPLOY_PRECHECK_LOOK
+
+
+def test_memory_limit_parsed_from_the_test_command():
+    """`MemoryMax` in systemd's own spellings — bare bytes and K/M/G suffixes — all land in MiB."""
+    assert pc._memory_limit_mib('-p MemoryMax=3G') == 3072.0
+    assert pc._memory_limit_mib('MemoryMax=512M') == 512.0
+    assert pc._memory_limit_mib('MemoryMax=1048576') == 1.0
+    assert pc._memory_limit_mib('MemoryMax=2048K') == 2.0
+    assert pc._memory_limit_mib('python -m pytest') == 0.0
+
+
 # ————— fakes —————
 
 def _git(cwd, *args, env=None):

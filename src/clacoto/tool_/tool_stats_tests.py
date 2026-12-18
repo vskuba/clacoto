@@ -1,7 +1,8 @@
 """The Clacoto section of the stats report: the suite's own health over time.
 
 Search: clacoto suite stats, tests run section, suite runs per day, full suite duration,
-slowest tests, failing runs, test count over time, backfill suite history from integrate.
+slowest tests, failing runs, test count over time, backfill suite history from integrate,
+suite memory peak per day, tests memory event trend.
 
 One source is the `tests.run` journal event the isolation plugin writes per pytest session
 (counts, seconds, workers, trigger, the slowest ids). Before that event existed the integration
@@ -9,6 +10,11 @@ loop already ran the suite: its `deploy.integrate` test step carries pytest's ma
 line ('8204 passed … in 112 s'), parsed here as a backfill — marked `backfill`, never mixed with
 a live run of the same era. A repo's integrate test steps are backfilled only up to its first
 `tests.run` event; from then on the plugin's event is the source of truth (no double count).
+
+The second source is the `tests.memory` event the same plugin writes: the peak RSS of each
+worker summed into `total_mib`. Full-suite events set the day's `mem_peak_mib` to their max
+(partial runs measure a slice, so they never lower the trend; a legacy event without the
+`suite` key counts as full).
 
 The buckets are per day×repo (the repo name the plugin resolved to the git main checkout), so the
 report's project filter narrows them like every other section. `tests_collected` and the per-day
@@ -31,7 +37,8 @@ def tool_stats_tests_collect(journal: list, data: dict, items: dict) -> None:
     """Fill the Clacoto section's per-day×repo buckets from `tests.run` events and the integrate
     backfill; `data`/`items` are the section's own dicts (filled in place).
 
-    Search: collect clacoto suite buckets, tests run section data, backfill integrate test steps.
+    Search: collect clacoto suite buckets, tests run section data, backfill integrate test steps,
+    suite memory peak events.
     """
     runs = [e for e in journal if e.get('kind') == 'tests.run']
     steps = [e for e in journal if e.get('kind') == 'deploy.integrate'
@@ -53,6 +60,7 @@ def tool_stats_tests_collect(journal: list, data: dict, items: dict) -> None:
     records.sort(key=lambda rec: rec['t'])
     for rec in records:
         _tests_bucket(rec, data, items)
+    _tests_memory_bucket(journal, data)
     _tests_day_medians(data)
 
 
@@ -180,6 +188,30 @@ def _tests_bucket(rec: dict, data: dict, items: dict) -> None:
         row = bucket.setdefault('slowest', {}).setdefault(nid, [0])
         row[0] += 1
         items.setdefault('slowest', {}).setdefault(nid, {'short': nid})
+
+
+def _tests_memory_bucket(journal: list, data: dict) -> None:
+    """The `tests.memory` events into the same day×repo buckets: the day's highest suite peak,
+    in MiB, from full-suite runs only (a partial run measures a slice, not the suite).
+
+    Search: suite memory peak bucket, tests memory event fold, worker peaks summed MiB.
+    """
+    for event in journal:
+        if event.get('kind') != 'tests.memory':
+            continue
+        p = event.get('payload') or {}
+        if str(p.get('suite') or 'full') == 'partial':
+            continue
+        workers = p.get('workers') or {}
+        peak = float(p.get('total_mib')
+                     or (sum(float(one) for one in workers.values()) if workers else 0)
+                     or p.get('peak') or 0)
+        if peak <= 0:
+            continue
+        repo = str(p.get('repo') or '') or '(unknown)'
+        day = datetime.fromtimestamp(float(event.get('t') or 0)).strftime('%Y-%m-%d')
+        bucket = data.setdefault(day, {}).setdefault(repo, {})
+        bucket['mem_peak_mib'] = max(float(bucket.get('mem_peak_mib') or 0), round(peak, 1))
 
 
 def _tests_faillog(bucket: dict, items: dict, rec: dict, day: str) -> None:

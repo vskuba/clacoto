@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 158 exact variables and 14 open families.
+The layer declares 159 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -125,6 +125,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLACOTO_JOURNAL_DAYS` | the age cap in days for rotated event journal segments | `90` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_READ` | the cut-over readers read the unified journal; 0 — legacy files only | `1` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_TESTS_TRIGGER` | who launched the pytest session for the tests.run event: integrate / precheck / manual; unset — manual | `manual` | no | tests_/tests_isolation.py | no | — |
+| `CLACOTO_TESTS_BENCH` | run the bench-level tests inside a full run (1 — on); unset — they skip out of the default run unless `-m clacoto_bench` asks | `(empty)` | no | tests_/tests_isolation.py | no | — |
 | `CODE_OVERENGINEERING_PHP_VENDOR` | the php vendor dir the overengineering check reads | `(empty)` | no | code_/code_overengineering_php.py | no | — |
 | `MYSQL_HOST` | the project database host | `mysql` | no | mysql_/mysql_.py | no | — |
 | `MYSQL_PORT` | the project database port | `3306` | no | mysql_/mysql_.py | no | — |

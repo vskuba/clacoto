@@ -305,8 +305,13 @@ def test_stats_buckets_count_cache_and_memory_hits():
 # ── the memory bench rows ──
 
 
+@pytest.mark.clacoto_bench
 def test_memory_bench_rows(proj):
-    """The read-side bench: the learned block, the stale record, the M4 wording rows, the M5 rows."""
+    """The read-side bench: the learned block, the stale record, the M4 wording rows, the M5 rows.
+
+    Bench level: it runs the whole memory bench (`tool_find_memory_bench`), the heaviest read-side
+    pass; it sits out the default run and comes back with `-m clacoto_bench` or CLACOTO_TESTS_BENCH=1.
+    """
     rows = mem.tool_find_memory_bench(proj)
     assert [row['name'] for row in rows] == ['trusted learned block printed first',
                                              'stale record ignored (not learned)',

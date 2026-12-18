@@ -287,27 +287,31 @@ def deploy_integrate_gc(repo, worktree_root='') -> dict:
     """The loop's own tidiness: this repo's check logs beyond the newest 5, stale worktrees.
 
     Search: prune integrate check logs, clean /tmp integrate leftovers, prune stale integration
-    worktree registrations, deploy integrate gc, temp cleanup after a successful land.
+    worktree registrations, deploy integrate gc, temp cleanup after a successful land, plugin
+    cache housekeeping once a day from gc.
 
     Removes every `<repo>-integrate-*.log` under the log directory except the newest
     `DEPLOY_INTEGRATE_LOG_KEEP` (by modification time), and runs `git worktree prune` when a
     registration of THIS loop's integration worktree went stale (its directory removed by
-    hand). ⚠ Nothing else is touched: never another file, another directory, another repo's
-    logs, a live worktree or any ref.
+    hand). The third half folds in here is the once-a-day plugin cache sweep
+    (`deploy_plugin_cache_housekeep`) — the machine's own tidiness, failure-soft: cleaning the
+    cache never breaks or fails the gc. ⚠ Nothing else is touched: never another file, another
+    directory, another repo's logs, a live worktree or any ref.
 
     Args:
         repo: the repository whose outputs are cleaned (any checkout of it).
         worktree_root: override for the log/worktree base; empty — `/tmp/<user>`.
 
     Returns:
-        dict: `{'ok', 'repo', 'main', 'base', 'dropped', 'kept', 'worktrees', 'error'}` —
-        `dropped`/`kept` are the log paths, `worktrees` the stale registrations pruned.
+        dict: `{'ok', 'repo', 'main', 'base', 'dropped', 'kept', 'worktrees', 'cache', 'error'}` —
+        `dropped`/`kept` are the log paths, `worktrees` the stale registrations pruned, `cache`
+        the plugin cache housekeeping outcome (`{'ran', 'reason', ...}`).
     """
     main = config_root_main_root(Path(repo).resolve())
     name = main.name
     base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
     res = {'ok': False, 'repo': name, 'main': str(main), 'base': str(base),
-           'dropped': [], 'kept': [], 'worktrees': [], 'error': ''}
+           'dropped': [], 'kept': [], 'worktrees': [], 'cache': None, 'error': ''}
     try:
         if not config_root_git(main, 'rev-parse', '--git-dir'):
             raise RuntimeError(f'{main} is not a git repository')
@@ -316,6 +320,7 @@ def deploy_integrate_gc(repo, worktree_root='') -> dict:
         res['ok'] = True
     except (RuntimeError, OSError) as err:
         res['error'] = str(err)
+    res['cache'] = _gc_cache()
     return res
 
 
@@ -335,8 +340,9 @@ def _main(argv: list) -> int:
                          'to the full suite')
     ap.add_argument('--gc', action='store_true',
                     help='clean instead of integrating: drop this repo’s check logs beyond the '
-                         'newest 5 under /tmp/<user> and prune stale git worktree registrations '
-                         'of its integration worktree; touches nothing else')
+                         'newest 5 under /tmp/<user>, prune stale git worktree registrations of '
+                         'its integration worktree, run the plugin cache sweep if a day passed; '
+                         'touches nothing else')
     ns = ap.parse_args(argv)
     if ns.gc:
         res = deploy_integrate_gc(ns.repo)
@@ -718,8 +724,8 @@ def _land(res: dict, main: Path, base_tip: str) -> None:
 
 
 def _gc_logs(res: dict, base: Path) -> None:
-    """The gc row of a run: drop this repo's check logs beyond the newest 5; a refusal is a
-    row, not a failed run — the work already landed."""
+    """The gc row of a run: drop this repo's check logs beyond the newest 5, fold in the plugin
+    cache sweep of the day; a refusal is a row, not a failed run — the work already landed."""
     started = time.monotonic()
     try:
         dropped, kept = _gc_logs_files(base, res['repo'])
@@ -728,7 +734,7 @@ def _gc_logs(res: dict, base: Path) -> None:
         return
     detail = (f'dropped {len(dropped)} old check log(s), kept the newest {len(kept)}'
               if dropped else f'nothing to drop, {len(kept)} log(s) in the newest 5')
-    _row(res, 'gc', started, 'ok', detail)
+    _row(res, 'gc', started, 'ok', detail + '; plugin cache: ' + _gc_cache_summary(_gc_cache()))
 
 
 def _gc_logs_files(base: Path, name: str) -> tuple:
@@ -757,14 +763,35 @@ def _gc_worktrees(main: Path, base: Path, name: str) -> list:
     return stale
 
 
+def _gc_cache() -> dict:
+    """The plugin-cache half of the gc: the once-a-day sweep, failure-soft — cleaning the machine's
+    cache must never break or fail the integration that happened to call it."""
+    try:
+        from clacoto.deploy_.deploy_plugin_cache import deploy_plugin_cache_housekeep
+        return deploy_plugin_cache_housekeep()
+    except Exception as err:                    # the failure-soft contract is the whole point here
+        return {'ran': False, 'reason': f'{type(err).__name__}: {err}', 'report': None}
+
+
+def _gc_cache_summary(out: dict) -> str:
+    """One line for a gc row: what the cache sweep removed, or why it stayed quiet."""
+    if out.get('ran') and out.get('report') is not None:
+        report = out['report']
+        return (f'removed {len(report["dropped"])} old version(s), '
+                f'{report["bytes"] / 1048576:.0f} MiB'
+                if report['dropped'] else 'nothing beyond the kept versions')
+    return f'skipped ({out.get("reason", "unknown")})'
+
+
 def _gc_format(res: dict) -> str:
-    """The gc report: what fell of the logs, what registrations were pruned."""
+    """The gc report: what fell of the logs, what registrations were pruned, the cache half."""
     lines = [f'gc {res["repo"]} in {res["base"]}:']
     lines.append(f'gc   logs: dropped {len(res["dropped"])}, kept the newest {len(res["kept"])}'
                  + (': ' + ', '.join(Path(one).name for one in res['dropped'])
                     if res['dropped'] else ''))
     lines.append('gc   worktrees: pruned stale registration(s): ' + ', '.join(res['worktrees'])
                  if res['worktrees'] else 'gc   worktrees: no stale registrations')
+    lines.append('gc   plugin cache: ' + _gc_cache_summary(res.get('cache') or {}))
     if not res['ok']:
         lines.append(f'FAILED: {res["error"]}')
     return '\n'.join(lines)

@@ -32,6 +32,11 @@ def bench(tmp_path_factory):
         patch.undo()
 
 
+# The two rows-building checks are the bench itself: they sit out the default run (bench level,
+# `clacoto_bench` — the logic checks below stay in it).
+
+
+@pytest.mark.clacoto_bench
 @pytest.mark.parametrize('query,expected', ALL_ROWS, ids=[query for query, _ in ALL_ROWS])
 def test_bench_row(bench, query, expected):
     """The bench row is correct: No. 1 (or a weak answer) for the query, the step picks for a chain."""
@@ -43,6 +48,7 @@ def test_bench_row(bench, query, expected):
     assert row['ok'], f'{query}: reference {expected}, actual {row["actual"]}'
 
 
+@pytest.mark.clacoto_bench
 def test_bench_covers_all_rows(bench):
     """The bench gives a row for every data query: 18 flat and 3 chains."""
     queries = [row['query'] for row in bench]

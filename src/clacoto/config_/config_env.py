@@ -353,6 +353,9 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_TESTS_TRIGGER', 'who launched the pytest session for the tests.run event: '
                  'integrate / precheck / manual; unset — manual', default='manual',
                  owner='tests_/tests_isolation.py'),
+    ConfigEnvVar('CLACOTO_TESTS_BENCH', 'run the bench-level tests inside a full run (1 — on); '
+                 'unset — they skip out of the default run unless `-m clacoto_bench` asks',
+                 owner='tests_/tests_isolation.py'),
 
     # --- code analysis ---
     # (Variables owned by graduated domain tools are declared by the extension itself
