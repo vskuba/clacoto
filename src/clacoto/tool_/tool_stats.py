@@ -85,7 +85,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 9  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 10  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -96,6 +96,7 @@ TOOL_STATS_MODEL_VERSION = 9  # 5: the All tools table declares value `tabs` (or
                               #    chart), the item meta carries `t`; a KPI may aggregate `max`
                               # 9: a KPI may declare `capable`/`born`/`na`/`note` — a zero that
                               #    could not have been nonzero reads as the `na` glyph, not a 0
+                              # 10: the Tests page drops the full-suite duration and test count charts
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -1557,7 +1558,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'mem_day',
                     'left_below': ['runs_day'],
-                    'right': ['runs_trigger', 'coverage_day', 'duration_day', 'test_count'],
+                    'right': ['runs_trigger', 'coverage_day'],
                     'below': ['mem_runs', 'tests_note', 'faillog', 'slowest']},
          'widgets': [
             {'type': 'kpi', 'id': 'tests_now', 'label': 'Tests in layer now',
@@ -1617,10 +1618,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'title': 'Test coverage of tool modules, % (co-located test files)',
              'series': [{'label': 'Modules with `*_test.py` beside them, %',
                          'num': 'cov_tested', 'den': 'cov_total', 'kind': 'success'}]},
-            {'type': 'timeseries', 'id': 'duration_day', 'title': 'Full-suite duration per day',
-             'series': [{'label': 'Median s', 'metric': 'full_sec_median', 'kind': 'neutral'}]},
-            {'type': 'timeseries', 'id': 'test_count', 'title': 'Test count over time',
-             'series': [{'label': 'Tests collected', 'metric': 'tests_collected', 'kind': 'neutral'}]},
             {'type': 'table', 'id': 'mem_runs', 'title': 'Heaviest runs (full suites, per run)',
              'items': 'mem_runs', 'top': 20,
              'columns': [{'label': 'Run', 'key': 'key'},
