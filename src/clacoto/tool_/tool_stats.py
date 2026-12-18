@@ -85,7 +85,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 11  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 12  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -101,6 +101,8 @@ TOOL_STATS_MODEL_VERSION = 11  # 5: the All tools table declares value `tabs` (o
                               #    queries behind the chain, most frequent first, each with its
                               #    count, capped) and `searches_more` — the phrases behind each
                               #    save candidate on the Recipes page
+                              # 12: a timeseries may declare `style: 'bars'` — grouped (or `stack`)
+                              #    bars per period; the Tests per-day charts read bars (owner 18.12)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -1611,19 +1613,26 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'empty': 'No suite runs recorded in this window — a full-suite run draws one bar '
                       'when its `tests.memory` event reaches the journal.'},
             # Runs per day with the `--fast`-started subset in the same chart (a subset of the day's
-            # total, never a fourth trigger — so the lines are not stacked).
+            # total, never a fourth trigger — so the two bars sit side by side, not stacked). The
+            # owner's 18.12 sketch reads bars, not lines: `style: 'bars'` groups one bar per series
+            # per day (the renderer's generic option, any section may ask for it).
             {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day (all vs `fast`-started)',
+             'style': 'bars',
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
                         {'label': 'Started with `fast`', 'metric': 'runs_fast', 'kind': 'success'}]},
+            # By trigger: three bars side by side per day (Integrate / Precheck / Manual) — grouped,
+            # not stacked, so each trigger's own count reads against the same baseline.
             {'type': 'timeseries', 'id': 'runs_trigger', 'title': 'Runs per day by trigger',
-             'stack': True,
+             'style': 'bars',
              'series': [{'label': 'Integrate', 'metric': 'runs_integrate', 'kind': 'neutral'},
                         {'label': 'Precheck', 'metric': 'runs_precheck', 'kind': 'neutral2'},
                         {'label': 'Manual', 'metric': 'runs_manual', 'kind': 'success'}]},
             # Coverage as a per-day RATIO series (num/den): the page pools the counts across the
-            # projects of a day before dividing — summing percents would lie.
+            # projects of a day before dividing — summing percents would lie. One bar per day, the
+            # y-axis in % (the renderer reads a chart of only ratio series as a percent axis).
             {'type': 'timeseries', 'id': 'coverage_day',
              'title': 'Test coverage of tool modules, % (co-located test files)',
+             'style': 'bars',
              'series': [{'label': 'Modules with `*_test.py` beside them, %',
                          'num': 'cov_tested', 'den': 'cov_total', 'kind': 'success'}]},
             {'type': 'table', 'id': 'mem_runs', 'title': 'Heaviest runs (full suites, per run)',
@@ -1653,12 +1662,14 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'only when the selected paths reached the command; a FULL fallback runs the whole '
                 'suite and is not counted as fast). The tile carries its sub-label since 18.12, '
                 'the day the marker was born: a window with no integrate run at or after that day '
-                'could not have held a fast run, so it reads `—`, never a bare 0.',
+                'could not have held a fast run, so it reads `—`, never a bare 0. The two per-day '
+                'charts draw BARS (the owner\'s 18.12 sketch): all vs `fast` side by side, and the '
+                'three triggers side by side — hover a bar for the day, the series and its count.',
                 'Coverage: of a repo\'s TOOL modules (non-test `.py`, test files, conftest/setup '
                 'glue and `tests/` dirs excluded), the percent that has a sibling `<module>_test.py` '
                 'in the same directory. This is coverage of the functionality BY TEST FILES — no '
                 'claim about which lines any test executes. One snapshot per repo per day lands in '
-                'the journal (`tests.coverage`), so the trend line is the recorded history, and the '
+                'the journal (`tests.coverage`), so the per-day bars are the recorded history, and the '
                 'KPI\'s hover shows the actual `tested of total` counts.',
             ]},
             {'type': 'console', 'id': 'faillog', 'title': 'Last failing runs',

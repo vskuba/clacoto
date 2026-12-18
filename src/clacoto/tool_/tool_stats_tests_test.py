@@ -292,10 +292,18 @@ def test_tests_page_spec_and_title():
     assert 'max in window' in widgets['mem_peak']['label']
     runs = widgets['runs_day']
     assert {s['metric'] for s in runs['series']} == {'runs', 'runs_fast'}
+    # The owner's 18.12 sketch: the three per-day charts are bars, not lines/areas. runs_day and
+    # runs_trigger group their series side by side (no stack); coverage_day is one ratio bar a day.
+    assert runs['style'] == 'bars' and not runs.get('stack')
+    trig = widgets['runs_trigger']
+    assert trig['style'] == 'bars' and not trig.get('stack')
+    assert {s['metric'] for s in trig['series']} == {'runs_integrate', 'runs_precheck', 'runs_manual'}
     fast = widgets['fast_runs']
     assert fast['capable'] == 'runs_integrate' and fast['born'] == TOOL_STATS_FAST_BORN
     assert fast['na'] == '—' and fast['note'].startswith('since 18.12')
-    cov = widgets['coverage_day']['series'][0]
+    covw = widgets['coverage_day']
+    assert covw['style'] == 'bars'
+    cov = covw['series'][0]
     assert cov['num'] == 'cov_tested' and cov['den'] == 'cov_total'
     assert {c['key'] for c in widgets['mem_runs']['columns']} == {'key', 'project', 'suite', 0, 1}
     for sid in ('faillog', 'slowest'):                 # the kept widgets of the page
