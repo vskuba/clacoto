@@ -5,14 +5,16 @@ Without it the `tool_usage` journal saw only `cct` and search: a shared-layer mo
 Command parsing and recording — `tool_/tool_usage_bash.py`; the hook never holds the turn: a recording
 failure stays silent, statistics are a hint, not a gate.
 
-The card's `budget_ms` is the slowest shape of command the hook reads — a plain shell command costs
-the parse and the journal write, and ~0.4 s is what that takes from a cold `HOME`. A `python -m`
-command, which the example below holds, answers in a third of it.
+The recording is asked of the core as a detached one — the journal lesson (recon 2026-12-18):
+a cold `HOME` made the journal write cost a third of a second (median 286 ms, worst 3.3 s),
+which ate the event budget and starved the show sharing the event (`recipe_show` was skipped
+on 29 % of the calls). The detach itself — guards and child — belongs to `tool_usage_bash`;
+here is only the ask, and the fallback the core refuses it to: record here, the old way.
 
     echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \
         | PYTHONPATH=. python3 hooks/claude_hook/claude_hook_tool_usage.py
 
-Search: journal a bash tool run, record a tool from a command line, tool_usage from the agent shell
+Search: journal a bash tool run, record a tool from a command line, tool_usage hook event
 """
 
 HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 400}
@@ -22,13 +24,16 @@ def claude_hook_tool_usage(event: dict) -> dict:
     """Record the launches the command text holds; the answer is always silent.
 
     Statistics are a hint, not a gate: whatever the recording runs into, the call goes through
-    with an empty answer — a hook of `kind: show` has nothing to refuse with.
+    with an empty answer — a record check has nothing to refuse with, and now nothing to wait
+    for: the journal is either the child's errand or, when the core declines it, this call's.
 
-    Search: write tool runs to the stats journal, answer of a show hook, tool_usage hook event
+    Search: write tool runs to the stats journal, answer of a record check, tool_usage hook event
     """
-    from clacoto.tool_.tool_usage_bash import tool_usage_bash_log    # the layer: at call time, not at import
+    from clacoto.tool_.tool_usage_bash import (tool_usage_bash_detached,   # the layer: at call time, not at import
+                                               tool_usage_bash_log)
 
-    tool_usage_bash_log(event)
+    if not tool_usage_bash_detached(event):
+        tool_usage_bash_log(event)
 
     return {}
 

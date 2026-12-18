@@ -100,6 +100,22 @@ _CODE_PATH = re.compile(r'[\w./~-]+\.(?:' + '|'.join(CLAUDE_HOOK_GATE_FIND_FIRST
 _WRITE_MARK = re.compile(r"""['"][wa]b?['"]|write_text\(|write_bytes\(|\bsed\s+(?:-\w*\s+)*-i|\btee\b|>>?\s*[\w./~-]+\.(?:"""
                          + '|'.join(CLAUDE_HOOK_GATE_FIND_FIRST_SUFFIXES) + r')\b')
 
+# The read-only command heads: a command whose every segment starts with one of these words
+# looks at the state — it writes no code and visits no machine. Without the skip the
+# whole-string scan below denies the **strings**, not the acts: both real denies of 36 h of
+# journal (recon 2026-12-18) were a `cd …` and a `pgrep …` whose arguments merely mentioned
+# `ssh` or a `.py` name, and every deny was paid off with a search nobody needed. The tail
+# words (`head`, `wc`) only reshape what the pipe handed them — the pipe's heads are what
+# acts, and they are what the whitelist judges.
+CLAUDE_HOOK_GATE_FIND_FIRST_RO_HEADS = ('cd', 'pgrep', 'ps', 'ls', 'cat', 'grep',
+                                        'head', 'tail', 'wc', 'sort', 'uniq')
+# Heads that are read-only only with a read-only word after them: `git status` — a look,
+# `git push` — an act; the same with the board.
+CLAUDE_HOOK_GATE_FIND_FIRST_RO_SUBS = {'git': ('status', 'log', 'diff'),
+                                       'dsh-board': ('working', 'inbox', 'history')}
+# Shell command separators and the leading `NAME=value` assignment: neither is the command.
+CLAUDE_HOOK_GATE_FIND_FIRST_ASSIGNS = re.compile(r'(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+')
+
 
 def claude_hook_gate_find_first(event: dict) -> dict:
     """The "search first" verdict on the tool call, as the hook answer.
@@ -181,6 +197,8 @@ def claude_hook_gate_find_first_kind(data: dict) -> str:
 
     if name == 'Bash':
         command = str(got.get('command') or '')
+        if _reads_only(command):
+            return ''                                 # every head a look — the scan judges strings
         if _writes_code(command):
             return 'code'
         if CLAUDE_HOOK_GATE_FIND_FIRST_OPS.search(command):
@@ -241,6 +259,85 @@ def claude_hook_gate_find_first_format(verdict: dict) -> str:
     ]
 
     return '\n'.join(lines)
+
+
+def _cut_segments(command: str) -> list:
+    """The command cut by the shell separators that stand OUTSIDE the quotes.
+
+    ⚠ A naive split by `|` would cut `pgrep -af "python|ssh"` in the middle of an argument —
+    and the second half, `ssh"`, would look like a command, costing this skip its one case.
+    Quotes are not parsed as a shell does, only their boundaries are counted; a backslash
+    inside a double quote hides the quote mark behind it, as in the shell.
+
+    Search: shell segments split respecting quotes, head token command cut
+    """
+    parts, buf, quote = [], '', ''
+    i = 0
+
+    while i < len(command):
+        ch = command[i]
+        if quote:
+            if ch == '\\' and quote == '"' and i + 1 < len(command):
+                buf += command[i:i + 2]
+                i += 2
+                continue
+            buf += ch
+            if ch == quote:
+                quote = ''
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+            buf += ch
+            i += 1
+            continue
+        if command[i:i + 2] in ('&&', '||'):
+            parts.append(buf)
+            buf, i = '', i + 2
+            continue
+        if ch in '\n;&|':
+            parts.append(buf)
+            buf, i = '', i + 1
+            continue
+        buf += ch
+        i += 1
+
+    return parts + [buf]
+
+
+def _reads_only(command: str) -> bool:
+    """Whether every segment of the command starts with a read-only word — a look, not an act.
+
+    ⚠ A write mark anywhere in the command cancels the verdict: a read-only head with a
+    redirect into a code file after it is a write in disguise (`cat a.py > b.py`), and the
+    detection of real code writing must survive the head-token skip.
+
+    Args:
+        command: the Bash command text.
+
+    Returns:
+        bool: True — the whole-string scan has nothing to say about this command.
+
+    Search: read only head token skip, false positive whole string scan
+    """
+    seen = False
+
+    for one in _cut_segments(command):
+        one = CLAUDE_HOOK_GATE_FIND_FIRST_ASSIGNS.sub('', one.strip(), count=1)
+        if not one:
+            continue
+        seen = True
+        head, _, rest = (one + ' ').partition(' ')
+        head = head.rpartition('/')[2].strip('"\'')
+        if head in CLAUDE_HOOK_GATE_FIND_FIRST_RO_HEADS:
+            continue
+        subs = CLAUDE_HOOK_GATE_FIND_FIRST_RO_SUBS.get(head)
+        if subs and rest.strip().partition(' ')[0].strip('"\'') in subs:
+            continue
+
+        return False
+
+    return seen and not _WRITE_MARK.search(command)
 
 
 def _instead(data: dict) -> str:

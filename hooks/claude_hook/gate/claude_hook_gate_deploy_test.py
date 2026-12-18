@@ -17,6 +17,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -31,6 +32,10 @@ PASS = 'CLAUDE_GATE_DEPLOY_PASS'
 # The real own-code chooser, captured before the hermetic fixture stands in a stub: the
 # judge tests below put it back and exercise it against a fake repo on disk.
 _OWN_CHECK = gate._own_check
+
+# The real `subprocess.run`, captured at import for the cache tests: git there must be real
+# — the cache keys on a real HEAD tree — while the fixture stubs it for everything else.
+_REAL_RUN = subprocess.run
 def test_marks_recognize_deploy_forms():
     """Every regular deploy form is recognized: script, make, push, compose, ssh-prod."""
     for command in ('./deploy.sh', './deploy.sh --yes', 'make deploy', 'git push',
@@ -229,7 +234,7 @@ def test_root_is_repo_of_command_not_of_session(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('cd sub && git push', root='/session')
 
     assert verdict['root'] == '/real/sub'
-    assert calls and calls[-1][1:3] == ['-C', '/session/sub']
+    assert calls and calls[0][1:3] == ['-C', '/session/sub']
 
 
 def test_root_last_change_of_directory_wins(monkeypatch):
@@ -241,7 +246,7 @@ def test_root_last_change_of_directory_wins(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('cd a && cd deeper && git push', root='.')
 
     assert verdict['root'] == '/real/deep'
-    assert calls[-1][1:3] == ['-C', 'a/deeper']
+    assert calls[0][1:3] == ['-C', 'a/deeper']
 
 
 def test_root_explicit_dash_capital_c(monkeypatch):
@@ -253,7 +258,7 @@ def test_root_explicit_dash_capital_c(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git -C clacoto push', root='.')
 
     assert verdict['root'] == '/real/py'
-    assert calls[-1][1:3] == ['-C', 'clacoto']
+    assert calls[0][1:3] == ['-C', 'clacoto']
 
 
 def test_root_dash_c_survives_other_global_options(monkeypatch):
@@ -265,7 +270,7 @@ def test_root_dash_c_survives_other_global_options(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git -c a=b -C clacoto --no-pager push', root='.')
 
     assert verdict['root'] == '/real/py'
-    assert calls[-1][1:3] == ['-C', 'clacoto']
+    assert calls[0][1:3] == ['-C', 'clacoto']
 
 
 def test_root_last_dash_c_wins(monkeypatch):
@@ -277,7 +282,7 @@ def test_root_last_dash_c_wins(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git -C a -C b push', root='/session')
 
     assert verdict['root'] == '/real/deep'
-    assert calls[-1][1:3] == ['-C', '/session/a/b']
+    assert calls[0][1:3] == ['-C', '/session/a/b']
 
 
 def test_root_work_tree_names_the_checked_tree(monkeypatch):
@@ -289,7 +294,7 @@ def test_root_work_tree_names_the_checked_tree(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git --work-tree=/tree push', root='/session')
 
     assert verdict['root'] == '/real/tree'
-    assert calls[-1][1:3] == ['-C', '/tree']
+    assert calls[0][1:3] == ['-C', '/tree']
 
 
 def test_root_git_dir_dot_git_rises_to_the_parent(monkeypatch):
@@ -301,7 +306,7 @@ def test_root_git_dir_dot_git_rises_to_the_parent(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git --git-dir=/repo/.git push', root='/session')
 
     assert verdict['root'] == '/real/repo'
-    assert calls[-1][1:3] == ['-C', '/repo']
+    assert calls[0][1:3] == ['-C', '/repo']
 
 
 def test_root_git_dir_bare_is_taken_as_it_stands(monkeypatch):
@@ -313,7 +318,7 @@ def test_root_git_dir_bare_is_taken_as_it_stands(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git --git-dir /repo.git push', root='/session')
 
     assert verdict['root'] == '/real/repo.git'
-    assert calls[-1][1:3] == ['-C', '/repo.git']
+    assert calls[0][1:3] == ['-C', '/repo.git']
 
 
 def test_root_git_dir_relative_resolves_after_dash_c(monkeypatch):
@@ -325,7 +330,7 @@ def test_root_git_dir_relative_resolves_after_dash_c(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git -C sub --git-dir=.git push', root='/session')
 
     assert verdict['root'] == '/real/sub'
-    assert calls[-1][1:3] == ['-C', '/session/sub']
+    assert calls[0][1:3] == ['-C', '/session/sub']
 
 
 def test_root_quotes_stripped(monkeypatch):
@@ -336,7 +341,7 @@ def test_root_quotes_stripped(monkeypatch):
 
     verdict = claude_hook_gate_deploy_verdict("cd 'sub' && git push", root='.')
 
-    assert calls[-1][1:3] == ['-C', 'sub']
+    assert calls[0][1:3] == ['-C', 'sub']
 
 
 def test_root_falls_back_when_git_says_no(monkeypatch):
@@ -359,7 +364,7 @@ def test_root_pushd_moves_working_directory(monkeypatch):
         'pushd web && git add -A && git commit -m x && git push -q origin HEAD', root='/session')
 
     assert verdict['root'] == '/real/web'
-    assert calls[-1][1:3] == ['-C', '/session/web']
+    assert calls[0][1:3] == ['-C', '/session/web']
 
 
 def test_root_cd_semicolon_moves_working_directory(monkeypatch):
@@ -371,7 +376,7 @@ def test_root_cd_semicolon_moves_working_directory(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('cd sub; git push', root='/session')
 
     assert verdict['root'] == '/real/sub'
-    assert calls[-1][1:3] == ['-C', '/session/sub']
+    assert calls[0][1:3] == ['-C', '/session/sub']
 
 
 def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
@@ -383,7 +388,7 @@ def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
     verdict = claude_hook_gate_deploy_verdict('git push && cd other', root='/session')
 
     assert verdict['root'] == '/real/session'
-    assert calls[-1][1:3] == ['-C', '/session']
+    assert calls[0][1:3] == ['-C', '/session']
 
 
 def test_root_without_cd_stays_at_session_directory(monkeypatch):
@@ -396,7 +401,7 @@ def test_root_without_cd_stays_at_session_directory(monkeypatch):
         'git add -A && git commit -m x && git push -q origin HEAD', root='/session')
 
     assert verdict['root'] == '/real/session'
-    assert calls[-1][1:3] == ['-C', '/session']
+    assert calls[0][1:3] == ['-C', '/session']
 
 
 def test_format_empty_when_nothing_stops():
@@ -634,7 +639,207 @@ def test_cache_ver_names_the_version_directory():
     assert gate._cache_ver('/h/.claude/plugins/cache/clacoto') == ''
 
 
+# --- The verdict cache --------------------------------------------------------
+#
+# These tests lift the hermetic stubs the way the judge tests do: git is real (the cache
+# keys on a real HEAD tree), the repo is a real one in the test directory, the cache folder
+# — the env valve into that same directory.
+
+def test_the_second_push_to_the_same_tree_is_answered_from_the_cache(tmp_path, monkeypatch):
+    """792 s of hook time over 36 h — the same verdict rechecked for pushes that moved
+    nothing (journal recon 2026-12-18). The second push to the same HEAD tree runs no check;
+    a new commit moves the tree — and the check answers again.
+
+    Search: cached deploy verdict second push same head tree, new commit recheck
+    """
+    repo = _git_repo(tmp_path, monkeypatch)
+    runs = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): runs.append(root) or [])
+
+    first = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    second = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert 'cached' not in first and len(runs) == 1
+    assert second['cached'] is True and second['stopped'] == 0 and len(runs) == 1
+
+    (repo / 'a.txt').write_text('two\n', encoding='utf-8')
+    _git(repo, 'commit', '-qam', 'two')
+    third = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert 'cached' not in third and len(runs) == 2
+
+
+def test_a_dirty_working_tree_is_never_answered_from_the_cache(tmp_path, monkeypatch):
+    """⚠ The HEAD tree is not the whole picture of a deploy: `./deploy.sh` carries what
+    stands in the directory — an uncommitted fix must not be answered by the verdict of the
+    commit before it. A dirty tracked tree — every push is checked, as before the cache.
+
+    Search: dirty working tree no cache, uncommitted fix deploy verdict
+    """
+    repo = _git_repo(tmp_path, monkeypatch)
+    (repo / 'a.txt').write_text('an uncommitted fix\n', encoding='utf-8')
+    runs = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): runs.append(root) or [])
+
+    claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    second = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert 'cached' not in second and len(runs) == 2
+
+
+def test_untracked_files_do_not_cost_a_recheck(tmp_path, monkeypatch):
+    """Logs and notes lying next to the code change nothing the checks read — the cache rule
+    counts the TRACKED tree (`status --porcelain --untracked-files=no`).
+
+    Search: untracked files do not dirty, cache clean rule porcelain
+    """
+    repo = _git_repo(tmp_path, monkeypatch)
+    (repo / 'deploy.log').write_text('noise\n', encoding='utf-8')
+    runs = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): runs.append(root) or [])
+
+    claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    second = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert second['cached'] is True and len(runs) == 1
+
+
+def test_a_held_verdict_expires_a_clean_one_stands(tmp_path, monkeypatch):
+    """A check that held for a moment — a service that was down, a flaky test — must not
+    hold the next push for as long as the tree stands: past the TTL the held verdict runs
+    again. The note about the cached answer goes to the agent whole.
+
+    Search: held verdict ttl expiry cache, clean verdict stands deploy
+    """
+    repo = _git_repo(tmp_path, monkeypatch)
+    stops = [{'check': 'tests', 'level': 'stop', 'where': 't.py', 'what': 'broken'}]
+    runs = []
+    monkeypatch.setattr(gate, 'deploy_precheck',
+                        lambda root, skip=(): (runs.append(root), list(stops))[1])
+    base = time.time()
+
+    held = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    again = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert held['stopped'] == 1 and 'cached' not in held
+    assert again['cached'] is True and again['stopped'] == 1 and len(runs) == 1
+    assert 'took no time' in claude_hook_gate_deploy_format(again)
+
+    monkeypatch.setattr(gate.time, 'time',
+                        lambda: base + gate.CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S + 1)
+    after = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert 'cached' not in after and len(runs) == 2
+
+
+def test_the_own_check_is_cached_and_runs_again_after_a_commit(tmp_path, monkeypatch):
+    """The profile command is judged by its own run: the second push to the same tree does
+    not start it, a new commit starts it again. The command line and the directory it carries
+    are the version in the cache key.
+
+    Search: profile precheck cached own run, command line version cache key
+    """
+    repo = _git_repo(tmp_path, monkeypatch,
+                    profile={'precheck': "printf x >> runs.log; echo '0 stop findings'"})
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+
+    claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    second = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert (repo / 'runs.log').read_text(encoding='utf-8') == 'x'
+    assert second['cached'] is True and second['stopped'] == 0
+
+    (repo / 'a.txt').write_text('two\n', encoding='utf-8')
+    _git(repo, 'commit', '-qam', 'two')
+    claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert (repo / 'runs.log').read_text(encoding='utf-8') == 'xx'
+
+
+def test_a_stillborn_check_never_becomes_a_cached_verdict(tmp_path, monkeypatch):
+    """A command that cannot start names no verdict — a `127` must not freeze into the
+    cache; every push tries the command again.
+
+    Search: 127 not cacheable, stillborn profile command cache
+    """
+    repo = _git_repo(tmp_path, monkeypatch, profile={'precheck': 'definitely-not-a-command-xyz'})
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+
+    first = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    second = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert 'cached' not in first and 'cached' not in second
+
+
+def test_when_git_cannot_name_the_tree_nothing_is_cached(monkeypatch):
+    """git answers nothing — no cache at all: the gate checks every push, exactly as before
+    the cache existed. The cache is never a reason to skip a check. (The hermetic stub is
+    left standing here: it is git that cannot answer — an empty stdout for every call.)
+
+    Search: no git no cache, git cannot answer, cache never a reason to skip
+    """
+    runs = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): runs.append(root) or [])
+
+    claude_hook_gate_deploy_verdict('git push', root='.')
+    second = claude_hook_gate_deploy_verdict('git push', root='.')
+
+    assert 'cached' not in second and len(runs) == 2
+
+
+def test_under_pytest_without_the_valve_the_home_cache_is_not_touched(tmp_path, monkeypatch):
+    """The journal rule, the same one: a test run without the env valve caches nothing — the
+    real `~/.cache` of whoever runs pytest stays untouched, even on a clean real tree.
+
+    Search: pytest guard temporary home redirect, journal rule cache
+    """
+    repo = _git_repo(tmp_path, monkeypatch)
+    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR_ENV, raising=False)
+    runs = []
+    monkeypatch.setattr(gate, 'deploy_precheck', lambda root, skip=(): runs.append(root) or [])
+
+    claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    second = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert 'cached' not in second and len(runs) == 2
+
+
 # --- Private: below all the public ones (code_rules.md, §3) -----------------------
+
+def _git_repo(tmp_path, monkeypatch, profile: dict | None = None):
+    """A real git repo with one commit of one file — the cache keys on a real HEAD tree, so
+    here git is put back for real and the cache folder is named into the test's directory.
+
+    Search: real git repo temporary directory, cache env valve test fixture
+    """
+    monkeypatch.setattr(gate.subprocess, 'run', _REAL_RUN)
+    monkeypatch.setenv(gate.CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR_ENV, str(tmp_path / 'gate-cache'))
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'a.txt').write_text('one\n', encoding='utf-8')
+    if profile is not None:
+        (repo / '.clacoto').mkdir()
+        (repo / '.clacoto' / 'dsh.json').write_text(json.dumps(profile), encoding='utf-8')
+
+    _git(repo, 'init', '-q')
+    _git(repo, 'add', 'a.txt')
+    _git(repo, 'commit', '-qm', 'one')
+
+    return repo
+
+
+def _git(repo, *args):
+    """One git call in the test repo: identity and signing are local — what the machine's
+    global config holds for a person takes no part in a test.
+
+    Search: git identity local config, gpgsign hooks path off test
+    """
+    _REAL_RUN(['git', '-C', str(repo), '-c', 'user.email=t@t', '-c', 'user.name=t',
+               '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *args],
+              check=True, capture_output=True)
+
 
 def _boom(*args, **kwargs):
     raise AssertionError('checks called where the gate must stay silent')

@@ -74,8 +74,24 @@ the price must be visible, not guessed.
 ⚠ Memory of nitpicks this gate has deliberately none: a deploy is repeated until success, and
 "the second time we let it through" would mean "deploy unchecked from the second attempt".
 
-Search: deploy gate before push precheck stop findings, bash command deploy marks
+## The verdict cache: the same HEAD tree answers the same answer
+
+Re-running a full precheck for a push that moved nothing cost 792 s of hook time over 36 h
+(journal recon 2026-12-18, worst single call 43 s). A verdict is therefore remembered under
+`~/.cache/clacoto/deploy-gate` per **(repository, HEAD tree, code of the checks)**: the check
+runs again when a commit moves the HEAD tree, when the checks themselves change, or when the
+working tree carries uncommitted changes — a deploy of a dirty tree is checked every time,
+cache or no cache. A HELD verdict is remembered only for
+`CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S`: a check that failed for a moment (a timeout, a
+service that was down) must not hold the next push for as long as the tree stands. Where git
+cannot name the tree — not a repo, a stubbed `git` — there is no cache, and the gate works
+exactly as before: recheck on every push.
+
+Search: deploy gate before push precheck stop findings, bash command deploy marks, deploy verdict cache
 """
+import hashlib
+import json
+import os
 import re
 import subprocess
 import sys
@@ -227,6 +243,30 @@ CLAUDE_HOOK_GATE_DEPLOY_STOPS = re.compile(r'(\d+)\s+stop findings')
 # the user's own and may print anything, and the note goes to the agent whole.
 CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES = 60
 
+# ── the verdict cache ──
+#
+# The same repo, the same committed tree, the same code of the checks — the same answer. The
+# gate spent 792 s of hook time over 36 h re-running full prechecks for pushes that moved
+# nothing (journal recon 2026-12-18, worst call 43 s); a verdict is stored per
+# (repo, HEAD tree, check code) under `~/.cache/clacoto/deploy-gate`.
+CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR_ENV = 'CLACOTO_DEPLOY_GATE_CACHE_DIR'
+CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR = '~/.cache/clacoto/deploy-gate'
+
+# How long a HELD verdict may answer from the cache: a check that failed for a moment — a
+# timeout, a service that was down — must not hold the next push for as long as the tree
+# stands; after the TTL the check runs again. A clean verdict has no expiry: it moves with
+# the HEAD tree and the code of the checks, not with the clock.
+CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S = 600.0
+
+# ⚠ The cache is consulted only on a CLEAN tracked working tree. The HEAD tree alone is not
+# the whole picture of what a deploy carries: `./deploy.sh` carries what stands in the
+# directory, and the precheck reads the directory too — an uncommitted fix would be answered
+# by a stale verdict. A dirty tree — recheck every time, exactly as before the cache;
+# untracked files (`??`) do not dirty it — logs and notes change nothing the checks read.
+#
+# ⚠⚠ No cache is the normal state, not an error: not a git repo, git cannot answer, a test
+# run without an explicit cache directory — the gate rechecks every push, as it did before.
+
 
 def claude_hook_gate_deploy(event: dict) -> dict:
     """The gate's answer on the command about to run.
@@ -275,7 +315,8 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
         `'command'`, `''` — not released), which code judged (`judged`), the captured output
         of an own-code run (`report`, empty on the in-process path), and the seconds the
         check took (`sec`). `deploy` false — the other fields are empty, and this is the
-        most common answer.
+        most common answer. `cached` — True when the verdict came from the cache and no
+        check ran (the note says so); absent or False on a fresh run.
 
     ⚠ The checks run **only** on deploy marks: the gate stands on every `Bash`, and two
     extra seconds on `ls` would be noticed at once by both the human and the agent.
@@ -323,19 +364,35 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
     if own is not None:
         # The repo's own code judges: the profile command, else the layer's own src/.
         argv, env, cwd, judged = own
-        rc, out = _run_check(argv, cwd, env)
-        stopped = _stops_of(rc, out)
-        found, report = [], _report_tail(out)
+        version = _run_version(argv, cwd)
     else:
         # The fallback: the installed clacoto's precheck, in process — as before.
         _precheck()  # only a deploy reaches here: the names are not needed on the other exits
+        judged, version = _judged_installed(), _installed_version()
+
+    key = _verdict_key(where, judged, version)
+    cached = _verdict_cache_get(key)
+    if cached:
+        return cached
+
+    if own is not None:
+        rc, out = _run_check(argv, cwd, env)
+        stopped = _stops_of(rc, out)
+        found, report = [], _report_tail(out)
+        cacheable = rc in (0, 1)          # a timeout or a stillborn command names no verdict
+    else:
         found = deploy_precheck(where, skip=CLAUDE_HOOK_GATE_DEPLOY_SKIP)
         stopped = deploy_precheck_stopped(found)
-        judged, report = _judged_installed(), ''
+        report, cacheable = '', True
 
-    return {'deploy': True, 'stopped': stopped, 'found': found, 'root': where, 'valve': '',
-            'why': f'deploy mark: {mark} (checked {where})',
-            'judged': judged, 'report': report, 'sec': round(time.monotonic() - started, 2)}
+    verdict = {'deploy': True, 'stopped': stopped, 'found': found, 'root': where, 'valve': '',
+               'why': f'deploy mark: {mark} (checked {where})',
+               'judged': judged, 'report': report, 'sec': round(time.monotonic() - started, 2)}
+
+    if cacheable:
+        _verdict_cache_put(key, verdict)
+
+    return verdict
 
 
 def claude_hook_gate_deploy_format(verdict) -> str:
@@ -358,10 +415,13 @@ def claude_hook_gate_deploy_format(verdict) -> str:
 
     judged = verdict.get('judged') or 'the installed clacoto precheck'
     sec = verdict.get('sec') or 0.0
+    took = (f'The check took {sec:.1f} s.' if not verdict.get('cached') else
+            'The check took no time: the verdict of this committed tree is cached, '
+            'the findings are from its last run.')
     return '\n'.join((
         f"Deploy held by the gate: stop findings — {verdict['stopped']}.",
         f"({verdict['why']})",
-        f'Judged by: {judged}. The check took {sec:.1f} s.',
+        f'Judged by: {judged}. {took}',
         '',
         body,
         '',
@@ -486,6 +546,150 @@ def _cache_ver(path) -> str:
         if one == 'cache' and i > 0 and parts[i - 1] == 'plugins' and len(parts) > i + 3:
             return parts[i + 3]
     return ''
+
+
+def _git_state(where) -> tuple:
+    """(the HEAD tree hash, whether the tracked working tree is clean); ('', …) — git can't say.
+
+    The tree, not the commit hash: an empty commit and a content-free rebase must not run
+    checks that did not change — and two commits of the same content are one verdict. The
+    clean flag is the tracked tree only (`--untracked-files=no`): logs and notes lying next
+    to the code change nothing the checks read.
+
+    Search: git head tree hash rev-parse, working tree clean flag status porcelain
+    """
+    try:
+        head = subprocess.run(['git', '-C', str(where), 'rev-parse', 'HEAD^{tree}'],
+                              capture_output=True, text=True, check=False)
+        if head.returncode != 0:
+            return '', False
+
+        work = subprocess.run(['git', '-C', str(where), 'status', '--porcelain',
+                               '--untracked-files=no'],
+                              capture_output=True, text=True, check=False)
+    except OSError:
+        return '', False
+
+    if work.returncode != 0:
+        return '', False
+
+    return head.stdout.strip(), not work.stdout.strip()
+
+
+def _verdict_key(where, judged, version) -> str:
+    """The identity of the verdict: repo + committed tree + the code of the checks; '' — none.
+
+    No tree, or a dirty tracked tree — no key, and with it no cache: the check runs every
+    time, exactly as before the cache existed.
+
+    Search: deploy verdict cache key head tree check version dirty tree
+    """
+    tree, clean = _git_state(where)
+    if not tree or not clean:
+        return ''
+
+    blob = json.dumps({'root': str(Path(str(where)).resolve()), 'tree': tree,
+                       'judge': str(judged), 'version': str(version)}, sort_keys=True)
+
+    return hashlib.sha256(blob.encode('utf-8')).hexdigest()
+
+
+def _run_version(argv, cwd) -> str:
+    """The identity of an own-code run: its command line and directory — the profile's text
+    and the paths it carries are inside argv; an edited profile changes the key by itself.
+
+    Search: check version identity, precheck command line and cwd
+    """
+    blob = json.dumps([str(o) for o in argv] + [str(cwd)])
+
+    return hashlib.sha256(blob.encode('utf-8')).hexdigest()[:16]
+
+
+def _installed_version() -> str:
+    """The identity of the in-process judge: its place (the plugin cache version) and its
+    stamp on disk — an updated install changes the key, a cached verdict of the old code dies.
+
+    Search: installed clacoto version stamp mtime, plugin cache identity
+    """
+    import clacoto.deploy_.deploy_precheck as dp                         # the layer: at call time
+
+    try:
+        stamp = str(Path(dp.__file__).stat().st_mtime_ns)
+    except OSError:
+        stamp = ''
+
+    return f'{_cache_ver(dp.__file__)}:{stamp}'
+
+
+def _verdict_cache_dir() -> Path:
+    """Where the verdict files live; None — no cache for this call.
+
+    The env name wins; under pytest without it there is no cache — tests do not write into
+    the home `~/.cache` (the journal rule, the same reasoning). The home is read at call
+    time, so a temporary home redirects the cache.
+
+    Search: deploy verdict cache directory, pytest guard temporary home redirect
+    """
+    override = os.environ.get(CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR_ENV)
+    if override:
+        return Path(override)
+
+    if 'PYTEST_CURRENT_TEST' in os.environ:
+        return None
+
+    return Path(os.path.expanduser(CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR))
+
+
+def _verdict_cache_get(key: str, now: float | None = None) -> dict:
+    """The stored verdict of this key; {} — nothing cached, or it aged out.
+
+    A held verdict answers from the cache only within the TTL — a transient check failure
+    must not hold the next push forever; a clean verdict stands until the key moves. The
+    file carries its own key: a stale or foreign file answers nothing.
+
+    Search: cached deploy verdict read held verdict ttl expiry
+    """
+    folder = _verdict_cache_dir()
+    if not key or folder is None:
+        return {}
+
+    try:
+        raw = json.loads((folder / (key[:24] + '.json')).read_text(encoding='utf-8'))
+        verdict = raw['verdict']
+        if raw['key'] != key or not isinstance(verdict, dict) or not verdict.get('deploy'):
+            return {}
+        if (verdict.get('stopped')
+                and (time.time() if now is None else now) - float(raw.get('at') or 0.0)
+                > CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S):
+            return {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+    return {**verdict, 'cached': True, 'sec': 0.0,
+            'why': str(verdict.get('why') or '') + ' (verdict cached — the committed tree'
+                                                   ' and the checks have not moved)'}
+
+
+def _verdict_cache_put(key: str, verdict: dict) -> None:
+    """Store the verdict; whatever the cache runs into, the gate goes on — a cache is never
+    a reason to hold or to skip a deploy check.
+
+    Search: deploy verdict cache write atomic replace tmp
+    """
+    folder = _verdict_cache_dir()
+    if not key or folder is None:
+        return
+
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        body = {one: verdict.get(one) for one in ('deploy', 'stopped', 'found', 'why', 'root',
+                                                  'valve', 'judged', 'report', 'sec')}
+        tmp = folder / (key[:24] + f'.{os.getpid()}.tmp')
+        tmp.write_text(json.dumps({'at': time.time(), 'key': key, 'verdict': body}),
+                       encoding='utf-8')
+        os.replace(tmp, folder / (key[:24] + '.json'))
+    except (OSError, TypeError, ValueError):
+        pass
 
 
 def _root_of(text: str, cwd) -> str:

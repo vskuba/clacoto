@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 151 exact variables and 14 open families.
+The layer declares 153 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -87,6 +87,8 @@ extension installed (`docs/ecosystem.md`).
 | `CLAUDE_GATE_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow gate once | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `CLACOTO_HOOK_TIMING` | the hook dispatcher timing: unset — journal the hook.timing events (default on), 0 — off, any other value — also print the timing line on stderr | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `CLACOTO_HOOK_RECORD_CAP_MS` | wall-time ceiling of one record check in ms, 0 — no ceiling: a record must never delay the tool it watches | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
+| `CLACOTO_TOOL_USAGE_DETACH` | the tool_usage recording: 0 — record in process; unset — a detached child writes the journal, the caller answers at once (under pytest the recording always stays in process) | `(empty)` | no | clacoto/tool_/tool_usage_bash.py | no | — |
+| `CLACOTO_DEPLOY_GATE_CACHE_DIR` | the deploy gate verdict cache directory (verdicts keyed by repo, HEAD tree and check version) | `~/.cache/clacoto/deploy-gate` | no | hooks/claude_hook/gate/claude_hook_gate_deploy.py | no | — |
 | `CLACOTO_TESTS_SANDBOX` | set inside a sandboxed test run — the marker the isolation plugin reads and does not re-exec again; the value names the shape (bwrap or the opt-out), and the bwrap word also tells a Chrome argv builder to add --no-sandbox | `(empty)` | no | tests_/tests_sandbox.py, web_/web_shot.py | no | — |
 | `CLACOTO_TESTS_SANDBOX_OFF` | run the test command without the OS sandbox — the wrapper opt-out; the sandboxed run fails closed when bubblewrap is missing | `(empty)` | no | tests_/tests_sandbox.py | no | — |
 | `CLACOTO_TESTS_SANDBOX_REAL_HOME` | the real home a sandboxed test run must not write to — a proof test reads it | `(empty)` | no | tests_/tests_sandbox.py | no | — |

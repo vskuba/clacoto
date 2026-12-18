@@ -45,6 +45,9 @@ TOOL_USAGE_BASH_SELF = ('clacoto.tool_.tool_find', 'clacoto.tool_.tool_usage', '
 TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[config_root_layer_up(__file__)]
 # How many bytes of a console script to read looking for its module.
 TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
+# `0` — even a detached call records in process; unset or anything else — the journal goes to a
+# child. Owner: this module (`docs/env_registry.md`).
+TOOL_USAGE_BASH_DETACH_ENV = 'CLACOTO_TOOL_USAGE_DETACH'
 
 _MODULE_CLI = re.compile(r'(?:^|\s)-m\s+([A-Za-z_][\w.]*)')
 _FROM_IMPORT = re.compile(r'^\s*from\s+([A-Za-z_][\w.]*)\s+import\s+\(?([^)\n]+)', re.M)
@@ -136,6 +139,48 @@ def tool_usage_bash_log(data: dict, path: str = '') -> int:
         written += tool_usage_log('run', run['project'], path, src='bash',
                                   **({'session': session} if session else {}), **fields)
     return written
+
+
+def tool_usage_bash_detached(event: dict) -> bool:
+    """Record the event in a child process, off the caller's turn; True — the child took it.
+
+    A cold `HOME` makes the journal write cost a third of a second (median 286 ms, worst 3.3 s —
+    journal recon 2026-12-18); a caller who pays for that inside an event starves the checks that
+    share the event with it. So: fork, and the child — its own session leader, all three pipes
+    into the dark — writes the journal out of anyone's turn, outlive of the parent, uncatchable
+    by a terminal signal. False — the recording stays the caller's: the valve
+    `CLACOTO_TOOL_USAGE_DETACH=0`, a test run (the tests assert on the journal the call itself
+    wrote, a child would race them), a machine without fork.
+
+    Search: record the journal out of the turn, detached child fork journal write, start new session devnull
+
+    Args:
+        event: the hook input, handed to `tool_usage_bash_log` as is.
+
+    Returns:
+        bool: True — the line belongs to the child now, the caller owes it nothing.
+    """
+    if (os.environ.get(TOOL_USAGE_BASH_DETACH_ENV, '') == '0'
+            or 'PYTEST_CURRENT_TEST' in os.environ):
+        return False
+
+    try:
+        pid = os.fork()
+    except (OSError, AttributeError):
+        return False                              # no children here — the caller's turn costs what they cost
+
+    if pid:
+        return True                               # the parent is done; the journal is the child's errand
+
+    try:
+        os.setsid()                               # own session: the parent's exit and terminal signals miss it
+        for fd in (0, 1, 2):
+            os.dup2(os.open(os.devnull, os.O_RDWR), fd)
+        tool_usage_bash_log(event)
+    except BaseException:                         # noqa: BLE001 — a lost record, never a lost sleep: silence
+        pass
+
+    os._exit(0)                                   # the loaded code behind must not run a second time
 
 
 def tool_usage_bash_owner(root: Path) -> str:

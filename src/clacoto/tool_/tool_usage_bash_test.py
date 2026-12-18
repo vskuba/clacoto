@@ -129,5 +129,45 @@ def test_wheel_package_root_is_recognized_as_the_shared_layer(tmp_path, monkeypa
     assert (pkg.resolve(), 'clacoto') in bases
 
 
+def test_detached_the_child_takes_the_line(monkeypatch):
+    """The parent answers before the journal is written — the line became the child's errand.
+
+    Search: detached recording fork journal child, record off the turn
+    """
+    forked, written = [4242], []
+
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    monkeypatch.delenv('CLACOTO_TOOL_USAGE_DETACH', raising=False)
+    monkeypatch.setattr(tool_usage_bash.os, 'fork', lambda: forked.pop(0))      # a pid: no real child
+    monkeypatch.setattr(tool_usage_bash, 'tool_usage_bash_log', lambda event, path='': written.append(event))
+
+    assert tool_usage_bash.tool_usage_bash_detached({'tool_input': {'command': 'ls'}}) is True
+    assert not written                                # the parent never reached the journal
+
+
+def test_detached_the_valve_keeps_the_line_here(monkeypatch):
+    """`CLACOTO_TOOL_USAGE_DETACH=0` — the old order: no child is asked, no fork is attempted."""
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    monkeypatch.setenv('CLACOTO_TOOL_USAGE_DETACH', '0')
+    monkeypatch.setattr(tool_usage_bash.os, 'fork',
+                        lambda: (_ for _ in ()).throw(AssertionError('forked with the valve off')))
+
+    assert tool_usage_bash.tool_usage_bash_detached({'tool_input': {'command': 'ls'}}) is False
+
+
+def test_detached_under_pytest_never_forks():
+    """The tests assert on the journal the call itself wrote — under pytest the child stays asleep."""
+    assert tool_usage_bash.tool_usage_bash_detached({'tool_input': {'command': 'ls'}}) is False
+
+
+def test_detached_a_machine_without_fork_records_here(monkeypatch):
+    """A refused fork is not a lost record — the caller is told to write it the slow way."""
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    monkeypatch.setattr(tool_usage_bash.os, 'fork',
+                        lambda: (_ for _ in ()).throw(OSError('no children here')))
+
+    assert tool_usage_bash.tool_usage_bash_detached({'tool_input': {'command': 'ls'}}) is False
+
+
 def _keys(runs):
     return sorted((run['name'], run.get('func', ''), run['via']) for run in runs)

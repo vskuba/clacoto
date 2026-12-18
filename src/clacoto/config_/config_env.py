@@ -264,6 +264,14 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_HOOK_RECORD_CAP_MS',
                  'wall-time ceiling of one record check in ms, 0 — no ceiling: a record must '
                  'never delay the tool it watches', owner='clacoto/clacoto_hook.py'),
+    ConfigEnvVar('CLACOTO_TOOL_USAGE_DETACH', 'the tool_usage recording: 0 — record in process; '
+                 'unset — a detached child writes the journal, the caller answers at once '
+                 '(under pytest the recording always stays in process)',
+                 owner='clacoto/tool_/tool_usage_bash.py'),
+    ConfigEnvVar('CLACOTO_DEPLOY_GATE_CACHE_DIR', 'the deploy gate verdict cache directory '
+                 '(verdicts keyed by repo, HEAD tree and check version)',
+                 default='~/.cache/clacoto/deploy-gate',
+                 owner='hooks/claude_hook/gate/claude_hook_gate_deploy.py'),
 
     # --- the test sandbox (tests_/tests_sandbox.py) ---
     ConfigEnvVar(TESTS_SANDBOX_MARKER_ENV,

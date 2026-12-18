@@ -378,8 +378,18 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
         return {'answer': {}, 'ran': ran, 'timings': timings, 'skipped': skipped,
                 'budget_ms': 0.0, 'total_ms': (time.monotonic() - began) * 1000}
 
-    pairs = [(name, checks[name]) for name
-             in events.get((event, matcher), ()) if name in checks]
+    row = tuple(events.get((event, matcher), ()))
+    pairs = [(name, checks[name]) for name in row if name in checks]
+    absent = [one for one in row if one not in checks]
+    if absent:
+        # Registry drift: the wiring outlives the installed version — a registered name with
+        # no entry fell out of the run in silence (`test_sandbox` judged no event for days,
+        # journal recon 2026-12-18). One stderr line names the gap; the run goes on without it.
+        print('clacoto hook dispatcher: ' + ', '.join(absent)
+              + f' registered for {event}{":" + matcher if matcher else ""} but missing from'
+                ' the installed checks — not run; update the plugin or re-run'
+                ' `cct setup --claude-hooks`',
+              file=sys.stderr)
     budget_ms = sum(float(entry.get('budget_ms') or 0) for _, entry in pairs)
     gate_off = _clacoto_hook_gate_off()
     wanted = _clacoto_hook_wanted()

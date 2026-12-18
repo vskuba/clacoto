@@ -44,6 +44,38 @@ class TestWhatItWatches:
         assert claude_hook_gate_find_first_kind({'tool_name': tool, 'tool_input': given}) == kind
 
 
+class TestReadOnlyHeadsGoUnscanned:
+    """Journal recon 2026-12-18: both real denies of 36 h were a `cd …` and a `pgrep …`
+    whose arguments merely mentioned `ssh` — the whole-string scan judged the strings, not
+    the acts, and each deny was paid off with a search nobody needed.
+
+    """
+
+    @pytest.mark.parametrize('command', [
+        'cd /var/www/app && grep -c "ssh prod" deploy.conf',
+        'pgrep -af "python|ssh" && ps aux | grep "ssh -N" | head',
+        'cd /srv/app && cat logs/deploy.log',
+        'git status && git log -1 && git diff HEAD~1',
+        'dsh-board working && dsh-board history',
+        'FOO=bar ls -la',
+    ])
+    def test_a_look_with_ssh_inside_is_not_an_act(self, command):
+        assert claude_hook_gate_find_first_kind(
+            {'tool_name': 'Bash', 'tool_input': {'command': command}}) == ''
+
+    @pytest.mark.parametrize('command', [
+        'ls; ssh prod uptime',
+        "cat big.log | ssh host 'cat > x.py'",
+        'grep x f.txt && python3 -c "open(\'a.py\',\'w\')"',
+        'ps aux; tee src/app.py < /dev/null',
+    ])
+    def test_an_act_behind_a_read_only_head_is_still_named(self, command):
+        """⚠ The skip forgives strings, never acts: one non-read-only head, or a write mark
+        anywhere, and the full scan runs as before."""
+        assert claude_hook_gate_find_first_kind(
+            {'tool_name': 'Bash', 'tool_input': {'command': command}})
+
+
 class TestItHoldsUntilSearched:
     def test_code_without_search_is_held(self, tmp_path):
         got = claude_hook_gate_find_first_check(

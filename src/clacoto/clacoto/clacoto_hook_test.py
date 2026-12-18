@@ -116,6 +116,31 @@ def test_records_and_gates_in_table_order_shows_last(fake):
     assert outcome['skipped'] == {} and outcome['answer'] == {}
 
 
+def test_a_registered_name_missing_from_the_checks_names_itself_once(fake, capsys):
+    """Registry drift — the wiring outlives the installed version: a connected name that is
+    absent used to fall out of the run in silence (`test_sandbox` judged no event for days,
+    journal recon 2026-12-18). One stderr line, the run goes on without it.
+
+    Search: registry drift missing check name stderr line dispatcher
+    """
+    fake.add('speaks', kind='record').event('UserPromptSubmit', '', 'speaks', 'gone_missing')
+
+    outcome = ch.clacoto_hook_run('UserPromptSubmit', '', {'hook_event_name': 'UserPromptSubmit'})
+
+    err = capsys.readouterr().err
+    assert 'gone_missing' in err and 'not run' in err
+    assert fake.calls == ['speaks'] and outcome['skipped'] == {}      # the run went on without it
+
+
+def test_a_whole_table_says_nothing_about_drift(fake, capsys):
+    """No silence line when nothing is missing — the drift note must not become wallpaper."""
+    fake.add('speaks', kind='record').event('UserPromptSubmit', '', 'speaks')
+
+    ch.clacoto_hook_run('UserPromptSubmit', '', {'hook_event_name': 'UserPromptSubmit'})
+
+    assert capsys.readouterr().err == ''
+
+
 def test_gate_answer_speaks_and_record_silent(fake):
     """A gate's block reason reaches the merged answer; a silent record adds nothing."""
     fake.add('journal', kind='record').add('stopper',
