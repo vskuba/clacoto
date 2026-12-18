@@ -48,7 +48,7 @@ import sys
 # token-file and origin-allowlist mechanics the extension page servers copied between
 # themselves) and the subscription same-account sign (`claude_subscription_same` — the
 # weekly-reset drift comparison two extension readers copied).
-CLACOTO_API_LEVEL = 7
+CLACOTO_API_LEVEL = 8
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
