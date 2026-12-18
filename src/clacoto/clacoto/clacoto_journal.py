@@ -28,7 +28,7 @@ and opaque to the transport:
                            project='clacoto')      # session/cwd/synthetic filled by the API
 
     {"v": 1, "t": 1765900000.123, "kind": "tool.run", "session": "…", "project": "clacoto",
-     "cwd": "/home/vasyl/projects/app", "payload": {"name": "web_.web_shot", "rc": 0, "sec": 1.2}}
+     "cwd": "/home/dev/projects/app", "payload": {"name": "web_.web_shot", "rc": 0, "sec": 1.2}}
 
 Discipline copied from the proven writers (`tool_usage_log`, `tool_find_journal_add`):
 a write never throws — the journal must not break the tool; `TOOL_USAGE_OFF=1` is the one

@@ -145,7 +145,7 @@ task lives until the next test or until the run's end — when the watcher, remo
 with its own test, no longer stands.
 
 ⚠ **This is not theory.** In ExampleAi a socket watcher stood on each test and was
-green, while the suite **four times per run** logged into a live dating site under
+green, while the suite **four times per run** logged into the live site under
 live accounts — and fed its failed-login counter, because of which the site
 closed the whole project address. They saw this only when they started a log of external
 queries and read it with their eyes.

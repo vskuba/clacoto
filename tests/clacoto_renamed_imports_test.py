@@ -2,7 +2,7 @@
 
 A renamed path (`clacoto_path.CLACOTO_PATH_RENAMED`) answers only in a checkout where the
 alias finder is installed. A pip/wheel install has no finder, so an old-path import there
-crashes with ModuleNotFoundError (the cashier suite: `No module named clacoto.sqllite3`
+crashes with ModuleNotFoundError (a consumer suite: `No module named clacoto.sqllite3`
 via slack_.slack_ -> browser.browser_profile). This guard scans every non-test module
 under `src/clacoto/` and `hooks/` and fails listing each import of a renamed address —
 with or without the `clacoto.` prefix, module-level, lazy or `import_module` alike.

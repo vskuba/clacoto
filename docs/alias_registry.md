@@ -17,7 +17,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | Old | New | Kind | Where | Since | Remove after | Note |
 |-----|-----|------|-------|-------|--------------|------|
 | `/tool-stats` | `cct stats` | cct-command | `hooks/claude_hook/claude_hook_tool_stats.py:41` | 2026-12-17 | — | the hook slash command stays live; cct stats is the canonical short entry |
-| `AI_FRAMEWORK_QUEUE_TTL` | `AI_FRAMEWORK_DISPATCH_QUEUE_TTL` | constant | `ai_/framework/ai_framework_dispatch.py:174` | 2026-12-17 | — | RhapsodyAi test_llm_queue_ttl imports it via ai.ai_thread |
+| `AI_FRAMEWORK_QUEUE_TTL` | `AI_FRAMEWORK_DISPATCH_QUEUE_TTL` | constant | `ai_/framework/ai_framework_dispatch.py:174` | 2026-12-17 | — | a consumer test imports it via ai.ai_thread |
 | `BACKUP_ENGINE_DUMP_TIMEOUT` | `MYSQL_BACKUP_DUMP_TIMEOUT` | constant | `mysql_/mysql_backup.py:75` | 2026-12-17 | — |  |
 | `BACKUP_ENGINE_RESTORE_TIMEOUT` | `MYSQL_BACKUP_RESTORE_TIMEOUT` | constant | `mysql_/mysql_backup.py:76` | 2026-12-17 | — |  |
 | `CODE_DEF_ORDER_MAIN_LATE` | `CODE_LINT_MAIN_LATE` | constant | `code_/code_def_order.py:22` | 2026-12-15 | 2027-01-15 |  |
@@ -50,10 +50,10 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `PROJECT_AI_PYTHON` | `CLAUDE_PLUGIN_OPTION_PYTHON` | env-var | `scripts/claude_plugin/claude_plugin_launcher.py:79` | 2026-12-12 | — | env fallback: the new name is read first, the old second |
 | `SQLLITE3_DIR` | `SQLITE3_DIR` | env-var | `ai_/ai_memory_short.py` | 2026-12-17 | — | env fallback: the new name is read first, the old second |
 | `[A-Za-z]+\d+_*` | `LLM_*_API_URL` | env-var | `ai_/ai_local.py:72` | 2026-12-15 | — | machine-shape family fallback (ai_local_env), not a fixed rename; covers every LLM_* suffix, registered on the primary family |
-| `AbstractRepository` | `MysqlRepository` | function | `mysql_/mysql_repository.py:221` | 2026-12-17 | — | DatingAi/RhapsodyAi repositories subclass it via mysql_.repository.abstract_repository |
-| `ai_thread_framework_run` | `ai_framework_dispatch_run` | function | `ai_/framework/ai_framework_dispatch.py:173` | 2026-12-17 | — | RhapsodyAi workers and main_* import it via ai.ai_thread; the module fold answers |
-| `backup_engine_dump` | `mysql_backup_dump` | function | `mysql_/mysql_backup.py:73` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_backup_api import it via mysql_.backup_engine |
-| `backup_engine_restore` | `mysql_backup_restore` | function | `mysql_/mysql_backup.py:74` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_backup_api import it via mysql_.backup_engine |
+| `AbstractRepository` | `MysqlRepository` | function | `mysql_/mysql_repository.py:221` | 2026-12-17 | — | consumer repositories subclass it via mysql_.repository.abstract_repository |
+| `ai_thread_framework_run` | `ai_framework_dispatch_run` | function | `ai_/framework/ai_framework_dispatch.py:173` | 2026-12-17 | — | consumer workers and main_* import it via ai.ai_thread; the module fold answers |
+| `backup_engine_dump` | `mysql_backup_dump` | function | `mysql_/mysql_backup.py:73` | 2026-12-17 | — | consumer panel_backup_api modules import it via mysql_.backup_engine |
+| `backup_engine_restore` | `mysql_backup_restore` | function | `mysql_/mysql_backup.py:74` | 2026-12-17 | — | consumer panel_backup_api modules import it via mysql_.backup_engine |
 | `browser_profile_copy_readonly` | `browser_profile_readonly_copy` | function | `browser/browser_profile.py:193` | 2026-12-17 | — | the action stood before the object; in-tree callers migrated, the old name answers for consumers |
 | `browser_profile_read_cookies` | `browser_profile_cookies_read` | function | `browser/browser_profile.py:192` | 2026-12-17 | — | the action stood before the object; in-tree callers migrated, the old name answers for consumers |
 | `browser_profile_read_localstorage` | `browser_profile_localstorage_read` | function | `browser/browser_profile.py:191` | 2026-12-17 | — | the action stood before the object; in-tree callers migrated, the old name answers for consumers |
@@ -62,7 +62,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `code_def_order_format` | `code_lint_format` | function | `code_/code_def_order.py:43` | 2026-12-15 | 2027-01-15 |  |
 | `email_latin` | `email_address_latin` | function | `email_/email_address.py:194` | 2026-12-17 | — |  |
 | `email_local` | `email_address_local` | function | `email_/email_address.py:193` | 2026-12-17 | — |  |
-| `email_make` | `email_address_from_name` | function | `email_/email_address.py:192` | 2026-12-17 | — | CyberAi imports email_make/email_local via email_.email_ |
+| `email_make` | `email_address_from_name` | function | `email_/email_address.py:192` | 2026-12-17 | — | consumers import email_make/email_local via email_.email_ |
 | `mysql_seed_split` | `sql_split_statements` | function | `mysql_/mysql_seed.py:96` | 2026-10-05 | — | a door: two projects call it — find them via the usage journal before removal |
 | `project_git` | `config_root_git` | function | `project/project.py:71` | 2026-12-16 | — | clacoto-patterns code_pattern.py still imports it |
 | `project_layer_checkout` | `config_root_layer_checkout` | function | `project/project.py:68` | 2026-12-16 | — |  |
@@ -77,7 +77,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `project_worktree_php_test` | `php_worktree_test` | function | `project/project_worktree_php.py:13` | 2026-12-16 | 2027-01-15 |  |
 | `project_worktree_php_up` | `php_worktree_up` | function | `project/project_worktree_php.py:14` | 2026-12-16 | 2027-01-15 |  |
 | `sql_export_tables` | `mysql_export_tables` | function | `mysql_/mysql_export.py:67` | 2026-12-17 | — | the pymysql dump fallback calls it; external callers via mysql_.sql_export |
-| `sql_export_value` | `mysql_export_value` | function | `mysql_/mysql_export.py:66` | 2026-12-17 | — | DatingAi/RhapsodyAi panel_seed_api and mysql_carry import it via mysql_.sql_export |
+| `sql_export_value` | `mysql_export_value` | function | `mysql_/mysql_export.py:66` | 2026-12-17 | — | consumer panel_seed_api and mysql_carry import it via mysql_.sql_export |
 | `sqllite3_connect_readonly` | `sqlite3_connect_readonly` | function | `sqlite3_/sqlite3_.py:222` | 2026-12-17 | — | the layer callers migrated to sqlite3_; consumers may still import it via sqllite3.sqllite3_ |
 | `sqllite3_copy_readonly` | `sqlite3_readonly_copy` | function | `sqlite3_/sqlite3_.py:223` | 2026-12-17 | — |  |
 | `sqllite3_kv_extract` | `sqlite3_kv_extract` | function | `sqlite3_/sqlite3_.py:224` | 2026-12-17 | — |  |

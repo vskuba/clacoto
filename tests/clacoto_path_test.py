@@ -661,7 +661,7 @@ def test_alias_old_name_of_a_moved_module(tmp_path):
 def test_alias_moved_module_falls_through_a_project_repository_package(tmp_path):
     """A consumer's own `mysql_/repository/` package wins, but its missing
     `abstract_repository` falls back to the layer's moved `mysql_.mysql_repository` —
-    the DatingAi/RhapsodyAi shape: their repositories subclass the layer base."""
+    the consumer-project shape: their repositories subclass the layer base."""
     core = _layer(tmp_path)
     pack = core / 'src' / 'clacoto' / 'mysql_'
     (pack / 'repository').mkdir(parents=True)

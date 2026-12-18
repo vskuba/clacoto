@@ -883,9 +883,9 @@ def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
 def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
     """A legacy label ('cai') with no cwd joins the project another record of its session resolved to."""
     usage = _write(tmp_path, 'usage.jsonl', [
-        # a modern record of session s1 carries a cwd that resolves to cashier-service-ai
-        {'t': NOW - 3600, 'kind': 'run', 'project': 'cashier-service-ai', 'session': 's1',
-         'cwd': str(tmp_path / 'cashier-service-ai'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
+        # a modern record of session s1 carries a cwd that resolves to acme-service-ai
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'acme-service-ai', 'session': 's1',
+         'cwd': str(tmp_path / 'acme-service-ai'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
         # a legacy record of the SAME session: no cwd, only the old label 'cai'
         {'t': NOW - 7200, 'kind': 'run', 'project': 'cai', 'session': 's1',
          'cwd': '', 'name': 'clacoto.tool_.tool_usage', 'rc': 0}])
@@ -895,9 +895,9 @@ def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
                              journal_path=_write(tmp_path, 'j.jsonl', []),
                              tokens_cache_path=str(tmp_path / 't.json'))
     projects = model['meta']['projects']
-    assert 'cashier-service-ai' in projects
+    assert 'acme-service-ai' in projects
     assert 'cai' not in projects                        # the legacy label was aliased, not kept
-    ov = _tool_stats_aggregate(model, 'overview', model['days'], 'cashier-service-ai')['metrics']
+    ov = _tool_stats_aggregate(model, 'overview', model['days'], 'acme-service-ai')['metrics']
     assert ov['runs'] == 2                              # both records counted under the one project
 
 

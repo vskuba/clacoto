@@ -111,7 +111,7 @@ def test_local_rows_join_the_ranked_list_by_weight(project, monkeypatch):
 
 
 def test_page_screenshot_ranks_the_tools_above_the_unrelated_module(project, monkeypatch):
-    """The bug of the 'cashier' project, kept by hand: the local index saw `deposit_page` (its
+    """The bug of the 'acme-service-ai' project, kept by hand: the local index saw `deposit_page` (its
     docstring shares a word with the query), the old glue force-placed it above the real
     screenshot tools of the layer. Scored by the same scorer the module weighs little — and the
     tools that answer the query stand first, the module below them, with its own weight."""
