@@ -70,8 +70,8 @@ src/clacoto/image_/body_/body__test.py:*  # legacy read-map fixtures: the old Ru
 src/clacoto/image_/body_/body_compare_test.py:*  # legacy read-map fixtures: the old Russian dictionaries are the data under test
 src/clacoto/image_/image_.py:*  # quoted Cyrillic example in a docstring
 src/clacoto/image_/image_film.py:*Ц*  # comment quoting Cyrillic glyph examples (ascenders/descenders)
-src/clacoto/image_/image_sbi.py:*  # Russian/Ukrainian search-site UI markers matched literally
-src/clacoto/image_/image_sbi_test.py:*  # RU/UK image-search and body-passport fixtures
+src/clacoto/media_/image_/image_sbi.py:*  # Russian/Ukrainian search-site UI markers matched literally
+src/clacoto/media_/image_/image_sbi_test.py:*  # RU/UK image-search and body-passport fixtures
 src/clacoto/image_/image_scan.py:*  # quoted Cyrillic glyph example in a docstring
 src/clacoto/pdf_/pdf_toc.py:*  # the pypdf letter-spacing example is Cyrillic by nature («С К У Б А»)
 src/clacoto/text_/text_charset.py:*  # non-Latin glyph examples in docstrings
