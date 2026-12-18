@@ -27,7 +27,8 @@ addresses and empties — never a real machine's value.
 
 This module is stdlib-only on purpose: `config_local` imports it, and a consumer venv without
 python-dotenv must still load the registry. The one callable default (`CLACOTO_NAME` — the
-project folder name) resolves lazily through `config_local` at call time, not at import.
+project folder name) is inlined here as `Path(root or cwd).name` — no import back into
+`config_local`, so the registry's import edge stays one-way.
 
 **Extensions contribute their own variables.** A graduated domain lives in an extension
 plugin, and its tools read variables the base never names (`docs/ecosystem.md`). An
@@ -806,13 +807,15 @@ def _config_env_repo_reset() -> None:
 
 
 def _config_env_folder_name(root: str) -> str:
-    """The CLACOTO_NAME generic default — the project folder name; resolved lazily via config_local.
+    """The CLACOTO_NAME generic default — the project folder name, inlined.
 
-    The import is inside the body: config_local imports this module at load, so the registry
-    must not import it back at load. By call time (template/ensure) both modules are assembled.
+    The registry stays stdlib-only at load (config_local imports this module, so the registry
+    must not import it back): the folder-name default is the one-liner `Path(root or cwd).name`
+    itself — the root given, or the folder we stand in when the root is empty. It answers the
+    same as `config_local.config_local_folder_name`, which keeps its own module-level import of
+    this registry.
     """
-    from .config_local import config_local_folder_name
-    return config_local_folder_name(root)
+    return Path(root or os.getcwd()).name
 
 
 def _main(argv=None) -> int:
