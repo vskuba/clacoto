@@ -360,6 +360,82 @@ def test_usage_cli_apply_is_one_command(proj):
     assert project_tools_usage('acme', proj, apply='no-such-id') == 'no active decision no-such-id'
 
 
+# ── forget / edit by id (the base functions behind the dashboard's /action/memory) ──
+
+
+def test_forget_drops_the_pattern_and_the_local_state(proj):
+    """Forget removes the trusted file and the local state; a sibling record stays untouched."""
+    query = 'fuzzle the quokka widget'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(queries=[query]))
+    store.outcome_store_local_save(proj, intent, {'repeats': 2, 'redundant': True})
+    sibling = outcome_intent_id('render a widget by name')
+    store.outcome_store_trusted_save(proj, sibling, _record())
+    out = um.tool_usage_memory_forget(intent)
+    assert out['ok'] is True and out['path'].endswith(f'{intent}.json')
+    assert store.outcome_store_trusted_one(proj, intent) is None
+    assert store.outcome_store_local_load(proj, intent) is None
+    assert store.outcome_store_trusted_one(proj, sibling) is not None
+
+
+def test_forget_refuses_a_malformed_id(proj):
+    """Only the 16-hex intent id is a record id; anything else is refused before a write."""
+    for bad in ('', 'xyz', 'a' * 17, '../escape', 'abcdef01234567890'):
+        out = um.tool_usage_memory_forget(bad)
+        assert out['ok'] is False and 'not a memory record id' in out['message'], bad
+
+
+def test_forget_refuses_an_absent_record(proj):
+    """A well-formed id with no record answers the reason, not an exception."""
+    out = um.tool_usage_memory_forget('0' * 16)
+    assert out['ok'] is False and 'no memory record' in out['message']
+
+
+def test_forget_without_a_store(tmp_path, monkeypatch):
+    """A project without .clacoto/ learns nothing — forget says so."""
+    monkeypatch.chdir(tmp_path)
+    out = um.tool_usage_memory_forget('0' * 16)
+    assert out['ok'] is False and 'no memory store' in out['message']
+
+
+def test_edit_replaces_the_phrase_and_keeps_the_steps(proj):
+    """Edit writes the new Outcome phrase; Kind, Do and the query keys stay as they were."""
+    query = 'fuzzle the quokka widget'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record(queries=[query]))
+    out = um.tool_usage_memory_edit(intent, 'Fuzzle the quokka widget properly')
+    assert out['ok'] is True and out['path'].endswith(f'{intent}.json')
+    data = store.outcome_store_trusted_one(proj, intent)
+    assert data['outcome'] == 'Fuzzle the quokka widget properly'
+    assert data['do'] == ['cct acme_.acme_widget "<query>"'] and data['queries'] == [query]
+
+
+def test_edit_refuses_an_empty_phrase(proj):
+    """No new phrase — nothing is written."""
+    intent = outcome_intent_id('fuzzle the quokka widget')
+    store.outcome_store_trusted_save(proj, intent, _record())
+    out = um.tool_usage_memory_edit(intent, '   ')
+    assert out['ok'] is False and 'no new Outcome phrase' in out['message']
+    assert store.outcome_store_trusted_one(proj, intent)['outcome'] == 'Render the widget carousel'
+
+
+def test_edit_refuses_a_phrase_that_does_not_lint(proj):
+    """A non-English or overlong phrase is a STOP lint finding — the record is not rewritten."""
+    intent = outcome_intent_id('fuzzle the quokka widget')
+    store.outcome_store_trusted_save(proj, intent, _record())
+    for bad in ('Фуззлить виджет_quokka', 'x' * 81):  # cyrillic-key: non-English phrase the English-only Outcome lint must reject
+        out = um.tool_usage_memory_edit(intent, bad)
+        assert out['ok'] is False and 'does not lint' in out['message'], bad
+    assert store.outcome_store_trusted_one(proj, intent)['outcome'] == 'Render the widget carousel'
+
+
+def test_edit_refuses_an_absent_record_or_a_malformed_id(proj):
+    """The edit guards mirror the forget ones: id shape first, then the record's presence."""
+    assert 'not a memory record id' in um.tool_usage_memory_edit('nope', 'New phrase')['message']
+    out = um.tool_usage_memory_edit('0' * 16, 'New phrase')
+    assert out['ok'] is False and 'no memory record' in out['message']
+
+
 def _record(kind='other-tool', do='cct acme_.acme_widget "<query>"',
             outcome='Render the widget carousel', avoid='', queries=None, look=()):
     return OutcomeRecord(outcome=outcome, kind=kind, do=[do] if do else [], look=list(look),

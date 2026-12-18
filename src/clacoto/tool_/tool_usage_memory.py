@@ -2,7 +2,7 @@
 
 Search: memory improves the tools, learned outcome decisions feed, improve description from memory,
 create tool from repeated own code, avoid penalty proposal, apply a search line improvement,
-redundant learned record fades.
+redundant learned record fades, forget a memory record by id, edit the outcome phrase by id.
 
 The read side (`tool_find_memory`) shows what was learned; this module turns the trusted outcomes
 into tool-improvement proposals for `cct usage` (design §1 P5). Nothing is auto-applied: every
@@ -23,7 +23,12 @@ decision is a proposal in the report. Three feeds:
 Applying an other-tool `improve_description` proposal is ONE command (`tool_usage_memory_apply`,
 wired as `cct usage --apply <id>`): it appends the proposed words to T's `Search:` line and runs the
 probe check; when T then ranks confident for the queries, the record is marked redundant. The trusted
-pattern record is never rewritten — only the tool's docstring and the machine-local redundant mark.
+pattern record is never rewritten by the apply — only the tool's docstring and the machine-local
+redundant mark.
+
+A person manages the records themselves by id (`tool_usage_memory_forget`, `tool_usage_memory_edit`
+— the dashboard's `/action/memory` forwarders): forget removes the pattern and its local state,
+edit replaces the Outcome phrase through the same lint the writer uses. Nothing else is auto-applied.
 """
 import ast
 import os
@@ -32,9 +37,10 @@ import re
 from pathlib import Path
 
 from clacoto.tool_.outcome.outcome import (OUTCOME_PLACEHOLDER, OutcomeRecord,
-                                           outcome_phrase, outcome_placeholders)
+                                           outcome_lint, outcome_phrase, outcome_placeholders)
 from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_load,
-                                                 outcome_store_trusted_load)
+                                                 outcome_store_trusted_drop, outcome_store_trusted_load,
+                                                 outcome_store_trusted_one, outcome_store_trusted_save)
 
 # A create proposal needs the intent solved by hand repeatedly: a trusted own-code/shell record
 # (proven by a confirming line or two successful repeats — the M2 trust law) counts as 2+, an
@@ -43,6 +49,8 @@ TOOL_USAGE_MEMORY_CREATE_TRUSTED = 2
 TOOL_USAGE_MEMORY_CREATE_DRAFTS = 3
 # The proposed Search words are cut to this many phrases — a Search line stays a handful of intents.
 TOOL_USAGE_MEMORY_WORDS_MAX = 4
+# A memory record id: the intent id (`outcome_intent_id`) — 16 hex chars, the store's file stem.
+TOOL_USAGE_MEMORY_INTENT_ID = re.compile(r'[0-9a-f]{16}')
 
 
 def tool_usage_memory_records(root=None) -> list:
@@ -316,6 +324,100 @@ def tool_usage_memory_apply(decision, root=None) -> dict:
     out['text'] = (f"added {len(added)} phrase(s) to {target['name']}'s Search line; "
                    + ('the tool now ranks confident — the learned record is redundant and fades'
                       if confident else 'the tool does not yet rank confident — the record stays'))
+    return out
+
+
+def tool_usage_memory_forget(intent, root=None) -> dict:
+    """Forget a trusted memory record by its intent id — the pattern and its machine-local state.
+
+    Search: forget a memory record by id, delete a trusted outcome, remove a learned record by id.
+
+    The by-id forget behind the dashboard's `/action/memory?op=forget`: the trusted pattern file
+    (`<intent>.json`) and the local state (draft counters, the redundant mark) are removed; the
+    lock sidecar and every other record stay. The id is the record's intent id
+    (`outcome_intent_id`, 16 hex chars). Failure-soft — a malformed id, a project without a
+    memory store or an absent record answers `{ok: False, message, path}` with the reason.
+
+    Args:
+        intent: the memory record id (the store's file stem).
+        root: the project root; None — resolved by the store (the main checkout of cwd).
+
+    Returns:
+        dict: `{ok, message, path}` — `path` the removed pattern file on success.
+    """
+    out = {'ok': False, 'message': '', 'path': ''}
+    intent = str(intent or '').strip().lower()
+    if not TOOL_USAGE_MEMORY_INTENT_ID.fullmatch(intent):
+        out['message'] = f'not a memory record id: {intent!r}'
+        return out
+    dirs = outcome_store_dirs(root)
+    if dirs is None:
+        out['message'] = 'this project has no memory store (.clacoto/)'
+        return out
+    root = dirs[0]
+    path = dirs[1] / f'{intent}.json'
+    if not path.is_file():
+        out['message'] = f'no memory record {intent}'
+        return out
+    if not outcome_store_trusted_drop(root, intent):
+        out['message'] = f'the memory record {intent} could not be removed'
+        return out
+    try:
+        (dirs[2] / f'{intent}.json').unlink(missing_ok=True)
+    except OSError:
+        pass                                    # the pattern is gone; a stale local file is harmless
+    out.update(ok=True, message=f'forgot memory record {intent}', path=str(path))
+    return out
+
+
+def tool_usage_memory_edit(intent, outcome='', root=None) -> dict:
+    """Edit the Outcome phrase of a trusted memory record by its intent id.
+
+    Search: edit a memory record by id, change the outcome phrase, correct a learned record.
+
+    The by-id edit behind the dashboard's `/action/memory?op=edit`: replaces the record's Outcome
+    phrase with `outcome` (one imperative English line), lints the edited record (`outcome_lint`,
+    the writer's own validator) and writes it back through the store's atomic save. The Kind,
+    Do/Look steps and query match keys stay as they were — a phrase edit never rewrites the proven
+    steps. Failure-soft — a malformed id, a missing store/record, an empty phrase or a STOP lint
+    finding answers `{ok: False, message, path}` naming the reason; nothing is written then.
+
+    Args:
+        intent: the memory record id (the store's file stem).
+        outcome: the new Outcome phrase.
+        root: the project root; None — resolved by the store (the main checkout of cwd).
+
+    Returns:
+        dict: `{ok, message, path}` — `path` the written pattern file on success.
+    """
+    out = {'ok': False, 'message': '', 'path': ''}
+    intent = str(intent or '').strip().lower()
+    if not TOOL_USAGE_MEMORY_INTENT_ID.fullmatch(intent):
+        out['message'] = f'not a memory record id: {intent!r}'
+        return out
+    text = ' '.join(str(outcome or '').split())
+    if not text:
+        out['message'] = 'no new Outcome phrase'
+        return out
+    dirs = outcome_store_dirs(root)
+    if dirs is None:
+        out['message'] = 'this project has no memory store (.clacoto/)'
+        return out
+    root = dirs[0]
+    data = outcome_store_trusted_one(root, intent)
+    if data is None:
+        out['message'] = f'no memory record {intent}'
+        return out
+    record = OutcomeRecord.from_dict(data)
+    record.outcome = text
+    stops = [one for one in outcome_lint(record, root) if one['level'] == 'stop']
+    if stops:
+        out['message'] = 'the edited record does not lint: ' + '; '.join(one['what'] for one in stops[:3])
+        return out
+    if not outcome_store_trusted_save(root, intent, record):
+        out['message'] = f'the memory record {intent} could not be written'
+        return out
+    out.update(ok=True, message=f'edited memory record {intent}', path=str(dirs[1] / f'{intent}.json'))
     return out
 
 
