@@ -267,10 +267,11 @@ def test_search_section_has_memory_and_cache_kpis():
     assert klist['ids'] == ['memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate']
     assert search['layout']['right'] == ['funnel', 'memory_kpis']
     # the covered KPIs drop out of the top tile row (renderSection); the duplicate "other tool"
-    # count tile is gone too — its numbers ride in the rate's tooltip now
+    # count tile is gone too — its numbers ride in the rate's tooltip now; the "Not found events"
+    # tile left the Search row as well (the Overview owns the not-found KPI and the Misses series)
     covered = {i for w in widgets if w['type'] == 'kpilist' for i in (w.get('ids') or [])}
     tiles = [w for w in widgets if w['type'] == 'kpi' and w['id'] not in covered]
-    assert len(tiles) == 11
+    assert len(tiles) == 10
     assert all(w['id'] not in covered for w in tiles)
     assert 'outcome_other_count' not in ids
     # all three rates are ordinary num/den pct KPIs, so the DOM-vs-JSON mirror reads them like tiles

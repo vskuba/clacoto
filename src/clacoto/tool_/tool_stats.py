@@ -1366,8 +1366,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             # intent, and how often a different wording reached one through the ranking corpus
             # (design: the Search memory kpilist answers "did memory speak?" in two honest halves).
             # They ride in the right-column stack as the `memory_kpis` kpilist (below the funnel),
-            # not as extra top tiles — the Search tile row keeps its eleven; a kpilist row carries
-            # the same data-kpi/data-value as a tile.
+            # not as extra top tiles — the Search tile row keeps its ten; a kpilist row carries
+            # the same data-kpi/data-value as a tile. The "Not found events" tile left the Search
+            # row (the Overview owns the "Not found" KPI and the Misses series); the miss_events
+            # metric is still bucketed for the summary and the Overview.
             {'type': 'kpi', 'id': 'memory_hit_rate_exact', 'label': 'Memory hit rate (exact)',
              'num': 'memory_trusted', 'den': 'memory_total', 'format': 'pct'},
             {'type': 'kpi', 'id': 'memory_hit_rate_similar', 'label': 'Memory hit rate (similar)',
@@ -1388,8 +1390,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpi', 'id': 'zero', 'label': 'Zero-result searches', 'metric': 'zero',
              'invert': True},
             {'type': 'kpi', 'id': 'shown', 'label': 'Search cards shown', 'metric': 'shown'},
-            {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found events', 'metric': 'miss_events',
-             'invert': True},
             {'type': 'funnel', 'id': 'funnel', 'title': 'Search funnel',
              'steps': [{'label': 'Searches', 'metric': 'finds'},
                        {'label': 'With results', 'metric': 'hits'},

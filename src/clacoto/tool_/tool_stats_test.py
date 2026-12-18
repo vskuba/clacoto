@@ -1031,6 +1031,19 @@ def test_search_counts_real_finds_and_shows_each_once(tmp_path):
     assert any('subagent' in line for line in note['lines'])
 
 
+def test_search_row_drops_not_found_events_tile(tmp_path):
+    """The "Not found events" KPI tile left the Search row — the Overview owns the "Not found" KPI
+    and the Misses series. Only the Search tile is gone: the miss_events metric is still bucketed
+    (the summary and the Overview read it)."""
+    model = _model(tmp_path)
+    search = next(s for s in model['sections'] if s['id'] == 'search')
+    assert not any(w.get('id') == 'miss_events' for w in search['widgets'])
+    overview = next(s for s in model['sections'] if s['id'] == 'overview')
+    assert any(w.get('id') == 'miss_events' for w in overview['widgets'])
+    sea = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
+    assert sea.get('miss_events') == 1              # the default journal's one miss still buckets
+
+
 def _write(tmp_path, name, rows):
     path = str(tmp_path / name)
     with open(path, 'w', encoding='utf-8') as out:
