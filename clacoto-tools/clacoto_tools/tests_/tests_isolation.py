@@ -43,13 +43,17 @@ What every session gets by default:
    freed heap is returned to the OS, and each worker's peak RSS plus the tests that grew it the most
    are printed in the terminal summary and written as one `tests.memory` journal line for the stats
    report. The growth is measured after the reset and trim — what a test RETAINED, not a spike.
-6. no real model in any test: at session start the switch `CLACOTO_TESTS_NO_REAL_MODEL=1` is set
+6. the bench level: a test marked `clacoto_bench` sits out the default run — the marked ones are
+   the measured heavy benches (whole search passes over the live repository), and their seconds and
+   retained memory would otherwise tax every suite run. On demand the level comes back: `-m
+   clacoto_bench` (which makes the run partial) or `CLACOTO_TESTS_BENCH=1` (which keeps it full);
+7. no real model in any test: at session start the switch `CLACOTO_TESTS_NO_REAL_MODEL=1` is set
    (inherited by every subprocess) and a catch-all at the library boundary is installed
    (`clacoto_model_guard`): the encoder factory refuses bge-m3 and `onnxruntime.InferenceSession` /
    `transformers` / `sentence_transformers` constructors raise a loud error naming the `fake_encoder`
    fixture. The huggingface cache env (`HF_HOME`, `HF_HUB_CACHE`, `TRANSFORMERS_CACHE`) is redirected
    into the temporary home, so no real weights are read. A test that ranks by meaning takes the
-   `fake_encoder` fixture; the one opt-in marker `clacoto_real_encoder` lifts the switch for an
+   `fake_encoder` fixture; the opt-in marker `clacoto_real_encoder` lifts the switch for an
    explicit real-model quality bench.
 
 The opt-out marker `clacoto_real_env`: the test runs with the machine's real environment — no
@@ -69,6 +73,7 @@ Search: pytest isolation plugin, temporary home for tests, drop session id in te
 drop caller project env before collection, neutral cwd for the test session,
 plain pytest auto sandbox re-exec, per-worker memory watch peak rss,
 ecosystem cache reset between tests, tests memory journal record,
+bench level clacoto_bench skipped by default, run bench on demand,
 no real model in tests, fake encoder fixture, clacoto_real_encoder opt-in marker.
 """
 import hashlib
@@ -92,6 +97,10 @@ from clacoto.tests_ import tests_sandbox  # the OS sandbox the plain pytest run 
 
 # The opt-out marker: a test marked with it runs with the machine's real environment.
 ISOLATION_MARKER = 'clacoto_real_env'
+# The bench level: the measured heavy benches, skipped by default and run on demand.
+CLACOTO_BENCH_MARKER = 'clacoto_bench'
+# The env switch running the bench level inside a full run; read at configure, before the drop.
+TESTS_BENCH_ENV = 'CLACOTO_TESTS_BENCH'
 # The launcher marks who started the suite: integrate / precheck set it when they run pytest;
 # a bare `pytest` carries nothing and reads 'manual'. Captured at configure, before the env drop.
 TESTS_RUN_TRIGGER_ENV = 'CLACOTO_TESTS_TRIGGER'
@@ -209,13 +218,15 @@ def tests_isolation_configure(config):
 
     The suite-run context (`tests.run`) is captured here too, BEFORE the drop and before any
     fixture swaps `HOME`: the launch directory, the home the process started with, the trigger
-    marker and the journal path resolved from that home. The per-test temporary homes never
-    touch these — the one event a real session writes lands in the home it was launched with.
+    marker, the bench switch and the journal path resolved from that home. The per-test temporary
+    homes never touch these — the one event a real session writes lands in the home it was
+    launched with.
     """
     config._clacoto_tests_cwd = os.getcwd()
     config._clacoto_tests_home = Path(os.environ.get('HOME') or Path.home()).expanduser()
     trigger = os.environ.get(TESTS_RUN_TRIGGER_ENV, '').strip()
     config._clacoto_tests_trigger = trigger if trigger in TESTS_RUN_TRIGGERS else 'manual'
+    config._clacoto_tests_bench = os.environ.get(TESTS_BENCH_ENV, '').strip() == '1'
     config._clacoto_tests_journal = _clacoto_tests_journal_target(config._clacoto_tests_home)
     _clacoto_project_env_drop()
     config.addinivalue_line(
@@ -224,12 +235,35 @@ def tests_isolation_configure(config):
         'no console env drops')
     config.addinivalue_line(
         'markers',
+        f'{CLACOTO_BENCH_MARKER}: a measured heavy bench, skipped in the default run — call it '
+        f'back with `-m {CLACOTO_BENCH_MARKER}` or {TESTS_BENCH_ENV}=1')
+    config.addinivalue_line(
+        'markers',
         f'{CLACOTO_REAL_ENCODER_MARKER}: lift the no-real-model switch for an explicit quality '
         'bench — the real encoder may load (heavy: ~1 GB); every other test uses fake_encoder')
     config._clacoto_home_notes = []
     # The per-worker memory watch: peak RSS per worker and the top tests by retained RSS growth.
     config._clacoto_mem_peaks = {}
     config._clacoto_mem_top = []
+
+
+def tests_isolation_collection_modifyitems(config, items):
+    """The bench level sits out the default run: marked items skip unless the run calls them back.
+
+    Search: bench level skipped by default, run bench tests on demand, clacoto_bench marker gate.
+
+    The call-back is a marker expression naming the marker (a `-m clacoto_bench` run, which makes
+    the run partial anyway) or the env switch read at configure (the run stays full). The gate
+    skips, not deselects: the bench items are visible in the run's report as skips, so a suite
+    that quietly lost its bench is visible in the skip count.
+    """
+    if config._clacoto_tests_bench or CLACOTO_BENCH_MARKER in (config.option.markexpr or ''):
+        return
+    bench = pytest.mark.skip(
+        reason=f'bench level: call it back with `-m {CLACOTO_BENCH_MARKER}` or {TESTS_BENCH_ENV}=1')
+    for item in items:
+        if item.get_closest_marker(CLACOTO_BENCH_MARKER):
+            item.add_marker(bench)
 
 
 def tests_isolation_sessionstart(session):
@@ -329,6 +363,7 @@ def tests_isolation_fake_encoder():
 # The hook names pytest calls — the module aliases the prefixed functions above. The private
 # section below is read by them at run time, so the definitions come after the publics.
 pytest_configure = tests_isolation_configure
+pytest_collection_modifyitems = tests_isolation_collection_modifyitems
 pytest_sessionstart = tests_isolation_sessionstart
 pytest_sessionfinish = tests_isolation_sessionfinish
 pytest_testnodedown = tests_isolation_testnodedown
@@ -709,14 +744,18 @@ except (ValueError, OSError, AttributeError):
     _TESTS_MEM_PAGE_SIZE = 4096
 
 
-def _tests_isolation_rss_mib() -> float:
-    """The process's current RSS in MiB, read from /proc (cheap; no psutil import per test)."""
+def _tests_isolation_rss_pages() -> int:
+    """This process's resident pages, straight off /proc/self/statm; 0 when the read fails."""
     try:
         with open('/proc/self/statm', 'rb') as handle:
-            pages = int(handle.read().split()[1])
-        return pages * _TESTS_MEM_PAGE_SIZE / 1048576.0
+            return int(handle.read().split()[1])
     except (OSError, ValueError, IndexError):
-        return 0.0
+        return 0
+
+
+def _tests_isolation_rss_mib() -> float:
+    """The process's current RSS in MiB, read from /proc (cheap; no psutil import per test)."""
+    return _tests_isolation_rss_pages() * _TESTS_MEM_PAGE_SIZE / 1048576.0
 
 
 def _tests_isolation_mem_record(nodeid, delta_mib) -> None:
@@ -767,9 +806,12 @@ def _tests_isolation_mem_summary(terminalreporter) -> None:
 
 
 def _clacoto_tests_memory_payload(session) -> dict | None:
-    """The session's memory facts: run id, repo, timestamp, per-worker peak MiB, total peak, top tests.
+    """The session's memory facts: run id, repo, suite kind, timestamp, per-worker peak MiB, sums, top tests.
 
     Search: tests memory payload, worker peak rss top growth record.
+
+    `total_mib` is the sum of the per-worker peaks: the number a run's memory ceiling (a systemd
+    MemoryMax) is judged against — no single worker shows the whole suite's footprint.
     """
     config = session.config
     peaks = getattr(config, '_clacoto_mem_peaks', {})
@@ -784,9 +826,11 @@ def _clacoto_tests_memory_payload(session) -> dict | None:
     return {
         'run': f'{int(start)}-{os.getpid()}',
         'repo': main.name if main else Path(cwd).name,
+        'suite': _clacoto_tests_suite_kind(config),
         'ts': round(time.time(), 3),
         'workers': workers,
         'peak': max(workers.values()),
+        'total_mib': round(sum(workers.values()), 1),
         'top': top,
     }
 

@@ -197,19 +197,27 @@ def test_memory_watch_keeps_the_biggest_growths_bounded(monkeypatch):
 def test_memory_watch_rss_ignores_a_test_sysconf_stub(monkeypatch):
     """The watch reads the page size captured at import: a test that stands `os.sysconf` in for the
     code under test (the proc_ page-size tests do, returning a 4x page) must not inflate the RSS it
-    reports — otherwise a stub, not a leak, tops the growth list."""
+    reports — otherwise a stub, not a leak, tops the growth list.
+
+    The assertion is against a fixed page count, not a second live sample: live RSS shifts between
+    two reads under an xdist load (background threads, heap churn, page reclaim), and a comparison
+    of two samples flakes under `-n` while passing alone.
+    """
     from clacoto.tests_ import tests_isolation as iso
-    real = iso._tests_isolation_rss_mib()
-    monkeypatch.setattr(os, 'sysconf', lambda name: 16384)   # 4x the real page size
-    assert iso._tests_isolation_rss_mib() == real            # the stub does not move the reading
+    monkeypatch.setattr(iso, '_tests_isolation_rss_pages', lambda: 4096)   # 16 MiB of real pages
+    monkeypatch.setattr(os, 'sysconf', lambda name: 16384)   # 4x the real page size, standing idle
+    assert iso._tests_isolation_rss_mib() == 4096 * iso._TESTS_MEM_PAGE_SIZE / 1048576.0
 
 
 def test_memory_payload_is_the_flat_record_the_report_reads(tmp_path):
-    """The `tests.memory` payload: run id, repo, timestamp, per-worker peak MiB, total peak, top tests."""
+    """The `tests.memory` payload: run id, repo, suite kind, timestamp, per-worker peak MiB, the
+    worker sum, top tests."""
     from clacoto.tests_ import tests_isolation as iso
+    from types import SimpleNamespace
 
     class Cfg:
         rootpath = tmp_path
+        option = SimpleNamespace(file_or_dir=[], keyword='', markexpr='')
         _clacoto_mem_peaks = {'gw0': 200 * 1024, 'gw1': 300 * 1024}
         _clacoto_mem_top = [[12.3, 'a::t1', 'gw0'], [5.0, 'b::t2', 'gw1']]
         _clacoto_tests_cwd = str(tmp_path)
@@ -220,12 +228,50 @@ def test_memory_payload_is_the_flat_record_the_report_reads(tmp_path):
 
     payload = iso._clacoto_tests_memory_payload(Sess())
     assert payload['workers'] == {'gw0': 200.0, 'gw1': 300.0}
-    assert payload['peak'] == 300.0                     # the total peak — the highest worker
+    assert payload['peak'] == 300.0                     # the highest single worker
+    assert payload['total_mib'] == 500.0                # the sum the memory ceiling is judged against
+    assert payload['suite'] == 'full'
     assert payload['repo'] == tmp_path.name
     assert payload['run'].startswith('1000-')
     assert isinstance(payload['ts'], float)
     assert payload['top'][0] == {'id': 'a::t1', 'grow_mib': 12.3, 'worker': 'gw0'}
     assert iso._clacoto_tests_memory_payload(type('S', (), {'config': type('C', (), {})})()) is None
+
+
+# ── the bench level ──
+
+_BENCH_CHILD_TEST = '''
+import pytest
+
+
+def test_plain_runs_in_the_default_suite():
+    assert True
+
+
+@pytest.mark.clacoto_bench
+def test_heavy_runs_only_on_demand():
+    assert True
+'''
+
+
+def test_bench_level_sits_out_and_comes_back_on_demand(tmp_path):
+    """Default: the bench item skips with the level named, the plain one passes. `-m clacoto_bench`:
+    the bench runs, the plain one is deselected. `CLACOTO_TESTS_BENCH=1` without `-m`: both run.
+
+    Search: bench skipped by default child proof, bench on demand marker env.
+    """
+    quiet = _bench_child(tmp_path / 'q', args=('-rs',))
+    assert quiet.returncode == 0, quiet.stdout[-4000:] + quiet.stderr[-2000:]
+    assert '1 passed, 1 skipped' in quiet.stdout
+    assert 'bench level' in quiet.stdout                     # the skip reason names the way back
+
+    marked = _bench_child(tmp_path / 'm', args=('-m', 'clacoto_bench'))
+    assert marked.returncode == 0, marked.stdout[-4000:] + marked.stderr[-2000:]
+    assert '1 passed, 1 deselected' in marked.stdout
+
+    switched = _bench_child(tmp_path / 's', env_extra={'CLACOTO_TESTS_BENCH': '1'})
+    assert switched.returncode == 0, switched.stdout[-4000:] + switched.stderr[-2000:]
+    assert '2 passed' in switched.stdout
 
 
 # ── implementation details ──
@@ -251,4 +297,26 @@ def _child_run(tmp_path) -> subprocess.CompletedProcess:
            'OPENSEARCH_STRATEGY': 'launcher-strategy'}
     return subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                            str(foreign / 'test_isolated.py')],
+                          cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
+
+
+def _bench_child(tmp_path, args=(), env_extra=None):
+    """A child suite of two tests, one of them bench level; give back the whole run.
+
+    The child shares the shape of the isolation child: a fresh home, the same checkout on
+    `PYTHONPATH`, the sandbox marker keys carried so no nested bwrap is attempted.
+    """
+    foreign = tmp_path / 'cai-service'      # a stranger's checkout the child launches from
+    foreign.mkdir(parents=True)             # the per-run parent (`tmp_path / 'q'`) is not there yet
+    home = tmp_path / 'home'
+    home.mkdir()
+    (foreign / 'conftest.py').write_text(_CHILD_CONFTEST.format(foreign=str(foreign)),
+                                         encoding='utf-8')
+    (foreign / 'test_bench_level.py').write_text(_BENCH_CHILD_TEST, encoding='utf-8')
+    env = {**{key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
+           'CLACOTO_TESTS_SANDBOX_REAL_HOME', 'CLACOTO_TESTS_SANDBOX_OFF') if key in os.environ},
+           'HOME': str(home), 'PYTHONPATH': str(SRC), 'PYTHONDONTWRITEBYTECODE': '1',
+           **(env_extra or {})}
+    return subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', *args,
+                           str(foreign / 'test_bench_level.py')],
                           cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
