@@ -35,6 +35,7 @@ DOCS_ABOUT_PACKAGED = 'src/clacoto/docs_/about/clacoto.html'
 # The module the hook tables live in, relative to the tree root.
 DOCS_ABOUT_HOOK_MODULE = 'src/clacoto/clacoto/clacoto_hook.py'
 DOCS_ABOUT_EXT_MODULE = 'src/clacoto/clacoto/clacoto_extensions.py'
+DOCS_ABOUT_API_MODULE = 'src/clacoto/clacoto/clacoto_api.py'
 DOCS_ABOUT_PLUGIN_EXT_MODULE = 'scripts/claude_plugin/claude_plugin_ext.py'
 DOCS_ABOUT_DISPATCHER = 'src/clacoto/project/project_tools.py'
 
@@ -264,6 +265,7 @@ def docs_about_extensions(root) -> str:
     base = _about_constants(root, DOCS_ABOUT_EXT_MODULE,
                             ('CLACOTO_EXTENSIONS_GROUP', 'CLACOTO_EXTENSIONS_CONTRACT',
                              'CLACOTO_BASE_VERSION'))
+    api = _about_constants(root, DOCS_ABOUT_API_MODULE, ('CLACOTO_API_LEVEL',))
     plugin = _about_constants(root, DOCS_ABOUT_PLUGIN_EXT_MODULE,
                               ('CLAUDE_PLUGIN_EXT_SESSION', 'CLAUDE_PLUGIN_EXT_HOOK'))
     if not base and not plugin:
@@ -271,6 +273,7 @@ def docs_about_extensions(root) -> str:
     group = base.get('CLACOTO_EXTENSIONS_GROUP', '—')
     contract = base.get('CLACOTO_EXTENSIONS_CONTRACT', '—')
     version = base.get('CLACOTO_BASE_VERSION', '—')
+    level = api.get('CLACOTO_API_LEVEL', '—')
     session = plugin.get('CLAUDE_PLUGIN_EXT_SESSION', '—')
     hook = plugin.get('CLAUDE_PLUGIN_EXT_HOOK', '—')
     rows = [
@@ -281,6 +284,8 @@ def docs_about_extensions(root) -> str:
          'the registration contract number an extension must carry'),
         ('Base version', f'<code>{_esc(str(version))}</code>',
          'what an extension\'s `min_base_version` is checked against'),
+        ('API level', f'<code>{_esc(str(level))}</code>',
+         'what an extension\'s `min_api_level` is checked against (`clacoto_api_check`)'),
         ('Session family', f'<code>{_esc(str(session))}</code>',
          'session panels and tables — modules named `claude_session_ext_<name>` on any floor'),
         ('Hook family', f'<code>{_esc(str(hook))}</code>',

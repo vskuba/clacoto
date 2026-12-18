@@ -27,6 +27,36 @@ def test_manifest_clean_repo_has_no_findings(tmp_path):
     assert not [f for f in found if f['level']]
 
 
+def test_version_agreement_between_pyproject_and_manifest_is_clean(tmp_path):
+    """One semver per repo: equal declarations in pyproject and plugin.json raise nothing."""
+    _plugin_repo(tmp_path, version='0.1.0')
+    _write(tmp_path / 'pyproject.toml', '[project]\nname = "demo"\nversion = "0.1.0"\n')
+    found = deploy_plugin_manifest_check(tmp_path)
+    assert not [f for f in found if 'differs from pyproject' in f['what']]
+
+
+def test_version_difference_between_pyproject_and_manifest_is_a_stop(tmp_path):
+    """A manifest version that differs from pyproject is a stop naming both numbers."""
+    _plugin_repo(tmp_path, version='0.1.0')
+    _write(tmp_path / 'pyproject.toml', '[project]\nname = "demo"\nversion = "0.2.0"\n')
+    found = deploy_plugin_manifest_check(tmp_path)
+    stops = [f for f in found if f['level'] == 'stop' and 'differs from pyproject' in f['what']]
+    assert len(stops) == 1
+    assert '0.1.0' in stops[0]['what'] and '0.2.0' in stops[0]['what']
+
+
+def test_version_agreement_skipped_when_only_one_place_declares(tmp_path):
+    """A manifest without a version (or a repo without pyproject) is not compared."""
+    _plugin_repo(tmp_path)                                  # no manifest version
+    _write(tmp_path / 'pyproject.toml', '[project]\nname = "demo"\nversion = "0.2.0"\n')
+    assert not [f for f in deploy_plugin_manifest_check(tmp_path)
+                if 'differs from pyproject' in f['what']]
+    _plugin_repo(tmp_path, version='0.1.0')                 # manifest version, no pyproject
+    (tmp_path / 'pyproject.toml').unlink()
+    assert not [f for f in deploy_plugin_manifest_check(tmp_path)
+                if 'differs from pyproject' in f['what']]
+
+
 def test_missing_plugin_json_is_a_note(tmp_path):
     """No `.claude-plugin/plugin.json` at all: one note, the check does not apply."""
     found = deploy_plugin_manifest_check(tmp_path)

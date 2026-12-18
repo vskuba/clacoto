@@ -1,0 +1,178 @@
+"""Checks for `deploy_version`: read the declarations, bump the patch, release locally.
+
+Search: deploy_version tests, version bump on land, local release tag, version agreement.
+
+Every repository is a throwaway one in `tmp_path`; git identity rides in the environment,
+never in `git config`. No docs-block mark is planted, so the regeneration subprocess is not
+spawned (a plain repo has nothing to regenerate).
+"""
+import json
+import os
+import subprocess
+
+import pytest
+
+from clacoto.deploy_ import deploy_version as dv
+
+
+def test_read_collects_the_three_declarations(tmp_path):
+    """The reader returns the pyproject, manifest and checkout-constant versions together."""
+    repo = _versioned_repo(tmp_path)
+    assert dv.deploy_version_read(repo) == {'pyproject': '0.1.0', 'plugin': '0.1.0',
+                                            'constant': '0.1.0'}
+
+
+def test_read_missing_files_declare_nothing(tmp_path):
+    """A bare repo declares no version anywhere — three empty strings, never a crash."""
+    repo = tmp_path / 'bare'
+    repo.mkdir()
+    assert dv.deploy_version_read(repo) == {'pyproject': '', 'plugin': '', 'constant': ''}
+
+
+def test_bump_raises_the_patch_in_every_place(tmp_path):
+    """A bump lifts the patch in all three declared places and names the changed files."""
+    repo = _versioned_repo(tmp_path)
+    got = dv.deploy_version_bump(repo)
+    assert got['ok'], got['error']
+    assert got['old'] == '0.1.0' and got['new'] == '0.1.1'
+    after = dv.deploy_version_read(repo)
+    assert after == {'pyproject': '0.1.1', 'plugin': '0.1.1', 'constant': '0.1.1'}
+    assert set(got['files']) == {'pyproject.toml', '.claude-plugin/plugin.json',
+                                 dv.DEPLOY_VERSION_CONSTANT_FILE}
+
+
+def test_bump_refuses_differing_declarations(tmp_path):
+    """Differing pyproject and manifest versions refuse the bump and write nothing."""
+    repo = _versioned_repo(tmp_path, py='0.1.0', plugin='0.2.0')
+    got = dv.deploy_version_bump(repo)
+    assert not got['ok'] and 'differ' in got['error']
+    assert dv.deploy_version_read(repo)['pyproject'] == '0.1.0'   # nothing was written
+
+
+def test_bump_refuses_a_non_semver_version(tmp_path):
+    """A version that is not full semver is bumped by hand, never guessed."""
+    repo = _versioned_repo(tmp_path, py='1.0', plugin=None, constant=None)
+    got = dv.deploy_version_bump(repo)
+    assert not got['ok'] and 'semver' in got['error']
+
+
+def test_bump_without_a_declaration_reports_nothing_to_bump(tmp_path):
+    """A repo that declares no version reports nothing to bump, not a failure of the tool."""
+    repo = tmp_path / 'bare'
+    repo.mkdir()
+    got = dv.deploy_version_bump(repo)
+    assert not got['ok'] and 'no version declared' in got['error']
+
+
+def test_bump_leaves_a_manifest_without_a_version_field_alone(tmp_path):
+    """Bump touches only declared places: a manifest with no version field declares nothing."""
+    repo = _versioned_repo(tmp_path, plugin=None)
+    manifest = repo / '.claude-plugin' / 'plugin.json'
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(json.dumps({'name': 'demo'}, indent=2) + '\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'manifest without version')
+    got = dv.deploy_version_bump(repo)
+    assert got['ok'], got['error']
+    data = json.loads(manifest.read_text(encoding='utf-8'))
+    assert 'version' not in data                          # nothing was declared, nothing added
+    assert dv.deploy_version_read(repo)['pyproject'] == '0.1.1'
+    assert '.claude-plugin/plugin.json' not in got['files']
+
+
+def test_release_commits_and_tags_locally(tmp_path):
+    """A release bumps, commits the bump under the given identity and tags it locally."""
+    repo = _versioned_repo(tmp_path)
+    got = dv.deploy_version_release(repo, identity={'name': 'Rel', 'email': 'rel@example.com'})
+    assert got['ok'], got['error']
+    assert not got['skipped']
+    assert got['new'] == '0.1.1' and got['tag'] == 'v0.1.1'
+    assert _git(repo, 'log', '-1', '--format=%s') == 'release: v0.1.1'
+    assert _git(repo, 'log', '-1', '--format=%ae') == 'rel@example.com'
+    assert _git(repo, 'log', '-1', '--format=%ce') == 'rel@example.com'
+    assert _git(repo, 'tag', '--list') == 'v0.1.1'
+    assert _git(repo, 'status', '--porcelain') == ''        # the bump is committed, tree clean
+
+
+def test_release_without_a_declaration_skips(tmp_path):
+    """A repo with no declared version skips the release cleanly — no commit, no tag."""
+    repo = tmp_path / 'bare'
+    repo.mkdir()
+    _git(repo, 'init', '-q', '-b', 'master')
+    (repo / 'a.txt').write_text('x\n')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base')
+    got = dv.deploy_version_release(repo)
+    assert got['ok'] and got['skipped']
+    assert _git(repo, 'tag', '--list') == ''
+
+
+def test_release_does_not_move_an_existing_tag(tmp_path):
+    """An existing tag is never moved: the commit lands, the tag step notes it."""
+    repo = _versioned_repo(tmp_path)
+    _git(repo, 'tag', '-a', 'v0.1.1', '-m', 'already here')
+    before = _git(repo, 'rev-parse', 'v0.1.1')
+    got = dv.deploy_version_release(repo)
+    assert got['ok'] and got['tag'] == ''
+    assert 'already exists' in got['error']
+    assert _git(repo, 'rev-parse', 'v0.1.1') == before      # the tag was not moved
+
+
+def test_release_twice_bumps_twice(tmp_path):
+    """Two releases bump twice — each landing brings its own patch and tag."""
+    repo = _versioned_repo(tmp_path)
+    first = dv.deploy_version_release(repo)
+    second = dv.deploy_version_release(repo)
+    assert first['new'] == '0.1.1' and second['new'] == '0.1.2'
+    assert set(_git(repo, 'tag', '--list').split()) == {'v0.1.1', 'v0.1.2'}
+
+
+def test_cli_read_and_bump(tmp_path, capsys):
+    """The CLI prints the declarations; `--bump` edits them and names the transition."""
+    repo = _versioned_repo(tmp_path)
+    assert dv._main([str(repo)]) == 0
+    assert 'pyproject: 0.1.0' in capsys.readouterr().out
+    assert dv._main([str(repo), '--bump']) == 0
+    assert '0.1.0 -> 0.1.1' in capsys.readouterr().out
+
+
+_IDENTITY = {'GIT_AUTHOR_NAME': 'Test Author', 'GIT_AUTHOR_EMAIL': 'author@example.com',
+             'GIT_COMMITTER_NAME': 'Test Author', 'GIT_COMMITTER_EMAIL': 'author@example.com'}
+
+
+@pytest.fixture(autouse=True)
+def _identity(monkeypatch):
+    """Every commit of a test carries the test identity from the environment."""
+    for key, value in _IDENTITY.items():
+        monkeypatch.setenv(key, value)
+
+
+def _git(repo, *args):
+    """A git call that must succeed — a deliberate duplicate of the deploy_ family's `_git`
+    (each test file stays self-contained, `code_rules.md` §4); the identity rides in the env."""
+    done = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True,
+                          env={**os.environ, **_IDENTITY}, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def _versioned_repo(tmp_path, py='0.1.0', plugin='0.1.0', constant='0.1.0'):
+    """A repo declaring its version in the three places; None drops a declaration."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    _git(repo, 'init', '-q', '-b', 'master')
+    if py is not None:
+        (repo / 'pyproject.toml').write_text(
+            f'[project]\nname = "demo"\nversion = "{py}"\n', encoding='utf-8')
+    if plugin is not None:
+        manifest = repo / '.claude-plugin' / 'plugin.json'
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({'name': 'demo', 'version': plugin}, indent=2) + '\n',
+                            encoding='utf-8')
+    if constant is not None:
+        spot = repo / dv.DEPLOY_VERSION_CONSTANT_FILE
+        spot.parent.mkdir(parents=True)
+        spot.write_text(f'"""Demo."""\nCLACOTO_BASE_VERSION = "{constant}"\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base')
+    return repo

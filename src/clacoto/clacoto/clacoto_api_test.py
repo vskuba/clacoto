@@ -1,0 +1,65 @@
+"""Checks for `clacoto_api`: the level is a live integer, the frozen names resolve, the check speaks.
+
+Search: clacoto_api tests, api level check, frozen names live, session start mismatch line.
+"""
+import importlib
+
+from clacoto.clacoto import clacoto_api as ca
+
+
+def test_level_is_a_positive_integer():
+    """The API level is one integer, at least 1 — the compatibility contract's anchor."""
+    assert isinstance(ca.CLACOTO_API_LEVEL, int)
+    assert ca.CLACOTO_API_LEVEL >= 1
+
+
+def test_every_frozen_name_resolves_at_its_address():
+    """A frozen name an extension may import must exist — freezing a dead name is a lie."""
+    for one in ca.CLACOTO_API_NAMES:
+        module, attr = one.split(':')
+        mod = importlib.import_module(module)
+        assert hasattr(mod, attr), f'frozen name is gone: {one}'
+
+
+def test_frozen_names_are_unique_and_well_formed():
+    """One address per name; every entry is `module:name`, no duplicates."""
+    assert len(set(ca.CLACOTO_API_NAMES)) == len(ca.CLACOTO_API_NAMES)
+    for one in ca.CLACOTO_API_NAMES:
+        assert one.count(':') == 1 and all(one.split(':')), one
+
+
+def test_check_is_empty_when_the_extension_fits():
+    """A level at or below the installed one needs no line."""
+    assert ca.clacoto_api_check(ca.CLACOTO_API_LEVEL, 'ext') == ''
+    assert ca.clacoto_api_check(ca.CLACOTO_API_LEVEL - 1, 'ext') == ''
+    assert ca.clacoto_api_check(0, 'ext') == ''
+
+
+def test_check_none_is_no_requirement():
+    """None means the extension declares nothing — compatible, no line."""
+    assert ca.clacoto_api_check(None, 'ext') == ''
+
+
+def test_check_names_the_mismatch_and_the_update():
+    """A too-new level is one clear line: who, what is needed, what is installed, what to update."""
+    line = ca.clacoto_api_check(ca.CLACOTO_API_LEVEL + 1, 'my-extension')
+    assert 'my-extension' in line
+    assert str(ca.CLACOTO_API_LEVEL + 1) in line and str(ca.CLACOTO_API_LEVEL) in line
+    assert 'update the base' in line
+    assert '\n' not in line                          # one line, never a traceback
+
+
+def test_check_unreadable_declaration_is_reported_not_raised():
+    """A junk min_api_level is itself one line — never silence, never a crash."""
+    line = ca.clacoto_api_check('not-a-number', 'ext')
+    assert 'ext' in line and 'min_api_level' in line
+    assert ca.clacoto_api_check(object(), 'ext')     # any junk degrades to a line, not an exception
+
+
+def test_cli_prints_the_level_and_names(capsys):
+    """The CLI prints the level and every frozen name."""
+    assert ca._main([]) == 0
+    out = capsys.readouterr().out
+    assert f'CLACOTO_API_LEVEL = {ca.CLACOTO_API_LEVEL}' in out
+    for one in ca.CLACOTO_API_NAMES:
+        assert one in out

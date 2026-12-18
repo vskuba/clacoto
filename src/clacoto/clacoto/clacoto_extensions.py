@@ -20,6 +20,7 @@ resolving to a registration dict (contract 1):
         "contract": 1,
         "name": "my-extension",
         "min_base_version": "0.1",
+        "min_api_level": 1,                   # the canonical compatibility declaration (§4)
         "tool_roots": ["/abs/path/to/src"],   # directories whose subdirs are namespaces
         "hooks_floor": "/abs/path/hooks",     # optional, for the name-based extension points
         "scripts_floor": "/abs/path/scripts",
@@ -29,18 +30,23 @@ resolving to a registration dict (contract 1):
 
 Discovery is failure-soft (the `claude_plugin_ext` rule): a missing, broken or throwing
 entry point degrades to "not present", never crashes the base. An extension that requires a
-newer base than the one installed is skipped. The registration schema is versioned by
-`contract` independently of the base version.
+newer base than the one installed — by `min_base_version` or by `min_api_level`
+(`clacoto.clacoto.clacoto_api.CLACOTO_API_LEVEL`) — is skipped. The registration schema is
+versioned by `contract` independently of the base version.
 
 This module is the DISCOVERY side only. It returns registrations and tool roots; the search
 (`tool_find._roots`) appends the roots, the existing name-based extension points keep their
 own route. Wiring hooks/skills/usage_signals from a registration is the extension's side.
+`clacoto_extensions_report()` keeps the skipped registrations too, each with its reason —
+what `cct status` (`clacoto.clacoto.clacoto_versions`) prints so a mismatch is never silent.
 
     PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_extensions      # what is discovered
 """
 import importlib.metadata
 import sys
 from pathlib import Path
+
+from clacoto.clacoto.clacoto_api import CLACOTO_API_LEVEL
 
 # The standard entry-point group an extension declares its registration under.
 CLACOTO_EXTENSIONS_GROUP = 'clacoto.extensions'
@@ -58,28 +64,34 @@ def clacoto_extensions() -> list:
 
     Returns:
         list: one dict per usable extension — `{name, contract, min_base_version,
-        tool_roots, hooks_floor, scripts_floor, skills, usage_signals}`. `tool_roots` are
-        resolved `Path`s that exist as directories; the floors/skills are strings or empty.
-        A broken entry point, an unknown contract, a duplicate name or a too-new
-        `min_base_version` drops the extension — failure-soft, never an exception.
+        min_api_level, tool_roots, hooks_floor, scripts_floor, skills, usage_signals}`.
+        `tool_roots` are resolved `Path`s that exist as directories; the floors/skills are
+        strings or empty. A broken entry point, an unknown contract, a duplicate name, a
+        too-new `min_base_version` or a too-new `min_api_level` drops the extension —
+        failure-soft, never an exception. The skipped ones keep their reason in
+        `clacoto_extensions_report()`.
     """
-    try:
-        points = importlib.metadata.entry_points(group=CLACOTO_EXTENSIONS_GROUP)
-    except Exception:  # noqa: BLE001 — no metadata backend / broken install: nothing discovered
-        return []
-    base = _version_tuple(_base_version())
-    out, seen = [], set()
-    for point in points:
-        registration = _load(point)
-        if registration is None:
-            continue
-        norm = _normalize(registration, point.name)
-        if norm is None or norm['name'] in seen:
-            continue
-        if _version_tuple(norm['min_base_version']) > base:
-            continue                        # needs a newer base — skipped, not crashed
-        seen.add(norm['name'])
-        out.append(norm)
+    return [norm for norm, _name, problem, _version in _discover() if not problem]
+
+
+def clacoto_extensions_report() -> list:
+    """Every discovered registration with its compatibility verdict — what `cct status` prints.
+
+    Search: extension compatibility report, skipped extensions with reasons, status registrations.
+
+    Returns:
+        list: one dict per entry point, in discovery order — the normalized registration
+        (see `clacoto_extensions`) plus `version` (the pip distribution's, '' when unknown)
+        and `problem` ('' when usable, else one line saying why it is skipped). A registration
+        that did not load or is not a contract-1 dict appears as `{name, version, problem}`
+        only — the report names it, never raises.
+    """
+    out = []
+    for norm, name, problem, version in _discover():
+        row = dict(norm) if norm is not None else {'name': name}
+        row['version'] = version
+        row['problem'] = problem
+        out.append(row)
     return out
 
 
@@ -101,12 +113,58 @@ def clacoto_extensions_tool_roots() -> list:
     return out
 
 
+def _discover():
+    """Every entry point as `(registration-or-None, name, problem, version)`; failure-soft per point.
+
+    The one walk both public readers share: `clacoto_extensions()` keeps the rows without a
+    problem, `clacoto_extensions_report()` keeps them all. A duplicate name, a too-new
+    `min_base_version` or a too-new `min_api_level` is a problem string, never an exception.
+    """
+    try:
+        points = importlib.metadata.entry_points(group=CLACOTO_EXTENSIONS_GROUP)
+    except Exception:  # noqa: BLE001 — no metadata backend / broken install: nothing discovered
+        return
+    base = _version_tuple(_base_version())
+    seen = set()
+    for point in points:
+        version = _point_version(point)
+        registration = _load(point)
+        if registration is None:
+            yield None, point.name, 'the registration did not load', version
+            continue
+        norm = _normalize(registration, point.name)
+        if norm is None:
+            yield None, point.name, 'not a contract-1 registration dict', version
+            continue
+        problem = ''
+        if norm['name'] in seen:
+            problem = 'duplicate name'
+        elif _version_tuple(norm['min_base_version']) > base:
+            problem = (f'needs base version {norm["min_base_version"]}, '
+                       f'installed {_base_version()}')
+        elif norm['min_api_level'] > CLACOTO_API_LEVEL:
+            problem = (f'needs base API level {norm["min_api_level"]}, '
+                       f'installed {CLACOTO_API_LEVEL}')
+        if not problem:
+            seen.add(norm['name'])
+        yield norm, norm['name'], problem, version
+
+
 def _base_version() -> str:
     """The base's own version: the installed distribution's, else the checkout constant."""
     try:
         return importlib.metadata.version('clacoto')
     except importlib.metadata.PackageNotFoundError:
         return CLACOTO_BASE_VERSION
+
+
+def _point_version(point) -> str:
+    """The pip distribution version an entry point belongs to; '' when it cannot be read."""
+    try:
+        dist = getattr(point, 'dist', None)
+        return dist.version if dist is not None else ''
+    except Exception:  # noqa: BLE001 — a broken metadata backend names no version
+        return ''
 
 
 def _load(point):
@@ -138,11 +196,20 @@ def _normalize(registration, fallback_name: str) -> dict | None:
     return {'name': name,
             'contract': CLACOTO_EXTENSIONS_CONTRACT,
             'min_base_version': str(registration.get('min_base_version') or '0'),
+            'min_api_level': _api_level(registration.get('min_api_level')),
             'tool_roots': roots,
             'hooks_floor': str(registration.get('hooks_floor') or ''),
             'scripts_floor': str(registration.get('scripts_floor') or ''),
             'skills': str(registration.get('skills') or ''),
             'usage_signals': str(registration.get('usage_signals') or '')}
+
+
+def _api_level(value) -> int:
+    """A declared `min_api_level` as a non-negative int; absent or unreadable — 0 (no requirement)."""
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _version_tuple(text: str) -> tuple:
@@ -162,11 +229,12 @@ def _version_tuple(text: str) -> tuple:
 def _main(argv) -> int:
     """CLI: print the discovered extensions and their tool roots."""
     found = clacoto_extensions()
-    print(f'base version {_base_version()}; '
+    print(f'base version {_base_version()}, API level {CLACOTO_API_LEVEL}; '
           f'{len(found)} extension(s) via entry-point group {CLACOTO_EXTENSIONS_GROUP!r}')
     for extension in found:
         roots = ', '.join(str(one) for one in extension['tool_roots']) or '—'
-        print(f"  {extension['name']} (min base {extension['min_base_version']}): {roots}")
+        print(f"  {extension['name']} (min base {extension['min_base_version']}, "
+              f"min API {extension['min_api_level']}): {roots}")
     return 0
 
 

@@ -25,6 +25,14 @@ def test_base_plugin_manifest_has_no_dependencies():
     assert 'dependencies' not in manifest
 
 
+def test_base_version_declarations_agree():
+    """One semver per repo: pyproject, plugin.json and the checkout constant declare one version."""
+    from clacoto.deploy_.deploy_version import deploy_version_read
+    declared = deploy_version_read(ECO_REPO)
+    assert declared['pyproject'] and declared['plugin'] and declared['constant']
+    assert declared['pyproject'] == declared['plugin'] == declared['constant']
+
+
 def test_packaging_names_no_extension_distribution():
     """Neither the requirements files nor pyproject declare a `clacoto-<domain>` dependency."""
     texts = [one.read_text(encoding='utf-8')

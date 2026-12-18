@@ -18,6 +18,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`tool_pattern.md`) |
 | `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool_pattern.md`) |
 | `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `testing_rules.md` §5.2 |
+| `api` | the `clacoto_api.py` declarations vs the base branch | stop (no module / no base copy — a note) | the frozen public names list changed without an API level bump, or the level went down — an extension's compatibility contract must not move silently (`ecosystem.md` §4) |
 | `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; `look` is old debt, `stop` is the same line touched now |
 | `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
 | `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |

@@ -582,6 +582,80 @@ def test_rerun_after_land_is_a_green_noop(tmp_path):
     assert again['head'] == first['head']
 
 
+def test_land_bumps_the_patch_and_tags_locally(tmp_path):
+    """A landing that brought commits bumps the patch, commits the bump and tags it locally."""
+    repo = _repo(tmp_path)
+    _version_declarations(repo)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo, identity_email='author@example.com')
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    bump = next(one for one in res['steps'] if one['step'] == 'bump')
+    assert bump['result'] == 'ok' and '0.1.0 -> 0.1.1' in bump['detail']
+    assert res['head'] == config_root_git(repo, 'rev-parse', 'master')
+    assert _git(repo, 'log', '-1', '--format=%s') == 'release: v0.1.1'
+    assert _git(repo, 'log', '-1', '--format=%ae') == 'author@example.com'
+    assert _git(repo, 'tag', '--list') == 'v0.1.1'
+    assert _git(repo, 'status', '--porcelain') == ''        # the bump is committed, tree clean
+
+
+def test_no_bump_skips_the_release(tmp_path):
+    """`--no-bump` opts out: the land succeeds, no bump commit, no tag."""
+    repo = _repo(tmp_path)
+    _version_declarations(repo)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, ['feature'], tmp_path, land=True, no_bump=True)
+
+    assert res['ok'], res['error']
+    bump = next(one for one in res['steps'] if one['step'] == 'bump')
+    assert bump['result'] == 'skip' and '--no-bump' in bump['detail']
+    assert _git(repo, 'tag', '--list') == ''
+    assert _git(repo, 'log', '-1', '--format=%s') != 'release: v0.1.1'
+
+
+def test_green_rerun_does_not_bump_again(tmp_path):
+    """A rerun that brings no commits does not bump — one landing, one tag."""
+    repo = _repo(tmp_path)
+    _version_declarations(repo)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'landed once')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+    first = _run(repo, ['feature'], tmp_path, land=True)
+    assert first['ok'], first['error']
+
+    again = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert again['ok'], again['error']
+    bump = next(one for one in again['steps'] if one['step'] == 'bump')
+    assert bump['result'] == 'skip' and 'no commits' in bump['detail']
+    assert _git(repo, 'tag', '--list') == 'v0.1.1'          # still exactly one tag
+
+
+def test_repo_without_a_version_skips_the_bump(tmp_path):
+    """A repo that declares no version lands cleanly and skips the bump with its reason."""
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, ['feature'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    bump = next(one for one in res['steps'] if one['step'] == 'bump')
+    assert bump['result'] == 'skip' and 'no version declared' in bump['detail']
+    assert _git(repo, 'tag', '--list') == ''
+
+
 def test_leftover_picks_are_shown_ahead_and_landed(tmp_path):
     """A failed run leaves picks on the branch; the next run shows them ahead and lands them.
 
@@ -1045,6 +1119,18 @@ def _commit(repo, file, text, message) -> None:
     (repo / file).write_text(text, encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', message)
+
+
+def _version_declarations(repo):
+    """Commit pyproject + plugin.json declaring version 0.1.0 into the default branch."""
+    (repo / 'pyproject.toml').write_text('[project]\nname = "demo"\nversion = "0.1.0"\n',
+                                         encoding='utf-8')
+    manifest = repo / '.claude-plugin' / 'plugin.json'
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({'name': 'demo', 'version': '0.1.0'}, indent=2) + '\n',
+                        encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'version declarations')
 
 
 def _docs_repo(tmp_path) -> Path:

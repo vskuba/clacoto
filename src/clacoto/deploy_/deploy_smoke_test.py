@@ -17,7 +17,8 @@ from pathlib import Path
 
 from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_probe_cct_no_project,
                                           _deploy_smoke_probe_cct_pip_entry,
-                                          _deploy_smoke_probe_cct_pip_nested, _deploy_smoke_verdict,
+                                          _deploy_smoke_probe_cct_pip_nested,
+                                          _deploy_smoke_probe_cct_status, _deploy_smoke_verdict,
                                           deploy_smoke, deploy_smoke_applies,
                                           deploy_smoke_env_clean, deploy_smoke_probe, main)
 
@@ -265,6 +266,11 @@ def test_probe_cct_pip_nested_is_green_on_the_live_entry_point(tmp_path):
 def test_probe_cct_no_project_is_green_on_the_live_entry_point(tmp_path):
     """The no-project probe itself: straight from the checkout and through a link — no findings."""
     assert _deploy_smoke_probe_cct_no_project(REPO, tmp_path, 30) == []
+
+
+def test_probe_cct_status_is_green_on_the_live_entry_point(tmp_path):
+    """The status probe itself, run against this checkout's `bin/cct`: no findings."""
+    assert _deploy_smoke_probe_cct_status(REPO, tmp_path, 30) == []
 
 
 def test_e2e_smoke_on_the_current_checkout():

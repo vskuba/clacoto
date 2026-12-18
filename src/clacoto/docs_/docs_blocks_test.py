@@ -87,6 +87,28 @@ def test_docs_toc_missing_dir_is_a_note_row():
     assert db.docs_blocks_docs_toc('/tmp/does-not-exist-xyz') == '_(no docs found)_'
 
 
+def test_api_names_renders_the_level_and_the_frozen_addresses(tmp_path):
+    """The block reads the level and names from clacoto_api.py — never importing it."""
+    spot = tmp_path / 'src' / 'clacoto' / 'clacoto' / 'clacoto_api.py'
+    spot.parent.mkdir(parents=True)
+    spot.write_text('"""API."""\nCLACOTO_API_LEVEL = 4\n'
+                    'CLACOTO_API_NAMES = ("mod_a:NAME_A", "mod_b:func_b")\n', encoding='utf-8')
+    table = db.docs_blocks_api_names(tmp_path)
+    assert 'API level: **4**.' in table
+    assert '| `NAME_A` | `mod_a` |' in table
+    assert '| `func_b` | `mod_b` |' in table
+
+
+def test_api_names_without_the_module_is_a_note(tmp_path):
+    """A tree without clacoto_api.py renders a note, not a crash."""
+    assert db.docs_blocks_api_names(tmp_path) == '_(no clacoto_api.py declarations found)_'
+
+
+def test_api_names_block_is_registered_for_the_ecosystem_page():
+    """The api-names block is wired to docs/ecosystem.md in the registry."""
+    assert ('docs/ecosystem.md', 'api-names', db.docs_blocks_api_names) in db.DOCS_BLOCKS
+
+
 def test_regenerate_then_drift_is_clean(tmp_path):
     """After a regenerate, the drift check is empty."""
     root = _fake_tree(tmp_path)

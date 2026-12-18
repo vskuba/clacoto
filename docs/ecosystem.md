@@ -322,20 +322,62 @@ names a **meaning** (e.g. a series `kind: "failure"`), the renderer picks the to
 section inherits the palette without naming colours. The base only **discovers and folds**; it
 names no extension. Reading the stores and shaping the buckets is the extension's side.
 
-## 4. Versioning
+## 4. Versioning: per-repo semver, one API level
 
-* The base exposes its version once: `importlib.metadata.version("clacoto")` for a pip
-  install, and the `CLACOTO_BASE_VERSION` constant in `clacoto_extensions` for the
-  submodule/checkout mode (kept in sync with `pyproject.toml`).
-* An extension **declares the minimal base version** it needs — `min_base_version` in the
-  registration and `dependencies = ["clacoto>=X.Y"]` in its `pyproject.toml` /
-  `"dependencies": ["clacoto@…"]` in its manifest.
-* On discovery the base compares `min_base_version` against its own version; an extension
-  that requires a newer base is **skipped** (degrade, don't crash), exactly like a missing
-  extension. The `contract` field versions the *registration schema* independently so the
-  shape can evolve without breaking old readers.
-* The `usage_signals` schema version (`TOOL_USAGE_SIGNALS_VERSION`) and the decisions-report
-  version (`TOOL_USAGE_DECISIONS_VERSION`) remain the compatibility handshake for contributed
+The owner's decision (18.12): **each repository carries its own version number**;
+compatibility across the ecosystem is checked by the base's **API level**, not by comparing
+the repositories' versions.
+
+**Semver per repo.**
+
+* Every repo declares its version in `pyproject.toml` (`[project] version`) and — for a
+  plugin repo — `.claude-plugin/plugin.json` (`version`), **kept equal**: the precheck
+  `plugin` check stops a difference, and the suite holds the base's three declarations
+  (pyproject, manifest, the `CLACOTO_BASE_VERSION` checkout constant in
+  `clacoto_extensions`) equal. The base exposes its version once:
+  `importlib.metadata.version("clacoto")` for a pip install, the constant for the
+  submodule/checkout mode.
+* The bump cannot be forgotten: `deploy_integrate --land` bumps the PATCH in every declared
+  place after the fast-forward (`deploy_.deploy_version`), regenerates the layer's generated
+  docs (the About page renders the base version), commits the bump with the profile identity
+  (`release: vX.Y.Z`) and tags `vX.Y.Z` **locally**. `--no-bump` opts out; a landing that
+  brought no commits does not bump; a repo that declares no version skips; nothing is pushed.
+* `cct status` (`clacoto.clacoto.clacoto_versions`) prints the installed version and API
+  level of the base and every extension on this machine — read-only — and flags mismatches.
+
+**The API level.**
+
+* The base exports one integer from one public place:
+  `clacoto.clacoto.clacoto_api.CLACOTO_API_LEVEL`.
+* **Bump rule.** The level moves up by one when the public seam changes: a frozen public
+  name (§4.1) is added, removed or renamed, or a frozen name's signature or guaranteed
+  behaviour changes in a way an extension can notice. A bug fix or an internal refactor does
+  not move it. The level never goes down.
+* The names list and the level move together: the precheck `api` gate stops a change that
+  edits `CLACOTO_API_NAMES` without bumping the level (and a level that went down); the
+  suite holds every frozen name to a live address; the `api-names` docs block (§4.1) renders
+  both from the code.
+* An extension declares the minimal level it needs — **`min_api_level` in its registration
+  is the canonical place** (the same dict that already carries `min_base_version`; a
+  plugin-mode plugin that is never pip-installed carries the same block in its manifest's
+  `clacoto` field, the §3.1 fallback). At session start its existing SessionStart hook checks
+  it through the base helper:
+
+  ```python
+  from clacoto.clacoto.clacoto_api import clacoto_api_check
+  line = clacoto_api_check(MIN_API_LEVEL, 'my-extension')
+  if line:
+      print(line)      # one clear line: what to update — never a crash, never silence
+  ```
+
+* On discovery the base skips an extension whose `min_api_level` exceeds the installed level
+  (or whose `min_base_version` exceeds the installed version) — degrade, don't crash, exactly
+  like a missing extension. The skip is never silent: `clacoto_extensions_report()` keeps the
+  reason, and `cct status` prints it.
+* The `contract` field versions the *registration schema* independently so the shape can
+  evolve without breaking old readers. The `usage_signals` schema version
+  (`TOOL_USAGE_SIGNALS_VERSION`) and the decisions-report version
+  (`TOOL_USAGE_DECISIONS_VERSION`) remain the compatibility handshake for contributed
   signals (§3.3).
 * Base public-surface stability follows `docs/clacoto.md`: extend with defaulted parameters,
   never rename/reorder/delete a public function an extension may call.
@@ -345,13 +387,36 @@ names no extension. Reading the stores and shaping the buckets is the extension'
 The Claude-session machinery has graduated: the `claude_/session` package (all of it except
 one module), the three session hooks and the panel's core entries travelled into a session
 extension plugin. What the plugin and the harness extensions may import from the base is
-frozen here — the stability rule above applies to every name below.
+frozen in `CLACOTO_API_NAMES` (`clacoto.clacoto.clacoto_api`) — the stability rule above
+applies to every name below. The table and the level render from the code; a change to the
+list without a level bump is a precheck stop.
 
-| Name | Address | What it guarantees |
-|---|---|---|
-| `tool_usage_session_counts(path='') -> dict` | `clacoto.tool_.tool_usage_session` | per-session tool counts from the usage journal — the counts provider the session plugin registers for its table's `tools` column instead of counting on its own |
-| `TOOL_USAGE_FILE` | `clacoto.tool_.tool_usage` | the default journal path `~/.cache/tool_usage/usage.jsonl`; the journal format is below |
-| `claude_session_transcript_path(session_id, cwd='')`, `claude_session_transcript_cwd(session_id)`, `claude_session_transcript_index()`, `claude_session_transcript_pass()` | `clacoto.claude_.session.claude_session_transcript` | where a session's transcript lies and which project folder it belongs to. **The module stayed in the base** when the rest of `claude_/session/` graduated — the base package survives holding it, and the core readers (`tool_missing`, `tool_stats`) keep their addresses |
+<!-- generated:api-names -->
+API level: **1**.
+
+| Name | Address |
+|---|---|
+| `CLACOTO_API_LEVEL` | `clacoto.clacoto.clacoto_api` |
+| `CLACOTO_API_NAMES` | `clacoto.clacoto.clacoto_api` |
+| `clacoto_api_check` | `clacoto.clacoto.clacoto_api` |
+| `CLACOTO_EXTENSIONS_GROUP` | `clacoto.clacoto.clacoto_extensions` |
+| `CLACOTO_EXTENSIONS_CONTRACT` | `clacoto.clacoto.clacoto_extensions` |
+| `CLACOTO_BASE_VERSION` | `clacoto.clacoto.clacoto_extensions` |
+| `clacoto_extensions` | `clacoto.clacoto.clacoto_extensions` |
+| `clacoto_extensions_tool_roots` | `clacoto.clacoto.clacoto_extensions` |
+| `clacoto_extensions_report` | `clacoto.clacoto.clacoto_extensions` |
+| `clacoto_versions` | `clacoto.clacoto.clacoto_versions` |
+| `CLAUDE_SESSION_TRANSCRIPT_ROOT` | `clacoto.claude_.session.claude_session_transcript` |
+| `CLAUDE_SESSION_TRANSCRIPT_HOMES` | `clacoto.claude_.session.claude_session_transcript` |
+| `claude_session_transcript_path` | `clacoto.claude_.session.claude_session_transcript` |
+| `claude_session_transcript_cwd` | `clacoto.claude_.session.claude_session_transcript` |
+| `claude_session_transcript_index` | `clacoto.claude_.session.claude_session_transcript` |
+| `claude_session_transcript_pass` | `clacoto.claude_.session.claude_session_transcript` |
+| `TOOL_USAGE_FILE` | `clacoto.tool_.tool_usage` |
+| `tool_usage_session_counts` | `clacoto.tool_.tool_usage_session` |
+| `TOOL_USAGE_SIGNALS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
+| `TOOL_USAGE_DECISIONS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
+<!-- /generated:api-names -->
 
 The contracts in detail:
 

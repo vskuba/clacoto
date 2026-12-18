@@ -5,7 +5,7 @@
 > the landing. The first failure stops the run with a clear report; the default branch is
 > never touched before `--land`, and nothing is ever pushed.
 
-    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast]
+    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast] [--no-bump]
     cct deploy_.deploy_integrate <repo> --gc
 
 ## 1. The steps
@@ -20,6 +20,7 @@
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run |
+| `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant), the generated docs regenerate, the bump is committed with the profile identity (`release: vX.Y.Z`) and tagged `vX.Y.Z` **locally**; `--no-bump` opts out, a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
 | `gc` | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory (§7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
 
 The answer is a short table — step, result, time — and the new HEAD on success. The header
@@ -120,8 +121,8 @@ commits ahead of the default with their subjects, so what is landed is never inv
 3. the default branch did not move since the run started (the tip is recorded up front).
 
 Any refusal leaves everything as it was. The merge is `--ff-only` — no merge commits, no
-rewrites. Nothing is pushed; no ref other than the integration branch and (with `--land`)
-the default branch is ever written.
+rewrites. Nothing is pushed; no ref other than the integration branch, (with `--land`)
+the default branch and the local release tag is ever written.
 
 ## 6. The failure report
 

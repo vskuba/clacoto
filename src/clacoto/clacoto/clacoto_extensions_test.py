@@ -75,6 +75,70 @@ def test_version_tuple_ignores_suffixes():
     assert ce._version_tuple('0.2') > ce._version_tuple('0.1.9')
 
 
+def test_min_api_level_defaults_to_zero_and_coerces(tmp_path, monkeypatch):
+    """Absent min_api_level is 0 (no requirement); a numeric string coerces; junk degrades to 0."""
+    _points(monkeypatch, [
+        _Point('absent', _registration(tmp_path, name='absent')),
+        _Point('str', _registration(tmp_path, name='str', min_api_level='1')),
+        _Point('junk', _registration(tmp_path, name='junk', min_api_level='nonsense'))])
+    found = {one['name']: one['min_api_level'] for one in ce.clacoto_extensions()}
+    assert found == {'absent': 0, 'str': 1, 'junk': 0}
+
+
+def test_newer_min_api_level_is_skipped(tmp_path, monkeypatch):
+    """An extension needing a newer API level than installed is skipped, not crashed."""
+    _points(monkeypatch, [
+        _Point('needs_new', _registration(tmp_path, name='needs-new',
+                                          min_api_level=ce.CLACOTO_API_LEVEL + 1)),
+        _Point('fits', _registration(tmp_path, name='fits', min_api_level=ce.CLACOTO_API_LEVEL))])
+    assert [one['name'] for one in ce.clacoto_extensions()] == ['fits']
+
+
+def test_report_keeps_skipped_registrations_with_reasons(tmp_path, monkeypatch):
+    """The report names every entry point — usable and skipped — each with its verdict."""
+    _points(monkeypatch, [
+        _Point('good', _registration(tmp_path, name='good')),
+        _Point('broken', RuntimeError('boom')),
+        _Point('bad_contract', _registration(tmp_path, name='bad-contract', contract=99)),
+        _Point('needs_new', _registration(tmp_path, name='needs-new',
+                                          min_api_level=ce.CLACOTO_API_LEVEL + 1))])
+    rows = {one['name']: one for one in ce.clacoto_extensions_report()}
+    assert rows['good']['problem'] == ''
+    assert rows['broken']['problem'] == 'the registration did not load'
+    assert rows['bad_contract']['problem'] == 'not a contract-1 registration dict'
+    assert 'needs base API level' in rows['needs-new']['problem']
+    assert 'tool_roots' not in rows['broken']          # a non-loading row is name/version/problem only
+
+
+def test_report_duplicate_name_is_flagged(tmp_path, monkeypatch):
+    """The second registration of a name is kept in the report with 'duplicate name'."""
+    _points(monkeypatch, [_Point('a', _registration(tmp_path, name='dup')),
+                          _Point('b', _registration(tmp_path, name='dup'))])
+    rows = ce.clacoto_extensions_report()
+    assert rows[0]['problem'] == ''
+    assert rows[1]['problem'] == 'duplicate name'
+
+
+def test_report_carries_the_distribution_version(tmp_path, monkeypatch):
+    """A registration's row carries its pip distribution version; '' when unreadable."""
+    import types
+    point = _Point('ext_one', _registration(tmp_path))
+    point.dist = types.SimpleNamespace(version='1.2.3')
+    _points(monkeypatch, [point, _Point('no_dist', _registration(tmp_path, name='no-dist'))])
+    rows = {one['name']: one['version'] for one in ce.clacoto_extensions_report()}
+    assert rows['ext-one'] == '1.2.3'
+    assert rows['no-dist'] == ''
+
+
+def test_api_level_helper_is_failure_soft():
+    """`_api_level` coerces to a non-negative int; absent or unreadable is 0."""
+    assert ce._api_level(None) == 0
+    assert ce._api_level('2') == 2
+    assert ce._api_level(-3) == 0
+    assert ce._api_level('junk') == 0
+    assert ce._api_level(object()) == 0
+
+
 class _Point:
     """A stand-in entry point: a name and an object to load (or an exception to raise)."""
 

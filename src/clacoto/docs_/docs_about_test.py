@@ -16,7 +16,7 @@ def test_glance_counts_namespaces_modules_tests_tables_skills(tmp_path):
     out = da.docs_about_glance(_fake_tree(tmp_path))
     assert '<div class="stats">' in out
     assert '<b>5</b><span>namespaces</span>' in out
-    assert '<b>9</b><span>modules</span>' in out
+    assert '<b>10</b><span>modules</span>' in out
     assert '<b>1</b><span>tests</span>' in out
     assert '<b>2</b><span>hook checks</span>' in out
     assert '<b>3</b><span>event rows</span>' in out
@@ -114,10 +114,11 @@ def test_entry_points_without_sources_are_notes(tmp_path):
 
 
 def test_extensions_seams_come_from_the_discovery_constants(tmp_path):
-    """The group, contract, version and module families render from the modules themselves."""
+    """The group, contract, version, API level and module families render from the modules."""
     out = da.docs_about_extensions(_fake_tree(tmp_path))
     assert '<code>clacoto.extensions</code>' in out
     assert '<code>1</code>' in out and '<code>0.1.0</code>' in out
+    assert 'API level' in out and 'min_api_level' in out
     assert '<code>claude_session_ext_</code>' in out
     assert '<code>claude_hook_ext_</code>' in out
     assert 'None declared in this tree' in out
@@ -250,6 +251,10 @@ def _fake_tree(root: Path) -> Path:
         "CLACOTO_EXTENSIONS_GROUP = 'clacoto.extensions'\n"
         "CLACOTO_EXTENSIONS_CONTRACT = 1\n"
         "CLACOTO_BASE_VERSION = '0.1.0'\n", encoding='utf-8')
+    (core / 'clacoto_api.py').write_text(
+        "CLACOTO_API_LEVEL = 1\n"
+        "CLACOTO_API_NAMES = ('clacoto.clacoto.clacoto_api:CLACOTO_API_LEVEL',)\n",
+        encoding='utf-8')
     project = root / 'src' / 'clacoto' / 'project'
     project.mkdir(parents=True)
     (project / 'project_tools.py').write_text(

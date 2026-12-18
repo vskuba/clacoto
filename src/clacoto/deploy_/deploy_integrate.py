@@ -25,6 +25,7 @@ report; the default branch is never touched before `--land`, and never pushed.
 | dependent  | only when the integrated repo is the base (it has `src/clacoto/clacoto`): the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree; no extension declares one — skip |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
+| bump       | after a landing that brought commits: the patch version bumps in every declared place (`deploy_version`), the bump is committed with the profile identity and tagged `vX.Y.Z` locally; `--no-bump` opts out |
 | gc         | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
 
 The report header always names the commits the integration branch has AHEAD of the default
@@ -101,7 +102,10 @@ directory, another repo's logs, a live worktree or any ref.
 --untracked-files=no`), a checkout on another branch, and a default branch that moved during
 the run. Untracked files do not block the landing: an ff-only merge does not touch them, and
 git itself refuses if one would be overwritten. Nothing is ever pushed; no ref other than
-the integration branch and (with `--land`) the default branch is ever written.
+the integration branch, (with `--land`) the default branch and the local release tag is ever
+written. The bump step after a landing is a row, not a gate: a refusal there does not undo
+the land — the work already landed, and the dirty tree refuses the next land until a human
+looks. A landing that brought no commits (a green rerun) does not bump.
 """
 import argparse
 import getpass
@@ -125,6 +129,7 @@ from clacoto.deploy_.deploy_dependent import deploy_dependent_plans
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_regen import deploy_regen_conflicts
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
+from clacoto.deploy_.deploy_version import deploy_version_release
 from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
 from clacoto.git_.git_commit import git_commit_ahead, git_commit_patch_id, git_commit_patch_ids
 from clacoto.git_.git_pick import git_pick_apply
@@ -165,7 +170,8 @@ DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
 }
 
 
-def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=False) -> dict:
+def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=False,
+                     no_bump=False) -> dict:
     """Run the whole integration loop over `repo`; the first failure stops it with a report.
 
     Search: integrate commits into the default branch, cherry-pick and check before landing,
@@ -183,6 +189,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         fast: run only the tests the change touches (`code_deps_tests` selection appended
             to the profile's `test` command); a FULL decision or a command that cannot
             take paths falls back to the full suite, with the reason in the step row.
+        no_bump: skip the post-land patch bump and local tag (`deploy_version_release`).
 
     Returns:
         dict: `{'ok', 'repo', 'main', 'worktree', 'branch', 'default', 'picked', 'kept', 'ahead',
@@ -226,6 +233,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         _phase(res, 'identity', _identity, res, profile)
         if land:
             _phase(res, 'land', _land, res, main, base_tip)
+            _bump(res, main, profile, no_bump)
             _gc_logs(res, base)
         else:
             res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
@@ -334,6 +342,8 @@ def _main(argv: list) -> int:
     ap.add_argument('--land', action='store_true',
                     help='fast-forward the default branch of the main checkout to the result')
     ap.add_argument('--no-smoke', action='store_true', help='skip the smoke check')
+    ap.add_argument('--no-bump', action='store_true',
+                    help='skip the post-land patch bump and local release tag')
     ap.add_argument('--fast', action='store_true',
                     help='run only the tests the change touches (code_deps_tests selection); '
                          'a full-run decision or a command that cannot take paths falls back '
@@ -350,7 +360,8 @@ def _main(argv: list) -> int:
         return 0 if res['ok'] else 1
     if not ns.refs:
         ap.error('name at least one commit or branch to integrate (or use --gc)')
-    res = deploy_integrate(ns.repo, ns.refs, land=ns.land, no_smoke=ns.no_smoke, fast=ns.fast)
+    res = deploy_integrate(ns.repo, ns.refs, land=ns.land, no_smoke=ns.no_smoke, fast=ns.fast,
+                           no_bump=ns.no_bump)
     print(deploy_integrate_format(res))
     return 0 if res['ok'] else 1
 
@@ -726,6 +737,35 @@ def _land(res: dict, main: Path, base_tip: str) -> None:
     ahead = res.get('ahead') or []
     detail = (f'landed {len(ahead)} commit(s): ' + '; '.join(ahead) + '; ' if ahead else 'landed; ')
     _row(res, 'land', started, 'ok', f'{detail}HEAD {res["head"][:12]}')
+
+
+def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
+    """The post-land release: patch bump, bump commit, local tag — a row, not a gate.
+
+    The work already landed, so a refusal here is a `fail` row, not a failed run (the same
+    stance as the gc step). A landing that brought no commits — a green rerun — does not
+    bump; `--no-bump` opts out; a repo that declares no version skips with its reason.
+    """
+    started = time.monotonic()
+    if no_bump:
+        _row(res, 'bump', started, 'skip', '--no-bump')
+        return
+    if not (res.get('ahead') or []):
+        _row(res, 'bump', started, 'skip', 'the landing brought no commits')
+        return
+    identity = ({'name': profile.get('identity_name'), 'email': profile.get('identity_email')}
+                if str(profile.get('identity_email') or '').strip() else None)
+    got = deploy_version_release(main, identity=identity, python=project_setup_python(str(main)))
+    if got['skipped']:
+        _row(res, 'bump', started, 'skip', got['error'])
+        return
+    if not got['ok']:
+        _row(res, 'bump', started, 'fail', got['error'])
+        return
+    if got['commit']:
+        res['head'] = got['commit']
+    tag = got['tag'] or f'v{got["new"]} (tag exists, not moved)'
+    _row(res, 'bump', started, 'ok', f'{got["old"]} -> {got["new"]}, tag {tag}')
 
 
 def _gc_logs(res: dict, base: Path) -> None:

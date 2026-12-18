@@ -30,6 +30,7 @@ every deploy, and it is needed exactly every time.
 | `alias`       | `clacoto_alias`     | an alias site without a registry row, a row whose place is gone, the alias docs page drifted, a row past its `remove_after` |
 | `docs`        | `docs_blocks`       | a generated docs block drifted from its renderer — the table lies about the code it describes |
 | `isolation`   | `tests_isolation_adopt` | the suite conftest dropped the base isolation or made it conditional — exactly where the base is missing, the suite silently runs on the real home |
+| `api`         | `clacoto_api` declarations | the frozen public names list changed without an API level bump — an extension's compatibility contract moved silently |
 | `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
@@ -129,7 +130,8 @@ DEPLOY_PRECHECK_STOP = 'stop'
 DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'layers',
+DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'api',
+                         'layers',
                          'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin',
                          'hooks', 'memory')
@@ -785,6 +787,66 @@ def _check_isolation(base: Path, going) -> list[dict]:
     return tests_isolation_adopt_drift(base)
 
 
+def _check_api(base: Path, going) -> list[dict]:
+    """The frozen public names and the API level move together (`docs/ecosystem.md` §4).
+
+    ⚠ Like `env`, applicability depends on the **repository**: the check runs where
+    `src/clacoto/clacoto/clacoto_api.py` lives and is skipped with a note elsewhere. The
+    declarations are compared against the base branch (`git show`): a change that edits
+    `CLACOTO_API_NAMES` without bumping `CLACOTO_API_LEVEL` is `stop` — an extension's
+    compatibility contract must not move silently; a level that went DOWN is `stop` too.
+    A bump without a names change is legal (a behaviour seam changed). A new file or an
+    absent base ref is not compared — there is nothing to move together yet.
+    """
+    rel = 'src/clacoto/clacoto/clacoto_api.py'
+    spot = base / rel
+    if not spot.is_file():
+        return [_note('api', f'no {rel} — skipped')]
+    now = _api_decl(spot.read_text(encoding='utf-8'))
+    got = subprocess.run(['git', '-C', str(base), 'show', f'{DEPLOY_PRECHECK_BASE}:{rel}'],
+                         capture_output=True, text=True, check=False)
+    if got.returncode != 0:
+        return [_note('api', f'no {DEPLOY_PRECHECK_BASE} copy of {rel} — not compared')]
+    before = _api_decl(got.stdout)
+    if now is None or before is None:
+        return [_note('api', 'the level/names declarations did not parse — not compared')]
+    out = []
+    if now['names'] != before['names'] and now['level'] == before['level']:
+        out.append({'check': 'api', 'level': DEPLOY_PRECHECK_STOP, 'where': rel,
+                    'what': 'CLACOTO_API_NAMES changed without a CLACOTO_API_LEVEL bump — '
+                            'the frozen surface and the level move together'})
+    if now['level'] < before['level']:
+        out.append({'check': 'api', 'level': DEPLOY_PRECHECK_STOP, 'where': rel,
+                    'what': f'CLACOTO_API_LEVEL went down ({before["level"]} -> {now["level"]}) '
+                            f'— the level only moves up'})
+    return out
+
+
+def _api_decl(text: str):
+    """The API declarations of `clacoto_api.py` as `{'level', 'names'}`; None when unreadable.
+
+    Parsed with `ast`, never imported: the check reads the file as data, so a broken module
+    is a note, not a crash of the whole set.
+    """
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    level, names = None, None
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)):
+            continue
+        key = node.targets[0].id
+        if key == 'CLACOTO_API_LEVEL' and isinstance(node.value, ast.Constant):
+            level = node.value.value
+        elif key == 'CLACOTO_API_NAMES' and isinstance(node.value, (ast.Tuple, ast.List)):
+            names = tuple(one.value for one in node.value.elts if isinstance(one, ast.Constant))
+    if level is None or names is None:
+        return None
+    return {'level': level, 'names': names}
+
+
 def _check_layers(base: Path, going) -> list[dict]:
     """The core/tools boundary: references from tools into the core, the `code_lint` stop/look split.
 
@@ -1404,6 +1466,7 @@ def _memory_limit_mib(command: str) -> float:
 _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt,
            'env': _check_env,
            'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,
+           'api': _check_api,
            'layers': _check_layers,
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,

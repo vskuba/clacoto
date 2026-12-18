@@ -1,0 +1,105 @@
+"""
+The base's public API level: one integer an extension checks compatibility against.
+
+Search: base api level, extension compatibility check, min_api_level check, frozen public names,
+session start version mismatch line.
+
+Each repository carries its own semver (`pyproject.toml`, mirrored in `.claude-plugin/plugin.json`);
+compatibility across the ecosystem is NOT checked by comparing those versions — it is checked by
+this **API level** (`docs/ecosystem.md` §4). The level is an integer that moves only when the
+base's public seam changes:
+
+* a frozen public name (`CLACOTO_API_NAMES`) is added, removed or renamed;
+* a frozen name's signature or guaranteed behaviour changes in a way an extension can notice.
+
+A bug fix or an internal refactor does not move it. The names list and the level move together:
+the precheck `api` gate stops a change that edits `CLACOTO_API_NAMES` without bumping
+`CLACOTO_API_LEVEL`, and the suite holds every frozen name to a live address.
+
+An extension declares the minimal level it needs — `min_api_level` in its registration
+(the canonical place, `docs/ecosystem.md` §4) — and checks it at session start through its
+existing SessionStart hook:
+
+    from clacoto.clacoto.clacoto_api import clacoto_api_check
+    line = clacoto_api_check(MIN_API_LEVEL, 'my-extension')
+    if line:
+        print(line)          # one clear line: what to update; never a crash, never silence
+
+    PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_api     # the level and the frozen names
+"""
+import sys
+
+# The base's public API level. ⚠ Bump it (and only it) when the public seam changes; the
+# precheck `api` gate holds the names list below and this number to moving together.
+CLACOTO_API_LEVEL = 1
+
+# The frozen plugin-facing surface: every name an extension may import, as `module:name`.
+# ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
+# parameters, never rename/reorder/delete. The list is rendered into `docs/ecosystem.md` §4.1
+# by the `api-names` docs block; a change here without a level bump is a precheck stop.
+CLACOTO_API_NAMES = (
+    'clacoto.clacoto.clacoto_api:CLACOTO_API_LEVEL',
+    'clacoto.clacoto.clacoto_api:CLACOTO_API_NAMES',
+    'clacoto.clacoto.clacoto_api:clacoto_api_check',
+    'clacoto.clacoto.clacoto_extensions:CLACOTO_EXTENSIONS_GROUP',
+    'clacoto.clacoto.clacoto_extensions:CLACOTO_EXTENSIONS_CONTRACT',
+    'clacoto.clacoto.clacoto_extensions:CLACOTO_BASE_VERSION',
+    'clacoto.clacoto.clacoto_extensions:clacoto_extensions',
+    'clacoto.clacoto.clacoto_extensions:clacoto_extensions_tool_roots',
+    'clacoto.clacoto.clacoto_extensions:clacoto_extensions_report',
+    'clacoto.clacoto.clacoto_versions:clacoto_versions',
+    'clacoto.claude_.session.claude_session_transcript:CLAUDE_SESSION_TRANSCRIPT_ROOT',
+    'clacoto.claude_.session.claude_session_transcript:CLAUDE_SESSION_TRANSCRIPT_HOMES',
+    'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_path',
+    'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_cwd',
+    'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_index',
+    'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_pass',
+    'clacoto.tool_.tool_usage:TOOL_USAGE_FILE',
+    'clacoto.tool_.tool_usage_session:tool_usage_session_counts',
+    'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_SIGNALS_VERSION',
+    'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_DECISIONS_VERSION',
+)
+
+
+def clacoto_api_check(min_api_level, name='') -> str:
+    """One clear line when an extension needs a newer base API level; '' when it fits.
+
+    Search: check extension min api level, session start compatibility line, base update hint.
+
+    The SessionStart-hook half of the contract: an extension passes the `min_api_level` it
+    declares and its own name; the answer is a single line naming what to update, or an empty
+    string when the installed base serves the extension. Never raises — a hook that crashes
+    on a version mismatch is worse than the mismatch.
+
+    Args:
+        min_api_level: the integer level the extension needs; None — no requirement ('').
+            An unreadable value is itself reported as one line (never silence).
+        name: the extension's name for the line; empty — a generic subject.
+
+    Returns:
+        str: '' when compatible, else one line: who needs what, what is installed, what to update.
+    """
+    if min_api_level is None:
+        return ''
+    try:
+        want = int(min_api_level)
+    except (TypeError, ValueError):
+        return (f'{name or "an extension"} declares an unreadable min_api_level '
+                f'({min_api_level!r}) — declare an integer in the registration')
+    if want <= CLACOTO_API_LEVEL:
+        return ''
+    return (f'{name or "an extension"} needs base API level {want}, the installed clacoto '
+            f'provides {CLACOTO_API_LEVEL} — update the base (pip install -U clacoto, '
+            f'or refresh the plugin install)')
+
+
+def _main(argv) -> int:
+    """CLI: print the API level and the frozen public names."""
+    print(f'CLACOTO_API_LEVEL = {CLACOTO_API_LEVEL}')
+    for one in CLACOTO_API_NAMES:
+        print(f'  {one}')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main(sys.argv[1:]))

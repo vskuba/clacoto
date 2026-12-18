@@ -188,6 +188,25 @@ def docs_blocks_docs_toc(root) -> str:
     return '| File | Contents |\n|------|----------|\n' + '\n'.join(rows)
 
 
+def docs_blocks_api_names(root) -> str:
+    """The frozen plugin-facing surface: the API level and every name an extension may import.
+
+    Search: api names table, frozen public surface docs, api level from code
+
+    Read by parsing `src/clacoto/clacoto/clacoto_api.py` — the declarations are data, never
+    imported. The names list and the level move together (the precheck `api` gate); this
+    block keeps `docs/ecosystem.md` §4.1 honest about both. A missing module renders a note.
+    """
+    spot = Path(root) / 'src' / 'clacoto' / 'clacoto' / 'clacoto_api.py'
+    decl = _docs_blocks_api_decl(spot)
+    if decl is None:
+        return '_(no clacoto_api.py declarations found)_'
+    rows = [f'| `{one.split(":", 1)[1]}` | `{one.split(":", 1)[0]}` |'
+            for one in decl['names'] if ':' in one]
+    return (f'API level: **{decl["level"]}**.\n\n'
+            '| Name | Address |\n|---|---|\n' + '\n'.join(rows))
+
+
 # --- The registry and its driver ---
 
 # The clacoto layer's blocks: the hook gate table and the docs contents table. A project adds
@@ -195,6 +214,7 @@ def docs_blocks_docs_toc(root) -> str:
 DOCS_BLOCKS = [
     ('docs/claude/hook/readme.md', 'hook-gates', docs_blocks_gate_table),
     ('docs/readme.md', 'docs-toc', docs_blocks_docs_toc),
+    ('docs/ecosystem.md', 'api-names', docs_blocks_api_names),
     # The About page — its fact lists render from the code, its layout is hand-written.
     ('docs/about/clacoto.html', 'about-glance', docs_about_glance),
     ('docs/about/clacoto.html', 'about-namespaces', docs_about_namespaces),
@@ -327,6 +347,27 @@ def docs_blocks_prose_numbers(root) -> list:
 
 
 # --- The privates ---
+
+def _docs_blocks_api_decl(spot: Path):
+    """The `{'level', 'names'}` declarations of clacoto_api.py, parsed; None when unreadable."""
+    try:
+        tree = ast.parse(spot.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return None
+    level, names = None, None
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)):
+            continue
+        key = node.targets[0].id
+        if key == 'CLACOTO_API_LEVEL' and isinstance(node.value, ast.Constant):
+            level = node.value.value
+        elif key == 'CLACOTO_API_NAMES' and isinstance(node.value, (ast.Tuple, ast.List)):
+            names = tuple(one.value for one in node.value.elts if isinstance(one, ast.Constant))
+    if level is None or names is None:
+        return None
+    return {'level': level, 'names': names}
+
 
 def _docs_blocks_number_lines(text: str) -> list:
     """(count, line number) of every `the N packages` mention in a text, the lines 1-based."""

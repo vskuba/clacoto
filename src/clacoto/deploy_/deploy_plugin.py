@@ -23,6 +23,7 @@ import json
 import os
 import shlex
 import subprocess
+import tomllib
 from pathlib import Path
 
 DEPLOY_PLUGIN_CHECK = 'plugin'
@@ -70,6 +71,7 @@ def deploy_plugin_manifest_check(base, changed=None, upstream_version=None):
     findings += _deploy_plugin_hooks_check(base)
     findings += _deploy_plugin_orphan_check(base)
     findings += _deploy_plugin_skills_check(base)
+    findings += _deploy_plugin_version_agree(base, data)
     findings += _deploy_plugin_version_check(base, data.get('version'), changed, upstream_version)
     return findings
 
@@ -320,6 +322,31 @@ def _deploy_plugin_skills_check(base):
     if not found:
         findings.append(_deploy_plugin_note('skills/ holds no skill directories — frontmatter not checked'))
     return findings
+
+
+def _deploy_plugin_version_agree(base, data):
+    """One semver per repo: plugin.json and pyproject.toml declare the same version, else stop.
+
+    The owner's decision (`docs/ecosystem.md` §4): each repository carries its own version,
+    kept equal in the packaging file and the plugin manifest. A difference means one of the
+    two was bumped alone — installs and pip metadata would disagree about what is installed.
+    A repo that declares the version in only one of the two is not compared (the manifest
+    check above already nudges a versioned plugin to bump).
+    """
+    plugin_version = str(data.get('version') or '')
+    if not plugin_version:
+        return []
+    try:
+        pyproject = tomllib.loads((base / 'pyproject.toml').read_text(encoding='utf-8'))
+        py_version = str((pyproject.get('project') or {}).get('version') or '')
+    except (OSError, ValueError):
+        return []
+    if py_version and py_version != plugin_version:
+        return [_deploy_plugin_stop(
+            '.claude-plugin/plugin.json',
+            f'version {plugin_version} differs from pyproject.toml ({py_version}) — '
+            f'keep the two equal (one semver per repo)')]
+    return []
 
 
 def _deploy_plugin_version_check(base, version, changed, upstream_version):

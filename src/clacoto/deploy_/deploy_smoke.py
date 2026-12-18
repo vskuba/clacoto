@@ -254,6 +254,27 @@ def _deploy_smoke_probe_cct_new_layout(base: Path, tmp: Path, timeout: float) ->
     return found
 
 
+def _deploy_smoke_probe_cct_status(base: Path, tmp: Path, timeout: float) -> list:
+    """`bin/cct status` in a synthetic project: the base version and API level print, read-only.
+
+    The status command is the ecosystem's compatibility overview (`clacoto_versions`); a
+    dispatch that loses it, or a report that crashes on a machine with no extensions, breaks
+    the one command a human runs to see what is installed.
+    """
+    root = tmp / 'status_project'
+    (root / '.clacoto').mkdir(parents=True)
+    (root / '.clacoto' / 'core').symlink_to(base, target_is_directory=True)
+    env = deploy_smoke_env_clean({DEPLOY_SMOKE_PYTHON_ENV: sys.executable})
+    result = deploy_smoke_probe('cct_status', ['bash', base / 'bin' / 'cct', 'status'], root,
+                                env=env, timeout=timeout)
+    if result['rc'] != 0:
+        return [_deploy_smoke_verdict(
+            result, f'exited {result["rc"]}' if result['rc'] is not None else 'did not finish')]
+    if 'API level' not in result['out']:
+        return [_deploy_smoke_verdict(result, 'the base API level was not printed')]
+    return []
+
+
 def _deploy_smoke_probe_cct_old_layout(base: Path, tmp: Path, timeout: float) -> list:
     """`bin/cct list` in a synthetic project of the old `tools/` layout reaches its own stub.
 
@@ -489,7 +510,8 @@ def _deploy_smoke_probe_plugin_installed(base: Path, tmp: Path, timeout: float) 
 
 
 # ⚠ Below the functions — they are referenced by name; the order is the run order of the probes.
-_DEPLOY_SMOKE_PROBES = (_deploy_smoke_probe_cct_new_layout, _deploy_smoke_probe_cct_old_layout,
+_DEPLOY_SMOKE_PROBES = (_deploy_smoke_probe_cct_new_layout, _deploy_smoke_probe_cct_status,
+                        _deploy_smoke_probe_cct_old_layout,
                         _deploy_smoke_probe_cct_no_project, _deploy_smoke_probe_cct_pip_entry,
                         _deploy_smoke_probe_cct_pip_nested,
                         _deploy_smoke_probe_hooks, _deploy_smoke_probe_imports)

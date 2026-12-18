@@ -933,6 +933,29 @@ def test_migrate_cli_verb(tmp_path, capsys):
     assert (root / '.clacoto' / 'core' / 'project_' / 'project_.py').is_file()
 
 
+def test_status_verb_dispatches_to_the_versions_report(tmp_path, monkeypatch):
+    """The `status` verb runs the read-only versions report module, passing the rest through."""
+    import clacoto.project.project_tools as pt
+    seen = {}
+
+    def _fake_run(module, argv, project):
+        seen['module'], seen['argv'], seen['project'] = module, argv, project
+        return 0
+
+    monkeypatch.setattr(pt, 'project_tools_run', _fake_run)
+    root = _consumer(tmp_path)
+    assert project_tools_main(['--root', str(root), 'status', '--json']) == 0
+    assert seen['module'] == 'clacoto.clacoto.clacoto_versions'
+    assert seen['argv'] == ['--json']
+
+
+def test_status_verb_appears_in_the_help(tmp_path, capsys):
+    """The dispatcher help names `status` among the verbs."""
+    root = _consumer(tmp_path)
+    assert project_tools_main(['--root', str(root), '--help']) == 0
+    assert 'status' in capsys.readouterr().err
+
+
 def test_migrate_rewrite_keeps_foreign_paths_and_crlf(tmp_path):
     from clacoto.project.project_tools import _PROJECT_MIGRATE_SUB_RULES, _project_migrate_rewritten
     file = tmp_path / 'a.md'
