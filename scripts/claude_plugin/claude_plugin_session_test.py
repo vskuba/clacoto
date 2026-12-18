@@ -53,6 +53,29 @@ def test_session_never_fails(monkeypatch):
         json.dumps({'cwd': '/nowhere/at/all'}).encode()) == 0
 
 
+def test_install_reads_the_pinned_export(tmp_path, monkeypatch):
+    """The venv installs FROM the committed pinned export, not the unpinned floors."""
+    monkeypatch.setattr(claude_plugin_session.shutil, 'which', lambda name: None)
+    cmd = claude_plugin_session._venv_install_command(tmp_path / 'data')
+    assert claude_plugin_session.CLAUDE_PLUGIN_SESSION_PINNED in cmd
+    assert 'pip install' in cmd and '-r' in cmd
+
+
+def test_install_prefers_uv_when_present(tmp_path, monkeypatch):
+    """With uv on PATH the install is `uv pip install --python …` reading the same pinned file."""
+    monkeypatch.setattr(claude_plugin_session.shutil, 'which', lambda name: '/usr/bin/uv')
+    cmd = claude_plugin_session._venv_install_command(tmp_path / 'data')
+    assert cmd.startswith('uv pip install --python')
+    assert claude_plugin_session.CLAUDE_PLUGIN_SESSION_PINNED in cmd
+
+
+def test_hash_is_the_pinned_export_hash(tmp_path, monkeypatch):
+    """The freshness stamp is the sha256 of the pinned export — a regenerated lock moves it."""
+    import hashlib
+    pinned = claude_plugin_session.CLAUDE_PLUGIN_ROOT / claude_plugin_session.CLAUDE_PLUGIN_SESSION_PINNED
+    assert claude_plugin_session._venv_requirements_hash() == hashlib.sha256(pinned.read_bytes()).hexdigest()
+
+
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
     """Replaced home and plugin data directory: the layout is the same everywhere."""

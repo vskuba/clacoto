@@ -31,7 +31,9 @@ import sys
 
 # The base's public API level. ⚠ Bump it (and only it) when the public seam changes; the
 # precheck `api` gate holds the names list below and this number to moving together.
-CLACOTO_API_LEVEL = 1
+# Level 2 added the machine-refresh stamp seam (`clacoto_machine_stamp`, `clacoto_machine_refresh`)
+# the extension SessionStart hooks call to refresh their installed machine pieces once per version.
+CLACOTO_API_LEVEL = 2
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -47,6 +49,8 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_extensions:clacoto_extensions',
     'clacoto.clacoto.clacoto_extensions:clacoto_extensions_tool_roots',
     'clacoto.clacoto.clacoto_extensions:clacoto_extensions_report',
+    'clacoto.clacoto.clacoto_machine:clacoto_machine_stamp',
+    'clacoto.clacoto.clacoto_machine:clacoto_machine_refresh',
     'clacoto.clacoto.clacoto_versions:clacoto_versions',
     'clacoto.claude_.session.claude_session_transcript:CLAUDE_SESSION_TRANSCRIPT_ROOT',
     'clacoto.claude_.session.claude_session_transcript:CLAUDE_SESSION_TRANSCRIPT_HOMES',

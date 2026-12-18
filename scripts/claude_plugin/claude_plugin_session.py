@@ -30,6 +30,7 @@ together with the skills `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new`.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -51,7 +52,11 @@ CLAUDE_PLUGIN_SESSION_LOCK_STALE = 4 * 3600
 # background reinstall (the venv is reused, pip delivers what is missing).
 CLAUDE_PLUGIN_SESSION_HASH_FILE = 'venv-requirements.sha256'
 
-# The requirements files under which the plugin venv is built (docs is pulled in by `-r` from tools).
+# The pinned requirements the plugin venv is built from: the committed `uv export` of the lock
+# (docs/ecosystem.md, pinned dependencies). Every rebuild installs the SAME versions — the lock
+# is the source, this export is what pip/uv reads. The unpinned floors remain only as a fallback
+# for an older plugin cache that carries no export yet.
+CLAUDE_PLUGIN_SESSION_PINNED = 'requirements-pinned.txt'
 CLAUDE_PLUGIN_SESSION_REQUIREMENTS = ('requirements-tools.txt', 'requirements-doc.txt')
 
 # Reminder for projects without Clacoto: short and to the point.
@@ -154,8 +159,9 @@ def _ensure_venv() -> str:
     log = data / 'venv-install.log'
     if not _acquire_lock(lock):
         return f'clacoto layer: the environment is already being built in the background — {log}.'
+    install = _venv_install_command(data)
     script = (f'trap "rm -f {lock}" EXIT; {sys.executable} -m venv {data}/venv && '
-              f'{data}/venv/bin/pip install -q -r {CLAUDE_PLUGIN_ROOT}/requirements-tools.txt && '
+              f'{install} && '
               f"printf %s '{want}' > {data}/{CLAUDE_PLUGIN_SESSION_HASH_FILE}")
     with open(log, 'ab') as log_file:
         subprocess.Popen(['/bin/sh', '-c', script], stdout=log_file, stderr=log_file,
@@ -165,8 +171,39 @@ def _ensure_venv() -> str:
             f'(log {log.name}, ~a minute); until then `cct find` works on bare python3.')
 
 
+def _venv_install_command(data: Path) -> str:
+    """The shell fragment that installs the venv's dependencies FROM the pinned lock export.
+
+    Search: install plugin venv from pinned requirements, uv pip install pinned export.
+
+    The committed `requirements-pinned.txt` (the `uv export` of the lock) is the source: every
+    rebuild installs the same versions. `uv pip install --python …` is preferred when uv is on
+    PATH (fast, and it works without pip in the venv); otherwise the venv's own pip reads the same
+    pinned file. An older plugin cache with no export falls back to the unpinned floors so the
+    venv still builds — the pin arrives with the next plugin update.
+    """
+    venv_python = f'{data}/venv/bin/python'
+    pinned = CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_SESSION_PINNED
+    if pinned.is_file():
+        if shutil.which('uv'):
+            return f'uv pip install --python {venv_python} -q -r {pinned}'
+        return f'{venv_python} -m pip install -q -r {pinned}'
+    floors = CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_SESSION_REQUIREMENTS[0]
+    return f'{venv_python} -m pip install -q -r {floors}'
+
+
 def _venv_requirements_hash() -> str:
-    """The sha256 of the requirements files (tools and the docs it pulls in); empty — nothing to read."""
+    """The sha256 of the pinned export (the lock's install face); empty — nothing to read.
+
+    The pinned `requirements-pinned.txt` is what the venv installs, so its hash is the freshness
+    stamp: a regenerated lock changes the export, the hash moves, the venv rebuilds. An older
+    cache without the export falls back to the hash of the unpinned floors (the former stamp).
+    """
+    pinned = CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_SESSION_PINNED
+    try:
+        return hashlib.sha256(pinned.read_bytes()).hexdigest()
+    except OSError:
+        pass
     parts = []
     for name in CLAUDE_PLUGIN_SESSION_REQUIREMENTS:
         try:

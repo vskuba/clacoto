@@ -3,8 +3,13 @@ Old plugin versions under the Claude home's plugin cache: keep the installed one
 two others, drop the rest — dry-run by default, `--apply` removes, the housekeeping half runs
 itself once a day from the integrate gc.
 
-The Claude Code plugin install keeps a checkout per version (every update lands a new directory),
-and nothing ever pruned them: one plugin's cache grew to 64 copies and 1.1 GB. Two halves:
+The Claude Code plugin install keeps a checkout per version, and nothing ever pruned them: one
+plugin's cache grew to 64 copies and 1.1 GB. The directory is named by the manifest version when
+the plugin declares one (a semver like `0.1.1`) and by the commit sha otherwise — so two lands
+without a version bump SHARE one directory name (it is updated in place). The sweep therefore
+never reads the directory name as a unique commit: it protects the installed `installPath` and
+judges freshness by the directory's mtime, which moves on every land regardless of the name. Two
+halves:
 
 - `deploy_plugin_cache_sweep()` is the tool: it walks `<home>/plugins/cache/<market>/<plugin>/`,
   and per plugin keeps the version the registry names as installed, the versions touched within

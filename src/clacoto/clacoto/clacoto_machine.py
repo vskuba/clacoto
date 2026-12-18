@@ -1,0 +1,252 @@
+"""
+The machine-piece refresh stamp: once per plugin version, idempotent and failure-soft.
+
+Search: machine refresh stamp, once per plugin version refresh, session start refresh machine
+pieces, plugin version sha stamp, idempotent machine refresh, background refresh claim.
+
+A Claude Code plugin update replaces the read-only cache (`${CLAUDE_PLUGIN_ROOT}`) but does NOT
+touch the machine pieces the plugin installed outside it — the status line script, the systemd
+user unit, the plugin venv, the DSH bridge hooks file. The lead used to refresh those by hand after
+every landing. This module is the generic mechanic that lets a plugin's SessionStart hook notice
+its installed pieces are older than the plugin and refresh them itself:
+
+* `clacoto_machine_stamp(plugin_root)` answers a `<version>@<sha>` stamp of the install — the
+  manifest version plus the install's commit, so even a same-version reinstall (a new commit under
+  the same version) reads as new. The commit comes from the install registry's `gitCommitSha`
+  (matched by `installPath`): the plugin cache is a version-named export, NOT a git checkout, and
+  two lands without a version bump share one directory name — only `gitCommitSha` tells them apart.
+  A dev checkout with no registry entry falls back to its own `git rev-parse HEAD`;
+* `clacoto_machine_refresh(...)` compares that stamp with the one stored beside the plugin's data
+  directory, and only when it differs claims the refresh (a lock file, so simultaneous sessions
+  refresh once), runs the plugin's own `refresh` callable — or spawns a detached `command` for the
+  slow half — and records the outcome. The stamp is claimed BEFORE the work, so a refresh happens
+  **at most once per new version** even if the work crashes; a failure is recorded and reported,
+  never raised, and is not retried until the version moves again.
+
+The base owns the stamp/claim/once mechanic and names no extension; WHAT to refresh is the
+extension's side (its own installer), passed in as `refresh` or `command`. The direction holds:
+the extension imports this public helper, the base never imports an extension.
+
+    PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_machine /path/to/plugin   # the stamp
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+# The stamp schema version: the stored record's shape, independent of the base API level.
+CLACOTO_MACHINE_STAMP_VERSION = 1
+
+# The manifest whose `version` is the install's declared version.
+CLACOTO_MACHINE_MANIFEST = '.claude-plugin/plugin.json'
+
+# The age of a claim lock after which it is considered abandoned (the session died midway).
+CLACOTO_MACHINE_LOCK_STALE = 3600
+
+
+def clacoto_machine_stamp(plugin_root) -> str:
+    """The `<version>@<sha>` stamp of a plugin install; '' when neither can be read.
+
+    Search: plugin version sha stamp, machine refresh stamp of an install, plugin cache version,
+    registry gitCommitSha stamp.
+
+    The version comes from `.claude-plugin/plugin.json`. The sha comes from the install registry's
+    `gitCommitSha`, matched by `installPath` — the plugin cache is a version-named export, not a git
+    checkout, so `git rev-parse` there answers nothing; and two lands without a version bump share
+    one directory name, so the registry `version` (a semver, or a sha on an unversioned plugin) is
+    NOT the commit — `gitCommitSha` is. A dev checkout with no registry entry falls back to its own
+    `git rev-parse HEAD`. Failure-soft: a missing manifest, registry or git degrade to the part that
+    is readable; nothing readable — '' (the caller then skips, silently).
+
+    Args:
+        plugin_root: the plugin install directory (`${CLAUDE_PLUGIN_ROOT}` or a checkout).
+
+    Returns:
+        str: `'<version>@<sha12>'`, or `'<version>'` without a sha, or '' when unknown.
+    """
+    root = Path(plugin_root).resolve()
+    version = ''
+    try:
+        data = json.loads((root / CLACOTO_MACHINE_MANIFEST).read_text(encoding='utf-8'))
+        if isinstance(data, dict):
+            version = str(data.get('version') or '')
+    except (OSError, ValueError):
+        pass
+    sha = _machine_registry_sha(root) or _machine_git_sha(root)
+    if version and sha:
+        return f'{version}@{sha[:12]}'
+    return version or sha
+
+
+def clacoto_machine_refresh(plugin_root, stamp_path, refresh=None, command=None, name='') -> dict:
+    """Refresh the plugin's machine pieces at most once per new version; never raises.
+
+    Search: refresh machine pieces once per version, session start machine refresh, idempotent
+    plugin refresh claim, background machine refresh.
+
+    Compares `clacoto_machine_stamp(plugin_root)` with the record stored at `stamp_path`. Equal —
+    nothing to do (`current`). Different — claim under a lock, write the new stamp FIRST (so the
+    refresh is attempted at most once per version even on a crash), then either call `refresh()`
+    synchronously or spawn `command` detached (stdout/stderr to a log beside the stamp) for the slow
+    half, and record the outcome. A failure is recorded and returned as one `line`, never raised,
+    and is not retried until the stamp moves again.
+
+    Args:
+        plugin_root: the plugin install directory the stamp is computed from.
+        stamp_path: the stamp file in the plugin's stable data directory (created as needed).
+        refresh: a zero-argument callable doing the fast refresh; None — no synchronous half.
+        command: an argv list spawned detached for the slow half; None — no background half.
+        name: the plugin's name for the spoken line; empty — a generic subject.
+
+    Returns:
+        dict: `{action, stamp, ok, error, line}`. `action` is `current` (stamp matched),
+        `started` (background command spawned), `refreshed` (callable ran), `failed` (callable
+        raised), `running` (another session holds the claim) or `skipped` (stamp unreadable or
+        nothing to do). `line` is '' unless there is something to say at session start.
+    """
+    subject = name or 'the plugin'
+    report = {'action': 'skipped', 'stamp': '', 'ok': False, 'error': None, 'line': ''}
+    try:
+        current = clacoto_machine_stamp(plugin_root)
+        if not current:
+            return report                                   # unknown version — stay silent
+        report['stamp'] = current
+        path = Path(stamp_path)
+        if _machine_stamp_read(path).get('stamp') == current:
+            report['action'] = 'current'
+            report['ok'] = True
+            return report
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lock = path.with_name(path.name + '.lock')
+        if not _machine_lock_acquire(lock):
+            report['action'] = 'running'
+            return report
+        try:
+            # Claim first: at most one attempt per version, even if the work below crashes.
+            _machine_stamp_write(path, {'stamp': current, 'ok': False, 'ts': time.time()})
+            if command:
+                log = path.with_name(path.name + '.log')
+                with open(log, 'ab') as log_file:
+                    subprocess.Popen(list(command), stdout=log_file, stderr=log_file,
+                                     stdin=subprocess.DEVNULL, start_new_session=True)
+                _machine_stamp_write(path, {'stamp': current, 'ok': True, 'ts': time.time()})
+                report['action'] = 'started'
+                report['ok'] = True
+                report['line'] = (f'{subject}: machine pieces are refreshing in the background '
+                                  f'(log {log})')
+            elif refresh is not None:
+                try:
+                    refresh()
+                except Exception as exc:                    # noqa: BLE001 — failure-soft by contract
+                    _machine_stamp_write(path, {'stamp': current, 'ok': False,
+                                                'error': str(exc), 'ts': time.time()})
+                    report['action'] = 'failed'
+                    report['error'] = str(exc)
+                    report['line'] = f'{subject}: machine refresh failed: {exc}'
+                else:
+                    _machine_stamp_write(path, {'stamp': current, 'ok': True, 'ts': time.time()})
+                    report['action'] = 'refreshed'
+                    report['ok'] = True
+            else:
+                _machine_stamp_write(path, {'stamp': current, 'ok': True, 'ts': time.time()})
+                report['action'] = 'refreshed'
+                report['ok'] = True
+        finally:
+            _machine_lock_release(lock)
+    except Exception as exc:                                # noqa: BLE001 — a refresh never breaks a session
+        report['error'] = str(exc)
+    return report
+
+
+def _machine_registry_sha(root: Path) -> str:
+    """The `gitCommitSha` the install registry records for this install path; '' when absent.
+
+    Search: registry gitCommitSha by installPath, installed_plugins commit of a plugin cache.
+
+    The registry is `<CLAUDE_CONFIG_DIR or ~/.claude>/plugins/installed_plugins.json` (the home root
+    second). The entry whose `installPath` resolves to `root` carries the commit in `gitCommitSha` —
+    never the `version` field, which is a semver (or a sha on an unversioned plugin) and does not move
+    when two lands share one version-named directory. Failure-soft: a missing or broken registry is ''.
+    """
+    home = Path(os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
+    for registry in (home / 'plugins' / 'installed_plugins.json', home / 'installed_plugins.json'):
+        try:
+            data = json.loads(registry.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        plugins = data.get('plugins') if isinstance(data, dict) else None
+        if not isinstance(plugins, dict):
+            continue
+        for entries in plugins.values():
+            for entry in entries if isinstance(entries, list) else [entries]:
+                if not isinstance(entry, dict):
+                    continue
+                install = str(entry.get('installPath') or '').strip()
+                if install and Path(install).resolve() == root:
+                    sha = str(entry.get('gitCommitSha') or '').strip()
+                    if sha:
+                        return sha
+    return ''
+
+
+def _machine_git_sha(root: Path) -> str:
+    """The git HEAD of a checkout; '' when the directory is not a git repo or git cannot answer."""
+    try:
+        got = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'],
+                             capture_output=True, text=True, timeout=3, check=False)
+        if got.returncode == 0:
+            return got.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ''
+
+
+def _machine_stamp_read(path: Path) -> dict:
+    """The stored stamp record; {} when absent or unreadable — a report, not a crash."""
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _machine_stamp_write(path: Path, record: dict) -> None:
+    """Write the stamp record atomically (a temp file beside it, then rename)."""
+    record = {**record, 'schema': CLACOTO_MACHINE_STAMP_VERSION}
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def _machine_lock_acquire(lock: Path) -> bool:
+    """Take the claim lock (O_EXCL), clearing an abandoned one older than the stale age."""
+    try:
+        if lock.exists() and time.time() - lock.stat().st_mtime > CLACOTO_MACHINE_LOCK_STALE:
+            lock.unlink(missing_ok=True)
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return True
+    except OSError:
+        return False
+
+
+def _machine_lock_release(lock: Path) -> None:
+    """Drop the claim lock; a missing one is fine (another session may have cleared it)."""
+    try:
+        lock.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _main(argv) -> int:
+    """CLI: print the stamp of a plugin install (read-only)."""
+    root = argv[0] if argv else '.'
+    print(clacoto_machine_stamp(root) or '(unknown)')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main(sys.argv[1:]))

@@ -105,6 +105,7 @@ from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.deploy_.deploy_smoke import deploy_smoke
 from clacoto.deploy_.deploy_hooks import deploy_hooks
 from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
+from clacoto.deploy_.deploy_lock import deploy_lock_drift
 from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_LAYER_DEFAULTS,
                                               deploy_integrate_profile)
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
@@ -131,6 +132,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'api',
+                         'lock',
                          'layers',
                          'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin',
@@ -847,6 +849,17 @@ def _api_decl(text: str):
     return {'level': level, 'names': names}
 
 
+def _check_lock(base: Path, going) -> list[dict]:
+    """Pinned dependencies: a dep declaration that moved without the lock, or a lock without the export.
+
+    ⚠ Like `plugin`, applicability depends on the **repository**, not the change: the check runs
+    where dependency declarations live (pyproject.toml / setup.py / requirements*.txt) and is
+    skipped with a note elsewhere. The drift gate (`deploy_.deploy_lock`) compares the dep-bearing
+    content against the base ref itself, so the code-only `going` selection is not used.
+    """
+    return deploy_lock_drift(base)
+
+
 def _check_layers(base: Path, going) -> list[dict]:
     """The core/tools boundary: references from tools into the core, the `code_lint` stop/look split.
 
@@ -1467,6 +1480,7 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt
            'env': _check_env,
            'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,
            'api': _check_api,
+           'lock': _check_lock,
            'layers': _check_layers,
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,

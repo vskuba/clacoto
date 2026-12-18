@@ -121,9 +121,12 @@ def pack(tmp_path_factory):
 
 def test_wheel_ships_the_package_without_tests_or_floors(pack):
     """The wheel is the single `clacoto` package: the data files present, no tests, no floors."""
+    # The dist-info directory carries the version, which moves with every release — derive it from
+    # the wheel name (clacoto-<version>-<tags>.whl) instead of hard-coding a version that goes stale.
+    dist_info = '-'.join(pack['wheel'].stem.split('-')[:2]) + '.dist-info'
     with zipfile.ZipFile(pack['wheel']) as zf:
         names = set(zf.namelist())
-        entries = zf.read('clacoto-0.1.0.dist-info/entry_points.txt').decode('utf-8')
+        entries = zf.read(f'{dist_info}/entry_points.txt').decode('utf-8')
     assert 'cct = clacoto.cct:cct_main' in entries
     for rel in PACK_DATA_FILES:
         assert rel in names, f'the wheel lost a runtime file: {rel}'
@@ -134,7 +137,7 @@ def test_wheel_ships_the_package_without_tests_or_floors(pack):
     for gone in ('clacoto_path.py', 'clacoto_boot.py', 'clacoto_cct.py', 'sitecustomize.py'):
         assert f'clacoto/{gone}' not in names, f'{gone} must not ship'
     tops = {n.split('/')[0] for n in names}
-    assert tops == {'clacoto', 'clacoto-0.1.0.dist-info'}, f'foreign top-level entries: {tops}'
+    assert tops == {'clacoto', dist_info}, f'foreign top-level entries: {tops}'
     for floor in ('hooks', 'scripts', 'docs', 'config', 'tools'):
         assert f'clacoto/{floor}/' not in names, f'the {floor} floor must not ship'
     pkgs = {n.split('/')[1] for n in names if n.startswith('clacoto/') and len(n.split('/')) > 2}

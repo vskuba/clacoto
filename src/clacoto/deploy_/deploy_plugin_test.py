@@ -176,6 +176,24 @@ def test_installed_fresh_commit_is_clean(tmp_path):
     assert deploy_plugin_installed_stale(repo, claude_home=home) == []
 
 
+def test_installed_stale_uses_git_commit_sha_not_the_semver_version(tmp_path):
+    """A version-named install: the registry `version` is a semver, the commit is gitCommitSha —
+    the staleness check compares gitCommitSha to HEAD and names that commit, never the version
+    field as a sha (the bug: reading the semver version as the commit)."""
+    repo = _git_repo(tmp_path / 'repo')
+    old = _git(repo, 'rev-parse', 'HEAD').strip()
+    _write(repo / '.claude-plugin' / 'plugin.json', json.dumps({'name': 'demo', 'version': '0.1.1'}))
+    _git(repo, 'add', '-A')
+    _git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'bump')
+    home = tmp_path / 'home'
+    _write(home / 'plugins' / 'installed_plugins.json', json.dumps(
+        {'plugins': {'demo@demo': [{'scope': 'user', 'installPath': str(repo),
+                                    'version': '0.1.1', 'gitCommitSha': old}]}}))
+    found = deploy_plugin_installed_stale(repo, claude_home=home)
+    assert any(f['level'] == 'look' and old[:12] in f['what'] for f in found)
+    assert not any('0.1.1' in f['what'] for f in found)     # the semver is never the commit
+
+
 def test_installed_unknown_commit_is_a_note(tmp_path):
     """The registry names a commit the repo has never seen: a note, not a guess."""
     repo = _git_repo(tmp_path / 'repo')

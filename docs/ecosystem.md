@@ -392,7 +392,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **1**.
+API level: **2**.
 
 | Name | Address |
 |---|---|
@@ -405,6 +405,8 @@ API level: **1**.
 | `clacoto_extensions` | `clacoto.clacoto.clacoto_extensions` |
 | `clacoto_extensions_tool_roots` | `clacoto.clacoto.clacoto_extensions` |
 | `clacoto_extensions_report` | `clacoto.clacoto.clacoto_extensions` |
+| `clacoto_machine_stamp` | `clacoto.clacoto.clacoto_machine` |
+| `clacoto_machine_refresh` | `clacoto.clacoto.clacoto_machine` |
 | `clacoto_versions` | `clacoto.clacoto.clacoto_versions` |
 | `CLAUDE_SESSION_TRANSCRIPT_ROOT` | `clacoto.claude_.session.claude_session_transcript` |
 | `CLAUDE_SESSION_TRANSCRIPT_HOMES` | `clacoto.claude_.session.claude_session_transcript` |
@@ -445,6 +447,43 @@ The session table's truncation helper `claude_session_switch_short(text, limit)`
 **with the session plugin**, not with the base (the old private `_claude_session_switch_short`
 stays as an alias there). A harness extension's `agent_tip` imports it from the plugin
 (`docs/claude_plugin_ext.md` §2).
+
+### 4.2 The machine-piece refresh and pinned dependencies (API level 2)
+
+A `claude plugin update <name>@…` replaces the read-only plugin cache (`${CLAUDE_PLUGIN_ROOT}`)
+but leaves the **machine pieces** the plugin installed outside it behind: the status line script,
+the systemd user unit, the plugin venv, the DSH bridge hooks file. The lead used to refresh those
+by hand after every landing (`clacoto-session update`, a manual `uv pip install` into the dashboard
+venvs). Two base mechanics close that gap, both frozen at API level 2:
+
+* **`clacoto_machine_stamp(plugin_root)`** answers a `<version>@<sha12>` stamp of the install — the
+  manifest version plus the cache's git HEAD, so even a same-version reinstall (a new commit under
+  the same version) reads as new.
+* **`clacoto_machine_refresh(plugin_root, stamp_path, refresh=…, command=…, name=…)`** compares that
+  stamp with the record stored beside the plugin's data directory and, only when it differs, claims
+  the refresh under a lock, writes the new stamp **first** (so the work is attempted at most once per
+  version even on a crash), then runs the plugin's own `refresh` callable synchronously or spawns a
+  detached `command` for the slow half. A failure is recorded and spoken as one line, never raised,
+  and is not retried until the version moves again.
+
+The base owns the stamp/claim/once mechanic and names no extension; **what** to refresh is the
+extension's side, passed in as `refresh` or `command`. Each extension's SessionStart hook calls
+`clacoto_api_check(min_api_level, name)` (one clear line on a base mismatch, never a crash) and then
+`clacoto_machine_refresh` with its own installer: the session refreshes the status line and unit and
+backgrounds the venv update; the dashboard keeps its unit current and backgrounds the package
+reinstall into the machine venvs; the DSH bridge re-runs `hooks-sync`; the patterns domain installs
+no machine pieces, so it speaks the API line alone. An older base without `clacoto_machine` degrades
+to the API line — the refresh arrives with the base update. The `statusLine` setting in
+`~/.claude/settings.json` is never touched by a refresh (its `refreshInterval` stays as the lead set it).
+
+**Pinned dependencies.** Every venv rebuild used to pull new versions (`>=` floors, no `==`). Each
+repository that has dependencies now commits a `uv.lock` and a `requirements-pinned.txt` exported
+from it (`uv export --no-emit-project --no-hashes --format requirements-txt`, plus `--extra` /
+`--no-emit-package` as the venv needs). The installer paths install **from the export**, not the
+floors: the base plugin-data venv, the session venv update, the dashboard machine venvs. The
+precheck `lock` gate (`deploy_.deploy_lock`) holds the pin honest — a dependency declaration that
+changed without the lock being regenerated is a `stop`, and a lock that changed without the export
+being refreshed is a `stop` too. Regenerate both with `python -m clacoto.deploy_.deploy_lock`.
 
 ## 5. Mechanical guards
 

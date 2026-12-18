@@ -158,7 +158,8 @@ def _deploy_plugin_entry_check(base, key, entry, head, upstream):
 
     sha = str(entry.get('gitCommitSha') or '').strip()
     if not sha:
-        return findings                      # a version-based install has no commit to compare
+        return findings                      # no gitCommitSha — no commit to compare (the registry
+        # `version` is a semver on a versioned plugin, never the commit; it is not used as a sha)
 
     full = _deploy_plugin_git(base, 'rev-parse', '--verify', f'{sha}^{{commit}}')
     if not full:

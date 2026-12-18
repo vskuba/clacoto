@@ -50,6 +50,30 @@ def test_sweep_never_removes_a_version_touched_within_the_window(tmp_path):
     assert all(one.is_dir() for one in fresh + [installed, stale])
 
 
+def test_sweep_correct_for_version_named_dirs(tmp_path):
+    """Version-named cache dirs: the installed semver dir is protected by installPath, not by a sha
+    name; two lands without a bump share it (updated in place) — the sweep counts it once, keeps it,
+    and drops only the obsolete versions beyond the keep count."""
+    installed = _version(tmp_path, 'clacoto', 'clacoto', '0.1.1', 200)   # semver-named, old
+    obsolete = _version(tmp_path, 'clacoto', 'clacoto', '0.1.0', 300)
+    sha_dirs = [_version(tmp_path, 'clacoto', 'clacoto', f'{i:012x}', 40 * i) for i in range(1, 5)]
+    _registry(tmp_path, installed)
+    report = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, apply=True, now=NOW)
+    assert installed.is_dir() and str(installed) not in report['dropped']
+    assert not obsolete.exists()                          # the obsolete semver dir goes
+    assert installed.is_dir() and sha_dirs[0].is_dir() and sha_dirs[1].is_dir()
+
+    # a second land into the SAME dir name (no version bump): mtime moves, the dir stays protected
+    stamp = NOW
+    os.utime(installed / 'plugin.json', (stamp, stamp))
+    os.utime(installed, (stamp, stamp))
+    again = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, apply=True, now=NOW)
+    assert installed.is_dir() and str(installed) not in again['dropped']
+    row = next(one for one in again['rows'] if one['plugin'] == 'clacoto/clacoto')
+    assert row['versions'] == 3                           # installed + the two kept others, counted once
+    assert row['dropped'] == 0
+
+
 def test_sweep_removes_nothing_when_the_registry_does_not_parse(tmp_path):
     """A registry that exists but cannot be read leaves the installed version unknown — the whole
     sweep stays read-only, apply included.
