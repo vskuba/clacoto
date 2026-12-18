@@ -311,7 +311,7 @@ def outcome_note_fields(note: str) -> tuple:
     return fields, ''
 
 
-def outcome_from_retro(project, retro_dict: dict) -> list:
+def outcome_from_retro(project, retro_dict: dict, session: str = '') -> list:
     """Record explicit drafts from a subagent retro block — the solver's own outcome statements.
 
     Search: outcome from a retro block, record a subagent retro, searched_not_found hand_written.
@@ -326,6 +326,9 @@ def outcome_from_retro(project, retro_dict: dict) -> list:
     Args:
         project: the project root (a path); a worktree resolves to the main checkout.
         retro_dict: the parsed retro JSON object.
+        session: the card the statements belong to (its id rides onto every draft as the owning
+            session): a card-born draft stays with the card and never blocks the orchestrator's
+            Stop gate (item 3). Empty — the drafts land session-less, as before.
 
     Returns:
         list[str]: the intent ids recorded; empty when there is no `.clacoto/` project or no entries.
@@ -346,7 +349,7 @@ def outcome_from_retro(project, retro_dict: dict) -> list:
         record = OutcomeRecord(outcome=outcome_phrase(query),
                                kind='own-code' if instead else 'answer-only',
                                do=[instead] if instead else [], queries=[query])
-        out.append(outcome_draft_explicit(root, query, record.to_dict(), source='retro'))
+        out.append(outcome_draft_explicit(root, query, record.to_dict(), source='retro', session=session))
     for item in retro_dict.get('hand_written') or []:
         if not isinstance(item, dict) or not str(item.get('what') or '').strip():
             continue
@@ -355,7 +358,7 @@ def outcome_from_retro(project, retro_dict: dict) -> list:
         look = [where] if where and ('/' in where or '.' in where) else []
         record = OutcomeRecord(outcome=outcome_phrase(what), kind='own-code',
                                do=[what], look=look, queries=[what])
-        out.append(outcome_draft_explicit(root, what, record.to_dict(), source='retro'))
+        out.append(outcome_draft_explicit(root, what, record.to_dict(), source='retro', session=session))
     return out
 
 

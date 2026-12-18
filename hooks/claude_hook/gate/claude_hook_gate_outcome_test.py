@@ -17,10 +17,12 @@ QUERY = 'capture a screen'
 
 @pytest.fixture
 def project(tmp_path):
-    """A temp project with one unconfirmed own-code draft (a session-less retro statement)."""
+    """A temp project with one unconfirmed own-code draft owned by the gate's session 's1'.
+    A retro statement carries its session (item 3): the gate speaks only to the draft's owner,
+    so the fixture states the draft under the same session the Stop event carries."""
     (tmp_path / '.clacoto').mkdir()
     outcome_from_retro(tmp_path, {'searched_not_found': [
-        {'query': QUERY, 'what_i_did_instead': 'wrote a helper by hand'}]})
+        {'query': QUERY, 'what_i_did_instead': 'wrote a helper by hand'}]}, session='s1')
     return tmp_path
 
 
@@ -51,6 +53,23 @@ def test_stop_hook_active_silent(project):
 def test_dsh_board_session_silent(project):
     """A DSH board card session (`continuous-`) is silent — the retro block already carries the outcome."""
     assert gate.claude_hook_gate_outcome(_event(project, session_id='continuous-abc123')) == {}
+
+
+def test_card_retro_draft_never_blocks_another_session(project):
+    """Item 3: a retro draft stated under one session never blocks another session's Stop — the
+    orchestrator is not held by a card's unconfirmed outcome; the owning session still sees it."""
+    assert gate.claude_hook_gate_outcome(_event(project, session_id='orchestrator-uuid')) == {}
+    assert gate.claude_hook_gate_outcome(_event(project))['decision'] == 'block'
+
+
+def test_sessionless_retro_draft_never_blocks(tmp_path):
+    """Item 3: a legacy session-less retro statement (owner unknown) never blocks any Stop — it
+    must not reach the orchestrator as an 'unconfirmed outcome draft'."""
+    (tmp_path / '.clacoto').mkdir()
+    outcome_from_retro(tmp_path, {'searched_not_found': [
+        {'query': QUERY, 'what_i_did_instead': 'wrote a helper by hand'}]})   # no session
+    assert gate.claude_hook_gate_outcome(_event(tmp_path)) == {}
+    assert gate.claude_hook_gate_outcome(_event(tmp_path, session_id='orchestrator-uuid')) == {}
 
 
 def test_dsh_worktree_silent(project):

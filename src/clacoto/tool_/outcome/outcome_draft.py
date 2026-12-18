@@ -45,7 +45,7 @@ from clacoto.tool_.outcome.outcome_store import (OUTCOME_STORE_FOLDER, outcome_s
                                                  outcome_store_watermark_load,
                                                  outcome_store_watermark_save)
 from clacoto.tool_.tool_find_outcome import tool_find_outcome_actions, tool_find_outcome_collect
-from clacoto.tool_.tool_usage import tool_usage_name_key
+from clacoto.tool_.tool_usage import tool_usage_event_live, tool_usage_name_key
 
 # The classifier kind → the record kind (the OUTCOME pattern).
 OUTCOME_DRAFT_KIND_MAP = {'used': 'tool', 'other': 'other-tool', 'own_code': 'own-code',
@@ -69,7 +69,9 @@ def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=
     Search: refresh outcome drafts, the Stop record check body, incremental draft capture.
 
     Reads the live usage events (a day's window), keeps the finds bound to this project (the cwd
-    under the main root — a worktree counts), skips probes and bench noise, classifies through
+    under the main root — a worktree counts), keeps only LIVE work (`tool_usage_event_live` — the
+    layer's one rule: a probe, bench, smoke or DSH card search is synthetic, not a person's intent,
+    and a card's scratch searches must never become the orchestrator's drafts), classifies through
     `tool_find_outcome_collect`, and for each find newer than its session's watermark builds the
     draft. A window closed by the next find / the gap / a new user prompt (`prompt`, this session)
     is finalized once: repetition counts, promotion lints and writes, drift demotes. Open finds
@@ -99,8 +101,7 @@ def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=
     bind_memo: dict = {}
     finds = [e for e in events
              if str(e.get('kind') or '') == 'find' and str(e.get('tool') or '') == 'tool_find'
-             and str(e.get('query') or '').strip() and not e.get('probe')
-             and str(e.get('origin') or '') != 'bench'
+             and str(e.get('query') or '').strip() and tool_usage_event_live(e)
              and _outcome_draft_under(e.get('cwd'), root, bind_memo)]
     if not finds:
         return 0
@@ -164,8 +165,11 @@ def outcome_draft_show(root=None, session='') -> list:
 
     Args:
         root: the project root; None — the store's main root of the cwd.
-        session: keep this session's drafts; a draft with no session (an explicit retro statement)
-            is project-wide and always eligible; empty — every draft of the project.
+        session: keep this session's drafts; an auto draft with no session is project-wide and
+            always eligible; empty — every draft of the project. A RETRO statement belongs to the
+            card that stated it: it is shown only under that card's own session, and a session-less
+            retro draft (a legacy card statement, owner unknown) is never shown — it must not block
+            the orchestrator's Stop (item 3).
 
     Returns:
         list[str]: the lines (empty when there is nothing to confirm).
@@ -187,6 +191,8 @@ def outcome_draft_show(root=None, session='') -> list:
             continue
         if session and str(state.get('session') or '') and str(state['session']) != session:
             continue
+        if str(state.get('source') or '') == 'retro' and not str(state.get('session') or ''):
+            continue   # a legacy card-born retro statement, owner unknown — never the orchestrator's
         if not str(state.get('query') or ''):
             continue
         lines.append(_outcome_draft_show_line(state))
@@ -300,13 +306,16 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
     return True, outcome_render(record) + f'\nTrusted record written: {path}'
 
 
-def outcome_draft_explicit(root, query: str, record, source='retro') -> str:
+def outcome_draft_explicit(root, query: str, record, source='retro', session='') -> str:
     """Record an explicit draft (a retro statement, a solver's own words) — finalized at once.
 
     Search: record an explicit outcome draft, retro draft, solver stated outcome.
 
     The draft is successful and final by construction (the solver said it); it still earns trust
     by repetition (`OUTCOME_DRAFT_PROMOTE`) or `--note`, never a green check on an inference.
+    `session` — the owning session the statement belongs to (a card's id when the retro feed
+    hands a card's answer): the draft is shown only under that session, so a card-born statement
+    never blocks the orchestrator's Stop gate (item 3). Empty — keep the stored session, or none.
     Returns the intent id, or '' when the store could not be written.
     """
     intent = outcome_intent_id(query)
@@ -318,7 +327,7 @@ def outcome_draft_explicit(root, query: str, record, source='retro') -> str:
             queries = list(dict.fromkeys((state.get('queries') or []) + [query]))
             state.update({'intent': intent, 'query': query, 'record': record,
                           'sig': _outcome_draft_sig(record), 'find_t': now,
-                          'session': state.get('session') or '', 'worked': True, 'final': True,
+                          'session': session or state.get('session') or '', 'worked': True, 'final': True,
                           'shown': False, 'source': source,
                           'queries': queries[:OUTCOME_QUERIES_MAX], 't': now})
             event_kind = _outcome_draft_settle(root, intent, state) or 'memory.draft'

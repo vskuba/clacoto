@@ -205,6 +205,49 @@ def test_explicit_draft_promotes_by_repetition(repo):
     assert S.outcome_store_trusted_one(repo, first) is not None
 
 
+def test_refresh_skips_probe_and_card_searches(repo):
+    """Item 3: a probe / bench / smoke / DSH-card search is synthetic, not a person's intent — it
+    drafts nothing (the layer's one live-work rule `tool_usage_event_live`), so a card's scratch
+    searches never become the orchestrator's drafts. A live search of a real session still drafts."""
+    probe = dict(_find('probe query', NOW - 2000, repo), synthetic=True, origin='probe')
+    card = _find('card scratch', NOW - 1900, repo, session='continuous-abc123')
+    worktree = dict(_find('worktree scratch', NOW - 1800, repo), synthetic=True, origin='dsh-worktree')
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=[probe, card, worktree]) == 0
+    assert S.outcome_store_local_list(repo) == {}
+    assert D.outcome_draft_refresh(root=repo, now=NOW,
+                                   events=[_find('demo stats', NOW - 1000, repo),
+                                           _run('clacoto.demo_.demo_tool', NOW - 990)]) == 1
+
+
+def test_retro_draft_stays_with_its_card(repo):
+    """Item 3: a retro statement carries its card's session — shown only under that card, never to
+    the orchestrator; a session-less retro draft (a legacy card statement) is never shown at all."""
+    record = {'outcome': 'Retry the payment callback', 'kind': 'answer-only', 'do': [],
+              'look': [], 'avoid': '', 'guard': ''}
+    intent = D.outcome_draft_explicit(repo, 'retry payment callback', record,
+                                      source='retro', session='continuous-card9')
+    assert intent
+    assert S.outcome_store_local_load(repo, intent)['session'] == 'continuous-card9'
+    assert D.outcome_draft_show(root=repo, session='orchestrator-uuid') == []   # not the orchestrator's
+    assert D.outcome_draft_show(root=repo, session='continuous-card9')          # the card's own gate
+    # a legacy session-less retro draft is never shown — owner unknown, never the orchestrator's
+    D.outcome_draft_explicit(repo, 'legacy helper', record, source='retro')
+    assert D.outcome_draft_show(root=repo, session='orchestrator-uuid') == []
+    assert D.outcome_draft_show(root=repo) == []                                # even in "every draft" mode
+
+
+def test_from_retro_carries_the_card_session(repo):
+    """Item 3: outcome_from_retro hands the card's id onto every draft it records, so none of them
+    blocks the orchestrator's Stop gate."""
+    ids = outcome_from_retro(repo, {'searched_not_found': [{'query': 'retry payment callback'}],
+                                    'hand_written': [{'what': 'csv cleaner', 'where': 'h.py'}]},
+                             session='continuous-card7')
+    assert len(ids) == 2
+    for intent in ids:
+        assert S.outcome_store_local_load(repo, intent)['session'] == 'continuous-card7'
+    assert D.outcome_draft_show(root=repo, session='orchestrator') == []
+
+
 def test_worktree_writes_main(repo, tmp_path):
     """A find whose cwd is a linked worktree drafts into the MAIN checkout's local store."""
     work = tmp_path / 'work'
@@ -245,10 +288,14 @@ def test_usage_off_disables_capture_and_show(repo, monkeypatch):
 
 
 def test_probe_and_bench_finds_skipped(repo):
-    """Probe and bench finds are not people's searches — they draft nothing."""
+    """Probe and bench finds are not people's searches — they draft nothing. The journal marks
+    them `synthetic: true` with an `origin` at the source (`tool_usage_log`); the live-work rule
+    excludes them by that marking, not by a bare `probe` field a real record never carries."""
     probe = _find('demo stats', NOW - 2000, repo)
-    probe['probe'] = True
+    probe['synthetic'] = True
+    probe['origin'] = 'probe'
     bench = _find('demo stats', NOW - 1900, repo)
+    bench['synthetic'] = True
     bench['origin'] = 'bench'
     events = [probe, bench, _run('clacoto.demo_.demo_tool', NOW - 1890)]
     assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 0
@@ -285,13 +332,16 @@ def test_cli_note_project_entry(repo, capsys):
 
 def test_block_reason_and_once_only(repo):
     """The gate reason carries the draft line, the --note command and the confirm/skip instruction;
-    the drafts are marked shown, so a second call is empty (once per draft)."""
+    the drafts are marked shown, so a second call is empty (once per draft). A retro draft belongs
+    to its card (item 3) — the gate speaks under that card's own session, never the orchestrator's."""
     outcome_from_retro(repo, {'searched_not_found': [
-        {'query': 'block task', 'what_i_did_instead': 'wrote a helper by hand'}]})
-    reason = D.outcome_draft_block(root=repo)
+        {'query': 'block task', 'what_i_did_instead': 'wrote a helper by hand'}]},
+        session='continuous-card1')
+    reason = D.outcome_draft_block(root=repo, session='continuous-card1')
     assert 'block task' in reason and 'cct find --note' in reason
     assert 'skip' in reason and 'then stop' in reason
-    assert D.outcome_draft_block(root=repo) == ''
+    assert D.outcome_draft_block(root=repo, session='continuous-card1') == ''
+    assert D.outcome_draft_block(root=repo, session='orchestrator-uuid') == ''   # never the orchestrator's
 
 
 def test_block_empty_when_nothing_and_tool_silent(repo):
