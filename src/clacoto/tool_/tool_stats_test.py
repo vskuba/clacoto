@@ -1,9 +1,10 @@
 """Tests for the statistics engine: collection from synthetic journals, scopes, the report forms,
-the per-day report model (buckets, intervals, summary deltas), the CLI and the dashboard seam.
+the per-day report model (buckets, intervals, summary deltas), the CLI and the renderer seam.
 
-The HTML page itself left the base for the clacoto-dashboard extension; its rendering tests live
-there. Here the page is stood in by a fake renderer so the base's delegation, cache and summary
-behavior are pinned without the extension installed."""
+The HTML page itself left the base for a renderer extension discovered through the
+`clacoto.stats_renderer` entry-point group (module `clacoto_stats_renderer`); its rendering tests
+live there. Here the page is stood in by a fake discovered renderer so the base's delegation,
+cache and summary behavior are pinned without any renderer installed."""
 import json
 import os
 import subprocess
@@ -77,40 +78,39 @@ def test_report_headers(tmp_path):
     assert 'Catalog: 2 functions' in report
 
 
-def test_dashboard_renderer_absent(monkeypatch):
-    """With neither the package nor the console script, the renderer seam is None."""
-    from clacoto.tool_.tool_stats import tool_stats_dashboard_renderer
-    _no_dashboard(monkeypatch)
-    assert tool_stats_dashboard_renderer() is None
+def test_renderer_absent(monkeypatch):
+    """When the group discovery finds nothing, the renderer seam is None."""
+    from clacoto.tool_.tool_stats import tool_stats_renderer
+    _no_renderer(monkeypatch)
+    assert tool_stats_renderer() is None
 
 
-def test_dashboard_renderer_import_seam(monkeypatch):
-    """An importable dashboard supplies its stats_write as the page writer."""
-    from clacoto.tool_.tool_stats import tool_stats_dashboard_renderer
-    sentinel = lambda model, path='': path
-    pkg = types.ModuleType('clacoto_dashboard'); pkg.__path__ = []
-    sub = types.ModuleType('clacoto_dashboard.stats_'); sub.__path__ = []
-    mod = types.ModuleType('clacoto_dashboard.stats_.stats'); mod.stats_write = sentinel
-    sub.stats = mod
-    monkeypatch.setitem(sys.modules, 'clacoto_dashboard', pkg)
-    monkeypatch.setitem(sys.modules, 'clacoto_dashboard.stats_', sub)
-    monkeypatch.setitem(sys.modules, 'clacoto_dashboard.stats_.stats', mod)
-    assert tool_stats_dashboard_renderer() is sentinel
+def test_renderer_discovered_through_the_group(monkeypatch):
+    """A registration discovered through the entry-point group stands in as the page writer."""
+    from clacoto.tool_.tool_stats import tool_stats_renderer
+    write = lambda model, path='': path
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer',
+                        lambda: {'contract': 1, 'name': 'fake-renderer', 'page': write,
+                                 'legacy': None, 'cli': ''})
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer_page', write)
+    assert callable(tool_stats_renderer())
 
 
-def test_dashboard_renderer_console_fallback(monkeypatch):
-    """Without the package but with the console script on PATH, the seam falls back to it."""
-    from clacoto.tool_.tool_stats import tool_stats_dashboard_renderer
-    monkeypatch.setitem(sys.modules, 'clacoto_dashboard', None)
-    monkeypatch.setattr('shutil.which',
-                        lambda name: '/usr/bin/clacoto-dashboard' if name == 'clacoto-dashboard' else None)
-    assert callable(tool_stats_dashboard_renderer())
+def test_renderer_console_only_registration(monkeypatch):
+    """A registration that only names a console script is still a renderer (the CLI protocol)."""
+    from clacoto.tool_.tool_stats import tool_stats_renderer
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer',
+                        lambda: {'contract': 1, 'name': 'fake', 'page': None,
+                                 'legacy': None, 'cli': 'fake-renderer'})
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer_page',
+                        lambda model, path='': path)
+    assert callable(tool_stats_renderer())
 
 
 def test_render_page_seam(monkeypatch, tmp_path):
-    """tool_stats_render_page forwards to the dashboard writer; '' when the dashboard is absent."""
+    """tool_stats_render_page forwards to the discovered writer; '' when no renderer is there."""
     from clacoto.tool_.tool_stats import tool_stats_render_page
-    _no_dashboard(monkeypatch)
+    _no_renderer(monkeypatch)
     assert tool_stats_render_page(_model(tmp_path), str(tmp_path / 'x.html')) == ''
     _fake_renderer(monkeypatch)
     out = str(tmp_path / 'x.html')
@@ -119,37 +119,37 @@ def test_render_page_seam(monkeypatch, tmp_path):
 
 
 def test_render_legacy_html_absent(monkeypatch, tmp_path):
-    """The legacy collect-dict seam returns '' when the dashboard is not installed."""
+    """The legacy collect-dict seam returns '' when no renderer is discovered."""
     from clacoto.tool_.tool_stats import tool_stats_render_legacy_html
-    _no_dashboard(monkeypatch)
+    _no_renderer(monkeypatch)
     assert tool_stats_render_legacy_html(_collect(tmp_path)) == ''
 
 
-def test_main_html_without_dashboard_hints(monkeypatch, tmp_path, capsys):
-    """An explicit --html without the dashboard exits 2 with a plain install hint on stderr."""
-    _no_dashboard(monkeypatch)
+def test_main_html_without_renderer_hints(monkeypatch, tmp_path, capsys):
+    """An explicit --html with no renderer discovered exits 2 with one plain hint on stderr."""
+    _no_renderer(monkeypatch)
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model', lambda **kw: _model(tmp_path))
     assert _main(['--html', str(tmp_path / 'out.html')]) == 2
     err = capsys.readouterr().err
-    assert 'clacoto-dashboard' in err and 'pip install' in err
+    assert 'clacoto.stats_renderer' in err and 'renderer' in err
     assert not (tmp_path / 'out.html').exists()
 
 
-def test_main_default_without_dashboard_shows_summary_and_hint(monkeypatch, tmp_path, capsys):
-    """The default run without the dashboard still caches the model and prints summary + hint."""
+def test_main_default_without_renderer_shows_summary_and_hint(monkeypatch, tmp_path, capsys):
+    """The default run with no renderer still caches the model and prints summary + hint."""
     calls = []
     home = _cache_home(tmp_path, monkeypatch, calls)
-    _no_dashboard(monkeypatch)
+    _no_renderer(monkeypatch)
     assert _main([]) == 0
     out = capsys.readouterr().out
     report = home / '.cache' / 'clacoto' / 'report'
     assert (report / 'stats.json').is_file()                   # the model cache stays the base's
-    assert not (report / 'stats.html').exists()                # the page is the dashboard's
-    assert 'Clacoto dashboard —' in out and 'pip install clacoto-dashboard' in out
+    assert not (report / 'stats.html').exists()                # the page is the renderer's
+    assert 'Clacoto dashboard —' in out and 'clacoto.stats_renderer' in out
 
 
 def test_main_json_and_files(tmp_path, monkeypatch, capsys):
-    """--json prints the live model; --html delegates the page to the dashboard writer."""
+    """--json prints the live model; --html delegates the page to the discovered renderer writer."""
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_model',
                         lambda **kw: _model(tmp_path))
     assert _main(['7d', '--json']) == 0
@@ -163,7 +163,7 @@ def test_main_json_and_files(tmp_path, monkeypatch, capsys):
 
 
 def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
-    """--pdf prints the dashboard page to PDF through the lazy pdf helper and reports the PDF path."""
+    """--pdf prints the rendered page to PDF through the lazy pdf helper and reports the PDF path."""
     calls = []
 
     def fake_pdf(html_path, out_pdf, chrome=None, timeout_s=30):
@@ -182,7 +182,7 @@ def test_main_pdf_prints(tmp_path, monkeypatch, capsys):
 
 
 def test_main_default_writes_the_stable_cache(tmp_path, monkeypatch, capsys):
-    """The default machine-wide run caches stats.json and (via the dashboard) stats.html, printing the path."""
+    """The default machine-wide run caches stats.json and (via a renderer) stats.html, printing the path."""
     from clacoto.tool_.tool_stats import tool_stats_report_path
     calls = []
     home = _cache_home(tmp_path, monkeypatch, calls)
@@ -313,7 +313,7 @@ def test_about_packaged_copy_resolves():
 def test_about_html_public_reader_embeds_package_data(tmp_path, monkeypatch):
     """The public about reader embeds the About HTML so a report opens self-contained (wheel route).
 
-    The page rendering itself is the dashboard's; here the base's public reader is pinned: with no
+    The page rendering itself belongs to the renderer extension; here the base's public reader is pinned: with no
     checkout it falls back to the packaged copy, and a sibling about.html is the last resort.
     """
     from clacoto.docs_.docs_about import docs_about_html
@@ -359,7 +359,7 @@ def test_reports_dir_env_local_and_default(tmp_path, monkeypatch):
 def test_recipes_chain_marks(tmp_path):
     """Tool chain next to the recipe in the markdown report: the choice marks without colour.
 
-    The coloured HTML chain is the dashboard's now (its report tests pin it); the base keeps the
+    The coloured HTML chain belongs to the renderer extension now (its report tests pin it); the base keeps the
     plain markdown chain for the terminal report.
     """
     data = _collect(tmp_path)
@@ -445,7 +445,7 @@ def test_model_tools_table_declares_origin_tabs():
     """The All tools table declares declarative tabs over the origin column — data, no rendering.
 
     The owner's Tools-page ask (18.12): All tools | Layer | Project | Extension above the table.
-    The option rides in the widget spec; the base never renders it (the dashboard draws the strip).
+    The option rides in the widget spec; the base never renders it (the renderer draws the strip).
     """
     table = next(w for w in _tool_stats_sections()[1]['widgets'] if w['id'] == 'tools_table')
     tabs = table['tabs']
@@ -1077,10 +1077,11 @@ def _cache_home(tmp_path, monkeypatch, calls):
 
 
 def _fake_renderer(monkeypatch):
-    """Stand in for the dashboard: a writer that lays down a minimal page carrying the about content.
+    """Stand in for a discovered renderer: a writer laying down a minimal page with the about content.
 
-    The base delegates the page to the dashboard; these tests pin the delegation, not the layout.
-    The fake writes a doctype page (with the model's embedded about, if any) and returns the path.
+    The base discovers the page through the `clacoto.stats_renderer` group; these tests pin the
+    delegation, not the layout. The fake writes a doctype page (with the model's embedded about,
+    if any) and returns the path.
     """
     def write(model, path=''):
         if not path:
@@ -1092,11 +1093,16 @@ def _fake_renderer(monkeypatch):
         with open(path, 'w', encoding='utf-8') as out:
             out.write('<!doctype html><html><body>' + about + '</body></html>')
         return path
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_dashboard_renderer', lambda: write)
+    registration = {'contract': 1, 'name': 'fake-renderer', 'page': write, 'legacy': None, 'cli': ''}
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer', lambda: registration)
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer_page',
+                        lambda model, path='': write(model, path))
     return write
 
 
-def _no_dashboard(monkeypatch):
-    """Force the dashboard absent: block the package import and the console-script fallback."""
-    monkeypatch.setitem(sys.modules, 'clacoto_dashboard', None)
-    monkeypatch.setattr('shutil.which', lambda name: None)
+def _no_renderer(monkeypatch):
+    """Force no renderer discovered: the seam answers as if nothing is installed."""
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer', lambda: None)
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer_page',
+                        lambda model, path='': '')
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer_legacy', lambda data: '')

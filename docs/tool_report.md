@@ -255,7 +255,7 @@ embedded buckets client-side. The Projects table hides rows with zero runs **and
 | Stable model | `~/.cache/clacoto/report/stats.json` | the embedded model `{version, meta, days, sections}`; its mtime is the freshness stamp (1 h TTL). `about.html` is copied beside it when the layer ships the page |
 | HTML | `stats-<YYYYMMDD-HHMM>.html` in the reports dir; `--html FILE`; `--out` | a self-contained app shell: inline CSS/JS/SVG, the model embedded as JSON, a left grouped menu with `#section` hash routing, a top bar with the interval switcher, the compare toggle and the project filter, light/dark tokens plus a manual theme toggle, print rules that show every section. No external libraries or CDN |
 | markdown | the hook's stderr | the legacy `tool_stats_report` (header `# Tools — <project> — over N d.`) |
-| The engine | the **clacoto-dashboard** extension (`report_/report.py`) | `report_model_html(model, layout='')` — the live page; `report_html(data, layout='')` — the legacy card shape adapted onto static widgets of the same layout; `report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains — `report_chain_html/plain`; the `clacoto-dashboard` CLI with `--example`/`--example-model` (§ 7). The base reaches it through `tool_stats_render_page` / `tool_stats_render_legacy_html` |
+| The engine | an installed page renderer (declared in the entry-point group `clacoto.stats_renderer`) | the registration carries a page writer, a legacy card renderer and a console CLI name; today the page lives in the **clacoto-dashboard** extension (`report_/report.py`): `report_model_html(model, layout='')` — the live page; `report_html(data, layout='')` — the legacy card shape adapted onto static widgets of the same layout; `report_fill(page, tokens)` — a `{{NAME}}` substitution with a leftover check; chains — `report_chain_html/plain`; the `clacoto-dashboard` CLI with `--example`/`--example-model` (§ 7). The base reaches it through `tool_stats_render_page` / `tool_stats_render_legacy_html`, which call the renderer discovered by `clacoto.clacoto.clacoto_stats_renderer` — no extension name in the base |
 | PDF | `--pdf FILE`; a hook's `pdf` | `pdf_.pdf_.pdf_print_html` (a lazy import); the page's print rules show all sections. The reports dir is `.clacoto/report/` in a project (a `report/` row is added to `.clacoto/.gitignore`), else `~/.cache/clacoto/report/`. Overridden by `TOOL_STATS_REPORTS_DIR` (the environment, then `.env.local` and `.env` of the root; a relative value — from the root). In a project the directory is visible deliberately: snap browsers (Firefox) do not open files from a hidden `~/.cache` |
 
 On a file write failure the hook still prints the report: a file is an addition, not a condition.
@@ -289,12 +289,12 @@ from clacoto.tool_.tool_stats import (tool_stats_collect, tool_stats_report,
 
 data = tool_stats_collect(days=7, project='clacoto')   # totals/tools/weak/recipes/misses/daily
 print(tool_stats_report(data))                        # markdown
-html = tool_stats_render_legacy_html(data)            # the page via the dashboard; '' when absent
+html = tool_stats_render_legacy_html(data)            # the page via the renderer; '' when none
 ```
 
 `tool_stats_render_page` takes the model; `tool_stats_render_legacy_html` takes a legacy collect
-dictionary and forwards it to the dashboard's card adapter (`stats_legacy_html`). Both return `''`
-when the dashboard is not installed — the caller prints `TOOL_STATS_DASHBOARD_HINT`.
+dictionary and forwards it to the renderer's card adapter. Both return `''`
+when no page renderer is installed — the caller prints `TOOL_STATS_RENDERER_HINT`.
 
 ## 7. The report engine (in clacoto-dashboard)
 

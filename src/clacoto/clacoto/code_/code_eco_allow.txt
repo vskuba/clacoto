@@ -19,13 +19,9 @@ extension clacoto-session
 extension clacoto-dashboard
 extension clacoto-patterns
 
-# The documented lazy delegation seam (docs/ecosystem.md §1): `cct stats --html/--open/--pdf`
-# delegates rendering to the dashboard when installed. The import, the console-script
-# fallback and the install hints all name it; the whole file is the seam, and its tests.
-*/tool_stats.py:*: the stats-render delegation seam (lazy import, which fallback, install hints)
-*/tool_stats_test.py:*: tests of the stats-render delegation seam
-*/claude_hook_tool_stats.py:*: the stats hook delegating render to the dashboard
-*/claude_hook_tool_stats_test.py:*: tests of the stats hook delegation
+# The stats-render seam names no extension since the renderer moved to discovery
+# (the `clacoto.stats_renderer` entry-point group + plugin sidecars, `clacoto_stats_renderer`):
+# the delegation block that these lines pinned is gone from the base — fewer looks.
 
 # The About page describes the ecosystem and names its extensions by design. The generator
 # and both copies of the page (checkout source + packaged mirror) are documentation, not

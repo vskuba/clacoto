@@ -33,7 +33,11 @@ import sys
 # precheck `api` gate holds the names list below and this number to moving together.
 # Level 2 added the machine-refresh stamp seam (`clacoto_machine_stamp`, `clacoto_machine_refresh`)
 # the extension SessionStart hooks call to refresh their installed machine pieces once per version.
-CLACOTO_API_LEVEL = 2
+# Level 3 added the report seam: the report facade (`clacoto_report_*` — the versioned model,
+# the reports dir, the section contract and the fixed action API a dashboard page calls) and
+# the renderer discovery seam (`clacoto_stats_renderer*` — the group a page renderer registers
+# in). An extension on an older base reads the level and degrades to one clear line.
+CLACOTO_API_LEVEL = 3
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -51,6 +55,31 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_extensions:clacoto_extensions_report',
     'clacoto.clacoto.clacoto_machine:clacoto_machine_stamp',
     'clacoto.clacoto.clacoto_machine:clacoto_machine_refresh',
+    'clacoto.clacoto.clacoto_report:CLACOTO_REPORT_ACTIONS',
+    'clacoto.clacoto.clacoto_report:clacoto_report_action',
+    'clacoto.clacoto.clacoto_report:clacoto_report_actions',
+    'clacoto.clacoto.clacoto_report:clacoto_report_default_interval',
+    'clacoto.clacoto.clacoto_report:clacoto_report_memory_edit',
+    'clacoto.clacoto.clacoto_report:clacoto_report_memory_forget',
+    'clacoto.clacoto.clacoto_report:clacoto_report_model',
+    'clacoto.clacoto.clacoto_report:clacoto_report_model_cached',
+    'clacoto.clacoto.clacoto_report:clacoto_report_page_refresh_s',
+    'clacoto.clacoto.clacoto_report:clacoto_report_recipe_dismiss',
+    'clacoto.clacoto.clacoto_report:clacoto_report_recipe_save',
+    'clacoto.clacoto.clacoto_report:clacoto_report_refresh',
+    'clacoto.clacoto.clacoto_report:clacoto_report_schema_version',
+    'clacoto.clacoto.clacoto_report:clacoto_report_sections',
+    'clacoto.clacoto.clacoto_report:clacoto_report_sections_collect',
+    'clacoto.clacoto.clacoto_report:clacoto_report_sections_contract',
+    'clacoto.clacoto.clacoto_report:clacoto_report_sections_group_default',
+    'clacoto.clacoto.clacoto_report:clacoto_report_sections_order_default',
+    'clacoto.clacoto.clacoto_report:clacoto_report_summary',
+    'clacoto.clacoto.clacoto_report:clacoto_report_usage_apply',
+    'clacoto.clacoto.clacoto_stats_renderer:CLACOTO_STATS_RENDERER_CONTRACT',
+    'clacoto.clacoto.clacoto_stats_renderer:CLACOTO_STATS_RENDERER_GROUP',
+    'clacoto.clacoto.clacoto_stats_renderer:clacoto_stats_renderer',
+    'clacoto.clacoto.clacoto_stats_renderer:clacoto_stats_renderer_legacy',
+    'clacoto.clacoto.clacoto_stats_renderer:clacoto_stats_renderer_page',
     'clacoto.clacoto.clacoto_versions:clacoto_versions',
     'clacoto.claude_.session.claude_session_transcript:CLAUDE_SESSION_TRANSCRIPT_ROOT',
     'clacoto.claude_.session.claude_session_transcript:CLAUDE_SESSION_TRANSCRIPT_HOMES',

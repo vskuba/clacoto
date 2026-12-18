@@ -8,13 +8,14 @@ Two forms live here, one collection core:
 
 * `tool_stats_model` — the report model `{version, meta, days, sections}`: ONE collection over a
   90-day window into per-day buckets per section. The base owns the data and the model; the HTML
-  page is rendered by the `clacoto-dashboard` extension through a public seam
-  (`tool_stats_dashboard_renderer`), which switches the interval (Today/7d/30d/90d/All/custom),
+  page is rendered by an installed renderer extension discovered through the
+  `clacoto.stats_renderer` entry-point group (`clacoto_stats_renderer`), which switches the
+  interval (Today/7d/30d/90d/All/custom),
   the comparison with the previous interval and the project filter client-side over the embedded
   buckets. `cct stats [7d|30d|90d|all] [--project P] [--open] [--json]` prints 5–10 key KPI lines
-  with deltas; `--html/--open/--pdf` delegate to the dashboard when it is installed and otherwise
-  say plainly how to install it. The default machine-wide shape answers from the stable cache
-  `~/.cache/clacoto/report/stats.json` (+ `stats.html` when the dashboard renders it; the
+  with deltas; `--html/--open/--pdf` delegate to the installed renderer and otherwise
+  say plainly how to get one. The default machine-wide shape answers from the stable cache
+  `~/.cache/clacoto/report/stats.json` (+ `stats.html` when a renderer is installed; the
   self-refresh keeps it current, `--refresh` forces a recompute, `--quiet` prints nothing); a
   per-project copy lands in `.clacoto/report/` only with `--out`. A filtered request (`--project`,
   `--root`, `--days`, `--hide-queries`, `all`) keeps the legacy fresh-collect path.
@@ -53,6 +54,10 @@ from clacoto.clacoto.clacoto_stats_cache import (CLACOTO_STATS_CACHE_TTL_S,
                                                  clacoto_stats_cache_lock_acquire,
                                                  clacoto_stats_cache_lock_release,
                                                  clacoto_stats_cache_paths)
+from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP,
+                                                    clacoto_stats_renderer,
+                                                    clacoto_stats_renderer_legacy,
+                                                    clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from clacoto.docs_.docs_about import docs_about_html, docs_about_packaged
@@ -101,14 +106,15 @@ TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # override from the environme
 # their stored top score, and a scoreless old event stays '?' (unknown) — never a confident ✓.
 TOOL_STATS_SEARCH_CONFIDENT_SCORE = 0.75
 
-# The HTML page left the base for the clacoto-dashboard extension. When it is not installed the
-# base says plainly how to get it instead of rendering nothing silently. The terminal summary,
+# The HTML page belongs to a renderer extension (rule 6: the base discovers it through the
+# `clacoto.stats_renderer` group, it names none). When none is installed the base says plainly
+# how to get one instead of rendering nothing silently. The terminal summary,
 # the model and the cache stay the base's regardless.
-TOOL_STATS_DASHBOARD_HINT = ('The HTML report is rendered by the clacoto-dashboard extension, '
-                             'which is not installed here. Install it with '
-                             '`pip install clacoto-dashboard` (or enable the clacoto-dashboard '
-                             'plugin), then run `clacoto-dashboard --html OUT`. '
-                             'The terminal summary above and `cct stats --json` work without it.')
+TOOL_STATS_RENDERER_HINT = ('The HTML report is rendered by a stats renderer extension '
+                            f'(entry-point group `{CLACOTO_STATS_RENDERER_GROUP}`), which is not '
+                            'installed here. Install any renderer registered in that group, then '
+                            'rerun with `--html OUT`. '
+                            'The terminal summary above and `cct stats --json` work without it.')
 
 
 def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', root: str = '',
@@ -468,12 +474,12 @@ def tool_stats_report_path() -> str:
     Search: stats report path for extensions, stable stats html path, tool_stats_report_path
 
     An extension (a menu button, a link) reads the report from here without recollecting; the
-    self-refresh keeps it current (the dashboard renders the page when installed). The path is
+    self-refresh keeps it current (an installed page renderer rewrites it). The path is
     stable across runs — unlike the dated per-project copies a `--out` request lays down.
 
     Returns:
         str: the absolute path of the cached HTML page; it may not exist yet — a refresh builds it
-        when the dashboard renderer is installed.
+        when a page renderer is installed.
     """
     return clacoto_stats_cache_paths()[0]
 
@@ -538,40 +544,33 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
         clacoto_stats_cache_lock_release()
 
 
-def tool_stats_dashboard_renderer():
-    """The dashboard's page writer `(model, path) -> path` when installed; None when absent.
+def tool_stats_renderer():
+    """The installed renderer's page writer `(model, path) -> path`; None when no renderer is there.
 
-    Search: find the dashboard stats renderer, dashboard page writer seam, stats html delegate
+    Search: find the stats page renderer, stats renderer discovery, stats html delegate seam
 
-    The base owns the model; the page is the dashboard's. Two seams, in order: the importable
-    package (`clacoto_dashboard.stats_.stats.stats_write`) and, failing that, the console script
-    `clacoto-dashboard` on PATH (a separate install/venv). The import is lazy and optional — the
-    base never needs the extension to collect, summarize or cache the model. None means "not
-    installed": the caller prints `TOOL_STATS_DASHBOARD_HINT` rather than rendering nothing.
+    The base owns the model; the page belongs to a renderer extension, discovered through the
+    `clacoto.stats_renderer` entry-point group (and the plugin sidecars) by `clacoto_stats_renderer`
+    — the base names no extension (rule 6). Discovery is failure-soft and needs no extension to be
+    importable: the base collects, summarizes and caches the model without one. None means "no
+    renderer installed": the caller prints `TOOL_STATS_RENDERER_HINT` rather than rendering nothing.
     """
-    try:
-        from clacoto_dashboard.stats_ import stats               # noqa: PLC0415 — optional seam
-        return stats.stats_write
-    except ImportError:
-        pass
-    import shutil                                                  # noqa: PLC0415 — the rare fallback
-    exe = shutil.which('clacoto-dashboard')
-    if exe:
-        return lambda model, path='': _tool_stats_render_via_console(exe, model, path)
-    return None
+    if clacoto_stats_renderer() is None:
+        return None
+    return lambda model, path='': clacoto_stats_renderer_page(model, path)
 
 
 def tool_stats_render_page(model: dict, path: str = '') -> str:
-    """The model as the HTML page through the dashboard; the written path, or '' when not installed.
+    """The model as the HTML page through the installed renderer; the written path, '' when none.
 
-    Search: render the stats model page via dashboard, stats html page delegate, write stats page
+    Search: render the stats model page via renderer, stats html page delegate, write stats page
 
     The single seam the CLI and the cache use to turn the base model into the self-contained page.
-    '' means the dashboard is absent — the caller decides whether that is a plain hint (the default
+    '' means no renderer is installed — the caller decides whether that is a plain hint (the default
     run) or an error (an explicit `--html/--out/--open/--pdf`). A page written into a project's
     `.clacoto/` keeps the base's gitignore plumbing (`report/` stays out of git).
     """
-    renderer = tool_stats_dashboard_renderer()
+    renderer = tool_stats_renderer()
     if renderer is None:
         return ''
     path = renderer(model, path)
@@ -586,19 +585,16 @@ def tool_stats_render_page(model: dict, path: str = '') -> str:
 
 
 def tool_stats_render_legacy_html(data: dict) -> str:
-    """The legacy `tool_stats_collect` dict as the HTML page through the dashboard; '' when absent.
+    """The legacy `tool_stats_collect` dict as an HTML page through the installed renderer; '' when none.
 
-    Search: render legacy stats collect html via dashboard, hook tool-stats html delegate
+    Search: render legacy stats collect html via renderer, hook tool-stats html delegate
 
-    The hook's `/tool-stats html|pdf` path keeps working: the card-building and the layout live in
-    the dashboard now (`stats_legacy_html`), the base only forwards the collect dict. '' means the
-    dashboard is not installed — the hook shows the install hint instead of a file.
+    The hook's `/tool-stats html|pdf` path keeps working: the card-building and the layout live
+    with the renderer extension, the base only forwards the collect dict through the
+    `clacoto.stats_renderer` discovery. '' means no renderer offers a legacy page — the hook shows
+    the install hint instead of a file.
     """
-    try:
-        from clacoto_dashboard.stats_ import stats               # noqa: PLC0415 — optional seam
-        return stats.stats_legacy_html(data)
-    except ImportError:
-        return ''
+    return clacoto_stats_renderer_legacy(data)
 
 
 def tool_stats_report(data: dict) -> str:
@@ -786,6 +782,52 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     return agg['metrics'].get(w.get('metric'), 0) or 0
 
 
+def _tool_stats_acquire(*, refresh=False, interval='', since='', until='', project='', root='',
+                       days=0, show_queries=True) -> tuple:
+    """The report model for a request: the fresh-collect path when filtered, else the stable cache.
+
+    Search: stats model acquire, filtered fresh collect or cached model, stats cache read path
+
+    The ONE owner of the acquisition rule: a filtered or legacy request keeps the fresh-collect
+    path and never touches the machine-wide cache; the default machine-wide shape answers from
+    the cache (recompute when stale or `refresh`). `cct stats` and the public report API
+    (`clacoto_report.model`) share this path so they can never drift apart.
+
+    Args:
+        refresh: True — ignore the cached model and recompute.
+        interval: `today`, `Nd`, `all` or `custom`; empty — the default.
+        since, until: the custom range bounds (`YYYY-MM-DD`).
+        project, root: the project filter; any set — the request is filtered.
+        days: legacy explicit window in days; 0 — derive it from the interval.
+        show_queries: False (queries reduced to words) marks the request filtered.
+
+    Returns:
+        tuple: `(model, filtered, interval)` — the model, whether the fresh path was taken,
+        and the interval as adjusted for the window (`Nd` when `days` set it).
+    """
+    if days:
+        window, interval = days, f'{days}d'
+    elif interval == 'all':
+        window = 0
+    else:
+        window = TOOL_STATS_WINDOW_DAYS
+        match = re.fullmatch(r'(\d+)d', interval)
+        if match and int(match.group(1)) > window:
+            window = int(match.group(1))
+    filtered = bool(project or root or days or not show_queries
+                    or interval == 'all' or window > TOOL_STATS_WINDOW_DAYS)
+    if filtered:
+        model = tool_stats_model(days=window, project=project, root=root,
+                                 interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                 since=since, until=until, show_queries=show_queries)
+    else:
+        model = None if refresh else tool_stats_cached_model()
+        if model is None:
+            model = tool_stats_refresh(interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                       since=since, until=until)
+    return model, filtered, interval
+
+
 def _tool_stats_chain_plain(steps: list) -> str:
     """The step chain as plain text (markdown report): «step text» and the choice marks without colour.
 
@@ -811,43 +853,14 @@ def _tool_stats_step_parts(step):
     return claude_hook_recipe_show_step_parts(step)
 
 
-def _tool_stats_render_via_console(exe: str, model: dict, path: str = '') -> str:
-    """Render through the `clacoto-dashboard` console script: a temp model JSON in, the page path out.
-
-    Search: render stats via dashboard console script, subprocess dashboard html render
-    """
-    import tempfile                                                # noqa: PLC0415 — the rare fallback
-    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as tmp:
-        json.dump(model, tmp, ensure_ascii=False)
-        model_path = tmp.name
-    try:
-        cmd = [exe, '--model', model_path, '--quiet']
-        if path:
-            cmd += ['--html', path]
-        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        if done.returncode != 0:
-            return ''
-        if path:
-            return os.path.abspath(os.path.expanduser(path))
-        for line in (done.stdout or '').splitlines():
-            if line.startswith('HTML: '):
-                return line.split(': ', 1)[1]
-        return ''
-    finally:
-        try:
-            os.unlink(model_path)
-        except OSError:
-            pass
-
-
 def _tool_stats_cache_write(model: dict) -> dict:
     """Write the stable outputs atomically; return the model written.
 
-    Search: write the stable stats cache outputs, atomic stats json write, cache stats html via dashboard
+    Search: write the stable stats cache outputs, atomic stats json write, cache stats html via renderer
 
-    `stats.json` and `about.html` are the base's own; the HTML page (`stats.html`) is the
-    dashboard's — written here only when its renderer is installed. Without the dashboard the
-    cache still holds the model and the About page, and `cct stats` says how to install it. The
+    `stats.json` and `about.html` are the base's own; the HTML page (`stats.html`) belongs to the
+    renderer extension — written here only when one is discovered. Without a renderer the
+    cache still holds the model and the About page, and `cct stats` says how to get one. The
     about page is copied beside the report when the installed layer carries it; the model's
     `meta.about` flag tells the page whether to show the menu item. Each file is written to a
     temporary sibling and renamed, so a reader (the browser's meta refresh) never sees a half file.
@@ -859,7 +872,7 @@ def _tool_stats_cache_write(model: dict) -> dict:
     about = _tool_stats_about_copy(folder)
     model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about,
                                'about_html': docs_about_html(folder)}}
-    renderer = tool_stats_dashboard_renderer()
+    renderer = tool_stats_renderer()
     if renderer is not None:
         renderer(model, html_path)
     _tool_stats_atomic_write(json_path, json.dumps(model, ensure_ascii=False))
@@ -1289,7 +1302,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'table', 'id': 'tools_table', 'title': 'All tools', 'items': 'tools',
              'cap': 50, 'filter': True,
              # Owner 18.12: the All tools table switches by tool origin — the tabs ride on the
-             # table's own `origin` column; the dashboard renders the strip, the base ships data.
+             # table's own `origin` column; the page renderer draws the strip, the base ships data.
              'tabs': {'key': 'origin', 'all': 'All tools', 'order': ['layer', 'project', 'extension'],
                       'labels': {'layer': 'Layer', 'project': 'Project', 'extension': 'Extension'}},
              'columns': [{'label': 'Tool', 'key': 'key'}, {'label': 'Origin', 'key': 'origin'},
@@ -2521,7 +2534,8 @@ def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog='cct stats',
         description='Clacoto usage stats: key KPI lines with deltas to the terminal; '
-                    'the HTML page is rendered by the clacoto-dashboard extension.')
+                    'the HTML page is rendered by an installed renderer extension '
+                    '(entry-point group clacoto.stats_renderer).')
     ap.add_argument('interval', nargs='?', default='',
                     help='today | 7d | 30d | 90d | all (default 30d; the HTML switches client-side)')
     ap.add_argument('--days', type=int, default=0,
@@ -2559,39 +2573,21 @@ def _main(argv=None) -> int:
             return 2
     if a.since or a.until:
         interval = 'custom'
-    if a.days:
-        window, interval = a.days, f'{a.days}d'
-    elif interval == 'all':
-        window = 0
-    else:
-        window = TOOL_STATS_WINDOW_DAYS
-        match = re.fullmatch(r'(\d+)d', interval)
-        if match and int(match.group(1)) > window:
-            window = int(match.group(1))
-    # A filtered or legacy request keeps the fresh-collect path and never touches the machine-wide
-    # cache; the default machine-wide shape answers from the cache (recompute when stale or --refresh).
-    filtered = bool(a.project or a.root or a.days or a.hide_queries
-                    or interval == 'all' or window > TOOL_STATS_WINDOW_DAYS)
-    if filtered:
-        model = tool_stats_model(days=window, project=a.project, root=a.root,
-                                 interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
-                                 since=a.since, until=a.until, show_queries=not a.hide_queries)
-    else:
-        model = None if a.refresh else tool_stats_cached_model()
-        if model is None:
-            model = tool_stats_refresh(interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
-                                       since=a.since, until=a.until)
+    model, filtered, interval = _tool_stats_acquire(
+        refresh=a.refresh, interval=interval, since=a.since, until=a.until,
+        project=a.project, root=a.root, days=a.days, show_queries=not a.hide_queries)
     if a.json:
         print(json.dumps(model, ensure_ascii=False, indent=1))
         return 0
 
-    # The HTML page is the dashboard's now. An explicit page request (--html/--out/--open/--pdf)
-    # without the dashboard is a plain install hint (exit 2), not a silent no-op; the default run
-    # still prints the terminal summary and either the page path or the hint.
+    # The HTML page belongs to the renderer extension. An explicit page request
+    # (--html/--out/--open/--pdf) with no renderer installed is a plain hint (exit 2), not a
+    # silent no-op; the default run still prints the terminal summary and either the page path
+    # or the hint.
     wants_page = bool(a.html or a.out is not None or a.open or a.pdf)
-    renderer = tool_stats_dashboard_renderer()
+    renderer = tool_stats_renderer()
     if wants_page and renderer is None:
-        print(TOOL_STATS_DASHBOARD_HINT, file=sys.stderr)
+        print(TOOL_STATS_RENDERER_HINT, file=sys.stderr)
         return 2
 
     html_path = ''
@@ -2613,7 +2609,7 @@ def _main(argv=None) -> int:
         if html_path and os.path.isfile(html_path):
             print(f'HTML: {html_path}')
         else:
-            print(TOOL_STATS_DASHBOARD_HINT)
+            print(TOOL_STATS_RENDERER_HINT)
     if a.pdf:
         source = html_path if (html_path and os.path.isfile(html_path)) else ''
         if not source and renderer is not None:

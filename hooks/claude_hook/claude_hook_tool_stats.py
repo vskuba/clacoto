@@ -9,8 +9,9 @@ not a single token. The hook reads only journals and the listing — it does not
       | python3 hooks/claude_hook/claude_hook_tool_stats.py
 
 After the command you may give the number of days (`/tool-stats 30`) and the file format (`html` or `pdf`):
-the page is rendered by the clacoto-dashboard extension and written to `<project root>/.clacoto/report/`,
-the file path — as the last line. Without the dashboard the text report still shows, plus a plain install hint.
+the page is rendered by an installed renderer extension (the `clacoto.stats_renderer` group) and
+written to `<project root>/.clacoto/report/`, the file path — as the last line. Without a renderer
+the text report still shows, plus a plain hint how to get one.
 Any failure inside — a silent exit 0: the hook has no right to drop the human's input.
 
 ⚠ Code 2 in Claude Code means "prompt blocked, show the human the text from stderr":
@@ -75,7 +76,7 @@ def claude_hook_tool_stats(event: dict) -> dict:
     stats = tool_stats_collect(days=command['days'], root=cwd)
     report = tool_stats_report(stats)
     if command['fmt']:
-        from clacoto.tool_.tool_stats import (TOOL_STATS_DASHBOARD_HINT,    # the layer: at call time
+        from clacoto.tool_.tool_stats import (TOOL_STATS_RENDERER_HINT,     # the layer: at call time
                                               tool_stats_render_legacy_html)
         page = tool_stats_render_legacy_html(stats)
         if page:
@@ -83,7 +84,7 @@ def claude_hook_tool_stats(event: dict) -> dict:
             if path:
                 report += f'\nReport saved: {path}'
         else:
-            report += '\n' + TOOL_STATS_DASHBOARD_HINT   # the dashboard renders the page; say how to get it
+            report += '\n' + TOOL_STATS_RENDERER_HINT   # a renderer extension renders the page; say how to get one
 
     return {'decision': 'block', 'reason': report}
 
@@ -91,12 +92,12 @@ def claude_hook_tool_stats(event: dict) -> dict:
 def _claude_hook_tool_stats_save(page: str, fmt: str) -> str:
     """Write the rendered page to `<project root>/.clacoto/report/` in the asked format; the path — the last line.
 
-    The page is the dashboard's (`tool_stats_render_legacy_html`); the hook only lays it down as
-    HTML or prints it to PDF (the base's `_tool_stats_pdf`). A stumble here — an empty line: the
-    text report is shown without the file anyway.
+    The page comes from the renderer extension (`tool_stats_render_legacy_html`); the hook only
+    lays it down as HTML or prints it to PDF (the base's `_tool_stats_pdf`). A stumble here — an
+    empty line: the text report is shown without the file anyway.
 
     Args:
-        page: the rendered HTML page (the dashboard's legacy card render of the collect dict).
+        page: the rendered HTML page (the renderer's legacy card render of the collect dict).
         fmt: `'html'` or `'pdf'`; empty — no file is needed.
 
     Returns:

@@ -44,14 +44,17 @@ The arrow points one way:
   `pyproject.toml` dependencies, not in the plugin manifest, not in a hook command. If the
   base needs a behaviour an extension provides, it exposes an **extension point** and stays
   neutral when no extension is present (the `claude_plugin_ext` pattern).
-* **One deliberate exception — a lazy optional delegation seam.** The HTML report page graduated
-  to the `clacoto-dashboard` extension, but `cct stats --html/--open/--pdf` must keep working when
-  it is installed. So `tool_stats` may, **inside a function and only on demand**, try to import
-  `clacoto_dashboard.stats_.stats` (or fall back to the `clacoto-dashboard` console script) to render
-  the page; absent it, the base prints a plain install hint and keeps the terminal summary, the
-  model cache and `--json`. The import is never at module load, never a dependency, and the base
-  still collects and summarizes with no extension present — the dependency rule holds at import
-  time. This is delegation of a rendered artifact, not the base reading an extension's domain.
+* **The report page is discovered, not named.** The HTML report page graduated to its own
+  extension, but `cct stats --html/--open/--pdf` must keep working while one is installed. The
+  base reaches no named package: it discovers a page renderer registered under the entry-point
+  group `clacoto.stats_renderer` (or declared by the sidecar `.clacoto/stats_renderer.json` of
+  an enabled plugin root) and calls only the normalized contract — a page writer, a legacy card
+  renderer, a console CLI name (`clacoto.clacoto.clacoto_stats_renderer`). Nothing registered,
+  the base prints one clear line and keeps the terminal summary, the model cache and `--json`.
+  Discovery is lazy and failure-soft, and the base still names no extension anywhere. In the
+  other direction the extension reads the base through the one public report facade
+  `clacoto.clacoto.clacoto_report` (§ 4) — the versioned model and the fixed action API — so the
+  seam is clean both ways: neither side imports the other's internals.
 
 This is the existing core/tools boundary (`code_deps`) turned outward: the base is the
 stable floor; extensions are leaves that may read it but that it never reads.
@@ -432,7 +435,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **2**.
+API level: **3**.
 
 | Name | Address |
 |---|---|
@@ -447,6 +450,31 @@ API level: **2**.
 | `clacoto_extensions_report` | `clacoto.clacoto.clacoto_extensions` |
 | `clacoto_machine_stamp` | `clacoto.clacoto.clacoto_machine` |
 | `clacoto_machine_refresh` | `clacoto.clacoto.clacoto_machine` |
+| `CLACOTO_REPORT_ACTIONS` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_action` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_actions` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_default_interval` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_memory_edit` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_memory_forget` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_model` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_model_cached` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_page_refresh_s` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_recipe_dismiss` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_recipe_save` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_refresh` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_schema_version` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_sections` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_sections_collect` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_sections_contract` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_sections_group_default` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_sections_order_default` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_summary` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_usage_apply` | `clacoto.clacoto.clacoto_report` |
+| `CLACOTO_STATS_RENDERER_CONTRACT` | `clacoto.clacoto.clacoto_stats_renderer` |
+| `CLACOTO_STATS_RENDERER_GROUP` | `clacoto.clacoto.clacoto_stats_renderer` |
+| `clacoto_stats_renderer` | `clacoto.clacoto.clacoto_stats_renderer` |
+| `clacoto_stats_renderer_legacy` | `clacoto.clacoto.clacoto_stats_renderer` |
+| `clacoto_stats_renderer_page` | `clacoto.clacoto.clacoto_stats_renderer` |
 | `clacoto_versions` | `clacoto.clacoto.clacoto_versions` |
 | `CLAUDE_SESSION_TRANSCRIPT_ROOT` | `clacoto.claude_.session.claude_session_transcript` |
 | `CLAUDE_SESSION_TRANSCRIPT_HOMES` | `clacoto.claude_.session.claude_session_transcript` |
@@ -524,6 +552,29 @@ floors: the base plugin-data venv, the session venv update, the dashboard machin
 precheck `lock` gate (`deploy_.deploy_lock`) holds the pin honest — a dependency declaration that
 changed without the lock being regenerated is a `stop`, and a lock that changed without the export
 being refreshed is a `stop` too. Regenerate both with `python -m clacoto.deploy_.deploy_lock`.
+
+### 4.3 The report seam (API level 3)
+
+The dashboard page and the base meet at exactly two public places, both frozen at API level 3.
+
+* **Renderer discovery, base → page.** `clacoto.clacoto.clacoto_stats_renderer` discovers the
+  installed page renderer through the entry-point group `clacoto.stats_renderer`, or through the
+  sidecar `.clacoto/stats_renderer.json` of an enabled plugin root (the same install-discovery
+  the report sections use). A registration is `{contract, page, legacy, cli}` — a page writer
+  `page(model, path)`, a legacy card renderer `legacy(data)`, a console-script name `cli` used
+  only when the plugin's modules cannot be imported; a bare callable means the page writer.
+  Nothing registered, every seam answers `''` and the caller prints one clear hint. The base
+  names no extension while discovering — the group and the sidecar carry the name, not `tool_stats`.
+* **The report facade, page → base.** `clacoto.clacoto.clacoto_report` is the one module a
+  dashboard-style extension imports for data and actions: `clacoto_report_model(...)` answers
+  the versioned model with the base's own acquisition rule (filtered collects fresh; the
+  machine-wide shape answers from the stable cache), `clacoto_report_reports_dir()`,
+  `clacoto_report_schema_version()`, the section contract, and the **fixed action API** —
+  named functions (`clacoto_report_recipe_save/recipe_dismiss/usage_apply/memory_forget/
+  memory_edit`) plus `clacoto_report_action(name, …)` dispatching through an explicit table,
+  never a composed-name lookup. Every action answers `{ok, message, path}`, failure-soft.
+  A dashboard declares `CLACOTO_DASHBOARD_MIN_API_LEVEL = 3`; on an older base every page and
+  action degrades to the one `clacoto_api_check` line instead of importing internals.
 
 ## 5. Mechanical guards
 

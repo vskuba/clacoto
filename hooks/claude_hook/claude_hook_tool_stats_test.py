@@ -95,13 +95,13 @@ def test_write_failure_degrades_gracefully(monkeypatch):
     assert '# Tools' in reason and 'Report saved:' not in reason
 
 
-def test_no_dashboard_shows_the_install_hint(monkeypatch):
-    """Without the dashboard the text report still shows, plus a plain install hint — no file."""
-    _stub(monkeypatch, html=lambda stats: '')   # the legacy seam returns '' when the dashboard is absent
+def test_no_renderer_shows_the_hint(monkeypatch):
+    """Without a renderer the text report still shows, plus one plain hint — no file."""
+    _stub(monkeypatch, html=lambda stats: '')   # the legacy seam returns '' when no renderer is discovered
 
     reason = _say('/tool-stats html')['reason']
     assert '# Tools' in reason and 'Report saved:' not in reason
-    assert 'clacoto-dashboard' in reason and 'pip install' in reason
+    assert 'clacoto.stats_renderer' in reason and 'renderer' in reason
 
 
 def test_the_card_says_what_the_wiring_says():

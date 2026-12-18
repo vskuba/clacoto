@@ -1,0 +1,351 @@
+"""
+The report facade: the ONE public module a dashboard-style extension uses to read the report
+model and run the report page's actions.
+
+Search: public report model api, report action api fixed table, dashboard base seam,
+report model schema version, page actions named functions.
+
+The base owns the data (`clacoto.tool_.tool_stats` collects the versioned model,
+`clacoto.tool_.tool_usage_memory` writes the memory records, `tool_recipe_save` saves a
+candidate); an extension that renders the report page or offers its buttons uses THIS module
+and nothing else from the base's internals. The rule is `docs/ecosystem.md` §4: what an
+extension imports is frozen here (`CLACOTO_API_NAMES`), so the internals behind it stay free
+to move. The page itself is discovered through the `clacoto.stats_renderer` group
+(`clacoto_stats_renderer`) — the other half of the seam, in the base's direction.
+
+Model reads answer the versioned model `{version, meta, days, sections}` (the version moves
+only with a layout-meaningful change; `clacoto_report_schema_version()` says what this base
+emits). Acquisition follows `cct stats` exactly: a filtered request collects fresh, the
+default machine-wide shape answers from the stable cache (recompute when stale or `refresh`).
+
+Actions are the FIXED action API: named functions, one per page button, plus a dispatch by
+explicit table (`clacoto_report_action`) — never `getattr` on a composed name. Every action
+answers the same dict shape `{ok, message, path}` (the usage apply adds `added`/`confident`/
+`redundant`), failure-soft: a stumble answers `{ok: False, message}` instead of raising, so a
+page click can never crash the caller's server.
+
+    PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_report            # the surface summary
+"""
+
+# The action names `clacoto_report_action` dispatches; the table below maps each to one
+# named function. Adding an action means adding both — no composed-name lookup exists.
+CLACOTO_REPORT_ACTIONS = ('recipe.save', 'recipe.dismiss', 'usage.apply',
+                          'memory.forget', 'memory.edit')
+
+
+def clacoto_report_model(refresh: bool = False, interval: str = '', since: str = '',
+                         until: str = '', project: str = '', root: str = '', days: int = 0,
+                         show_queries: bool = True) -> dict:
+    """The report model for a request — the base's own acquisition, no rules duplicated.
+
+    Search: public stats model for the dashboard, cached or fresh report model api
+
+    A filtered request (`project`, `root`, `days`, `show_queries=False`, `all`, a window past
+    the horizon) keeps the fresh-collect path and never touches the machine-wide cache; the
+    default machine-wide shape answers from the cache (recompute when stale or `refresh`).
+
+    Args:
+        refresh: force a recompute of the machine-wide model (ignore the fresh cache).
+        interval: `today`, `Nd`, `all` or `custom`; empty — the base's default.
+        since, until: the custom range bounds (`YYYY-MM-DD`).
+        project, root: narrow the collection to one project / root.
+        days: a legacy exact window; 0 — derive it from the interval.
+        show_queries: False reduces query texts to top words (the shareable page).
+
+    Returns:
+        dict: the versioned model `{version, meta, days, sections}`.
+    """
+    from clacoto.tool_.tool_stats import _tool_stats_acquire   # noqa: PLC0415 — the facade reads the core
+    model, _filtered, _interval = _tool_stats_acquire(
+        refresh=refresh, interval=interval, since=since, until=until,
+        project=project, root=root, days=days, show_queries=show_queries)
+    return model
+
+
+def clacoto_report_model_cached() -> dict | None:
+    """The stable machine-wide model as cached; None when absent, stale or of another version.
+
+    Search: cached report model public api, report model version guard
+    """
+    from clacoto.tool_.tool_stats import tool_stats_cached_model  # noqa: PLC0415 — the facade reads the core
+    return tool_stats_cached_model()
+
+
+def clacoto_report_refresh(interval: str = '', since: str = '', until: str = '',
+                           now: float = 0.0) -> dict:
+    """Recollect the machine-wide model and write the stable outputs; the lock is the base's.
+
+    Search: public report refresh api, refresh stats cache from the dashboard
+    """
+    from clacoto.tool_.tool_stats import tool_stats_refresh   # noqa: PLC0415 — the facade reads the core
+    return tool_stats_refresh(interval=interval, since=since, until=until, now=now)
+
+
+def clacoto_report_schema_version() -> int:
+    """The report-model schema version this base emits; the reader guards on it.
+
+    Search: report model schema version public api, reader version guard
+    """
+    from clacoto.tool_.tool_stats import TOOL_STATS_MODEL_VERSION  # noqa: PLC0415 — lazy on purpose
+    return TOOL_STATS_MODEL_VERSION
+
+
+def clacoto_report_summary(model: dict, interval: str = '', project: str = '',
+                           since: str = '', until: str = '') -> str:
+    """The KPI lines with deltas for a model and an interval — the base's terminal summary.
+
+    Search: public kpi summary lines api, terminal summary for the dashboard
+    """
+    from clacoto.tool_.tool_stats import tool_stats_summary   # noqa: PLC0415 — the facade reads the core
+    return tool_stats_summary(model, interval, project=project, since=since, until=until)
+
+
+def clacoto_report_reports_dir() -> str:
+    """The reports folder (`~/.cache/clacoto/report`) the base keeps its stable outputs in.
+
+    Search: public reports folder api, where the stable report pages live
+    """
+    from clacoto.tool_.tool_stats import tool_stats_reports_dir  # noqa: PLC0415 — the facade reads the core
+    return tool_stats_reports_dir()
+
+
+def clacoto_report_default_interval() -> str:
+    """The interval a page selects when nobody asked for one (`30d` today).
+
+    Search: public default interval api, page interval fallback
+    """
+    from clacoto.tool_.tool_stats import TOOL_STATS_DEFAULT_INTERVAL  # noqa: PLC0415 — lazy on purpose
+    return TOOL_STATS_DEFAULT_INTERVAL
+
+
+def clacoto_report_page_refresh_s() -> int:
+    """The page self-read period, seconds (the meta-refresh the layout embeds).
+
+    Search: public page refresh period api, meta refresh seconds
+    """
+    from clacoto.clacoto.clacoto_stats_cache import CLACOTO_STATS_PAGE_REFRESH_S  # noqa: PLC0415
+    return CLACOTO_STATS_PAGE_REFRESH_S
+
+
+def clacoto_report_sections_contract() -> int:
+    """The report-section registration contract version this base reads.
+
+    Search: report section contract version public api
+    """
+    from clacoto.clacoto.clacoto_stats_sections import (  # noqa: PLC0415 — the section contract
+        CLACOTO_STATS_SECTIONS_CONTRACT)
+    return CLACOTO_STATS_SECTIONS_CONTRACT
+
+
+def clacoto_report_sections() -> list:
+    """The installed extension section registrations, discovered failure-soft.
+
+    Search: public section registrations api, discovered extension sections
+    """
+    from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections  # noqa: PLC0415
+    return clacoto_stats_sections()
+
+
+def clacoto_report_sections_group_default() -> str:
+    """The default menu group a section registration lands in.
+
+    Search: section default menu group api
+    """
+    from clacoto.clacoto.clacoto_stats_sections import (  # noqa: PLC0415 — the section contract
+        CLACOTO_STATS_SECTIONS_GROUP_DEFAULT)
+    return CLACOTO_STATS_SECTIONS_GROUP_DEFAULT
+
+
+def clacoto_report_sections_order_default() -> int:
+    """The default sort order of a section registration inside its group.
+
+    Search: section default sort order api
+    """
+    from clacoto.clacoto.clacoto_stats_sections import (  # noqa: PLC0415 — the section contract
+        CLACOTO_STATS_SECTIONS_ORDER_DEFAULT)
+    return CLACOTO_STATS_SECTIONS_ORDER_DEFAULT
+
+
+def clacoto_report_sections_collect(window: dict, registrations: list | None = None) -> list:
+    """The extension report sections collected for a window, each degraded to one line on its own.
+
+    Search: public section collect api, extension sections for a window
+    """
+    from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect  # noqa: PLC0415
+    return clacoto_stats_sections_collect(window, registrations)
+
+
+# ── the fixed action API: one named function per page button, a table for dispatch ────────────
+
+def clacoto_report_recipe_save(cid: str, project: str = '') -> dict:
+    """Save a recipe candidate by id — the base saver's `--candidate` path, in-process.
+
+    Search: public recipe candidate save api, recipe apply action
+
+    Returns:
+        dict: the saver's own `{ok, message, path}`; `ok: False` names the reason (no such
+        candidate, a dead cache, the search already finds the chain).
+    """
+    from clacoto.tool_.recipe.tool_recipe_save import (  # noqa: PLC0415 — the saver, at call time
+        _tool_recipe_candidates_cli)
+    return _report_cli_answer(_tool_recipe_candidates_cli, cid, project)
+
+
+def clacoto_report_recipe_dismiss(cid: str, project: str = '') -> dict:
+    """Record a recipe candidate as not needed — the base saver's `--dismiss` path, in-process.
+
+    Search: public recipe dismiss api, recipe not-needed action
+    """
+    from clacoto.tool_.recipe.tool_recipe_save import (  # noqa: PLC0415 — the saver, at call time
+        _tool_recipe_dismiss_cli)
+    return _report_cli_answer(_tool_recipe_dismiss_cli, cid, project)
+
+
+def clacoto_report_usage_apply(cid: str) -> dict:
+    """Apply a search-memory improve proposal by decision id — the `cct usage --apply` path.
+
+    Search: public usage apply api, resolve decision by id and apply
+
+    Loads the live journal events, folds the base decisions, finds the one carrying `cid` and
+    applies it through `tool_usage_memory_apply`. Failure-soft: an absent decision or any
+    stumble answers `{ok: False, message}`.
+
+    Returns:
+        dict: `{ok, message, path, added, confident, redundant}`.
+    """
+    from clacoto.tool_.tool_usage import (  # noqa: PLC0415 — the base's own modules, at call time
+        tool_usage_event_live, tool_usage_load)
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
+                                                    tool_usage_decisions_state_load,
+                                                    tool_usage_signals)
+    from clacoto.tool_.tool_usage_memory import tool_usage_memory_apply
+    cid = str(cid or '').strip()
+    if not cid:
+        return {'ok': False, 'message': 'no decision id', 'path': ''}
+    try:
+        events = [e for e in tool_usage_load('', 0, '') if tool_usage_event_live(e)]
+        report = tool_usage_decisions(events, [], tool_usage_signals(),
+                                      tool_usage_decisions_state_load(),
+                                      light=False, days=0, scope='all-projects')
+        decision = next((d for d in report['decisions'] if d['id'] == cid), None)
+        if decision is None:
+            return {'ok': False, 'message': f'no active decision {cid}', 'path': ''}
+        result = tool_usage_memory_apply(decision)
+        return {'ok': bool(result.get('ok')),
+                'message': result.get('text') or result.get('error') or '',
+                'path': result.get('path') or '', 'added': result.get('added') or [],
+                'confident': bool(result.get('confident')),
+                'redundant': bool(result.get('redundant'))}
+    except Exception as error:                            # noqa: BLE001 — the action answers, never raises
+        return {'ok': False, 'message': f'the apply did not run: {error}', 'path': ''}
+
+
+def clacoto_report_memory_forget(intent: str, root=None) -> dict:
+    """Drop a search-outcome memory record by its intent id; its local state goes with it.
+
+    Search: public memory forget api, drop outcome record by intent id
+    """
+    from clacoto.tool_.tool_usage_memory import tool_usage_memory_forget  # noqa: PLC0415 — at call time
+    return _report_dict(tool_usage_memory_forget(intent, root=root))
+
+
+def clacoto_report_memory_edit(intent: str, outcome: str = '', root=None) -> dict:
+    """Replace a memory record's Outcome phrase (through the record lint); the id stays.
+
+    Search: public memory edit api, replace outcome phrase by intent id
+    """
+    from clacoto.tool_.tool_usage_memory import tool_usage_memory_edit  # noqa: PLC0415 — at call time
+    return _report_dict(tool_usage_memory_edit(intent, outcome, root=root))
+
+
+def clacoto_report_actions() -> tuple:
+    """The action names `clacoto_report_action` knows.
+
+    Search: report action names api, the fixed action list
+    """
+    return CLACOTO_REPORT_ACTIONS
+
+
+def clacoto_report_action(name: str, cid: str = '', text: str = '') -> dict:
+    """Run one page action by name through the explicit table; never a composed-name lookup.
+
+    Search: report action dispatch table, dashboard action api by name
+
+    Args:
+        name: one of `CLACOTO_REPORT_ACTIONS`.
+        cid: the id the button carries (candidate / decision / memory-record, per action).
+        text: the new Outcome phrase for `memory.edit`; ignored elsewhere.
+
+    Returns:
+        dict: the action's `{ok, message, path}` (usage apply adds its flags); an unknown
+        name answers `{ok: False, message}`.
+    """
+    handler = _ACTIONS.get(str(name or ''))
+    if handler is None:
+        return {'ok': False, 'message': f'unknown action: {name!r} — one of '
+                                        f'{", ".join(CLACOTO_REPORT_ACTIONS)}'}
+    return handler(cid, text)
+
+
+# The table: each name maps to a lambda naming one function — no string is composed into a
+# lookup, and an unknown name cannot reach `getattr` on anything.
+_ACTIONS = {
+    'recipe.save': lambda cid, text='': clacoto_report_recipe_save(cid),
+    'recipe.dismiss': lambda cid, text='': clacoto_report_recipe_dismiss(cid),
+    'usage.apply': lambda cid, text='': clacoto_report_usage_apply(cid),
+    'memory.forget': lambda cid, text='': clacoto_report_memory_forget(cid),
+    'memory.edit': lambda cid, text='': clacoto_report_memory_edit(cid, text),
+}
+
+
+def _report_cli_answer(run, cid: str, project: str) -> dict:
+    """Run one saver CLI path in-process and answer its own JSON line as a dict.
+
+    The saver prints human lines first and its JSON answer last; capturing stdout and taking
+    the last JSON object is exactly what reading the subprocess's stdout did, so the answer is
+    identical — without a second interpreter.
+    """
+    import contextlib                                          # noqa: PLC0415 — the capture window
+    import io                                                  # noqa: PLC0415
+    import json                                                # noqa: PLC0415
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            run(str(cid or '').strip().lower(), project or '')
+    except Exception as error:                            # noqa: BLE001 — the action answers, never raises
+        return {'ok': False, 'message': f'the base saver did not run: {error}'}
+    for line in reversed(buf.getvalue().splitlines()):
+        line = line.strip()
+        if line.startswith('{'):
+            try:
+                out = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(out, dict):
+                return {'ok': bool(out.get('ok')), 'message': out.get('message', ''),
+                        'path': out.get('path', '')}
+    return {'ok': False, 'message': 'the base saver answered no JSON'}
+
+
+def _report_dict(result) -> dict:
+    """A base function's answer as the fixed `{ok, message, path}` shape."""
+    if not isinstance(result, dict):
+        return {'ok': False, 'message': 'the base answered no dict', 'path': ''}
+    return {'ok': bool(result.get('ok')), 'message': result.get('message', ''),
+            'path': result.get('path', '')}
+
+
+def _main(argv) -> int:
+    """CLI: print the public surface (functions do the work; this only inspects it)."""
+    print(f'report facade: schema {clacoto_report_schema_version()}, '
+          f'actions {", ".join(CLACOTO_REPORT_ACTIONS)}')
+    print(f'  reports dir: {clacoto_report_reports_dir()}')
+    print(f'  default interval: {clacoto_report_default_interval()}, '
+          f'page refresh: {clacoto_report_page_refresh_s()} s')
+    print(f'  sections contract: {clacoto_report_sections_contract()}')
+    return 0
+
+
+if __name__ == '__main__':
+    import sys
+    raise SystemExit(_main(sys.argv[1:]))
