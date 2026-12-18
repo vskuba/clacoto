@@ -78,7 +78,8 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 5  # 5: the All tools table declares value `tabs` (origin) in its spec
+TOOL_STATS_MODEL_VERSION = 6  # 5: the All tools table declares value `tabs` (origin) in its spec;
+                              # 6: a section layout may stack `left_below` cards under the left chart
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -1209,8 +1210,9 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
     `kind` (neutral/failure/success/warning) — the renderer picks the palette token, never an index.
     A section may also carry a reusable `layout` naming widget ids per slot —
-    `{kind: 'chart-left-stack-right', left, right, below}` draws one compact chart left, a stack
-    right and full-width widgets below on wide content, one column in DOM order on narrow content.
+    `{kind: 'chart-left-stack-right', left, left_below?, right, below}` draws one compact chart
+    left, a stack right and full-width widgets below on wide content, one column in DOM order on
+    narrow content; `left_below` cards stack under the left chart in both flows.
     A table may also declare `tabs` — value tabs over one column/item-meta field:
     `{key, all, order?, labels?}` names the field, the "everything" tab label, the tab order and
     the per-value labels; a renderer that knows tabs draws the strip in place of the plain title
@@ -1422,7 +1424,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         ]},
         {'id': 'clacoto', 'title': 'Clacoto', 'group': 'Quality', 'order': 5,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'duration_day',
-                    'right': ['runs_trigger', 'test_count', 'mem_day'],
+                    'left_below': ['mem_day'],
+                    'right': ['runs_trigger', 'test_count'],
                     'below': ['faillog', 'slowest']},
          'widgets': [
             {'type': 'kpi', 'id': 'tests_now', 'label': 'Tests in layer now',
@@ -1537,7 +1540,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         ]},
         {'id': 'tokens', 'title': 'Tokens & performance', 'group': 'Performance', 'order': 7,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'tokens_io_day',
-                    'right': ['tokens_cache_day', 'top_sessions', 'proj_tokens'],
+                    'left_below': ['proj_tokens'],
+                    'right': ['tokens_cache_day', 'top_sessions'],
                     'below': ['sessions_table', 'tokens_note']},
          'widgets': [
             {'type': 'kpi', 'id': 'tokens_input', 'label': 'Input (uncached)', 'metric': 'tokens_input'},

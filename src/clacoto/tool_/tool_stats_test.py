@@ -398,9 +398,19 @@ def test_model_section_layout_slots_reference_real_widgets(tmp_path):
             continue
         assert layout['kind'] == 'chart-left-stack-right'
         ids = {w['id'] for w in section['widgets']}
-        slots = [layout['left']] + list(layout.get('right', [])) + list(layout.get('below', []))
+        slots = ([layout['left']] + list(layout.get('left_below', []))
+                 + list(layout.get('right', [])) + list(layout.get('below', [])))
         assert all(slot in ids for slot in slots)
         assert len(slots) == len(set(slots))  # a widget sits in one slot only
+
+
+def test_model_tokens_layout_keeps_both_columns_two_cards(tmp_path):
+    """Tokens & performance: the per-project bars stack under the input+output chart, so the left
+    column mirrors the right's two cards and the balanced columns end level."""
+    model = _model(tmp_path)
+    layout = next(s for s in model['sections'] if s['id'] == 'tokens')['layout']
+    assert layout['left'] == 'tokens_io_day' and layout['left_below'] == ['proj_tokens']
+    assert layout['right'] == ['tokens_cache_day', 'top_sessions']
 
 
 def test_model_buckets_per_day_and_project(tmp_path):
