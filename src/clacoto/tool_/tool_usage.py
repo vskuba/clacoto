@@ -64,6 +64,18 @@ from pathlib import Path
 from clacoto.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
                                         TOOL_USAGE_SESSION_ENV, TOOL_USAGE_SYNTHETIC_ENV)
 
+# The session/synthetic envelope rules live in the journal (the record's owner) — core below
+# `tool_`. Re-exported here under the frozen names so every existing `tool_usage.<name>` importer
+# keeps the very same objects; the dependency points down (tool_ → journal), cutting the journal's
+# former upward reference (the core SCC). See `clacoto.clacoto.clacoto_journal`.
+from clacoto.clacoto.clacoto_journal import (TOOL_USAGE_DSH_SESSION_PREFIX,
+                                             TOOL_USAGE_DSH_WORKTREE_PARTS,
+                                             TOOL_USAGE_DSH_WORKTREE_PREFIX,
+                                             TOOL_USAGE_SESSION_MAX, TOOL_USAGE_SMOKE_DIR_PREFIX)
+from clacoto.clacoto.clacoto_journal import clacoto_journal_session_id as tool_usage_session_id
+from clacoto.clacoto.clacoto_journal import clacoto_journal_synthetic_origin as tool_usage_synthetic_origin
+from clacoto.clacoto.clacoto_journal import _clacoto_journal_synthetic_origin_env as _synthetic_origin_env
+
 # The default journal path — part of the frozen plugin-facing surface (docs/ecosystem.md §4.1):
 # an extension reads the journal through `tool_usage_session_counts`, the format is documented there.
 TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
@@ -99,21 +111,8 @@ TOOL_USAGE_SIGNAL_RC_MIN = 128
 # decisions. Intent is never guessed from the query text: a real session keeps its searches real.
 # The DSH agent-shell marker: every shell tool execution of a DSH session carries it. Without a
 # Claude Code console session beside it the shell is a DSH card worker, not the person's console.
-# A DSH board card session id starts with this prefix (`continuous-<uuid>`); a Claude Code
-# session id is a bare uuid. Decidable from the journal record alone — also at read time.
-TOOL_USAGE_DSH_SESSION_PREFIX = 'continuous-'
-# A card worktree path carries `.claude/worktrees/dsh-<card>` — a verification probe run from it
-# is not a person's search. Decidable from the record's `cwd` alone — also at read time.
-TOOL_USAGE_DSH_WORKTREE_PARTS = ('.claude', 'worktrees')
-TOOL_USAGE_DSH_WORKTREE_PREFIX = 'dsh-'
-# The deploy smoke check runs its probes in a `deploy_smoke_*` temp directory; records from there
-# are its probes, not a person's search — decidable from `cwd`, so old unmarked records drop too.
-TOOL_USAGE_SMOKE_DIR_PREFIX = 'deploy_smoke_'
-# The session number is put into the command environment by the agent console: Claude Code —
-# `CLAUDE_CODE_SESSION_ID`, the sub-agent console — `DSH_SESSION_ID`. The first non-empty is taken;
-# the Bash hook passes its `session_id` in the `session` field of `tool_usage_log` — it outranks the
-# environment. A manual terminal gives no number.
-TOOL_USAGE_SESSION_MAX = 64         # the number length cap: a uuid with a prefix; junk does not bloat the journal
+# The DSH-session / worktree / smoke prefixes and the session length cap are re-exported from the
+# journal above (the record's owner); their semantic notes live there.
 # The project name in the journal records: the dispatcher `project_tools_main` writes it (from
 # `CLACOTO_NAME` or the root directory name). Without its value the label is the entry name.
 TOOL_USAGE_PROJECT_ENV = 'CLACOTO_NAME'
@@ -126,18 +125,6 @@ TOOL_USAGE_PROJECT_ENV = 'CLACOTO_NAME'
 TOOL_USAGE_SERVICE_PREFIXES = ('clacoto.tool_.tool_usage', 'clacoto.tool_.tool_find',
                                'clacoto.tool_.tool_recipe', 'clacoto.tool_.recipe.',
                                'tool_.tool_usage', 'tool_.tool_find', 'tool_.tool_recipe', 'tool_.recipe.')
-
-
-def tool_usage_session_id() -> str:
-    """Session number from the command environment; empty — the run is not from an agent console (manual terminal).
-
-    Search: session number from the command environment, is this run from an agent console, the usage session id
-    """
-    for name in TOOL_USAGE_SESSION_ENV:
-        value = str(os.environ.get(name) or '').strip()
-        if value:
-            return value[:TOOL_USAGE_SESSION_MAX]
-    return ''
 
 
 def tool_usage_is_crash(rc, crash_codes=()) -> bool:
@@ -178,43 +165,6 @@ def tool_usage_event_live(event: dict) -> bool:
     if event.get('synthetic'):
         return False
     return not tool_usage_synthetic_origin(str(event.get('session') or ''), str(event.get('cwd') or ''))
-
-
-def tool_usage_synthetic_origin(session: str = '', cwd: str = '') -> str:
-    """The synthetic origin of a journal record judged by the record alone; '' — live work.
-
-    Two rules are decidable from the record itself, so they apply to old unmarked records at
-    read time exactly as to new ones at the source:
-
-    * a DSH board card session (`continuous-<uuid>` session id — a Claude Code session id is a
-      bare uuid) → `dsh-session`;
-    * a working directory inside a `.claude/worktrees/dsh-*` card worktree → `dsh-worktree`
-      (the card's own searches and the verification probes run from it are not a person's intent);
-    * a working directory inside a `deploy_smoke_*` temp directory → `smoke` (the deploy smoke
-      check's own probes).
-
-    The environment markers (the explicit probe flag, the DSH agent shell) are judged at the
-    source only — `tool_usage_log` — an old record carries no environment.
-
-    Args:
-        session: the record's session id.
-        cwd: the record's working directory.
-
-    Returns:
-        str: the origin label (`dsh-session`, `dsh-worktree`, `smoke`); '' — nothing synthetic decidable.
-
-    Search: is a record synthetic, judge an old journal record, board session worktree probe origin.
-    """
-    if str(session or '').startswith(TOOL_USAGE_DSH_SESSION_PREFIX):
-        return 'dsh-session'
-    parts = Path(str(cwd or '')).parts
-    left, right = TOOL_USAGE_DSH_WORKTREE_PARTS
-    for i in range(len(parts) - 2):
-        if parts[i] == left and parts[i + 1] == right and parts[i + 2].startswith(TOOL_USAGE_DSH_WORKTREE_PREFIX):
-            return 'dsh-worktree'
-    if any(part.startswith(TOOL_USAGE_SMOKE_DIR_PREFIX) for part in parts):
-        return 'smoke'
-    return ''
 
 
 def tool_usage_is_probe() -> bool:
@@ -619,26 +569,6 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
 def _tool_usage_unique(keys) -> list:
     """Keys without repeats and empties, in first-occurrence order: a module can have several function hits."""
     return list(dict.fromkeys(key for key in keys if key))
-
-
-def _synthetic_origin_env() -> str:
-    """The synthetic origin the command environment declares; '' — no environment marker.
-
-    `TOOL_USAGE_SYNTHETIC=1` — an explicit bench / probe scope. `CLACOTO_USAGE_PROBE=1` — an
-    explicit verification probe (`cct find --probe` sets it): the query checks a tool, not a
-    person's intent. `DSH_SHELL=1` without a Claude Code console session — a DSH agent shell:
-    every shell of a DSH card worker carries it, and its searches are the card's work (often
-    verification probes), not the person's live intent. A Claude Code session id beside it means
-    the shell serves the person's console — live.
-    """
-    if os.environ.get(TOOL_USAGE_SYNTHETIC_ENV) == '1':
-        return 'probe'
-    if os.environ.get(TOOL_USAGE_PROBE_ENV) == '1':
-        return 'probe'
-    if (os.environ.get(TOOL_USAGE_DSH_SHELL_ENV) == '1'
-            and not os.environ.get(TOOL_USAGE_SESSION_ENV[0])):
-        return 'dsh-subagent'
-    return ''
 
 
 def _usage_legacy_load(target: Path, days: int, project: str) -> list:

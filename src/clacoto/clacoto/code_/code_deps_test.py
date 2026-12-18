@@ -129,6 +129,25 @@ def test_cycles_report_the_strongly_connected_group(tmp_path):
     assert cd.code_deps_stats(graph)['cycles'] == [['a', 'b', 'c']]
 
 
+def test_prod_graph_drops_test_sources_the_full_view_keeps_them(tmp_path):
+    """A test reaching another package's constants is test coupling, not a production edge:
+    the production graph (include_tests=False) drops it and the cycle it held; the default
+    full view keeps it as the separate test-inclusive graph."""
+    _file(tmp_path, 'a/a_mod.py', 'from clacoto.b.b_mod import b_one\n')
+    _file(tmp_path, 'b/b_mod.py', 'def b_one() -> None:\n    return None\n')
+    # the only b -> a reference lives in a test file: it closes a cycle in the full view
+    _file(tmp_path, 'b/b_mod_test.py', 'from clacoto.a.a_mod import a_one\n')
+
+    full = cd.code_deps_graph(tmp_path)
+    prod = cd.code_deps_graph(tmp_path, include_tests=False)
+
+    assert cd.code_deps_stats(full)['cycles'] == [['a', 'b']]
+    assert cd.code_deps_stats(prod)['cycles'] == []
+    assert {(e['from'], e['to']) for e in prod['edges']} == {('a', 'b')}
+    # the test's namespace is still a walked name; only its outgoing references are dropped
+    assert 'b' in prod['namespaces']
+
+
 def test_cut_wants_one_name_at_one_site(tmp_path):
     """A cut is one line of work: exactly one imported name at exactly one site.
     A second site or a second name disqualifies the edge; a nameless string edge too."""

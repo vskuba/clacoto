@@ -6,11 +6,14 @@ walk it as a tree, but it never shadows the real layer package the generator sub
 rendered by the real `docs_blocks_regenerate`, so the conflict is the real one: both sides
 changed the same glance line from their own code.
 """
+import shutil
 import subprocess
+import sys
 
 from pathlib import Path
 
 from clacoto.config_.config_env import config_env_page
+from clacoto.deploy_ import deploy_regen as _regen_mod
 from clacoto.deploy_.deploy_regen import deploy_regen_conflicts
 from clacoto.docs_.docs_about import DOCS_ABOUT_PACKAGED, DOCS_ABOUT_PAGE
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
@@ -106,6 +109,37 @@ def test_env_registry_page_conflict_regenerates(tmp_path):
     assert got == ['docs/env_registry.md']
     assert page.read_text(encoding='utf-8') == config_env_page()
     m.git_pick_abort(repo)
+
+
+def test_alias_page_conflict_regenerates_from_the_merged_tree(tmp_path):
+    """Two branches each add an alias; the integration branch is ahead, so the pick conflicts
+    in the generated alias page alone. The page must be re-rendered from the MERGED registry
+    (the worktree's own code), not the pre-merge running layer — the drift the loop hit twice.
+
+    The synthetic repo carries the real bootstrap (`clacoto_path.py` + `sitecustomize.py`) and
+    the real registry module as a REGULAR package, so the startup path layout runs exactly as in
+    a live integrate: with a running-layer `src` left on the path it shadows the worktree's and
+    the generator renders the wrong (pre-merge) page.
+    """
+    repo = _alias_layer_repo(tmp_path)
+    base = _git(repo, 'rev-parse', 'HEAD')
+    _alias_commit(repo, 'repro_master_one', 'top')       # the integration branch already carries
+    _alias_commit(repo, 'repro_master_two', 'top')       # alias-adding commits (it is ahead)
+    _git(repo, 'checkout', '-qb', 'feature', base)
+    _alias_commit(repo, 'repro_feature_one', 'bottom')   # the picked branch adds one more
+    sha = _git(repo, 'rev-parse', 'HEAD')
+    _git(repo, 'checkout', '-q', 'master')
+
+    got = m.git_pick_apply(repo, sha, regen=lambda where: deploy_regen_conflicts(where))
+
+    assert got['status'] == 'picked'
+    assert got['regenerated'] == ['docs/alias_registry.md']
+    page = (repo / 'docs' / 'alias_registry.md').read_text(encoding='utf-8')
+    for name in ('repro_master_one', 'repro_master_two', 'repro_feature_one'):
+        assert f'`{name}`' in page                     # every side's alias survived the merge
+    assert page == _alias_page_of(repo)                # in sync with the MERGED registry
+    assert _git(repo, 'status', '--porcelain') == ''
+    assert _git(repo, 'rev-parse', '--verify', '--quiet', 'CHERRY_PICK_HEAD', check=False) == ''
 
 
 def test_packaged_mirror_conflict_alone_is_synced(tmp_path):
@@ -216,3 +250,58 @@ def _git(cwd, *args, check=True) -> str:
     if check:
         assert got.returncode == 0, (args, got.stderr)
     return got.stdout.strip()
+
+
+# ————— the alias-page repro: a mini layer with the real bootstrap and registry —————
+
+def _alias_layer_repo(tmp_path) -> Path:
+    """A synthetic repo carrying the REAL bootstrap and alias registry as a regular package.
+
+    Copies `clacoto_path.py` + `sitecustomize.py` (the startup path layout that reorders
+    `sys.path`) and the real `clacoto.clacoto.clacoto_alias` + `config_env` with their package
+    `__init__.py` files, so the generator subprocess imports the worktree's own registry exactly
+    as in a live integrate. The base alias page is rendered from that registry and committed.
+    """
+    layer = Path(_regen_mod.__file__).resolve().parents[3]
+    repo = _repo(tmp_path)
+    for rel in ('clacoto_path.py', 'sitecustomize.py',
+                'src/clacoto/__init__.py', 'src/clacoto/clacoto/__init__.py',
+                'src/clacoto/clacoto/clacoto_alias.py',
+                'src/clacoto/config_/__init__.py', 'src/clacoto/config_/config_env.py'):
+        dest = repo / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(layer / rel, dest)
+    (repo / '.gitignore').write_text('__pycache__/\n*.pyc\n', encoding='utf-8')
+    (repo / 'docs').mkdir(parents=True, exist_ok=True)
+    (repo / 'docs' / 'alias_registry.md').write_text(_alias_page_of(repo), encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base: the alias registry and its page')
+    return repo
+
+
+def _alias_page_of(repo: Path) -> str:
+    """The alias page rendered by the repo's OWN registry (its src first, no running-layer fallback)."""
+    got = subprocess.run([sys.executable, '-m', 'clacoto.clacoto.clacoto_alias', '--docs'],
+                         cwd=str(repo), capture_output=True, text=True, timeout=120,
+                         env={'PYTHONPATH': f'{repo / "src"}:{repo}', 'PATH': '/usr/bin:/bin',
+                              'PYTHONDONTWRITEBYTECODE': '1'})
+    assert got.returncode == 0, got.stderr
+    return got.stdout
+
+
+def _alias_commit(repo: Path, old: str, where: str) -> None:
+    """Add one alias row to the registry tuple, re-render the page from the new tree, commit it."""
+    spot = repo / 'src' / 'clacoto' / 'clacoto' / 'clacoto_alias.py'
+    lines = spot.read_text(encoding='utf-8').splitlines(keepends=True)
+    row = (f"    DeprecatedAlias('{old}', 'repro_new_{old}', 'function',\n"
+           f"                    'tool_/tool_find.py:1', '2026-12-18', '', 'repro'),\n")
+    if where == 'top':
+        index = next(i for i, one in enumerate(lines) if one.startswith('CLACOTO_ALIASES = (')) + 1
+    else:
+        index = next(i for i in range(len(lines) - 1, -1, -1)
+                     if lines[i].strip() == ')' and i > 133)
+    lines.insert(index, row)
+    spot.write_text(''.join(lines), encoding='utf-8')
+    (repo / 'docs' / 'alias_registry.md').write_text(_alias_page_of(repo), encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', f'add alias {old}')

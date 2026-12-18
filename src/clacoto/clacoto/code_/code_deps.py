@@ -123,7 +123,7 @@ CODE_DEPS_DIFF_ADDED = re.compile(r'@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
 CODE_DEPS_SKIP = FILE_WALK_SKIP + ('scratchpad',)
 
 
-def code_deps_graph(root='.', hooks=True, keep=()) -> dict:
+def code_deps_graph(root='.', hooks=True, keep=(), include_tests=True) -> dict:
     """The namespace graph of a tree: who references whom, with every site.
 
     Search: build dependency graph, namespace edges, references counting.
@@ -137,6 +137,13 @@ def code_deps_graph(root='.', hooks=True, keep=()) -> dict:
             parent (`pkg`). The domain rule
             passes `code_domain_keep()` so a base → domain-subpackage edge is visible;
             empty (the default) folds everything as before.
+        include_tests: count test files (`code_deps_is_test`) as sources of edges. True
+            (the default) is the full view the layer boundary uses — a test reaching into
+            the core is still a boundary reference. False is the PRODUCTION package graph:
+            a `*_test.py` reaching another package's constants is test coupling, not an
+            architectural production dependency, so it must not hold a cycle together. The
+            cycle/SCC verdict for the core floors is read on this production view; the full
+            view stays available as the separate test-inclusive graph.
 
     Returns:
         dict: {'namespaces': sorted names, 'edges': [{'from', 'to', 'sites':
@@ -153,6 +160,8 @@ def code_deps_graph(root='.', hooks=True, keep=()) -> dict:
     edges = {}
 
     for path in files:
+        if not include_tests and code_deps_is_test(path):
+            continue                        # a test source is not a production dependency
         owner = _namespace_of(path, spots, keep)
         for ref in _file_refs(path):
             target = _namespace_of_ref(ref['module'], namespaces, keep)
@@ -498,6 +507,9 @@ def _main(argv) -> int:
                     help='the media floors rule: no upward edges between universal packages')
     ap.add_argument('--json', action='store_true', help='machine-readable output')
     ap.add_argument('--no-hooks', action='store_true', help='skip the hooks/scripts floors')
+    ap.add_argument('--prod', action='store_true',
+                    help='the production package graph: test files are not sources of edges '
+                         '(the cycle/SCC verdict for the core floors); default keeps them')
     ns = ap.parse_args(argv)
 
     if ns.layers:
@@ -523,7 +535,7 @@ def _main(argv) -> int:
         print(code_deps_floors_format(found))
         return sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
 
-    graph = code_deps_graph(ns.root, hooks=not ns.no_hooks)
+    graph = code_deps_graph(ns.root, hooks=not ns.no_hooks, include_tests=not ns.prod)
 
     if ns.why:
         sites = code_deps_why(graph, *ns.why)

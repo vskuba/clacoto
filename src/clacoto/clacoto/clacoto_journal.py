@@ -35,8 +35,8 @@ a write never throws — the journal must not break the tool; `TOOL_USAGE_OFF=1`
 kill switch; under pytest without an explicit path or `CLACOTO_JOURNAL_FILE` nothing is
 written or read; files are 0600, the directory 0700; one `json.dumps(ensure_ascii=False)`
 line per event, `O_WRONLY|O_APPEND|O_CREAT`. The session id comes from the command
-environment exactly as `tool_usage_session_id` (the caller's `session` outranks it), and the
-synthetic/probe marking reuses the `tool_usage` rules so decisions keep filtering correctly.
+environment exactly as `clacoto_journal_session_id` (the caller's `session` outranks it), and the
+synthetic/probe marking uses the envelope rules below so decisions keep filtering correctly.
 
 Privacy is enforced here, in the one API, not per writer: every payload string passes
 `logging_.logging_secret.logging_secret_clean` (secret JSON pairs, URL passwords, auth
@@ -52,7 +52,8 @@ lock — a single bounded O_APPEND write. Readers glob the segments oldest→new
 a segment disappearing mid-read.
 
 The dependency direction (`code_deps`, `docs/ecosystem.md`): this is core — it builds on the
-universal libraries (`logging_`, `config_`) and on the transition-core `tool_` helpers; a
+universal libraries (`logging_`, `config_`) only; it owns the session/synthetic envelope rules
+(`tool_` re-exports them and reads down into the journal, never the reverse); a
 universal package never imports it. Extensions own their kind namespaces and register them
 through the discovery mechanisms (a later step); unknown kinds are appendable — registration
 adds policy and docs, never gates writes. `CLACOTO_JOURNAL_VERSION` is the envelope handshake.
@@ -64,6 +65,11 @@ import json
 import os
 import time
 from pathlib import Path
+
+# The console/marker env names live in the env registry (`config_.config_env`) — the single
+# source. The session/synthetic envelope rules below read them; core → universal is legal.
+from clacoto.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
+                                        TOOL_USAGE_SESSION_ENV, TOOL_USAGE_SYNTHETIC_ENV)
 
 # The envelope schema version — the handshake a contributor checks before feeding
 # (the `TOOL_USAGE_SIGNALS_VERSION` pattern).
@@ -138,6 +144,75 @@ CLACOTO_JOURNAL_KINDS = {
     'lint.debt': {'text_fields': ('repo',), 'human_fields': ()},
 }
 
+# The session / synthetic envelope rules.
+# These decide the envelope's `session` and `synthetic`/`origin` fields, so the journal owns
+# them (the record's semantics live with the record). `tool_` re-exports them under the frozen
+# `tool_usage_*` names for its readers (`tool_usage_event_live`, the decisions/weak/stats
+# filters) — the dependency points down (tool_ → journal), never up. Moved here from
+# `tool_.tool_usage` to cut the journal's one upward reference (the core SCC); behavior is
+# unchanged. The `TOOL_USAGE_*` constants keep their frozen names (re-exported by `tool_`).
+# The session number length cap: a uuid with a prefix; junk does not bloat the journal.
+TOOL_USAGE_SESSION_MAX = 64
+# A DSH board card session id starts with this prefix (`continuous-<uuid>`); a Claude Code
+# session id is a bare uuid. Decidable from the journal record alone — also at read time.
+TOOL_USAGE_DSH_SESSION_PREFIX = 'continuous-'
+# A card worktree path carries `.claude/worktrees/dsh-<card>` — a verification probe run from it
+# is not a person's search. Decidable from the record's `cwd` alone — also at read time.
+TOOL_USAGE_DSH_WORKTREE_PARTS = ('.claude', 'worktrees')
+TOOL_USAGE_DSH_WORKTREE_PREFIX = 'dsh-'
+# The deploy smoke check runs its probes in a `deploy_smoke_*` temp directory; records from there
+# are its probes, not a person's search — decidable from `cwd`, so old unmarked records drop too.
+TOOL_USAGE_SMOKE_DIR_PREFIX = 'deploy_smoke_'
+
+
+def clacoto_journal_session_id() -> str:
+    """Session number from the command environment; empty — the run is not from an agent console (manual terminal).
+
+    Search: session number from the command environment, is this run from an agent console, the usage session id
+    """
+    for name in TOOL_USAGE_SESSION_ENV:
+        value = str(os.environ.get(name) or '').strip()
+        if value:
+            return value[:TOOL_USAGE_SESSION_MAX]
+    return ''
+
+
+def clacoto_journal_synthetic_origin(session: str = '', cwd: str = '') -> str:
+    """The synthetic origin of a journal record judged by the record alone; '' — live work.
+
+    Two rules are decidable from the record itself, so they apply to old unmarked records at
+    read time exactly as to new ones at the source:
+
+    * a DSH board card session (`continuous-<uuid>` session id — a Claude Code session id is a
+      bare uuid) → `dsh-session`;
+    * a working directory inside a `.claude/worktrees/dsh-*` card worktree → `dsh-worktree`
+      (the card's own searches and the verification probes run from it are not a person's intent);
+    * a working directory inside a `deploy_smoke_*` temp directory → `smoke` (the deploy smoke
+      check's own probes).
+
+    The environment markers (the explicit probe flag, the DSH agent shell) are judged at the
+    source only — `tool_usage_log` — an old record carries no environment.
+
+    Args:
+        session: the record's session id.
+        cwd: the record's working directory.
+
+    Returns:
+        str: the origin label (`dsh-session`, `dsh-worktree`, `smoke`); '' — nothing synthetic decidable.
+
+    Search: is a record synthetic, judge an old journal record, board session worktree probe origin.
+    """
+    if str(session or '').startswith(TOOL_USAGE_DSH_SESSION_PREFIX):
+        return 'dsh-session'
+    parts = Path(str(cwd or '')).parts
+    left, right = TOOL_USAGE_DSH_WORKTREE_PARTS
+    for i in range(len(parts) - 2):
+        if parts[i] == left and parts[i + 1] == right and parts[i + 2].startswith(TOOL_USAGE_DSH_WORKTREE_PREFIX):
+            return 'dsh-worktree'
+    if any(part.startswith(TOOL_USAGE_SMOKE_DIR_PREFIX) for part in parts):
+        return 'smoke'
+    return ''
+
 
 def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', project: str = '',
                            ts: float | None = None, path: str = '') -> bool:
@@ -156,7 +231,7 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
     Args:
         kind: the namespaced event kind (`tool.run`, `find.show`, …); unknown kinds land too.
         payload: the kind-specific fact, a dict; opaque to the transport.
-        session: the session id; empty — the command environment (`tool_usage_session_id`).
+        session: the session id; empty — the command environment (`clacoto_journal_session_id`).
         project: the project label the stats filter by.
         ts: the event time (float epoch); empty — now.
         path: the live segment file; empty — `CLACOTO_JOURNAL_FILE`/`CLACOTO_JOURNAL_DIR`
@@ -172,17 +247,18 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
     if target is None:
         return False                     # under pytest without a path the home journal is not written
     try:
-        from clacoto.tool_.tool_usage import (TOOL_USAGE_SESSION_MAX, _synthetic_origin_env,
-                                              tool_usage_session_id, tool_usage_synthetic_origin)
+        # the session/synthetic envelope rules live in this module (above) — the journal owns its
+        # record's semantics; no upward import of `tool_` (the core SCC cut).
         kind = str(kind or '').strip()[:CLACOTO_JOURNAL_KIND_CHARS]
         if not kind or not isinstance(payload, dict):
             return False
-        session = str(session or tool_usage_session_id())[:TOOL_USAGE_SESSION_MAX]
+        session = str(session or clacoto_journal_session_id())[:TOOL_USAGE_SESSION_MAX]
         try:
             cwd = os.getcwd()
         except OSError:
             cwd = ''
-        origin = _synthetic_origin_env() or tool_usage_synthetic_origin(session, cwd)
+        origin = (_clacoto_journal_synthetic_origin_env()
+                  or clacoto_journal_synthetic_origin(session, cwd))
         clean, refused = _payload_clean(payload)
         event = {'v': CLACOTO_JOURNAL_VERSION, 't': float(time.time() if ts is None else ts),
                  'kind': kind, 'session': session, 'project': str(project or '')[:CLACOTO_JOURNAL_PROJECT_CHARS],
@@ -596,6 +672,26 @@ def _knob(value, env: str, default: int) -> int:
         return max(0, int(value))
     except (TypeError, ValueError):
         return default
+
+
+def _clacoto_journal_synthetic_origin_env() -> str:
+    """The synthetic origin the command environment declares; '' — no environment marker.
+
+    `TOOL_USAGE_SYNTHETIC=1` — an explicit bench / probe scope. `CLACOTO_USAGE_PROBE=1` — an
+    explicit verification probe (`cct find --probe` sets it): the query checks a tool, not a
+    person's intent. `DSH_SHELL=1` without a Claude Code console session — a DSH agent shell:
+    every shell of a DSH card worker carries it, and its searches are the card's work (often
+    verification probes), not the person's live intent. A Claude Code session id beside it means
+    the shell serves the person's console — live.
+    """
+    if os.environ.get(TOOL_USAGE_SYNTHETIC_ENV) == '1':
+        return 'probe'
+    if os.environ.get(TOOL_USAGE_PROBE_ENV) == '1':
+        return 'probe'
+    if (os.environ.get(TOOL_USAGE_DSH_SHELL_ENV) == '1'
+            and not os.environ.get(TOOL_USAGE_SESSION_ENV[0])):
+        return 'dsh-subagent'
+    return ''
 
 
 def _main(argv=None) -> int:

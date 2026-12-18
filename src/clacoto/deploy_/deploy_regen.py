@@ -198,16 +198,22 @@ def _strip_markers(text: str) -> str:
 
 
 def _regen_env(root: Path) -> dict:
-    """The generator environment: the worktree's own code first, the running layer as fallback.
+    """The generator environment: the worktree's own code, the running layer only as a fallback.
 
     The inherited `PYTHONPATH`/`PYTHONHOME`/`VIRTUAL_ENV` never reach a generator — a path
-    pointing at another checkout would render the wrong tree. The worktree's `src` wins when
-    it carries the layer (the picked commit may have changed the renderers themselves); a
-    repo without the package falls back to the running layer, the same trick the layer's
-    default check commands use.
+    pointing at another checkout would render the wrong tree. When the worktree carries the
+    layer package (`src/clacoto/__init__.py`), its `src` is the ONLY layer on the path: the
+    `clacoto_path` bootstrap reorders `sys.path` at startup, and a running-layer `src` left on
+    the path as a fallback lands ABOVE the worktree's demoted `src`, so the generator would
+    import the pre-merge running code and render the wrong registry (the alias-page drift the
+    integrate loop hit). Only a repo WITHOUT the package — a namespace-only fake tree — falls
+    back to the running layer, the same trick the layer's default check commands use.
     """
     env = {key: value for key, value in os.environ.items()
            if key not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV')}
+    if (root / 'src' / 'clacoto' / '__init__.py').is_file():
+        env['PYTHONPATH'] = f'{root / "src"}:{root}'
+        return env
     layer_src = str(Path(__file__).resolve().parents[1].parent)
     env['PYTHONPATH'] = f'{root / "src"}:{root}:{layer_src}'
     return env
