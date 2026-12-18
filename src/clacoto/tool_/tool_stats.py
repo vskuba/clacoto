@@ -57,7 +57,8 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer,
                                                     clacoto_stats_renderer_legacy,
                                                     clacoto_stats_renderer_page)
-from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
+from clacoto.clacoto.clacoto_stats_sections import (clacoto_retro_sources,
+                                                    clacoto_stats_sections_collect)
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from clacoto.docs_.docs_about import docs_about_html, docs_about_packaged
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
@@ -69,6 +70,7 @@ from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
+from clacoto.tool_.tool_stats_retro import tool_stats_retro_collect
 from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
                                             tool_stats_tests_collect)
@@ -89,7 +91,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 12  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 13  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -109,6 +111,12 @@ TOOL_STATS_MODEL_VERSION = 12  # 5: the All tools table declares value `tabs` (o
                               #    bars per period; the Tests per-day charts read bars (owner 18.12)
                               # 12: the `search_memory` section — a snapshot of the learned outcome
                               #     stores (rows in `items['memory']`, read by the page's memory widget)
+                              # 13: the base-owned Retro section (Usage, right after Recipes) —
+                              #    one ranked list of candidates to create or improve tools, merged
+                              #    from the session stream and the `clacoto.retro_sources` extension
+                              #    records, read by the `gaps` widget; extension sections carry the
+                              #    `plugin` name discovery found — the menu's Plugins levels fold
+                              #    their pages under it
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -363,6 +371,17 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     pending_coverage = tool_stats_tests_coverage_collect(known_roots, journal, data['clacoto'], now=now)
     if record_coverage:
         tool_stats_tests_coverage_record(pending_coverage, journal_path)
+    # Retro: the base-owned merged view of the tool gaps — the session stream (searches answered
+    # nothing or weakly, solved-without-a-tool outcomes, gate denies) plus the records installed
+    # extensions contribute through the `clacoto.retro_sources` seam (the base names none; absent
+    # sources, the section rides on the session rows alone). The window is built once here: the
+    # retro sources and the extension sections below both ride it.
+    window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
+              'project': short if project else '', 'root': root}
+    data['retro'], items['retro'] = tool_stats_retro_collect(
+        events, miss_rows, journal, outcome_map, clacoto_retro_sources(window),
+        since=since_ts, until=now, recipes_path=recipes_path, root=root, aliases=aliases,
+        show_queries=show_queries)
     _tool_stats_cap_items(data, items)
     for section in sections:
         section['data'] = data[section['id']]
@@ -371,9 +390,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # group AND the installed plugins' sidecars (the plugin mode the hourly refresh runs in),
     # collected time-boxed and failure-soft — a broken/slow section degrades to one "unavailable"
     # line, never breaks the report. The base names no extension.
-    window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
-              'project': short if project else '', 'root': root}
     ext_sections = clacoto_stats_sections_collect(window)
+    # A section id the base already owns stays the base's ONE page: a plugin registered under a base
+    # id (an older build that still shipped its own Retro page, for one) does not get a second copy
+    # of it under its own menu level. The rule reads ids, never names — the base still names none.
+    ext_sections = [one for one in ext_sections if one['id'] not in data]
     sections.extend(ext_sections)
     # The Overview summarizes EVERY section: each extension contributes its first KPI widget,
     # sourced from its own buckets and prefixed with the section title (the base names none).
@@ -1278,8 +1299,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     """The section registry: id, title, group, order and the widget specs — data only, no template code.
 
     A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `eventbars`, `bar`, `table`,
-    `list`, `funnel`, `searchlog`, `console`, `recipelog`, `chainlog`, `execlog`, `candidates`);
-    `metric`/`num`/`den`
+    `list`, `funnel`, `searchlog`, `console`, `recipelog`, `chainlog`, `execlog`, `candidates`,
+    `gaps`); `metric`/`num`/`den`
     name per-day bucket metrics, `items` a per-day item
     map, `source` another section's buckets (the Projects rollup), `stat` a duration quantile
     (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
@@ -1346,6 +1367,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'source': 'clacoto'},
             {'type': 'kpi', 'id': 'dev_added', 'label': 'Tools added', 'metric': 'dev_added',
              'source': 'development'},
+            # The Retro section's key number on the Overview (a base section — declared here, not
+            # folded in at collect time like an extension's first KPI).
+            {'type': 'kpi', 'id': 'retro_gaps', 'label': 'Tool-gap candidates',
+             'items': 'gaps', 'agg': 'keys', 'source': 'retro', 'invert': True},
             {'type': 'kpi', 'id': 'active_projects', 'label': 'Active projects',
              'agg': 'active_projects'},
             # Owner 18.12: the plain "Runs" line splits into WHAT kind of work the day held —
@@ -1572,6 +1597,55 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 '(the Tools source, deduped with the unified journal) and the project outcome '
                 'stores (.clacoto/memory/) with the migrate-read of the old .recipe stores '
                 '(read-only); live events only.']},
+        ]},
+        # Owner 18.12: Retro — ONE base-owned section merging the session's tool gaps (searches
+        # answered nothing or weakly, tasks solved without a found tool, gate denies) with the
+        # retrospectives installed extensions contribute through the `clacoto.retro_sources` seam
+        # (the base names no extension). The centre is one ranked list of candidates to create or
+        # improve tools — same intent, one row, counts per source, "improve <tool>" when a near
+        # existing tool answers it (the search's own top hit, else the shared scorer). It rides the
+        # Usage group right after Recipes: this is the feedback loop for search/tools/recipes.
+        {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 5,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'retro_day',
+                    'left_below': ['suggestions'], 'right': ['friction', 'sinks'],
+                    'below': ['gaps_list', 'retro_note']},
+         'widgets': [
+            {'type': 'kpi', 'id': 'gaps', 'label': 'Tool-gap candidates',
+             'items': 'gaps', 'agg': 'keys'},
+            {'type': 'kpi', 'id': 'weak_searches', 'label': 'Weak searches',
+             'metric': 'weak_searches', 'invert': True},
+            {'type': 'kpi', 'id': 'misses', 'label': 'Misses', 'metric': 'misses', 'invert': True},
+            {'type': 'kpi', 'id': 'own_code', 'label': 'Solved without a tool',
+             'metric': 'own_code', 'invert': True},
+            {'type': 'kpi', 'id': 'denies', 'label': 'Gate denies', 'metric': 'denies',
+             'invert': True},
+            {'type': 'kpi', 'id': 'sink_minutes', 'label': 'Time sinks, min',
+             'metric': 'sink_minutes'},
+            {'type': 'gaps', 'id': 'gaps_list', 'title': 'Candidates to create or improve tools',
+             'items': 'gaps', 'cap': 10},
+            {'type': 'timeseries', 'id': 'retro_day', 'title': 'Retro signals per day',
+             'series': [{'label': 'Misses', 'metric': 'misses', 'kind': 'failure'},
+                        {'label': 'Weak searches', 'metric': 'weak_searches', 'kind': 'warning'},
+                        {'label': 'Solved without a tool', 'metric': 'own_code',
+                         'kind': 'neutral2'},
+                        {'label': 'Gate denies', 'metric': 'denies', 'kind': 'neutral3'},
+                        {'label': 'Retro records', 'metric': 'records', 'kind': 'neutral'}]},
+            {'type': 'list', 'id': 'friction', 'title': 'Gate friction', 'items': 'friction',
+             'top': 10},
+            {'type': 'list', 'id': 'sinks', 'title': 'Time sinks (minutes)', 'items': 'sinks',
+             'top': 10},
+            {'type': 'list', 'id': 'suggestions', 'title': 'Suggestions', 'map': 'suggestions',
+             'key': 'text'},
+            {'type': 'list', 'id': 'retro_note', 'title': 'How to read this', 'lines': [
+                'One ranked list merges both retro sources: the session stream the base already '
+                'owns (searches that answered nothing or weakly, tasks the outcome classified as '
+                'solved without a found tool) and the records installed extensions contribute '
+                'through the clacoto.retro_sources seam (searched not found, helpers written by '
+                'hand). The same intent lands in one row with a count per source, example queries '
+                'and the last-seen day.',
+                'A row reads "improve <tool>" when a near existing tool answers the intent — the '
+                'search\'s own top hit, else the shared ranker over the inventories — and "new '
+                'tool" when nothing does. Gate friction, time sinks and suggestions ride below.']},
         ]},
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'mem_day',
@@ -1917,7 +1991,7 @@ def _tool_stats_origin_resolver(modules: set):
             for row in tool_catalog(root) or []:
                 if row.get('where'):
                     ext_modules.add(tool_catalog_module_name(str(row['where'])))
-        for install, _data in _plugin_sidecars():
+        for _name, install, _data in _plugin_sidecars():
             bin_dir = os.path.join(install, 'bin')
             if os.path.isdir(bin_dir):
                 ext_bins.update(os.listdir(bin_dir))

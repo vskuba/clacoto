@@ -1,10 +1,12 @@
 """Checks for `clacoto_stats_sections`: entry-point discovery is failure-soft, collect is time-boxed,
 a broken/slow section degrades to one "unavailable" line, and the model folds a section in. The
 plugin-mode sidecar (`.clacoto/stats_sections.json`) is the second discovery source — an installed
-Claude Code plugin has no pip entry points, so the hourly refresh reads the sidecar instead.
+Claude Code plugin has no pip entry points, so the hourly refresh reads the sidecar instead. A
+discovered registration carries the `plugin` name (the menu folds a plugin's pages under it), and
+the `clacoto.retro_sources` group / sidecar rows feed the base's Retro section records.
 
 Search: clacoto_stats_sections tests, fake report section entry point, unavailable section degrade,
-plugin sidecar section discovery, fake installed plugin tree.
+plugin sidecar section discovery, fake installed plugin tree, retro sources discovery, plugin name.
 """
 import importlib.metadata
 import json
@@ -280,6 +282,166 @@ def test_model_folds_a_sidecar_section_and_overview_kpi(tmp_path, monkeypatch):
     assert ext_kpi['label'] == 'Subagents: Cards'
 
 
+# --- the plugin name: the menu folds a plugin's sections under its real name --------------------
+
+def test_discovery_carries_the_plugin_name(monkeypatch):
+    """An entry-point section knows the distribution it was discovered under."""
+    point = _Point('subagents', _registration())
+    point.dist = _Dist('clacoto-fake')
+    _points(monkeypatch, [point])
+    assert cs.clacoto_stats_sections()[0]['plugin'] == 'clacoto-fake'
+
+
+def test_plugin_name_falls_back_to_module_metadata(monkeypatch):
+    """No `point.dist` (older readers): the top-level module maps through the installed dists."""
+    point = _Point('subagents', _registration())
+    point.module = 'fake_ext_pkg.stats'
+    _points(monkeypatch, [point])
+    monkeypatch.setattr(importlib.metadata, 'packages_distributions',
+                        lambda: {'fake_ext_pkg': ['clacoto-fake']})
+    assert cs.clacoto_stats_sections()[0]['plugin'] == 'clacoto-fake'
+
+
+def test_plugin_name_empty_without_any_metadata(monkeypatch):
+    """No dist, no module, no mapping — an empty plugin name, never a crash."""
+    _points(monkeypatch, [_Point('subagents', _registration())])
+    monkeypatch.setattr(importlib.metadata, 'packages_distributions', lambda: {})
+    assert cs.clacoto_stats_sections()[0]['plugin'] == ''
+
+
+def test_sidecar_section_carries_the_plugin_name(tmp_path, monkeypatch):
+    """The plugin-mode route names the plugin from the registry entry."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch, name='clacoto-fake')
+    found = cs.clacoto_stats_sections()
+    assert found[0]['plugin'] == 'clacoto-fake'
+
+
+def test_collected_section_head_carries_plugin():
+    """The folded report-model section keeps the plugin name for the renderer."""
+    sections = cs.clacoto_stats_sections_collect(
+        {'now': time.time()}, [_registration(plugin='clacoto-fake')])
+    assert sections[0]['plugin'] == 'clacoto-fake'
+
+
+# --- the retro sources: the extension records behind the base's Retro section -------------------
+
+def test_retro_sources_normalizes_records(monkeypatch):
+    """A source callable(window) -> list: rows land normalized, junk rows drop."""
+    def collect(window):
+        assert window['days'] == 30            # the base's window: days is an INT length
+        return [{'ts': 100.0, 'items': {'suggestions': ['x']}},
+                {'ts': 'bad', 'items': {}},    # a broken stamp drops the row
+                {'ts': 0, 'items': {}},        # no stamp — drops
+                {'ts': 200.0, 'items': 'not a dict'},   # a wrong items shape empties
+                'not a dict']                  # a non-dict row drops
+    _retro_points(monkeypatch, [_Point('dsh', collect)])
+    out = cs.clacoto_retro_sources({'days': 30, 'since': 0, 'until': 0, 'now': 0})
+    assert out[0] == {'ts': 100.0, 'project': '', 'session': '', 'card': '', 'source': '',
+                      'items': {'suggestions': ['x']}}
+    assert out[1]['items'] == {} and out[1]['ts'] == 200.0
+    assert len(out) == 2
+
+
+def test_retro_sources_broken_and_slow_are_dropped(monkeypatch):
+    """Failure-soft: a throwing or overrunning source contributes nothing, never a crash."""
+    monkeypatch.setattr(cs, 'CLACOTO_STATS_SECTION_TIMEOUT_S', 0.05)
+
+    def _boom(window):
+        raise RuntimeError('store gone')
+
+    def _slow(window):
+        time.sleep(0.5)
+        return [{'ts': 1.0}]
+    _retro_points(monkeypatch, [_Point('boom', _boom), _Point('slow', _slow),
+                                _Point('good', lambda w: [{'ts': 5.0, 'items': {}}]),
+                                _Point('not-callable', 'a string')])
+    out = cs.clacoto_retro_sources({})
+    assert [r['ts'] for r in out] == [5.0]
+
+
+def test_retro_sources_sidecar_row(tmp_path, monkeypatch):
+    """The plugin mode declares retro sources as `retro_sources` rows of the stats sidecar."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch)
+    out = cs.clacoto_retro_sources({'days': 30})
+    assert out == [{'ts': 1234.0, 'project': '/u/proj', 'session': '', 'card': 'c1',
+                    'source': 'card', 'items': {'suggestions': ['do it']}}]
+
+
+def test_retro_sources_sidecar_path_escape_is_rejected(tmp_path, monkeypatch):
+    """A retro_sources row pointing outside the install path is refused like a section row."""
+    _points(monkeypatch, [])
+    install, mod = _fake_plugin(tmp_path, monkeypatch)
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    (outside / (mod + '.py')).write_text(
+        'def retro_source(window):\n    return [{"ts": 1.0}]\n', encoding='utf-8')
+    (install / '.clacoto' / 'stats_sections.json').write_text(json.dumps(
+        {'contract': 1, 'sections': [], 'retro_sources': [
+            {'name': 'x', 'path': '../outside', 'module': mod, 'factory': 'retro_source'}]}),
+        encoding='utf-8')
+    assert cs.clacoto_retro_sources({}) == []
+
+
+def test_retro_sources_none_installed_is_empty(monkeypatch):
+    """The absent-plugin case the owner asked for: no sources — an empty list, no crash."""
+    _retro_points(monkeypatch, [])
+    assert cs.clacoto_retro_sources({'days': 30, 'now': time.time()}) == []
+
+
+def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
+    """The base Retro section: Usage right after Recipes, the seam window rides, records land.
+
+    The window the sources receive carries `days` as the INT length (the shape that once made a
+    plugin collect raise a TypeError) — a source must never subscript it.
+    """
+    seen = {}
+
+    def _fake_sources(window):
+        seen.update(window)
+        return [{'ts': time.time() - 60, 'project': '/u/proj-b', 'card': 'c1', 'session': '',
+                 'source': 'card', 'items': {'searched_not_found': ['merge two jsonl files'],
+                                             'suggestions': ['add a jsonl merger']}}]
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_retro_sources', _fake_sources)
+    monkeypatch.setattr('clacoto.tool_.tool_stats_retro._retro_nearest', lambda query: '')
+    model = _model(tmp_path, monkeypatch)
+    retro = next(s for s in model['sections'] if s['id'] == 'retro')
+    assert retro['group'] == 'Usage' and retro['order'] == 5
+    assert isinstance(seen['days'], int) and seen['days'] == 7
+    assert seen['since'] < seen['until'] <= seen['now']
+    assert 'merge two jsonl files' in {r['text'] for r in retro['items']['gaps'].values()}
+    assert 'add a jsonl merger' in {r['text'] for r in retro['items']['suggestions'].values()}
+    overview = next(s for s in model['sections'] if s['id'] == 'overview')
+    assert any(w.get('id') == 'retro_gaps' for w in overview['widgets'])
+
+
+def test_model_extension_section_carries_plugin(tmp_path, monkeypatch):
+    """A folded extension section keeps its plugin name in the model (the menu's second level)."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch, name='clacoto-fake')
+    model = _model(tmp_path, monkeypatch)
+    sec = next(s for s in model['sections'] if s['id'] == 'subagents')
+    assert sec['plugin'] == 'clacoto-fake'
+
+
+def test_model_a_base_section_id_owns_the_page(tmp_path, monkeypatch):
+    """A plugin registered under a BASE section id does not double the base's page.
+
+    The rule reads ids, never names: an older plugin build that still ships its own Retro page
+    drops, the base keeps its ONE copy, and the Overview gains no KPI from the loser.
+    """
+    _points(monkeypatch, [_Point('retro', _registration(id='retro', title='Subagent retro',
+                                                        group='Usage'))])
+    model = _model(tmp_path, monkeypatch)
+    ids = [s['id'] for s in model['sections']]
+    assert ids.count('retro') == 1
+    retro = next(s for s in model['sections'] if s['id'] == 'retro')
+    assert retro.get('plugin', '') == '' and any(w['type'] == 'gaps' for w in retro['widgets'])
+    overview = next(s for s in model['sections'] if s['id'] == 'overview')
+    assert not [w for w in overview['widgets'] if str(w.get('id', '')).startswith('ext_retro_')]
+
+
 def _collect_ok(window):
     day = datetime.fromtimestamp(window['now']).strftime('%Y-%m-%d')
     return {'data': {day: {'projX': {'runs': 5}}}, 'items': {'note': {'0': {'label': 'hi'}}}}
@@ -331,7 +493,10 @@ def _fake_plugin(tmp_path, monkeypatch, *, enabled=True, depends=True, sidecar=N
         "def subagents():\n"
         "    return {'contract': 1, 'id': 'subagents', 'title': 'Subagents', 'group': 'Extensions',\n"
         "            'order': 9, 'collect': lambda w: {'data': {}},\n"
-        "            'widgets': [{'type': 'kpi', 'id': 'cards', 'metric': 'cards', 'label': 'Cards'}]}\n")
+        "            'widgets': [{'type': 'kpi', 'id': 'cards', 'metric': 'cards', 'label': 'Cards'}]}\n"
+        "def retro_source(window):\n"
+        "    return [{'ts': 1234.0, 'project': '/u/proj', 'card': 'c1', 'source': 'card',\n"
+        "            'items': {'suggestions': ['do it']}}]\n")
     (install / 'scripts' / (mod_name + '.py')).write_text(src, encoding='utf-8')
     (install / '.claude-plugin' / 'plugin.json').write_text(
         json.dumps({'name': name, 'dependencies': ['clacoto@clacoto'] if depends else []}),
@@ -340,6 +505,8 @@ def _fake_plugin(tmp_path, monkeypatch, *, enabled=True, depends=True, sidecar=N
         sidecar = {'contract': 1,
                    'sections': [{'name': 'subagents', 'path': 'scripts', 'module': mod_name,
                                  'factory': 'subagents'}],
+                   'retro_sources': [{'name': 'dsh', 'path': 'scripts', 'module': mod_name,
+                                      'factory': 'retro_source'}],
                    'tool_roots': ['scripts']}
     (install / '.clacoto' / 'stats_sections.json').write_text(json.dumps(sidecar), encoding='utf-8')
     claude = home / '.claude'
@@ -354,3 +521,30 @@ def _fake_plugin(tmp_path, monkeypatch, *, enabled=True, depends=True, sidecar=N
     monkeypatch.setattr(sys, 'path', list(sys.path))
     monkeypatch.setattr(sys, 'modules', dict(sys.modules))
     return install, mod_name
+
+
+# --- helpers: the model, the stand-in dist, the retro-group points ------------------------------
+
+
+def _model(tmp_path, monkeypatch, **over):
+    return tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=time.time(), catalog=[],
+                            usage_path=str(tmp_path / 'u.jsonl'),
+                            recipes_path=str(tmp_path / 'r.jsonl'),
+                            missing_path=str(tmp_path / 'm.jsonl'),
+                            journal_path=str(tmp_path / 'j.jsonl'),
+                            tokens_cache_path=str(tmp_path / 't.json'),
+                            outcome_cache_path=str(tmp_path / 'o.json'), **over)
+
+
+class _Dist:
+    """A stand-in `point.dist` (Python 3.13+ exposes the distribution on the point)."""
+
+    def __init__(self, name):
+        self.name = name
+
+
+def _retro_points(monkeypatch, points):
+    """Points for the retro group only (the sections group stays empty)."""
+    monkeypatch.setattr(importlib.metadata, 'entry_points',
+                        lambda group=None: (points if group == cs.CLACOTO_RETRO_SOURCES_GROUP
+                                            else []))

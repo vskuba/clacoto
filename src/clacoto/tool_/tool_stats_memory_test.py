@@ -118,7 +118,7 @@ def test_section_sits_after_search_and_carries_the_map(tmp_path, only_temp_roots
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 12
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 13
     sections = [section['id'] for section in model['sections']]
     assert sections.index('search_memory') == sections.index('search') + 1
     section = next(one for one in model['sections'] if one['id'] == 'search_memory')

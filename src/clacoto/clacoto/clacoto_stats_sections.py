@@ -56,6 +56,19 @@ mode — `clacoto_stats_plugin_tool_roots` serves them to the stats origin class
 ENABLED installed plugins are read (the `clacoto_path` settings decision, the same one the plugin
 floors use). Entry points win a duplicate section id; the sidecar fills what they cannot see.
 
+Every normalized registration carries a `plugin` — the distribution name it was discovered under
+(the entry point's dist, the sidecar's plugin registry name). The report menu folds a plugin's
+sections under that real name (the dashboard's Plugins levels); the base and the renderer name no
+plugin, the name rides the data.
+
+The same discovery serves the base's Retro section through the entry-point group
+`clacoto.retro_sources`: a point (or a `retro_sources` row of the same sidecar) resolves to a
+callable `collect(window) -> list` of retro records, each `{ts, project, session, card, source,
+items}` — the shape a tool's own retrospective keeps. `clacoto_retro_sources(window)` calls every
+source time-boxed and failure-soft and returns the normalized records; `tool_.tool_stats_retro`
+merges them with the base's session rows into one ranked candidate list. The base names no
+extension: no sources installed, the section rides on the session rows alone.
+
 Discovery and collection are failure-soft (the `claude_plugin_ext` rule): a missing, broken or
 throwing entry point degrades to "not present"; a section whose `collect` raises, returns a wrong
 shape, or runs past `CLACOTO_STATS_SECTION_TIMEOUT_S` degrades to ONE "unavailable" line naming the
@@ -87,6 +100,13 @@ CLACOTO_STATS_SECTIONS_ORDER_DEFAULT = 100
 # The plugin-root sidecar a Claude Code plugin install declares its sections in (no pip dist,
 # no entry points there): `{"contract": 1, "sections": [{name, path, module, factory}], ...}`.
 CLACOTO_STATS_SECTIONS_SIDECAR = os.path.join('.clacoto', 'stats_sections.json')
+# The standard entry-point group an extension contributes its retro records under (the base's
+# Retro section merges them with its own session rows — `tool_.tool_stats_retro`). A point
+# resolves to a callable `collect(window) -> list` of records, each
+# `{ts, project, session, card, source, items}`; the sidecar declares the same callables for the
+# plugin mode as `retro_sources` rows of the stats sidecar file. The base names no extension:
+# no sources installed, the Retro section rides on the session rows alone.
+CLACOTO_RETRO_SOURCES_GROUP = 'clacoto.retro_sources'
 
 
 def clacoto_stats_sections() -> list:
@@ -96,10 +116,13 @@ def clacoto_stats_sections() -> list:
     plugin sidecar sections.
 
     Returns:
-        list: one dict per usable section — `{id, title, group, order, contract, collect, widgets}`.
-        A broken entry point, an unknown contract, a non-callable `collect`, an empty widget list or
-        a duplicate id drops the registration — failure-soft, never an exception. Entry points win a
-        duplicate id over the plugin sidecars (the pip mode is the canonical registration).
+        list: one dict per usable section — `{id, title, group, order, plugin, contract, collect,
+        widgets}`. `plugin` is the distribution name the registration was discovered under (the
+        entry point's dist, the sidecar's plugin registry name; empty when metadata cannot answer)
+        — the report menu folds a plugin's sections under its real name. A broken entry point, an
+        unknown contract, a non-callable `collect`, an empty widget list or a duplicate id drops
+        the registration — failure-soft, never an exception. Entry points win a duplicate id over
+        the plugin sidecars (the pip mode is the canonical registration).
     """
     out, seen = [], set()
     try:
@@ -110,7 +133,7 @@ def clacoto_stats_sections() -> list:
         registration = _load(point)
         if registration is None:
             continue
-        norm = _normalize(registration, point.name)
+        norm = _normalize(registration, point.name, _point_plugin(point))
         if norm is None or norm['id'] in seen:
             continue
         seen.add(norm['id'])
@@ -138,7 +161,7 @@ def clacoto_stats_plugin_tool_roots() -> list:
         list[str]: absolute existing directories, deduplicated, in registry order.
     """
     out, seen = [], set()
-    for install, data in _plugin_sidecars():
+    for _name, install, data in _plugin_sidecars():
         for rel in data.get('tool_roots') or []:
             floor = _sidecar_inside(install, rel)
             if floor is None or not floor.is_dir():
@@ -160,10 +183,10 @@ def clacoto_stats_sections_collect(window: dict, registrations: list | None = No
         registrations: ready normalized registrations (tests); empty — discovered via entry points.
 
     Returns:
-        list: one `{id, title, group, order, data, items, widgets}` per section, in discovery order,
-        deduplicated by id (first wins). A section whose collect raises, returns a wrong shape or
-        overruns the timeout becomes ONE "unavailable" line naming the error class — never a crash,
-        never a broken report.
+        list: one `{id, title, group, order, plugin, data, items, widgets}` per section, in
+        discovery order, deduplicated by id (first wins). A section whose collect raises, returns
+        a wrong shape or overruns the timeout becomes ONE "unavailable" line naming the error
+        class — never a crash, never a broken report.
     """
     regs = clacoto_stats_sections() if registrations is None else registrations
     out, seen = [], set()
@@ -175,8 +198,109 @@ def clacoto_stats_sections_collect(window: dict, registrations: list | None = No
     return out
 
 
+def clacoto_retro_sources(window: dict) -> list:
+    """The retro records installed extensions contribute (group `clacoto.retro_sources`).
+
+    Search: discover extension retro records, retro sources entry point, plugin retro contribution.
+
+    Each point — and each `retro_sources` row of the plugins' `.clacoto/stats_sections.json`
+    sidecar (the plugin mode) — resolves to a callable `collect(window) -> list` of records;
+    every record is normalized to `{ts, project, session, card, source, items}` and the unusable
+    rows drop. Failure-soft like the sections: a missing, broken or throwing source contributes
+    nothing — never a crash, never a broken report; each collect is time-boxed. The base names no
+    extension: no sources installed, the answer is an empty list.
+
+    Args:
+        window: `{since, until, days, now, project, root}` — the interval the base collected;
+            passed through to each source, which may ignore it (the base filters too).
+
+    Returns:
+        list: normalized records in discovery order.
+    """
+    out = []
+    for collect in _retro_source_collects():
+        result, _error = _collect_timeboxed(collect, dict(window or {}),
+                                            CLACOTO_STATS_SECTION_TIMEOUT_S)
+        if not isinstance(result, list):
+            continue
+        for row in result:
+            record = _retro_record(row)
+            if record is not None:
+                out.append(record)
+    return out
+
+
+def _retro_source_collects() -> list:
+    """The retro-source callables: entry points first, plugin sidecars second; broken ones drop."""
+    out = []
+    try:
+        points = importlib.metadata.entry_points(group=CLACOTO_RETRO_SOURCES_GROUP)
+    except Exception:  # noqa: BLE001 — no metadata backend: entry-point mode contributes nothing
+        points = []
+    for point in points:
+        try:
+            obj = point.load()
+        except Exception:  # noqa: BLE001 — a broken extension is "not present", never a crash
+            continue
+        if callable(obj):
+            out.append(obj)
+    for _name, install, data in _plugin_sidecars():
+        for row in data.get('retro_sources') or []:
+            collect = _sidecar_retro_source(install, row)
+            if collect is not None:
+                out.append(collect)
+    return out
+
+
+def _sidecar_retro_source(install: str, row):
+    """One sidecar `retro_sources` row → the collect callable; the import runs time-boxed.
+
+    The row names the collect itself (`module` + `factory` attribute), a callable
+    `collect(window) -> list` — the same object the entry point resolves to.
+    """
+    if not isinstance(row, dict):
+        return None
+    module = str(row.get('module') or '').strip()
+    factory = str(row.get('factory') or '').strip()
+    if not module or not factory:
+        return None
+    floor = _sidecar_inside(install, row.get('path')) if row.get('path') else Path(install).resolve()
+    if floor is None or not floor.is_dir():
+        return None
+
+    def load():
+        entry = str(floor)
+        if entry not in sys.path:
+            sys.path.insert(0, entry)
+        return getattr(importlib.import_module(module), factory)
+
+    result, error = _collect_timeboxed(lambda _window: load(), {}, CLACOTO_STATS_SECTION_TIMEOUT_S)
+    if error is not None or not callable(result):
+        return None
+    return result
+
+
+def _retro_record(row):
+    """One contributed retro record to the fixed shape; a row without a usable stamp drops."""
+    if not isinstance(row, dict):
+        return None
+    try:
+        ts = float(row.get('ts') or 0)
+    except (TypeError, ValueError):
+        return None
+    if ts <= 0:
+        return None
+    items = row.get('items')
+    return {'ts': ts,
+            'project': str(row.get('project') or ''),
+            'session': str(row.get('session') or ''),
+            'card': str(row.get('card') or ''),
+            'source': str(row.get('source') or ''),
+            'items': items if isinstance(items, dict) else {}}
+
+
 def _plugin_sidecars() -> list:
-    """`(install_path, sidecar_data)` for every enabled installed plugin with a readable sidecar.
+    """`(plugin_name, install_path, sidecar_data)` for every enabled installed plugin with a sidecar.
 
     The registry and the enabled decision are the `clacoto_path` helpers (the same ones the plugin
     floors read) — a wheel ships no `clacoto_path`, so the import is failure-soft: no plugin mode.
@@ -203,16 +327,16 @@ def _plugin_sidecars() -> list:
         except Exception:  # noqa: BLE001 — any plugin failure (registry, manifest, sidecar) degrades alone
             continue
         if isinstance(data, dict) and data.get('contract') == CLACOTO_STATS_SECTIONS_CONTRACT:
-            out.append((install, data))
+            out.append((name, install, data))
     return out
 
 
 def _plugin_sidecar_sections() -> list:
     """Normalized section registrations from the installed enabled plugins' sidecars."""
     out = []
-    for install, data in _plugin_sidecars():
+    for name, install, data in _plugin_sidecars():
         for row in data.get('sections') or []:
-            norm = _sidecar_section(install, row)
+            norm = _sidecar_section(install, row, name)
             if norm is not None:
                 out.append(norm)
     return out
@@ -233,7 +357,7 @@ def _sidecar_inside(install: str, rel) -> Path | None:
     return floor
 
 
-def _sidecar_section(install: str, row) -> dict | None:
+def _sidecar_section(install: str, row, plugin: str = '') -> dict | None:
     """One sidecar section row → a normalized registration; the import + factory run time-boxed."""
     if not isinstance(row, dict):
         return None
@@ -255,12 +379,13 @@ def _sidecar_section(install: str, row) -> dict | None:
     result, error = _collect_timeboxed(lambda _window: load(), {}, CLACOTO_STATS_SECTION_TIMEOUT_S)
     if error is not None:
         return None
-    return _normalize(result, str(row.get('name') or module))
+    return _normalize(result, str(row.get('name') or module), plugin)
 
 
 def _collect_section(reg: dict, window: dict) -> dict:
     """One registration → a report-model section; a failed collect degrades to 'unavailable'."""
-    head = {'id': reg['id'], 'title': reg['title'], 'group': reg['group'], 'order': reg['order']}
+    head = {'id': reg['id'], 'title': reg['title'], 'group': reg['group'], 'order': reg['order'],
+            'plugin': str(reg.get('plugin') or '')}
     result, error = _collect_timeboxed(reg['collect'], window, CLACOTO_STATS_SECTION_TIMEOUT_S)
     if error is not None:
         return {**head, 'data': {},
@@ -310,7 +435,27 @@ def _load(point):
         return None
 
 
-def _normalize(registration, fallback_name: str) -> dict | None:
+def _point_plugin(point) -> str:
+    """The distribution name an entry point belongs to — the report menu's plugin level.
+
+    `point.dist` answers on Python 3.13+; older readers map the point's top-level module through
+    the installed distributions. Failure-soft: no metadata answer — an empty name, and the
+    section rides the plain group (the renderer keeps no plugin names of its own).
+    """
+    try:
+        dist = getattr(point, 'dist', None)
+        name = str(getattr(dist, 'name', '') or '')
+        if name:
+            return name
+        top = str(getattr(point, 'module', '') or '').split('.')[0]
+        if not top:
+            return ''
+        return str((importlib.metadata.packages_distributions().get(top) or [''])[0])
+    except Exception:  # noqa: BLE001 — no metadata: the plugin level stays empty
+        return ''
+
+
+def _normalize(registration, fallback_name: str, plugin: str = '') -> dict | None:
     """One registration dict to the fixed schema; a wrong contract or shape is dropped."""
     if not isinstance(registration, dict):
         return None
@@ -334,19 +479,24 @@ def _normalize(registration, fallback_name: str) -> dict | None:
             'title': str(registration.get('title') or sid),
             'group': str(registration.get('group') or CLACOTO_STATS_SECTIONS_GROUP_DEFAULT),
             'order': order,
+            'plugin': str(plugin or registration.get('plugin') or ''),
             'contract': CLACOTO_STATS_SECTIONS_CONTRACT,
             'collect': collect,
             'widgets': widgets}
 
 
 def _main(argv) -> int:
-    """CLI: print the discovered report sections (discovery only — no collect)."""
+    """CLI: print the discovered report sections and retro sources (discovery only — no collect)."""
     found = clacoto_stats_sections()
     print(f'{len(found)} report section(s) via entry-point group {CLACOTO_STATS_SECTIONS_GROUP!r} '
           f'and the plugin sidecar {CLACOTO_STATS_SECTIONS_SIDECAR!r}')
     for section in found:
-        print(f"  {section['id']} ({section['group']}, order {section['order']}): "
+        plugin = f', plugin {section["plugin"]}' if section.get('plugin') else ''
+        print(f"  {section['id']} ({section['group']}, order {section['order']}{plugin}): "
               f"{section['title']} — {len(section['widgets'])} widget(s)")
+    sources = sum(1 for _ in _retro_source_collects())
+    print(f'{sources} retro source(s) via entry-point group {CLACOTO_RETRO_SOURCES_GROUP!r} '
+          'and the plugin sidecar')
     return 0
 
 

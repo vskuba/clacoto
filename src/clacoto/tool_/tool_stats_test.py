@@ -370,12 +370,12 @@ def test_recipes_chain_marks(tmp_path):
 
 
 def test_model_shape_and_sections(tmp_path):
-    """The model carries version, live meta, ordered days and the twelve sections with widget specs."""
+    """The model carries version, live meta, ordered days and the thirteen sections with widget specs."""
     model = _model(tmp_path)
     assert model['version'] == TOOL_STATS_MODEL_VERSION and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
-    assert ids == ['overview', 'tools', 'search', 'search_memory', 'recipes', 'clacoto',
+    assert ids == ['overview', 'tools', 'search', 'search_memory', 'recipes', 'retro', 'clacoto',
                    'code_lint', 'hooks', 'tokens', 'deploy', 'development', 'projects']
     assert model['days'] and model['days'] == sorted(model['days'])
     for section in model['sections']:
@@ -803,7 +803,7 @@ def test_model_origin_three_valued(tmp_path, monkeypatch):
     monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_tool_roots',
                         lambda: [str(root)])
     monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections._plugin_sidecars',
-                        lambda: [(str(install), {})])
+                        lambda: [('fake-ext', str(install), {})])
     names = ['claude_.session.claude_session_goal', 'dsh_.dsh_board_cli', 'dsh-board',
              'clacoto.tool_.tool_stats', 'proj_.my_tool']
     usage = _write(tmp_path, 'usage.jsonl', [

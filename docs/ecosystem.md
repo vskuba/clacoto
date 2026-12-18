@@ -296,6 +296,11 @@ subagents_section = {
 }
 ```
 
+The folded section carries one more field the extension does **not** declare: `plugin` — the
+distribution name discovery found (the entry point's dist, the sidecar's plugin registry name).
+The report menu folds a plugin's pages under that real name; neither the base nor the renderer
+names any plugin.
+
 **The discovery side lives in the base** — `clacoto.clacoto.clacoto_stats_sections`:
 
 * `clacoto_stats_sections()` discovers registrations from **two sources** and merges them:
@@ -306,7 +311,7 @@ subagents_section = {
   id present in both sources resolves to the **entry point** (the pip install is canonical).
 * `clacoto_stats_sections_collect(window)` runs each `collect(window)` in a daemon thread joined
   with a `CLACOTO_STATS_SECTION_TIMEOUT_S` (3 s) timeout and folds the result into a report-model
-  section `{id, title, group, order, data, items, widgets}`. A collect that **raises, returns a
+  section `{id, title, group, order, plugin, data, items, widgets}`. A collect that **raises, returns a
   wrong shape, or overruns the timeout** degrades to ONE "unavailable" line naming the error class
   — it never breaks the report. The timed-out thread is abandoned (daemon).
 * `tool_stats_model` appends these sections after the base ones; their days extend the "all"
@@ -328,8 +333,10 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
 {
   "contract": 1,
   "sections": [
-    {"name": "subagents", "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "subagents"},
-    {"name": "retro",     "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "retro"}
+    {"name": "subagents", "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "subagents"}
+  ],
+  "retro_sources": [
+    {"name": "dsh", "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "retro_source"}
   ],
   "tool_roots": ["scripts"]
 }
@@ -339,6 +346,26 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   `path` is a **plugin-relative** directory added to `sys.path` (an absolute path or one escaping
   the install path is refused); `module` + `factory` address the same registration object the entry
   point names. The import and the factory call are time-boxed exactly like a collect.
+* `retro_sources[]` (optional) — the same row shape, naming the retro collects of the paragraph
+  below.
+
+**Retro sources — the entry-point group `clacoto.retro_sources`.** The report's **Retro** section
+belongs to the base: it merges the session stream (searches answered nothing or weakly, tasks
+solved without a found tool, gate denies) with what the installed tools' own retrospectives report.
+An extension contributes records, never a section:
+
+```toml
+# extension's pyproject.toml
+[project.entry-points."clacoto.retro_sources"]
+dsh = "dsh_.dsh_stats_sections:retro_source"
+```
+
+The point (or the sidecar row) resolves to a callable `collect(window) -> list` of records, each
+`{ts, project, session, card, source, items}` with items `searched_not_found`, `hand_written`,
+`gate_blocks`, `time_sinks`, `suggestions` — the shape a tool's retrospective keeps. The base
+normalizes, filters on the window and merges same-intent rows with `clacoto_retro_sources(window)`
+(`clacoto.clacoto.clacoto_stats_sections`), failure-soft and time-boxed like the sections. The
+base names no extension: no sources installed, the section rides on the session rows alone.
 * `tool_roots[]` (optional) — the extension's tool-root directories, plugin-relative, resolved
   inside the install path. The report's **origin** classifier reads them
   (`clacoto_stats_plugin_tool_roots()`) so a tool launched from an extension is attributed to the
@@ -362,7 +389,8 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
 * A KPI that is a **ratio** must say what it is a ratio of (and whether it can exceed 100%); an
   accumulated saving against one window's quota is labelled as such, not shown as a bare percent.
 
-The widget vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`, `searchlog`) and the
+The widget vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`, `searchlog`,
+`gaps`) and the
 semantic colour tokens live in the dashboard's one layout
 (`clacoto_dashboard/report_/assets/tool_report.html`); a widget spec
 names a **meaning** (e.g. a series `kind: "failure"`), the renderer picks the token — so a new
