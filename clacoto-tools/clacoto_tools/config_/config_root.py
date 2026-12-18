@@ -3,7 +3,7 @@
 The module answers the layout questions every one-off script works out again from
 scratch — and gets wrong in the same way. It is the **tool side** of the layout
 contract (the core/tools split): stdlib only, every place resolved by the module's
-own location, no core import. `clacoto-extension` and the hooks (`hooks/claude_hook/`)
+own location, no core import. Extension plugins and the hooks (`hooks/claude_hook/`)
 should import their root/layout answers from here; the core `project.project` keeps
 the old names as deprecated aliases re-exported from this module.
 

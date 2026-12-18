@@ -70,7 +70,7 @@ def test_root_clacoto_project_root_relative_is_ignored(tmp_path, monkeypatch):
 
 
 def test_root_clacoto_root_is_not_the_project_override(tmp_path, monkeypatch):
-    """`CLACOTO_ROOT` means the LAYER root (clacoto-extension sets it) — it must not move the project."""
+    """`CLACOTO_ROOT` means the LAYER root (an extension plugin sets it) — it must not move the project."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
     baseline = cr.config_root_project_root()
