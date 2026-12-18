@@ -147,30 +147,6 @@ class GithubOps:
                               capture_output=True).returncode == 0
 
 
-def _project_release_ls_remote(repo: str, pattern: str) -> str:
-    out = _project_release_git(repo, 'ls-remote', 'origin', pattern)
-    return out.split('\t')[0].strip() if out.strip() else ''
-
-
-def _project_release_git(repo: str, *argv: str) -> str:
-    # `config_root_git` silently reduces a refusal to an empty string — for a push/tag that is not allowed.
-    from clacoto.commit_.commit_pr_ship import commit_pr_ship_retry
-    return commit_pr_ship_retry(['git', '-C', repo, *argv], repo)
-
-
-def _project_release_gh(repo: str, *argv: str) -> str:
-    from clacoto.commit_.commit_pr_ship import commit_pr_ship_retry
-    return commit_pr_ship_retry(['gh', *argv], repo)
-
-
-def _project_release_pr_url(repo: str, number) -> str:
-    try:
-        out = _project_release_gh(repo, 'pr', 'view', str(number), '--json', 'url')
-        return json.loads(out).get('url', '')
-    except Exception:                                     # the url is a report detail, not a step
-        return ''
-
-
 # ----------------------------------------------------------------------- the flow
 
 @dataclass
@@ -317,16 +293,6 @@ class ReleaseFlow:
                              cmd=f'release-{step.step}', runs_dir=self.state_dir)
         return steps
 
-    def _is_prod(self, env: str) -> bool:
-        """Whether the environment is production: EnvRegistry is asked; without it — by the names prod/production.
-
-        An environment missing from the registry is a refusal, not a "not prod": a typo in `--env`
-        must not lift the `--yes-prod` requirement from a deploy.
-        """
-        if self.env_reg is not None:
-            return project_env_is_prod(self.env_reg, env)  # ValueError: an unknown environment
-        return env in ('prod', 'production')
-
     # --------------------------------------------------- the steps (outward)
 
     def step_branch(self, step: ReleaseStep) -> None:
@@ -409,6 +375,16 @@ class ReleaseFlow:
         """What has been verified in the environment; empty — unknown, the step will repeat."""
         return ''
 
+    def _is_prod(self, env: str) -> bool:
+        """Whether the environment is production: EnvRegistry is asked; without it — by the names prod/production.
+
+        An environment missing from the registry is a refusal, not a "not prod": a typo in `--env`
+        must not lift the `--yes-prod` requirement from a deploy.
+        """
+        if self.env_reg is not None:
+            return project_env_is_prod(self.env_reg, env)  # ValueError: an unknown environment
+        return env in ('prod', 'production')
+
 
 def project_release_text(steps: list, task: str, dry: bool) -> str:
     """
@@ -447,6 +423,32 @@ def project_release_flow(root: str = '.'):
                                 f'{PROJECT_TOOLS_NS}clacoto_release')
     factory = getattr(module, 'clacoto_release_flow', None) if module else None
     return factory() if callable(factory) else None
+
+
+# ----------------------------------------------------------------------- git plumbing
+
+def _project_release_ls_remote(repo: str, pattern: str) -> str:
+    out = _project_release_git(repo, 'ls-remote', 'origin', pattern)
+    return out.split('\t')[0].strip() if out.strip() else ''
+
+
+def _project_release_git(repo: str, *argv: str) -> str:
+    # `config_root_git` silently reduces a refusal to an empty string — for a push/tag that is not allowed.
+    from clacoto.commit_.commit_pr_ship import commit_pr_ship_retry
+    return commit_pr_ship_retry(['git', '-C', repo, *argv], repo)
+
+
+def _project_release_gh(repo: str, *argv: str) -> str:
+    from clacoto.commit_.commit_pr_ship import commit_pr_ship_retry
+    return commit_pr_ship_retry(['gh', *argv], repo)
+
+
+def _project_release_pr_url(repo: str, number) -> str:
+    try:
+        out = _project_release_gh(repo, 'pr', 'view', str(number), '--json', 'url')
+        return json.loads(out).get('url', '')
+    except Exception:                                     # the url is a report detail, not a step
+        return ''
 
 
 # ----------------------------------------------------------------------------

@@ -150,52 +150,6 @@ class _Parser:
         self._text = text
         self._at = 0
 
-    # -- the token stream
-
-    def _peek(self) -> tuple | None:
-        return self._tokens[self._at] if self._at < len(self._tokens) else None
-
-    def _next(self) -> tuple:
-        token = self._peek()
-        if token is None:
-            raise GraphQLOperationError('the document ran out', len(self._text))
-        self._at += 1
-        return token
-
-    def _keyword(self, word: str) -> bool:
-        token = self._peek()
-        if token and token[0] == 'name' and token[1] == word:
-            self._at += 1
-            return True
-        return False
-
-    def _interp(self) -> bool:
-        """Skip the token `http_graphql_script` replaced `${…}` with."""
-        token = self._peek()
-        if token and token[0] == 'name' and HTTP_GRAPHQL_DOCUMENT_INTERP_RE.match(token[1]):
-            self._at += 1
-            return True
-        return False
-
-    def _punct(self, char: str) -> bool:
-        token = self._peek()
-        if token and token[0] == 'punct' and token[1] == char:
-            self._at += 1
-            return True
-        return False
-
-    def _expect_punct(self, char: str) -> None:
-        if not self._punct(char):
-            token = self._peek()
-            raise GraphQLOperationError(f'{char!r} was expected', token[2] if token else len(self._text))
-
-    def _name(self) -> str:
-        token = self._peek()
-        if not token or token[0] != 'name':
-            raise GraphQLOperationError('a name was expected', token[2] if token else len(self._text))
-        self._at += 1
-        return token[1]
-
     # -- document
 
     def document(self) -> tuple[list, list]:
@@ -276,36 +230,6 @@ class _Parser:
             items.append(self._field())
         return items
 
-    def _fragment_part(self, pos: int):
-        token = self._peek()
-        if token is None or (token[0] == 'punct' and token[1] == '{'):
-            return GraphQLInlineFragment(type_name='', selections=self.selections(), pos=pos)
-        if token[0] == 'name' and token[1] == 'on':
-            self._at += 1
-            return GraphQLInlineFragment(type_name=self._name(),
-                                         selections=self.selections(), pos=pos)
-        self._directives()
-        return GraphQLFragmentSpread(name=self._name(), pos=pos)
-
-    def _field(self) -> GraphQLField:
-        token = self._next()
-        field = GraphQLField(name=token[1], pos=token[2])
-        if self._punct(':'):
-            field.alias = field.name
-            field.name = self._name()
-        if self._punct('('):
-            while not self._punct(')'):
-                arg_pos = self._peek()[2] if self._peek() else len(self._text)
-                name = self._name()
-                self._expect_punct(':')
-                field.args.append(GraphQLArgument(name=name, value=self.value(), pos=arg_pos))
-                if not self._peek():
-                    raise GraphQLOperationError('unclosed arguments', len(self._text))
-        self._directives()
-        if self._punct('{'):
-            field.selections = self.selections_rest()
-        return field
-
     def selections_rest(self) -> list:
         """A selection whose `{` is already taken off."""
         self._at -= 1
@@ -356,6 +280,82 @@ class _Parser:
         else:
             base = self._name()
         return base + ('!' if self._punct('!') else '')
+
+    # -- the token stream and the helpers
+
+    def _peek(self) -> tuple | None:
+        return self._tokens[self._at] if self._at < len(self._tokens) else None
+
+    def _next(self) -> tuple:
+        token = self._peek()
+        if token is None:
+            raise GraphQLOperationError('the document ran out', len(self._text))
+        self._at += 1
+        return token
+
+    def _keyword(self, word: str) -> bool:
+        token = self._peek()
+        if token and token[0] == 'name' and token[1] == word:
+            self._at += 1
+            return True
+        return False
+
+    def _interp(self) -> bool:
+        """Skip the token `http_graphql_script` replaced `${…}` with."""
+        token = self._peek()
+        if token and token[0] == 'name' and HTTP_GRAPHQL_DOCUMENT_INTERP_RE.match(token[1]):
+            self._at += 1
+            return True
+        return False
+
+    def _punct(self, char: str) -> bool:
+        token = self._peek()
+        if token and token[0] == 'punct' and token[1] == char:
+            self._at += 1
+            return True
+        return False
+
+    def _expect_punct(self, char: str) -> None:
+        if not self._punct(char):
+            token = self._peek()
+            raise GraphQLOperationError(f'{char!r} was expected', token[2] if token else len(self._text))
+
+    def _name(self) -> str:
+        token = self._peek()
+        if not token or token[0] != 'name':
+            raise GraphQLOperationError('a name was expected', token[2] if token else len(self._text))
+        self._at += 1
+        return token[1]
+
+    def _fragment_part(self, pos: int):
+        token = self._peek()
+        if token is None or (token[0] == 'punct' and token[1] == '{'):
+            return GraphQLInlineFragment(type_name='', selections=self.selections(), pos=pos)
+        if token[0] == 'name' and token[1] == 'on':
+            self._at += 1
+            return GraphQLInlineFragment(type_name=self._name(),
+                                         selections=self.selections(), pos=pos)
+        self._directives()
+        return GraphQLFragmentSpread(name=self._name(), pos=pos)
+
+    def _field(self) -> GraphQLField:
+        token = self._next()
+        field = GraphQLField(name=token[1], pos=token[2])
+        if self._punct(':'):
+            field.alias = field.name
+            field.name = self._name()
+        if self._punct('('):
+            while not self._punct(')'):
+                arg_pos = self._peek()[2] if self._peek() else len(self._text)
+                name = self._name()
+                self._expect_punct(':')
+                field.args.append(GraphQLArgument(name=name, value=self.value(), pos=arg_pos))
+                if not self._peek():
+                    raise GraphQLOperationError('unclosed arguments', len(self._text))
+        self._directives()
+        if self._punct('{'):
+            field.selections = self.selections_rest()
+        return field
 
     def _directives(self) -> None:
         while self._punct('@'):

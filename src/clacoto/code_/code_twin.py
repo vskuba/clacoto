@@ -125,24 +125,6 @@ class _Norm(ast.NodeTransformer):
     def __init__(self):
         self.names, self.consts = {}, {}
 
-    @staticmethod
-    def _slot(seen: dict, key) -> str:
-        """The name's slot in order of first appearance: `_0`, `_1`…
-
-        ⚠ The method did not exist at all — three `visit_*` below called it from the first
-        version, and `code_twin` fell with `AttributeError` on any non-empty body. That is,
-        the "matching bodies" check promised by the rules (§4.2, "Auto-check") did not work
-        a single time since the moment it was written.
-
-        ⚠⚠ A separate table for each kind of name (`names`, `consts`) — not a trifle:
-        a shared one would fold a variable and a string literal into one slot, and two
-        bodies differing **only** by a settings key would become twins.
-        """
-        if key not in seen:
-            seen[key] = f'_{len(seen)}'
-
-        return seen[key]
-
     def visit_Name(self, node):
         node = self.generic_visit(node)
         node.id = self._slot(self.names, node.id)
@@ -157,6 +139,24 @@ class _Norm(ast.NodeTransformer):
         # difference lives exactly there, and it must not hide in the literal.
         node.value = self._slot(self.consts, repr(node.value))
         return node
+
+    @staticmethod
+    def _slot(seen: dict, key) -> str:
+        """The name's slot in order of first appearance: `_0`, `_1`…
+
+        ⚠ The method did not exist at all — the three `visit_*` above called it from the
+        first version, and `code_twin` fell with `AttributeError` on any non-empty body.
+        That is, the "matching bodies" check promised by the rules (§4.2, "Auto-check")
+        did not work a single time since the moment it was written.
+
+        ⚠⚠ A separate table for each kind of name (`names`, `consts`) — not a trifle:
+        a shared one would fold a variable and a string literal into one slot, and two
+        bodies differing **only** by a settings key would become twins.
+        """
+        if key not in seen:
+            seen[key] = f'_{len(seen)}'
+
+        return seen[key]
 
 
 if __name__ == '__main__':
