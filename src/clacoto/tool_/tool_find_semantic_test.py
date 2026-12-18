@@ -46,10 +46,15 @@ def test_switch_off_gives_no_block(monkeypatch):
 
 
 def test_hint_names_the_flag_only_while_enabled(monkeypatch):
-    """The top-up hint lives while meaning is on; a switched-off meaning is not advertised.
-    Neither branch warms the model: the hint looks only into env."""
+    """The top-up hint lives while meaning is on and the encoder is reachable; a switched-off meaning
+    is not advertised, and an unreachable one is told honestly instead of promising the flag.
+    Neither branch warms the model: the hint looks into env and a cheap reachability check."""
+    import clacoto.tool_.tool_semantic_encoder as svc
     monkeypatch.delenv(sem.TOOL_FIND_SEMANTIC_ENV, raising=False)
+    monkeypatch.setattr(svc, 'tool_semantic_encoder_available', lambda: True)
     assert sem.tool_find_semantic_hint() == f'  by meaning — `{sem.TOOL_FIND_SEMANTIC_FLAG}`'
+    monkeypatch.setattr(svc, 'tool_semantic_encoder_available', lambda: False)
+    assert sem.tool_find_semantic_hint() == sem.TOOL_FIND_SEMANTIC_HINT_OFF
     monkeypatch.setenv(sem.TOOL_FIND_SEMANTIC_ENV, '0')
     assert sem.tool_find_semantic_hint() == ''
 
@@ -272,6 +277,16 @@ def test_real_semantic_encoder_is_forbidden_in_tests(no_real_semantic_model):
     """The guard fixture holds: the encoder slot raises instead of loading bge-m3 (~1 GB)."""
     with pytest.raises(AssertionError, match='must not load in tests'):
         sem._SEMANTIC_ENCODER(['a query'])
+
+
+def test_none_encoder_degrades_to_no_hits(tmp_path, tree, monkeypatch):
+    """An encoder that answers None — the service is unreachable and there are no local deps:
+    the index builds empty, hits and the block are empty; the top-up skips quietly, no crash."""
+    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tree)   # hermetic: the shared layer is this tree
+    index = ToolFindSemanticIndex([tree], encoder=lambda texts: None, cache=tmp_path / 'none.npz')
+    assert index.hits('screen screenshot') == []
+    monkeypatch.setattr(sem, '_SEMANTIC_ENCODER', lambda texts: None)
+    assert tool_find_semantic_block('screen screenshot', roots=[tree]) == ''
 
 
 @pytest.fixture(autouse=True)

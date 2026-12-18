@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 153 exact variables and 14 open families.
+The layer declares 158 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -103,6 +103,11 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_FIND_ROOTS` | extra roots the tool search walks | `(empty)` | no | tool_/tool_find.py | no | — |
 | `TOOL_FIND_RERANK` | rerank the word-search results | `1` | no | tool_/tool_find_rerank.py | no | — |
 | `TOOL_FIND_SEMANTIC` | the semantic top-up block of the tool search | `1` | no | tool_/tool_find_semantic.py | no | — |
+| `TOOL_SEMANTIC_SERVICE` | the shared semantic encoder service: 0 — every consumer encodes in-process; unset — on, one service per machine spawned on first need (the base clacoto plugin owns the model) | `1` | no | tool_/tool_semantic_encoder.py | no | — |
+| `TOOL_SEMANTIC_SERVICE_IDLE_MIN` | idle minutes before the encoder service exits | `15` | no | tool_/tool_semantic_encoder.py | no | — |
+| `TOOL_SEMANTIC_SERVICE_SOCK` | the service unix socket path (tests, overrides) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
+| `TOOL_SEMANTIC_SERVICE_PY` | the interpreter the encoder service spawns from; empty — the first candidate with onnxruntime and tokenizers (the base plugin venv first) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
+| `TOOL_SEMANTIC_SERVICE_WAIT` | seconds a spawned encoder service gets to answer; empty — 30 | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_FIND_JOURNAL_FILE` | the search-journal file | `(empty)` | no | tool_/tool_find_journal.py | no | — |
 | `TOOL_FIND_MEASURE_DEV` | the blind-dev measure file of the search | `~/.cache/tool-find/blind-dev.json` | no | tool_/tool_find_semantic_measure.py | no | — |
 | `TOOL_FIND_MEASURE_ROOT` | the root the search measure runs over | `(empty)` | no | tool_/tool_find_semantic_measure.py | no | — |

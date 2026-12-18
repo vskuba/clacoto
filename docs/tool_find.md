@@ -523,6 +523,19 @@ stderr per process), the search works as before. Turn off: `TOOL_FIND_SEMANTIC=0
 off, the search is only lexical. The top-up itself can be called manually:
 `python3 -m clacoto.tool_.tool_find_semantic "grab a picture from the phone"`.
 
+One encoder for the whole machine (owner decision 18.12): the base clacoto plugin owns the model —
+`clacoto.tool_.tool_semantic_encoder` is a small service (a daemon over an owner-only unix socket
+in `~/.cache/clacoto-semantic/`, spawned lazily on the first need, idle-exit after
+`TOOL_SEMANTIC_SERVICE_IDLE_MIN` minutes, one instance via a lock file). Every consumer — `cct find`
+in any project, the recipe search — asks it through a small client instead of loading its own copy:
+the service keeps one model in memory for all processes, and a project without onnxruntime/tokenizers
+still gets the semantic block. The client falls back to the in-process model where the deps happen
+to be importable, and answers `None` quietly when nothing is there — the lexical search stands on
+its own either way. Service knobs: `TOOL_SEMANTIC_SERVICE=0` (service off — everyone encodes
+in-process), `TOOL_SEMANTIC_SERVICE_PY` (the interpreter it spawns from), `TOOL_SEMANTIC_SERVICE_SOCK`
+(path override, tests). Manage by hand: `python3 -m clacoto.tool_.tool_semantic_encoder --status`
+(ping) / `--stop` (ask it to exit).
+
 ⚠ Lazy call. The model and index cost ~1.8 s on a warm process, and they warm up even when the
 lexis already answered confidently. Therefore the top-up is called **conditionally**
 (`tool_find_semantic_needed`): only when the answer is weak — no finding reached the confidence
@@ -530,7 +543,9 @@ threshold (`TOOL_FIND_WEAK`, §2) or fewer than three are shown — or when it i
 `--sem` (like `--all`). On confident lexis instead of the block one line is printed "by meaning —
 `--sem`", and a warm `tool_find` fits in ~0.5 s instead of ~2.5 s. The threshold looks at the
 coverage of the findings (`coverage`); a local project finding has no coverage — it counts as full.
-The hint is not printed when the meaning is off — that is what the same `TOOL_FIND_SEMANTIC=0` is for.
+The hint is not printed when the meaning is off — that is what the same `TOOL_FIND_SEMANTIC=0` is for;
+and when the encoder is not reachable at all, the `--sem` promise is replaced by one honest line
+naming the base plugin as the owner (the hint checks reachability cheaply — a stat and a ping at most).
 
 Why (measurement on a blind set of queries): the visibility of the needed tool among the shown
 outputs grew from 62% to 72% on clacoto and from 76% to 94% on a project (Acme). The ranks of the

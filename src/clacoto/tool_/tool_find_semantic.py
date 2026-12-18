@@ -26,6 +26,12 @@ silently skipped (no more than one debug line to stderr), `tool_find` works as b
 (`~/.cache/tool_find_semantic/`), so only changed docstrings are re-encoded — there is no "stale
 index".
 
+The encoder itself is shared machine-wide (owner decision 18.12): the base clacoto plugin owns one
+bge-m3 service (`clacoto.tool_.tool_semantic_encoder` — a lazy daemon over an owner-only unix
+socket), and every consumer asks it through a small client instead of loading its own copy. A
+consumer without onnxruntime/tokenizers still gets the top-up: the client talks to the service; the
+in-process model is only the fallback where the deps happen to be importable.
+
 ⚠ In the project search the index takes the project's own tree and the shared layer, but not the
 vendored `clacoto` copy as a separate root: 1627 shared-layer units would drown the dozens of local
 ones (prototype measurement), and the project's own tools would become invisible. The Acme
@@ -62,6 +68,8 @@ TOOL_FIND_SEMANTIC_BATCH = 32    # encoder batch size
 TOOL_FIND_SEMANTIC_THREADS = 8   # onnxruntime threads inside one operation
 TOOL_FIND_SEMANTIC_VENDOR = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)    # a copy of the layer (on any layout): not a separate root in the project search
 TOOL_FIND_SEMANTIC_FLAG = '--sem'    # an explicit call of the top-up: the block is printed even when the lexicon answered confidently
+TOOL_FIND_SEMANTIC_HINT_OFF = ('  by meaning is off here — the shared encoder is not reachable; the base '
+                               'clacoto plugin owns it (its venv needs onnxruntime and tokenizers)')
 
 
 def tool_find_semantic_hint() -> str:
@@ -71,11 +79,20 @@ def tool_find_semantic_hint() -> str:
 
     The line is printed only when the top-up is enabled: with `TOOL_FIND_SEMANTIC=0` there is
     nothing to refer to — the flag would add nothing. The "call or not" decision is made by the
-    caller (`tool_find.tool_find_semantic_needed`); here only the referral text.
+    caller (`tool_find.tool_find_semantic_needed`); here only the referral text. The flag is
+    promised only while the encoder is actually reachable (`tool_semantic_encoder_available`);
+    when it is not, one honest line says the top-up is off here and names its owner instead.
     """
     if not _semantic_enabled():
         return ''
-    return f'  by meaning — `{TOOL_FIND_SEMANTIC_FLAG}`'
+    try:
+        from clacoto.tool_.tool_semantic_encoder import tool_semantic_encoder_available
+        reachable = tool_semantic_encoder_available()
+    except Exception:
+        reachable = True  # the check itself failed — do not punish the hint with silence
+    if reachable:
+        return f'  by meaning — `{TOOL_FIND_SEMANTIC_FLAG}`'
+    return TOOL_FIND_SEMANTIC_HINT_OFF
 
 
 def tool_find_semantic_block(query: str, shown=(), roots=None,
@@ -163,14 +180,17 @@ class ToolFindSemanticIndex:
 
     Args:
         roots: the index roots (project ones and the shared layer, already free of duplicates).
-        encoder: callable `(texts) -> list of vectors`; empty — the real bge-m3.
+        encoder: callable `(texts) -> list of vectors`, or None when the encoder is unreachable;
+            empty — the shared encoder client (`_semantic_default_encoder`: the service first, the
+            in-process model as the fallback). A None answer reads as "no semantic hits" — the
+            top-up degrades quietly instead of raising.
         cache: path of the vectors file; empty — `TOOL_FIND_SEMANTIC_CACHE`.
     """
 
     def __init__(self, roots, encoder=None, cache=None):
         np = _semantic_np()
         self._np = np
-        self._encoder = encoder if encoder is not None else _semantic_encoder()
+        self._encoder = encoder if encoder is not None else _semantic_default_encoder()
         self._cache = Path(cache) if cache is not None else TOOL_FIND_SEMANTIC_CACHE
         self._units: list[dict] = []
         self._matrix = np.zeros((0, 0), dtype=np.float32)
@@ -188,7 +208,10 @@ class ToolFindSemanticIndex:
         if not self._units or not (query or '').strip():
             return []
         np = self._np
-        query_vector = np.asarray(self._encoder([query.strip()])[0], dtype=np.float32)
+        vectors = self._encoder([query.strip()])
+        if vectors is None:
+            return []   # the encoder is unreachable — the top-up degrades to no semantic hits
+        query_vector = np.asarray(vectors[0], dtype=np.float32)
         norm = float(np.linalg.norm(query_vector))
         if norm:
             query_vector = query_vector / norm
@@ -252,8 +275,11 @@ class ToolFindSemanticIndex:
         fresh = list(dict.fromkeys(text for text, key in zip(texts, keys) if key not in cached))
         encoded = {}
         if fresh:
+            vectors = self._encoder(fresh)
+            if vectors is None:
+                return   # the encoder is unreachable — no index this run; the top-up skips quietly
             encoded = {text: np.asarray(vector, dtype=np.float32)
-                       for text, vector in zip(fresh, self._encoder(fresh))}
+                       for text, vector in zip(fresh, vectors)}
         vectors = [encoded.get(text) if key not in cached else np.asarray(cached[key], dtype=np.float32)
                    for text, key in zip(texts, keys)]
         matrix = np.stack(vectors) if vectors else np.zeros((0, 0), dtype=np.float32)
@@ -357,6 +383,23 @@ def _semantic_index(roots, encoder):
     return index
 
 
+def _semantic_default_encoder():
+    """The default encoder of the index: the shared service client first, the in-process model as the fallback.
+
+    Search: default semantic encoder, service-first encoder for the find index, shared encoder client.
+
+    The client (`clacoto.tool_.tool_semantic_encoder`) tries the machine-wide service, falls back
+    to the in-process model when its deps are importable here, and answers `None` quietly when no
+    encoder is reachable — a consumer project needs no deps of its own. It carries `model_tag`, so
+    the vector cache keys on it like on any other encoder's. An already-loaded in-process encoder
+    (the `_SEMANTIC_ENCODER` slot, also the seam tests pin) is used as it is — no service probe.
+    """
+    if _SEMANTIC_ENCODER is not None:
+        return _SEMANTIC_ENCODER
+    from clacoto.tool_.tool_semantic_encoder import tool_semantic_encoder_encode
+    return tool_semantic_encoder_encode
+
+
 def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
     """The bge-m3 encoder (int8 ONNX, CPU): `(texts) -> list of normalized vectors`; lazy.
 
@@ -395,8 +438,11 @@ def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
     outputs = session.get_outputs()
     dense = next((output for output in outputs if 'dense' in output.name), outputs[0])
     tokenizer = Tokenizer.from_file(str(root / 'tokenizer.json'))
-    tokenizer.enable_truncation(TOOL_FIND_SEMANTIC_MAXLEN)
-    tokenizer.enable_padding(pad_id=1)    # '[PAD]' — bge-m3, a model of the XLM-R family
+    # tokenizers 1.x ships reworked bindings: the runnable encoder lives behind `compile()`, and the
+    # 0.x `enable_truncation`/`enable_padding` switches do not exist there at all. Truncation and
+    # padding are computed inside `encode` below, so the feed stays rectangular across versions.
+    if not hasattr(tokenizer, 'encode_batch') and hasattr(tokenizer, 'compile'):
+        tokenizer = tokenizer.compile()
     names = [entry.name for entry in session.get_inputs()]
 
     def encode(texts):
@@ -404,10 +450,13 @@ def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
         for start in range(0, len(texts), TOOL_FIND_SEMANTIC_BATCH):
             chunk = [text or '—' for text in texts[start:start + TOOL_FIND_SEMANTIC_BATCH]]
             encodings = tokenizer.encode_batch(chunk)
-            feeds = {'input_ids': np.array([enc.ids for enc in encodings], dtype=np.int64)}
+            ids = [list(enc.ids)[:TOOL_FIND_SEMANTIC_MAXLEN] for enc in encodings]
+            width = max((len(row) for row in ids), default=0)
+            feeds = {'input_ids': np.array([row + [1] * (width - len(row)) for row in ids],
+                                           dtype=np.int64)}   # 1 is bge-m3's '[PAD]' (XLM-R family)
             if 'attention_mask' in names:
-                feeds['attention_mask'] = np.array([enc.attention_mask for enc in encodings],
-                                                   dtype=np.int64)
+                feeds['attention_mask'] = np.array([[1] * len(row) + [0] * (width - len(row))
+                                                    for row in ids], dtype=np.int64)
             if 'token_type_ids' in names:
                 feeds['token_type_ids'] = np.zeros_like(feeds['input_ids'])
             result = session.run([dense.name], feeds)

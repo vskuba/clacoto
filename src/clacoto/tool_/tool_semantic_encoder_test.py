@@ -1,0 +1,224 @@
+"""The shared encoder service tests: the client protocol against a fake socket server, the no-spawn guard rule.
+
+Search: encoder service client test, fake socket server protocol, semantic service no real model, encoder daemon loop test
+
+The real model never loads in these tests: a fake thread server speaks the line-JSON protocol
+with fixed vectors, and under `CLACOTO_TESTS_NO_REAL_MODEL=1` the client must answer with the
+guard's fake encoder instead of spawning a daemon. The serve loop itself is exercised with a
+monkeypatched encoder slot — same protocol, no model. Public definitions stand above the
+private helpers below, as the pattern asks.
+"""
+import json
+import socket
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+import clacoto.tool_.tool_semantic_encoder as svc
+from clacoto.clacoto import clacoto_model_guard as guard
+
+
+@pytest.fixture
+def server(tmp_path):
+    """A fake daemon on a temporary socket; shut down after the test whatever happened."""
+    fake = _FakeServer(tmp_path / 'service.sock')
+    fake.start()
+    assert _wait_socket(fake.sock_path)
+    yield fake
+    fake.shutdown()
+
+
+def test_encode_uses_the_service_socket(server, monkeypatch):
+    """The client talks the protocol: `texts` in, `vectors` out — one request, every text answered."""
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_SOCK_ENV, str(server.sock_path))
+    vectors = svc.tool_semantic_encoder_encode(['hello world', 'another text'])
+    assert len(vectors) == 2
+    assert all(len(vector) == 2 for vector in vectors)
+    asked = [request['texts'] for request in server.requests if 'texts' in request]
+    assert asked == [['hello world', 'another text']]
+
+
+def test_encode_chunks_long_lists(server, monkeypatch):
+    """A long list is served in batches of `TOOL_SEMANTIC_SERVICE_BATCH`; the vectors come back whole."""
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_SOCK_ENV, str(server.sock_path))
+    texts = [f'text number {number}' for number in range(70)]
+    vectors = svc.tool_semantic_encoder_encode(texts)
+    assert len(vectors) == 70
+    asked = [request['texts'] for request in server.requests if 'texts' in request]
+    assert [len(chunk) for chunk in asked] == [svc.TOOL_SEMANTIC_SERVICE_BATCH, 70 - svc.TOOL_SEMANTIC_SERVICE_BATCH]
+
+
+def test_guard_answers_without_spawning(monkeypatch, tmp_path):
+    """Under the guard the service is never spawned: the client answers with the guard's fake encoder."""
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_SOCK_ENV, str(tmp_path / 'absent.sock'))
+    assert svc.tool_semantic_encoder_service_start() is False  # the spawn was refused, not merely unused
+    vectors = svc.tool_semantic_encoder_encode(['a query'])
+    expected = guard.clacoto_model_guard_fake_encoder(['a query'])
+    assert vectors == [list(vector) for vector in expected]
+
+
+def test_encode_none_when_nothing_is_reachable(monkeypatch, tmp_path):
+    """No socket, no spawn, no importable deps — the client answers `None` quietly, never raises."""
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_SOCK_ENV, str(tmp_path / 'absent.sock'))
+    monkeypatch.setattr(guard, 'clacoto_model_guard_active', lambda: False)
+    monkeypatch.setattr(svc, 'tool_semantic_encoder_service_start', lambda: False)
+    monkeypatch.setattr(svc, '_deps_importable', lambda: False)
+    assert svc.tool_semantic_encoder_encode(['a query']) is None
+
+
+def test_available_needs_socket_or_deps(monkeypatch, tmp_path):
+    """The hint's precondition: a live socket or importable deps or the plugin venv — anything else is off."""
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_ENV, '0')   # the service is switched off
+    monkeypatch.setattr(svc, 'TOOL_SEMANTIC_PLUGIN_PY', tmp_path / 'no-python')
+    monkeypatch.setattr(svc, '_deps_importable', lambda: False)
+    assert svc.tool_semantic_encoder_available() is False
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_ENV, '1')
+    monkeypatch.setattr(svc, '_service_socket_path', lambda: tmp_path / 'absent.sock')
+    assert svc.tool_semantic_encoder_available() is False    # the switch is on but nothing answers yet
+    monkeypatch.setattr(svc, '_deps_importable', lambda: True)
+    assert svc.tool_semantic_encoder_available() is True     # the in-process fallback is enough
+
+
+def test_serve_loop_serves_pings_texts_and_stop(tmp_path, monkeypatch):
+    """The daemon loop: bind, ping, texts through the encoder slot, a polite stop, the socket removed."""
+    monkeypatch.setattr(svc, '_SERVER_MODEL', lambda texts: [[0.5, 0.5] for _ in texts])
+    sock_path = tmp_path / 'service.sock'
+    daemon = threading.Thread(target=svc.tool_semantic_encoder_serve, args=(str(sock_path), 5.0), daemon=True)
+    daemon.start()
+    assert _wait_socket(sock_path)
+    reply = svc._request(sock_path, {'ping': True}, 5.0)
+    assert reply and reply['pong'] is True and reply['model'] == svc.TOOL_SEMANTIC_MODEL_TAG
+    reply = svc._request(sock_path, {'texts': ['a', 'b']}, 5.0)
+    assert reply and reply['vectors'] == [[0.5, 0.5], [0.5, 0.5]]
+    reply = svc._request(sock_path, {'stop': True}, 5.0)
+    assert reply and reply['stopped'] is True
+    daemon.join(timeout=5)
+    assert not daemon.is_alive()          # the stop request ended the loop
+    assert not sock_path.exists()         # and the socket went with it
+
+
+def test_serve_loop_exits_when_idle(tmp_path, monkeypatch):
+    """An idle daemon leaves on its own: the socket is gone shortly after the idle minutes pass."""
+    sock_path = tmp_path / 'idle.sock'
+    daemon = threading.Thread(target=svc.tool_semantic_encoder_serve, args=(str(sock_path), 0.002), daemon=True)
+    daemon.start()
+    assert _wait_socket(sock_path)
+    daemon.join(timeout=10)
+    assert not daemon.is_alive()
+    assert not sock_path.exists()
+
+
+def test_second_serve_yields_to_the_running_one(server, monkeypatch):
+    """One instance per machine: a second `--serve` on the same socket exits at once, the first keeps serving."""
+    monkeypatch.setattr(svc, '_SERVER_MODEL', lambda texts: [[0.1] for _ in texts])
+    sock_path = server.sock_path.with_name('second.sock')   # a fresh socket, the same lock family
+    monkeypatch.setattr(svc, '_service_socket_path', lambda: sock_path)
+    first = threading.Thread(target=svc.tool_semantic_encoder_serve, args=(str(sock_path), 5.0), daemon=True)
+    first.start()
+    assert _wait_socket(sock_path)
+    assert svc.tool_semantic_encoder_serve(str(sock_path), 5.0) == 0   # the lock is taken — a quiet exit
+    reply = svc._request(sock_path, {'ping': True}, 5.0)
+    assert reply and reply['pong'] is True                            # the first daemon still serves
+    svc._request(sock_path, {'stop': True}, 5.0)
+    first.join(timeout=5)
+
+
+def test_main_status_and_stop_without_a_service(tmp_path, capsys):
+    """`--status` and `--stop` without a running daemon: an honest line, exit code 1."""
+    missing = str(tmp_path / 'absent.sock')
+    assert svc._main(['--status', '--sock', missing]) == 1
+    assert 'no service running' in capsys.readouterr().out
+    assert svc._main(['--stop', '--sock', missing]) == 1
+    assert 'no service running' in capsys.readouterr().out
+
+
+def test_service_python_takes_the_env_override(tmp_path, monkeypatch):
+    """`TOOL_SEMANTIC_SERVICE_PY` wins over the candidates when its probe passes."""
+    fake_py = tmp_path / 'fake-python'
+    fake_py.write_text('#!/bin/sh\nexit 0\n')
+    fake_py.chmod(0o755)
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_PY_ENV, str(fake_py))
+    assert svc._service_python() == str(fake_py)
+
+
+@pytest.fixture(autouse=True)
+def _guard_on(monkeypatch):
+    """The no-real-model guard is on for this module; the service module state starts clean."""
+    monkeypatch.setenv(guard.CLACOTO_TESTS_NO_REAL_MODEL_ENV, '1')
+    monkeypatch.setattr(svc, '_SERVICE_PY', None)
+    monkeypatch.setattr(svc, '_SERVER_MODEL', None)
+
+
+def _wait_socket(sock_path: Path, timeout: float = 5.0) -> bool:
+    """Wait until the socket file exists — the fake server binds it asynchronously."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if Path(sock_path).exists():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+class _FakeServer(threading.Thread):
+    """A one-socket fake daemon: the same line-JSON protocol, fixed vectors, records every request."""
+
+    def __init__(self, sock_path: Path):
+        super().__init__(daemon=True)
+        self.sock_path = Path(sock_path)
+        self.requests: list[dict] = []
+        self._stop = threading.Event()
+
+    def run(self):
+        self.sock_path.parent.mkdir(parents=True, exist_ok=True)
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(str(self.sock_path))
+        listener.listen(8)
+        try:
+            while not self._stop.is_set():
+                listener.settimeout(0.2)
+                try:
+                    conn, _ = listener.accept()
+                except socket.timeout:
+                    continue
+                with conn:
+                    data = b''
+                    while not data.endswith(b'\n'):
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            break
+                        data += chunk
+                    try:
+                        payload = json.loads(data.decode('utf-8')) if data.strip() else {}
+                    except (ValueError, UnicodeDecodeError):
+                        payload = {}
+                    if not isinstance(payload, dict):
+                        payload = {}
+                    self.requests.append(payload)
+                    reply = self._reply(payload)
+                    if reply is not None:
+                        conn.sendall((json.dumps(reply) + '\n').encode('utf-8'))
+                    if payload.get('stop'):
+                        break
+        finally:
+            listener.close()
+            try:
+                self.sock_path.unlink()
+            except OSError:
+                pass
+
+    def shutdown(self):
+        self._stop.set()
+        self.join(timeout=5)
+
+    def _reply(self, payload: dict) -> dict | None:
+        if payload.get('ping'):
+            return {'pong': True, 'model': 'fake-encoder'}
+        if payload.get('stop'):
+            return {'stopped': True}
+        texts = payload.get('texts')
+        if not isinstance(texts, list) or not texts:
+            return {'error': 'texts must be a non-empty list of strings'}
+        return {'vectors': [[round(len(str(text)) % 7 / 10, 2), 0.5] for text in texts],
+                'model': 'fake-encoder'}

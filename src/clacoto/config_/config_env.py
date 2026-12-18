@@ -303,6 +303,19 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('TOOL_FIND_RERANK', 'rerank the word-search results', default='1', owner='tool_/tool_find_rerank.py'),
     ConfigEnvVar('TOOL_FIND_SEMANTIC', 'the semantic top-up block of the tool search', default='1',
                  owner='tool_/tool_find_semantic.py'),
+    ConfigEnvVar('TOOL_SEMANTIC_SERVICE', 'the shared semantic encoder service: 0 — every consumer '
+                 'encodes in-process; unset — on, one service per machine spawned on first need '
+                 '(the base clacoto plugin owns the model)', default='1',
+                 owner='tool_/tool_semantic_encoder.py'),
+    ConfigEnvVar('TOOL_SEMANTIC_SERVICE_IDLE_MIN', 'idle minutes before the encoder service exits',
+                 default='15', owner='tool_/tool_semantic_encoder.py'),
+    ConfigEnvVar('TOOL_SEMANTIC_SERVICE_SOCK', 'the service unix socket path (tests, overrides)',
+                 owner='tool_/tool_semantic_encoder.py'),
+    ConfigEnvVar('TOOL_SEMANTIC_SERVICE_PY', 'the interpreter the encoder service spawns from; '
+                 'empty — the first candidate with onnxruntime and tokenizers (the base plugin venv first)',
+                 owner='tool_/tool_semantic_encoder.py'),
+    ConfigEnvVar('TOOL_SEMANTIC_SERVICE_WAIT', 'seconds a spawned encoder service gets to answer; '
+                 'empty — 30', owner='tool_/tool_semantic_encoder.py'),
     ConfigEnvVar('TOOL_FIND_JOURNAL_FILE', 'the search-journal file', owner='tool_/tool_find_journal.py'),
     ConfigEnvVar('TOOL_FIND_MEASURE_DEV', 'the blind-dev measure file of the search', default='~/.cache/tool-find/blind-dev.json',
                  owner='tool_/tool_find_semantic_measure.py'),
@@ -461,6 +474,8 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',
     'TOOL_FIND_ROOTS', 'TOOL_FIND_RERANK', 'TOOL_FIND_SEMANTIC', 'TOOL_FIND_JOURNAL_FILE',
+    'TOOL_SEMANTIC_SERVICE', 'TOOL_SEMANTIC_SERVICE_IDLE_MIN', 'TOOL_SEMANTIC_SERVICE_SOCK',
+    'TOOL_SEMANTIC_SERVICE_PY', 'TOOL_SEMANTIC_SERVICE_WAIT',
     'TOOL_FIND_MEASURE_DEV', 'TOOL_FIND_MEASURE_ROOT', 'TOOL_FIND_CACHE_DIR', 'TOOL_FIND_MEMORY',
     'TOOL_MISSING_FILE', 'TOOL_RECIPE', 'TOOL_RECIPE_DIR',
     'TOOL_STATS_REPORTS_DIR')

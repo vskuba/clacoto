@@ -296,14 +296,16 @@ def _semantic_vectors(np, texts: list[str], encode) -> 'np.ndarray | None':
 
 
 def _semantic_encoder():
-    """The shared-layer encoder (`bge-m3`) or `None`: a recipe need not have embeddings.
+    """The shared encoder (the service client, the in-process model as the fallback) or `None`.
 
-    The import is deferred and gentle: `tool_find_semantic` pulls in ONNX and the
-    tokenizer, while a recipe works without them — the lexical branch and RRF need
-    nothing beyond the stdlib.
+    The import is deferred and gentle: a recipe need not have embeddings — the lexical branch and
+    RRF need nothing beyond the stdlib. The shared default (`_semantic_default_encoder`) prefers
+    the machine-wide encoder service, so a recipe project without onnxruntime/tokenizers still
+    gets semantic ranking through the base plugin's service; `None` only when no encoder is
+    reachable at all.
     """
     try:
-        from clacoto.tool_.tool_find_semantic import _semantic_encoder as shared
+        from clacoto.tool_.tool_find_semantic import _semantic_default_encoder as shared
         return shared()
     except Exception:
         return None
