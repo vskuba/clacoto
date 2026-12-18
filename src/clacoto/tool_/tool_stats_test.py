@@ -955,6 +955,82 @@ def test_find_show_synthetic_cwd_kept_under_unknown(tmp_path):
     assert sea['data'][day]['(unknown)']['shown_confident'] == 1
 
 
+def test_search_counts_real_finds_and_shows_each_once(tmp_path):
+    """Regression on a synthetic journal with known counts: Searches counts only the real,
+    non-synthetic finds (probes, subagents, board cards, smoke and card-worktree searches are
+    excluded), and Cards shown counts each live find.show exactly once — the dual-write lands the
+    same show in both the recipes stream and the journal, so it must not be counted twice, and a
+    legacy recipe whose journal twin is marked synthetic must not slip through. Known: 4 real
+    searches, 4 live shows (3 dual-written + 1 journal-only)."""
+    cwd = str(tmp_path / 'proj')
+    hit = ['clacoto.tool_.tool_stats']
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'find', 'project': 'proj', 'session': 's1', 'cwd': cwd,
+         'query': 'alpha tool', 'hits': hit, 'n': 1, 'best': 0.9},
+        {'t': NOW - 3500, 'kind': 'find', 'project': 'proj', 'session': 's1', 'cwd': cwd,
+         'query': 'beta tool', 'hits': hit, 'n': 1, 'best': 0.8},
+        {'t': NOW - 3400, 'kind': 'find', 'project': 'proj', 'session': 's1', 'cwd': cwd,
+         'query': 'gamma tool', 'hits': hit, 'n': 1, 'best': 0.7},
+        {'t': NOW - 3300, 'kind': 'find', 'project': 'proj', 'session': 's1', 'cwd': cwd,
+         'query': 'delta tool', 'hits': hit, 'n': 1, 'best': 0.6},
+        # synthetic finds the page must not count: probe, subagent, board card, smoke, worktree
+        {'t': NOW - 3200, 'kind': 'find', 'project': 'proj', 'session': 's1', 'cwd': cwd,
+         'query': 'probe q', 'hits': hit, 'n': 1, 'synthetic': True, 'origin': 'probe'},
+        {'t': NOW - 3100, 'kind': 'find', 'project': 'proj', 'session': 's1', 'cwd': cwd,
+         'query': 'sub q', 'hits': hit, 'n': 1, 'synthetic': True, 'origin': 'dsh-subagent'},
+        {'t': NOW - 3000, 'kind': 'find', 'project': 'proj', 'session': 'continuous-abc',
+         'cwd': cwd, 'query': 'board q', 'hits': hit, 'n': 1},
+        {'t': NOW - 2900, 'kind': 'find', 'project': 'proj', 'session': 's1',
+         'cwd': '/tmp/deploy_smoke_x', 'query': 'smoke q', 'hits': hit, 'n': 1},
+        {'t': NOW - 2800, 'kind': 'find', 'project': 'proj', 'session': 's1',
+         'cwd': '/home/x/.claude/worktrees/dsh-foo', 'query': 'wt q', 'hits': hit, 'n': 1},
+    ])
+    conf = [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'confident'}]
+    weak = [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'weak'}]
+    nover = [{'lexical': 'clacoto.tool_.tool_stats'}]
+
+    def show(t, query, steps, **flags):
+        return {'v': 1, 't': t, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+                'cwd': cwd, 'payload': {'kind': 'flat', 'query': query, 'steps': steps, **flags}}
+
+    journal = _write(tmp_path, 'journal.jsonl', [
+        show(NOW - 3590, 'alpha tool', conf, memory='trusted', cache='hit'),
+        show(NOW - 3490, 'beta tool', weak, memory='none', cache='miss'),
+        show(NOW - 3390, 'gamma tool', nover),
+        show(NOW - 3290, 'delta tool', conf),                     # journal-only, no recipe twin
+        {**show(NOW - 3190, 'probe leak q', conf), 'synthetic': True, 'origin': 'probe'},
+    ])
+    recipes = _write(tmp_path, 'recipes.jsonl', [
+        {'t': NOW - 3590, 'session': 's1', 'cwd': cwd, 'kind': 'flat', 'query': 'alpha tool',
+         'steps': conf},
+        {'t': NOW - 3490, 'session': 's1', 'cwd': cwd, 'kind': 'flat', 'query': 'beta tool',
+         'steps': weak},
+        {'t': NOW - 3390, 'session': 's1', 'cwd': cwd, 'kind': 'flat', 'query': 'gamma tool',
+         'steps': nover},
+        # probe-leak: the legacy record carries no flag, but its journal twin is synthetic
+        {'t': NOW - 3190, 'session': 's1', 'cwd': cwd, 'kind': 'flat', 'query': 'probe leak q',
+         'steps': conf},
+        # board-card show: a continuous- session is synthetic
+        {'t': NOW - 3090, 'session': 'continuous-abc', 'cwd': cwd, 'kind': 'flat',
+         'query': 'board show q', 'steps': conf},
+    ])
+    model = tool_stats_model(days=7, root=cwd, now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=recipes,
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=journal, tokens_cache_path=str(tmp_path / 't.json'))
+    days = model['days']
+    sea = _tool_stats_aggregate(model, 'search', days)['metrics']
+    assert sea['finds'] == 4                       # only the real searches, synthetic excluded
+    assert sea['shown'] == 4                       # 3 dual-written + 1 journal-only, each once
+    assert sea['shown_verdict'] == 3 and sea['shown_confident'] == 2
+    assert sea['memory_total'] == 2 and sea['memory_trusted'] == 1 and sea['memory_similar'] == 0
+    assert sea['cache_total'] == 2 and sea['cache_hits'] == 1
+    # The page says what is excluded, so the lower-than-raw count is readable.
+    search = next(s for s in model['sections'] if s['id'] == 'search')
+    note = next(w for w in search['widgets'] if w.get('id') == 'search_note')
+    assert any('subagent' in line for line in note['lines'])
+
+
 def _write(tmp_path, name, rows):
     path = str(tmp_path / name)
     with open(path, 'w', encoding='utf-8') as out:

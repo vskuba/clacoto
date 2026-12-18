@@ -251,7 +251,27 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         miss_rows = [r for r in miss_rows
                      if _tool_stats_is_dir(r.get('cwd', ''), root) or r.get('project') == short]
     # The unified event journal feeds the observability sections (hooks & gates, deploy, tokens).
-    journal = [e for e in clacoto_journal_load(journal_path, days=days) if tool_usage_event_live(e)]
+    journal_all = clacoto_journal_load(journal_path, days=days)
+    journal = [e for e in journal_all if tool_usage_event_live(e)]
+    # The find-show stream ("Search cards shown") must count the same live searches as the finds KPI.
+    # A legacy recipe record carries no synthetic flag, so an agent probe written with a session id
+    # passes the reader rules on its own; the unified journal's find.show twin marks it synthetic —
+    # drop those too, so probes/subagent cards never inflate the shown count above the searches.
+    syn_show = {(float(e.get('t') or 0), str(e.get('session') or ''),
+                 str((e.get('payload') or {}).get('query') or ''))
+                for e in journal_all if e.get('kind') == 'find.show' and e.get('synthetic')}
+    recipes = [r for r in recipes if tool_usage_event_live(r)
+               and (float(r.get('t') or 0), str(r.get('session') or ''),
+                    str(r.get('query') or '')) not in syn_show]
+    # find.show already counted for "shown" through the recipes stream: the journal pass below must
+    # not count the same search a second time (the dual-write lands it in both sources). Only the
+    # records the recipes pass actually buckets (a non-synthetic cwd) suppress the journal count.
+    recipe_show_keys = set()
+    for r in recipes:
+        cwd = str(r.get('cwd') or '')
+        if (_tool_stats_project_for_cwd(cwd, root) if cwd else '(unknown)') is not None:
+            recipe_show_keys.add((float(r.get('t') or 0), str(r.get('session') or ''),
+                                  str(r.get('query') or '')))
     tokens = tool_stats_tokens_collect(since=since_ts, cache_path=tokens_cache_path)
     if project:
         journal = [e for e in journal
@@ -291,7 +311,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # find show impressions alone.
     data['recipes'], items['recipes'] = tool_stats_recipes_collect(
         events, recipes, root, now, show_queries, journal=journal, catalog=catalog, origin=origin)
-    _tool_stats_journal_buckets(journal, data, items, recipes_path, root=root, aliases=aliases)
+    _tool_stats_journal_buckets(journal, data, items, recipes_path, root=root, aliases=aliases,
+                                recipe_show_keys=recipe_show_keys)
     tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
                               data['tokens'], items['tokens'])
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
@@ -1334,7 +1355,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
          'layout': {'kind': 'chart-left-stack-right', 'left': 'finds_day',
                     'right': ['funnel', 'memory_kpis'], 'below': ['searchlog']},
          'widgets': [
-            {'type': 'kpi', 'id': 'finds', 'label': 'Searches (probes excluded)', 'metric': 'finds'},
+            {'type': 'kpi', 'id': 'finds', 'label': 'Searches (probes & subagents excluded)',
+             'metric': 'finds'},
             {'type': 'kpi', 'id': 'hit_rate', 'label': 'Hit rate', 'num': 'hits', 'den': 'finds',
              'format': 'pct'},
             {'type': 'kpi', 'id': 'confident_rate', 'label': 'Confident hit rate',
@@ -1378,10 +1400,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             # beside the funnel.
             {'type': 'kpilist', 'id': 'memory_kpis', 'title': 'Search memory',
              'ids': ['memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate']},
-            {'type': 'timeseries', 'id': 'finds_day', 'title': 'Searches per day',
-             'series': [{'label': 'Searches', 'metric': 'finds', 'kind': 'neutral'},
-                        {'label': 'Zero-result', 'metric': 'zero', 'kind': 'failure'},
-                        {'label': 'Cards shown', 'metric': 'shown', 'kind': 'neutral2'}]},
+            {'type': 'timeseries', 'id': 'finds_day', 'title': 'Searches & cards shown per day',
+             'series': [{'label': 'Searches (finds)', 'metric': 'finds', 'kind': 'neutral'},
+                        {'label': 'Zero-result searches', 'metric': 'zero', 'kind': 'failure'},
+                        {'label': 'Cards shown (find.show)', 'metric': 'shown', 'kind': 'neutral2'}]},
             {'type': 'searchlog', 'id': 'searchlog', 'title': 'Search log', 'items': 'searchlog',
              'top': 40},
             {'type': 'table', 'id': 'ranking_table', 'title': 'Ranking misses (inferred)',
@@ -1407,8 +1429,13 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'Solved without a tool % (hand-solved), and an Unclear count (a tool ran but unverified). '
                 'Ranking misses (inferred) lists each query that found X but inferred Y, to improve the '
                 'ranking. Sources: the usage runs (the Tools source) and the Claude transcripts — '
-                'categories and tool names only, no command bodies or file contents. Synthetic '
-                'bench/probe searches are excluded.',
+                'categories and tool names only, no command bodies or file contents.',
+                'What is excluded from Searches and Cards shown: probe and bench searches '
+                '(origin=probe), subagent fan-out and board-card sessions (continuous-…), smoke '
+                'verification runs (deploy_smoke_… temp folders) and card-worktree verification '
+                '(.claude/worktrees/dsh-…). Only a person’s live searches in a real project count, '
+                'so these tiles read lower than a raw journal line count, which also holds the '
+                'machine’s own probes and card work.',
             ]},
         ]},
         {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4, 'widgets': [
@@ -2180,7 +2207,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
 
 
 def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_path: str,
-                                root: str = '', aliases: dict | None = None) -> None:
+                                root: str = '', aliases: dict | None = None,
+                                recipe_show_keys: set | None = None) -> None:
     """Fill the hooks & gates and deploy/integrate sections from the unified event journal.
 
     Search: bucket hook timings and gate decisions per day, gate effectiveness funnel,
@@ -2194,7 +2222,12 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     deny's day; deploy runs by the run's first step day, steps by their own day. A journal event
     from a synthetic temp cwd stays under '(unknown)' (real machine work, no project folder); a
     skipped step carries no measured duration.
+
+    `recipe_show_keys` are the `(t, session, query)` find.show keys the recipes pass already counted
+    for "shown" (the dual-write lands the same search in both sources): the journal pass adds the
+    verdict/confident/memory/cache metrics for every live show but does not count `shown` twice.
     """
+    recipe_show_keys = recipe_show_keys or set()
     hooks, deploy = data['hooks'], data['deploy']
     hitems, ditems = items['hooks'], items['deploy']
     timings = [e for e in journal if e.get('kind') == 'hook.timing']
@@ -2314,7 +2347,13 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             if sproj is None:
                 sproj = '(unknown)'      # real machine work from a temp cwd — no project folder
             sb = _tool_stats_slot(data['search'], sday, sproj)
-            sb['shown'] = sb.get('shown', 0) + 1
+            # The recipes pass already counted this show for "shown" when it resolved to a project
+            # there (the dual-write lands the same search in both sources); count it here only when
+            # the recipes pass did not — a journal-only show, or one the recipes pass dropped as a
+            # synthetic temp cwd (kept here under '(unknown)'). Never count the same show twice.
+            skey = (t, session, str((event.get('payload') or {}).get('query') or ''))
+            if skey not in recipe_show_keys:
+                sb['shown'] = sb.get('shown', 0) + 1
             verdicts = [str(step.get('verdict') or '') for step in steps]
             # The honest confident rate covers only searches whose every step carries a verdict
             # (the field rides into the journal since bb5c9e0b). A verdict-less search — an old
