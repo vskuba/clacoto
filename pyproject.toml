@@ -22,6 +22,14 @@ cct = "clacoto.cct:cct_main"
 # registers the same name and pytest skips the duplicate instead of refusing to start.
 "clacoto.tests_.tests_isolation" = "clacoto.tests_.tests_isolation"
 
+# The core's subscription to the universal test-isolation seam (tests_.tests_seam): the shared
+# isolation is a universal tool and names no core module, so the core declares here how it records
+# the suite events (tests.run / tests.memory) into the unified journal and which of its caches the
+# per-test reset clears. The seam discovers this entry point installed (metadata) or, in a source
+# checkout, straight from this declaration — the subscriber module is named here, never in the tool.
+[project.entry-points."clacoto.tests_seam"]
+clacoto = "clacoto.clacoto.clacoto_tests_seam:clacoto_tests_seam_subscription"
+
 # Standard src layout: the 92 packages sit flat under src/clacoto and ship as the single
 # importable package `clacoto`. No path bootstrap, no floors — a plain installed package.
 # namespaces=true: a third of the packages are namespace dirs (no __init__.py).

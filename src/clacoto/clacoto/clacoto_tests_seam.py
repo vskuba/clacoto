@@ -1,0 +1,177 @@
+"""The core's subscription to the universal test-isolation seam: journal recording and core caches.
+
+Search: core subscription to the tests seam, suite event journal recorder, core cache table for tests,
+tests.run tests.memory written by the core, clacoto.tests_seam entry point.
+
+The shared test isolation (`tests_.tests_isolation`) is a universal tool and must not import the core
+(rule 8). It emits its suite events and resets the process-lifetime caches through the universal seam
+(`tests_.tests_seam`), which discovers subscribers by the `clacoto.tests_seam` entry-point group. This
+module is the **core's subscription**: declared in the layer's `pyproject.toml`, it does the two core
+jobs the universal plugin asks for, so the arrow points core → universal, never the reverse.
+
+What it subscribes:
+
+* **configure** — at pytest configure, before the project-env drop and before any fixture swaps
+  `HOME`, capture the journal target from the live launch environment (the `CLACOTO_JOURNAL_FILE` /
+  `CLACOTO_JOURNAL_DIR` overrides, else the launch home's default layout). The drop removes those
+  overrides and the fixtures move `HOME`, so the target must be fixed here — the same capture the
+  universal plugin used to do itself, now owned by the core that owns the journal.
+* **record** — write one suite event (`tests.run`, `tests.memory`) to the unified journal, attributed
+  to the repo's MAIN checkout (the envelope cwd the stats resolver buckets by). Honors the journal's
+  off switch; failure-soft, never breaks the suite report.
+* **caches** — the core's process-lifetime caches keyed by paths or names, in the shapes the universal
+  reset walks. Declaring them here keeps the knowledge of core caches in the core; the universal
+  plugin merges them with its own universal caches and clears only already-imported modules.
+
+Stdlib-only at import: the journal and the root resolver are imported lazily inside the hooks, so
+discovering the subscription costs about a millisecond, not a journal stack.
+
+Search: core tests seam configure capture journal target, core tests seam record suite event,
+core tests seam caches declaration, subscription dict for the universal seam.
+"""
+import os
+from pathlib import Path
+
+# The journal target captured at configure (before the env drop and the per-test HOME swaps).
+_CLACOTO_TESTS_SEAM_JOURNAL = None
+
+
+def clacoto_tests_seam_subscription() -> dict:
+    """The subscription dict the universal seam loads: configure, record and the core cache table.
+
+    Search: core tests seam subscription dict, configure record caches keys.
+    """
+    return {
+        'configure': clacoto_tests_seam_configure,
+        'record': clacoto_tests_seam_record,
+        'caches': clacoto_tests_seam_caches(),
+    }
+
+
+def clacoto_tests_seam_configure(context) -> None:
+    """Capture the journal target from the live launch environment, before the drop; failure-soft.
+
+    Search: core tests seam configure, capture journal target before env drop.
+
+    Args:
+        context: ``{'home': str, 'cwd': str}`` — the launch home and directory.
+    """
+    global _CLACOTO_TESTS_SEAM_JOURNAL
+    home = (context or {}).get('home') or os.environ.get('HOME') or str(Path.home())
+    try:
+        _CLACOTO_TESTS_SEAM_JOURNAL = _clacoto_tests_seam_target(home)
+    except Exception:                        # noqa: BLE001 — a capture must not break configure
+        _CLACOTO_TESTS_SEAM_JOURNAL = None
+
+
+def clacoto_tests_seam_record(kind, payload, context) -> None:
+    """Write one suite event to the captured journal target, attributed to the MAIN checkout.
+
+    Search: core tests seam record, write tests run tests memory to the journal.
+
+    The controller calls this (the universal side gates out xdist workers and synthetic temp-home
+    children). The envelope cwd is the repo's MAIN root — the subject the stats resolver counts a
+    linked worktree under — never the executing worktree or a temp dir. The journal's off switch is
+    honored; any failure is swallowed so the suite report is never broken by the journal.
+
+    Args:
+        kind: the event kind (`tests.run`, `tests.memory`).
+        payload: the event payload dict.
+        context: ``{'home': str, 'cwd': str}`` — the launch home and directory.
+    """
+    if payload is None:
+        return
+    from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_OFF_ENV,  # noqa: PLC0415
+                                                 clacoto_journal_append)
+    if os.environ.get(CLACOTO_JOURNAL_OFF_ENV) == '1':
+        return
+    journal = _CLACOTO_TESTS_SEAM_JOURNAL
+    if journal is None:                      # configure not run: best-effort from the launch home
+        home = (context or {}).get('home') or os.environ.get('HOME') or str(Path.home())
+        journal = _clacoto_tests_seam_target(home)
+    cwd = (context or {}).get('cwd') or os.getcwd()
+    main = _clacoto_tests_seam_main_root(cwd)
+    before = os.getcwd()
+    try:
+        if main.is_dir():
+            os.chdir(main)
+        clacoto_journal_append(kind, payload, project=payload.get('repo', ''), path=str(journal))
+    finally:
+        os.chdir(before)
+
+
+def clacoto_tests_seam_caches() -> tuple:
+    """The core's process-lifetime caches for the per-test reset: `(dict, lru, singleton)` tables.
+
+    Search: core cache table for the test reset, path keyed core caches declaration.
+
+    Only already-imported modules are touched by the reset — these declarations never drag code into
+    the process. A cache keyed by a path is a leak when the path is a `tmp_path` that is gone; the
+    universal reset clears these after every test so the next test recomputes against its own cwd.
+
+    Returns:
+        tuple: `(dict_table, lru_table, singleton_table)` in the shapes `tests_isolation_cache_reset`
+        walks — `(module, attr)`, `(module, (attrs...))`, `(module, attr)` respectively.
+    """
+    return (_CLACOTO_TESTS_SEAM_DICT_CACHES,
+            _CLACOTO_TESTS_SEAM_LRU_CACHES,
+            _CLACOTO_TESTS_SEAM_SINGLETON_CACHES)
+
+
+def _clacoto_tests_seam_target(home) -> Path:
+    """The live journal segment for the launch home: the env overrides, else the default layout.
+
+    Search: core tests seam journal target, suite run journal path from home.
+    """
+    from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_DIR_ENV,  # noqa: PLC0415
+                                                 CLACOTO_JOURNAL_FILE_ENV)
+    override = os.environ.get(CLACOTO_JOURNAL_FILE_ENV)
+    if override:
+        return Path(override)
+    folder = os.environ.get(CLACOTO_JOURNAL_DIR_ENV)
+    base = Path(folder) if folder else Path(home) / '.cache' / 'clacoto' / 'journal'
+    return base / 'events.jsonl'
+
+
+def _clacoto_tests_seam_main_root(cwd) -> Path:
+    """The git MAIN checkout of the launch directory — the stats resolver's subject for the run.
+
+    Search: core tests seam main root, suite run worktree to main repo.
+    """
+    from clacoto.config_.config_root import config_root_git, config_root_main_root  # noqa: PLC0415
+    top = config_root_git(cwd, 'rev-parse', '--show-toplevel')
+    base = Path(top) if top else Path(cwd)
+    try:
+        return config_root_main_root(base)
+    except Exception:                        # noqa: BLE001 — a repo fact must not break the report
+        return base
+
+
+# The core's process-lifetime caches, keyed by paths or names: a test's `tmp_path` root must not live
+# past the test. Declared here in the core (the owner of these modules); the universal reset merges
+# them with its own universal caches and touches only already-imported modules — it never imports.
+_CLACOTO_TESTS_SEAM_DICT_CACHES = (
+    ('clacoto.tool_.tool_find', '_ROOTS_SCAN'),
+    ('clacoto.tool_.tool_find_semantic', '_SEMANTIC_INDEXES'),
+    ('clacoto.tool_.recipe.tool_recipe_live', '_LIVE_FILE_NAMES'),
+    ('clacoto.tool_.tool_stats', '_tool_stats_cwd_project_cache'),
+    ('clacoto.tool_.tool_stats', '_tool_stats_session_cache'),
+    ('clacoto.tool_.tool_find_memory', '_FP_MEMO'),
+    ('clacoto.tool_.recipe.tool_recipe_store', '_VIEW_MODMAP_CACHE'),
+    ('clacoto.tool_.recipe.tool_recipe_candidates', '_CANDIDATE_RESOLVER_CACHE'),
+    ('clacoto.tool_.tool_usage_decisions', '_DOC_DECL_CACHE'),
+    ('clacoto.tool_.tool_usage_session', '_TOOL_USAGE_SESSION_COUNTS_CACHE'),
+)
+_CLACOTO_TESTS_SEAM_LRU_CACHES = (
+    ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner',
+                                 '_bin_runner_cached')),
+    ('clacoto.tool_.tool_catalog', ('_module_name_helper',)),
+    ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
+    ('clacoto.project.project_tools', ('_project_tools_scan',)),
+    ('clacoto.tool_.tool_find_memory', ('tool_find_memory_code_version',)),
+)
+# Singletons cached by assignment (a path or None): reset to None so the next test recomputes
+# against its own cwd instead of inheriting a dead tmp_path root.
+_CLACOTO_TESTS_SEAM_SINGLETON_CACHES = (
+    ('clacoto.tool_.recipe.tool_recipe_store', '_ROOT_CACHE'),
+)

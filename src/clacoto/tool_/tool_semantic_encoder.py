@@ -73,8 +73,8 @@ def tool_semantic_encoder_encode(texts: list) -> list | None:
         vectors = _encode_service(texts)
         if vectors is not None:
             return vectors
-    from clacoto.clacoto.clacoto_model_guard import (clacoto_model_guard_active,
-                                                     clacoto_model_guard_fake_encoder)
+    from clacoto.tests_.tests_model_guard import (clacoto_model_guard_active,
+                                                 clacoto_model_guard_fake_encoder)
     if clacoto_model_guard_active():
         return [list(vector) for vector in clacoto_model_guard_fake_encoder(texts)]
     if _deps_importable():
@@ -115,7 +115,7 @@ def tool_semantic_encoder_service_start(wait: float | None = None) -> bool:
     guard the service is never spawned: `False` unless a test pointed a fake socket there —
     the client then falls back on its own.
     """
-    from clacoto.clacoto.clacoto_model_guard import clacoto_model_guard_active
+    from clacoto.tests_.tests_model_guard import clacoto_model_guard_active
     if clacoto_model_guard_active():
         return False
     sock_path = _service_socket_path()
@@ -338,7 +338,7 @@ def _deps_importable() -> bool:
 
 def _encode_service(texts: list) -> list | None:
     """The vectors from the service, or `None` when it is not reachable and may not be spawned."""
-    from clacoto.clacoto.clacoto_model_guard import clacoto_model_guard_active
+    from clacoto.tests_.tests_model_guard import clacoto_model_guard_active
     sock_path = _service_socket_path()
     if not _ping(sock_path, timeout=1.0):
         if clacoto_model_guard_active():

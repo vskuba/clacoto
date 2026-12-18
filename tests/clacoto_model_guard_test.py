@@ -3,7 +3,7 @@
 Search: no real model guard tests, fake encoder fixture test, clacoto_real_encoder marker test,
 test_model_import static rule test, encoder factory refuses real model in a test.
 
-The guard lives in `clacoto/clacoto_model_guard.py` and is installed by the shared isolation plugin
+The guard lives in `tests_/tests_model_guard.py` and is installed by the shared isolation plugin
 (`tests_.tests_isolation`) at session start. These tests prove the contract end to end: the switch is
 set and inherited, the encoder factory and the library boundary refuse a real model loudly, the fake
 encoder is deterministic, the one opt-in marker lifts the switch, and the precheck static line stops a
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.clacoto.clacoto_model_guard import (
+from clacoto.tests_.tests_model_guard import (
     CLACOTO_REAL_ENCODER_MARKER, CLACOTO_TESTS_NO_REAL_MODEL_ENV,
     ClacotoRealModelForbiddenError, clacoto_model_guard_active,
     clacoto_model_guard_fake_encoder)

@@ -205,6 +205,17 @@ read-only and a fresh temporary home in its place — a write into the real `~` 
 the test does, and the sandbox is inherited by xdist workers and subprocesses. It is a wrapper command
 and a pytest hook, not a test-code convention. See [`tests_sandbox.md`](tests_sandbox.md).
 
+**The plugin is a universal tool (rule 8): it imports no core module.** Two of its jobs are core
+concerns, so they reach the core through a universal seam the core *subscribes* to —
+`tests_/tests_seam.py`, entry-point group `clacoto.tests_seam`. Writing the suite's `tests.run` /
+`tests.memory` events into the unified journal, and clearing the core's process-lifetime caches
+between tests, are done by the core subscriber (`clacoto/clacoto_tests_seam.py`, declared in the
+layer's `pyproject.toml`); the plugin only decides whether a session emits and hands it the launch
+context. The seam discovers the subscription installed (metadata) or, in a source checkout, straight
+from the layer's `pyproject.toml` — so a suite that never imports the core still records its events.
+The no-real-model guard (§5.3) is universal too (`tests_/tests_model_guard.py`). An absent subscriber
+degrades softly: the isolation keeps working, only the journal write and the core caches are skipped.
+
 ## 5.3 ⚠⚠ Tests never run a real model
 
 > **A test never loads a real model — not bge-m3, not any model added next year.** A test that
@@ -225,7 +236,7 @@ was a latent crash, not a check of meaning. So the model is forbidden in tests b
    importing onnxruntime, so no test process pays the load. The optional semantic top-up and the
    recipe block treat the refusal as their usual gentle "no embeddings" skip; the lexical search is
    untouched.
-3. **A catch-all at the library boundary, not per-model.** `clacoto/clacoto_model_guard.py` guards
+3. **A catch-all at the library boundary, not per-model.** `tests_/tests_model_guard.py` guards
    `onnxruntime.InferenceSession`, `sentence_transformers.SentenceTransformer` and `transformers`
    `from_pretrained`. A model added next year is covered without new code. The catch-all is cheap:
    it patches a library only once that library is imported (a lazy import hook), never importing a

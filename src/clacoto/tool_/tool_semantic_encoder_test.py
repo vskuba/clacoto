@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import clacoto.tool_.tool_semantic_encoder as svc
-from clacoto.clacoto import clacoto_model_guard as guard
+from clacoto.tests_ import tests_model_guard as guard
 
 
 @pytest.fixture

@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 132 deprecated aliases. A row records the old name, its
+The layer answers to 133 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -111,6 +111,7 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `ai` | `ai_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `ai_.ai_thread` | `ai_.framework.ai_framework_dispatch` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
 | `browser_` | `browser` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `clacoto.clacoto_model_guard` | `tests_.tests_model_guard` | module | `clacoto_path.py:92` | 2026-12-18 | — | module move; the alias finder and cct dispatch fold it |
 | `claude_.claude_ext` | `claude_plugin.claude_plugin_ext` | module | `clacoto_path.py:825` | 2026-12-12 | — | former address folded for statistics keys (clacoto_path_module_alias) |
 | `claude_.hook` | `claude_hook` | module | `clacoto_path.py:825` | 2026-12-12 | — | former address folded for statistics keys (clacoto_path_module_alias) |
 | `claude_.plugin` | `claude_plugin` | module | `clacoto_path.py:825` | 2026-12-12 | — | former address folded for statistics keys (clacoto_path_module_alias) |

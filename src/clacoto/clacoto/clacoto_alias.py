@@ -104,7 +104,8 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'email_.email_': '2026-12-17',
                                    'http_.http_card': '2026-12-18',
                                    'image_.image_sbi': '2026-12-18',
-                                   'web_.web_rpc': '2026-12-18'}
+                                   'web_.web_rpc': '2026-12-18',
+                                   'clacoto.clacoto_model_guard': '2026-12-18'}
 
 
 class DeprecatedAlias(NamedTuple):

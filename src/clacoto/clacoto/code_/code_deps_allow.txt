@@ -11,11 +11,7 @@
 # It lives outside this checkout, so the entry matches by file name:
 # dsh_retro_store.py:*: the usage_signals extension seam
 
-# The shared session-isolation plugin records the one `tests.run` suite-health event of a
-# real pytest session into the unified journal — a twin of the `usage_signals` recording
-# seam (a plugin reaching into the core journal to log a fact). It resolves the journal
-# target from the launch home BEFORE the project-env drop removes `CLACOTO_JOURNAL_FILE`/
-# `CLACOTO_JOURNAL_DIR` (the core resolver reads the live environment, which the drop has
-# already cleaned, so the plugin must capture the target itself), then appends the event.
-# These two lazy imports are that single designed recording seam, nothing else:
-*/tests_isolation.py:*: the isolation plugin's tests.run suite-health recording seam into the unified journal
+# The shared session-isolation plugin (`tests_isolation`) used to carry an entry here for its
+# `tests.run` recording seam into the core journal. It is a universal tool now (rule 8): the
+# journal write and the core cache reset reach the core through the universal seam (`tests_seam`)
+# the core subscribes to, so the plugin imports no core module and needs no allowance.

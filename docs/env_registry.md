@@ -171,11 +171,11 @@ extension installed (`docs/ecosystem.md`).
 | `WHATSAPP_DATA_DIR` | the whatsapp drafts directory | `~/.local/share/clacoto/whatsapp_drafts` | no | whatsapp | no | — |
 | `HF_HUB_OFFLINE` | the huggingface hub offline switch the qdrant tests set | `(empty)` | no | qdrant | no | — |
 | `HF_HUB_DISABLE_SYMLINKS_WARNING` | silence the huggingface symlinks warning | `(empty)` | no | qdrant | no | — |
-| `HF_HOME` | the huggingface home; the test guard redirects it into the temporary home | `(empty)` | no | clacoto/clacoto_model_guard.py | no | — |
-| `HF_HUB_CACHE` | the huggingface hub model cache; the test guard redirects it into the temporary home | `(empty)` | no | clacoto/clacoto_model_guard.py | no | — |
-| `TRANSFORMERS_CACHE` | the transformers model cache; the test guard redirects it into the temporary home | `(empty)` | no | clacoto/clacoto_model_guard.py | no | — |
+| `HF_HOME` | the huggingface home; the test guard redirects it into the temporary home | `(empty)` | no | tests_/tests_model_guard.py | no | — |
+| `HF_HUB_CACHE` | the huggingface hub model cache; the test guard redirects it into the temporary home | `(empty)` | no | tests_/tests_model_guard.py | no | — |
+| `TRANSFORMERS_CACHE` | the transformers model cache; the test guard redirects it into the temporary home | `(empty)` | no | tests_/tests_model_guard.py | no | — |
 | `PYTEST_CURRENT_TEST` | the running pytest node id — the tools detect a test run by it | `(empty)` | no | tool_/tool_catalog.py | no | — |
-| `CLACOTO_TESTS_NO_REAL_MODEL` | the test-session switch forbidding a real model load (1 — on); set by the isolation plugin, inherited by subprocesses, lifted by the clacoto_real_encoder marker | `(empty)` | no | clacoto/clacoto_model_guard.py | no | — |
+| `CLACOTO_TESTS_NO_REAL_MODEL` | the test-session switch forbidding a real model load (1 — on); set by the isolation plugin, inherited by subprocesses, lifted by the clacoto_real_encoder marker | `(empty)` | no | tests_/tests_model_guard.py | no | — |
 | `LLM_*_API_URL` | per-role local server address (the role word stands for <SIZE>) | `(empty)` | no | ai_/ai_local.py | no | `[A-Za-z]+\d+_*` |
 | `LLM_*_API_KEY` | per-role local server key | `(empty)` | yes | ai_/ai_local.py | no | — |
 | `LLM_*_MODEL` | per-role served model name | `(empty)` | no | ai_/ai_local.py | no | — |

@@ -111,6 +111,9 @@ CLACOTO_PATH_RENAMED = {
     'http_.http_card': 'media_.http_.http_card',
     'image_.image_sbi': 'media_.image_.image_sbi',
     'web_.web_rpc': 'media_.web_.web_rpc',
+    # the no-real-model guard moved into the universal test isolation (rule 8): the old core
+    # address `clacoto.clacoto.clacoto_model_guard` folds to `clacoto.tests_.tests_model_guard`.
+    'clacoto.clacoto_model_guard': 'tests_.tests_model_guard',
 }
 
 

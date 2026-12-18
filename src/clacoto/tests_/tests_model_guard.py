@@ -25,6 +25,12 @@ calls straight through to the real constructor — zero behavior change.
 
 This module is stdlib-only at import: the guard is consulted on the encoder path, so importing it
 must cost about a millisecond, not a model stack.
+
+Placement (rule 8): the guard is part of the shared test isolation, a **universal tool** — it lives
+here in `tests_`, not in the core, so the isolation plugin imports it without reaching into the core.
+The functions keep the `clacoto_` layer namespace (the lint's own-prefix exception): they are the
+ecosystem guard whatever module hosts them, and the core encoder factory imports them by these names.
+The former core address `clacoto.clacoto.clacoto_model_guard` folds here through the rename table.
 """
 import importlib.abc
 import os
