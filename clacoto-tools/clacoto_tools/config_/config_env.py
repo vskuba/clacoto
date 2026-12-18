@@ -416,16 +416,16 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('HF_HUB_OFFLINE', 'the huggingface hub offline switch the qdrant tests set', owner='qdrant'),
     ConfigEnvVar('HF_HUB_DISABLE_SYMLINKS_WARNING', 'silence the huggingface symlinks warning', owner='qdrant'),
     ConfigEnvVar('HF_HOME', 'the huggingface home; the test guard redirects it into the temporary home',
-                 owner='clacoto/clacoto_model_guard.py'),
+                 owner='tests_/tests_model_guard.py'),
     ConfigEnvVar('HF_HUB_CACHE', 'the huggingface hub model cache; the test guard redirects it into the temporary home',
-                 owner='clacoto/clacoto_model_guard.py'),
+                 owner='tests_/tests_model_guard.py'),
     ConfigEnvVar('TRANSFORMERS_CACHE', 'the transformers model cache; the test guard redirects it into the temporary home',
-                 owner='clacoto/clacoto_model_guard.py'),
+                 owner='tests_/tests_model_guard.py'),
     ConfigEnvVar('PYTEST_CURRENT_TEST', 'the running pytest node id — the tools detect a test run by it',
                  owner='tool_/tool_catalog.py'),
     ConfigEnvVar('CLACOTO_TESTS_NO_REAL_MODEL', 'the test-session switch forbidding a real model load (1 — on); '
                  'set by the isolation plugin, inherited by subprocesses, lifted by the clacoto_real_encoder marker',
-                 owner='clacoto/clacoto_model_guard.py'),
+                 owner='tests_/tests_model_guard.py'),
 
     # --- open families: a name with `*` is matched with fnmatch, a run-time-derived set ---
     ConfigEnvVar('LLM_*_API_URL', 'per-role local server address (the role word stands for <SIZE>)',

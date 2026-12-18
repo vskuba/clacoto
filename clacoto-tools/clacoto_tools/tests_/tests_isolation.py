@@ -49,7 +49,7 @@ What every session gets by default:
    clacoto_bench` (which makes the run partial) or `CLACOTO_TESTS_BENCH=1` (which keeps it full);
 7. no real model in any test: at session start the switch `CLACOTO_TESTS_NO_REAL_MODEL=1` is set
    (inherited by every subprocess) and a catch-all at the library boundary is installed
-   (`clacoto_model_guard`): the encoder factory refuses bge-m3 and `onnxruntime.InferenceSession` /
+   (`tests_model_guard`): the encoder factory refuses bge-m3 and `onnxruntime.InferenceSession` /
    `transformers` / `sentence_transformers` constructors raise a loud error naming the `fake_encoder`
    fixture. The huggingface cache env (`HF_HOME`, `HF_HUB_CACHE`, `TRANSFORMERS_CACHE`) is redirected
    into the temporary home, so no real weights are read. A test that ranks by meaning takes the
@@ -64,6 +64,15 @@ write into the watched settings files is reported either way.
 An outer line stands over the session: a plain `pytest` re-execs itself into an OS sandbox
 (`tests_sandbox`) — the real home mounted read-only for the whole run, whatever the test code
 does and however pytest is launched. The in-process isolation below is the second line.
+
+This plugin is a **universal tool** (rule 8): it imports no core module. Two of its jobs are core
+concerns, so they reach the core through the universal seam (`tests_seam`) the core subscribes to —
+writing the suite's `tests.run` / `tests.memory` events into the unified journal, and clearing the
+core's process-lifetime caches between tests. The plugin decides whether a session emits and hands
+the launch context to the seam; the core subscriber owns the journal target, the write and its own
+cache declarations. The no-real-model guard is universal too (`tests_model_guard`). An absent
+subscriber degrades softly: the isolation keeps working, only the journal write and the core caches
+are skipped.
 
 The pytest hooks live under prefixed names (`tests_isolation_configure` and friends) and are
 exposed to pytest under their fixed names as module aliases — the layer's naming rules own the
@@ -86,14 +95,15 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.clacoto.clacoto_model_guard import (  # the no-real-model guard: one owner in the base
-    CLACOTO_REAL_ENCODER_MARKER, CLACOTO_TESTS_NO_REAL_MODEL_ENV,
-    clacoto_model_guard_fake_encoder, clacoto_model_guard_hf_env,
-    clacoto_model_guard_install, clacoto_model_guard_uninstall)
 from clacoto.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
 from clacoto.tests_ import tests_sandbox  # the OS sandbox the plain pytest run re-execs into
+from clacoto.tests_ import tests_seam  # the universal seam the core subscribes to (events, caches)
+from clacoto.tests_.tests_model_guard import (  # the no-real-model guard: a universal tool (rule 8)
+    CLACOTO_REAL_ENCODER_MARKER, CLACOTO_TESTS_NO_REAL_MODEL_ENV,
+    clacoto_model_guard_fake_encoder, clacoto_model_guard_hf_env,
+    clacoto_model_guard_install, clacoto_model_guard_uninstall)
 
 # The opt-out marker: a test marked with it runs with the machine's real environment.
 ISOLATION_MARKER = 'clacoto_real_env'
@@ -181,15 +191,23 @@ def tests_isolation_cache_reset() -> list:
     Returns the names cleared (`module.attr`) — the regression test asserts on them. A module not
     yet imported is skipped: the reset must not drag code into the process. This is the
     ecosystem-wide reset every suite carrying the plugin runs after each test.
+
+    The tables are the universal caches plus the core's, the latter declared through the seam
+    (`tests_seam.tests_seam_caches`) — the universal plugin names no core module itself. Merging
+    never imports a cache's module: only `sys.modules` entries already present are touched.
     """
+    core_dict, core_lru, core_singleton = tests_seam.tests_seam_caches()
+    dict_caches = _CLACOTO_TEST_DICT_CACHES + core_dict
+    lru_caches = _CLACOTO_TEST_LRU_CACHES + core_lru
+    singleton_caches = _CLACOTO_TEST_SINGLETON_CACHES + core_singleton
     cleared = []
-    for name, attr in _CLACOTO_TEST_DICT_CACHES:
+    for name, attr in dict_caches:
         module = sys.modules.get(name)
         cache = getattr(module, attr, None)
         if isinstance(cache, dict) and cache:
             cache.clear()
             cleared.append(f'{name}.{attr}')
-    for name, attrs in _CLACOTO_TEST_LRU_CACHES:
+    for name, attrs in lru_caches:
         module = sys.modules.get(name)
         if module is None:
             continue
@@ -199,7 +217,7 @@ def tests_isolation_cache_reset() -> list:
             if clear is not None:
                 clear()
                 cleared.append(f'{name}.{attr}')
-    for name, attr in _CLACOTO_TEST_SINGLETON_CACHES:
+    for name, attr in singleton_caches:
         module = sys.modules.get(name)
         if module is not None and getattr(module, attr, None) is not None:
             setattr(module, attr, None)
@@ -218,16 +236,19 @@ def tests_isolation_configure(config):
 
     The suite-run context (`tests.run`) is captured here too, BEFORE the drop and before any
     fixture swaps `HOME`: the launch directory, the home the process started with, the trigger
-    marker, the bench switch and the journal path resolved from that home. The per-test temporary
-    homes never touch these — the one event a real session writes lands in the home it was
-    launched with.
+    marker and the bench switch. The per-test temporary homes never touch these — the one event a
+    real session writes lands in the home it was launched with. The journal target itself is a core
+    concern: the seam's subscribers capture it from the live launch environment here, before the drop
+    removes the journal env overrides (`tests_seam_configure`), so the universal plugin names no
+    journal path and no core module.
     """
     config._clacoto_tests_cwd = os.getcwd()
     config._clacoto_tests_home = Path(os.environ.get('HOME') or Path.home()).expanduser()
     trigger = os.environ.get(TESTS_RUN_TRIGGER_ENV, '').strip()
     config._clacoto_tests_trigger = trigger if trigger in TESTS_RUN_TRIGGERS else 'manual'
     config._clacoto_tests_bench = os.environ.get(TESTS_BENCH_ENV, '').strip() == '1'
-    config._clacoto_tests_journal = _clacoto_tests_journal_target(config._clacoto_tests_home)
+    tests_seam.tests_seam_configure({'home': str(config._clacoto_tests_home),
+                                     'cwd': config._clacoto_tests_cwd})
     _clacoto_project_env_drop()
     config.addinivalue_line(
         'markers',
@@ -547,28 +568,10 @@ def _clacoto_real_home_untouched():
 # One event per real pytest session, written by the controller at session finish from the
 # context captured at configure. A child run launched under a temporary HOME (the plugin's own
 # self-tests, a nested pytest) is synthetic and writes nothing — its captured home is a temp
-# tree, so the event is skipped before any write. The journal path is the one resolved from the
-# launch home BEFORE the per-test fixtures swap HOME, so a real session's event lands in the
-# real home cache and a temp-home child's would land in its own temp tree (it is skipped anyway).
-
-def _clacoto_tests_journal_target(home) -> Path:
-    """The live journal segment for the launch home: the env overrides, else the default layout.
-
-    Search: tests run journal path, suite run journal target from home.
-
-    Resolved here, at configure, rather than by the core journal resolver: that resolver reads
-    the live environment at call time, but the project-env drop (right after this capture)
-    removes `CLACOTO_JOURNAL_FILE`/`CLACOTO_JOURNAL_DIR`, and the per-test fixtures swap `HOME`.
-    The launch home and its overrides are gone by session finish, so the target is fixed now.
-    """
-    from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_DIR_ENV,  # noqa: PLC0415
-                                                 CLACOTO_JOURNAL_FILE_ENV)
-    override = os.environ.get(CLACOTO_JOURNAL_FILE_ENV)
-    if override:
-        return Path(override)
-    folder = os.environ.get(CLACOTO_JOURNAL_DIR_ENV)
-    base = Path(folder) if folder else Path(home) / '.cache' / 'clacoto' / 'journal'
-    return base / 'events.jsonl'
+# tree, so the event is skipped before any write. The write itself is a core concern: the plugin
+# hands the event to the universal seam (`tests_seam`), whose core subscriber resolves the journal
+# target from the launch home (captured at configure, before the env drop and the HOME swaps) and
+# appends to the unified journal. The universal plugin names no journal path and no core module.
 
 
 def _clacoto_tests_synthetic_home(home) -> bool:
@@ -678,38 +681,25 @@ def _clacoto_tests_run_payload(session, exitstatus):
 
 
 def _clacoto_tests_emit(session, kind, payload) -> None:
-    """Write one suite event to the launch-home journal; controller only, synthetic skipped, failure-soft.
+    """Hand one suite event to the seam's subscribers; controller only, synthetic skipped, failure-soft.
 
     Search: emit suite journal event, pytest session journal write, tests run tests memory emit.
 
     The controller emits (an xdist worker has `workerinput` and stays silent — the controller's
     terminal reporter holds the aggregated facts). A child run under a temporary HOME is skipped.
-    The event is attributed to the repo's MAIN checkout: a suite run is the repo's health fact,
-    and the stats resolver counts a linked worktree under its project — so the envelope cwd is the
-    main root, the same subject the report buckets by, never the executing worktree or a temp dir.
+    The write itself — the journal target, the MAIN-checkout attribution, the off switch — is the
+    core subscriber's job (`tests_seam`); the universal plugin only decides whether this session
+    emits at all and passes the launch context. The seam is failure-soft: no subscriber, no write,
+    and a subscriber that raises never breaks the suite report.
     """
     config = session.config
     if payload is None or hasattr(config, 'workerinput'):
         return
     home = getattr(config, '_clacoto_tests_home', None)
-    journal = getattr(config, '_clacoto_tests_journal', None)
-    if home is None or journal is None or _clacoto_tests_synthetic_home(home):
+    if home is None or _clacoto_tests_synthetic_home(home):
         return
-    if os.environ.get('TOOL_USAGE_OFF') == '1':
-        return
-    try:
-        from clacoto.clacoto.clacoto_journal import clacoto_journal_append  # noqa: PLC0415
-        cwd = getattr(config, '_clacoto_tests_cwd', '') or os.getcwd()
-        main = _clacoto_tests_main_root(cwd)
-        before = os.getcwd()
-        try:
-            if main.is_dir():
-                os.chdir(main)
-            clacoto_journal_append(kind, payload, project=payload.get('repo', ''), path=str(journal))
-        finally:
-            os.chdir(before)
-    except Exception:                    # noqa: BLE001 — the journal must not break the suite report
-        pass
+    cwd = getattr(config, '_clacoto_tests_cwd', '') or os.getcwd()
+    tests_seam.tests_seam_emit(kind, payload, {'home': str(home), 'cwd': cwd})
 
 
 def _clacoto_tests_run_emit(session, exitstatus) -> None:
@@ -847,34 +837,17 @@ def _clacoto_tests_memory_emit(session) -> None:
     _clacoto_tests_emit(session, 'tests.memory', payload)
 
 
-# The process-lifetime caches of the layer, keyed by paths or names: a test's `tmp_path` root must
-# not live past the test. Only modules already imported are touched — the reset never imports.
+# The UNIVERSAL process-lifetime caches, keyed by paths or names: a test's `tmp_path` root must not
+# live past the test. Only modules already imported are touched — the reset never imports. The core's
+# caches are not named here (a universal tool names no core module, rule 8): the core declares them
+# through the seam (`tests_seam.tests_seam_caches`), and the reset merges the two tables.
 _CLACOTO_TEST_DICT_CACHES = (
-    ('clacoto.tool_.tool_find', '_ROOTS_SCAN'),
-    ('clacoto.tool_.tool_find_semantic', '_SEMANTIC_INDEXES'),
     ('clacoto.browser.scenario.browser_scenario_store', '_CACHE'),
-    ('clacoto.tool_.recipe.tool_recipe_live', '_LIVE_FILE_NAMES'),
-    ('clacoto.tool_.tool_stats', '_tool_stats_cwd_project_cache'),
-    ('clacoto.tool_.tool_stats', '_tool_stats_session_cache'),
-    ('clacoto.tool_.tool_find_memory', '_FP_MEMO'),
-    ('clacoto.tool_.recipe.tool_recipe_store', '_VIEW_MODMAP_CACHE'),
-    ('clacoto.tool_.recipe.tool_recipe_candidates', '_CANDIDATE_RESOLVER_CACHE'),
-    ('clacoto.tool_.tool_usage_decisions', '_DOC_DECL_CACHE'),
-    ('clacoto.tool_.tool_usage_session', '_TOOL_USAGE_SESSION_COUNTS_CACHE'),
 )
-_CLACOTO_TEST_LRU_CACHES = (
-    ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner',
-                                 '_bin_runner_cached')),
-    ('clacoto.tool_.tool_catalog', ('_module_name_helper',)),
-    ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
-    ('clacoto.project.project_tools', ('_project_tools_scan',)),
-    ('clacoto.tool_.tool_find_memory', ('tool_find_memory_code_version',)),
-)
+_CLACOTO_TEST_LRU_CACHES = ()
 # Singletons cached by assignment (a path or None): reset to None so the next test recomputes
 # against its own cwd instead of inheriting a dead tmp_path root.
-_CLACOTO_TEST_SINGLETON_CACHES = (
-    ('clacoto.tool_.recipe.tool_recipe_store', '_ROOT_CACHE'),
-)
+_CLACOTO_TEST_SINGLETON_CACHES = ()
 
 
 _LIBC = None  # the trim handle, resolved once: a teardown must not spawn a subprocess (a test
