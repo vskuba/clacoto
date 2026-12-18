@@ -1442,10 +1442,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'},
                          {'label': 'Runs', 'key': 0}]},
         ]},
-        # The lint-debt trail lives in its own "Clacoto Core" group: the per-rule last-value table
+        # The lint-debt trail lives in its own "Core" group: the per-rule last-value table
         # (moved out of the Clacoto/tests section) plus the total-debt trend over the interval. The
         # Clacoto section keeps the suite health and becomes the Tests page in a later round.
-        {'id': 'code_lint', 'title': 'Code lint', 'group': 'Clacoto Core', 'order': 13,
+        {'id': 'code_lint', 'title': 'Code lint', 'group': 'Core', 'order': 7,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'debt_day',
                     'right': ['debt_kpis'], 'below': ['lint_debt']},
          'widgets': [

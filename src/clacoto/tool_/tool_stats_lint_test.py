@@ -56,7 +56,7 @@ def test_code_lint_section_carries_the_last_value_table(tmp_path, monkeypatch):
     monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
     model = _model_with([_debt(NOW - 3600, {'search_line': 642})], tmp_path)
     cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
-    assert cl['title'] == 'Code lint' and cl['group'] == 'Clacoto Core'
+    assert cl['title'] == 'Code lint' and cl['group'] == 'Core'
     widget = next(w for w in cl['widgets'] if w['id'] == 'lint_debt')
     assert widget['type'] == 'table' and widget['last'] is True and widget['items'] == 'lint_debt'
     day = sorted(cl['data'])[-1]
