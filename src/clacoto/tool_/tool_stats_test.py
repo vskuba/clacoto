@@ -404,6 +404,69 @@ def test_model_section_layout_slots_reference_real_widgets(tmp_path):
         assert len(slots) == len(set(slots))  # a widget sits in one slot only
 
 
+def test_overview_activity_chart_splits_runs_into_work_kinds():
+    """Owner 18.12: the Overview chart draws WHAT the day held, not one blind "Runs" line.
+
+    Five series — the layer's universal tools, the project's own tools, executed recipe chains,
+    searches and misses — each on its own palette kind so a five-line chart stays readable. The
+    plain runs total leaves the chart but stays a KPI tile (the KPI list is untouched)."""
+    chart = next(w for w in next(s for s in _tool_stats_sections()
+                                 if s['id'] == 'overview')['widgets'] if w['id'] == 'activity')
+    assert [s['label'] for s in chart['series']] == ['Universal tools', 'Project tools', 'Recipes',
+                                                     'Searches', 'Misses']
+    assert [s['metric'] for s in chart['series']] == ['layer_runs', 'project_runs', 'recipes_run',
+                                                      'searches', 'miss_events']
+    kinds = [s['kind'] for s in chart['series']]
+    assert len(set(kinds)) == len(kinds), kinds      # five lines — five distinct series kinds
+    tiles = {w['id']: w for w in next(s for s in _tool_stats_sections() if s['id'] == 'overview')
+             ['widgets'] if w['type'] == 'kpi'}
+    assert tiles['runs']['metric'] == 'runs' and tiles['recipes_run']['metric'] == 'recipes_run'
+
+
+def test_overview_activity_series_read_per_day_buckets(tmp_path):
+    """Every activity metric is a per-day Overview bucket the chart can draw day by day.
+
+    The origin split and the recipe runs ride in the same day×project buckets as the searches and
+    the misses, so the chart's legend totals equal the aggregated KPI numbers (`_tool_stats_aggregate`
+    mirrors the page's JS aggregator)."""
+    day_a, day_b = NOW - 3600, NOW - 86400 - 3600
+    label = lambda t: time.strftime('%Y-%m-%d', time.localtime(t))
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': day_a, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.0},
+        {'t': day_a, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'proj_.own_tool', 'rc': 0, 'sec': 0.5},
+        {'t': day_a, 'kind': 'recipe', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'recipe': 'shot-check'},
+        {'t': day_a, 'kind': 'find', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'query': 'screenshot a page',
+         'hits': ['clacoto.web_.web_shot'], 'n': 1, 'weak': False},
+        {'t': day_b, 'kind': 'run', 'project': 'proj', 'session': 's2',
+         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_usage', 'rc': 0, 'sec': 0.5}])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', [
+                                 {'t': day_b, 'session': 's2', 'project': 'proj',
+                                  'cwd': str(tmp_path / 'proj'), 'query': 'no such thing',
+                                  'step': 'No such thing'}]),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    buckets = next(s for s in model['sections'] if s['id'] == 'overview')['data']
+    assert {k: v for k, v in buckets[label(day_a)]['proj'].items()
+            if k in ('layer_runs', 'project_runs', 'recipes_run')} == {
+                'layer_runs': 1, 'project_runs': 1, 'recipes_run': 1}
+    assert buckets[label(day_b)]['proj']['layer_runs'] == 1
+    assert buckets[label(day_b)]['proj']['miss_events'] == 1
+    metrics = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']
+    assert metrics['layer_runs'] == 2 and metrics['project_runs'] == 1
+    assert metrics['recipes_run'] == 1 and metrics['runs'] == 3
+    # the chart names no metric the buckets do not carry
+    chart = next(w for w in next(s for s in model['sections'] if s['id'] == 'overview')['widgets']
+                 if w['id'] == 'activity')
+    for series in chart['series']:
+        assert series['metric'] in metrics, series['metric']
+
+
 def test_model_tokens_layout_keeps_both_columns_two_cards(tmp_path):
     """Tokens & performance: the per-project bars stack under the input+output chart, so the left
     column mirrors the right's two cards and the balanced columns end level."""

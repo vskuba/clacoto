@@ -85,10 +85,13 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 7  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 8  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
+                              # 8: the Overview `activity` chart splits Runs into universal/project
+                              #    tool runs and recipe runs — five series over four volume kinds
+                              #    (`neutral3`/`neutral4` join the renderer's palette)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -1258,7 +1261,9 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     name per-day bucket metrics, `items` a per-day item
     map, `source` another section's buckets (the Projects rollup), `stat` a duration quantile
     (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
-    `kind` (neutral/failure/success/warning) — the renderer picks the palette token, never an index.
+    `kind`: a volume tier (`neutral` → `neutral2` → `neutral3` → `neutral4` — plain counts, four
+    distinguishable steps for a chart with many series) or a verdict (`failure`/`success`/`warning`)
+    — the renderer picks the palette token, never an index.
     A section may also carry a reusable `layout` naming widget ids per slot —
     `{kind: 'chart-left-stack-right', left, left_below?, right, below}` draws one compact chart
     left, a stack right and full-width widgets below on wide content, one column in DOM order on
@@ -1312,9 +1317,17 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'source': 'development'},
             {'type': 'kpi', 'id': 'active_projects', 'label': 'Active projects',
              'agg': 'active_projects'},
+            # Owner 18.12: the plain "Runs" line splits into WHAT kind of work the day held —
+            # the layer's universal tools, the project's own tools, and executed recipe chains.
+            # All three are the Overview's per-day buckets the KPI tiles already sum (the Tools
+            # origin bar uses the same layer_runs/project_runs), so the chart and the numbers
+            # cannot drift. Searches and Misses stay. Five series ride four volume tiers plus
+            # failure — see the renderer's palette (`neutral3`/`neutral4`).
             {'type': 'timeseries', 'id': 'activity', 'title': 'Activity per day',
-             'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
-                        {'label': 'Searches', 'metric': 'searches', 'kind': 'neutral2'},
+             'series': [{'label': 'Universal tools', 'metric': 'layer_runs', 'kind': 'neutral'},
+                        {'label': 'Project tools', 'metric': 'project_runs', 'kind': 'neutral2'},
+                        {'label': 'Recipes', 'metric': 'recipes_run', 'kind': 'neutral3'},
+                        {'label': 'Searches', 'metric': 'searches', 'kind': 'neutral4'},
                         {'label': 'Misses', 'metric': 'miss_events', 'kind': 'failure'}]},
             {'type': 'kpilist', 'id': 'kpi_list', 'title': 'Key numbers'},
         ]},
