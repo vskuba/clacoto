@@ -1,0 +1,43 @@
+# Reverse-leak source guard (rule 6, docs/ecosystem.md §1.1): the base never names a
+# graduated extension. This file is the manifest the guard reads — no extension name lives
+# in the guard code itself.
+#
+# Format:
+#   extension <name>    a graduated extension to watch for. The distribution name
+#                       clacoto-<domain> and its package form clacoto_<domain> are both
+#                       matched. Add one line when a new domain graduates.
+#   path:line: reason   a known site (both parts globbed, `*` covers a whole file), the
+#                       code_deps_allow.txt convention.
+#
+# A known site is existing debt and reports `look`; a name on a new or changed line that no
+# entry covers reports `stop`. Unlike code_deps_allow.txt (which mutes designed seams), the
+# reverse-leak debt stays VISIBLE as `look` so later steps can pay it down — the allow-list
+# documents why each site exists and pins it as look, while the ratchet stops new names.
+
+extension clacoto-dsh
+extension clacoto-session
+extension clacoto-dashboard
+extension clacoto-patterns
+
+# The documented lazy delegation seam (docs/ecosystem.md §1): `cct stats --html/--open/--pdf`
+# delegates rendering to the dashboard when installed. The import, the console-script
+# fallback and the install hints all name it; the whole file is the seam, and its tests.
+*/tool_stats.py:*: the stats-render delegation seam (lazy import, which fallback, install hints)
+*/tool_stats_test.py:*: tests of the stats-render delegation seam
+*/claude_hook_tool_stats.py:*: the stats hook delegating render to the dashboard
+*/claude_hook_tool_stats_test.py:*: tests of the stats hook delegation
+
+# The About page describes the ecosystem and names its extensions by design. The generator
+# and both copies of the page (checkout source + packaged mirror) are documentation, not
+# coupling; the marketplace catalog likewise names an example extension.
+*/docs_about.py:*: the About-page generator names the ecosystem extensions it documents
+*/about/clacoto.html:*: the About page (ecosystem documentation), checkout and packaged copies
+*/marketplace.json:*: the plugin marketplace catalog (names extensions by design)
+
+# Incidental mentions, each pinned to its line so a new name elsewhere in the file stops.
+*/hook.sh:30: the venv skip for the dsh plugin's own interpreter (designed shell seam)
+*/clacoto_alias.py:147: the project_git alias note kept until patterns migrates off it
+*/config_root.py:6: docstring naming the dsh plugin as the CLACOTO_ROOT setter
+*/config_root_test.py:73: test of the CLACOTO_ROOT setter example
+*/clacoto_stats_sections.py:37: docstring naming the dashboard layout as the section example
+*/deploy_integrate_test.py:722: integration test fixture naming the dsh plugin

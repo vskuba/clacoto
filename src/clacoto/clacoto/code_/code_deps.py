@@ -21,13 +21,14 @@ literals of `code_import_prefix` (its dotted pattern, its docstring and f-string
 rules); no second parser of module references lives here.
 
 The second half is the boundary rule of the split: **a tool must not reach into the
-core**. Core is `clacoto.clacoto.*` and, during the transition, the old core
-packages that still stand outside it (`tool_`, `project`, `code_`, `deploy_`,
-`cct`) plus the hooks/scripts floors, which are core where they stand. A reference
-from anywhere else into the core is a finding: `stop` when its line is new or
-changed in the diff, `look` when it is existing debt — the same split `code_lint`
-uses, and tests carry no exemption. The allowlist `code_deps_allow.txt` covers only
-the extension seams that are allowed to reach in (the `usage_signals` contract).
+core**. Core is `clacoto.clacoto.*` plus the core-in-place packages that still stand
+outside it (`tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`), the
+hooks/scripts floors, and the root registry/bootstrap `clacoto_path` — all core where
+they stand (the one list `CODE_DEPS_CORE` shares with `docs/clacoto.md` /
+`docs/ecosystem.md`). A reference from anywhere else into the core is a finding: `stop`
+when its line is new or changed in the diff, `look` when it is existing debt — the same
+split `code_lint` uses, and tests carry no exemption. The allowlist `code_deps_allow.txt`
+covers only the extension seams that are allowed to reach in (the `usage_signals` contract).
 
 The outward companion (`code_deps_domains`, `--domains`) guards the ecosystem rule
 (`docs/ecosystem.md`): a base core or universal package must not reference a **domain**
@@ -70,11 +71,16 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
                                               CODE_IMPORT_PREFIX_FILE_EXT)
 from clacoto.clacoto.code_.code_domain import code_domain_keep, code_domain_of_namespace
 
-# What stands for the core: the nested namespace by prefix, and during the transition
-# the old core packages where they stand plus the floors that are core in place
-# (recon §1 of the split: hooks/claude_hook and scripts/claude_plugin do not move).
-CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct',
-                  'claude_hook', 'claude_plugin')
+# What stands for the core: the nested namespace `clacoto.clacoto.*` by prefix, plus the
+# core-in-place packages where they stand — `tool_`, `project`, `code_`, `deploy_`, `cct`,
+# `commit_`, `claude_` — the floors that are core in place (hooks/claude_hook and
+# scripts/claude_plugin do not move), and the root registry/bootstrap `clacoto_path`.
+# This is the one core list the nine rules state (`docs/clacoto.md`, `docs/ecosystem.md`);
+# keep it in step with them. `commit_`/`claude_` are core per ecosystem.md §1;
+# `clacoto_path` is the core path/registry plumbing a universal tool reaches only through
+# its CLI bootstrap — all three must be seen here, not folded into the universal side.
+CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_',
+                  'claude_hook', 'claude_plugin', 'clacoto_path')
 
 # The consumer project's adapter to the layer: the fixed-name package in
 # `.clacoto/tools/` (env registry, services registry, the find wrapper). In a project
@@ -630,7 +636,10 @@ def _namespace_of_ref(dotted: str, known, keep=()) -> str:
     A `clacoto.x` address names a namespace only when `x` is a walked package or one of
     the core names of the transition — a namesake of nothing (`clacoto.unknown`) is not
     a reference. A nested address always names the core. A kept subpackage address
-    (`clacoto.pkg.sub.…`) names `pkg.sub` when that namespace was walked.
+    (`clacoto.pkg.sub.…`) names `pkg.sub` when that namespace was walked. A bare address
+    names a walked package or a core name likewise: the root `clacoto_path` is core but
+    is not a walked package, so `import clacoto_path` (the universal tools' CLI bootstrap)
+    must still resolve to the core, not vanish.
     """
     parts = dotted.split('.')
     if parts[0] == 'clacoto':
@@ -642,7 +651,8 @@ def _namespace_of_ref(dotted: str, known, keep=()) -> str:
         if len(parts) > 1 and (parts[1] in known or parts[1] in CODE_DEPS_CORE):
             return parts[1]
         return ''
-    return _kept_ref(parts, keep, known) or (parts[0] if parts[0] in known else '')
+    return _kept_ref(parts, keep, known) or (
+        parts[0] if (parts[0] in known or parts[0] in CODE_DEPS_CORE) else '')
 
 
 def _kept_ref(parts: list, keep, known) -> str:
@@ -680,13 +690,19 @@ def _is_core(ns: str, adapter: bool = False) -> bool:
             or (adapter and ns == CODE_DEPS_PROJECT_ADAPTER))
 
 
-def _allowed(file, line, allow) -> bool:
-    """Whether `path:line` stands in the seam allowlist (`*` covers a whole file)."""
+def _allow_entry(file, line, allow):
+    """The allowlist entry covering `path:line` (`*` covers a whole file), or None."""
     import fnmatch
     text = str(file).replace('\\', '/')
-    return any(fnmatch.fnmatch(text, pattern)
-               and fnmatch.fnmatch(str(line), globs)
-               for pattern, globs, _ in allow)
+    for entry in allow:
+        if fnmatch.fnmatch(text, entry[0]) and fnmatch.fnmatch(str(line), entry[1]):
+            return entry
+    return None
+
+
+def _allowed(file, line, allow) -> bool:
+    """Whether `path:line` stands in the seam allowlist (`*` covers a whole file)."""
+    return _allow_entry(file, line, allow) is not None
 
 
 def _level_of(diffs, base, file, line) -> str:

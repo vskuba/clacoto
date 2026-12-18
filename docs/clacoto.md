@@ -22,6 +22,43 @@ This decision has one downside, and it is serious: **a change in the library is 
 change in all projects at once**, and their suites are not run in the current project. Hence
 caution with signatures and names (§5).
 
+## 1.1 The four layers and the nine rules
+
+The base is **core + universal tools**; everything domain-specific lives in extensions.
+Four layers, one-way dependency arrow (owner, 2026-12-18):
+
+| Layer | Where | May depend on |
+|---|---|---|
+| **core** | the nested `clacoto.clacoto.*` plus the core-in-place packages | universal tools |
+| **universal tools** | the base `src/clacoto/<pkg>/` namespaces | each other, top-down floors only; nothing else |
+| **plugins** | extensions on top of the base (`clacoto-dsh`, `-session`, `-dashboard`, `-patterns`, …) | core + universal tools; never another plugin by import |
+| **project tools** | a consumer app's `.clacoto/tools/` | universal tools; core only via its public API; never a plugin |
+
+The **core package list is stated once** in `docs/ecosystem.md` §1 (the nested namespace
+plus `tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `clacoto_path`
+and the `claude_hook`/`claude_plugin` floors — core-in-place during the transition).
+`code_deps.CODE_DEPS_CORE` is its mechanical mirror; keep the three in step.
+
+The nine rules:
+
+1. **Core** → may use universal tools.
+2. **Universal tools** → depend only on each other, on nothing else.
+3. **Plugins** → depend on the core and may use universal tools.
+4. **Project tools** → universal tools, and the core only through its public API; never a plugin.
+5. **Plugin ↔ plugin**: no imports; only extension points; the link is soft.
+6. **Reverse direction**: the core names no plugin or project; universal tools know none of them.
+7. **No cycles**: universal tools depend on each other only top-down.
+8. **Placement**: hooks, the journal, the extension registry and the stats schedule are core; the
+   shared test isolation is a universal tool.
+9. **Not only imports**: files, env variables, HTTP ports and command calls follow rules 1–8, each
+   with one owner.
+
+`code_deps --layers` enforces the inward boundary (a universal tool reaching into the core
+is `stop` when new, `look` when existing debt); the ecosystem guard
+(`tests/clacoto_ecosystem_test.py`) enforces the reverse rule that the base never names a
+graduated extension. The full contract, the extension points and the versioning are in
+`docs/ecosystem.md`; the rules are drawn in `docs/about/clacoto.html` (slide "Layers").
+
 ## 2. How it is connected
 
 The submodule `.clacoto/core/` — inside `.clacoto/`: the layer takes only this folder, and

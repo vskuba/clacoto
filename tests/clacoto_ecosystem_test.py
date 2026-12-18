@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 
+from clacoto.clacoto.code_ import code_eco
 from clacoto.clacoto.code_.code_domain import CODE_DOMAINS
 
 ECO_REPO = Path(__file__).resolve().parents[1]
@@ -58,3 +59,11 @@ def test_discovery_module_hardcodes_no_extension_name():
                 Path('src') / 'clacoto' / 'config_' / 'config_env.py'):
         source = (ECO_REPO / rel).read_text(encoding='utf-8')
         assert not ECO_EXTENSION_NAME.search(source), f'extension name in {rel}'
+
+
+def test_base_source_names_no_new_extension():
+    """The reverse-leak ratchet (rule 6): every extension name in the base today is a
+    documented `look` site, none a `stop`. A new name on a touched line would stop here."""
+    found = code_eco.code_eco_reverse(ECO_REPO)
+    stops = [one for one in found if one['level'] == 'stop']
+    assert not stops, f'new reverse leak: {stops}'

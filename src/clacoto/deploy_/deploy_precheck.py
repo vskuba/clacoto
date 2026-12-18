@@ -32,6 +32,7 @@ every deploy, and it is needed exactly every time.
 | `isolation`   | `tests_isolation_adopt` | the suite conftest dropped the base isolation or made it conditional — exactly where the base is missing, the suite silently runs on the real home |
 | `api`         | `clacoto_api` declarations | the frozen public names list changed without an API level bump — an extension's compatibility contract moved silently |
 | `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
+| `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
 | `collate`     | `mysql_collate_risks` | different collations in prod and locally — failure on prod |
@@ -93,6 +94,7 @@ if __package__ in (None, ''):
 from clacoto.file_.file_walk import file_walk
 from clacoto.code_.code_lint import code_lint
 from clacoto.clacoto.code_.code_deps import code_deps_layers
+from clacoto.clacoto.code_.code_eco import code_eco_reverse
 from clacoto.js_.js_check import js_check
 from clacoto.mysql_.migration.mysql_migration_check import mysql_migration_check_check
 from clacoto.mysql_.mysql_collate import mysql_collate_risks
@@ -133,7 +135,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
 DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'api',
                          'lock',
-                         'layers',
+                         'layers', 'eco',
                          'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin',
                          'hooks', 'memory')
@@ -879,6 +881,25 @@ def _check_layers(base: Path, going) -> list[dict]:
             if _going(base, one['file'], going)]
 
 
+def _check_eco(base: Path, going) -> list[dict]:
+    """The reverse-leak name guard (rule 6): the base names no graduated extension.
+
+    ⚠ As in `layers`, the rows are the departing files' — the deploy answers for what
+    leaves. A known site (`code_eco_allow.txt`) is `look`; an extension name on a new or
+    changed line that no entry covers is `stop`. The watched names come from the allow-list
+    manifest, never from this check (`docs/ecosystem.md` §1.1).
+    """
+    if not ((base / PROJECT_LEGACY_TOOLS_DIR / 'clacoto').is_dir()
+            or (base / CLACOTO_TOOLS_DIR).is_dir()):
+        return [_note('eco', 'no code directory to walk — skipped')]
+
+    return [{'check': 'eco', 'level': one['level'],
+             'where': f"{_short(base, one['file'])}:{one['line']}",
+             'what': f"extension name `{one['name']}`: {one['what']}"}
+            for one in code_eco_reverse(base, base=DEPLOY_PRECHECK_BASE)
+            if _going(base, one['file'], going)]
+
+
 def _check_js(base: Path, going) -> list[dict]:
     """Every page module must parse: a typo is a dead page.
 
@@ -1481,7 +1502,7 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt
            'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,
            'api': _check_api,
            'lock': _check_lock,
-           'layers': _check_layers,
+           'layers': _check_layers, 'eco': _check_eco,
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,

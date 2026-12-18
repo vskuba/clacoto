@@ -14,7 +14,12 @@ The base plugin `clacoto` keeps **only the core and the universal tools**:
   environment and `cct` dispatcher (`project`, `cct`), code checks (`code_`), deploy
   (`deploy_`, `commit_`), the hook dispatcher (`hooks/claude_hook`), the plugin/extension
   plumbing (`scripts/claude_plugin`), the Claude-session transcript locator (`claude_`),
-  and the nested core namespace `clacoto.clacoto.*`.
+  the root path/registry/bootstrap (`clacoto_path`), and the nested core namespace
+  `clacoto.clacoto.*`. This is the **one** core list: `code_deps.CODE_DEPS_CORE` is its
+  mechanical mirror, and `docs/clacoto.md` points here rather than re-listing it. The
+  packages outside the nested namespace (`tool_`, `project`, `code_`, `deploy_`, `cct`,
+  `commit_`, `claude_`, `clacoto_path` and the two floors) are **core-in-place** during the
+  transition — core where they stand, not universal tools.
 * **universal** — useful to any project **without domain knowledge**: storage clients,
   config/logging/time/json/file, HTTP, git/ssh/docker, the AI framework base, text quality.
 
@@ -50,6 +55,41 @@ The arrow points one way:
 
 This is the existing core/tools boundary (`code_deps`) turned outward: the base is the
 stable floor; extensions are leaves that may read it but that it never reads.
+
+### 1.1 The nine rules (owner, 2026-12-18)
+
+Four layers — **core**, **universal tools**, **plugins** (extensions on top of the base)
+and **project tools** (a consumer app's `.clacoto/tools/`). The dependency arrow is
+one-way; the reverse arrow is forbidden. These nine rules are the contract; the About
+page (`docs/about/clacoto.html`, slide "Layers") draws them, and `docs/clacoto.md`
+restates them for a reader of the layer alone.
+
+1. **Core** → may use universal tools.
+2. **Universal tools** → depend only on each other, on nothing else (not core, plugins or
+   projects).
+3. **Plugins** → depend on the core and may use universal tools.
+4. **Project tools** → universal tools, and the core only through its **public API** (the
+   same one plugins use), never its internals; never a plugin.
+5. **Plugin ↔ plugin**: no imports; they meet only through an extension point the core or
+   a plugin offers, and the link is **soft** — without the other plugin everything still
+   works.
+6. **Reverse direction**: the core names no plugin or project (it offers extension points,
+   they register); universal tools know none of core, plugins or projects.
+7. **No cycles**: universal tools depend on each other only top-down (floors), so any one
+   of them can be taken alone.
+8. **Placement**: hooks/gates, the usage journal, the extension registry and the stats
+   schedule are **core**; the shared test isolation (`tests_isolation`, `tests_sandbox`) is
+   a **universal tool** and must not depend on core.
+9. **Not only imports**: files on disk, env variables, HTTP ports and command calls are
+   dependencies too and follow rules 1–8. Each channel has **one owner** that declares its
+   name in one place (public API or extension point); consumers ask, never hard-code; an
+   absent owner degrades softly. Env names live in `docs/env_registry.md`.
+
+`code_deps` (`--layers`) enforces rules 1–4/6 on imports today: a universal tool reaching
+into the core is a finding (`stop` on a new/changed line, `look` on existing debt). The
+reverse-leak source guard (`tests/clacoto_ecosystem_test.py`) enforces rule 6 on names.
+The cycle floors (rule 7), the placement move of `tests_isolation` (rule 8) and the
+one-owner channel guard (rule 9) are being built.
 
 ## 2. How an extension plugs in today
 
