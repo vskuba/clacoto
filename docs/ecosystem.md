@@ -534,6 +534,8 @@ API level: **6**.
 | `tool_usage_session_counts` | `clacoto.tool_.tool_usage_session` |
 | `TOOL_USAGE_SIGNALS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
 | `TOOL_USAGE_DECISIONS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
+| `text_short` | `clacoto.text_.text_short` |
+| `code_dotted_name` | `clacoto.code_.code_dotted` |
 | `clacoto_path_bootstrap` | `clacoto_path` |
 <!-- /generated:api-names -->
 

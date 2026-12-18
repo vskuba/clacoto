@@ -48,7 +48,7 @@ import sys
 # token-file and origin-allowlist mechanics the extension page servers copied between
 # themselves) and the subscription same-account sign (`claude_subscription_same` — the
 # weekly-reset drift comparison two extension readers copied).
-CLACOTO_API_LEVEL = 6
+CLACOTO_API_LEVEL = 7
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -114,6 +114,8 @@ CLACOTO_API_NAMES = (
     # The first top-level (not `clacoto.*`) frozen name: the one public bootstrap an extension
     # calls to put the base on the path. It lives at the layer root, beside the package.
     'clacoto_path:clacoto_path_bootstrap',
+    'clacoto.text_.text_short:text_short',
+    'clacoto.code_.code_dotted:code_dotted_name',
 )
 
 
