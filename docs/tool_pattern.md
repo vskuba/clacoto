@@ -161,11 +161,9 @@ profile's T1/T2/T3/T4/T8 stop for new/changed code; T5/T7 are advisory; T9 never
 
 **The severity switch.** A rule can be promoted from "debt in an old file" to a wall everywhere:
 the registry `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the kinds that **stop in every file**,
-touched or not. It ships **empty** — the owner flips it, one word, once the repos have paid the
-debt. The first candidate is `search_line`: a missing `Search:` line makes a tool unfindable, yet
-while five repos still owe hundreds of lines the rule stays advisory (`look` in an untouched file)
-so a one-file task is not a whole-repo task. Adding `CODE_LINT_SEARCH` to the set makes every
-missing `Search:` line stop the deploy; nothing else changes.
+touched or not. It names `search_line` (since 18.12, when the five repos paid that debt): a missing
+`Search:` line makes a tool unfindable, so every missing line stops the deploy, in a touched file or
+not. Another rule joins the set the same way, one word, once its debt is paid.
 
 **The debt ratchet.** Paying debt down is optional; adding it is not. The `debt` line of
 `deploy_precheck` counts every rule's `--full` findings over the whole tree under check and

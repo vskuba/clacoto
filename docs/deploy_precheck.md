@@ -94,9 +94,9 @@ latest count, change vs the previous interval).
 
 **The severity switch.** The ratchet holds growth; it does not turn old debt into a wall. That is a
 separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the rules that stop in
-**every** file, touched or not. It ships empty — the owner adds `CODE_LINT_SEARCH` once the repos have
-paid their missing-`Search:`-line debt, and from then on every missing line stops the deploy, not just
-the ones in changed files (`tool_pattern.md`).
+**every** file, touched or not. It names `CODE_LINT_SEARCH` since 18.12 (the repos paid their
+missing-`Search:`-line debt): every missing line stops the deploy, not just the ones in changed files
+(`tool_pattern.md`).
 
 ## 5. The two live checks: `smoke` and `hooks`
 

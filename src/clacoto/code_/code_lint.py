@@ -193,11 +193,9 @@ CODE_LINT_ALIAS_LAYER_MARKER = ('src', 'clacoto', 'clacoto', 'clacoto_alias.py')
 
 # The severity knob: a kind named here becomes `stop` in **every** file, touched or not —
 # the old debt turns into a wall. `search_line` is the first candidate: a missing `Search:`
-# line makes a tool unfindable, yet while the five repos pay the debt the rule stays
-# advisory (`look` in an untouched file, `docs/tool_pattern.md`; the growing part is held
-# anyway by the deploy precheck's debt ratchet). Once the debt is paid, the owner names
-# CODE_LINT_SEARCH here — one word, and every missing `Search:` line stops the deploy.
-CODE_LINT_STOP_ALWAYS: frozenset = frozenset()
+# line makes a tool unfindable. The five repos paid that debt on 18.12, so `search_line` is
+# named here: every missing `Search:` line stops the deploy, in a touched file or not.
+CODE_LINT_STOP_ALWAYS: frozenset = frozenset({CODE_LINT_SEARCH})
 
 # The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
 # A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these

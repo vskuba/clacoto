@@ -446,7 +446,21 @@ def test_a_library_without_a_guard_asks_nothing(tmp_path):
 
 # ————— the stop/look split against git —————
 
-def test_changed_code_stops_untouched_code_advises(tmp_path):
+@pytest.fixture
+def debt_knob_empty(monkeypatch):
+    """Empty the severity knob for a stop/look mechanics test.
+
+    As shipped `CODE_LINT_STOP_ALWAYS` names `search_line`, so a missing `Search:` line
+    stops in every file — and the split these fixtures check (a definition added since HEAD
+    owes its rule, the old one only hears about it) would be invisible under it. The
+    mechanics belong to the rule, not to the knob, so the knob steps aside here; the shipped
+    state of the knob itself is checked in `test_the_shipped_knob_stops_the_search_line`.
+    """
+    from clacoto.code_ import code_lint as cl
+    monkeypatch.setattr(cl, 'CODE_LINT_STOP_ALWAYS', frozenset())
+
+
+def test_changed_code_stops_untouched_code_advises(tmp_path, debt_knob_empty):
     """The heart of the tool: a definition added since HEAD owes the rule as `stop`,
     the old one in the same file only hears about it as `look`."""
     _git_init(tmp_path)
@@ -487,11 +501,13 @@ def old_mod_new_go() -> int:
     assert 'old_mod_go' in full and 'pattern debt' not in full
 
 
-def test_the_severity_knob_makes_a_rule_stop_everywhere(tmp_path, monkeypatch):
-    """`CODE_LINT_STOP_ALWAYS` naming `search_line` promotes even the untouched file's
-    debt to `stop`: the knob is the owner's switch after the repos pay the debt."""
+def test_the_shipped_knob_stops_the_search_line(tmp_path):
+    """The knob as it ships: `search_line` is named in `CODE_LINT_STOP_ALWAYS`, so a file
+    that git has never seen a change in still owes its `Search:` lines as `stop` — no
+    monkeypatch, no fixture override: this is the state the deploy precheck runs in."""
     from clacoto.code_ import code_lint as cl
-    monkeypatch.setattr(cl, 'CODE_LINT_STOP_ALWAYS', frozenset({CODE_LINT_SEARCH}))
+    assert CODE_LINT_SEARCH in cl.CODE_LINT_STOP_ALWAYS
+
     _git_init(tmp_path)
     _file(tmp_path, 'old_mod.py', '''
         """Mod: goes things over.
@@ -570,7 +586,7 @@ def test_without_git_everything_is_fresh(tmp_path):
     assert found and all(one['level'] == 'stop' for one in found)
 
 
-def test_a_moved_definition_keeps_its_old_debt_advisory(tmp_path):
+def test_a_moved_definition_keeps_its_old_debt_advisory(tmp_path, debt_knob_empty):
     """A definition that only changed place is not a change: the move-aware map says so,
     and its old pattern debt stays `look` instead of being promoted by the move alone."""
     _git_init(tmp_path)
@@ -625,7 +641,7 @@ def _note_book_write(note: str) -> None:
     assert levels == {'note_book_save': 'look', 'note_book_load': 'look'}
 
 
-def test_an_edited_and_moved_definition_still_stops(tmp_path):
+def test_an_edited_and_moved_definition_still_stops(tmp_path, debt_knob_empty):
     """The move-aware reading is not a blind spot: a definition whose body was edited
     owes its own rule as `stop` even when it also changed place."""
     _git_init(tmp_path)
@@ -1385,29 +1401,33 @@ def test_cli_json_carries_the_findings(tmp_path):
 
 
 def test_cli_full_lists_the_debt(tmp_path):
-    """Without `--full` the advisory half is one count line; with it — every old line."""
+    """Without `--full` the advisory half is one count line; with it — every old line.
+
+    The CLI runs in its own process, so the fixture carries the split itself: the public
+    function has no `Search:` line — a `stop` with the knob as shipped — while the missing
+    module docstring is the debt half, `look` in a file git has not seen change in.
+    """
     _git_init(tmp_path)
-    _file(tmp_path, 'mod.py', '''
-        """No search line here."""
+    _file(tmp_path, 'note_take.py', '''
+        def note_take_note(text: str) -> str:
+            """Return the note text back."""
+            return _note_clean(text)
 
 
-        def _helper():
-            return 1
-
-
-        def mod_go():
-            return _helper()
+        def _note_clean(text: str) -> str:
+            return text.strip()
     ''')
     _git(tmp_path, 'add', '-A')
     _git(tmp_path, 'commit', '-q', '-m', 'base')
-    target = str(tmp_path / 'mod.py')
+    target = str(tmp_path / 'note_take.py')
 
     short = _cli(target)
     full = _cli('--full', target)
 
     assert short.returncode == 1 and full.returncode == 1
-    assert 'pattern debt (advisory' in short.stdout and 'search_line' not in short.stdout
-    assert 'search_line' in full.stdout and 'pattern debt' not in full.stdout
+    assert 'search_line' in short.stdout and 'pattern debt (advisory' in short.stdout
+    assert 'module_docstring' not in short.stdout          # the debt is only the count line
+    assert 'module_docstring' in full.stdout and 'pattern debt' not in full.stdout
 
 
 def test_cli_dry_without_fix_is_a_usage_error(tmp_path):
