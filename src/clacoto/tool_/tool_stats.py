@@ -1277,8 +1277,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'kpilist', 'id': 'kpi_list', 'title': 'Key numbers'},
         ]},
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day',
-                    'right': ['origin_split', 'top_tools', 'top_failures'], 'below': ['tools_table']},
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day', 'left_below': ['origin_split'],
+                    'right': ['top_tools', 'top_failures'], 'below': ['tools_table']},
          'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'unique', 'label': 'Unique tools', 'items': 'tools', 'agg': 'keys'},
@@ -1496,8 +1496,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Change', 'delta': True}]},
         ]},
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'hooks_day',
-                    'right': ['gate_funnel', 'events_bar', 'valves_bar'],
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'hooks_day', 'left_below': ['gate_funnel'],
+                    'right': ['events_bar', 'valves_bar'],
                     'below': ['events_table', 'checks_table', 'gates_table', 'stray_table', 'hooks_note']},
          'widgets': [
             {'type': 'kpi', 'id': 'hook_fires', 'label': 'Hook fires', 'metric': 'hook_fires'},
