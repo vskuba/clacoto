@@ -14,7 +14,8 @@ from pathlib import Path
 
 from clacoto.config_.config_env import config_env_page
 from clacoto.deploy_ import deploy_regen as _regen_mod
-from clacoto.deploy_.deploy_regen import deploy_regen_conflicts
+from clacoto.deploy_.deploy_regen import (deploy_regen_conflicts,
+                                          deploy_regen_pages_and_blocks)
 from clacoto.docs_.docs_about import DOCS_ABOUT_PACKAGED, DOCS_ABOUT_PAGE
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
 from clacoto.git_ import git_pick as m
@@ -177,6 +178,31 @@ def test_a_failed_generator_refuses(tmp_path):
 
     assert deploy_regen_conflicts(repo, python='/nonexistent/python') is None
     m.git_pick_abort(repo)
+
+
+def test_pages_and_blocks_refresh_the_tree_after_a_declaration_moves(tmp_path):
+    """No pick in progress: the whole page and the registered blocks catch up, once."""
+    repo = _layer_repo(tmp_path)
+    (repo / 'src' / 'clacoto' / 'docs_').mkdir(parents=True, exist_ok=True)
+    (repo / 'src' / 'clacoto' / 'docs_' / 'docs_blocks.py').write_text('# engine mark\n',
+                                                                       encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'engine mark')
+    (repo / 'docs' / 'new_page.md').write_text('# A new page\n', encoding='utf-8')
+
+    changed = deploy_regen_pages_and_blocks(repo)
+
+    assert 'docs/readme.md' in changed                      # the docs-toc saw the new page
+    toc = (repo / 'docs' / 'readme.md').read_text(encoding='utf-8')
+    assert 'new_page.md' in toc
+    assert deploy_regen_pages_and_blocks(repo) == []        # already current: nothing re-lands
+
+
+def test_pages_and_blocks_ignore_trees_without_the_engine(tmp_path):
+    """A repo that carries no docs engine regenerates nothing — no stray pages appear."""
+    repo = _repo(tmp_path)
+    assert deploy_regen_pages_and_blocks(repo) == []
+    assert not (repo / 'docs').exists()
 
 
 # ————— helpers —————

@@ -1121,6 +1121,213 @@ def test_main_gc_cleans_from_the_command_line(tmp_path, capsys, monkeypatch):
         shutil.rmtree(base, ignore_errors=True)
 
 
+# ————— batch landing: one cycle, bisect, conflict skips —————
+
+def test_batch_lands_all_branches_with_one_check_cycle(tmp_path):
+    """Three branches: one worktree cycle, the suite once, everything lands with one bump off."""
+    repo = _repo(tmp_path)
+    runs = tmp_path / 'runs.txt'
+    _profile(repo, test=f'echo x >> {runs}')
+    for name, file in (('one', 'a.txt'), ('two', 'b.txt'), ('three', 'c.txt')):
+        _git(repo, 'checkout', '-qb', name)
+        _commit(repo, file, f'{name}\n', name)
+        _git(repo, 'checkout', '-q', 'master')
+
+    res = _run(repo, ['one', 'two', 'three'], tmp_path, land=True, no_bump=True)
+
+    assert res['ok'], res['error']
+    assert res['batch'] and res['runs'] == 1
+    assert runs.read_text(encoding='utf-8').strip().splitlines() == ['x']     # suite once
+    landed = _git(repo, 'log', '--format=%s', 'master').splitlines()
+    assert landed[:3] == ['three', 'two', 'one']
+    steps = {one['step']: one['result'] for one in res['steps']}
+    assert steps['pick'] == steps['test'] == steps['land'] == 'ok'
+
+
+def test_batch_skips_a_conflicting_branch_and_lands_the_rest(tmp_path):
+    """A real code conflict costs its branch only: skipped with the report, the rest lands,
+    the run is red and names the file."""
+    repo = _repo(tmp_path)
+    _profile(repo)
+    _git(repo, 'checkout', '-qb', 'first')
+    _commit(repo, 'file.txt', 'first\n', 'first edit')
+    _git(repo, 'checkout', '-q', 'master')
+    _git(repo, 'checkout', '-qb', 'clash')
+    _commit(repo, 'file.txt', 'clash\n', 'clash edit')
+    _git(repo, 'checkout', '-q', 'master')
+    _git(repo, 'checkout', '-qb', 'second')
+    _commit(repo, 'free.txt', 'second\n', 'second file')
+    _git(repo, 'checkout', '-q', 'master')
+
+    res = _run(repo, ['first', 'clash', 'second'], tmp_path, land=True, no_bump=True)
+
+    assert not res['ok'] and res['skipped']
+    assert res['skipped'][0]['ref'] == 'clash'
+    assert 'file.txt' in res['error'] and 'UNRESOLVED' in res['error']
+    landed = _git(repo, 'log', '--format=%s', 'master').splitlines()
+    assert 'clash edit' not in landed and 'first edit' in landed and 'second file' in landed
+    assert res['runs'] == 1                       # the skip is free, no bisect for it
+
+
+def test_batch_bisects_a_red_branch_and_lands_the_green_set(tmp_path):
+    """The combined suite is red: halving names the culprit, the green branches still land,
+    every extra cycle is a row."""
+    repo = _repo(tmp_path)
+    _profile(repo, test='test ! -e bad.txt')
+    _git(repo, 'checkout', '-qb', 'good')
+    _commit(repo, 'good.txt', 'x\n', 'good')
+    _git(repo, 'checkout', '-q', 'master')
+    _git(repo, 'checkout', '-qb', 'bad')
+    _commit(repo, 'bad.txt', 'x\n', 'bad')
+    _git(repo, 'checkout', '-q', 'master')
+    _git(repo, 'checkout', '-qb', 'late')
+    _commit(repo, 'late.txt', 'x\n', 'late')
+    _git(repo, 'checkout', '-q', 'master')
+
+    res = _run(repo, ['good', 'bad', 'late'], tmp_path, land=True, no_bump=True)
+
+    assert not res['ok'] and res['culprits'] == ['bad']
+    assert res['runs'] >= 2
+    rows = [one for one in res['steps'] if one['step'] == 'bisect-run']
+    assert rows and any('bad' in one['detail'] and one['result'] == 'fail' for one in rows)
+    landed = _git(repo, 'log', '--format=%s', 'master').splitlines()
+    assert 'bad' not in landed and 'good' in landed and 'late' in landed
+
+
+def test_batch_never_runs_the_fast_lane(tmp_path):
+    """`--fast` with a batch: the full suite still runs — the batch IS the combined tree."""
+    repo = _repo(tmp_path)
+    runs = tmp_path / 'runs.txt'
+    _profile(repo, test=f'echo x >> {runs}')
+    (repo / 'docs').mkdir()
+    (repo / 'src').mkdir()
+    _git(repo, 'checkout', '-qb', 'docs')
+    _commit(repo, 'docs/notes.md', '# notes\n', 'docs only')
+    _git(repo, 'checkout', '-q', 'master')
+    _git(repo, 'checkout', '-qb', 'other')
+    _commit(repo, 'src/thing.py', 'x = 1\n', 'a source file')
+    _git(repo, 'checkout', '-q', 'master')
+
+    res = _run(repo, ['docs', 'other'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    assert runs.read_text(encoding='utf-8').strip() == 'x'        # the suite ran despite --fast
+
+
+def test_fast_lane_skips_the_suite_for_a_docs_only_branch(tmp_path):
+    """A single branch touching only docs and assets: `--fast` takes the lane to its end."""
+    repo = _repo(tmp_path)
+    runs = tmp_path / 'runs.txt'
+    _profile(repo, test=f'echo x >> {runs}')
+    (repo / 'docs' / 'img').mkdir(parents=True, exist_ok=True)
+    _git(repo, 'checkout', '-qb', 'docs')
+    _commit(repo, 'docs/notes.md', '# notes\n', 'docs only')
+    _commit(repo, 'docs/img/pic.html', '<html>\n', 'an asset too')
+    _git(repo, 'checkout', '-q', 'master')
+
+    res = _run(repo, ['docs'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    assert not runs.exists()
+    test_row = next(one for one in res['steps'] if one['step'] == 'test')
+    assert test_row['result'] == 'skip' and 'docs/assets-only' in test_row['detail']
+
+
+# ————— batch with shared counters —————
+
+def test_batch_lands_two_branches_with_one_counters_commit(tmp_path, monkeypatch):
+    """The card's shape: both branches bump the same level, each freezes its own name — the
+    batch lands the union with max+1, committed once, in a single suite cycle."""
+    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+    repo = _counters_repo(tmp_path)
+    _profile(repo)
+    _counters_branch(repo, 'left', level=6, names=('a:one', 'a:two', 'a:left'))
+    _counters_branch(repo, 'right', level=6, names=('a:one', 'a:two', 'a:right'))
+
+    res = _run(repo, ['left', 'right'], tmp_path, land=True, no_bump=True)
+
+    assert res['ok'], res['error']
+    assert res['runs'] == 1
+    api = _git(repo, 'show', 'master:src/clacoto/clacoto/clacoto_api.py')
+    assert 'CLACOTO_API_LEVEL = 7' in api                        # max(6, 6) + 1
+    assert "'a:left'," in api and "'a:right'," in api            # the union
+    subjects = _git(repo, 'log', '--format=%s', 'master')
+    assert subjects.count(di.DEPLOY_COUNTERS_COMMIT_MARK) == 1
+    counters = next(one for one in res['steps'] if one['step'] == 'counters')
+    assert counters['result'] == 'ok' and 'CLACOTO_API_LEVEL' in counters['detail']
+
+
+def test_counters_commit_is_kept_on_a_rerun(tmp_path, monkeypatch):
+    """A red run leaves the counters commit; the rerun keeps it, repairs to the same numbers
+    and does not stack a second counters commit."""
+    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+    repo = _counters_repo(tmp_path)
+    # the branch froze a name and forgot the bump: the counters pass owns the level
+    _counters_branch(repo, 'left', level=5, names=('a:one', 'a:two', 'a:left'))
+    _profile(repo, test='false')
+    first = _run(repo, ['left'], tmp_path)
+    assert not first['ok']
+    _profile(repo)
+
+    res = _run(repo, ['left'], tmp_path)
+
+    assert res['ok'], res['error']
+    api = _git(res['worktree'], 'show', 'HEAD:src/clacoto/clacoto/clacoto_api.py')
+    assert 'CLACOTO_API_LEVEL = 6' in api                        # one side, its own bump owns
+    subjects = _git(res['worktree'], 'log', '--format=%s', f'{res["default"]}..HEAD')
+    assert subjects.count(di.DEPLOY_COUNTERS_COMMIT_MARK) <= 1
+
+
+def test_batch_runs_the_declared_golden_regeneration(tmp_path, monkeypatch):
+    """`regen_goldens` in the profile runs after the picks; the goldens it rewrote land
+    inside the counters commit of a batch that otherwise moves no counter."""
+    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+    repo = _counters_repo(tmp_path)
+    (repo / 'golden').mkdir()
+    _commit(repo, 'golden/dashboard.html', 'old\n', 'a golden file')
+    _profile(repo, regen_goldens='printf new > golden/dashboard.html')
+    _git(repo, 'checkout', '-qb', 'quiet')
+    _commit(repo, 'free.txt', 'x\n', 'quiet branch')
+    _git(repo, 'checkout', '-q', 'master')
+
+    res = _run(repo, ['quiet'], tmp_path, land=True, no_bump=True)
+
+    assert res['ok'], res['error']
+    page = _git(repo, 'show', 'master:golden/dashboard.html')
+    assert page.strip() == 'new'
+    counters = next(one for one in res['steps'] if one['step'] == 'counters')
+    assert 'golden/dashboard.html' in counters['detail']
+
+
+def _counters_repo(tmp_path) -> Path:
+    """A synthetic repo carrying the two shared-counter files at level 5, names two, version 8."""
+    repo = _repo(tmp_path)
+    (repo / 'src' / 'clacoto' / 'clacoto').mkdir(parents=True)
+    (repo / 'src' / 'clacoto' / 'tool_').mkdir(parents=True)
+    _commit(repo, 'src/clacoto/clacoto/clacoto_api.py',
+            '"""Api."""\nCLACOTO_API_LEVEL = 5\n\n'
+            'CLACOTO_API_NAMES = (\n    \'a:one\',\n    \'a:two\',\n)\n', 'api file')
+    _commit(repo, 'src/clacoto/tool_/tool_stats.py',
+            '"""Stats."""\nTOOL_STATS_MODEL_VERSION = 8  # 8: a note\n', 'stats file')
+    return repo
+
+
+def _counters_branch(repo, name, level, names, version=None) -> None:
+    """One branch commit rewriting the counter files, then back to the default."""
+    _git(repo, 'checkout', '-qb', name)
+    body = ''.join(f'    {one!r},\n' for one in names)
+    (repo / 'src/clacoto/clacoto/clacoto_api.py').write_text(
+        f'"""Api."""\nCLACOTO_API_LEVEL = {level}\n\nCLACOTO_API_NAMES = (\n{body})\n',
+        encoding='utf-8')
+    if version is not None:
+        (repo / 'src/clacoto/tool_/tool_stats.py').write_text(
+            f'"""Stats."""\nTOOL_STATS_MODEL_VERSION = {version}  # {version}: a note\n',
+            encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', f'{name} api')
+    _git(repo, 'checkout', '-q', 'master')
+
+
 # ————— helpers —————
 
 _IDENTITY = {'GIT_AUTHOR_NAME': 'Test Author', 'GIT_AUTHOR_EMAIL': 'author@example.com',
@@ -1218,3 +1425,5 @@ def _git(repo, *args) -> str:
                           env={**os.environ, **_IDENTITY}, timeout=60)
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
+
+

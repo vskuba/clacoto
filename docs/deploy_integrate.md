@@ -6,6 +6,7 @@
 > never touched before `--land`, and nothing is ever pushed.
 
     cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast] [--no-bump]
+    cct deploy_.deploy_integrate <repo> <branch1> <branch2> ... [--batch|--no-batch] [--land] [--no-bump]
     cct deploy_.deploy_integrate <repo> --gc
 
 ## 1. The steps
@@ -13,7 +14,8 @@
 | Step | What happens | On failure |
 |------|--------------|------------|
 | `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch: commits ahead whose `git patch-id` matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note naming what was dropped (§4) | a dirty worktree or a foreign directory at the stable path stops the run |
-| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§4) is skipped with a note; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)`; when the mechanical resolver cannot finish and every conflicted hunk lies in generated docs, `deploy_.deploy_regen` regenerates them in the worktree and the pick continues, the row says `regenerated: <files>` (§6) | anything unresolved: the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts |
+| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§4) is skipped with a note; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)`; when the mechanical resolver cannot finish, the SHARED-COUNTER rules (`deploy_.deploy_counters`, §9) resolve `CLACOTO_API_LEVEL`/`CLACOTO_API_NAMES`/`TOOL_STATS_MODEL_VERSION` hunks from the three index stages, and `deploy_.deploy_regen` regenerates what lies wholly in generated docs; the row says `counters: …`/`regenerated: <files>` (§6) | anything unresolved (real code): the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts; in a batch (§8) only that branch is skipped |
+| `counters` | after the picks, the drift rules over the merged tree (§9): the level follows the names union, `TOOL_STATS_MODEL_VERSION` takes max when the tree sits below the default branch, the generated docs (alias page, About + packaged copy, the api-names/env/about blocks) regenerate, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
 | `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); with `--fast` only the selected tests (§3) | the same |
@@ -40,7 +42,8 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
   "test":     "systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 {python} -m pytest -q -p no:cacheprovider -n 8",
   "smoke":    "PYTHONPATH=src:. {python} -m clacoto.deploy_.deploy_smoke .",
   "identity_email": "owner@users.noreply.github.com",
-  "identity_name": "owner"
+  "identity_name": "owner",
+  "regen_goldens": "PYTHONPATH=src:. {python} -m tool_.tool_dashboard_golden --regen"
 }
 ```
 
@@ -55,9 +58,12 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
   them sets it explicitly itself (a shell assignment like the defaults' `PYTHONPATH=src:.`,
   or an `env` wrapper); the drop never touches that setting. The DBus session address is
   supplied when the environment lacks it (the systemd scope needs it).
-* `identity_email`, when set, is also the committer identity of the cherry-picks: the
-  author stays as it was, the committer becomes the profile's. The identity step then
-  verifies both roles of every new commit.
+* `identity_email`, when set, is also the committer identity of the cherry-picks and of
+  the `counters` commit: the author stays as it was, the committer becomes the profile's.
+  The identity step then verifies both roles of every new commit.
+* `regen_goldens`, when set, is the repo's golden-regeneration command (§9): the `counters`
+  step runs it in the worktree after the picks and commits the goldens it rewrote. It takes
+  the same tokens (`{python}`, `{repo}`, `{worktree}`, `{layer_src}`, `{regen_python}`).
 * No profile — defaults for a clacoto-layer checkout (the structural signs of
   `deploy_smoke_applies`): the precheck, the suite under the memory scope, the smoke.
   A repo that is neither a layer checkout nor carries a profile stops with a clear report:
@@ -82,7 +88,14 @@ The step row always says what happened:
   command, nothing to append to;
 * `fast: selector unavailable in the worktree — full suite` — the worktree's code has no
   `code_deps_tests` module or it failed;
-* `fast: no affected tests — step skipped` — the change touches no test (a docs-only pick).
+* `fast: no affected tests — step skipped` — the change touches no test (a docs-only pick);
+* `fast: docs/assets-only change — the suite adds nothing` — the optional fast lane's end:
+  every touched path is documentation or a non-code asset (`deploy_.deploy_batch.deploy_batch_docs_only`:
+  no source, test, config or lock file moved), so the step skips without consulting the
+  selector; the docs that matter are held by the precheck's `docs`/`env`/`alias` gates and,
+  where declared, by the `counters` step's golden diff (§9).
+
+A BATCH (§8) never runs `--fast`: the full suite over the combined tree is the batch's point.
 
 ## 4. ⚠⚠ The integration branch is scratch — and a rerun recognises itself
 
@@ -133,7 +146,11 @@ sides, one-sided changes, additive unions — registry tails, table rows, import
 resolved pick is staged and continued with the original author and the profile committer
 identity, and the checks after it are the safety net.
 
-When the mechanical resolver cannot finish, `deploy_.deploy_regen` asks whether EVERY
+When the mechanical resolver cannot finish, the shared-counter rules get the conflicted
+files first (`deploy_.deploy_counters`, §9): the two sides of `CLACOTO_API_NAMES` union and
+the level takes max(both)+1, `TOOL_STATS_MODEL_VERSION` likewise — only whole declaration
+lines qualify, a clash that reached anything else in the file stays real code. What still
+has markers goes to `deploy_.deploy_regen`: it asks whether EVERY
 conflicted hunk lies in generated content the layer can render again: a docs block of the
 `docs_blocks.DOCS_BLOCKS` registry (the about page's fact blocks included), the whole
 generated pages `docs/env_registry.md` and `docs/alias_registry.md`, or the packaged About
@@ -157,3 +174,56 @@ additionally runs `git worktree prune` when a registration of this repo's integr
 worktree went stale — its directory removed by hand under a human's fingers. A live worktree
 is never pruned, a live file is never dropped, no ref is ever touched. The report names what
 fell and which registrations were pruned.
+
+## 8. Batch landing: several branches, one suite run
+
+`deploy_integrate <repo> <branch1> <branch2> ... --land` runs the whole set as ONE batch —
+the flag `--batch` forces it for a single ref, `--no-batch` keeps the flat sequence. Two or
+more **local branch** refs engage the batch automatically; a commit-sha list keeps the
+single-run loop, and a single branch is byte-for-byte the old CLI. The retro it answers:
+~110 integrate attempts and 99 full suite runs (~113 s each) in a busy day, most of them
+re-runs of the same branches after a counter conflict — a batch pays the suite once.
+
+* **One cycle**: all branches are picked in the given order onto the scratch branch, then
+  precheck, lint, the FULL suite and the smoke run ONCE over the combined tree; on green all
+  branches land together with one version bump (`bump` runs after the landing, unchanged).
+* **A conflicting branch is skipped, not fatal**: a pick that the automatic rules cannot
+  resolve aborts, the branch goes to `skipped` with its full conflict report, and the rest
+  continue. The run ends red (nothing about a real clash is silent), but the green branches
+  still land.
+* **A red suite bisects**: the set halves (`deploy_.deploy_batch.deploy_batch_bisect`) — a
+  binary search over the prefixes finds the largest green prefix, the rest are tried one by
+  one against it. The green set is rebuilt on the branch (no second suite — the rebuild
+  repeats the picks and the counters pass only), lands, and bumps once; the culprit branches
+  are named in the report and in `culprits`. Every extra cycle is a `bisect-run` row; the
+  header line counts them (`batch: N run(s), S skipped, C culprit(s)`), `runs` carries the
+  number for the journal.
+* **The batch never runs `--fast`**: the full suite over the combined tree is exactly what
+  the batch is for (§3).
+
+## 9. Shared counters: the merge rules and the drift pass
+
+The counters several branches move at once — `CLACOTO_API_LEVEL`, `CLACOTO_API_NAMES`
+(`src/clacoto/clacoto/clacoto_api.py`), `TOOL_STATS_MODEL_VERSION`
+(`src/clacoto/tool_/tool_stats.py`) — are ecosystem numbers, not line content, so
+`deploy_.deploy_counters` decides them by rule instead of stopping the batch (§6 applies
+them mid-pick; the `counters` step applies them after it):
+
+| situation | resolution |
+|---|---|
+| a pick where both sides added frozen names | names: the union (ours, then theirs' additions); level: max(both) **+ 1** — the union freezes more surface than either bump covered |
+| a pick where the names did not move, both sides re-levelled | level: max(both) |
+| `TOOL_STATS_MODEL_VERSION` moved on both sides | max(both) + 1 (a trailing `# N: …` history note is kept) |
+| drift: names differ from the default branch, the level did not move | level: base + 1 (this is exactly the precheck `api` stop, repaired) |
+| drift: names added by two or more branches | level: max(base, tree, every contributing branch) + 1 |
+| drift: the tree's version below the default's | version: max(tree, base) + 1 |
+| anything moved | the generated docs re-render from the merged tree: `docs/env_registry.md`, `docs/alias_registry.md`, the About page and its packaged copy, the api-names/env/about blocks (`deploy_.deploy_regen`) |
+| the profile declares `regen_goldens` | the command runs in the worktree after the picks; the files it rewrote are committed and named in the row |
+
+⚠ These rules own **declaration lines only**: whole-line integer constants and the named
+collection entries. A conflicted counter file whose clash reaches any other line (real code),
+a constant with no parseable value, a conflict beyond the named collection — all refuse, the
+markers stay and the pick aborts with the original report: **real code conflicts are never
+auto-resolved here**. Whatever the rules repair is committed as one
+`chore: shared counters resolved for the integrated set` commit; a rerun recognises its own
+counters commit on the scratch branch (§4) and does not stack a second one.

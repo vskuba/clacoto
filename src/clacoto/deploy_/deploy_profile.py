@@ -12,10 +12,12 @@ the command or answer as the caller. Two consumers sit here: the integration loo
 (`claude_hook_gate_deploy`) runs the `precheck` command in-process. The profile reader stays in
 `deploy_integrate` — the format lives in one place.
 
-The tokens a caller fills are `{python}`, `{repo}`, `{worktree}` and `{layer_src}`; every
-other brace in the command is left alone, so a shell command may carry its own (`awk ...`).
+The tokens a caller fills are `{python}`, `{repo}`, `{worktree}`, `{layer_src}` and
+`{regen_python}` (the interpreter that runs the tree's own generators); every other brace in
+the command is left alone, so a shell command may carry its own (`awk ...`).
 """
 import os
+import sys
 
 from clacoto.config_.config_env import config_env_injected
 
@@ -63,8 +65,25 @@ def deploy_profile_env() -> dict:
             and key not in injected}
 
 
+def deploy_profile_fill_token(name: str, fill: dict) -> str:
+    """The token value for a profile command; `{regen_python}` is this process's interpreter.
+
+    Search: profile token value, regen python interpreter, dsh.json command tokens
+
+    A caller builds its own path/repo tokens and asks this function only for the tokens it
+    cannot know itself — the interpreter that runs the tree's generators must be the one the
+    integration loop runs on (the layer defaults' `{python}` comes from the MAIN checkout, but
+    a generator subprocess needs the interpreter that carries this process's own imports).
+    An unknown token answers '' — the caller decides what a missing value means.
+    """
+    if name == 'regen_python':
+        return sys.executable or 'python3'
+    return str(fill.get(name, ''))
+
+
 def _fill(text: str, fill: dict) -> str:
-    """Substitute the `{python}`/`{repo}`/`{worktree}`/`{layer_src}` tokens; other braces stay."""
-    for key, value in fill.items():
+    """Substitute the `{python}`/`{repo}`/`{worktree}`/`{layer_src}`/`{regen_python}` tokens; other braces stay."""
+    values = {**fill, 'regen_python': deploy_profile_fill_token('regen_python', fill)}
+    for key, value in values.items():
         text = text.replace('{' + key + '}', str(value))
     return text

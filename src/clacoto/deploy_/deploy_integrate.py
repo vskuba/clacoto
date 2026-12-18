@@ -1,7 +1,8 @@
 """The integration loop in one command: worktree, cherry-picks, checks, identity, land.
 
 Search: integrate branches into the default branch, cherry-pick into an integration worktree,
-run repo checks before landing, land an integration branch fast-forward, deploy integrate loop.
+run repo checks before landing, land an integration branch fast-forward, batch land several
+branches at once, bisect the branch that broke the suite, resolve shared counters on a pick.
 
 The orchestrator's loop, done by hand dozens of times a day: raise a scratch worktree,
 fast-forward it to the default branch, cherry-pick the given commits (a branch — its commits
@@ -10,14 +11,30 @@ only then land the result into the main checkout. The first failure stops the ru
 report; the default branch is never touched before `--land`, and never pushed.
 
     cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast]
+    cct deploy_.deploy_integrate <repo> <branch1> <branch2> ... [--batch] [--land] [--no-bump]
     cct deploy_.deploy_integrate <repo> --gc
+
+## Batch landing (`--batch`, automatic for two or more branch refs)
+
+One worktree cycle for a whole set of branches: every branch is picked in the given order,
+precheck + lint + the FULL suite + smoke run ONCE for the integrated tree, and on green all
+branches land together with one version bump. A branch whose pick conflicts beyond the
+automatic rules is SKIPPED with its reason (the conflict report of its files included) and the
+rest continue — one stale card branch no longer poisons the batch. On a red check run the
+batch bisects: halving the branch set (`deploy_.deploy_batch.deploy_batch_bisect`) finds the
+largest green prefix, the remaining branches are tried one by one against it, the green set
+lands and the culprit branches are named — every extra suite run is reported as its own
+`bisect-run` row. `--fast` never applies to a batch (the full suite is the point); the batch
+is entered automatically when two or more LOCAL BRANCH refs are given, so the plain
+`<repo> <b1> <b2> --land` form bisects too; a single branch keeps the old loop byte for byte.
 
 ## The steps
 
 | Step       | What happens                                                                    |
 |------------|---------------------------------------------------------------------------------|
 | worktree   | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the default branch: commits ahead whose patch-id matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note listing what was dropped |
-| pick       | cherry-pick each ref; a local branch expands to `default..branch`, oldest first; a conflict is auto-resolved mechanically, or regenerated when it lies wholly in generated docs |
+| pick       | cherry-pick each ref; a local branch expands to `default..branch`, oldest first; a conflict is auto-resolved mechanically, by the SHARED-COUNTER rules (`deploy_.deploy_counters`: names union, level = max(both)+1), or by regeneration when it lies wholly in generated docs |
+| counters | after the picks: the drift rules over the merged tree — `CLACOTO_API_LEVEL` follows the names union, `TOOL_STATS_MODEL_VERSION` takes max when the tree sits below the default branch, the generated docs (alias registry, About page + packaged copy, the api-names/env/about blocks) regenerate from the merged tree, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit |
 | precheck   | the profile's `precheck` command (layer default: `deploy_precheck`)             |
 | lint       | the profile's `lint` command, when set                                          |
 | test       | the profile's `test` command (layer default: the suite under a systemd memory scope); `--fast` runs only the tests the change touches (`code_deps_tests`), the default stays the full suite |
@@ -49,7 +66,12 @@ worktree's own code; the selected paths are appended to the profile's `test` com
 selector's FULL decision (a conftest, pytest config, dependencies, the isolation plugin, a
 hub module) runs the whole suite and the step row says why; a profile command that cannot
 take paths (no `pytest` in it) falls back to the full suite with a note; no affected tests
-skip the step. Without `--fast` nothing changes — the full suite is the default.
+skip the step. Without `--fast` nothing changes — the full suite is the default. A change
+that touches ONLY docs and non-code assets (`deploy_.deploy_batch.deploy_batch_docs_only`)
+takes the fast lane to its end: the test step skips with `docs/assets-only change` — the
+docs that matter are held by the precheck's `docs`/`env`/`alias` gates and, where the repo
+declares them, by the `regen_goldens` diff. A BATCH never uses `--fast`: the whole point of
+a batch is the suite over the combined tree.
 
 The `dependent` step runs the tests extensions declare against the integrated base: an
 extension fills `dependent_tests` in its own committed `.clacoto/dsh.json` (a shell string or
@@ -81,12 +103,21 @@ address is supplied when the environment lacks it.
 one-sided changes, additive unions — registry tails, table rows, imports). A fully resolved
 pick is staged and continued — the author stays the original's, the committer is the profile
 identity when set, else the current one — and the pick row says `auto-resolved N hunk(s)`;
-the checks after it are the safety net. When the mechanical resolver cannot finish and EVERY
-conflicted hunk lies in generated content the layer can render again — a docs block of the
-`docs_blocks.DOCS_BLOCKS` registry (the about page included), the env/alias registry pages,
-the packaged About mirror — `deploy_.deploy_regen` takes either side, reruns the generators
-in the integration worktree on its own code, and the pick is staged and continued the same
-way; the pick row says `regenerated: <files>`. Anything unresolved aborts the pick as before:
+the checks after it are the safety net. When the mechanical resolver cannot finish, the
+SHARED-COUNTER rules get the conflicted files first (`deploy_.deploy_counters`, reading the
+three index stages): the two sides' `CLACOTO_API_NAMES` unions and `CLACOTO_API_LEVEL` takes
+max(both)+1 when the merged names differ from the default branch's, `TOOL_STATS_MODEL_VERSION`
+takes max(both)+1 when both sides moved it — only whole declaration lines qualify, a conflict
+that reached anything else in the file stays real code. What remains falls to the generated
+docs: when EVERY still-conflicted hunk lies in content the layer can render again — a docs
+block of the `docs_blocks.DOCS_BLOCKS` registry (the about page included), the env/alias
+registry pages, the packaged About mirror — `deploy_.deploy_regen` takes either side, reruns
+the generators in the integration worktree on its own code, and the pick is staged and
+continued the same way; the pick row says `auto-resolved`/`counters: …`/`regenerated: <files>`.
+Shared-counter DRIFT (a stale branch below the default, names moved without a level, the
+generated docs left behind) is repaired after the picks by the `counters` step, whose profile
+key `regen_goldens` also runs the repo's golden-regeneration command and commits the diff it
+produces. Anything unresolved aborts the pick as before:
 the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs
 excerpts; the default branch stays untouched. A commit already in the default branch (or
 already applied under another sha) is skipped with a note saying where it really is — the
@@ -125,9 +156,12 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
 
 from clacoto.config_.config_root import config_root_git, config_root_main_root
+from clacoto.deploy_.deploy_batch import (deploy_batch_bisect, deploy_batch_docs_only,
+                                          deploy_batch_groups)
+from clacoto.deploy_.deploy_counters import (DEPLOY_COUNTERS_COMMIT_MARK, deploy_counters_merge,
+                                            deploy_counters_repair)
 from clacoto.deploy_.deploy_dependent import deploy_dependent_plans
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
-from clacoto.deploy_.deploy_regen import deploy_regen_conflicts
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.deploy_.deploy_version import deploy_version_release
 from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
@@ -171,7 +205,7 @@ DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
 
 
 def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=False,
-                     no_bump=False) -> dict:
+                     no_bump=False, batch=None) -> dict:
     """Run the whole integration loop over `repo`; the first failure stops it with a report.
 
     Search: integrate commits into the default branch, cherry-pick and check before landing,
@@ -190,19 +224,36 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
             to the profile's `test` command); a FULL decision or a command that cannot
             take paths falls back to the full suite, with the reason in the step row.
         no_bump: skip the post-land patch bump and local tag (`deploy_version_release`).
+        batch: force (True) or forbid (False) the batch mode; None — auto: two or more LOCAL
+            BRANCH refs run as one batch (`deploy_integrate_batch`), anything else keeps the
+            single-branch loop.
 
     Returns:
         dict: `{'ok', 'repo', 'main', 'worktree', 'branch', 'default', 'picked', 'kept', 'ahead',
-        'head', 'steps': [{'step', 'result', 'sec', 'detail'}], 'error', 'log'}` — `result`
-        is `ok`/`fail`/`skip`, `picked` are the cherry-picked commits oldest first, `kept` are
-        the branch commits already ahead whose patch matched a requested ref (recognised by
-        `git patch-id`, not picked again), `ahead` lists the commits the integration branch has
-        ahead of the default branch as `'<sha> <subject>'` (oldest first, what a landing would
-        bring), `log` names the saved output of a failing check (empty otherwise).
+        'head', 'steps': [{'step', 'result', 'sec', 'detail'}], 'error', 'log', 'batch'}` —
+        `result` is `ok`/`fail`/`skip`, `picked` are the cherry-picked commits oldest first,
+        `kept` are the branch commits already ahead whose patch matched a requested ref
+        (recognised by `git patch-id`, not picked again), `ahead` lists the commits the
+        integration branch has ahead of the default branch as `'<sha> <subject>'` (oldest
+        first, what a landing would bring), `log` names the saved output of a failing check
+        (empty otherwise). Under a batch the dict additionally carries `skipped` (branches
+        whose pick conflicted beyond the automatic rules, each with its reason), `culprits`
+        (the branches the bisect proved red) and `runs` (how many check cycles the suite ran).
 
     ⚠ Nothing is pushed and no foreign ref is written: the integration branch is the tool's
     own, the default branch moves only under `--land` and only fast-forward.
     """
+    if batch is None:
+        batch = False
+        try:
+            probe = config_root_main_root(Path(repo).resolve())
+            batch = len(refs) > 1 and all(git_ref_exists(probe, f'refs/heads/{one}')
+                                          for one in refs)
+        except (RuntimeError, OSError):
+            batch = False                          # the main path reports a broken repo itself
+    if batch:
+        return deploy_integrate_batch(repo, refs, land=land, no_smoke=no_smoke,
+                                      worktree_root=worktree_root, no_bump=no_bump)
     main = config_root_main_root(Path(repo).resolve())
     if not config_root_git(main, 'rev-parse', '--git-dir'):
         raise RuntimeError(f'{main} is not a git repository')
@@ -212,7 +263,8 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
     base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
     res = {'ok': False, 'repo': name, 'main': str(main), 'worktree': str(base / f'{name}-integrate'),
            'branch': f'{name}-integrate', 'default': '', 'picked': [], 'kept': [], 'ahead': [],
-           'head': '', 'steps': [], 'error': '', 'log': ''}
+           'head': '', 'steps': [], 'error': '', 'log': '', 'batch': False, 'skipped': [],
+           'culprits': [], 'runs': 1, 'bisect': []}
     try:
         res['default'] = git_ref_default_branch(main)
         base_tip = _git(main, 'rev-parse', res['default'])
@@ -225,6 +277,8 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
             raise
         _phase(res, 'worktree', _worktree, res, main, base_tip, shas, profile)
         _phase(res, 'pick', _pick, res, main, shas, notes, profile)
+        _phase(res, 'counters', _counters_phase, res, main, profile,
+               _refs_tips(main, res['default'], refs))
         # What a landing would bring: kept picks and fresh ones alike — the report must
         # always show every commit the branch carries over the default branch.
         res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
@@ -240,6 +294,87 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
             _row(res, 'land', time.monotonic(), 'skip',
                  f'not requested; {res["branch"]} at {res["head"][:12]}')
         res['ok'] = True
+    except RuntimeError as err:
+        res['error'] = str(err)
+
+    _journal_run(res)
+
+    return res
+
+
+def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root='',
+                           no_bump=False) -> dict:
+    """One cycle, several branches: pick all, check ONCE, bisect the red, land the green set.
+
+    Search: batch land branches, one suite run for several cards, bisect the breaking branch,
+    skip a conflicting branch and continue, integrate batch landing.
+
+    The branches are picked in the given order; a branch whose pick conflicts beyond the
+    automatic rules (mechanical, counters, generated docs) is SKIPPED with the conflict report
+    as its reason and the rest continue — one stale card branch costs its own row, not the
+    run. Precheck, lint, the FULL suite (`--fast` never applies) and the smoke then run ONCE
+    over the integrated tree. On a red cycle the set is bisected (`deploy_.deploy_batch`):
+    halving finds the largest green prefix, the rest are tried one by one against it, the
+    green branches land with ONE version bump, the culprits are named, every extra suite run
+    is its own `bisect-run` row.
+
+    Returns:
+        dict: the same shape as `deploy_integrate` plus `batch: True`, `skipped`
+        (`{'ref', 'reason'}` per branch whose pick conflicted), `culprits` (branch names the
+        bisect proved red) and `runs` (how many pick+check cycles the suite paid for). The run
+        is red when a branch stayed outside: `error` names each skip and culprit, the green
+        ones still landed under `--land`.
+
+    ⚠ Every attempt starts from the default branch tip: the scratch branch is reset between
+    runs, so a culprit never leaks into the green set. Nothing is pushed; the landing guards
+    are the single-mode ones, unchanged.
+    """
+    main = config_root_main_root(Path(repo).resolve())
+    if not config_root_git(main, 'rev-parse', '--git-dir'):
+        raise RuntimeError(f'{main} is not a git repository')
+    if not refs:
+        raise RuntimeError('name at least one branch to integrate')
+    base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
+    res = {'ok': False, 'batch': True, 'repo': main.name, 'main': str(main),
+           'worktree': str(base / f'{main.name}-integrate'), 'branch': f'{main.name}-integrate',
+           'default': '', 'picked': [], 'kept': [], 'ahead': [], 'head': '', 'steps': [],
+           'error': '', 'log': '', 'skipped': [], 'culprits': [], 'runs': 0, 'bisect': []}
+    try:
+        res['default'] = git_ref_default_branch(main)
+        base_tip = _git(main, 'rev-parse', res['default'])
+        profile = deploy_integrate_profile(main)
+        started = time.monotonic()
+        try:
+            groups, notes = deploy_batch_groups(main, res['default'], refs)
+        except RuntimeError as err:
+            _row(res, 'pick', started, 'fail', str(err))
+            raise
+        shas = [one for grp in groups for one in grp['shas']]
+        _phase(res, 'worktree', _worktree, res, main, base_tip, shas, profile)
+        red = _batch_cycle(res, main, groups, notes, profile, no_smoke, base, fresh=False)
+        if red and len(groups) > 1:
+            # The halving names the culprit branches; the green set is rebuilt on the branch
+            # and continues to the landing — the run still ends red, with every culprit named.
+            red = _batch_bisect(res, main, groups, profile, no_smoke, base)
+        if red:
+            raise RuntimeError(red)
+        res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
+        _phase(res, 'identity', _identity, res, profile)
+        if land:
+            _phase(res, 'land', _land, res, main, base_tip)
+            _bump(res, main, profile, no_bump)
+            _gc_logs(res, base)
+        else:
+            res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
+            _row(res, 'land', time.monotonic(), 'skip',
+                 f'not requested; {res["branch"]} at {res["head"][:12]}')
+        res['ok'] = not res['skipped'] and not res['culprits']
+        if not res['ok']:
+            bits = [f'{one["ref"]}: pick conflict — {one["reason"]}' for one in res['skipped']]
+            bits += [f'{one}: red — bisect left it out' for one in res['culprits']]
+            res['error'] = ('batch incomplete: ' + '; '.join(bits)
+                            + (f'; the rest landed in {res["branch"]}' if land else
+                               f'; the rest is ready on {res["branch"]}'))
     except RuntimeError as err:
         res['error'] = str(err)
 
@@ -275,6 +410,13 @@ def deploy_integrate_format(res: dict) -> str:
     so what a landing brings is always shown.
     """
     lines = [f'integrate {res["repo"]}: {len(res["picked"])} commit(s) picked on {res["branch"]}']
+    if res.get('batch'):
+        lines.append(f'batch: {res.get("runs", 1)} run(s), {len(res.get("skipped") or [])} '
+                     f'skipped, {len(res.get("culprits") or [])} culprit(s)')
+        for one in res.get('skipped') or []:
+            lines.append(f'  skipped {one["ref"]}: {_first_line(one["reason"])}')
+        for one in res.get('culprits') or []:
+            lines.append(f'  culprit {one}: red in bisect, green without it')
     ahead = res.get('ahead') or []
     if ahead:
         lines.append(f'ahead of {res["default"]} ({len(ahead)} commit(s), what a landing brings):')
@@ -353,6 +495,13 @@ def _main(argv: list) -> int:
                          'newest 5 under /tmp/<user>, prune stale git worktree registrations of '
                          'its integration worktree, run the plugin cache sweep if a day passed; '
                          'touches nothing else')
+    ap.add_argument('--batch', action='store_true',
+                    help='batch mode even for one ref (two or more branch refs run it '
+                         'anyway): pick all, run the checks once, on red bisect the set and '
+                         'land the green branches, naming the culprits')
+    ap.add_argument('--no-batch', action='store_true',
+                    help='force the single-ref loop: one flat pick sequence, the first '
+                         'failure stops the run (the pre-batch behaviour)')
     ns = ap.parse_args(argv)
     if ns.gc:
         res = deploy_integrate_gc(ns.repo)
@@ -360,8 +509,9 @@ def _main(argv: list) -> int:
         return 0 if res['ok'] else 1
     if not ns.refs:
         ap.error('name at least one commit or branch to integrate (or use --gc)')
+    batch = True if ns.batch else (False if ns.no_batch else None)
     res = deploy_integrate(ns.repo, ns.refs, land=ns.land, no_smoke=ns.no_smoke, fast=ns.fast,
-                           no_bump=ns.no_bump)
+                           no_bump=ns.no_bump, batch=batch)
     print(deploy_integrate_format(res))
     return 0 if res['ok'] else 1
 
@@ -397,6 +547,25 @@ def _expand_refs(main: Path, default: str, refs: list) -> tuple:
     return shas, notes
 
 
+def _refs_tips(main: Path, default: str, refs: list) -> list:
+    """The tip commit of each ref: the side states the counter drift rules compare against.
+
+    A branch's side is its newest commit ahead of the default (a branch that already merged
+    contributes nothing — its names are the default's own); a bare sha is its own side.
+    """
+    out = []
+    for ref in refs:
+        if git_ref_exists(main, f'refs/heads/{ref}'):
+            ahead = git_ref_ahead_shas(main, default, ref)
+            if ahead:
+                out.append(ahead[-1])
+        else:
+            sha = git_command_ask(main, 'rev-parse', '--verify', f'{ref}^{{commit}}')
+            if sha:
+                out.append(sha)
+    return out
+
+
 def _worktree(res: dict, main: Path, base_tip: str, shas: list, profile: dict) -> None:
     """Reuse or create the stable integration worktree and align its scratch branch."""
     started = time.monotonic()
@@ -420,16 +589,22 @@ def _align_scratch(res: dict, wt: Path, base_tip: str, shas: list, profile: dict
     an ahead commit whose patch-id equals a requested ref's patch-id is KEPT (`res['kept']`,
     the pick step recognises it by the same id), while any OTHER commit ahead belongs to an
     older unrelated run: the scratch branch is reset to the default and the note lists what was
-    dropped — those commits still live in their source branches. Returns the row's note.
+    dropped — those commits still live in their source branches. The loop's own `counters`
+    commit (`DEPLOY_COUNTERS_COMMIT_MARK`) is not a requested ref but is this work's: it is
+    kept along the picks (the repair pass recognises its own result and skips), and never
+    counts as a leftover. Returns the row's note.
     """
     ahead = git_ref_ahead_shas(wt, res['default'])
     if not ahead:                       # the branch is only behind — a plain fast-forward
         git_ref_fast_forward(wt, res['default'])
         return f'fast-forwarded to {res["default"]} {base_tip[:12]}'
+    own = [one for one in ahead
+           if _git(wt, 'show', '-s', '--format=%s', one).startswith(DEPLOY_COUNTERS_COMMIT_MARK)]
+    foreign = [one for one in ahead if one not in own]
     ids = git_commit_patch_ids(wt, [*ahead, *shas])
     want = {ids[one] for one in shas if ids.get(one)}
-    kept = [one for one in ahead if ids.get(one) and ids[one] in want]
-    if len(kept) < len(ahead):
+    kept = [one for one in foreign if ids.get(one) and ids[one] in want]
+    if len(kept) < len(foreign):
         note = _commits_note(wt, ahead)                  # read it before the reset buries it
         git_ref_reset_hard(wt, res['default'])
         res['kept'] = []
@@ -447,11 +622,12 @@ def _align_scratch(res: dict, wt: Path, base_tip: str, shas: list, profile: dict
             res['kept'] = []
             return (f'reset to {res["default"]} {base_tip[:12]} — the already-picked commits '
                     'did not replay onto the moved branch, they are picked again')
-        res['kept'] = git_ref_ahead_shas(wt, res['default'])
+        res['kept'] = [one for one in git_ref_ahead_shas(wt, res['default']) if one not in own]
         return (f'kept {len(kept)} already-picked commit(s), replayed onto '
                 f'{res["default"]} {base_tip[:12]}')
     res['kept'] = kept
-    return f'kept {len(kept)} already-picked commit(s) ahead of {res["default"]}'
+    note = f'kept {len(kept)} already-picked commit(s) ahead of {res["default"]}'
+    return note + (f', kept {len(own)} counters commit(s)' if own else '')
 
 
 def _commits_note(wt, shas) -> str:
@@ -462,8 +638,8 @@ def _commits_note(wt, shas) -> str:
 def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None:
     """Cherry-pick the resolved commits onto the integration branch; the picks a failed run left
     on the branch are recognised by patch-id and skipped, mechanical conflicts are
-    auto-resolved, conflicts wholly in generated docs are regenerated, the rest abort and
-    are reported."""
+    auto-resolved, shared-counter conflicts are merged by rule, conflicts wholly in generated
+    docs are regenerated, the rest abort and are reported."""
     started = time.monotonic()
     wt = res['worktree']
     kept_ids = {one for one in git_commit_patch_ids(wt, res['kept']).values() if one}
@@ -471,33 +647,210 @@ def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None
     python = project_setup_python(str(main))
     picked = []
     for sha in shas:
-        if git_ref_is_ancestor(wt, sha):
-            where = (f'already in {res["default"]}' if git_ref_is_ancestor(wt, sha, res['default'])
-                     else f'already on {res["branch"]} (ahead of {res["default"]})')
-            notes.append(f'{sha[:12]}: {where} — skipped')
-            continue
-        if kept_ids and git_commit_patch_id(wt, sha) in kept_ids:
-            # The worktree step kept this ref's twin ahead of the default — re-picking it would
-            # only conflict with it.
-            notes.append(f'{sha[:12]}: already picked on {res["branch"]} '
-                         f'(ahead of {res["default"]}) — skipped')
-            continue
-        got = git_pick_apply(wt, sha, env=env,
-                             regen=lambda repo: deploy_regen_conflicts(repo, python=python))
-        if got['status'] == 'empty':
-            notes.append(f'{sha[:12]}: already applied — skipped')
-            continue
-        if got['status'] == 'emptied':
-            notes.append(f'{sha[:12]}: already applied — skipped (the union emptied the pick)')
-            continue
-        picked.append(sha)
-        if got['resolved_hunks']:
-            notes.append(f'{sha[:12]}: auto-resolved {got["resolved_hunks"]} hunk(s)')
-        if got.get('regenerated'):
-            notes.append(f'{sha[:12]}: regenerated: {", ".join(got["regenerated"])}')
+        got = _pick_one(res, wt, sha, kept_ids, env, python, notes)
+        if got:
+            picked.append(sha)
     res['picked'] = picked
     _row(res, 'pick', started, 'ok',
          '; '.join([f'{len(picked)} commit(s) onto {res["branch"]}', *notes]))
+
+
+def _pick_one(res: dict, wt, sha, kept_ids, env, python, notes) -> bool:
+    """One commit onto the integration branch; True when it became a new commit there.
+
+    Already-in-branch and already-picked twins skip with a note; a conflict goes through the
+    mechanical resolver, then the shared-counter rules and the generated-docs regeneration
+    (`deploy_.deploy_counters` wraps `deploy_.deploy_regen`); anything left raises with the
+    conflict report — the caller decides (single mode stops, a batch skips its branch).
+    """
+    if git_ref_is_ancestor(wt, sha):
+        where = (f'already in {res["default"]}' if git_ref_is_ancestor(wt, sha, res['default'])
+                 else f'already on {res["branch"]} (ahead of {res["default"]})')
+        notes.append(f'{sha[:12]}: {where} — skipped')
+        return False
+    if kept_ids and git_commit_patch_id(wt, sha) in kept_ids:
+        # The worktree step kept this ref's twin ahead of the default — re-picking it would
+        # only conflict with it.
+        notes.append(f'{sha[:12]}: already picked on {res["branch"]} '
+                     f'(ahead of {res["default"]}) — skipped')
+        return False
+    merged = {}
+
+    def _resolve(repo):
+        got = deploy_counters_merge(repo, python=python)
+        merged['notes'] = got['merged']
+        return got['files'] if got['ok'] else None
+
+    got = git_pick_apply(wt, sha, env=env, regen=_resolve)
+    if got['status'] == 'empty':
+        notes.append(f'{sha[:12]}: already applied — skipped')
+        return False
+    if got['status'] == 'emptied':
+        notes.append(f'{sha[:12]}: already applied — skipped (the union emptied the pick)')
+        return False
+    for one in merged.get('notes') or []:
+        notes.append(f'{sha[:12]}: counters: {one["what"]}')
+    if got['resolved_hunks']:
+        notes.append(f'{sha[:12]}: auto-resolved {got["resolved_hunks"]} hunk(s)')
+    if got.get('regenerated'):
+        notes.append(f'{sha[:12]}: regenerated: {", ".join(got["regenerated"])}')
+    return True
+
+
+def _batch_cycle(res: dict, main: Path, groups: list, notes: list, profile: dict,
+                 no_smoke: bool, base: Path, fresh: bool, run_checks: bool = True):
+    """One batch attempt: reset (when asked), pick the groups, repair counters, run the checks.
+
+    Returns None when the cycle is green, the failure text when red. A group whose pick
+    conflicts is skipped with its report — the run continues with the rest. `res['runs']`
+    counts the cycles; `res['green_tip']` records the branch tip of every green cycle.
+    """
+    if run_checks:                       # a rebuild of the green set pays no extra suite
+        res['runs'] += 1
+    wt = Path(res['worktree'])
+    if fresh:
+        git_ref_reset_hard(wt, res['default'])
+        res['picked'], res['kept'], res['head'] = [], [], ''
+    started = time.monotonic()
+    skipped_before = len(res['skipped'])
+    kept_ids = ({one for one in git_commit_patch_ids(wt, res['kept']).values() if one}
+                if not fresh else set())
+    env = _pick_env(wt, profile)
+    python = project_setup_python(str(main))
+    picked = []
+    for grp in groups:
+        if not grp['shas']:
+            continue
+        mark = _git(wt, 'rev-parse', 'HEAD')
+        own = []
+        try:
+            for sha in grp['shas']:
+                if _pick_one(res, wt, sha, kept_ids, env, python, own):
+                    picked.append(sha)
+            notes.extend(own)
+        except RuntimeError as err:
+            git_ref_reset_hard(wt, mark)               # the group's own picks of this attempt go
+            res['skipped'].append({'ref': grp['ref'], 'reason': str(err)})
+    res['picked'] = picked
+    detail = f'{len(picked)} commit(s) from {len([g for g in groups if g["shas"]])} branch(es)'
+    _row(res, 'pick', started, 'fail' if len(res['skipped']) > skipped_before else 'ok',
+         '; '.join([detail, *notes,
+                    *(f'{one["ref"]}: {_first_line(one["reason"])}'
+                      for one in res['skipped'][skipped_before:])]))
+    notes.clear()
+    sides = [grp['shas'][-1] for grp in groups if grp['shas']]
+    try:
+        _phase(res, 'counters', _counters_phase, res, main, profile, sides)
+    except RuntimeError as err:
+        return str(err)
+    res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
+    if not run_checks:
+        return None
+    try:
+        _checks(res, main, profile, no_smoke, base, fast=False)
+        _dependent(res, main, base)
+    except RuntimeError as err:
+        return str(err)
+    res['green_tip'] = _git(wt, 'rev-parse', 'HEAD')
+    return None
+
+
+def _batch_bisect(res: dict, main: Path, groups: list, profile: dict, no_smoke: bool,
+                  base: Path):
+    """Halve the red set to the largest green prefix, try the rest alone, land the keepers.
+
+    Returns None when the search completed — the culprits are recorded in `res['culprits']`
+    and the branch stands at exactly the green set (rebuilt with picks and counters, no second
+    suite); a single candidate group is its own culprit and no extra run is paid for it. Text
+    comes back only for the hard case: a set that turned red when rebuilt. Every extra cycle
+    is a `bisect-run` row naming its groups.
+    """
+    candidates = [i for i, one in enumerate(groups)
+                  if not any(one['ref'] == bad['ref'] for bad in res['skipped'])]
+    if len(candidates) <= 1:
+        res['culprits'] = [groups[i]['ref'] for i in candidates]
+        rebuild = _batch_cycle(res, main, [], [], profile, no_smoke, base, fresh=True,
+                               run_checks=False)
+        return (f'the green set turned red when rebuilt: {_first_line(rebuild)}' if rebuild
+                else None)
+
+    def _run(indices):
+        started = time.monotonic()
+        subset = [groups[candidates[one]] for one in indices]
+        red = _batch_cycle(res, main, subset, [], profile, no_smoke, base, fresh=True)
+        _row(res, 'bisect-run', started, 'fail' if red else 'ok',
+             f'groups: {", ".join(one["ref"] for one in subset) or "(none)"} — '
+             + ('red' if red else 'green'))
+        return red is None
+
+    plan = deploy_batch_bisect(_run, len(candidates))
+    res['bisect'] = [{'groups': [candidates[i] for i in one['indices']],
+                      'green': one['green']} for one in plan['runs']]
+    res['culprits'] = [groups[candidates[i]]['ref'] for i in plan['culprits']]
+    keep = [groups[candidates[i]] for i in plan['green']]
+    rebuild = _batch_cycle(res, main, keep, [], profile, no_smoke, base, fresh=True,
+                           run_checks=False)
+    if rebuild:
+        return f'the green set turned red when rebuilt: {_first_line(rebuild)}'
+    return None
+
+
+def _first_line(text: str) -> str:
+    """The first non-empty line of a multi-line failure — enough for a table cell."""
+    return next((one.strip() for one in str(text).splitlines() if one.strip()), str(text))
+
+
+def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
+    """The drift pass after the picks: counters, generated docs, goldens — one commit.
+
+    Search: repair shared counters after picks, commit regenerated docs on integrate, golden
+    regeneration step, counter drift commit.
+
+    `deploy_.deploy_counters.deploy_counters_repair` applies the drift rules to the merged
+    tree (level follows the names union, version follows the default branch, the generated
+    pages/blocks/About copies re-render, the profile's `regen_goldens` command runs). What
+    moved is committed as ONE `chore: shared counters resolved for the integrated set`
+    commit with the profile identity, so the checks that follow, the identity step and the
+    landing all see the same tree; the next run's scratch alignment recognises the commit by
+    its subject and keeps it. A golden-command failure is this step's failure — the batch
+    treats it as a red cycle; nothing is half-committed.
+    """
+    started = time.monotonic()
+    wt = Path(res['worktree'])
+    python = project_setup_python(str(main))
+    got = deploy_counters_repair(wt, base=res['default'], python=python, sides=sides)
+    if got['error']:
+        _row(res, 'counters', started, 'fail', got['error'])
+        raise RuntimeError(f'counters step failed: {got["error"]}')
+    dirty = bool(git_command_ask(wt, 'status', '--porcelain'))
+    if not (got['changes'] or got['regenerated'] or dirty):
+        _row(res, 'counters', started, 'skip', 'the counters agree with the default branch')
+        return
+    env = _commit_env(wt, profile)
+    git_command_need(wt, 'add', '-A', env=env)
+    commit = ''
+    if git_command_run(wt, 'diff', '--cached', '--quiet', env=env,
+                       timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT)[0] != 0:
+        git_command_need(wt, 'commit', '-q', '-m', DEPLOY_COUNTERS_COMMIT_MARK, env=env)
+        commit = git_command_ask(wt, 'rev-parse', '--short', 'HEAD')
+    bits = [f'{one["file"]}: {one["what"]}' for one in got['changes']]
+    if got['regenerated']:
+        bits.append('regenerated: ' + ', '.join(got['regenerated']))
+    if commit:
+        bits.append(f'committed {commit}')
+    _row(res, 'counters', started, 'ok', '; '.join(bits) or 'the tree was refreshed')
+
+
+def _commit_env(wt, profile: dict) -> dict:
+    """The commit environment: the profile identity as author AND committer when it is set."""
+    env = dict(os.environ)
+    email = str(profile.get('identity_email') or '').strip()
+    if email:
+        name = (str(profile.get('identity_name') or '').strip()
+                or config_root_git(wt, 'config', 'user.name') or email.split('@')[0])
+        env['GIT_AUTHOR_NAME'] = env['GIT_COMMITTER_NAME'] = name
+        env['GIT_AUTHOR_EMAIL'] = env['GIT_COMMITTER_EMAIL'] = email
+    return env
 
 
 def _pick_env(wt: str, profile: dict) -> dict:
@@ -556,6 +909,13 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         note = ''
         fast_run = False
         if name == 'test' and fast:
+            changed = _git(wt, 'diff', '--name-only', f'{res["default"]}..HEAD').splitlines()
+            if deploy_batch_docs_only(changed):
+                # The fast lane's end: a docs/assets-only change has nothing for the suite to
+                # execute; the precheck's docs/env/alias gates and `regen_goldens` hold it.
+                _row(res, name, started, 'skip',
+                     'fast: docs/assets-only change — the suite adds nothing')
+                continue
             cmd, note, fast_run = _fast_test_command(cmd, _fast_select(wt, res['default'], python))
             if cmd is None:
                 _row(res, name, started, 'skip', note)
@@ -881,13 +1241,16 @@ def _journal_run(res: dict) -> None:
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        batch = {'batch': bool(res.get('batch')), 'runs': int(res.get('runs') or 0),
+                 'culprits': ','.join(res.get('culprits') or [])[:200],
+                 'skipped': ','.join(one['ref'] for one in res.get('skipped') or [])[:200]}
         for row in res['steps']:
             clacoto_journal_append('deploy.integrate',
                                    {'repo': res['repo'], 'step': row['step'],
                                     'result': row['result'], 'seconds': row['sec'],
                                     'ok': bool(res['ok']), 'log': res['log'],
                                     'fast': bool(row.get('fast')),
-                                    'summary': row.get('summary', '')})
+                                    'summary': row.get('summary', ''), **batch})
     except Exception:                                       # noqa: BLE001 — the journal must not break the report
         pass
 

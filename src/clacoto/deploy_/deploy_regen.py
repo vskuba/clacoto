@@ -135,6 +135,46 @@ def deploy_regen_conflicts(repo, python=None) -> list:
     return sorted(set(regenerated))
 
 
+def deploy_regen_pages_and_blocks(repo, python=None) -> list:
+    """Regenerate every whole page and registered block over the tree; the files that changed.
+
+    Search: force regenerate generated docs, refresh alias env about pages after a counters fix.
+
+    The conflict-free sibling of `deploy_regen_conflicts`: no cherry-pick is in progress, the
+    tree simply moved under the generators (a shared counter was repaired, a declaration
+    landed) and everything rendered from it must catch up — the env/alias pages first (the
+    block renderers may read them), then `docs_blocks --docs` for the registered blocks, which
+    also syncs the packaged About mirror. Runs on the tree's OWN code, the same subprocess
+    route as the conflict path. A tree without the docs engine regenerates nothing.
+    """
+    root = Path(repo).resolve()
+    if not (root / 'src' / 'clacoto' / 'docs_' / 'docs_blocks.py').is_file():
+        return []
+    env = _regen_env(root)
+    python = python or sys.executable
+    before = _porcelain_files(root)
+    for file, module in DEPLOY_REGEN_PAGES:
+        rc, out, _err = _run([python, '-m', module, '--docs'], root, env)
+        if rc != 0:
+            continue
+        path = root / file
+        try:
+            current = path.read_text(encoding='utf-8') if path.is_file() else None
+        except (OSError, UnicodeDecodeError):
+            current = None
+        if current != out:
+            path.write_text(out, encoding='utf-8')
+    _run([python, '-m', 'clacoto.docs_.docs_blocks', '--docs', '--root', str(root)], root, env)
+    return sorted(set(_porcelain_files(root)) - set(before))
+
+
+def _porcelain_files(root: Path) -> list:
+    """The dirty paths of a checkout, tracked changes and new files alike."""
+    tracked = git_command_ask(root, 'diff', '--name-only')
+    untracked = git_command_ask(root, 'ls-files', '--others', '--exclude-standard')
+    return [one for one in (*tracked.splitlines(), *untracked.splitlines()) if one]
+
+
 def _blocks_by_file() -> dict:
     """The docs-block registry grouped by file: {rel: (block names)} — the regenerable blocks."""
     out = {}

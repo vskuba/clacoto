@@ -2,7 +2,7 @@
 import pytest
 
 from clacoto.deploy_.deploy_profile import (DEPLOY_PROFILE_ENV_DROP, deploy_profile_command,
-                                            deploy_profile_env)
+                                            deploy_profile_env, deploy_profile_fill_token)
 
 
 def test_deploy_profile_command_string_runs_through_bash():
@@ -67,3 +67,19 @@ def test_deploy_profile_env_drops_the_callers_project_environment(monkeypatch):
     env = deploy_profile_env()
     assert 'CLACOTO_NAME' not in env and 'PROJECT_AI_NAME' not in env
     assert 'OPENSEARCH_STRATEGY' not in env
+
+def test_regen_python_token_is_this_process_interpreter():
+    """`{regen_python}` fills without the caller knowing it: the running interpreter itself."""
+    import sys
+    assert deploy_profile_fill_token('regen_python', {}) == sys.executable
+    assert deploy_profile_command('{regen_python} -m mod', {})[2] == f'{sys.executable} -m mod'
+    argv = deploy_profile_command(['{regen_python}', '--version'], {})
+    assert argv[0] == sys.executable
+
+
+def test_fill_prefers_the_callers_token_and_answers_unknown_with_empty():
+    """A caller that fills `regen_python` itself wins; an unknown token is ''."""
+    assert deploy_profile_fill_token('repo', {'repo': '/r'}) == '/r'
+    assert deploy_profile_fill_token('nope', {}) == ''
+    argv = deploy_profile_command('{repo} {mystery}', {'repo': '/r'})
+    assert argv[2] == '/r {mystery}'      # unknown braces stay untouched in the fill path
