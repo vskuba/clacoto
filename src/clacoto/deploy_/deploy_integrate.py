@@ -554,13 +554,22 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             _row(res, name, started, 'skip', 'not in the profile')
             continue
         note = ''
+        fast_run = False
         if name == 'test' and fast:
-            cmd, note = _fast_test_command(cmd, _fast_select(wt, res['default'], python))
+            cmd, note, fast_run = _fast_test_command(cmd, _fast_select(wt, res['default'], python))
             if cmd is None:
                 _row(res, name, started, 'skip', note)
                 continue
         argv = deploy_profile_command(cmd, fill)
+        # The selected-run marker: the isolation plugin reads it into the run's `tests.run` /
+        # `tests.memory` events (`fast: true`), so the Tests page shows exactly the runs whose
+        # `--fast` selection reached the command — a FULL or fallback run stays unmarked. Set per
+        # step and popped right after: the marker belongs to the suite, never to the smoke.
+        if name == 'test' and fast_run:
+            env['CLACOTO_TESTS_FAST'] = '1'
         rc, out = _check_run(argv, wt, env)
+        if name == 'test' and fast_run:
+            env.pop('CLACOTO_TESTS_FAST', None)
         last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
         # The test step journals pytest's machine summary ('8204 passed … in 112 s') — counts and
         # duration only, the backfill source for suite-run history. The recognizer gates it: any
@@ -578,11 +587,15 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             _row(res, name, started, 'fail', f'rc {rc}; full output: {log}')
             if summary:
                 res['steps'][-1]['summary'] = summary
+            if name == 'test' and fast_run:
+                res['steps'][-1]['fast'] = True
             raise RuntimeError(f'{name} failed (rc {rc if rc is not None else "timeout"}), '
                                f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
         _row(res, name, started, 'ok', (note + '; ' if note else '') + last[:120])
         if summary:
             res['steps'][-1]['summary'] = summary
+        if name == 'test' and fast_run:
+            res['steps'][-1]['fast'] = True
 
 
 def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
@@ -669,27 +682,30 @@ def _fast_select(wt: Path, default: str, python: str):
 
 
 def _fast_test_command(cmd, decision):
-    """The test command under `--fast`: (command or None to skip, the note for the row).
+    """The test command under `--fast`: (command or None to skip, the note for the row, applied).
 
     The selected paths are appended to the profile command — a shell string gets them
     quoted, an argv list as they stand. A command without `pytest` in it cannot take
     paths: the full suite runs instead, with a note. A FULL decision keeps the command
     and carries the selector's reasons; an empty selection skips the step.
+    `applied` is True only when the paths actually reached the command — the caller marks
+    the subprocess with `CLACOTO_TESTS_FAST` from it, so the run's `tests.run` event says
+    honestly whether it was a selected run or a fallback of the full suite.
     """
     if decision is None:
-        return cmd, 'fast: selector unavailable in the worktree — full suite'
+        return cmd, 'fast: selector unavailable in the worktree — full suite', False
     if decision.get('full'):
-        return cmd, 'fast: full run — ' + '; '.join(decision.get('reasons') or [])
+        return (cmd, 'fast: full run — ' + '; '.join(decision.get('reasons') or []), False)
     tests = decision.get('tests') or []
     if not tests:
-        return None, 'fast: no affected tests — step skipped'
+        return None, 'fast: no affected tests — step skipped', False
     parts = [cmd] if isinstance(cmd, str) else [str(one) for one in cmd]
     if not any('pytest' in one for one in parts):
-        return cmd, 'fast: the profile test command cannot take paths — full suite'
+        return cmd, 'fast: the profile test command cannot take paths — full suite', False
     quoted = ' '.join(shlex.quote(one) for one in tests)
     if isinstance(cmd, str):
-        return f'{cmd} {quoted}', f'fast: {len(tests)} selected test file(s)'
-    return [*cmd, *tests], f'fast: {len(tests)} selected test file(s)'
+        return f'{cmd} {quoted}', f'fast: {len(tests)} selected test file(s)', True
+    return [*cmd, *tests], f'fast: {len(tests)} selected test file(s)', True
 
 
 def _identity(res: dict, profile: dict) -> None:
@@ -856,12 +872,12 @@ def _row(res: dict, step: str, started: float, result: str, detail: str = '') ->
 def _journal_run(res: dict) -> None:
     """The run's step rows to the unified journal, one `deploy.integrate` event each.
 
-    What lands: the step, its result, its seconds, the repo's name and the PATH of the
-    failing check's log — never the log text, never the row's prose detail: a check output is
-    people's test talk, the journal stores where it is, not what it says. The one exception is
-    the test step's `summary`: pytest's own machine counts line ('8204 passed … in 112 s'), the
-    backfill source for suite-run history — numbers, not people's words. Failure-soft: the journal
-    must not break the integration report.
+    What lands: the step, its result, its seconds, the repo's name, the test step's `fast` mark
+    and the PATH of the failing check's log — never the log text, never the row's prose detail:
+    a check output is people's test talk, the journal stores where it is, not what it says. The
+    one exception is the test step's `summary`: pytest's own machine counts line ('8204 passed …
+    in 112 s'), the backfill source for suite-run history — numbers, not people's words.
+    Failure-soft: the journal must not break the integration report.
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
@@ -870,6 +886,7 @@ def _journal_run(res: dict) -> None:
                                    {'repo': res['repo'], 'step': row['step'],
                                     'result': row['result'], 'seconds': row['sec'],
                                     'ok': bool(res['ok']), 'log': res['log'],
+                                    'fast': bool(row.get('fast')),
                                     'summary': row.get('summary', '')})
     except Exception:                                       # noqa: BLE001 — the journal must not break the report
         pass

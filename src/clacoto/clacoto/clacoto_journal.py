@@ -139,6 +139,12 @@ CLACOTO_JOURNAL_KINDS = {
     # One pytest session's outcome: the suite's machine facts (counts, seconds, the slowest
     # test ids). No test output, no people's words — the ids are repo-relative node ids.
     'tests.run': {'text_fields': ('repo', 'suite', 'trigger', 'slowest.*.id'), 'human_fields': ()},
+    # The same session's memory watch: per-worker peaks, the summed total, the run's cgroup cap,
+    # the top RSS-growth ids. Machine facts only — ids and numbers, no test output.
+    'tests.memory': {'text_fields': ('repo', 'suite', 'run', 'top.*.id'), 'human_fields': ()},
+    # One day's module-coverage snapshot of a repo (the Tests page trend): how many tool modules
+    # have a co-located *_test.py, over all tool modules. Counts and the repo name only.
+    'tests.coverage': {'text_fields': ('repo',), 'human_fields': ()},
     # One deploy precheck run's lint debt: per-rule `--full` counts of one repo (the ratchet's
     # trail, `docs/tool_pattern.md`). Machine facts only — rule ids and integer counts.
     'lint.debt': {'text_fields': ('repo',), 'human_fields': ()},

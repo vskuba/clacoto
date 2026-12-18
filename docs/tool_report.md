@@ -144,6 +144,7 @@ chain never widens the page.
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
 | Tokens & performance | input / output / cache-read / cache-creation / hook-overhead-share / sessions KPIs, two per-day timeseries (input+output; cache-read+creation), top-sessions (labelled by short id + project) and tokens-per-project bars stacked under the input+output chart (`left_below`, so both columns end level), a sortable per-session table (top 20 by total, "show all" toggle; sessions labelled by short id with the full id in a tooltip) | the Claude transcripts (`message.usage`, counts only, deduped by `message.id`) + `hook.timing` for the overhead share |
 | Deploy / integrate | runs / ok-runs / failed-runs / lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns (a step that only ever skipped is hidden) | the unified journal `deploy.integrate` |
+| Tests (Quality group) | tests-now / suite-runs / fast-runs / pass-rate / coverage / median / p95 / failing / run-peak / worker-peak KPIs, a **memory** timeseries (the summed worker peaks and the top worker per full-suite run, with dashed `refs` reference lines for the run's `MemoryMax` cap and its 85 % look share), a runs-per-day chart plotting the total against the `fast`-started subset, a runs-by-trigger stacked chart, a **coverage** timeseries (a `num`/`den` ratio — tool modules with a co-located `*_test.py` over all of them, pooled per day), a duration and a test-count chart, a heaviest-runs table (per run: summed total + worker), a "how to read this" note, plus the kept failing-run console and slowest-test tables | the unified journal `tests.run` / `tests.memory` / `tests.coverage` events (+ the `deploy.integrate` test-step backfill); coverage is counted from the repo's own `.py` tree |
 | Projects | runs-per-project bars, a sortable per-project table (runs, searches, hit rate, failures, recipes, not found); rows with zero runs and zero searches are hidden | the overview buckets rolled up by project; a `cwd` resolves to its git top-level, a linked worktree to its **main** repository |
 
 The terminal summary (`tool_stats_summary`) prints twelve KPI lines with deltas against the previous
@@ -310,7 +311,13 @@ One layout serves two data shapes:
   card stack right and full-width widgets below; the dashboard balances the two columns on wide
   content. `data[day][project]`
   holds the day's additive metrics (sums, counts, session-id lists, per-item tuples, per-item
-  duration lists); `items` the static item metadata; `widgets` the render specs. The layout's JS
+  duration lists); `items` the static item metadata; `widgets` the render specs. A timeseries
+  series names either a `metric` or a `num`/`den` pair (a per-day **ratio**, pooled across the
+  projects of the day before dividing so a percent is never summed across repos); a timeseries may
+  also carry `refs` — dashed horizontal reference lines drawn at the interval **max** of named
+  bucket metrics (the Tests page plots each full-suite run's `MemoryMax` cap and its 85 % look
+  share this way). Both are data, never template code; a renderer that does not know an option
+  draws the plain chart. The layout's JS
   aggregates any interval, unions sessions, merges item tuples, concatenates the duration lists and
   draws each widget — the Python `_tool_stats_aggregate` mirrors it so the terminal and the page
   do not drift. The console-log renderers (`searchlog`, `chainlog`, `execlog`) share one bucket pass

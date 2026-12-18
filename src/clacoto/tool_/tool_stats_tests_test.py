@@ -1,5 +1,6 @@
-"""Tests for the Clacoto section collector: the suite-run records, the integrate backfill and its
-dedupe against live runs, the per-day buckets and the KPI mirror (last-value, full-suite quantiles)."""
+"""Tests for the Tests section collector: the suite-run records (with the `fast` subset), the
+integrate backfill and its dedupe against live runs, the per-day buckets, the memory fold (peaks,
+worker peak, cap lines, per-run rows), the module coverage snapshot, and the KPI mirror."""
 from clacoto.tool_ import tool_stats_tests as tst
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import tool_stats_kpi_value, tool_stats_model
@@ -124,6 +125,169 @@ def test_memory_peak_folds_into_days():
     day = sorted(data)[-1]
     assert data[day]['clacoto']['mem_peak_mib'] == 2600.0     # the higher full, partial never lowered it
     assert data[day]['other']['mem_peak_mib'] == 700.0        # a legacy event: one worker's peak
+
+
+def test_fast_runs_count_as_a_subset():
+    """`fast` rides both event sources and counts into `runs_fast` — a subset of the day's runs,
+    never a fourth trigger; a failing fast run shows the mark in its faillog line.
+
+    Search: fast runs bucket subset, tests run fast flag, faillog fast mark, backfill fast.
+    """
+    data, items = {}, {}
+    journal = [_run(NOW - 7200, suite='partial', trigger='integrate', fast=True, failed=2,
+                    exitstatus=1),
+               _run(NOW - 3600, trigger='integrate'),
+               _step(NOW - 86400 * 5, 'ok', 90.0, '7900 passed in 90s')]
+    step_fast = _ev('deploy.integrate', {'repo': 'other', 'step': 'test', 'result': 'ok',
+                                         'seconds': 30.0, 'fast': True}, NOW - 86400 * 4)
+    step_fast['payload']['repo'] = 'other'
+    journal.append(step_fast)
+    tst.tool_stats_tests_collect(journal, data, items)
+    day = sorted(data)[-1]
+    bucket = data[day]['clacoto']
+    assert bucket['runs'] == 2 and bucket['runs_fast'] == 1
+    assert bucket['runs_integrate'] == 2          # fast is NOT a trigger: both count as integrate
+    assert bucket['fail_runs'] == 1
+    key = next(iter(data[day]['clacoto']['faillog']))
+    parts = items['faillog'][key]['parts']
+    assert any(one['t'] == '· fast' for one in parts)
+    other = next(b for d in data.values() for repo, b in d.items() if repo == 'other')
+    assert other['runs'] == 1 and other['runs_fast'] == 1   # backfilled step carries the mark too
+
+
+def test_memory_bucket_worker_peak_and_cap_line():
+    """Full-suite memory events also fold the highest single worker, the day's cap line and its
+    85 % look share, and one row per run into the `mem_runs` table map; a legacy event without
+    `cap_mib` draws no line.
+
+    Search: worker peak bucket, cap look reference lines stats, heaviest runs item map.
+    """
+    data, items = {}, {}
+    journal = [_ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'run': '11-1',
+                                    'workers': {'gw0': 900.0, 'gw1': 1500.0}, 'peak': 1500.0,
+                                    'total_mib': 2400.0, 'cap_mib': 3072.0}, NOW - 7000),
+               _ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'run': '22-2',
+                                    'workers': {'gw0': 2600.0}, 'peak': 2600.0,
+                                    'total_mib': 2600.0, 'cap_mib': 4096.0}, NOW - 3000),
+               _ev('tests.memory', {'repo': 'other', 'suite': 'full', 'total_mib': 800.0},
+                   NOW - 2000)]
+    tst.tool_stats_tests_collect(journal, data, items)
+    day = sorted(data)[-1]
+    bucket = data[day]['clacoto']
+    assert bucket['mem_peak_mib'] == 2600.0
+    assert bucket['mem_worker_peak_mib'] == 2600.0     # the highest single worker of the day
+    assert bucket['mem_cap_mib'] == 4096.0             # the latest full-suite event's own cap
+    assert bucket['mem_look_mib'] == round(4096.0 * 0.85, 1)
+    assert bucket['mem_runs']['clacoto|11-1'] == [2400.0, 1500.0]
+    assert bucket['mem_runs']['clacoto|22-2'] == [2600.0, 2600.0]
+    assert items['mem_runs']['clacoto|11-1'] == {'short': '11-1', 'project': 'clacoto',
+                                                 'suite': 'full'}
+    assert 'mem_cap_mib' not in data[day]['other']     # no cap known — no line, never a guess
+
+
+def test_coverage_snapshot_counts_co_located_tests(tmp_path):
+    """Coverage = tool modules with a sibling `<module>_test.py` over all tool modules; tests,
+    glue and nested checkouts stay out; the collector returns today's snapshots and fills buckets.
+
+    Search: coverage co-located test counts, tool module walk, coverage bucket snapshot.
+    """
+    repo = tmp_path / 'demo'
+    pkg = repo / 'ns_'
+    pkg.mkdir(parents=True)
+    (repo / '.git').mkdir()                            # a repo; nested checkouts get pruned below
+    (pkg / 'a.py').write_text('def a():\n    return 1\n', encoding='utf-8')
+    (pkg / 'a_test.py').write_text('def test_a():\n    pass\n', encoding='utf-8')
+    (pkg / 'b.py').write_text('def b():\n    return 2\n', encoding='utf-8')
+    (pkg / '__init__.py').write_text('', encoding='utf-8')
+    (repo / 'conftest.py').write_text('', encoding='utf-8')
+    nested = repo / 'vendor' / 'lib' / 'pkg_'          # a second checkout under the root
+    nested.mkdir(parents=True)
+    (nested / 'mod.py').write_text('', encoding='utf-8')
+    (repo / 'vendor' / '.git').write_text('', encoding='utf-8')
+    data, items = {}, {}
+    pending = tst.tool_stats_tests_coverage_collect([repo], [], data, now=NOW)
+    assert pending == [('demo', 1, 2)]                 # a.py tested, b.py not; glue/tests out
+    day = sorted(data)[-1]
+    assert data[day]['demo'] == {'cov_tested': 1, 'cov_total': 2}
+    assert items == {}
+
+
+def test_coverage_records_once_per_day(tmp_path):
+    """Past days read the `tests.coverage` events; a repo whose TODAY already has an event is
+    neither re-walked nor re-recorded; `tool_stats_tests_coverage_record` appends the pending snapshots
+    to the journal, failure-soft.
+
+    Search: coverage trend events, once per day dedupe, coverage record journal.
+    """
+    import json
+    repo = tmp_path / 'demo'
+    pkg = repo / 'ns_'
+    pkg.mkdir(parents=True)
+    (pkg / 'a.py').write_text('def a():\n    return 1\n', encoding='utf-8')
+    (pkg / 'a_test.py').write_text('def test_a():\n    pass\n', encoding='utf-8')
+    (pkg / 'b.py').write_text('def b():\n    return 2\n', encoding='utf-8')
+    yesterday = _ev('tests.coverage', {'repo': 'demo', 'tested': 1, 'total': 2, 'pct': 50.0},
+                    NOW - 86400)
+    journal_file = tmp_path / 'cov.jsonl'
+    data, items = {}, {}
+    pending = tst.tool_stats_tests_coverage_collect([repo], [yesterday], data, now=NOW)
+    assert pending == [('demo', 1, 2)]                 # yesterday had one, today has none yet
+    day = sorted(data)[0]
+    assert data[day]['demo'] == {'cov_tested': 1, 'cov_total': 2}
+    tst.tool_stats_tests_coverage_record(pending, journal_path=str(journal_file))
+    events = [json.loads(one) for one in journal_file.read_text(encoding='utf-8').splitlines()]
+    assert len(events) == 1 and events[0]['kind'] == 'tests.coverage'
+    assert events[0]['payload'] == {'repo': 'demo', 'tested': 1, 'total': 2, 'pct': 50.0}
+    # today now stands in the journal: a second collection neither re-walks nor re-records
+    data2, _ = {}, {}
+    pending2 = tst.tool_stats_tests_coverage_collect([repo], events, data2, now=NOW)
+    assert pending2 == []
+    assert data2[sorted(data2)[-1]]['demo']['cov_total'] == 2
+
+
+def test_tests_page_spec_and_title():
+    """The section is titled 'Tests' in the QUALITY group; the page specs carry the memory cap
+    lines, the fast subset series, the coverage ratio series and the per-run table; faillog and
+    slowest stayed; every layout slot names a real widget.
+
+    Search: tests page section spec, refs lines widget spec, coverage ratio widget, layout slots.
+    """
+    from clacoto.tool_.tool_stats import _tool_stats_sections
+    section = next(s for s in _tool_stats_sections() if s['id'] == 'clacoto')
+    assert section['title'] == 'Tests' and section['group'] == 'Quality'
+    widgets = {w['id']: w for w in section['widgets']}
+    mem = widgets['mem_day']
+    assert {s['metric'] for s in mem['series']} == {'mem_peak_mib', 'mem_worker_peak_mib'}
+    assert {r['metric'] for r in mem['refs']} == {'mem_cap_mib', 'mem_look_mib'}
+    runs = widgets['runs_day']
+    assert {s['metric'] for s in runs['series']} == {'runs', 'runs_fast'}
+    cov = widgets['coverage_day']['series'][0]
+    assert cov['num'] == 'cov_tested' and cov['den'] == 'cov_total'
+    assert {c['key'] for c in widgets['mem_runs']['columns']} == {'key', 'project', 'suite', 0, 1}
+    for sid in ('faillog', 'slowest'):                 # the kept widgets of the page
+        assert sid in widgets
+    layout = section['layout']
+    slots = [layout['left']] + list(layout.get('left_below', [])) + list(layout['right']) \
+        + list(layout['below'])
+    assert set(slots) <= set(widgets), slots
+
+
+def test_coverage_kpi_mirror(tmp_path, monkeypatch):
+    """The coverage KPI is the pooled percent of the recorded counts, and the fast KPI the
+    `runs_fast` metric — both through the same Python mirror the page mirrors.
+
+    Search: coverage kpi mirror pct, fast runs kpi value.
+    """
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    journal = [_run(NOW - 3600, trigger='integrate', fast=True, collected=10,
+                    passed=10, seconds=5.0, suite='partial'),
+               _ev('tests.coverage', {'repo': 'clacoto', 'tested': 3, 'total': 4, 'pct': 75.0},
+                   NOW - 3500)]
+    model = _model_with(journal, tmp_path)
+    cl = next(s for s in model['sections'] if s['id'] == 'clacoto')
+    kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
+    assert tool_stats_kpi_value(model, 'clacoto', kpis['coverage'], model['days']) == 75.0
+    assert tool_stats_kpi_value(model, 'clacoto', kpis['fast_runs'], model['days']) == 1
 
 
 # ── implementation details ──────────────────────────────────────────────────

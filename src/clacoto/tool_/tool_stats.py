@@ -70,7 +70,9 @@ from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
-from clacoto.tool_.tool_stats_tests import tool_stats_tests_collect
+from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
+                                            tool_stats_tests_coverage_record,
+                                            tool_stats_tests_collect)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_development import (tool_stats_development_collect,
                                                   tool_stats_development_roots)
@@ -83,8 +85,10 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 6  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 7  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
+                              # 7: a timeseries may carry `refs` (horizontal reference lines over
+                              #    the max of a named metric) — the Tests page memory cap/look lines
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -188,7 +192,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      missing_path: str = '', catalog: list | None = None,
                      interval: str = '', since: str = '', until: str = '',
                      show_queries: bool = True, journal_path: str = '',
-                     tokens_cache_path: str = '', outcome_cache_path: str = '') -> dict:
+                     tokens_cache_path: str = '', outcome_cache_path: str = '',
+                     record_coverage: bool = False) -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -219,6 +224,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         tokens_cache_path: the transcript token cache file for tests; empty — the default layout.
         outcome_cache_path: the transcript outcome parse cache file for tests; empty — the default
             layout (`~/.cache/clacoto/stats-outcomes.json`, categories and timestamps only).
+        record_coverage: True lets this read append the Tests page's fresh coverage snapshots it
+            just counted (one `tests.coverage` event per repo per day) so the trend has history;
+            default False — the model is a pure read. Only the machine-wide refresh (`cct stats
+            --refresh`, the hourly self-refresh) turns it on; a filtered read never writes.
 
     Returns:
         dict: the model. Probe/synthetic events are excluded (`tool_usage_event_live`);
@@ -289,9 +298,16 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
     # Code lint: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
     tool_stats_lint_collect(journal, data['code_lint'], items['code_lint'])
-    # Development: tool adds/improves read from the git history of the roots the stats know.
-    tool_stats_development_collect(tool_stats_development_roots(root), since_ts, now,
+    # Development: tool adds/improves read from the git history of the roots the stats knows.
+    # The same roots the Tests page counts coverage over — derived once, shared.
+    known_roots = tool_stats_development_roots(root)
+    tool_stats_development_collect(known_roots, since_ts, now,
                                    data['development'], items['development'])
+    # Coverage: tool modules with a co-located `*_test.py` over all of them, per repo per day.
+    # The buckets are always a read; only the machine-wide refresh records today's snapshots.
+    pending_coverage = tool_stats_tests_coverage_collect(known_roots, journal, data['clacoto'], now=now)
+    if record_coverage:
+        tool_stats_tests_coverage_record(pending_coverage, journal_path)
     _tool_stats_cap_items(data, items)
     for section in sections:
         section['data'] = data[section['id']]
@@ -538,7 +554,7 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
     try:
         model = tool_stats_model(days=TOOL_STATS_WINDOW_DAYS,
                                  interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
-                                 since=since, until=until, now=now)
+                                 since=since, until=until, now=now, record_coverage=True)
         return _tool_stats_cache_write(model)
     finally:
         clacoto_stats_cache_lock_release()
@@ -1226,6 +1242,11 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     `{kind: 'chart-left-stack-right', left, left_below?, right, below}` draws one compact chart
     left, a stack right and full-width widgets below on wide content, one column in DOM order on
     narrow content; `left_below` cards stack under the left chart in both flows.
+    A timeseries series may name `num`/`den` instead of `metric` — a per-day RATIO pooled over the
+    projects of the day before dividing (summing percents across projects would lie); a
+    timeseries may carry `refs` — horizontal reference lines at the interval max of a named
+    bucket metric (`[{metric, label, kind}]`); a renderer that does not know an option draws the
+    plain chart. Both are data, never template code.
     A table may also declare `tabs` — value tabs over one column/item-meta field:
     `{key, all, order?, labels?}` names the field, the "everything" tab label, the tab order and
     the per-value labels; a renderer that knows tabs draws the strip in place of the plain title
@@ -1435,37 +1456,96 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'stores (.clacoto/memory/) with the migrate-read of the old .recipe stores '
                 '(read-only); live events only.']},
         ]},
-        {'id': 'clacoto', 'title': 'Clacoto', 'group': 'Quality', 'order': 5,
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'duration_day',
-                    'left_below': ['mem_day'],
-                    'right': ['runs_trigger', 'test_count'],
-                    'below': ['faillog', 'slowest']},
+        {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'mem_day',
+                    'left_below': ['runs_day'],
+                    'right': ['runs_trigger', 'coverage_day', 'duration_day', 'test_count'],
+                    'below': ['mem_runs', 'tests_note', 'faillog', 'slowest']},
          'widgets': [
             {'type': 'kpi', 'id': 'tests_now', 'label': 'Tests in layer now',
              'agg': 'last', 'metric': 'tests_collected'},
             {'type': 'kpi', 'id': 'suite_runs', 'label': 'Suite runs', 'metric': 'runs'},
+            {'type': 'kpi', 'id': 'fast_runs', 'label': 'Started with `fast`',
+             'metric': 'runs_fast'},
             {'type': 'kpi', 'id': 'full_pass_rate', 'label': 'Full-run pass rate',
              'num': 'full_pass', 'den': 'runs_full', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'coverage', 'label': 'Modules with a co-located test',
+             'num': 'cov_tested', 'den': 'cov_total', 'format': 'pct',
+             'tip': {'num': 'cov_tested', 'den': 'cov_total'}},
             {'type': 'kpi', 'id': 'median_sec', 'label': 'Median full-suite time',
              'stat': 'median', 'dur_key': 'full', 'format': 'sec'},
             {'type': 'kpi', 'id': 'p95_sec', 'label': 'p95 full-suite time',
              'stat': 'p95', 'dur_key': 'full', 'format': 'sec', 'invert': True},
             {'type': 'kpi', 'id': 'fail_runs', 'label': 'Failing runs', 'metric': 'fail_runs',
              'invert': True},
-            {'type': 'kpi', 'id': 'mem_peak', 'label': 'Suite peak RSS, MiB (last day)',
+            {'type': 'kpi', 'id': 'mem_peak', 'label': 'Run peak RSS, MiB (last day)',
              'agg': 'last', 'metric': 'mem_peak_mib', 'invert': True},
-            {'type': 'timeseries', 'id': 'duration_day', 'title': 'Full-suite duration per day',
-             'series': [{'label': 'Median s', 'metric': 'full_sec_median', 'kind': 'neutral'}]},
+            {'type': 'kpi', 'id': 'mem_worker', 'label': 'Worker peak RSS, MiB (last day)',
+             'agg': 'last', 'metric': 'mem_worker_peak_mib', 'invert': True},
+            # MAIN chart: memory of test runs — the summed worker peaks per full-suite run against
+            # the run's own cgroup ceiling. `refs` draws horizontal reference lines at the interval
+            # max of a named metric (the cap the suite ran under, and 85 % of it — the precheck
+            # `memory` look threshold); a renderer that does not know `refs` draws the plain chart.
+            {'type': 'timeseries', 'id': 'mem_day',
+             'title': 'Suite memory per run: summed worker peaks vs the cap (MiB)',
+             'series': [{'label': 'Run total (worker peaks summed)', 'metric': 'mem_peak_mib',
+                         'kind': 'warning'},
+                        {'label': 'Top worker', 'metric': 'mem_worker_peak_mib',
+                         'kind': 'neutral2'}],
+             'refs': [{'metric': 'mem_cap_mib', 'label': 'cap (MemoryMax of the run)',
+                       'kind': 'failure'},
+                      {'metric': 'mem_look_mib', 'label': 'look: 85 % of the cap',
+                       'kind': 'warning'}]},
+            # Runs per day with the `--fast`-started subset in the same chart (a subset of the day's
+            # total, never a fourth trigger — so the lines are not stacked).
+            {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day (all vs `fast`-started)',
+             'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
+                        {'label': 'Started with `fast`', 'metric': 'runs_fast', 'kind': 'success'}]},
             {'type': 'timeseries', 'id': 'runs_trigger', 'title': 'Runs per day by trigger',
              'stack': True,
              'series': [{'label': 'Integrate', 'metric': 'runs_integrate', 'kind': 'neutral'},
                         {'label': 'Precheck', 'metric': 'runs_precheck', 'kind': 'neutral2'},
                         {'label': 'Manual', 'metric': 'runs_manual', 'kind': 'success'}]},
+            # Coverage as a per-day RATIO series (num/den): the page pools the counts across the
+            # projects of a day before dividing — summing percents would lie.
+            {'type': 'timeseries', 'id': 'coverage_day',
+             'title': 'Test coverage of tool modules, % (co-located test files)',
+             'series': [{'label': 'Modules with `*_test.py` beside them, %',
+                         'num': 'cov_tested', 'den': 'cov_total', 'kind': 'success'}]},
+            {'type': 'timeseries', 'id': 'duration_day', 'title': 'Full-suite duration per day',
+             'series': [{'label': 'Median s', 'metric': 'full_sec_median', 'kind': 'neutral'}]},
             {'type': 'timeseries', 'id': 'test_count', 'title': 'Test count over time',
              'series': [{'label': 'Tests collected', 'metric': 'tests_collected', 'kind': 'neutral'}]},
-            {'type': 'timeseries', 'id': 'mem_day', 'title': 'Suite memory peak per day',
-             'series': [{'label': 'Peak MiB (worker peaks summed)', 'metric': 'mem_peak_mib',
-                         'kind': 'warning'}]},
+            {'type': 'table', 'id': 'mem_runs', 'title': 'Heaviest runs (full suites, per run)',
+             'items': 'mem_runs', 'top': 20,
+             'columns': [{'label': 'Run', 'key': 'key'},
+                         {'label': 'Repo', 'key': 'project'},
+                         {'label': 'Suite', 'key': 'suite'},
+                         {'label': 'Total MiB', 'key': 0},
+                         {'label': 'Worker MiB', 'key': 1}]},
+            {'type': 'list', 'id': 'tests_note', 'title': 'How to read this', 'lines': [
+                'Memory: the chart plots the `tests.memory` events the isolation plugin writes — '
+                '"Run total" is the sum of the per-worker peak RSS of a FULL-suite run (the number '
+                'the systemd `MemoryMax` kills against), "Top worker" the highest single worker. '
+                'The dashed lines are the ceiling the run itself recorded: `cap` is the cgroup '
+                'memory.max of the scope pytest ran in (the profile names `MemoryMax=3G` for the '
+                'layer suite), `look` 85 % of it — past that the deploy precheck `memory` check '
+                'says the next run risks the wall. A run that knew no ceiling records none, and no '
+                'line is guessed. Partial (`fast`) runs measure a slice, so they never move the '
+                'trend; the Heaviest runs table lists the full-suite runs one by one, per worker.',
+                'Runs: the daily counts read the `tests.run` events (before the plugin existed, '
+                'the `deploy.integrate` test steps were backfilled from pytest\'s summary line). '
+                '"Started with `fast`" is the subset `deploy_integrate --fast` narrowed through '
+                'the `code_deps_tests` selection — recorded at the source (`CLACOTO_TESTS_FAST`, '
+                'only when the selected paths reached the command; a FULL fallback runs the whole '
+                'suite and is not counted as fast).',
+                'Coverage: of a repo\'s TOOL modules (non-test `.py`, test files, conftest/setup '
+                'glue and `tests/` dirs excluded), the percent that has a sibling `<module>_test.py` '
+                'in the same directory. This is coverage of the functionality BY TEST FILES — no '
+                'claim about which lines any test executes. One snapshot per repo per day lands in '
+                'the journal (`tests.coverage`), so the trend line is the recorded history, and the '
+                'KPI\'s hover shows the actual `tested of total` counts.',
+            ]},
             {'type': 'console', 'id': 'faillog', 'title': 'Last failing runs',
              'items': 'faillog', 'top': 20},
             {'type': 'table', 'id': 'slowest', 'title': 'Slowest tests', 'items': 'slowest', 'top': 20,
@@ -1474,8 +1554,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Runs', 'key': 0}]},
         ]},
         # The lint-debt trail lives in its own "Core" group: the per-rule last-value table
-        # (moved out of the Clacoto/tests section) plus the total-debt trend over the interval. The
-        # Clacoto section keeps the suite health and becomes the Tests page in a later round.
+        # (moved out of the Tests section) plus the total-debt trend over the interval.
         {'id': 'code_lint', 'title': 'Code lint', 'group': 'Core', 'order': 7,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'debt_day',
                     'right': ['debt_kpis'], 'below': ['lint_debt']},
@@ -2373,7 +2452,7 @@ def _tool_stats_cap_items(data: dict, items: dict) -> None:
     console log of one-off events (failing runs) keeps the newest by timestamp instead."""
     for sid, names in (('search', ('misses', 'searchlog', 'ranking')),
                        ('recipes', ('recipes', 'chains', 'executed')),
-                       ('clacoto', ('slowest',)),
+                       ('clacoto', ('slowest', 'mem_runs')),
                        ('code_lint', ('lint_debt',)),
                        ('development', ('added', 'improved'))):
         for name in names:

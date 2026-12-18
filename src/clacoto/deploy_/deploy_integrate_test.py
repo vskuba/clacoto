@@ -887,45 +887,55 @@ def test_main_returns_zero_on_success_and_one_on_failure(tmp_path, capsys, monke
 # ————— --fast: the selected tests —————
 
 def test_fast_command_appends_the_selected_paths():
-    """A shell string ending in pytest gets the paths quoted; an argv list gets them plain."""
+    """A shell string ending in pytest gets the paths quoted; an argv list gets them plain.
+
+    Only the applied selection reports `applied=True` — the loop marks the subprocess with
+    `CLACOTO_TESTS_FAST` from it, so a `tests.run` event says honestly it was a selected run.
+    """
     decision = {'full': False, 'tests': ['a_test.py', 'dir/b_test.py'], 'reasons': []}
-    cmd, note = di._fast_test_command('python -m pytest -q', decision)
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision)
     assert cmd == 'python -m pytest -q a_test.py dir/b_test.py'
-    assert note == 'fast: 2 selected test file(s)'
-    cmd, note = di._fast_test_command(['python', '-m', 'pytest', '-q'], decision)
+    assert note == 'fast: 2 selected test file(s)' and applied is True
+    cmd, note, applied = di._fast_test_command(['python', '-m', 'pytest', '-q'], decision)
     assert cmd == ['python', '-m', 'pytest', '-q', 'a_test.py', 'dir/b_test.py']
-    assert note == 'fast: 2 selected test file(s)'
+    assert note == 'fast: 2 selected test file(s)' and applied is True
 
 
 def test_fast_command_full_decision_keeps_the_suite_and_says_why():
-    """The selector's FULL decision runs the whole command and carries its reasons."""
+    """The selector's FULL decision runs the whole command, carries its reasons, marks not-applied."""
     decision = {'full': True, 'tests': [], 'reasons': ['conftest.py: fixtures apply to all']}
-    cmd, note = di._fast_test_command('python -m pytest -q', decision)
-    assert cmd == 'python -m pytest -q'
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision)
+    assert cmd == 'python -m pytest -q' and applied is False
     assert 'full run' in note and 'conftest.py' in note
 
 
 def test_fast_command_without_pytest_falls_back_to_full():
-    """A profile command that cannot take paths runs unchanged, with a note saying so."""
+    """A profile command that cannot take paths runs unchanged, not marked as a fast run."""
     decision = {'full': False, 'tests': ['a_test.py'], 'reasons': []}
-    cmd, note = di._fast_test_command('make check', decision)
-    assert cmd == 'make check'
+    cmd, note, applied = di._fast_test_command('make check', decision)
+    assert cmd == 'make check' and applied is False
     assert 'cannot take paths' in note and 'full suite' in note
 
 
 def test_fast_command_empty_selection_skips_and_missing_selector_falls_back():
-    """No affected tests skip the step; a missing selector runs the full suite."""
-    cmd, note = di._fast_test_command('python -m pytest -q', {'full': False, 'tests': []})
-    assert cmd is None and 'no affected tests' in note
-    cmd, note = di._fast_test_command('python -m pytest -q', None)
-    assert cmd == 'python -m pytest -q' and 'selector unavailable' in note
+    """No affected tests skip the step; a missing selector runs the full suite; neither is fast."""
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', {'full': False, 'tests': []})
+    assert cmd is None and applied is False and 'no affected tests' in note
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', None)
+    assert cmd == 'python -m pytest -q' and applied is False
+    assert 'selector unavailable' in note
 
 
 def test_fast_runs_the_selected_paths_in_the_profile_command(tmp_path, monkeypatch):
-    """The loop under --fast appends the selection to the profile's test command."""
+    """The loop under --fast appends the selection to the profile's test command, marks the step
+    row and the journal event with `fast`, and sets `CLACOTO_TESTS_FAST` for the suite process."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
     repo = _repo(tmp_path)
     log = tmp_path / 'args.txt'
-    _profile(repo, test=f'echo pytest "$@" > {shlex.quote(str(log))}')
+    envs = tmp_path / 'env.txt'
+    _profile(repo, test=f'printf "%s\\n" "$CLACOTO_TESTS_FAST" > {shlex.quote(str(envs))}; '
+                        f'echo pytest "$@" > {shlex.quote(str(log))}')
     monkeypatch.setattr(di, '_fast_select',
                         lambda wt, default, python: {'full': False, 'reasons': [],
                                                      'tests': ['t_one_test.py', 't_two_test.py']})
@@ -934,8 +944,35 @@ def test_fast_runs_the_selected_paths_in_the_profile_command(tmp_path, monkeypat
 
     assert res['ok'], res['error']
     assert log.read_text(encoding='utf-8').split() == ['pytest', 't_one_test.py', 't_two_test.py']
+    assert envs.read_text(encoding='utf-8').strip() == '1'   # the run knew it was a selected run
     step = next(one for one in res['steps'] if one['step'] == 'test')
     assert 'fast: 2 selected test file(s)' in step['detail']
+    assert step.get('fast') is True
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines() if one.strip()]
+    test_event = next(one for one in events if one['payload']['step'] == 'test')
+    assert test_event['payload']['fast'] is True
+
+
+def test_fast_full_fallback_records_no_fast_run(tmp_path, monkeypatch):
+    """A FULL decision runs the whole suite unmarked: no env, no step flag, `fast: false` event."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    envs = tmp_path / 'env.txt'
+    _profile(repo, test=f'printf "[%s]" "$CLACOTO_TESTS_FAST" > {shlex.quote(str(envs))}')
+    monkeypatch.setattr(di, '_fast_select',
+                        lambda wt, default, python: {'full': True, 'tests': [],
+                                                     'reasons': ['conftest.py changed']})
+
+    res = _run(repo, ['HEAD'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    assert envs.read_text(encoding='utf-8').strip() == '[]'  # the marker never reached the suite
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert not step.get('fast')
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines() if one.strip()]
+    test_event = next(one for one in events if one['payload']['step'] == 'test')
+    assert test_event['payload']['fast'] is False
 
 
 def test_fast_full_decision_runs_the_whole_command(tmp_path, monkeypatch):

@@ -1,20 +1,35 @@
-"""The Clacoto section of the stats report: the suite's own health over time.
+"""The Tests section of the stats report: the suite's own health over time.
 
-Search: clacoto suite stats, tests run section, suite runs per day, full suite duration,
-slowest tests, failing runs, test count over time, backfill suite history from integrate,
-suite memory peak per day, tests memory event trend.
+Search: tests page section, clacoto suite stats, tests run section, suite runs per day,
+fast runs per day, full suite duration, slowest tests, failing runs, test count over time,
+backfill suite history from integrate, suite memory peak per day, worker peak per day,
+memory cap line, tests memory event trend, module test coverage percent.
 
 One source is the `tests.run` journal event the isolation plugin writes per pytest session
-(counts, seconds, workers, trigger, the slowest ids). Before that event existed the integration
-loop already ran the suite: its `deploy.integrate` test step carries pytest's machine summary
-line ('8204 passed … in 112 s'), parsed here as a backfill — marked `backfill`, never mixed with
-a live run of the same era. A repo's integrate test steps are backfilled only up to its first
-`tests.run` event; from then on the plugin's event is the source of truth (no double count).
+(counts, seconds, workers, trigger, the fast marker, the slowest ids). Before that event existed
+the integration loop already ran the suite: its `deploy.integrate` test step carries pytest's
+machine summary line ('8204 passed … in 112 s'), parsed here as a backfill — marked `backfill`,
+never mixed with a live run of the same era. A repo's integrate test steps are backfilled only
+up to its first `tests.run` event; from then on the plugin's event is the source of truth (no
+double count). A run started with the `--fast` selection of `deploy_integrate` carries `fast:
+true` (recorded at the source: the isolation plugin reads `CLACOTO_TESTS_FAST`, which the loop
+sets only when the selected paths reached the command), so `runs_fast` is a subset of the day's
+runs, never a fourth trigger.
 
 The second source is the `tests.memory` event the same plugin writes: the peak RSS of each
-worker summed into `total_mib`. Full-suite events set the day's `mem_peak_mib` to their max
+worker summed into `total_mib`, the per-worker map, and the run's own ceiling `cap_mib` read
+from the process cgroup (0 — the run knew no cap). Full-suite events set the day's
+`mem_peak_mib` (summed) and `mem_worker_peak_mib` (the highest single worker) to their max
 (partial runs measure a slice, so they never lower the trend; a legacy event without the
-`suite` key counts as full).
+`suite` key counts as full); `mem_cap_mib`/`mem_look_mib` keep the day's latest cap so the
+chart can draw the cap line and the 85 % look threshold the deploy precheck judges against.
+
+The third source is the code itself: `tool_stats_coverage_collect` counts, per repo the stats
+knows, the tool modules that have a co-located `<module>_test.py` over all tool modules — the
+honest definition, stated on the page (a module is TESTED when its sibling test file exists;
+no claim about which lines a test executes). Each collection records a `tests.coverage` journal
+event once per repo per day (only when the number moved), so the percent grows its own trend
+line over time.
 
 The buckets are per day×repo (the repo name the plugin resolved to the git main checkout), so the
 report's project filter narrows them like every other section. `tests_collected` and the per-day
@@ -23,9 +38,13 @@ lists are additive. The console-style failing-run log and the slowest-test table
 """
 import re
 from datetime import datetime
+from pathlib import Path
 
 # The trigger labels a suite run carries; the per-day run counts split by them.
 TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
+# The share of the run's memory cap at which the precheck says `look` — the same ratio
+# (`DEPLOY_PRECHECK_MEMORY_RATIO`), drawn here as the threshold line of the memory chart.
+TESTS_MEM_LOOK_RATIO = 0.85
 # The outcome words pytest's summary line uses, mapped to the payload's count fields.
 _SUMMARY_WORDS = (('passed', 'passed'), ('failed', 'failed'), ('skipped', 'skipped'),
                   ('errors', 'errors?'), ('xfailed', 'xfailed'), ('xpassed', 'xpassed'))
@@ -34,11 +53,11 @@ _SUMMARY_DURATION = re.compile(r'\bin\s+(?:[\d.]+\s*s|\d+:\d{2}(?::\d{2})?)\b')
 
 
 def tool_stats_tests_collect(journal: list, data: dict, items: dict) -> None:
-    """Fill the Clacoto section's per-day×repo buckets from `tests.run` events and the integrate
+    """Fill the Tests section's per-day×repo buckets from `tests.run` events and the integrate
     backfill; `data`/`items` are the section's own dicts (filled in place).
 
-    Search: collect clacoto suite buckets, tests run section data, backfill integrate test steps,
-    suite memory peak events.
+    Search: collect tests section buckets, tests run section data, backfill integrate test steps,
+    suite memory peak events, fast runs count.
     """
     runs = [e for e in journal if e.get('kind') == 'tests.run']
     steps = [e for e in journal if e.get('kind') == 'deploy.integrate'
@@ -60,7 +79,7 @@ def tool_stats_tests_collect(journal: list, data: dict, items: dict) -> None:
     records.sort(key=lambda rec: rec['t'])
     for rec in records:
         _tests_bucket(rec, data, items)
-    _tests_memory_bucket(journal, data)
+    _tests_memory_bucket(journal, data, items)
     _tests_day_medians(data)
 
 
@@ -79,6 +98,88 @@ def tool_stats_tests_summary_line(line: str) -> str:
     return ''
 
 
+# ── test coverage of the functionality (the honest definition lives here, stated on the page) ──
+
+def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
+                                      now: float = 0.0) -> list:
+    """The Tests section's coverage buckets: tool modules with a co-located `*_test.py` over all
+    tool modules, per day×repo — a snapshot per day, never a sum over snapshots.
+
+    Search: module test coverage percent, co-located test file coverage stats, tests coverage
+    event trend, coverage snapshot once per day repo.
+
+    The definition, stated on the page: a module is TESTED when a file `<module>_test.py` sits
+    beside it (the layer's test-file convention, as `code_lint`'s test profile defines it); the
+    percent is over the repo's tool modules (non-test, non-glue `.py`). It is coverage of the
+    functionality BY TEST FILES, not line coverage — no claim is made about which lines a test
+    executes. Past days read the `tests.coverage` journal events; today's value is counted fresh
+    from the filesystem (the model stays read-only).
+
+    Args:
+        roots: the repository roots the stats knows (the Development section's list).
+        journal: the loaded unified journal (past coverage events are read from it).
+        data: the section's `data[day][repo]` buckets, filled in place.
+        now: "now" in epoch seconds; 0 — `time.time()`.
+
+    Returns:
+        list: `(repo, tested, total)` for each repo whose TODAY has no recorded event yet — the
+        snapshots the machine-wide refresh should record so the trend grows (see
+        `tool_stats_tests_coverage_record`). A read path calls the collector and drops this list.
+    """
+    import time as _time                                   # noqa: PLC0415 — the fallback clock
+    today = datetime.fromtimestamp(float(now or _time.time())).strftime('%Y-%m-%d')
+    seen_today: set = set()
+    for event in sorted(journal, key=lambda e: float(e.get('t') or 0)):
+        if event.get('kind') != 'tests.coverage':
+            continue
+        p = event.get('payload') or {}
+        repo = str(p.get('repo') or '') or '(unknown)'
+        day = datetime.fromtimestamp(float(event.get('t') or 0)).strftime('%Y-%m-%d')
+        if day == today:
+            seen_today.add(repo)
+        total = int(p.get('total') or 0)
+        if total <= 0:
+            continue
+        bucket = data.setdefault(day, {}).setdefault(repo, {})
+        bucket['cov_tested'] = int(p.get('tested') or 0)
+        bucket['cov_total'] = total
+    pending = []
+    for root in roots:
+        repo = Path(str(root)).name
+        if not repo or repo in seen_today:
+            continue                        # the day's snapshot stands — the walk does not repeat
+        tested, total = _coverage_counts(root)
+        if not total:
+            continue                        # no tool modules here — nothing honest to report
+        bucket = data.setdefault(today, {}).setdefault(repo, {})
+        bucket['cov_tested'] = tested
+        bucket['cov_total'] = total
+        pending.append((repo, tested, total))
+    return pending
+
+
+
+
+def tool_stats_tests_coverage_record(records: list, journal_path: str = '') -> None:
+    """Append today's coverage snapshots to the journal so the trend line has history to draw.
+
+    Search: record tests coverage snapshot journal, coverage trend history append.
+
+    Called only by the machine-wide refresh (`tool_stats_refresh`), never by a read path — the
+    report model stays a pure read. One event per repo per day
+    (`tool_stats_tests_coverage_collect` hands back only repos whose day has none). Failure-soft:
+    the page stands without history.
+    """
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append  # noqa: PLC0415
+        for repo, tested, total in records:
+            clacoto_journal_append('tests.coverage',
+                                   {'repo': repo, 'tested': tested, 'total': total,
+                                    'pct': round(100.0 * tested / total, 1)},
+                                   project=repo, path=journal_path)
+    except Exception:                                       # noqa: BLE001 — history is optional
+        pass
+
 def _tests_run_record(event: dict) -> dict:
     """One live `tests.run` event as a suite-run record.
 
@@ -96,6 +197,7 @@ def _tests_run_record(event: dict) -> dict:
         'failed': failed, 'skipped': int(p.get('skipped') or 0), 'errors': errors,
         'seconds': float(p.get('seconds') or 0),
         'trigger': str(p.get('trigger') or 'manual'),
+        'fast': bool(p.get('fast')),
         'slowest': list(p.get('slowest') or []),
         'backfill': False,
         'ok': failed == 0 and errors == 0 and int(p.get('exitstatus') or 0) == 0,
@@ -123,6 +225,7 @@ def _integrate_backfill_record(event: dict) -> dict:
         'skipped': counts['skipped'], 'errors': counts['errors'],
         'seconds': round(seconds, 2),
         'trigger': 'integrate', 'slowest': [], 'backfill': True, 'ok': ok,
+        'fast': bool(p.get('fast')),
     }
 
 
@@ -168,6 +271,10 @@ def _tests_bucket(rec: dict, data: dict, items: dict) -> None:
     trigger = rec['trigger'] if rec['trigger'] in TESTS_RUN_TRIGGERS else 'manual'
     tkey = 'runs_' + trigger
     bucket[tkey] = bucket.get(tkey, 0) + 1
+    if rec.get('fast'):
+        # `--fast` is not a fourth trigger — it is HOW the run was narrowed: the same day's
+        # total `runs` line paired with this subset is what the runs-per-day chart draws.
+        bucket['runs_fast'] = bucket.get('runs_fast', 0) + 1
     durs = bucket.setdefault('tool_durs', {})
     if full:
         bucket['full_pass' if rec['ok'] else 'full_fail'] = \
@@ -190,13 +297,18 @@ def _tests_bucket(rec: dict, data: dict, items: dict) -> None:
         items.setdefault('slowest', {}).setdefault(nid, {'short': nid})
 
 
-def _tests_memory_bucket(journal: list, data: dict) -> None:
-    """The `tests.memory` events into the same day×repo buckets: the day's highest suite peak,
-    in MiB, from full-suite runs only (a partial run measures a slice, not the suite).
+def _tests_memory_bucket(journal: list, data: dict, items: dict) -> None:
+    """The `tests.memory` events into the same day×repo buckets: the day's highest suite peak
+    (worker peaks summed) and the highest single-worker peak, in MiB, from full-suite runs only
+    (a partial run measures a slice, not the suite); the run's own cgroup ceiling becomes the
+    day's cap line (`mem_cap_mib`) and 0.85 of it the look line (`mem_look_mib`). Every full-suite
+    run also stands in the `mem_runs` item map — the Heaviest runs table row: the run id is the
+    key, `[total_mib, worker_mib]` the numbers, the repo and the suite kind the meta.
 
-    Search: suite memory peak bucket, tests memory event fold, worker peaks summed MiB.
+    Search: suite memory peak bucket, tests memory event fold, worker peaks summed MiB,
+    single worker peak mib, memory cap line journal, heaviest runs per run table.
     """
-    for event in journal:
+    for event in sorted(journal, key=lambda e: float(e.get('t') or 0)):
         if event.get('kind') != 'tests.memory':
             continue
         p = event.get('payload') or {}
@@ -209,9 +321,26 @@ def _tests_memory_bucket(journal: list, data: dict) -> None:
         if peak <= 0:
             continue
         repo = str(p.get('repo') or '') or '(unknown)'
-        day = datetime.fromtimestamp(float(event.get('t') or 0)).strftime('%Y-%m-%d')
+        t = float(event.get('t') or 0)
+        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         bucket = data.setdefault(day, {}).setdefault(repo, {})
         bucket['mem_peak_mib'] = max(float(bucket.get('mem_peak_mib') or 0), round(peak, 1))
+        worker = max((float(one) for one in workers.values()), default=0.0)
+        if worker > 0:
+            bucket['mem_worker_peak_mib'] = max(float(bucket.get('mem_worker_peak_mib') or 0),
+                                                round(worker, 1))
+        cap = float(p.get('cap_mib') or 0)
+        if cap > 0:   # a run that knew no ceiling draws no line — never a guessed one
+            bucket['mem_cap_mib'] = round(cap, 1)
+            bucket['mem_look_mib'] = round(cap * TESTS_MEM_LOOK_RATIO, 1)
+        suite = str(p.get('suite') or 'full')
+        run = str(p.get('run') or '') or f"t{t:.0f}"
+        key = f"{repo}|{run}"
+        row = bucket.setdefault('mem_runs', {}).setdefault(key, [0.0, 0.0])
+        row[0] = max(float(row[0]), round(peak, 1))
+        row[1] = max(float(row[1]), round(worker, 1))
+        items.setdefault('mem_runs', {}).setdefault(
+            key, {'short': run, 'project': repo, 'suite': suite})
 
 
 def _tests_faillog(bucket: dict, items: dict, rec: dict, day: str) -> None:
@@ -229,6 +358,8 @@ def _tests_faillog(bucket: dict, items: dict, rec: dict, day: str) -> None:
              {'t': mark, 'k': 'failure'},
              {'t': f"· {rec['seconds']:.0f} s", 'k': 'muted'},
              {'t': f"· {rec['trigger']}", 'k': 'muted'}]
+    if rec.get('fast'):
+        parts.append({'t': '· fast', 'k': 'muted'})
     if rec['backfill']:
         parts.append({'t': '· backfill', 'k': 'muted'})
     key = f"{rec['repo']}|{rec['t']:.3f}|{day}"
@@ -248,3 +379,27 @@ def _tests_day_medians(data: dict) -> None:
             full = (bucket.get('tool_durs') or {}).get('full') or []
             if full:
                 bucket['full_sec_median'] = round(_tool_stats_quantile(full, 0.5), 2)
+
+
+def _coverage_counts(root) -> tuple:
+    """(tested, total) tool modules of one repo: a module is tested when `<stem>_test.py` sits
+    beside it; the walk and the test/tool split follow `code_lint`'s file profile.
+
+    Search: co-located test module counts, tool modules walk coverage, sibling test file exists.
+    """
+    from clacoto.code_.code_lint import _is_nested_checkout, _is_test, _is_tool  # noqa: PLC0415
+    from clacoto.file_.file_walk import file_walk  # noqa: PLC0415 — the shared tree walk
+    out = [0, 0]
+    try:
+        files = file_walk(Path(str(root)), ('.py',), prune=_is_nested_checkout)
+    except (OSError, RuntimeError):
+        return tuple(out)
+    for one in files:
+        if _is_test(one) or not _is_tool(one):
+            continue
+        out[1] += 1
+        if (one.parent / (one.stem + '_test.py')).is_file():
+            out[0] += 1
+    return tuple(out)
+
+
