@@ -19,6 +19,13 @@ What it subscribes:
 * **record** — write one suite event (`tests.run`, `tests.memory`) to the unified journal, attributed
   to the repo's MAIN checkout (the envelope cwd the stats resolver buckets by). Honors the journal's
   off switch; failure-soft, never breaks the suite report.
+* **relay** — the OS sandbox hands its child a fresh temp `HOME`, so a sandboxed session's `record`
+  lands in a journal that dies with that home. The wrapper calls this before the removal: the suite
+  events are read from the child home's journal and appended to the REAL target (the one captured at
+  configure, else the live launch environment), preserving the event time, session, project, the
+  MAIN-checkout cwd and the synthetic verdict — a card/probe run stays synthetic, a person's run
+  stays live. An env override (`CLACOTO_JOURNAL_FILE`/`DIR`) already pointed the child at a surviving
+  target: nothing to relay.
 * **caches** — the core's process-lifetime caches keyed by paths or names, in the shapes the universal
   reset walks. Declaring them here keeps the knowledge of core caches in the core; the universal
   plugin merges them with its own universal caches and clears only already-imported modules.
@@ -27,7 +34,8 @@ Stdlib-only at import: the journal and the root resolver are imported lazily ins
 discovering the subscription costs about a millisecond, not a journal stack.
 
 Search: core tests seam configure capture journal target, core tests seam record suite event,
-core tests seam caches declaration, subscription dict for the universal seam.
+core tests seam relay sandbox events to the real journal, core tests seam caches declaration,
+subscription dict for the universal seam.
 """
 import os
 from pathlib import Path
@@ -44,6 +52,7 @@ def clacoto_tests_seam_subscription() -> dict:
     return {
         'configure': clacoto_tests_seam_configure,
         'record': clacoto_tests_seam_record,
+        'relay': clacoto_tests_seam_relay,
         'caches': clacoto_tests_seam_caches(),
     }
 
@@ -98,6 +107,72 @@ def clacoto_tests_seam_record(kind, payload, context) -> None:
         clacoto_journal_append(kind, payload, project=payload.get('repo', ''), path=str(journal))
     finally:
         os.chdir(before)
+
+
+# The suite event kinds the seam records — the only ones the relay moves out of a sandbox home.
+_CLACOTO_TESTS_SEAM_KINDS = ('tests.run', 'tests.memory')
+
+
+def clacoto_tests_seam_relay(child_home, context) -> None:
+    """Move a sandboxed run's suite events from its ephemeral home into the real journal.
+
+    Search: core tests seam relay, sandbox suite events to the real journal, preserve envelope.
+
+    The sandboxed child captured its journal target from its own fresh temp `HOME` (the wrapper
+    swaps it before pytest starts), so its `tests.run` / `tests.memory` lines sit in a home the
+    wrapper removes right after this call. They are re-appended to the REAL target — the one
+    captured at configure (before the project-env drop), else resolved from the live launch
+    environment — through the one journal API, preserving the event's time, session, project and
+    MAIN-checkout cwd. The synthetic verdict is preserved too: an event the child marked synthetic
+    stays synthetic even if the launching environment looks live (the explicit synthetic env is
+    held for the append); a live child event is re-judged against the launch environment, so a
+    card session's run lands marked, never as a person's live work. When an env override already
+    pointed the child at a surviving target, the child journal holds nothing — nothing is moved.
+
+    Args:
+        child_home: the sandboxed run's ephemeral home, about to be removed.
+        context: ``{'home': str, 'cwd': str}`` — the REAL home and the launch directory.
+    """
+    from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_OFF_ENV,  # noqa: PLC0415
+                                                 clacoto_journal_append, clacoto_journal_load)
+    from clacoto.config_.config_env import TOOL_USAGE_SYNTHETIC_ENV  # noqa: PLC0415
+    if os.environ.get(CLACOTO_JOURNAL_OFF_ENV) == '1':
+        return
+    journal = _CLACOTO_TESTS_SEAM_JOURNAL
+    if journal is None:                      # no configure (the wrapper CLI): the live environment
+        home = (context or {}).get('home') or os.environ.get('HOME') or str(Path.home())
+        journal = _clacoto_tests_seam_target(home)
+    child_journal = _clacoto_tests_seam_target(child_home)
+    if child_journal == journal:
+        return                               # the child wrote to the surviving target itself
+    before = os.getcwd()
+    try:
+        for event in clacoto_journal_load(path=str(child_journal)):
+            kind = event.get('kind')
+            payload = event.get('payload')
+            if kind not in _CLACOTO_TESTS_SEAM_KINDS \
+                    or not isinstance(payload, dict) or payload.get('truncated'):
+                continue
+            cwd = str(event.get('cwd') or '')
+            synthetic = bool(event.get('synthetic'))
+            held = os.environ.get(TOOL_USAGE_SYNTHETIC_ENV)
+            try:
+                if cwd and Path(cwd).is_dir():
+                    os.chdir(cwd)            # the envelope's MAIN-checkout attribution stands
+                if synthetic:
+                    os.environ[TOOL_USAGE_SYNTHETIC_ENV] = '1'
+                clacoto_journal_append(kind, payload, session=str(event.get('session') or ''),
+                                       project=str(event.get('project') or ''),
+                                       ts=float(event.get('t') or 0) or None, path=str(journal))
+            finally:
+                if synthetic:
+                    if held is None:
+                        os.environ.pop(TOOL_USAGE_SYNTHETIC_ENV, None)
+                    else:
+                        os.environ[TOOL_USAGE_SYNTHETIC_ENV] = held
+                os.chdir(before)
+    except Exception:                        # noqa: BLE001 — the relay must not break the wrapper
+        pass
 
 
 def clacoto_tests_seam_caches() -> tuple:
