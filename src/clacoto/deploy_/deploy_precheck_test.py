@@ -379,10 +379,21 @@ def test_docs_check_reports_a_drifted_block(tmp_path):
 def test_docs_check_reports_a_missing_marker(tmp_path):
     """A registered docs file without the block's markers stops the deploy."""
     _docs_layer(tmp_path)
-    (tmp_path / 'docs').mkdir()
+    (tmp_path / 'docs').mkdir(exist_ok=True)
     (tmp_path / 'docs' / 'readme.md').write_text('# Docs\n\nNo markers.\n', encoding='utf-8')
     found = pc._check_docs(tmp_path, [])
     assert any(one['level'] == 'stop' and one['where'] == 'docs/readme.md' for one in found)
+
+
+def test_docs_check_stops_on_a_wrong_stated_count(tmp_path):
+    """A prose file stating a package count the tree disagrees with stops the docs check."""
+    _docs_layer(tmp_path)
+    db.docs_blocks_regenerate(tmp_path)
+    (tmp_path / 'README.md').write_text('# Layer\n\nthe 999 packages flat under src/clacoto/\n', encoding='utf-8')
+    found = pc._check_docs(tmp_path, [])
+    stops = [one for one in found if one['level'] == 'stop']
+    assert [one['where'] for one in stops] == ['README.md']
+    assert 'the tree holds' in stops[0]['what']
 
 
 # ————— the isolation adoption check —————
@@ -727,6 +738,15 @@ def _docs_layer(root):
     mark = root / db.DOCS_BLOCKS_LAYER_MARK
     mark.parent.mkdir(parents=True, exist_ok=True)
     mark.write_text('', encoding='utf-8')
+    # the prose docs state the tree's own package count, so the docs check stays clean
+    count = db.docs_about_package_count(root)
+    (root / 'docs').mkdir(parents=True, exist_ok=True)
+    (root / 'README.md').write_text(
+        f'# Layer\n\n├── src/clacoto/  the single importable package: the {count} packages flat under it\n',
+        encoding='utf-8')
+    (root / 'docs' / 'clacoto.md').write_text(
+        f'| site-packages/clacoto/ | the single importable package: the {count} packages flat under it |\n',
+        encoding='utf-8')
 
 
 def _debt_repo(tmp_path, *, two_debts=False):

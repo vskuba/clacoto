@@ -82,7 +82,7 @@ pip install "clacoto[tools] @ git+https://github.com/vskuba/clacoto@<sha>"   # w
 
 | What lands | What it does |
 |-----|--------------|
-| `site-packages/clacoto/` | the single importable package: the 92 packages flat under it (`clacoto/mysql_/`, `clacoto/tool_/`, …) plus `cct.py` — a plain src-layout install, no path bootstrap |
+| `site-packages/clacoto/` | the single importable package: the 91 packages flat under it (`clacoto/mysql_/`, `clacoto/tool_/`, …) plus `cct.py` — a plain src-layout install, no path bootstrap |
 | `<venv>/bin/cct` | the console twin of `bin/cct` (`clacoto.cct:cct_main`): finds the project by cwd, puts the project root FIRST on `sys.path` (a console script has no cwd there — otherwise the layer's `config` would win), runs `clacoto.project.project_tools`; the plugin's `bin/cct` in a pip project — without `.clacoto/core` — execs this script |
 
 The extras map to the requirements halves: `[tools]`, `[doc]`, `[vision]`, `[rerank]`; the core

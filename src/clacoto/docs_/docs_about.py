@@ -383,6 +383,18 @@ def docs_about_html(folder: str = '') -> str:
     return ''
 
 
+def docs_about_package_count(root) -> int:
+    """How many packages the tree holds: the namespace directories under `src/clacoto`.
+
+    Search: package count of the tree, how many packages src/clacoto holds, the number a doc states
+
+    The same count the About page shows (`_about_namespaces` below), so a figure written into
+    prose can be checked against the tree instead of typed by hand: `docs_blocks_prose_numbers`
+    compares a stated number with this one and stops on a drift.
+    """
+    return len(_about_namespaces(root))
+
+
 # --- The private helpers ---
 
 def _about_namespaces(root):

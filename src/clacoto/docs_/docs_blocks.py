@@ -28,13 +28,14 @@ CLI:
 import argparse
 import ast
 import os
+import re
 import sys
 from pathlib import Path
 
 from clacoto.docs_.docs_about import (DOCS_ABOUT_PAGE, docs_about_entry_points,
                                       docs_about_extensions, docs_about_glance,
                                       docs_about_hooks, docs_about_namespaces,
-                                      docs_about_packaged_sync)
+                                      docs_about_package_count, docs_about_packaged_sync)
 
 # ⚠ The command the findings name: a doc that drifted is fixed by running it, not by hand.
 DOCS_BLOCKS_REGENERATE = 'python -m clacoto.docs_.docs_blocks --docs'
@@ -44,6 +45,11 @@ DOCS_BLOCKS_LEVEL_STOP = 'stop'
 DOCS_BLOCKS_LEVEL_LOOK = 'look'
 # The file that marks a tree as the layer itself: only there do the registered blocks apply.
 DOCS_BLOCKS_LAYER_MARK = 'src/clacoto/docs_/docs_blocks.py'
+
+# The prose docs that state a hand-typed number the tree can answer: the package count.
+# A typed figure drifts the moment a package is added; `docs_blocks_prose_numbers` checks it.
+DOCS_BLOCKS_NUMBER_FILES = ('README.md', 'docs/clacoto.md')
+DOCS_BLOCKS_PROSE_NUMBER = re.compile(r'the (\d+) packages\b')
 
 
 # --- The block contract ---
@@ -290,7 +296,42 @@ def docs_blocks_regenerate(root, registry=None) -> list:
     return results
 
 
+def docs_blocks_prose_numbers(root) -> list:
+    """The hand-typed package counts in the prose docs: one finding per number the tree disagrees with.
+
+    Search: check stated package count, prose number drift, docs claim the number of packages
+
+    README.md and docs/clacoto.md state the package count in prose; a typed number drifts the
+    moment a package is added or removed. The count is taken from the tree itself
+    (`docs_about_package_count` — the same one the About page shows), so prose and page cannot
+    drift apart. Every `the N packages` mention in the registered files is compared against it —
+    a mismatch is a stop finding naming the file and the line. A missing file is a look finding;
+    the function never raises.
+    """
+    root = Path(root)
+    stated = docs_about_package_count(root)
+    findings = []
+    for rel in DOCS_BLOCKS_NUMBER_FILES:
+        path = root / rel
+        if not path.is_file():
+            findings.append({'where': rel, 'level': DOCS_BLOCKS_LEVEL_LOOK,
+                             'what': f'{rel} is missing — the package count cannot be checked there'})
+            continue
+        text = path.read_text(encoding='utf-8', errors='replace')
+        for count, line_no in _docs_blocks_number_lines(text):
+            if count != stated:
+                findings.append({'where': rel, 'level': DOCS_BLOCKS_LEVEL_STOP,
+                                 'what': (f'{rel} line {line_no} says "the {count} packages", '
+                                          f'the tree holds {stated}')})
+    return findings
+
+
 # --- The privates ---
+
+def _docs_blocks_number_lines(text: str) -> list:
+    """(count, line number) of every `the N packages` mention in a text, the lines 1-based."""
+    return [(int(match.group(1)), text.count('\n', 0, match.start()) + 1)
+            for match in DOCS_BLOCKS_PROSE_NUMBER.finditer(text)]
 
 def _docs_blocks_summary(path: Path) -> str:
     """The first non-empty line of a module's docstring, read by parsing — never by importing."""

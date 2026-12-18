@@ -151,6 +151,43 @@ def test_layer_dir_ignores_a_foreign_tree_with_its_own_readme(tmp_path):
     assert db.docs_blocks_layer_dir(tmp_path) is None
 
 
+def test_prose_numbers_stop_when_the_stated_count_disagrees(tmp_path):
+    """A typed package count the tree disagrees with is a stop finding naming the line."""
+    root = _fake_tree(tmp_path)
+    (root / 'README.md').write_text(
+        '# Clacoto\n\n├── src/clacoto/  the single importable package: the 5 packages flat under it\n',
+        encoding='utf-8')
+    findings = db.docs_blocks_prose_numbers(root)
+    stops = [one for one in findings if one['level'] == 'stop']
+    assert len(stops) == 1
+    assert stops[0]['where'] == 'README.md'
+    assert 'line 3' in stops[0]['what'] and 'the 5 packages' in stops[0]['what']
+    assert 'the tree holds 1' in stops[0]['what']
+    # the fake tree carries no docs/clacoto.md — that absence is a look, never a crash
+    assert {'where': 'docs/clacoto.md', 'level': 'look'} in [
+        {'where': one['where'], 'level': one['level']} for one in findings]
+
+
+def test_prose_numbers_clean_when_both_files_state_the_count(tmp_path):
+    """Both registered files stating the tree's own count leave no findings."""
+    root = _fake_tree(tmp_path)
+    (root / 'README.md').write_text('# Clacoto\n\nthe 1 packages flat under src/clacoto/\n', encoding='utf-8')
+    (root / 'docs' / 'clacoto.md').write_text(
+        '| site-packages/clacoto/ | the 1 packages flat under it |\n', encoding='utf-8')
+    assert db.docs_blocks_prose_numbers(root) == []
+
+
+def test_prose_numbers_flags_each_wrong_line_separately(tmp_path):
+    """Two mentions in one file: the wrong one is found with its own line number, the right one is left alone."""
+    root = _fake_tree(tmp_path)
+    (root / 'README.md').write_text('# Clacoto\n\nthe 1 packages here.\n\nthe 99 packages there.\n', encoding='utf-8')
+    (root / 'docs' / 'clacoto.md').write_text('the 1 packages there.\n', encoding='utf-8')
+    findings = db.docs_blocks_prose_numbers(root)
+    assert len(findings) == 1
+    assert findings[0]['where'] == 'README.md'
+    assert 'line 5' in findings[0]['what'] and 'the 99 packages' in findings[0]['what']
+
+
 def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
     gates = root / 'hooks' / 'claude_hook' / 'gate'
