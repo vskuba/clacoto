@@ -40,6 +40,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from clacoto.tool_.tool_stats_base import _tool_stats_quantile
+
 # The trigger labels a suite run carries; the per-day run counts split by them.
 TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
 # The share of the run's memory cap at which the precheck says `look` — the same ratio
@@ -374,7 +376,6 @@ def _tests_day_medians(data: dict) -> None:
 
     Search: per day median full suite duration, tests duration chart metric.
     """
-    from clacoto.tool_.tool_stats import _tool_stats_quantile  # noqa: PLC0415 — avoid the import cycle
     for day in data.values():
         for bucket in day.values():
             full = (bucket.get('tool_durs') or {}).get('full') or []

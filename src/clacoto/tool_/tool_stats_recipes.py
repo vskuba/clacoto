@@ -50,6 +50,9 @@ from clacoto.tool_.recipe.tool_recipe_candidates import (tool_recipe_candidates_
 from clacoto.tool_.recipe.tool_recipe_store import (TOOL_RECIPE_FOLDER, tool_recipe_split_fn,
                                                     tool_recipe_store_saved,
                                                     tool_recipe_store_root_of)
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_SEARCH_CONFIDENT_SCORE, _tool_stats_anon_key,
+                                           _tool_stats_norm, _tool_stats_project_for_cwd,
+                                           _tool_stats_tool_label, _tool_stats_top_words)
 from clacoto.tool_.tool_usage import tool_usage_name_key
 
 # An executed chain: consecutive runs of one session within this gap are one chain; a new find
@@ -106,10 +109,8 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         with the `assembled` flag, the candidate `command` and the `searches` phrases behind the
         sequence). Read-only; missing sources are empty, never a crash.
     """
-    # Lazy: avoid a cycle — tool_stats imports this collector at module load.
-    from clacoto.tool_.tool_stats import (_tool_stats_anon_key, _tool_stats_norm,  # noqa: PLC0415
-                                          _tool_stats_project_for_cwd, _tool_stats_tool_label,
-                                          _tool_stats_top_words)
+    # The shared text/attribution helpers and the confident threshold are imported at module
+    # level from `tool_stats_base` (a leaf), so no late import back into `tool_stats` is needed.
     data: dict = {}
     items: dict = {'areas': {}, 'reasons': {}, 'recipes': {}, 'chains': {}, 'executed': {}}
     now_day = datetime.fromtimestamp(now).strftime('%Y-%m-%d')
@@ -304,7 +305,6 @@ def _chain_step_verdict(step: dict) -> str:
     score decides (at or above the search confident threshold — confident, below — weak), the
     `weak` flag marks weak, and a scoreless old step stays 'unknown' (a yellow ?, never a ✓).
     """
-    from clacoto.tool_.tool_stats import TOOL_STATS_SEARCH_CONFIDENT_SCORE  # noqa: PLC0415
     step = step if isinstance(step, dict) else {}
     verdict = step.get('verdict')
     if verdict in ('confident', 'weak', 'none'):

@@ -36,7 +36,6 @@ cct stats interval report with deltas; per-day buckets stats model.
 """
 import argparse
 import bisect
-import hashlib
 import json
 import math
 import os
@@ -74,6 +73,10 @@ from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
                                             tool_stats_tests_collect)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_SEARCH_CONFIDENT_SCORE, _tool_stats_anon_key,
+                                           _tool_stats_norm, _tool_stats_project_for_cwd,
+                                           _tool_stats_quantile, _tool_stats_tool_label,
+                                           _tool_stats_top_words, _tool_stats_words)
 from clacoto.tool_.tool_stats_development import (tool_stats_development_collect,
                                                   tool_stats_development_roots)
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
@@ -130,11 +133,9 @@ TOOL_STATS_FAST_BORN = '2026-12-18'
 # Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
 TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
 TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # override from the environment or the project .env.local
-# The search-log verdict marks mirror the PostToolUse show hook: a confident exact match is a green
-# ✓, a found-but-not-confident hit a yellow ?, a miss pale-pink "nothing found". The find.show event
-# carries a `verdict` (confident/weak/none) once the search writes it; older events are classified by
-# their stored top score, and a scoreless old event stays '?' (unknown) — never a confident ✓.
-TOOL_STATS_SEARCH_CONFIDENT_SCORE = 0.75
+# The search-log verdict marks live in `tool_stats_base` (the threshold constant
+# TOOL_STATS_SEARCH_CONFIDENT_SCORE lives there with the shared helpers the collectors take);
+# `_tool_stats_search_verdict` below reads it.
 
 # The HTML page belongs to a renderer extension (rule 6: the base discovers it through the
 # `clacoto.stats_renderer` group, it names none). When none is installed the base says plainly
@@ -1141,32 +1142,6 @@ def _tool_stats_last_runs(events: list) -> dict:
     return out
 
 
-def _tool_stats_norm(text) -> str:
-    """Text norm for query grouping: case, spaces, trailing punctuation."""
-    return ' '.join(str(text or '').lower().split()).rstrip('.!?«»"\'')
-
-
-def _tool_stats_words(text) -> list:
-    """The shareable words of a text: letter tokens of length >= 4, lowercased (no full query)."""
-    return re.findall(r'[^\W\d_]{4,}', str(text or '').lower())
-
-
-def _tool_stats_top_words(text, n: int = 3) -> str:
-    """Up to n top words of a text (by frequency, then first appearance) — a privacy-safe label."""
-    words = _tool_stats_words(text)
-    if not words:
-        return ''
-    counts = Counter(words)
-    order = {w: i for i, w in enumerate(words)}
-    top = sorted(counts, key=lambda w: (-counts[w], order[w]))[:n]
-    return ' '.join(top)
-
-
-def _tool_stats_anon_key(norm: str) -> str:
-    """A stable short hash of a normalized text — group identity without leaking the text itself."""
-    return hashlib.sha1(str(norm or '').encode('utf-8')).hexdigest()[:10]
-
-
 def _tool_stats_search_verdict(event: dict) -> str:
     """One find event → 'confident' | 'weak' | 'none' | 'unknown' for the console search log.
 
@@ -1186,15 +1161,6 @@ def _tool_stats_search_verdict(event: dict) -> str:
     if isinstance(score, (int, float)):
         return 'confident' if score >= TOOL_STATS_SEARCH_CONFIDENT_SCORE else 'weak'
     return 'unknown'
-
-
-def _tool_stats_quantile(values: list, q: float) -> float:
-    """Nearest-rank quantile (q in 0..1) of a list of numbers; the JS `quantile` mirrors this."""
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    idx = max(0, math.ceil(q * len(ordered)) - 1)
-    return float(ordered[idx])
 
 
 def _tool_stats_weak(events: list, recipes: list) -> list:
@@ -1883,76 +1849,6 @@ def _tool_stats_slot(data: dict, day: str, proj: str) -> dict:
 
 
 # cwd → project resolution cache: many records share a cwd; git is asked once per folder.
-_tool_stats_cwd_project_cache: dict = {}
-
-
-def _tool_stats_cwd_synthetic(cwd: str) -> bool:
-    """Whether a cwd is a synthetic temp folder: /tmp, /var/tmp or a pytest temp tree."""
-    if cwd in ('/tmp', '/var/tmp', '/private/tmp'):
-        return True
-    if cwd.startswith(('/tmp/', '/var/tmp/', '/private/tmp/')):
-        return True
-    return 'pytest-of-' in cwd or bool(re.search(r'/pytest-\d+/', cwd))
-
-
-def _tool_stats_project_for_cwd(cwd: str, root: str = '') -> str | None:
-    """One cwd → its project name: the git MAIN repo (a linked worktree maps to its common dir).
-
-    Search: resolve cwd to project, git toplevel project attribution, worktree to main repo.
-
-    A linked worktree (`.claude/worktrees/*`, an `*-integrate` checkout) resolves through
-    `git rev-parse --git-common-dir` to the main repository, so its runs count under the project,
-    not the card folder. A subfolder of a repo (`src`, `tools`, `.clacoto`) resolves to the repo
-    top-level, not its own basename. Synthetic temp cwds (/tmp, pytest) outside the collection
-    root return None — the caller drops the record entirely. A folder git cannot answer falls
-    back to the worktree path cut, then the basename (the documented old-record limitation).
-    The answer is cached per cwd (`_tool_stats_cwd_project_cache`).
-
-    Args:
-        cwd: the event's working folder.
-        root: the collection root — a cwd inside it is never dropped as synthetic (a test
-            collects over its own tmp root; the report's subject is not junk).
-
-    Returns:
-        str|None: the project name; '' — no folder answer (the caller falls back to the label);
-        None — a synthetic temp folder, drop the record.
-    """
-    cwd = str(cwd or '')
-    if not cwd:
-        return ''
-    root = str(root or '').rstrip(os.sep)
-    inside_root = bool(root) and (cwd == root or cwd.startswith(root + os.sep))
-    if not inside_root and _tool_stats_cwd_synthetic(cwd):
-        return None
-    if cwd in _tool_stats_cwd_project_cache:
-        return _tool_stats_cwd_project_cache[cwd]
-    name = ''
-    if os.path.isdir(cwd):
-        try:
-            out = subprocess.run(['git', '-C', cwd, 'rev-parse', '--path-format=absolute',
-                                  '--show-toplevel', '--git-common-dir'],
-                                 capture_output=True, text=True, timeout=5)
-            lines = [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
-            if out.returncode == 0 and len(lines) >= 2:
-                top, common = lines[0], lines[1]
-                # A linked worktree's common dir is the MAIN repo's .git — its parent is the
-                # project; the main repo itself answers the same way. A bare/unusual layout
-                # falls back to the worktree top-level.
-                main = os.path.dirname(common) if os.path.basename(common) == '.git' else top
-                name = os.path.basename(main.rstrip(os.sep)) if main else ''
-        except (OSError, subprocess.SubprocessError):
-            pass
-    if not name:
-        parts = cwd.split(os.sep)
-        if '.claude' in parts and 'worktrees' in parts:
-            cut = max(i for i, p in enumerate(parts) if p == '.claude')
-            name = os.path.basename(os.sep.join(parts[:cut]).rstrip(os.sep))
-        if not name:
-            name = os.path.basename(cwd.rstrip(os.sep))
-    _tool_stats_cwd_project_cache[cwd] = name
-    return name
-
-
 def _tool_stats_origin_resolver(modules: set):
     """A run-name classifier: 'layer' | 'project' | 'extension' — built once per model.
 
@@ -2012,21 +1908,6 @@ def _tool_stats_origin_resolver(modules: set):
         return 'project'
 
     return classify
-
-
-def _tool_stats_tool_label(key: str) -> str:
-    """The readable tool label: consecutive duplicate path segments collapse (`logs_.logs_` → `logs_`).
-
-    Search: readable tool label, dedup module path segments, tool short label.
-
-    The full id stays the item key (the table/bar tooltip carries it); only the display label
-    shortens. A key without a repeated segment is returned unchanged.
-    """
-    parts = []
-    for piece in str(key or '').split('.'):
-        if not parts or parts[-1] != piece:
-            parts.append(piece)
-    return '.'.join(parts)
 
 
 def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '',
