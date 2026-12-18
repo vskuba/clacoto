@@ -23,7 +23,7 @@ exception, the file is not written.
 
 CLI (the spec is JSON; the forbid values as a list file: a JSON array or line by line):
 
-    python -m http_.http_card --spec card.json --out card.png [--forbid secrets.txt]
+    python -m clacoto.media_.http_.http_card --spec card.json --out card.png [--forbid secrets.txt]
 
 Spec:
 
@@ -353,7 +353,7 @@ def _sweep_html(page_html: str, forbid) -> None:
 
 
 def _cli(argv=None):
-    ap = argparse.ArgumentParser(prog='python -m http_.http_card',
+    ap = argparse.ArgumentParser(prog='python -m clacoto.media_.http_.http_card',
                                  description='a "request → response" card from a spec, marks by JSON path')
     ap.add_argument('--spec', required=True, help='the card spec in JSON')
     ap.add_argument('--out', required=True, help='the PNG path')

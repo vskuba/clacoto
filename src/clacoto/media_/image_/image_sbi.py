@@ -102,7 +102,7 @@ def image_sbi_search(src, engines: tuple = IMAGE_SBI_ENGINES, browser: str = '')
 
 
 def image_sbi_main(argv: list[str] | None = None) -> int:
-    """CLI: python -m image_.image_sbi SRC [--engines …] [--browser …] [--host-only] —
+    """CLI: python -m clacoto.media_.image_.image_sbi SRC [--engines …] [--browser …] [--host-only] —
     reverse image search from the command line.
 
     Search: reverse image search from the command line, find where a picture appears online as cli, search a photo by image in the shell

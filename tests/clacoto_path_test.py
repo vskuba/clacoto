@@ -703,6 +703,10 @@ def test_fold_renamed_longest_prefix_and_saturation():
     assert fold('translator') == 'translate_'
     assert fold('translator.translator') == 'translate_.translate_engine'
     assert fold('translator_.translator_') == 'translate_.translate_engine'
+    # the composers moved out of the media floors into media_ (rule 7: floors, no upward edges)
+    assert fold('http_.http_card') == 'media_.http_.http_card'
+    assert fold('image_.image_sbi') == 'media_.image_.image_sbi'
+    assert fold('web_.web_rpc') == 'media_.web_.web_rpc'
 
 
 def test_alias_chained_bare_head_still_intercepted(tmp_path):

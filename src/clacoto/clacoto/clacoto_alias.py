@@ -88,7 +88,8 @@ _CLACOTO_ALIAS_ENV_WHERE = {
 }
 
 # The package-rename dates: the underscore drop (e341eee1) and the later tests_ move (6bfa8953).
-# The placement-audit module moves (2026-12-17) carry their own date.
+# The placement-audit module moves (2026-12-17) carry their own date; the composer moves
+# out of the media floors (2026-12-18) carry theirs too.
 _CLACOTO_ALIAS_PATH_SINCE = '2026-12-14'
 _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'ai_.ai_thread': '2026-12-17',
@@ -100,7 +101,10 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'sqllite3.sqllite3_llm_short_memory': '2026-12-17',
                                    'translator_': '2026-12-17',
                                    'translator_.translator_': '2026-12-17',
-                                   'email_.email_': '2026-12-17'}
+                                   'email_.email_': '2026-12-17',
+                                   'http_.http_card': '2026-12-18',
+                                   'image_.image_sbi': '2026-12-18',
+                                   'web_.web_rpc': '2026-12-18'}
 
 
 class DeprecatedAlias(NamedTuple):

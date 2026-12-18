@@ -12,7 +12,7 @@
 | `data_mask_json(obj)` | parsed JSON: keys from `DATA_MASK_SECRET_KEYS` → `***`, strings — via `data_mask_text` |
 | `data_mask_find(text)` | what was found and where — values truncated to 10 characters, the secrets themselves do not go out |
 | `data_mask_sweep_text(text, values)` | mask's backstop by VALUES: the artifact text does not contain those very values from settings |
-| `data_mask_sweep(paths, values)` | the same over files and trees; PDF — by its text layer; `{scanned, hits}` |
+| `data_mask_sweep(paths, values, reader=None)` | the same over files and trees; PDF text comes from the `reader` callback (the `pdf_` package passes its own `pdf_text`); None — the file is read as raw bytes; `{scanned, hits}` |
 | `data_mask_values(source)` | the list of forbidden values from a file (JSON array or line by line) |
 
 All return `(result, None)` or `(None, 'error')`; the source is unchanged.

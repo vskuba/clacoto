@@ -11,16 +11,16 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-# pytest slips this file's directory into sys.path, and `import image_` stumbles
-# over the neighboring `image_.py`; expand paths the way the layer's modules do.
+# pytest slips this file's directory into sys.path; expand paths the way the layer's
+# modules do, so `clacoto.*` resolves the way the root conftest lays it out.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 import clacoto_path  # noqa: F401,E402  — spreads hooks/, scripts/ and src/ onto the path itself
 
 import pytest
 
-import clacoto.image_.image_sbi as mod
+import clacoto.media_.image_.image_sbi as mod
 
 _DEFAULT = object()  # "the page was never set" — unlike a passed None
 

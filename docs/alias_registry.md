@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
 
-The layer answers to 129 deprecated aliases. A row records the old name, its
+The layer answers to 132 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`, empty — no date).
 
@@ -119,6 +119,8 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `email_.email_` | `email_.email_address` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
 | `gnome_` | `gnome` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `gpu_` | `gpu` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `http_.http_card` | `media_.http_.http_card` | module | `clacoto_path.py:92` | 2026-12-18 | — | module move; the alias finder and cct dispatch fold it |
+| `image_.image_sbi` | `media_.image_.image_sbi` | module | `clacoto_path.py:92` | 2026-12-18 | — | module move; the alias finder and cct dispatch fold it |
 | `jetbrains_` | `jetbrains` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `microphone` | `microphone_` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `mysql_.backup_engine` | `mysql_.mysql_backup` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
@@ -143,5 +145,6 @@ gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `
 | `translator_` | `translate_` | module | `clacoto_path.py:92` | 2026-12-17 | — | package rename; the alias finder and cct dispatch fold it |
 | `translator_.translator_` | `translate_.translate_engine` | module | `clacoto_path.py:92` | 2026-12-17 | — | module move; the alias finder and cct dispatch fold it |
 | `video_` | `video` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
+| `web_.web_rpc` | `media_.web_.web_rpc` | module | `clacoto_path.py:92` | 2026-12-18 | — | module move; the alias finder and cct dispatch fold it |
 | `whatsapp_` | `whatsapp` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |
 | `x11_` | `x11` | module | `clacoto_path.py:92` | 2026-12-14 | — | package rename; the alias finder and cct dispatch fold it |

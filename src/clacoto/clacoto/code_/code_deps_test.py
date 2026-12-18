@@ -6,7 +6,8 @@ pins fan-in/out, the cycle group, and the cut candidates. The boundary half buil
 throwaway git repository: a committed reference is existing debt (`look`), the same
 reference written now stops, and the seam allowlist mutes exactly the line it names.
 
-Search: code_deps tests, dependency graph fixtures, layer boundary stop look tests.
+Search: code_deps tests, dependency graph fixtures, layer boundary stop look tests,
+media floors guard tests.
 """
 import subprocess
 import textwrap
@@ -384,6 +385,63 @@ def test_main_domains_without_declaration_reports_no_domains(tmp_path, capsys):
     assert code == 0
     assert 'patterns' not in out
     assert 'No base references into a domain package' in out
+
+
+def test_floors_upward_edge_is_a_finding_downward_is_free(tmp_path):
+    """Rule 7 in force: a floor reading a floor above it is a finding; a floor reading one
+    below it is free, and a package that is not a floor is not judged at all."""
+    _file(tmp_path, 'http_/http_a.py', 'from clacoto.data_.data_b import data_b_thing\n')
+    _file(tmp_path, 'web_/web_b.py', 'from clacoto.data_.data_b import data_b_thing\n')
+    _file(tmp_path, 'data_/data_b.py', 'def data_b_thing() -> None:\n    return None\n')
+    _file(tmp_path, 'browser/browser_d.py', 'from clacoto.media_.media_c import media_c_thing\n')
+    _file(tmp_path, 'media_/media_c.py', 'from clacoto.pdf_.pdf_d import pdf_d_thing\n')
+    _file(tmp_path, 'pdf_/pdf_d.py', 'def pdf_d_thing() -> None:\n    return None\n')
+    _file(tmp_path, 'file_/file_e.py', 'from clacoto.media_.media_c import media_c_thing\n')
+
+    found = cd.code_deps_floors(tmp_path)
+
+    assert {(one['from'], one['to']) for one in found} == {('http_', 'data_'),
+                                                           ('browser', 'media_')}
+
+
+def test_floors_committed_reach_is_look_a_fresh_one_stops(tmp_path):
+    """The stop/look split against git, the same as the other boundaries: the old upward
+    edge is debt, the line written now stops."""
+    _git_init(tmp_path)
+    _file(tmp_path, 'http_/http_a.py', 'from clacoto.data_.data_b import data_b_thing\n')
+    _file(tmp_path, 'data_/data_b.py', 'def data_b_thing() -> None:\n    return None\n')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'base')
+    spot = tmp_path / 'http_' / 'http_a.py'
+    spot.write_text(spot.read_text(encoding='utf-8')
+                    + 'from clacoto.browser.browser_d import browser_d_thing\n', encoding='utf-8')
+    _file(tmp_path, 'browser/browser_d.py', 'def browser_d_thing() -> None:\n    return None\n')
+
+    found = cd.code_deps_floors(tmp_path)
+
+    assert {one['line']: one['level'] for one in found} == {1: cd.CODE_DEPS_LOOK,
+                                                            2: cd.CODE_DEPS_STOP}
+
+
+def test_floors_real_tree_is_clean():
+    """The layer itself holds the rule: no upward edges between the universal packages —
+    the six-package SCC is broken (http_ < data_ < web_ < image_ < pdf_ < browser < tiktok
+    < media_)."""
+    root = Path(__file__).resolve().parents[2]
+
+    assert cd.code_deps_floors(root) == []
+
+
+def test_main_floors_exit_code_is_the_stop_count(tmp_path, capsys):
+    """`--floors` prints the floors report; the code is the stop count."""
+    _file(tmp_path, 'http_/http_a.py', 'from clacoto.data_.data_b import data_b_thing\n')
+    _file(tmp_path, 'data_/data_b.py', 'def data_b_thing() -> None:\n    return None\n')
+
+    code = cd._main([str(tmp_path), '--floors'])
+
+    out = capsys.readouterr().out
+    assert code == 1                                   # no git here — the reach is fresh
+    assert 'stop 1' in out
 
 
 def test_is_test_predicate():

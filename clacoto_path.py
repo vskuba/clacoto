@@ -107,6 +107,10 @@ CLACOTO_PATH_RENAMED = {
     'translator_': 'translate_',
     'translator_.translator_': 'translate_.translate_engine',
     'email_.email_': 'email_.email_address',
+    # the composers moved out of the media floors into media_ (rule 7: floors, no upward edges)
+    'http_.http_card': 'media_.http_.http_card',
+    'image_.image_sbi': 'media_.image_.image_sbi',
+    'web_.web_rpc': 'media_.web_.web_rpc',
 }
 
 

@@ -35,7 +35,7 @@ it has no body and no authorization, the card is a chain of addresses and the
 parameters of the final link with highlighting.
 
 Marks by JSON path (`$.fiat_data.amount`) and the spec file as a whole — see
-`http_card` (`http_/http_card.py`): it is the same card for reports, where frames on
+`http_card` (`media_/http_/http_card.py`): it is the same card for reports, where frames on
 concrete fields matter.
 """
 import argparse
