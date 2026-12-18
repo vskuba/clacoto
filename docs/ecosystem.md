@@ -474,7 +474,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **5**.
+API level: **6**.
 
 | Name | Address |
 |---|---|
@@ -522,6 +522,9 @@ API level: **5**.
 | `claude_session_transcript_cwd` | `clacoto.claude_.session.claude_session_transcript` |
 | `claude_session_transcript_index` | `clacoto.claude_.session.claude_session_transcript` |
 | `claude_session_transcript_pass` | `clacoto.claude_.session.claude_session_transcript` |
+| `claude_subscription_same` | `clacoto.claude_.session.claude_subscription` |
+| `http_guard_token` | `clacoto.http_.http_guard` |
+| `http_guard_allow` | `clacoto.http_.http_guard` |
 | `tool_find_bench_row_checks` | `clacoto.tool_.tool_find_bench` |
 | `tool_find_bench_row_good` | `clacoto.tool_.tool_find_bench` |
 | `ToolFindProject` | `clacoto.tool_.tool_find_project` |

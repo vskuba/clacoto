@@ -44,7 +44,11 @@ import sys
 # Level 5 added the read-only accessor seam the pickers read without importing the private
 # constants (`file_walk_defaults`, `image_font_pick_defaults`, `clacoto_report_dir`) and the
 # one public bootstrap an extension calls to put the base on the path (`clacoto_path_bootstrap`).
-CLACOTO_API_LEVEL = 5
+# Level 6 added the shared loopback-server gate (`http_guard_token`, `http_guard_allow` — the
+# token-file and origin-allowlist mechanics the extension page servers copied between
+# themselves) and the subscription same-account sign (`claude_subscription_same` — the
+# weekly-reset drift comparison two extension readers copied).
+CLACOTO_API_LEVEL = 6
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -95,6 +99,9 @@ CLACOTO_API_NAMES = (
     'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_cwd',
     'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_index',
     'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_pass',
+    'clacoto.claude_.session.claude_subscription:claude_subscription_same',
+    'clacoto.http_.http_guard:http_guard_token',
+    'clacoto.http_.http_guard:http_guard_allow',
     'clacoto.tool_.tool_find_bench:tool_find_bench_row_checks',
     'clacoto.tool_.tool_find_bench:tool_find_bench_row_good',
     'clacoto.tool_.tool_find_project:ToolFindProject',
