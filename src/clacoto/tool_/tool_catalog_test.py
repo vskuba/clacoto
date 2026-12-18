@@ -14,7 +14,8 @@ import pytest
 
 from clacoto.tool_.tool_catalog import (TOOL_CATALOG_FLOOR, TOOL_CATALOG_SUBS_SHOWN, tool_catalog,
                                 tool_catalog_cli_mark, tool_catalog_module_name,
-                                tool_catalog_search_typos, tool_catalog_subcommand)
+                                tool_catalog_search_typos, tool_catalog_subcommand,
+                                _import_present, _module_name_helper)
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -402,9 +403,72 @@ def test_module_name_folds_src_and_delegates_to_the_layer():
 def test_module_name_falls_back_without_the_layout_file(monkeypatch):
     """A plain wheel ships no clacoto_path: the src floor folds locally to the same address."""
     monkeypatch.setitem(sys.modules, 'clacoto_path', None)
+    _module_name_helper.cache_clear()           # the helper is resolved once per process — re-resolve for the wheel
     assert tool_catalog_module_name('src/clacoto/tool_/tool_find.py') == 'clacoto.tool_.tool_find'
     assert tool_catalog_module_name('src/clacoto/web_/__init__.py') == 'clacoto.web_'
     assert tool_catalog_module_name('clacoto/mysql_/mysql_query.py') == 'clacoto.mysql_.mysql_query'
+
+
+def test_module_name_import_attempted_once_not_per_call(monkeypatch):
+    """The absent bootstrap is probed once per process, not on every module-name call.
+
+    Python never caches a failed import: the old per-call `try: from clacoto_path …` re-walked
+    every path finder on every record — tens of thousands of failed imports per search in a wheel.
+    The resolution is a property of the install: one attempt, then the cached answer.
+    """
+    import builtins
+    monkeypatch.setitem(sys.modules, 'clacoto_path', None)
+    _module_name_helper.cache_clear()
+    attempts = {'n': 0}
+    real = builtins.__import__
+
+    def counting(name, *args, **kwargs):
+        if name == 'clacoto_path':
+            attempts['n'] += 1
+        return real(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, '__import__', counting)
+    for _ in range(5):
+        assert tool_catalog_module_name('src/clacoto/tool_/tool_find.py') == 'clacoto.tool_.tool_find'
+    assert attempts['n'] == 1
+
+
+def test_import_present_treats_the_path_bootstrap_as_present(tmp_path, monkeypatch):
+    """clacoto_path is the guarded checkout bootstrap, not a dependency a wheel must ship."""
+    import importlib.util
+    monkeypatch.setattr(importlib.util, 'find_spec', lambda name: None)
+    assert _import_present('clacoto_path', tmp_path) is True
+    assert _import_present('clacoto', tmp_path) is True
+    assert _import_present('some_missing_lib', tmp_path) is False   # a real absence still flags
+
+
+def test_catalog_does_not_flag_the_guarded_bootstrap_import(tmp_path, monkeypatch):
+    """A pip consumer: the bootstrap import under `if __package__` raises no `missing` mark.
+
+    The wheel excludes clacoto_path on purpose and the import never runs on module import,
+    so the bootstrap-carrying tools must not wear the `⚠ missing clacoto_path` warning.
+    """
+    import importlib.util
+    base = tmp_path / 'pym'
+    _write(base / 'ns_/ns_boot.py', '''
+        """A module with the checkout bootstrap."""
+        import sys
+        from pathlib import Path
+
+        if __package__ in (None, ''):
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+            import clacoto_path  # noqa: F401
+
+        def ns_boot_do(x):
+            """Does the thing."""
+            return x
+    ''')
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, 'find_spec',
+                        lambda name: None if name == 'clacoto_path' else real(name))
+    records = tool_catalog(base)
+    rec = next(r for r in records if r['name'] == 'ns_boot_do')
+    assert rec['missing'] == ()
 
 
 def test_catalog_root_is_the_layer_root_not_the_floors_above():

@@ -164,6 +164,31 @@ def test_bin_runner_climb_memoized_per_root_not_per_record(tmp_path, monkeypatch
     assert probes['n'] <= 3 * depth * 8, (probes['n'], depth, len(funcs))
 
 
+def test_run_lines_built_only_for_returned_hits(project, layer, monkeypatch):
+    """Run lines are built for the returned findings only, not for every inventory record.
+
+    The corpus carries many more functions than the output prints; decorating every record
+    with a run line resolved a module name (and, in a wheel, re-attempted the absent
+    `clacoto_path` import) per record — the failed-import storm of a pip consumer. The line
+    is a property of the printed hit: the count of `_run` calls equals the run lines shown.
+    """
+    for i in range(8):
+        _write(project / f'ci_/acme_filler{i}.py',
+               f'def acme_filler{i}(x):\n    """A quiet placeholder, number {i}."""\n')
+    calls = {'n': 0}
+    real = tf_module._run
+
+    def counting(*args, **kwargs):
+        calls['n'] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tf_module, '_run', counting)
+    hits = tool_find('какой репозиторий', root=layer, roots=[project])
+    with_run = sum(1 for h in hits if h.get('run'))
+    assert calls['n'] == with_run
+    assert calls['n'] < 8                          # the filler records paid for no run line
+
+
 def test_env_roots_reach_tool_find_without_code_changes(project, layer, monkeypatch):
     """`TOOL_FIND_ROOTS` is read by the function itself: the hooks need no edits."""
     monkeypatch.setenv(TOOL_FIND_ROOTS_ENV, str(project))

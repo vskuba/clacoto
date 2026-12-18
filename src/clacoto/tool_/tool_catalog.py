@@ -41,6 +41,7 @@ import pickle
 import re
 import sys
 
+from functools import lru_cache
 from pathlib import Path
 
 # The file is also run by path (`python3 clacoto/tool_/tool_catalog.py`). Then the file's own directory is first on the path, and a sibling namespace (`file_`) is not found at all.
@@ -163,18 +164,20 @@ def tool_catalog_module_name(where: str) -> str:
     wheel ships no `clacoto_path`, so the src floor folds locally here — the one place the
     fallback lives, reused by the stats, the journal keys and the find launch line.
     """
-    try:
-        from clacoto_path import clacoto_path_module_name
-        return clacoto_path_module_name(where)
-    except ImportError:
-        text = str(where).replace(os.sep, '/')
-        if text.endswith('.py'):
-            text = text[:-3]
-        if text.startswith('src/'):
-            text = text[len('src/'):]
-        if text.endswith('/__init__'):
-            text = text[:-len('/__init__')]
-        return text.replace('/', '.')
+    # The helper is resolved once per process (`_module_name_helper`), not re-imported per
+    # call: a failed import is never cached by Python, so the old per-call try re-walked every
+    # path finder on every record — tens of thousands of failed imports per search in a wheel.
+    helper = _module_name_helper()
+    if helper is not None:
+        return helper(where)
+    text = str(where).replace(os.sep, '/')
+    if text.endswith('.py'):
+        text = text[:-3]
+    if text.startswith('src/'):
+        text = text[len('src/'):]
+    if text.endswith('/__init__'):
+        text = text[:-len('/__init__')]
+    return text.replace('/', '.')
 
 
 TOOL_CATALOG_NESTED = ((CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR),
@@ -392,6 +395,25 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
     return out
 
 
+@lru_cache(maxsize=1)
+def _module_name_helper():
+    """The checkout's path-to-module helper, resolved once per process (or None in a wheel).
+
+    Search: resolve the clacoto_path module-name helper once, cache the bootstrap import
+
+    A plain wheel ships no `clacoto_path` (the bootstrap is excluded from the wheel on
+    purpose), and Python never caches a failed import: a per-call `try: from clacoto_path …`
+    re-walked every path finder on every call — tens of thousands of failed imports per
+    search. Whether the checkout helper exists is a property of the install, not of the
+    call: resolve it once and reuse the answer (the function, or None for the local fold).
+    """
+    try:
+        from clacoto_path import clacoto_path_module_name
+        return clacoto_path_module_name
+    except ImportError:
+        return None
+
+
 def _plugin_unindexed(path: Path) -> bool:
     """A `plugins/<name>` directory — a plugin the settings do not enable.
 
@@ -496,8 +518,11 @@ def _mark_missing(records: list[dict], base: Path) -> list[dict]:
 
 def _import_present(name: str, base: Path) -> bool:
     """Is the name imported in this environment (or is it its own, from the walk root)."""
-    if name.endswith('_') or name == 'clacoto':
-        return True                             # the layer's own package and namespaces
+    if name.endswith('_') or name == 'clacoto' or name == 'clacoto_path':
+        # the layer's own package and namespaces; `clacoto_path` is the checkout bootstrap,
+        # imported only under `if __package__ in (None, '')` — never on module import — and a
+        # wheel ships without it on purpose: its absence is not a missing dependency
+        return True
     try:
         if (base / name).is_dir() or (base / f'{name}.py').is_file():
             return True

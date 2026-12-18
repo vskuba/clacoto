@@ -769,6 +769,19 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
 
     records: list[dict] = []
     rank_of: list[int] = []
+    # The run line belongs to the printed hit, not to the corpus: building it for every
+    # inventory record resolved a module name (and, in a wheel, re-attempted the absent
+    # `clacoto_path` import) and climbed the root's parents per record — tens of thousands
+    # of times per search. The runner is a property of the root's place: resolve it once
+    # per root here; the line itself is built after ranking, for the returned records only.
+    # The layer's run line is shown also for the shared root when a project entry sits
+    # nearby: in the submodule layout the find can be run, and an honest command beats the
+    # agent's guesses about `python -m`.
+    run_of: list[tuple] = []
+    for base in bases:
+        show = not base['default'] or len(bases) > 1
+        runner = _bin_runner(base['base']) if show else ''
+        run_of.append((base['base'], runner, show and (not base['default'] or bool(runner))))
     for rank, base in enumerate(bases):
         for record in base['records']:
             if tool_find_is_self(record['where']):
@@ -777,12 +790,6 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
             record['project'] = not base['default']  # the mark of its own root: the chain walk gives such finds a bonus
             if not base['default'] or len(bases) > 1:
                 record['root'] = base['tag']
-                if record['kind'] == 'func' and (not base['default']
-                                                 or _bin_runner(base['base'])):
-                    # the run line of the layer is shown also for the shared root when a
-                    # project entry sits nearby: in the submodule layout the find can be run,
-                    # and an honest command beats the agent's guesses about `python -m`
-                    record['run'] = _run(base['base'], record['where'])
             records.append(record)
             rank_of.append(rank)
 
@@ -882,6 +889,12 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
     out = []
     for index in ranked:
         record = dict(records[index])
+        rank = rank_of[index]
+        if rank < len(bases) and record['kind'] == 'func':
+            # the run line of a returned hit only — the corpus above stays without it
+            base_path, runner, eligible = run_of[rank]
+            if eligible:
+                record['run'] = _run(base_path, record['where'], runner=runner)
         record['score'] = round(score[index], 2)
         record['coverage'] = round(coverage[index], 2)
         # `weight` is the very ordering key; the same number is printed that the sort is by:
@@ -1260,6 +1273,7 @@ def _run(base: Path, where: str, runner: str = '') -> str:
     return f'{runner} {module}' if runner else f'python3 -m {module}'
 
 
+@lru_cache(maxsize=64)
 def _bin_runner(base: Path) -> str:
     """What to call the project tools with: `cct` from the plugin — if going up from the tool
     root meets a project (a `.clacoto/` folder of the layout or the old entry as the mark
@@ -1270,11 +1284,12 @@ def _bin_runner(base: Path) -> str:
     depend on whether the tools lie in `tools/`, in the old folders, or the layer is inside
     the project itself.
 
-    The answer is a property of the root's place, not of the record: the ranking loop asks it
-    once per inventory record, so the climb is memoized per resolved root (like `_ROOTS_SCAN`,
-    the tree does not change within one run). Without the memo a wheel install — whose root
-    `site-packages/clacoto` has no `.git` above it — climbed the whole venv path to the
-    filesystem root on every record, hundreds of thousands of times per search.
+    The answer is a property of the root's place, not of the record: the ranking resolves it
+    once per root (`run_of`), and the call itself is memoized per given root (like `_ROOTS_SCAN`,
+    the tree does not change within one run) — the `Path.resolve` climb is not repeated per call.
+    Without the memo a wheel install — whose root `site-packages/clacoto` has no `.git` above it —
+    climbed the whole venv path to the filesystem root on every record, hundreds of thousands of
+    times per search.
     """
     return _bin_runner_cached(Path(base).resolve())
 

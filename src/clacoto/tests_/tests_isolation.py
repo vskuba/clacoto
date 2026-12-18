@@ -819,7 +819,9 @@ _CLACOTO_TEST_DICT_CACHES = (
     ('clacoto.tool_.tool_usage_session', '_TOOL_USAGE_SESSION_COUNTS_CACHE'),
 )
 _CLACOTO_TEST_LRU_CACHES = (
-    ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner_cached')),
+    ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner',
+                                 '_bin_runner_cached')),
+    ('clacoto.tool_.tool_catalog', ('_module_name_helper',)),
     ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
     ('clacoto.project.project_tools', ('_project_tools_scan',)),
     ('clacoto.tool_.tool_find_memory', ('tool_find_memory_code_version',)),
