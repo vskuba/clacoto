@@ -27,6 +27,26 @@ def test_exec_start_is_the_script_beside_the_interpreter(tmp_path):
     assert systemd_unit_exec_start(str(python), 'clacoto-x') == str(script)
 
 
+def test_exec_start_stays_in_the_venv_behind_a_symlinked_python(tmp_path, monkeypatch):
+    """⚠ A real venv's `bin/python` is a symlink to the system interpreter: resolving it
+    leaves the venv, and the console script beside the symlink vanishes from the answer —
+    the path is made absolute, its symlinks are left alone (a relative `python` is made
+    absolute against the current directory)."""
+    system = tmp_path / 'sys' / 'bin'
+    system.mkdir(parents=True)
+    (system / 'python').write_text('#!/bin/sh\n', encoding='utf-8')        # the fake system python
+    venv = tmp_path / 'venv' / 'bin'
+    venv.mkdir(parents=True)
+    link = venv / 'python'
+    link.symlink_to(system / 'python')                                      # the way a real venv points
+    script = venv / 'clacoto-x'
+    script.write_text('#!/bin/sh\n', encoding='utf-8')                     # pip put it beside the link
+
+    assert systemd_unit_exec_start(str(link), 'clacoto-x') == str(script)
+    monkeypatch.chdir(tmp_path)
+    assert systemd_unit_exec_start('venv/bin/python', 'clacoto-x') == str(script)
+
+
 def test_render_fills_the_exec_token():
     """The template's @EXEC_START@ becomes the command; the rest of the template stays."""
     text = systemd_unit_render(_TEMPLATE, '/stable/bin/clacoto-x')

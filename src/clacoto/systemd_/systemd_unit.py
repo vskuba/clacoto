@@ -14,6 +14,7 @@ copy/backup/reload/enable discipline and the dry-run that writes nothing and run
 The runner is injectable (tests mock systemctl); the default runs the command and captures its
 output. `now` is injectable so the backup stamp is deterministic in tests.
 """
+import os
 import shutil
 import subprocess
 import time
@@ -31,8 +32,13 @@ def systemd_unit_exec_start(python: str, script: str) -> str:
     The stable path a user unit runs: the script pip installs into the venv's `bin/`, next to
     `python`. A caller without the script falls back to its own `python -m <module>` — that
     fallback is the caller's, this helper only answers "is the script installed beside it".
+
+    ⚠ The path is made absolute but its symlinks are NOT resolved: a real venv's `bin/python`
+    is a symlink to the system interpreter, and resolving it would leave the venv — the script
+    beside the symlink disappears, the answer is '', and the unit silently runs the caller's
+    `-m` fallback instead of the console script.
     """
-    candidate = Path(python).resolve().parent / script
+    candidate = Path(os.path.abspath(python)).parent / script
     return str(candidate) if candidate.is_file() else ''
 
 
