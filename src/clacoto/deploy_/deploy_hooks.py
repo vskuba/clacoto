@@ -28,7 +28,7 @@ the files, in both directions.
 | Does the `HOOK` card name the event the wiring calls it at? | `stop` — the hook answers at an event its author did not write |
 | Do the registered files carry a `HOOK` card at all? | one `look` for the lot — with no card nothing times them |
 | Does the hook answer on a plausible event? | `stop` on a traceback, on exit code `1`, on an answer that is not JSON |
-| Does it answer in time? | `look` past `budget_ms`, `stop` past twice it — the measured median always named next to the budget |
+| Does it answer in time? | `look` when the measured median passes `budget_ms`; a `stop` needs the overrun to be the hook's own: the fastest of five cold runs also past twice the budget, on a machine whose load per CPU is under `DEPLOY_HOOKS_LOAD_PER_CPU` — the number is always named, next to the reason it is not standing |
 | Is the budget itself honest? | `look` when the budget is more than 5x the measured median — such a budget waves a 2-3x regression through |
 
 A gate that stops the made-up event exits `2` and is **not** a finding — it worked. A `show` that
@@ -42,11 +42,21 @@ same contract `hooks/claude_hook/claude_hook_files_test.py` holds the suite to. 
 the smoke's clean one (`deploy_smoke_env_clean`: no `PYTHONPATH`, no `CLACOTO_*`, no session ids,
 the probe mark on), with `PYTHONPATH` set to the checkout, as `hook.sh` sets it. Events are made
 from the matcher, so a hook registered on `Write|Edit` is handed a `Write`. The sample never names
-a tool that reaches the network. Every hook is run three times and the timing verdict takes the
-**median**: one process start is the weather of the moment, three starts are a measurement — and
-the median is what the card's `budget_ms` is measured against, in both directions (a hook over its
-budget, a budget over five times the hook). The whole check lives in 60 seconds, like the smoke; a
-hook left without time is a note, not a finding.
+a tool that reaches the network. Every hook is run three cold times and the everyday number is their
+**median** — one process start is the weather of the moment, three starts are a measurement; a single
+slow sample therefore never passes the budget line, the median swallows it. The `stop` line asks the
+machine and the hook once more before it stands (it measured wrong on 2026-12-18, with two test suites
+running beside it): past twice the budget the 1-minute load per CPU is read first — a busy machine owns
+the seconds, the finding degrades to a `look` naming the load, and no further start is spent — and only
+on a quiet machine the hook gets two more cold runs, five in all, and the stop stands on the **fastest**
+of them: a hook that once made it under twice its budget proved it is not a broken deploy, while a hook
+slow by nature is slow in every run and stops anyway. The median is what the card's `budget_ms` is
+measured against in both directions (a hook over its budget, a budget over five times the hook). The
+extra starts are paid only by a hook already past the stop line, so a healthy check costs what it cost;
+the whole check still lives in 60 seconds, like the smoke, and a hook left without time is a note, not
+a finding. A verdict held by a timing line is never cached by the deploy gate — a retry after a false
+hold re-measures instead of re-reading the same line (`DEPLOY_HOOKS_TIMING_STOP_RE`,
+`hooks/claude_hook/gate/claude_hook_gate_deploy.py`).
 
 A registered command may name a dispatcher rather than a hook file: an event target (`Stop`,
 `PostToolUse:Write|Edit|MultiEdit`) expands through the tables of the core dispatcher — the
@@ -92,9 +102,26 @@ DEPLOY_HOOKS_LAUNCH_ARGS = ('session',)
 DEPLOY_HOOKS_BUDGET = 60.0
 # A hook with no card in it: how long the check waits for it before it calls that a hang.
 DEPLOY_HOOKS_TIMEOUT_FLOOR = 5.0
-# How many times one hook is run: the timing verdicts take the median of these — one start
-# is the weather of the moment, three starts are a measurement.
+# How many times one hook is run: the everyday number is the median of these — one start is the
+# weather of the moment, three starts are a measurement.
 DEPLOY_HOOKS_RUNS = 3
+
+# How many times more a hook already past the stop line is run before the stop is declared: the
+# decision then stands on the fastest of five cold runs, not on three samples of one moment. The
+# extra starts cost nothing on a healthy check — they are paid only where a stop is being made.
+DEPLOY_HOOKS_CONFIRM = 2
+
+# The load average (1 minute) per CPU under which a timing `stop` may stand: above it the machine
+# carries more runnable-or-blocked work than three quarters of its cores can chew at any moment,
+# and a slow cold start there measures the machine, not the hook — the finding names the load and
+# drops to a `look`. A quiet desk sits at 0.1-0.3; a machine running test suites climbs past 0.5
+# (the false stop of 2026-12-18 was measured under a load average of ~11).
+DEPLOY_HOOKS_LOAD_PER_CPU = 0.75
+
+# The line of a timing `stop`, as the deploy report prints it: the deploy gate recognizes such a
+# verdict by this very pattern and keeps it out of the verdict cache — timing is the one number
+# the machine of the moment can lie about (`claude_hook_gate_deploy`, "The verdict cache").
+DEPLOY_HOOKS_TIMING_STOP_RE = re.compile(r'^\s*stop\b.*\btook \d+ ms against its card', re.M)
 # Past these shares of `budget_ms` come the two findings: a slow hook, a hook that is not coming back.
 DEPLOY_HOOKS_SLOW = 1.0
 DEPLOY_HOOKS_HANG = 2.0
@@ -216,20 +243,14 @@ def deploy_hooks(root='.') -> list:
             event, matcher = wired[rel][0]
             argv = [sys.executable, str(base / rel)]
             kind = 'gate' if '_gate_' in Path(rel).stem else 'show'
+            run = _cold_run(rel, argv, spot, env, event, matcher, started, ceiling)
             samples, broken = [], False
 
             for _ in range(DEPLOY_HOOKS_RUNS):
-                left = DEPLOY_HOOKS_BUDGET - (time.monotonic() - started)
-                if left <= 0:
+                result, took_ms = run()
+                if result is None:
                     break                                 # the note belongs to the next hook
 
-                began = time.monotonic()
-                result = deploy_smoke_probe(rel, argv, spot, env=env,
-                                            timeout=min(left, ceiling),
-                                            stdin=json.dumps(
-                                                _event_of(event, matcher, spot),
-                                                ensure_ascii=False))
-                took_ms = (time.monotonic() - began) * 1000
                 wrong = _answer_of(rel, result, event, kind, ceiling)
 
                 if wrong:
@@ -240,7 +261,7 @@ def deploy_hooks(root='.') -> list:
                 samples.append(took_ms)
 
             if not broken:
-                out += _timing_of(rel, event, budget, samples)
+                out += _timing_of(rel, event, budget, samples, run)
 
         # The dispatcher processes, one per registered target: the checks above ran alone, this
         # loop asks the merged process — its cost is the sum of its checks' budgets, one line.
@@ -258,20 +279,15 @@ def deploy_hooks(root='.') -> list:
             budget = float(row.get('budget_ms') or 0)
             ceiling = max(DEPLOY_HOOKS_TIMEOUT_FLOOR, DEPLOY_HOOKS_HANG * budget / 1000)
             event, matcher = targets[arg]
+            run = _cold_run(f'{core.name} {arg}', [sys.executable, str(core), arg],
+                            spot, env, event, matcher, started, ceiling)
             samples, broken = [], False
 
             for _ in range(DEPLOY_HOOKS_RUNS):
-                left = DEPLOY_HOOKS_BUDGET - (time.monotonic() - started)
-                if left <= 0:
+                result, took_ms = run()
+                if result is None:
                     break                                 # the note belongs to the next target
 
-                began = time.monotonic()
-                result = deploy_smoke_probe(f'{core.name} {arg}',
-                                            [sys.executable, str(core), arg], spot, env=env,
-                                            timeout=min(left, ceiling),
-                                            stdin=json.dumps(_event_of(event, matcher, spot),
-                                                            ensure_ascii=False))
-                took_ms = (time.monotonic() - began) * 1000
                 wrong = _dispatcher_answer_of(arg, result, event, ceiling)
 
                 if wrong:
@@ -282,7 +298,7 @@ def deploy_hooks(root='.') -> list:
                 samples.append(took_ms)
 
             if not broken:
-                out += _timing_of(arg, event, budget, samples)
+                out += _timing_of(arg, event, budget, samples, run)
 
     if quiet:
         out.append(_look('', f'{len(quiet)} registered hook files carry no HOOK card — '
@@ -576,34 +592,119 @@ def _dispatcher_answer_of(arg: str, result: dict, event: str, ceiling: float) ->
     return []
 
 
-def _timing_of(rel: str, event: str, budget: float, samples: list) -> list:
+def _cold_run(name: str, argv, spot: Path, env: dict, event: str, matcher: str,
+              started: float, ceiling: float):
+    """The factory of the cold runs of one hook: every call of the answer starts the process again.
+
+    One call answers `(probe, ms)` — the run and its wall-clock cost; `(None, 0.0)` once the
+    seconds of the whole check are spent. The confirming runs are paid from the same
+    `DEPLOY_HOOKS_BUDGET`, not from extra ones — which is how the check stays as long as it was.
+    """
+    def one_run():
+        """One start of this hook, with the seconds the check still owns."""
+        left = DEPLOY_HOOKS_BUDGET - (time.monotonic() - started)
+        if left <= 0:
+            return None, 0.0
+        began = time.monotonic()
+        result = deploy_smoke_probe(name, [str(one) for one in argv], spot, env=env,
+                                    timeout=min(left, ceiling),
+                                    stdin=json.dumps(_event_of(event, matcher, spot),
+                                                     ensure_ascii=False))
+        return result, (time.monotonic() - began) * 1000
+
+    return one_run
+
+
+def _timing_of(rel: str, event: str, budget: float, samples: list, again=None) -> list:
     """The runs against the card, in both directions: the hook over its budget, the budget over the hook.
 
-    The median of the runs, not their best or their worst: one lucky start hides a hook that is
-    usually late, one unlucky start calls a healthy hook slow. The measured time stands next to
+    The everyday number is the **median** of the runs, not their best or their worst: one lucky
+    start hides a hook that is usually late, one unlucky start calls a healthy hook slow — a
+    single slow sample therefore never passes the budget line either, the median swallows it.
+    The stop line asks the machine and the hook once more before it stands — see
+    `_stop_material`; `again` is the factory of cold runs (`_cold_run`) it pays with. Every
+    finding here carries a `timing` mark: the deploy gate keeps a verdict held by a timing
+    `stop` out of its cache (`DEPLOY_HOOKS_TIMING_STOP_RE`). The measured time stands next to
     the budget in every finding — a ratio nobody can re-measure is not a finding.
     """
     if not samples or not budget:
         return []
 
-    median = sorted(samples)[len(samples) // 2]
+    number = sorted(samples)[len(samples) // 2]
     where = f'{rel} @ {event}'
 
-    if median > DEPLOY_HOOKS_HANG * budget:
-        return [_stop(where, f'took {median:.0f} ms against its card\'s {budget:.0f} ms — '
-                             f'{median / budget:.1f} of its budget')]
+    if number > DEPLOY_HOOKS_HANG * budget:
+        return _marked(_stop_material(where, number, budget, samples, again))
 
-    if median > DEPLOY_HOOKS_SLOW * budget:
-        return [_look(where, f'took {median:.0f} ms against its card\'s {budget:.0f} ms — '
-                             f'{median / budget:.1f} of its budget')]
+    if number > DEPLOY_HOOKS_SLOW * budget:
+        return _marked([_look(where, f'took {number:.0f} ms against its card\'s {budget:.0f} ms — '
+                                     f'{number / budget:.1f} of its budget')])
 
-    if budget > DEPLOY_HOOKS_LOOSE * median:
-        return [_look(where, f'its card budgets {budget:.0f} ms against a measured median of '
-                             f'{median:.0f} ms — {budget / median:.1f} of it: budget too loose '
-                             'to detect regressions, take it to about twice the measurement '
-                             '(docs/hook_pattern.md)')]
+    if budget > DEPLOY_HOOKS_LOOSE * number:
+        return _marked([_look(where, f'its card budgets {budget:.0f} ms against a measured median of '
+                                     f'{number:.0f} ms — {budget / number:.1f} of it: budget too loose '
+                                     'to detect regressions, take it to about twice the measurement '
+                                     '(docs/hook_pattern.md)')])
 
     return []
+
+
+def _stop_material(where: str, number: float, budget: float, samples: list, again) -> list:
+    """The stop line is crossed: is the overrun the hook's, or the machine's?
+
+    The machine first: above `DEPLOY_HOOKS_LOAD_PER_CPU` runnable-or-blocked tasks per CPU every
+    process waits for a turn, and a timing measured there belongs to the machine — the finding
+    drops to a `look` naming the load, the number still shown, never silenced, and no further
+    start spent (on a busy machine they would all be busy: its reason is already named). Then
+    the hook: `DEPLOY_HOOKS_CONFIRM` cold runs more, and the stop stands on the **fastest** of
+    all of them. Why the fastest for the stop, where the median is the everyday number: the stop
+    accuses the hook, and a hook that made it under twice its budget even once has proved it is
+    not a broken deploy — exactly how the false hold of 2026-12-18 was unmasked, the same hook
+    measured 30 to 100 ms once the suites beside it stopped; a hook slow by nature is slow in
+    every one of the runs and is stopped just the same, with the median giving it a `look` on
+    every deploy until then.
+    """
+    load = _load_per_cpu()
+    if load > DEPLOY_HOOKS_LOAD_PER_CPU:
+        return [_look(where, f'took {number:.0f} ms against its card\'s {budget:.0f} ms — '
+                             f'{number / budget:.1f} of its budget — measured under load '
+                             f'{load:.1f} per cpu — not a stop')]
+
+    extra = []
+    for _ in range(DEPLOY_HOOKS_CONFIRM if again else 0):
+        result, took = again()
+        if result is None:
+            break                          # the check's seconds give out the same way on confirmations
+        extra.append(took)
+
+    best, runs = min(samples + extra), len(samples) + len(extra)
+
+    if best > DEPLOY_HOOKS_HANG * budget:
+        return [_stop(where, f'took {number:.0f} ms against its card\'s {budget:.0f} ms — '
+                             f'{number / budget:.1f} of its budget, and the fastest of the {runs} cold '
+                             f'runs took {best:.0f} ms — reproducible, not the weather')]
+
+    return [_look(where, f'took {number:.0f} ms against its card\'s {budget:.0f} ms — '
+                         f'{number / budget:.1f} of its budget, but the fastest of the {runs} cold '
+                         f'runs took {best:.0f} ms — not reproducible, not a stop')]
+
+
+def _marked(found: list) -> list:
+    """The findings of the timing verdict, marked `timing`: one number of one moment is a measurement,
+    not a committed fact — the deploy gate reads the mark and keeps such a held verdict uncached."""
+    return [dict(one, timing=True) for one in found]
+
+
+def _load_per_cpu() -> float:
+    """The 1-minute load average over the number of CPUs — the weather around the measurement.
+
+    ⚠ Tests replace this function: what stands under load must not depend on the load the
+    machine running the suite happens to carry.
+    """
+    try:
+        return os.getloadavg()[0] / (os.cpu_count() or 1)
+    except OSError:
+        return 0.0
 
 
 if __name__ == '__main__':

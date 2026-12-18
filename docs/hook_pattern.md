@@ -19,7 +19,9 @@ is picked up automatically for a hook file:
 
 The registration is checked live, not statically — the `hooks` line of `deploy_precheck`
 (`deploy_hooks`): `hooks.json` against the files both ways, the `HOOK` event against the
-registered event, and every registered hook **run** on a sample event under a temporary `HOME`.
+registered event, and every registered hook **run cold three times** on a sample event under a
+temporary `HOME` — the median of the three against the card's `budget_ms`, and a `stop` only
+for a reproducible overrun on a quiet machine (see "How to pick `budget_ms`").
 
 ## Why one shape
 
@@ -171,14 +173,23 @@ the live check measures against. The honest number is **about twice the measured
 100 ms**:
 
 * measure it the way the check measures: `PYTHONPATH=src:. python -m clacoto.deploy_.deploy_hooks .`
-  names the measured median next to the budget in every timing finding; run the checked hook a
-  few times by hand if you want the spread, from a cold start and a temp `HOME`;
+  starts the checked hook **three times cold** — a fresh process, a temp `HOME` — and names the
+  measured **median** next to the budget in every timing finding; run the hook a few times by
+  hand from a cold start if you want the spread;
 * twice, because the median of a process start wobbles with the weather of the machine; the floor
   of 100 ms, because below it the budget would measure the interpreter, not the hook;
 * a budget past twice the measurement goes blind: a hook that slows down 2-3x — the classic
   regression, an import of the layer at module top, a journal scan that grew with the journal —
   stays under it and passes. The live check says so: **a budget over 5x the measured median is a
   `look`** (`budget too loose to detect regressions`), the measured median named next to it;
+* the `stop` asks more than the number, since 2026-12-18 (two test suites beside a push, load
+  ~11, a healthy hook held the deploy at `2.0 of its budget`): past twice the median the check
+  asks the **machine** first — load average per CPU over `DEPLOY_HOOKS_LOAD_PER_CPU` (0.75: a
+  quiet desk sits at 0.1-0.3, test suites push past 0.5) and the finding becomes a `look` naming
+  the load; on a quiet machine it comes back for **two more cold runs**, and only the **fastest
+  of the five** past twice the budget makes a `stop` — a slow moment the fastest run denies stays
+  a `look` ("not reproducible"). A verdict containing such a timing stop is never cached, so the
+  next push measures again rather than re-reading the line that held it;
 * a budget over **1 s** needs a word of excuse in the card — a `budget_why` string saying why
   this hook may take over a second (`hook_budget` rule). Without it the validator reports; with
   it, the number stands on what the sentence argues, and the live check still measures it.

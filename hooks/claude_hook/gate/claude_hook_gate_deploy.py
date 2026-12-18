@@ -83,7 +83,10 @@ runs again when a commit moves the HEAD tree, when the checks themselves change,
 working tree carries uncommitted changes — a deploy of a dirty tree is checked every time,
 cache or no cache. A HELD verdict is remembered only for
 `CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S`: a check that failed for a moment (a timeout, a
-service that was down) must not hold the next push for as long as the tree stands. Where git
+service that was down) must not hold the next push for as long as the tree stands. A verdict
+whose stops include a hook-timing finding is never cached at all: timing is the one number
+taken from the machine of the moment, and after a false hold the retry must re-measure, not
+re-read the same line (`_timing_held`; 2026-12-18, two test suites beside a push). Where git
 cannot name the tree — not a repo, a stubbed `git` — there is no cache, and the gate works
 exactly as before: recheck on every push.
 
@@ -379,11 +382,14 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
         rc, out = _run_check(argv, cwd, env)
         stopped = _stops_of(rc, out)
         found, report = [], _report_tail(out)
-        cacheable = rc in (0, 1)          # a timeout or a stillborn command names no verdict
+        # A timeout or a stillborn command names no verdict; a verdict held by a hook-timing
+        # stop is not frozen either — see `_timing_held`.
+        cacheable = rc in (0, 1) and not _timing_held([], out)
     else:
         found = deploy_precheck(where, skip=CLAUDE_HOOK_GATE_DEPLOY_SKIP)
         stopped = deploy_precheck_stopped(found)
-        report, cacheable = '', True
+        report = ''
+        cacheable = not _timing_held(found, '')
 
     verdict = {'deploy': True, 'stopped': stopped, 'found': found, 'root': where, 'valve': '',
                'why': f'deploy mark: {mark} (checked {where})',
@@ -524,6 +530,29 @@ def _report_tail(out: str) -> str:
         return '\n'.join(lines)
     return '\n'.join([f'… {len(lines) - CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES} line(s) above cut',
                       *lines[-CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES:]])
+
+
+def _timing_held(found, text) -> bool:
+    """Whether this verdict is held by a hook-timing `stop` — and then it is not for the cache.
+
+    Timing is the one number taken from the machine of the moment, not from the code on the
+    tree: the cache keys on the tree, and a tree that did not move did not re-measure — after
+    a false hold the retry would hit the very line that held it (2026-12-18: two test suites
+    beside the deploy held the push at `2.0 of its budget`, the retry read the cached verdict,
+    and the human reached for the valve). Re-measuring is also the cheaper half of the fix:
+    a timing stop was never worth seconds of cache.
+
+    The in-process judge hands structure — `deploy_hooks` marks its timing findings; the
+    subprocess judge hands only its report, scanned with `DEPLOY_HOOKS_TIMING_STOP_RE`, the
+    line contract of that same check.
+    """
+    if found:
+        return any(one.get('timing') and one.get('level') == 'stop' for one in found)
+    if not text:
+        return False                             # the in-process judge, nothing found at all
+
+    from clacoto.deploy_.deploy_hooks import DEPLOY_HOOKS_TIMING_STOP_RE  # noqa: PLC0415 — the line contract, at use
+    return bool(DEPLOY_HOOKS_TIMING_STOP_RE.search(text))
 
 
 def _judged_installed() -> str:

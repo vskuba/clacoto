@@ -85,6 +85,16 @@ cache is a different problem than a real finding — the note tells them apart.
 own shell. A precheck command is **never** read from a tracked file — a `dsh.json` lying in
 the tracked tree is not a profile.
 
+The verdict on a committed clean tree is remembered (`CLACOTO_DEPLOY_GATE_CACHE_DIR`, keyed
+by repo, HEAD tree and the judge's version): a push that moved no code should not pay for
+the check again — 792 s of hook time over 36 h, journal recon 2026-12-18. Two exceptions,
+both from the same recon: a **held** verdict lives only `CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S`
+(a momentary failure must not hold the tree for a day), and a verdict held by a **hook-timing**
+finding is never cached at all — timing is a fact of the machine of the moment, not of the
+tree, so the retry of a false hold re-measures instead of re-reading the line that held it
+(`docs/hook_pattern.md`, "How to pick `budget_ms`"). Where git cannot name the tree, there is
+no cache and every push is checked.
+
 ## 5. There is no nitpick memory — deliberately
 
 A deploy is repeated until success, and "the second time we let through" would mean "deploy

@@ -4,13 +4,19 @@ The repository under test is a `tmp_path` with a `hooks/hooks.json` and stub hoo
 a script that reads the event and does exactly what the test tells it — answers nothing, prints
 text, blocks, dies. Every stub is a real process (`sys.executable`), because the point of the check
 is what a process does; every stub also sleeps one fixed beat before it answers, so the median the
-check measures is the beat, not the weather of the machine. Nothing here reads the layer's own
-`hooks/` tree — the layer's registry is exercised by the check itself in `deploy_precheck`.
+check measures is the beat, not the weather of the machine. Two stubs count their own starts into a
+file (`RUNS_HERE` names it), so a test can see how many cold runs the check really made: three for a
+healthy hook, five when a stop is being decided. The load the check asks about is answered by a quiet
+machine (`_quiet_machine`) — what a verdict says about the weather must not depend on the weather
+outside the test. Nothing here reads the layer's own `hooks/` tree — the layer's registry is exercised
+by the check itself in `deploy_precheck`.
 """
 import json
 import sys
 
 from pathlib import Path
+
+import pytest
 
 from clacoto.deploy_.deploy_hooks import (DEPLOY_HOOKS_LOOK, DEPLOY_HOOKS_STOP, deploy_hooks)
 
@@ -147,13 +153,58 @@ def test_an_answer_that_is_not_json_is_a_stop(tmp_path):
 
 
 def test_a_hook_over_its_budget_is_a_finding(tmp_path):
-    """The card says how long the hook may take; past twice that the check stops the deploy."""
+    """The card says how long the hook may take; past twice that — reproducibly, on a quiet
+    machine — the check stops the deploy, naming the slowest of all five cold runs."""
     found = deploy_hooks(_repo(
         tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_slow.py')],
         {'hooks/claude_hook/claude_hook_stub_slow.py':
          _stub(_card('PostToolUse', ms=20), 'import time\n    time.sleep(0.1)\n    raise SystemExit(0)')}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'of its budget' in found[0]['what']
+    assert 'fastest of the 5 cold runs' in found[0]['what']
+    assert found[0]['timing']
+
+
+def test_a_slow_moment_the_fastest_run_denies_is_a_look_not_a_stop(tmp_path, monkeypatch):
+    """The shape of the 2026-12-18 false hold: three slow samples, two fast ones beside them.
+    The median carries the finding past the stop line, the fastest of the five runs denies a
+    broken hook — the deploy moves, the number stays named."""
+    monkeypatch.setenv('RUNS_HERE', str(tmp_path / 'runs.txt'))
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_weather.py')],
+        {'hooks/claude_hook/claude_hook_stub_weather.py':
+         _tally_stub(_card('PostToolUse', ms=50))}))
+    assert _levels(found) == [DEPLOY_HOOKS_LOOK]
+    assert 'fastest of the 5 cold runs' in found[0]['what']
+    assert 'not reproducible, not a stop' in found[0]['what']
+    assert len((tmp_path / 'runs.txt').read_text(encoding='utf-8')) == 5
+
+
+def test_a_stop_under_load_is_a_look_naming_the_load_and_spending_nothing_more(tmp_path, monkeypatch):
+    """A busy machine owns the seconds of every process: the stop drops to a `look` naming the
+    load and the number, and no further start is spent on it — on a loaded machine they would
+    all be loaded, the reason is already named."""
+    monkeypatch.setattr('clacoto.deploy_.deploy_hooks._load_per_cpu', lambda: 2.0)
+    monkeypatch.setenv('RUNS_HERE', str(tmp_path / 'runs.txt'))
+    spot = _repo(tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_loud.py')],
+                 {'hooks/claude_hook/claude_hook_stub_loud.py':
+                  _tally_stub(_card('PostToolUse', ms=20))})
+    found = deploy_hooks(spot)
+    assert _levels(found) == [DEPLOY_HOOKS_LOOK]
+    assert 'measured under load 2.0 per cpu — not a stop' in found[0]['what']
+    assert 'ms' in found[0]['what']                       # the number itself, not silenced
+    assert len((tmp_path / 'runs.txt').read_text(encoding='utf-8')) == 3
+
+
+def test_a_clean_hook_still_costs_the_three_runs_it_always_costed(tmp_path, monkeypatch):
+    """The robustness money is spent only where a stop is being made: the healthy path runs
+    the hook exactly as many times as it did before, and says nothing."""
+    monkeypatch.setenv('RUNS_HERE', str(tmp_path / 'runs.txt'))
+    _repo(tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_count.py')],
+          {'hooks/claude_hook/claude_hook_stub_count.py': _tally_stub(_card('PostToolUse'))})
+    found = deploy_hooks(tmp_path)
+    assert found == []
+    assert len((tmp_path / 'runs.txt').read_text(encoding='utf-8')) == 3
 
 
 def test_a_budget_looser_than_the_measurement_is_a_look(tmp_path):
@@ -259,6 +310,39 @@ def _stub(card: str = '', body: str = 'raise SystemExit(0)') -> str:
             f'    {body}\n')
 
 
+# The load the check asks about, answered quiet for every test — unless the test itself
+# names another machine (see `test_a_stop_under_load_is_a_look_naming_the_load_and_spending_nothing_more`).
+
+@pytest.fixture(autouse=True)
+def _quiet_machine(monkeypatch):
+    """The weather outside the test is not a witness: unless a test says otherwise, the machine
+    the check asks about its load answers quiet — a timing verdict must not depend on the load of
+    whatever else the box is running while the suite runs."""
+    monkeypatch.setattr('clacoto.deploy_.deploy_hooks._load_per_cpu', lambda: 0.0)
+
+
 def _levels(found: list) -> list:
     """The levels of the findings, sorted — the assertion is about what the check reports."""
     return sorted(one['level'] for one in found if one['level'])
+
+
+def _tally_stub(card: str) -> str:
+    """A stub that counts its own starts: `RUNS_HERE` names a file to which every process adds
+    one `x`, so the test sees how many cold runs the check made. The first three starts sleep
+    the beat, the ones after answer at once — the shape of a weather moment that passes, should
+    the check come back for more."""
+    return ('"""The counted stub of a hook, for the live check."""\n'
+            'import json\nimport os\nimport sys\nimport time\n\n'
+            'from pathlib import Path\n\n'
+            f'{card}\n\n'
+            'def claude_hook_stub(event: dict) -> dict:\n'
+            '    """Nothing: the stub answers through its exit code."""\n'
+            '    return {}\n\n'
+            'if __name__ == "__main__":\n'
+            '    event = json.load(sys.stdin)\n'
+            '    tally = Path(os.environ["RUNS_HERE"])\n'
+            '    tally.write_text("x" if not tally.is_file() else\n'
+            '                     tally.read_text(encoding="utf-8") + "x", encoding="utf-8")\n'
+            f'    time.sleep({STUB_BEAT} if len(tally.read_text(encoding="utf-8")) <= 3\n'
+            '                     else 0)\n'
+            '    raise SystemExit(0)\n')

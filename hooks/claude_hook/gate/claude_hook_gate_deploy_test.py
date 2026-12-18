@@ -732,6 +732,71 @@ def test_a_held_verdict_expires_a_clean_one_stands(tmp_path, monkeypatch):
     assert 'cached' not in after and len(runs) == 2
 
 
+def test_a_verdict_held_by_timing_is_never_frozen_into_the_cache(tmp_path, monkeypatch):
+    """The retry of a false hold must re-measure the timing, not re-read the line that held it
+    (2026-12-18: two test suites beside a push held it at `2.0 of its budget`; the retry met the
+    cached verdict, and the human reached for the valve). A timing stop is a fact of the machine
+    of the moment, not of the tree — such a verdict never enters the cache. Other stops are
+    cached as before, the test above holds that half.
+
+    Search: timing stop never cached, false hold retry re-measures deploy
+    """
+    repo = _git_repo(tmp_path, monkeypatch)
+    timing = [{'check': 'hooks', 'level': 'stop', 'where': 'h.py @ Stop',
+               'what': "took 201 ms against its card's 100 ms — 2.0 of its budget", 'timing': True}]
+    runs = []
+    monkeypatch.setattr(gate, 'deploy_precheck',
+                        lambda root, skip=(): (runs.append(root), list(timing))[1])
+
+    held = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    again = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert held['stopped'] == 1 and 'cached' not in held
+    assert 'cached' not in again and len(runs) == 2
+
+
+def test_an_own_verdict_held_by_timing_is_never_frozen_into_the_cache(tmp_path, monkeypatch):
+    """The same rule for the subprocess judge, which hands only its report: the timing line is
+    recognized by its shape — the contract `deploy_hooks` exports — and such a held verdict is
+    not cached; every push measures the hook again.
+
+    Search: own precheck report timing stop no cache, line contract cache rule
+    """
+    repo = _git_repo(tmp_path, monkeypatch, profile={'precheck': (
+        'printf x >> runs.log\n'
+        'echo "    stop hooks/h.py @ Stop: took 201 ms against its card\'s 100 ms — 2.0 of its budget"\n'
+        "echo '✗ Deploy is held: 1 stop findings.'")})
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+
+    held = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    again = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert held['stopped'] == 1 and 'cached' not in held and 'cached' not in again
+    assert (repo / 'runs.log').read_text(encoding='utf-8') == 'xx'
+
+
+def test_an_own_held_verdict_without_timing_is_cached_as_usual(tmp_path, monkeypatch):
+    """The other half, so the rule above stays honest: an own verdict held by an ordinary stop
+    — a failed test, a lint finding — is a fact of the tree and is cached; the second push
+    starts the command no more.
+
+    Search: ordinary stop own verdict cached, timing exception does not widen
+    """
+    repo = _git_repo(tmp_path, monkeypatch, profile={'precheck': (
+        "printf x >> runs.log\n"
+        "echo '    stop tests: the suite is red'\n"
+        "echo '✗ Deploy is held: 1 stop findings.'")})
+    monkeypatch.setattr(gate, '_own_check', _OWN_CHECK)
+    monkeypatch.setattr(gate, 'deploy_precheck', _boom)
+
+    held = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    again = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+
+    assert held['stopped'] == 1 and again['cached'] is True
+    assert (repo / 'runs.log').read_text(encoding='utf-8') == 'x'
+
+
 def test_the_own_check_is_cached_and_runs_again_after_a_commit(tmp_path, monkeypatch):
     """The profile command is judged by its own run: the second push to the same tree does
     not start it, a new commit starts it again. The command line and the directory it carries
