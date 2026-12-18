@@ -12,7 +12,8 @@ import time
 import types
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
-from clacoto.tool_.tool_stats import (_main, _tool_stats_aggregate, _tool_stats_anon_key,
+from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION, _main, _tool_stats_aggregate,
+                               _tool_stats_anon_key,
                                _tool_stats_delta, _tool_stats_interval_days,
                                _tool_stats_previous_days, _tool_stats_project_for_cwd,
                                _tool_stats_quantile, _tool_stats_sections,
@@ -153,7 +154,7 @@ def test_main_json_and_files(tmp_path, monkeypatch, capsys):
                         lambda **kw: _model(tmp_path))
     assert _main(['7d', '--json']) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data['version'] == 4 and data['meta']['mode'] == 'live'
+    assert data['version'] == TOOL_STATS_MODEL_VERSION and data['meta']['mode'] == 'live'
     assert any(s['id'] == 'overview' for s in data['sections'])
     _fake_renderer(monkeypatch)
     html_path = str(tmp_path / 'out.html')
@@ -371,7 +372,7 @@ def test_recipes_chain_marks(tmp_path):
 def test_model_shape_and_sections(tmp_path):
     """The model carries version, live meta, ordered days and the eleven sections with widget specs."""
     model = _model(tmp_path)
-    assert model['version'] == 4 and model['meta']['mode'] == 'live'
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'clacoto', 'code_lint', 'hooks',
@@ -428,6 +429,21 @@ def test_model_tools_origin_and_failures(tmp_path):
     assert meta['tool_.tool_stats']['origin'] == 'layer'
     assert meta['other_.thing']['origin'] == 'project'
     assert merged['metrics']['layer_runs'] == 1 and merged['metrics']['project_runs'] == 1
+
+
+def test_model_tools_table_declares_origin_tabs():
+    """The All tools table declares declarative tabs over the origin column — data, no rendering.
+
+    The owner's Tools-page ask (18.12): All tools | Layer | Project | Extension above the table.
+    The option rides in the widget spec; the base never renders it (the dashboard draws the strip).
+    """
+    table = next(w for w in _tool_stats_sections()[1]['widgets'] if w['id'] == 'tools_table')
+    tabs = table['tabs']
+    assert tabs['key'] == 'origin' and tabs['all'] == 'All tools'
+    assert tabs['order'] == ['layer', 'project', 'extension']
+    assert tabs['labels'] == {'layer': 'Layer', 'project': 'Project', 'extension': 'Extension'}
+    # the tab key names a real column of the table (the renderer reads the cell it shows)
+    assert any(c.get('key') == tabs['key'] for c in table['columns'])
 
 
 def test_model_search_followed_and_zero(tmp_path):

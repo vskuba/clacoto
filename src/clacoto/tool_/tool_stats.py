@@ -78,7 +78,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 4
+TOOL_STATS_MODEL_VERSION = 5  # 5: the All tools table declares value `tabs` (origin) in its spec
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -1211,6 +1211,11 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     A section may also carry a reusable `layout` naming widget ids per slot —
     `{kind: 'chart-left-stack-right', left, right, below}` draws one compact chart left, a stack
     right and full-width widgets below on wide content, one column in DOM order on narrow content.
+    A table may also declare `tabs` — value tabs over one column/item-meta field:
+    `{key, all, order?, labels?}` names the field, the "everything" tab label, the tab order and
+    the per-value labels; a renderer that knows tabs draws the strip in place of the plain title
+    (one tab per value in `order`, then any other value present, each with its row count), a
+    renderer that does not draws the plain table — the option is data, never template code.
     A new section adds data + specs here, never template code. With `show_queries` False the text
     widgets show top words instead of full query texts (the shareable `--hide-queries` page).
     """
@@ -1281,6 +1286,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'value': 1, 'top': 10, 'kind': 'failure'},
             {'type': 'table', 'id': 'tools_table', 'title': 'All tools', 'items': 'tools',
              'cap': 50, 'filter': True,
+             # Owner 18.12: the All tools table switches by tool origin — the tabs ride on the
+             # table's own `origin` column; the dashboard renders the strip, the base ships data.
+             'tabs': {'key': 'origin', 'all': 'All tools', 'order': ['layer', 'project', 'extension'],
+                      'labels': {'layer': 'Layer', 'project': 'Project', 'extension': 'Extension'}},
              'columns': [{'label': 'Tool', 'key': 'key'}, {'label': 'Origin', 'key': 'origin'},
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'}]},

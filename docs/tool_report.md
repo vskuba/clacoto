@@ -138,7 +138,7 @@ chain never widens the page.
 | Section | Widgets | What fills it |
 |--------|---------|-------------|
 | Overview | KPI tiles summarizing **every** section — runs, failures, searches, confident hits, hit rate, sessions, search cards shown, executed chains, recipe runs, not found, gate denies + converted %, tokens, deploy pass rate, active projects, plus each extension section's first KPI — and an activity timeseries | the usage journal + the recipe and miss journals, per day; extension KPIs folded from each extension section |
-| Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, an **origin** split (layer / project / extension), runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table (top 50 by runs, a filter box and a "show all" toggle) with a median-sec column and an Origin column; labels collapse a repeated path segment (`logs_.logs_` → `logs_`), the full id rides in the tooltip | run events + per-run durations; origin from the inventory modules, the extension tool roots and the plugin bin shims |
+| Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, an **origin** split (layer / project / extension), runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table (top 50 by runs, a filter box and a "show all" toggle) with a median-sec column and an Origin column, above it **origin tabs** (All tools / Layer / Project / Extension, each with its row count, declared by the table's `tabs` option); labels collapse a repeated path segment (`logs_.logs_` → `logs_`), the full id rides in the tooltip | run events + per-run durations; origin from the inventory modules, the extension tool roots and the plugin bin shims |
 | Search | finds / confident / hit-rate / followed / zero / cards-shown / not-found KPIs, a search funnel, a searches-per-day timeseries (searches, zero-result, cards shown), a console-style search log (confident ✓ / weak ? / pale-pink misses, ×N collapse, newest first) | find events (probes excluded) + `missing.jsonl` + the find show journal ("Search cards shown") |
 | Recipes | chains-assembled-by-search / executed-chains (distinct + total) / saved-recipes / candidates KPIs, a console-style list of chains the search assembled (per-step verdict, "saved ✓", ×N, newest first), a console-style list of chains actually executed (count, projects, "after search ✓", most frequent first), the save candidates with copyable `tool_recipe_save` commands (refs resolved to an existing file:function, else "needs manual refs"), the saved `.recipe` chains (honest empty state at zero) and a "how to read this" note | the find show journal (`recipes.jsonl`, 2+ steps — assembled chains) + the usage runs (the Tools source, deduped with the unified journal's `tool.run`; a new find cuts a chain) + the real `.recipe/*.jsonl` stores of every known project root (read-only) |
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
@@ -325,12 +325,18 @@ renderers escape every text node at draw time. A widget spec names a `metric` (o
 rate, or `stat: median|p95` for a duration quantile), an `items` map, an optional `source` section
 (the Projects rollup, or an extension section whose first KPI the Overview folds in), an optional
 `cap` (a table's top-N with a "show all" toggle), an optional `filter: true` (a live filter box over
-the table rows), an optional `hide_zero_cols` (drop table columns that are all zero, e.g. a step that
+the table rows), an optional `tabs` (value tabs over one table field — `{key, all, order?, labels?}`
+names the column/item field, the "everything" tab label, the tab order and the per-value labels; the
+dashboard draws a tab strip in place of the table title, one tab per value in `order` plus any other
+value present, each with its row count; the active tab narrows the rows, the filter box applies
+within it, and the choice persists in `localStorage`), an optional `hide_zero_cols` (drop table
+columns that are all zero, e.g. a step that
 only ever skipped) / `hide_zero` (drop rows whose named metrics are all zero, e.g. a project with no
 runs and no searches), and a `type` from the vocabulary. A duration stat with nothing measured renders
 `n/a`; a KPI whose previous interval is empty renders a `—` chip. Big numbers render compact (1.66M,
 9.1B) with the exact value in a `title` tooltip; the chosen interval/range/compare/project persist in
-`localStorage` across the meta refresh so the view does not jump back to the default.
+`localStorage` (as does a table's active tab) across the meta refresh so the view does not jump
+back to the default.
 
 ```bash
 clacoto-dashboard --example > data.json          # the legacy card shape
