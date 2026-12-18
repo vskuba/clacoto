@@ -1,6 +1,12 @@
 import os
 
-from redis import Redis
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# redis (~30 MB RSS) at call time, not at import: every pytest worker collects every test
+# file, and a top-level import would land in all of them. The public name stays.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'Redis': ('redis', 'Redis'),
+})
 
 _conn = None
 
@@ -21,6 +27,7 @@ def redis_conn_get():
     (`clacoto.redis_.redis_`) loads the module a second time — and there will be two clients.
     """
     global _conn
+    _lazy('Redis')
     if _conn is None:
         redis_url = os.getenv("REDIS_URL", "redis://redis:6379")
         _conn = Redis.from_url(redis_url)

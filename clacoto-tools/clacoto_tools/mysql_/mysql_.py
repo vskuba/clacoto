@@ -3,15 +3,19 @@ from __future__ import annotations
 import asyncio
 import time
 
-import pymysql
-import pymysql.cursors
-
 from typing import Optional
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
 
 # aiomysql (~12 MB RSS) is imported on first pool use, not here: this module is imported
 # by the whole browser/mysql family, and every pytest worker collects every test file —
 # a top-level import would land in all workers at once. The type names below live in
 # annotations only (strings, via __future__); `_create_pool` at the bottom forwards to it.
+# pymysql (~21 MB RSS) follows the same rule: imported on first connection, not here.
+# `import pymysql` brings cursors and converters with it (the package imports them itself).
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'pymysql': ('pymysql', None),
+})
 
 from clacoto.config_.config_ import config_get
 from clacoto.logging_.logging_ import logger_info
@@ -226,6 +230,7 @@ def mysql_conn_get() -> pymysql.Connection:
     ⚠ The connection is **not from the pool**, and the caller closes it. Asynchronous
     application code needs not this entry but `mysql_get_db_async`.
     """
+    _lazy('pymysql')
     return pymysql.connect(
         host=host,
         port=port,

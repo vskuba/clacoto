@@ -6,18 +6,7 @@ request this is visible in the schema: `include_router` in the current FastAPI i
 route comes as a `_IncludedRouter` wrapper without `route.path` — you must enumerate
 via `effective_route_contexts()`, otherwise the test trips exactly there.
 """
-from fastapi import FastAPI
-from fastapi.openapi.utils import get_openapi
-from fastapi.routing import APIRoute, APIWebSocketRoute
-
-import clacoto.browser.browser_api as api
-import clacoto.browser.browser_api_page as api_page
-import clacoto.browser.browser_record as record
-import clacoto.browser.browser_router as browser_router
-import clacoto.browser.browser_snapshot as snapshot
-import clacoto.browser.browser_view as view
-import clacoto.browser.browser_ws as ws
-from clacoto.browser.scenario.browser_scenario_run import router as scenario_run_router
+import pytest
 
 # Everything the container promises outward: 25 paths, 26 "method + path" pairs. The list
 # is kept here in full and on purpose: a silently lost route is the only breakage
@@ -50,16 +39,6 @@ EXPECTED = [
     ('POST', '/browser/ws/capture'),
     ('WS', '/browser/view/{session_id}'),
 ]
-
-PARTS = {
-    'sessions': api.router,
-    'page': api_page.router,
-    'view': view.router,
-    'socket': ws.router,
-    'scenario': scenario_run_router,
-    'snapshot': snapshot.router,
-    'record': record.router,
-}
 
 
 # ————— composition —————
@@ -162,6 +141,39 @@ def test_router_shares_one_path_between_two_methods():
     item = get_openapi(title='browser', version='1', routes=app.routes)['paths']['/browser/session']
 
     assert sorted(method for method in ('get', 'post', 'delete') if method in item) == ['get', 'post']
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays. The router
+    modules build their routes at import, so they come here too."""
+    global FastAPI, get_openapi, APIRoute, APIWebSocketRoute
+    global api, api_page, record, browser_router, snapshot, view, ws, scenario_run_router
+    global PARTS
+    from fastapi import FastAPI
+    from fastapi.openapi.utils import get_openapi
+    from fastapi.routing import APIRoute, APIWebSocketRoute
+    import clacoto.browser.browser_api as api
+    import clacoto.browser.browser_api_page as api_page
+    import clacoto.browser.browser_record as record
+    import clacoto.browser.browser_router as browser_router
+    import clacoto.browser.browser_snapshot as snapshot
+    import clacoto.browser.browser_view as view
+    import clacoto.browser.browser_ws as ws
+    from clacoto.browser.scenario.browser_scenario_run import router as scenario_run_router
+    # The parts are router objects — they exist only once the modules above are imported.
+    PARTS = {
+        'sessions': api.router,
+        'page': api_page.router,
+        'view': view.router,
+        'socket': ws.router,
+        'scenario': scenario_run_router,
+        'snapshot': snapshot.router,
+        'record': record.router,
+    }
+    yield
 
 
 def _methods_of(route) -> list:

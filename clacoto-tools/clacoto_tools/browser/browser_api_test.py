@@ -7,10 +7,7 @@ which code a handler answers each known breakage with.
 import asyncio
 
 import pytest
-from fastapi import HTTPException
-from pydantic import ValidationError
 
-import clacoto.browser.browser_api as api
 import clacoto.browser.browser_cookie as cookie_mod
 
 
@@ -37,9 +34,12 @@ def test_goto_url_required_but_create_optional():
     assert api.BrowserSessionGoto(url='https://a.b').url == 'https://a.b'
 
 
-@pytest.mark.parametrize('value', list(api.BROWSER_API_WAIT_UNTIL))
-def test_goto_accepts_known_wait_until(value):
-    assert api.BrowserSessionGoto(url='https://a.b', wait_until=value).wait_until == value
+def test_goto_accepts_known_wait_until():
+    """Every known wait_until value round-trips through BrowserSessionGoto."""
+    # The loop stands where a parametrize over api.BROWSER_API_WAIT_UNTIL was: the decorator
+    # would read the router module at collection, and fastapi would land in every worker.
+    for value in api.BROWSER_API_WAIT_UNTIL:
+        assert api.BrowserSessionGoto(url='https://a.b', wait_until=value).wait_until == value
 
 
 def test_goto_rejects_unknown_wait_until_and_bad_timeout():
@@ -246,3 +246,16 @@ def test_storage_state_missing_session_is_404(monkeypatch):
     with pytest.raises(HTTPException) as e:
         asyncio.run(api.browser_api_session_storage_state('none'))
     assert e.value.status_code == 404
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays. The router
+    module builds its routes at import, so it comes here too."""
+    global HTTPException, ValidationError, api
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+    import clacoto.browser.browser_api as api
+    yield

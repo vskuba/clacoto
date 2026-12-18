@@ -27,7 +27,13 @@ silently falls into "database is not empty", and the starting data would never a
 
 import os
 
-import pymysql
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
+# test file. The public name stays; a test's monkeypatch of it is kept.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'pymysql': ('pymysql', None),
+})
 
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_ import mysql_conn_get
@@ -153,6 +159,7 @@ def _fresh(probe_table: str) -> bool:
         raise ValueError('mysql_seed_up: probe_table is required — only the project knows '
                          'what to check the database emptiness against')
 
+    _lazy('pymysql')
     conn = mysql_conn_get()
     try:
         with conn.cursor() as cur:

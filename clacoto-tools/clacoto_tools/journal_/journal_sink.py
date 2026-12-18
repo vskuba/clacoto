@@ -31,9 +31,17 @@ journal gate listens to ERROR: a complaint about an unavailable database would g
 being written to the same unavailable database, and so on around the circle.
 """
 
+from __future__ import annotations
+
 import threading
 
-import pymysql
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pymysql (~21 MB RSS) at call time, not at import: the type names live in annotations
+# only (strings, via __future__); the connection itself comes from mysql_conn_get.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'pymysql': ('pymysql', None),
+})
 
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_ import mysql_conn_get

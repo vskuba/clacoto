@@ -59,10 +59,18 @@ Practical reason: with thinking enabled this model spends the whole answer budge
 on the inner monologue and returns empty `content`. For the same reason
 `enable_thinking: false` is sewn into the wrapper script of the local server.
 """
-from pydantic_ai import ModelSettings
-from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
+from __future__ import annotations
+
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pydantic_ai at call time, not at import (the ~85 MB chain must not land in every worker).
+# The test's monkeypatch of `OpenAIProvider` is kept: ensure never replaces a cached name.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'ModelSettings': ('pydantic_ai', 'ModelSettings'),
+    'Model': ('pydantic_ai.models', 'Model'),
+    'OpenAIChatModel': ('pydantic_ai.models.openai', 'OpenAIChatModel'),
+    'OpenAIProvider': ('pydantic_ai.providers.openai', 'OpenAIProvider'),
+})
 
 from clacoto.ai_.ai_local import ai_local_env
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
@@ -102,6 +110,7 @@ class AiProviderLocal(AiProvider):
         (`LLM_<SIZE>_API_KEY`, as for the farm's model on vLLM), without an override —
         the common `LLM_API_KEY`.
         """
+        _lazy('OpenAIProvider', 'OpenAIChatModel', 'ModelSettings')
         prefix, size = self._env_prefix(model_name), self._size(model_name)
         provider = OpenAIProvider(
             base_url=ai_local_env(f'{size}_API_URL', prefix),

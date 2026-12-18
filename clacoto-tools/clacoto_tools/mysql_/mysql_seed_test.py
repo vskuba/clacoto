@@ -14,7 +14,6 @@ sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
 
-import pymysql
 import pytest
 
 import clacoto.mysql_.mysql_seed as mod
@@ -156,6 +155,16 @@ def test_up_failure_rolls_back_whole(tmp_path, monkeypatch, quiet):
         mod.mysql_seed_up('users', str(tmp_path))
 
     assert conns[-1].rolled and not conns[-1].committed and conns[-1].closed
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _pymysql_modules():
+    """pymysql (~21 MB RSS) at run time, not at collection: every xdist worker collects every
+    file, so a collection-time import lands in all workers at once. With `--dist loadfile`
+    only the worker that owns this file pays."""
+    global pymysql
+    import pymysql
+    yield
 
 
 # ————— stand-ins —————

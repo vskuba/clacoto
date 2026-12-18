@@ -1,3 +1,14 @@
+"""The qdrant vector store: save documents, search them hybrid, remove them by id.
+
+Search: qdrant vector store save search, qdrant hybrid dense sparse search,
+qdrant remove by id client singleton
+
+The qdrant client and the fastembed encoders stay out of module import — they answer as
+attributes and are ensured inside the functions that use them, so collecting this module's
+tests loads no heavy stack into every worker.
+"""
+from __future__ import annotations
+
 import os
 import traceback
 
@@ -9,11 +20,19 @@ os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 
 import uuid
 from typing import Any
-from qdrant_client import AsyncQdrantClient
-from qdrant_client.http import models
 
-# Import the fastembed generators directly
-from fastembed import TextEmbedding, SparseTextEmbedding
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# The heavy stacks at call time, not at import: qdrant_client (~100 MB RSS) and fastembed
+# (onnxruntime behind it) land in every pytest worker at collection if imported at module
+# top. The public names stay — `mod.models`, `mod.AsyncQdrantClient` answer through the
+# module __getattr__ and cache on first access; a test's monkeypatch of a name is kept.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'AsyncQdrantClient': ('qdrant_client', 'AsyncQdrantClient'),
+    'models': ('qdrant_client.http', 'models'),
+    'TextEmbedding': ('fastembed', 'TextEmbedding'),
+    'SparseTextEmbedding': ('fastembed', 'SparseTextEmbedding'),
+})
 
 # Model constants
 EMBEDDING_MODEL = 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2'
@@ -156,6 +175,7 @@ async def qdrant_search(
         f"limit='{limit}'"
     )
 
+    _lazy('models')
     client: AsyncQdrantClient = _qdrant_db_get_client()
 
     if not await client.collection_exists(collection_name):
@@ -278,6 +298,7 @@ async def qdrant_remove_by(collection_name: str, metadata: dict, metadata_filter
     Search: delete qdrant points by metadata filter, remove vectors matching conditions, drop points joined by must
 
     """
+    _lazy('models')
     client: AsyncQdrantClient = _qdrant_db_get_client()
 
     if not await client.collection_exists(collection_name):
@@ -338,6 +359,7 @@ def _qdrant_db_get_client() -> AsyncQdrantClient:
     Creates and returns the Qdrant client (Singleton).
     """
     global qdrant_client
+    _lazy('AsyncQdrantClient')
     if qdrant_client:
         return qdrant_client
 
@@ -352,6 +374,7 @@ def _init_encoders():
     Initializes the local fastembed encoders exactly once.
     """
     global dense_encoder, sparse_encoder
+    _lazy('TextEmbedding', 'SparseTextEmbedding')
     if dense_encoder is None:
         dense_encoder = TextEmbedding(model_name=EMBEDDING_MODEL)
     if sparse_encoder is None:

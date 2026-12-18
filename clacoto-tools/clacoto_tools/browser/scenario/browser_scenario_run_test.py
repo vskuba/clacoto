@@ -8,7 +8,6 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.scenario.browser_scenario_run as run
 from clacoto.browser.scenario.browser_scenario import BrowserScenario, BrowserScenarioStep
 
 
@@ -281,6 +280,17 @@ def test_post_passes_through_failed_scenario_as_plain_ok(monkeypatch):
     got = asyncio.run(run.browser_scenario_run_post(_request()))
 
     assert got['status'] == 'error' and got['step_no'] == 2
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays. The router
+    module builds its routes at import, so it comes here too."""
+    global run
+    import clacoto.browser.scenario.browser_scenario_run as run
+    yield
 
 
 class _Page:

@@ -62,8 +62,13 @@ if __package__ in (None, ''):
 
 import contextlib
 
-import pymysql
-import pymysql.cursors
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
+# test file. The test's monkeypatch of `pymysql` is kept: ensure never replaces a cached name.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'pymysql': ('pymysql', None),
+})
 
 from clacoto.config_.config_ import config_setting
 from clacoto.mysql_.mysql_host import mysql_host_address, mysql_host_reachable
@@ -121,6 +126,7 @@ def mysql_query_exec(sql: str, target: dict, params: tuple = (), limit: int = 0)
     Raises:
         RuntimeError: the database does not admit or rejected the query.
     """
+    _lazy('pymysql')
     with mysql_query_route(target) as (host, port):
         try:
             connection = pymysql.connect(

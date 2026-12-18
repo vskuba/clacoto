@@ -5,15 +5,8 @@ directly, and the end-to-end runs — on real pages, because the glyph's right e
 the text matrix come only from a live `textpage`.
 """
 import pytest
-from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from clacoto.pdf_.pdf_spans import MM_PER_PT, PDF_SPANS_GAP_FACTOR, _starts_span, pdf_spans_get
-
-RES = DictionaryObject({NameObject('/Font'): DictionaryObject({NameObject('/F1'): DictionaryObject({
-    NameObject('/Type'): NameObject('/Font'),
-    NameObject('/Subtype'): NameObject('/Type1'),
-    NameObject('/BaseFont'): NameObject('/Helvetica')})})})
 
 
 # ————— the break conditions: pure geometry —————
@@ -99,6 +92,21 @@ def test_spans_second_line_lands_lower(tmp_path):
 
 def test_spans_blank_page_is_empty(tmp_path):
     assert pdf_spans_get(_pdf(tmp_path, b'')) == []
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _pypdf_modules():
+    """pypdf (~30 MB RSS) at run time, not at collection: every xdist worker collects every
+    file, so a collection-time import lands in all workers at once. With `--dist loadfile`
+    only the worker that owns this file pays. RES is built here too — it is a pypdf object."""
+    global PdfWriter, DecodedStreamObject, DictionaryObject, NameObject, RES
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+    RES = DictionaryObject({NameObject('/Font'): DictionaryObject({NameObject('/F1'): DictionaryObject({
+        NameObject('/Type'): NameObject('/Font'),
+        NameObject('/Subtype'): NameObject('/Type1'),
+        NameObject('/BaseFont'): NameObject('/Helvetica')})})})
+    yield
 
 
 def _pdf(tmp_path, content: bytes, size=(595, 842)):

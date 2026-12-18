@@ -7,7 +7,7 @@ and the handler's `detail` answer."""
 import asyncio
 import json
 
-from fastapi.exceptions import RequestValidationError
+import pytest
 
 from clacoto.uvicorn_.uvicorn_validation import (uvicorn_validation_handler,
                                          uvicorn_validation_message)
@@ -124,6 +124,16 @@ def test_uvicorn_validation_handler_returns_detail():
     response = asyncio.run(uvicorn_validation_handler(None, exc))
     assert response.status_code == 422
     assert json.loads(response.body) == {'detail': 'Fill in the password'}
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays."""
+    global RequestValidationError
+    from fastapi.exceptions import RequestValidationError
+    yield
 
 
 def _error(kind, *loc, **ctx):

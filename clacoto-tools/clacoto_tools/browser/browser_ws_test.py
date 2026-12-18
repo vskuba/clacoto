@@ -7,9 +7,6 @@ close someone else's session; leave the page only when you already stand on it.
 import asyncio
 
 import pytest
-from fastapi import HTTPException
-
-import clacoto.browser.browser_ws as ws
 
 _REAL_SLEEP = asyncio.sleep
 
@@ -178,6 +175,18 @@ def test_model_bounds_waiting():
     assert ws.BrowserWsCapture(url='https://a.test').wait_sec == ws.BROWSER_WS_WAIT_SEC
     with pytest.raises(Exception):
         ws.BrowserWsCapture(url='https://a.test', wait_sec=0)
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays. The router
+    module builds its routes at import, so it comes here too."""
+    global HTTPException, ws
+    from fastapi import HTTPException
+    import clacoto.browser.browser_ws as ws
+    yield
 
 
 class _Socket:

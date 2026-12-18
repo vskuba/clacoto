@@ -7,10 +7,6 @@ are called directly. Separately — the cookie handle: it is built over the real
 import asyncio
 
 import pytest
-from fastapi import HTTPException
-from pydantic import ValidationError
-
-import clacoto.browser.browser_api_page as page_api
 
 
 # ————— session picking —————
@@ -270,6 +266,19 @@ def test_pdf_landscape_flag_reaches_capture(monkeypatch):
     asyncio.run(page_api.browser_api_page_pdf('s1', landscape=True))
 
     assert seen['landscape'] is True
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays. The router
+    module builds its routes at import, so it comes here too."""
+    global HTTPException, ValidationError, page_api
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+    import clacoto.browser.browser_api_page as page_api
+    yield
 
 
 class _Page:

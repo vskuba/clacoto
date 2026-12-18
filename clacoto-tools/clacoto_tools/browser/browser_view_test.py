@@ -8,8 +8,6 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.browser_view as view
-
 
 # ————— error text —————
 
@@ -202,6 +200,17 @@ def test_cast_stop_detaches_when_pages_alive():
 
     asyncio.run(view._cast_stop(_Cdp()))
     assert log == ['Page.stopScreencast', 'detach']
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays. The router
+    module builds its routes at import, so it comes here too."""
+    global view
+    import clacoto.browser.browser_view as view
+    yield
 
 
 class _Page:

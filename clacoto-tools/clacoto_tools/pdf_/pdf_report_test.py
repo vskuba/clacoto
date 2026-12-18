@@ -3,8 +3,6 @@ import json
 import os
 
 import pytest
-from pypdf import PdfWriter
-from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 
 from clacoto.pdf_ import pdf_report as m
 from clacoto.pdf_.pdf_report import _md_html, pdf_report_build, pdf_report_check
@@ -198,6 +196,18 @@ def test_missing_image_is_named_by_file(tmp_path):
     found = _missing_images(str(html))
     assert [issue['kind'] for issue in found] == ['missing-image']
     assert 'gone.png' in found[0]['detail'] and found[0]['page'] == 0
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _pypdf_modules():
+    """pypdf (~30 MB RSS) at run time, not at collection: every xdist worker collects every
+    file, so a collection-time import lands in all workers at once. With `--dist loadfile`
+    only the worker that owns this file pays."""
+    global PdfWriter, ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+    from pypdf import PdfWriter
+    from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject,
+                               NameObject, NumberObject)
+    yield
 
 
 # The stream must move into an indirect object: otherwise pypdf writes the stream

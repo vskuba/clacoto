@@ -7,9 +7,6 @@ and the handler's answer codes. The browser is not brought up.
 import asyncio
 
 import pytest
-from fastapi import HTTPException
-
-import clacoto.browser.browser_snapshot as snapshot
 
 
 SNAPSHOT = """\
@@ -222,6 +219,18 @@ def test_post_maps_errors_to_status_codes(monkeypatch, error, code):
         asyncio.run(snapshot.browser_snapshot_post(
             snapshot.BrowserSnapshotRequest(session_id='s')))
     assert exc.value.status_code == code
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _fastapi_modules():
+    """fastapi (~60 MB RSS, logfire and requests behind it) at run time, not at collection:
+    every xdist worker collects every file, so a collection-time import lands in all workers
+    at once. With `--dist loadfile` only the worker that owns this file pays. The router
+    module builds its routes at import, so it comes here too."""
+    global HTTPException, snapshot
+    from fastapi import HTTPException
+    import clacoto.browser.browser_snapshot as snapshot
+    yield
 
 
 class _Handle:

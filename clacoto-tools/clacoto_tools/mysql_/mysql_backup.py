@@ -18,7 +18,13 @@ import gzip
 import os
 import subprocess
 
-import pymysql
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
+# test file. The test's monkeypatch of `pymysql` is kept: ensure never replaces a cached name.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'pymysql': ('pymysql', None),
+})
 
 from clacoto.logging_.logging_ import logger_info
 from clacoto.mysql_.mysql_export import mysql_export_tables
@@ -100,6 +106,7 @@ def _mysql_backup_dump_pymysql(path: str, host: str, port: int, user: str,
                                password: str, db: str) -> None:
     """The fallback path: DDL and rows, table after table. It will hold no triggers or
     procedures — in general one cannot rely on their absence."""
+    _lazy('pymysql')
     connection = pymysql.connect(
         host=host, port=port, user=user, password=password, db=db,
         cursorclass=pymysql.cursors.DictCursor)

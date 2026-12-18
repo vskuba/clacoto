@@ -12,9 +12,6 @@ from types import SimpleNamespace
 
 import pytest
 from PIL import Image
-from pypdf import PdfWriter
-from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject,
-                           NameObject, NumberObject)
 
 import clacoto.pdf_.pdf_ as mod
 from clacoto.pdf_.pdf_ import (
@@ -445,6 +442,18 @@ def test_cli_extract_summarizes_without_bytes(tmp_path, monkeypatch, capsys):
     [entry] = json.loads(capsys.readouterr().out)
     assert entry == {'basefont': 'F', 'format': 'TrueType', 'subset': False,
                      'file': None, 'size': 4}
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _pypdf_modules():
+    """pypdf (~30 MB RSS) at run time, not at collection: every xdist worker collects every
+    file, so a collection-time import lands in all workers at once. With `--dist loadfile`
+    only the worker that owns this file pays."""
+    global PdfWriter, ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+    from pypdf import PdfWriter
+    from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject,
+                               NameObject, NumberObject)
+    yield
 
 
 # ————— construction helpers —————

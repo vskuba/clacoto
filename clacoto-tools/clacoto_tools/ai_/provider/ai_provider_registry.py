@@ -12,9 +12,17 @@ must give a clear refusal, not a silent pass. One exception is stated, not hidde
 a prefix of the machine shape — letters with digits — whose variables live in the
 machine config is a local server under its old deployment name, and goes to `local`.
 """
+from __future__ import annotations
+
 import httpx
 
-from pydantic_ai.models import Model
+from clacoto.function_.function_lazy_importer import function_lazy_importer
+
+# pydantic_ai at call time, not at import: Model lives in annotations only (strings, via
+# __future__); the public name still answers through the module __getattr__.
+__getattr__, _lazy = function_lazy_importer(globals(), {
+    'Model': ('pydantic_ai.models', 'Model'),
+})
 
 from clacoto.ai_.ai_local import AI_LOCAL_SHAPE, ai_local_config
 from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
