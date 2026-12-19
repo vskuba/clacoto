@@ -43,6 +43,11 @@ What every session gets by default:
    freed heap is returned to the OS, and each worker's peak RSS plus the tests that grew it the most
    are printed in the terminal summary and written as one `tests.memory` journal line for the stats
    report. The growth is measured after the reset and trim — what a test RETAINED, not a spike.
+   The reset knows one exception, declared by the core through the seam: a cache marked self-
+   verifying (`'basetemp'` scope — the catalog memo of a static tree, re-checked by `stat` marks on
+   every hit) loses only the entries keyed under the run's temp tree; the entries of the committed
+   checkout survive — the AST walk of the layer is seconds, and paying it per test was the suite's
+   center of gravity (recon 19.12). Everything that depends on per-test state is still cleared.
 6. the bench level: a test marked `clacoto_bench` sits out the default run — the marked ones are
    the measured heavy benches (whole search passes over the live repository), and their seconds and
    retained memory would otherwise tax every suite run. On demand the level comes back: `-m
@@ -194,10 +199,11 @@ def tests_isolation_home_check(home, before, files=CLACOTO_HOME_STRICT_FILES, de
     return lines
 
 
-def tests_isolation_cache_reset() -> list:
+def tests_isolation_cache_reset(basetemp=None) -> list:
     """Clear the known process-lifetime caches of already-imported layer modules.
 
-    Search: ecosystem cache reset between tests, clear path keyed caches, tmp_path root leak.
+    Search: ecosystem cache reset between tests, clear path keyed caches, tmp_path root leak,
+    static-tree cache survives the reset, basetemp scoped purge
 
     Returns the names cleared (`module.attr`) — the regression test asserts on them. A module not
     yet imported is skipped: the reset must not drag code into the process. This is the
@@ -206,18 +212,40 @@ def tests_isolation_cache_reset() -> list:
     The tables are the universal caches plus the core's, the latter declared through the seam
     (`tests_seam.tests_seam_caches`) — the universal plugin names no core module itself. Merging
     never imports a cache's module: only `sys.modules` entries already present are touched.
+
+    Args:
+        basetemp: the run's temp tree; entries of a cache declared with the `'basetemp'` scope
+            (a dict entry whose third element names it) are keyed by absolute tree paths —
+            the keys under this root go out, the others stay: a self-verifying cache of a static
+            tree (the checkout inventory memo, re-checked by `stat` marks on every hit) is exactly
+            the per-test-independent payload the suite pays once per worker. Without a basetemp
+            the scoped caches clear whole — doubt is the reason to clear, never to keep.
+
+    Returns:
+        list: the `module.attr` names the reset actually dropped.
     """
     core_dict, core_lru, core_singleton = tests_seam.tests_seam_caches()
     dict_caches = _CLACOTO_TEST_DICT_CACHES + core_dict
     lru_caches = _CLACOTO_TEST_LRU_CACHES + core_lru
     singleton_caches = _CLACOTO_TEST_SINGLETON_CACHES + core_singleton
     cleared = []
-    for name, attr in dict_caches:
+    for entry in dict_caches:
+        name, attr = entry[0], entry[1]
+        scope = entry[2] if len(entry) > 2 else ''
         module = sys.modules.get(name)
         cache = getattr(module, attr, None)
-        if isinstance(cache, dict) and cache:
-            cache.clear()
-            cleared.append(f'{name}.{attr}')
+        if not isinstance(cache, dict) or not cache:
+            continue
+        if scope == 'basetemp' and basetemp:
+            root = str(Path(basetemp).resolve()) + os.sep
+            stale = [key for key in cache if isinstance(key, str) and key.startswith(root)]
+            for key in stale:
+                cache.pop(key, None)
+            if stale:
+                cleared.append(f'{name}.{attr}')
+            continue
+        cache.clear()
+        cleared.append(f'{name}.{attr}')
     for name, attrs in lru_caches:
         module = sys.modules.get(name)
         if module is None:
@@ -612,18 +640,35 @@ def _clacoto_module_cache(request):
     patch a stale object while the code under test re-imports a fresh one.
     """
     yield
-    factory = getattr(request.config, '_tmp_path_factory', None)
-    if factory is None:
-        return
-    try:
-        root = str(Path(factory.getbasetemp())) + os.sep
-    except (OSError, AttributeError):
+    root = _tests_isolation_basetemp(request)
+    if not root:
         return
     for name, module in list(sys.modules.items()):
         spec = getattr(module, '__spec__', None)
         origin = getattr(spec, 'origin', None) or getattr(module, '__file__', None)
         if origin and Path(origin).is_absolute() and str(Path(origin)).startswith(root):
             del sys.modules[name]
+
+
+def _tests_isolation_basetemp(request) -> str:
+    """The run's basetemp with a trailing separator, '' when the session has no temp tree yet.
+
+    Search: run basetemp for the per-test sweeps, temp tree root detection for cache purge
+
+    The one place the plugin asks "what does the run own on disk": the module sweep and the
+    scoped cache purge both key on it, and a session without a usable temp factory answers ''
+    (the sweeps then take their strict branch: evict everything keyed by a path, clear everything
+    declared scoped — doubt is the reason to clear, never to keep). The path is given as the
+    factory reports it — the module sweep compares against where modules were really loaded from,
+    a scoped cache resolves the root itself before matching its resolved keys.
+    """
+    factory = getattr(request.config, '_tmp_path_factory', None)
+    if factory is None:
+        return ''
+    try:
+        return str(Path(factory.getbasetemp())) + os.sep
+    except (OSError, AttributeError):
+        return ''
 
 
 @pytest.fixture(autouse=True)
@@ -991,7 +1036,9 @@ def _clacoto_tests_memory_emit(session) -> None:
 # The UNIVERSAL process-lifetime caches, keyed by paths or names: a test's `tmp_path` root must not
 # live past the test. Only modules already imported are touched — the reset never imports. The core's
 # caches are not named here (a universal tool names no core module, rule 8): the core declares them
-# through the seam (`tests_seam.tests_seam_caches`), and the reset merges the two tables.
+# through the seam (`tests_seam.tests_seam_caches`), and the reset merges the two tables. A dict
+# entry is `(module, attr)` — cleared whole — or `(module, attr, 'basetemp')`: a self-verifying
+# cache keyed by tree paths, purged only under the run's temp tree (the checkout entries survive).
 _CLACOTO_TEST_DICT_CACHES = (
     ('clacoto.browser.scenario.browser_scenario_store', '_CACHE'),
 )
@@ -1027,10 +1074,13 @@ def _clacoto_tests_memory_guard(request):
 
     A cache keyed by a path is a leak when the path is a `tmp_path` that is gone: the next test
     that scans the same shape gets the dead root's entries. The reset runs after the test — a test
-    that asserts on a cache reads it before the reset.
+    that asserts on a cache reads it before the reset. The run's basetemp travels to the reset so
+    the caches declared self-verifying (`'basetemp'` scope) lose only their temp-tree entries:
+    the inventory of the committed checkout is the per-WORKER payload, everything keyed by a
+    per-test tree goes out with the test that made it.
     """
     rss0 = _tests_isolation_rss_mib()
     yield
-    tests_isolation_cache_reset()
+    tests_isolation_cache_reset(basetemp=_tests_isolation_basetemp(request))
     _tests_isolation_malloc_trim()
     _tests_isolation_mem_record(request.node.nodeid, _tests_isolation_rss_mib() - rss0)
