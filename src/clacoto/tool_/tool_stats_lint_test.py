@@ -53,7 +53,7 @@ def test_empty_journal_no_buckets():
 
 def test_code_lint_section_carries_the_last_value_table(tmp_path, monkeypatch):
     """The model wires a `lint_debt` last-value table into the Code lint section, fed by the buckets."""
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     model = _model_with([_debt(NOW - 3600, {'search_line': 642})], tmp_path)
     cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
     assert cl['title'] == 'Code lint' and cl['group'] == 'Core'
@@ -69,7 +69,7 @@ def test_code_lint_section_carries_the_last_value_table(tmp_path, monkeypatch):
 
 def test_code_lint_section_carries_the_total_trend(tmp_path, monkeypatch):
     """The Code lint section draws the total-debt trend: a per-day total metric and a timeseries."""
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     model = _model_with([_debt(NOW - 3600, {'search_line': 642, 'test_docstring': 1955})], tmp_path)
     cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
     trend = next(w for w in cl['widgets'] if w['type'] == 'timeseries')

@@ -146,15 +146,13 @@ chain never widens the page.
 
 | Section | Widgets | What fills it |
 |--------|---------|-------------|
-| Overview | KPI tiles summarizing **every** section — runs, failures, searches, confident hits, hit rate, sessions, search cards shown, executed chains, recipe runs, not found, gate denies + converted %, tokens, deploy pass rate, active projects, plus each extension section's first KPI — and an **activity per day** timeseries of five series — universal tools / project tools / recipe runs / searches / misses, each with its interval total in the legend | the usage journal + the recipe and miss journals, per day; extension KPIs folded from each extension section |
+| Overview | KPI tiles summarizing **every** section — runs, failures, searches, confident hits, hit rate, sessions, search cards shown, executed chains, recipe runs, not found, gate denies + converted %, deploy pass rate, active projects, plus each extension section's first KPI — an **activity per day** timeseries of five series — universal tools / project tools / recipe runs / searches / misses, each with its interval total in the legend — and, below the fold, the **projects** rollup: runs-per-project bars and a sortable per-project table (runs, searches, hit rate, failures, recipes, not found; rows with zero runs **and** zero searches hidden), merged from the old Projects page (owner 19.12; the retired `#projects` link lands here) | the usage journal + the recipe and miss journals, per day; extension KPIs folded from each extension section; projects are the overview buckets rolled up by project (a `cwd` resolves to its git top-level, a linked worktree to its **main** repository) |
 | Tools | runs / unique / failures / median-run-time / p95-run-time KPIs, an **origin** split (layer / project / extension), runs-per-day timeseries, top tools (with each tool's median) and top failures bars, a sortable all-tools table (top 50 by runs, a filter box and a "show all" toggle) with a median-sec column and an Origin column, above it **origin tabs** (All tools / Universal / Project / Extension, each with its row count, declared by the table's `tabs` option). The origin **displays** in the owner's word from one map (`TOOL_STATS_ORIGIN_LABELS`: the bar legend, the tabs, the Origin column through a column's `labels` map, the Overview series), while the stored value stays `layer`; labels collapse a repeated path segment (`logs_.logs_` → `logs_`), the full id rides in the tooltip | run events + per-run durations; origin from the inventory modules, the extension tool roots and the plugin bin shims |
 | Search | finds / confident / hit-rate / followed / zero / cards-shown / not-found KPIs, a search funnel, a searches-per-day timeseries (searches, zero-result, cards shown), a console-style search log (confident ✓ / weak ? / pale-pink misses, ×N collapse, newest first) | find events (probes excluded) + `missing.jsonl` + the find show journal ("Search cards shown") |
 | Recipes | chains-assembled-by-search / executed-chains (distinct + total) / saved-recipes / candidates KPIs, a console-style list of chains the search assembled (per-step verdict, "saved ✓", ×N, newest first), a console-style list of chains actually executed (count, projects, "after search ✓", most frequent first), the save candidates with the search phrases behind each chain (distinct queries most frequent first, ×N per phrase, top 5 with "+N more"; "no search before this chain" when none preceded it) and copyable `tool_recipe_save` commands (refs resolved to an existing file:function, else "needs manual refs"), the saved `.recipe` chains (honest empty state at zero) and a "how to read this" note | the find show journal (`recipes.jsonl`, 2+ steps — assembled chains) + the usage runs (the Tools source, deduped with the unified journal's `tool.run`; a new find cuts a chain) + the real `.recipe/*.jsonl` stores of every known project root (read-only) |
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
-| Tokens & performance | input / output / cache-read / cache-creation / hook-overhead-share / sessions KPIs, two per-day timeseries (input+output; cache-read+creation), top-sessions (labelled by short id + project) and tokens-per-project bars stacked under the input+output chart (`left_below`, so both columns end level), a sortable per-session table (top 20 by total, "show all" toggle; sessions labelled by short id with the full id in a tooltip) | the Claude transcripts (`message.usage`, counts only, deduped by `message.id`) + `hook.timing` for the overhead share |
 | Deploy / integrate | runs / ok-runs / failed-runs / lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns (a step that only ever skipped is hidden) | the unified journal `deploy.integrate` |
 | Tests (Quality group) | tests-now / suite-runs / fast-runs / pass-rate / coverage / median / p95 / failing / run-peak / worker-peak KPIs, a **memory** timeseries (the summed worker peaks and the top worker per full-suite run, with dashed `refs` reference lines for the run's `MemoryMax` cap and its 85 % look share), a runs-per-day chart plotting the total against the `fast`-started subset, a runs-by-trigger stacked chart, a **coverage** timeseries (a `num`/`den` ratio — tool modules with a co-located `*_test.py` over all of them, pooled per day), a duration and a test-count chart, a heaviest-runs table (per run: summed total + worker), a "how to read this" note, plus the kept failing-run console and slowest-test tables | the unified journal `tests.run` / `tests.memory` / `tests.coverage` events (+ the `deploy.integrate` test-step backfill); coverage is counted from the repo's own `.py` tree |
-| Projects | runs-per-project bars, a sortable per-project table (runs, searches, hit rate, failures, recipes, not found); rows with zero runs and zero searches are hidden | the overview buckets rolled up by project; a `cwd` resolves to its git top-level, a linked worktree to its **main** repository |
 
 The terminal summary (`tool_stats_summary`) prints twelve KPI lines with deltas against the previous
 equal interval — runs, failures (rc!=0), searches, hit rate, followed-by-a-run, sessions, recipes
@@ -168,7 +166,7 @@ launch of a top hit within the `TOOL_USAGE_WINDOW_MIN` minutes' window after the
 decided at collect time and bucketed by the search day. "Failures" counts runs with `rc != 0`.
 "Gate denies" counts `deny` + `cancel_once` verdicts; "Converted" is the share of denies that a
 search then a pass converted (below); "Tokens in/out" is the uncached input plus cache-creation over
-the output (cache reads are shown separately in the HTML).
+the output (the page no longer draws token charts — owner 19.12; the terminal line stays).
 
 **Gate effectiveness.** A deny is *converted* when a search (`find.show`) follows it in the same
 session within `TOOL_STATS_GATE_WINDOW_MIN` (10) minutes and then the same action passes — an explicit
@@ -180,7 +178,9 @@ gate in the same session — a false-positive signal (the gate was released, not
 overruns count `hook.timing` events whose `total_ms` exceeded `budget_ms`; record-cap cuts count
 checks skipped with a "stopped over the … ceiling" reason.
 
-**Tokens.** The collector (`tool_stats_tokens`) reuses `claude_session_transcript_index` and counts
+**Tokens.** The token page is gone (owner 19.12) — the collector stays, because the terminal
+`Tokens in/out` line reads it: its buckets ride in the model's `feeds` (`feeds['tokens']`), data no
+page draws. The collector (`tool_stats_tokens`) reuses `claude_session_transcript_index` and counts
 only the four `message.usage` numbers per assistant row, deduplicated by `message.id` — it never reads
 or stores prompt or answer text. An on-disk cache (`~/.cache/clacoto/stats-tokens.json`) keyed by each
 transcript's device/inode/mtime/size skips unchanged files and reads grown files from the last offset,
@@ -218,7 +218,7 @@ and the candidate search phrases (`searches`) reduce to their top words (letter 
 phrases that reduce to the same label merge their counts), and the
 group keys are anonymized (a short hash). `--show-queries` is kept as a deprecated no-op alias (full
 queries are now the default). Either way there is no prompt text, no command bodies, no miss
-`context` (a human's last line) and no transcript text — the tokens section carries counts only.
+`context` (a human's last line) and no transcript text — the token feed carries counts only.
 The header's window label shows the **selected interval** (`7 d`, `30 d`, `90 d`, `all`), not a fixed
 "window 90 d"; the real collected span rides in the label's tooltip (`collected window: N d`, for
 `all` the number of days from the first event to today). On the `30 d` / `90 d` / `all` intervals a
@@ -344,7 +344,7 @@ background refresh shows without a manual reload. The model is embedded as JSON 
 neutralized so a data string cannot close the script block or read as an unfilled token; the
 renderers escape every text node at draw time. A widget spec names a `metric` (or `num`/`den` for a
 rate, or `stat: median|p95` for a duration quantile), an `items` map, an optional `source` section
-(the Projects rollup, or an extension section whose first KPI the Overview folds in), an optional
+(an extension section whose first KPI the Overview folds in), an optional
 `cap` (a table's top-N with a "show all" toggle), an optional `filter: true` (a live filter box over
 the table rows), an optional `tabs` (value tabs over one table field — `{key, all, order?, labels?}`
 names the column/item field, the "everything" tab label, the tab order and the per-value labels; the

@@ -79,10 +79,9 @@ from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_SEARCH_CONFIDENT_SCORE, _tool_stats_anon_key,
                                            _tool_stats_norm, _tool_stats_project_for_cwd,
                                            _tool_stats_quantile, _tool_stats_tool_label,
-                                           _tool_stats_top_words, _tool_stats_words)
+                                           _tool_stats_top_words, _tool_stats_words,
+                                          _tool_stats_known_roots)
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect
-from clacoto.tool_.tool_stats_development import (tool_stats_development_collect,
-                                                  tool_stats_development_roots)
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
 
@@ -92,7 +91,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 14  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 15  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -123,6 +122,10 @@ TOOL_STATS_MODEL_VERSION = 14  # 5: the All tools table declares value `tabs` (o
                               #    section after the miss widgets and carries its `help` lines (the
                               #    old "How to read this" note) on the card; the `search_memory`
                               #    section is gone (owner 19.12)
+                              # 15: Tokens & performance and Development pages removed; Projects merged
+                              #    into the Overview's `below` (owner 19.12). The model gains `feeds`:
+                              #    data no page draws — the transcript tokens ride there for the terminal
+                              #    `Tokens in/out` line (the collector stays, its page does not)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -263,7 +266,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             reduces queries, miss steps and recipe queries to their top words (length >= 4) and
             counts for a shareable page.
         journal_path: the unified event journal file for tests; empty — the default layout. The
-            hooks & gates, deploy/integrate and tokens sections read it (`hook.timing`,
+            hooks & gates, deploy/integrate and the token feed read it (`hook.timing`,
             `gate.decision`, `gate.stray_file`, `deploy.integrate`, `find.show`, `tool.run`).
         tokens_cache_path: the transcript token cache file for tests; empty — the default layout.
         outcome_cache_path: the transcript outcome parse cache file for tests; empty — the default
@@ -276,7 +279,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     Returns:
         dict: the model. Probe/synthetic events are excluded (`tool_usage_event_live`);
         no prompt text, no command bodies, no miss `context`, no transcript text — the report
-        may be shared. The tokens section carries counts only (deduplicated by `message.id`).
+        may be shared. The token feed carries counts only (deduplicated by `message.id`).
     """
     now = float(now or time.time())
     root = _tool_stats_root(root, project) or os.getcwd()
@@ -294,7 +297,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                    or str(r.get('cwd', '')).rstrip(os.sep).rsplit(os.sep, 1)[-1] == short]
         miss_rows = [r for r in miss_rows
                      if _tool_stats_is_dir(r.get('cwd', ''), root) or r.get('project') == short]
-    # The unified event journal feeds the observability sections (hooks & gates, deploy, tokens).
+    # The unified event journal feeds the observability sections (hooks & gates, deploy)
+    # and the token feed (hook.timing overhead spread).
     journal_all = clacoto_journal_load(journal_path, days=days)
     journal = [e for e in journal_all if tool_usage_event_live(e)]
     # The find-show stream ("Search cards shown") must count the same live searches as the finds KPI.
@@ -334,6 +338,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     sections = _tool_stats_sections(show_queries)
     data = {s['id']: {} for s in sections}
     items = {s['id']: {} for s in sections}
+    tokens_data: dict = {}      # the transcript-token feed: no page, the terminal line reads it
+    tokens_items: dict = {}
     origin = _tool_stats_origin_resolver(modules)
     aliases = _tool_stats_session_aliases(events, recipes, journal, root)
     # Synthetic searches: the search machinery's own bench/probe records carry a module label
@@ -362,17 +368,19 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     tool_stats_memory_collect(events, root, items['search'], show_queries=show_queries)
     _tool_stats_journal_buckets(journal, data, items, recipes_path, root=root, aliases=aliases,
                                 recipe_show_keys=recipe_show_keys)
+    # Tokens (owner 19.12): the page is gone — Clacoto is not about token accounting — but the
+    # terminal `cct stats` line "Tokens in/out" stays, so the collector stays too. Its buckets ride
+    # in the model's `feeds`, not in a section: the feeds carry data no page draws, the summary
+    # reads them through `_tool_stats_aggregate`, the page never sees them.
     tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
-                              data['tokens'], items['tokens'])
+                              tokens_data, tokens_items)
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
     # Code lint: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
     tool_stats_lint_collect(journal, data['code_lint'], items['code_lint'])
-    # Development: tool adds/improves read from the git history of the roots the stats knows.
-    # The same roots the Tests page counts coverage over — derived once, shared.
-    known_roots = tool_stats_development_roots(root)
-    tool_stats_development_collect(known_roots, since_ts, now,
-                                   data['development'], items['development'])
+    # The roots the stats knows: repos whose tool files the Tests page counts coverage over.
+    # (The Development page that also read them is gone — owner 19.12.)
+    known_roots = _tool_stats_known_roots(root)
     # Coverage: tool modules with a co-located `*_test.py` over all of them, per repo per day.
     # The buckets are always a read; only the machine-wide refresh records today's snapshots.
     pending_coverage = tool_stats_tests_coverage_collect(known_roots, journal, data['clacoto'], now=now)
@@ -468,6 +476,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         },
         'days': day_list,
         'sections': sections,
+        # The feeds: data the model carries that no page draws — the terminal summary reads them.
+        'feeds': {'tokens': {'data': tokens_data, 'items': tokens_items}},
     }
 
 
@@ -1342,7 +1352,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     """
     return [
         {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1,
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'activity', 'right': ['kpi_list'], 'below': []},
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'activity', 'right': ['kpi_list'],
+                    'below': ['proj_runs', 'proj_table', 'proj_note']},
          'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Tool runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'failures', 'label': 'Failures (rc!=0)', 'metric': 'failures',
@@ -1366,14 +1377,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'source': 'hooks', 'invert': True},
             {'type': 'kpi', 'id': 'gate_converted', 'label': 'Gate denies converted',
              'num': 'converted', 'den': 'denies', 'format': 'pct', 'source': 'hooks'},
-            {'type': 'kpi', 'id': 'tokens_total', 'label': 'Tokens (all kinds)',
-             'metric': 'tokens_total', 'source': 'tokens'},
             {'type': 'kpi', 'id': 'deploy_pass', 'label': 'Deploy pass rate', 'num': 'ok_runs',
              'den': 'runs', 'format': 'pct', 'source': 'deploy'},
             {'type': 'kpi', 'id': 'clacoto_runs', 'label': 'Suite runs', 'metric': 'runs',
              'source': 'clacoto'},
-            {'type': 'kpi', 'id': 'dev_added', 'label': 'Tools added', 'metric': 'dev_added',
-             'source': 'development'},
             # The Retro section's key number on the Overview (a base section — declared here, not
             # folded in at collect time like an extension's first KPI).
             {'type': 'kpi', 'id': 'retro_gaps', 'label': 'Tool-gap candidates',
@@ -1394,6 +1401,28 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                         {'label': 'Searches', 'metric': 'searches', 'kind': 'neutral4'},
                         {'label': 'Misses', 'metric': 'miss_events', 'kind': 'failure'}]},
             {'type': 'kpilist', 'id': 'kpi_list', 'title': 'Key numbers'},
+            # Projects, merged into the Overview (owner 19.12): the same three blocks the old
+            # Projects page drew, reading the Overview's own per-day×project buckets. The retired
+            # `#projects` link opens this page scrolled to the block.
+            {'type': 'bar', 'id': 'proj_runs', 'title': 'Runs per project',
+             'items': 'projects', 'value': 'runs', 'top': 15, 'kind': 'neutral'},
+            {'type': 'table', 'id': 'proj_table', 'title': 'Projects',
+             'items': 'projects', 'hide_zero': ['runs', 'searches'],
+             'columns': [{'label': 'Project', 'key': 'key'}, {'label': 'Runs', 'key': 'runs'},
+                         {'label': 'Searches', 'key': 'searches'},
+                         {'label': 'Hit rate', 'key': 'searches_hits', 'per': 'searches',
+                          'format': 'pct'},
+                         {'label': 'Failures', 'key': 'failures'},
+                         {'label': 'Search cards shown', 'key': 'recipes_shown'},
+                         {'label': 'Not found', 'key': 'miss_events'}]},
+            {'type': 'list', 'id': 'proj_note', 'title': 'Attribution', 'lines': [
+                'Projects are attributed by cwd resolved to the git MAIN repository: a linked '
+                'worktree (.claude/worktrees/*, an integrate checkout) counts under its project, '
+                'a repo subfolder under the repo top-level. Old records without cwd fall back to '
+                'the session map and the journal label.',
+                'Synthetic temp folders (/tmp, pytest trees) are dropped; a project with neither '
+                'runs nor searches in the interval is hidden.',
+                'Search labels may be module names — the cwd and the session map win over them.']},
         ]},
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day', 'left_below': ['origin_split'],
@@ -1844,49 +1873,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'Source: the unified event journal (hook.timing, gate.decision, gate.stray_file, '
                 'find.show, tool.run); live events only.']},
         ]},
-        {'id': 'tokens', 'title': 'Tokens & performance', 'group': 'Performance', 'order': 7,
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'tokens_io_day',
-                    'left_below': ['proj_tokens'],
-                    'right': ['tokens_cache_day', 'top_sessions'],
-                    'below': ['sessions_table', 'tokens_note']},
-         'widgets': [
-            {'type': 'kpi', 'id': 'tokens_input', 'label': 'Input (uncached)', 'metric': 'tokens_input'},
-            {'type': 'kpi', 'id': 'tokens_output', 'label': 'Output', 'metric': 'tokens_output'},
-            {'type': 'kpi', 'id': 'tokens_cache_read', 'label': 'Cache read',
-             'metric': 'tokens_cache_read'},
-            {'type': 'kpi', 'id': 'tokens_cache_creation', 'label': 'Cache creation',
-             'metric': 'tokens_cache_creation'},
-            {'type': 'kpi', 'id': 'overhead', 'label': 'Hook overhead share', 'num': 'hook_ms',
-             'den': 'span_ms', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'sessions', 'label': 'Sessions with tokens',
-             'items': 'session_tokens', 'agg': 'keys'},
-            {'type': 'timeseries', 'id': 'tokens_io_day', 'title': 'Input & output per day',
-             'series': [{'label': 'Input', 'metric': 'tokens_input', 'kind': 'neutral'},
-                        {'label': 'Output', 'metric': 'tokens_output', 'kind': 'neutral2'}]},
-            {'type': 'timeseries', 'id': 'tokens_cache_day', 'title': 'Cache read & creation per day',
-             'series': [{'label': 'Cache read', 'metric': 'tokens_cache_read', 'kind': 'neutral'},
-                        {'label': 'Cache creation', 'metric': 'tokens_cache_creation', 'kind': 'neutral2'}]},
-            {'type': 'bar', 'id': 'top_sessions', 'title': 'Top sessions by tokens',
-             'items': 'session_tokens', 'value': 0, 'top': 10, 'label_project': True},
-            {'type': 'bar', 'id': 'proj_tokens', 'title': 'Tokens per project', 'source': 'tokens',
-             'items': 'projects', 'value': 'tokens_total', 'top': 15},
-            {'type': 'table', 'id': 'sessions_table', 'title': 'Sessions', 'items': 'session_tokens',
-             'cap': 20,
-             'columns': [{'label': 'Session', 'key': 'key'}, {'label': 'Project', 'key': 'project'},
-                         {'label': 'Total', 'key': 0}, {'label': 'Input', 'key': 1},
-                         {'label': 'Output', 'key': 2}, {'label': 'Cache read', 'key': 3},
-                         {'label': 'Cache create', 'key': 4}]},
-            {'type': 'list', 'id': 'tokens_note', 'title': 'How to read this', 'lines': [
-                'Counts only, from the Claude transcripts (message.usage), deduplicated by '
-                'message.id — no prompt or answer text is read or stored. Input is the uncached '
-                'input; cache read repeats the context every step and is shown separately.',
-                'Hook overhead share: the sum of hook.timing total_ms over the sessions\' wall '
-                'span (transcript last write minus first entry), spread across active days in '
-                'proportion to the day\'s tokens. An estimate — only sessions with a transcript '
-                'contribute.',
-                'The collector caches each transcript by mtime/size, so an unchanged file is not '
-                'read again and cct stats stays fast.']},
-        ]},
         {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'deploy_day',
                     'right': ['repos_bar'], 'below': ['repos_table', 'steps_table', 'deploy_note']},
@@ -1925,43 +1911,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'skipped steps carry no measured duration and stay out of p50/p95.',
                 'Source: the unified event journal (deploy.integrate); live events only.']},
         ]},
-        {'id': 'development', 'title': 'Development', 'group': 'Quality', 'order': 9,
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'dev_day',
-                    'right': ['kpi_list'], 'below': ['added', 'improved']},
-         'widgets': [
-            {'type': 'kpi', 'id': 'dev_added', 'label': 'Tools added', 'metric': 'dev_added'},
-            {'type': 'kpi', 'id': 'dev_improved', 'label': 'Tools improved',
-             'agg': 'keys', 'items': 'improved'},
-            {'type': 'kpi', 'id': 'dev_commits', 'label': 'Tool commits', 'metric': 'dev_commits'},
-            {'type': 'timeseries', 'id': 'dev_day', 'title': 'Tool development per day',
-             'series': [{'label': 'Added', 'metric': 'dev_added', 'kind': 'success'},
-                        {'label': 'Commits', 'metric': 'dev_commits', 'kind': 'neutral'}]},
-            {'type': 'kpilist', 'id': 'kpi_list', 'title': 'Key numbers'},
-            {'type': 'console', 'id': 'added', 'title': 'Tools added', 'items': 'added', 'top': 30},
-            {'type': 'console', 'id': 'improved', 'title': 'Tools improved',
-             'items': 'improved', 'top': 30},
-        ]},
-        {'id': 'projects', 'title': 'Projects', 'group': 'Projects', 'order': 12, 'widgets': [
-            {'type': 'bar', 'id': 'proj_runs', 'title': 'Runs per project', 'source': 'overview',
-             'items': 'projects', 'value': 'runs', 'top': 15, 'kind': 'neutral'},
-            {'type': 'table', 'id': 'proj_table', 'title': 'Projects', 'source': 'overview',
-             'items': 'projects', 'hide_zero': ['runs', 'searches'],
-             'columns': [{'label': 'Project', 'key': 'key'}, {'label': 'Runs', 'key': 'runs'},
-                         {'label': 'Searches', 'key': 'searches'},
-                         {'label': 'Hit rate', 'key': 'searches_hits', 'per': 'searches',
-                          'format': 'pct'},
-                         {'label': 'Failures', 'key': 'failures'},
-                         {'label': 'Search cards shown', 'key': 'recipes_shown'},
-                         {'label': 'Not found', 'key': 'miss_events'}]},
-            {'type': 'list', 'id': 'proj_note', 'title': 'Attribution', 'lines': [
-                'Projects are attributed by cwd resolved to the git MAIN repository: a linked '
-                'worktree (.claude/worktrees/*, an integrate checkout) counts under its project, '
-                'a repo subfolder under the repo top-level. Old records without cwd fall back to '
-                'the session map and the journal label.',
-                'Synthetic temp folders (/tmp, pytest trees) are dropped; a project with neither '
-                'runs nor searches in the interval is hidden.',
-                'Search labels may be module names — the cwd and the session map win over them.']},
-        ]},
+
     ]
 
 
@@ -2588,14 +2538,12 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
-    """Keep only the top-N text-heavy item maps (search log, misses, ranking, recipe chains, the suite
-    and development logs) — the embedded file stays small. Count maps keep the most frequent keys; a
+    """Keep only the top-N text-heavy item maps (search log, misses, ranking, recipe chains, the suite logs) — the embedded file stays small. Count maps keep the most frequent keys; a
     console log of one-off events (failing runs) keeps the newest by timestamp instead."""
     for sid, names in (('search', ('misses', 'searchlog', 'ranking')),
                        ('recipes', ('recipes', 'chains', 'executed')),
                        ('clacoto', ('slowest', 'mem_runs')),
-                       ('code_lint', ('lint_debt',)),
-                       ('development', ('added', 'improved'))):
+                       ('code_lint', ('lint_debt',))):
         for name in names:
             totals = Counter()
             for day in data[sid].values():
@@ -2688,6 +2636,8 @@ def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str
     the median/p95 over any interval; the quantile helper `_tool_stats_quantile` mirrors the JS one.
     """
     sec = next((s for s in model.get('sections') or [] if s.get('id') == section_id), None)
+    if sec is None:   # a feed (model['feeds'][id]) — data no page draws; the JS mirror never reads feeds
+        sec = (model.get('feeds') or {}).get(section_id)
     metrics, merged, sessions, tool_durs = {}, {}, set(), {}
     if not sec:
         return {'metrics': metrics, 'items': merged, 'sessions': sessions, 'tool_durs': tool_durs}

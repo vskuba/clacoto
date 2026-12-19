@@ -47,8 +47,8 @@ def tool_stats_memory_roots(events, root='') -> list:
     if root:
         cwds.add(str(root))
     try:
-        from clacoto.tool_.tool_stats_development import tool_stats_development_roots  # noqa: PLC0415
-        cwds |= {str(one) for one in tool_stats_development_roots(root or None)}
+        from clacoto.tool_.tool_stats_base import _tool_stats_known_roots  # noqa: PLC0415
+        cwds |= {str(one) for one in _tool_stats_known_roots(root or None)}
     except Exception:  # noqa: BLE001 — the discovery is a bonus; the cwds alone are enough
         pass
     roots: dict = {}

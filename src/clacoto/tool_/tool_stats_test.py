@@ -370,13 +370,16 @@ def test_recipes_chain_marks(tmp_path):
 
 
 def test_model_shape_and_sections(tmp_path):
-    """The model carries version, live meta, ordered days and the twelve sections with widget specs."""
+    """The model carries version, live meta, ordered days and the nine sections with widget specs."""
     model = _model(tmp_path)
     assert model['version'] == TOOL_STATS_MODEL_VERSION and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'retro', 'clacoto',
-                   'code_lint', 'hooks', 'tokens', 'deploy', 'development', 'projects']
+                   'code_lint', 'hooks', 'deploy']   # owner 19.12: tokens/dev/projects pages are gone
+    # the transcript-token feed rides outside the sections: no page draws it, the summary reads it
+    assert set(model['feeds']) == {'tokens'}
+    assert {'data', 'items'} <= set(model['feeds']['tokens'])
     assert model['days'] and model['days'] == sorted(model['days'])
     for section in model['sections']:
         assert {'id', 'title', 'group', 'order', 'data', 'items', 'widgets'} <= set(section)
@@ -465,15 +468,6 @@ def test_overview_activity_series_read_per_day_buckets(tmp_path):
                  if w['id'] == 'activity')
     for series in chart['series']:
         assert series['metric'] in metrics, series['metric']
-
-
-def test_model_tokens_layout_keeps_both_columns_two_cards(tmp_path):
-    """Tokens & performance: the per-project bars stack under the input+output chart, so the left
-    column mirrors the right's two cards and the balanced columns end level."""
-    model = _model(tmp_path)
-    layout = next(s for s in model['sections'] if s['id'] == 'tokens')['layout']
-    assert layout['left'] == 'tokens_io_day' and layout['left_below'] == ['proj_tokens']
-    assert layout['right'] == ['tokens_cache_day', 'top_sessions']
 
 
 def test_model_buckets_per_day_and_project(tmp_path):
@@ -859,7 +853,7 @@ def test_overview_summarizes_every_section_and_mirror(tmp_path):
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
     kpis = {w['id']: w for w in ov['widgets'] if w['type'] == 'kpi'}
     for kid in ('confident_hits', 'recipes_exec', 'gate_denies', 'gate_converted',
-                'tokens_total', 'deploy_pass', 'clacoto_runs', 'dev_added', 'active_projects'):
+                'deploy_pass', 'clacoto_runs', 'active_projects'):
         assert kid in kpis, kid
     val = lambda kid: tool_stats_kpi_value(model, 'overview', kpis[kid], days)
     assert val('gate_denies') == 3

@@ -23,9 +23,9 @@ def only_temp_roots(monkeypatch):
     """Pin the machine's own roots (the layer checkout, the extensions) out: the temp dirs are the world.
 
     A machine-wide report legitimately lists what THIS machine learned, so the collector takes the
-    development roots too; these tests count rows, so they ask for the temp stores only.
+    known roots too; these tests count rows, so they ask for the temp stores only.
     """
-    monkeypatch.setattr('clacoto.tool_.tool_stats_development.tool_stats_development_roots',
+    monkeypatch.setattr('clacoto.tool_.tool_stats_base._tool_stats_known_roots',
                         lambda root='': [])
 
 
@@ -122,7 +122,7 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 14
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 15
     sections = [section['id'] for section in model['sections']]
     assert 'search_memory' not in sections
     section = next(one for one in model['sections'] if one['id'] == 'search')

@@ -75,7 +75,7 @@ def test_live_run_buckets_and_items():
 
 def test_clacoto_kpi_mirror(tmp_path, monkeypatch):
     """The Clacoto KPIs mirror the page: last collected, run count, full pass rate, full quantiles."""
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     journal = [_step(NOW - 86400 * 5, 'ok', 100.0, '8000 passed in 100s'),
                _step(NOW - 86400 * 4, 'fail', 90.0, '2 failed, 7998 passed in 90s'),
                _run(NOW - 7200, failed=3, passed=8190, collected=8204, exitstatus=1, seconds=130.0),
@@ -98,7 +98,7 @@ def test_clacoto_kpi_mirror(tmp_path, monkeypatch):
 
 def test_clacoto_empty_when_no_runs(tmp_path, monkeypatch):
     """No suite runs at all: the KPIs read zero / n/a, never a crash, and the lists are empty."""
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     model = _model_with([], tmp_path)
     cl = next(s for s in model['sections'] if s['id'] == 'clacoto')
     kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
@@ -195,7 +195,7 @@ def test_memory_kpis_are_the_window_max(tmp_path, monkeypatch):
 
     Search: memory kpi window max, run peak rss max in window, worker peak max not last day.
     """
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     journal = [_ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'run': 'a-1',
                                     'workers': {'gw0': 2800.0}, 'total_mib': 2900.0,
                                     'cap_mib': 3072.0}, NOW - 86400 * 2),
@@ -320,7 +320,7 @@ def test_coverage_kpi_mirror(tmp_path, monkeypatch):
 
     Search: coverage kpi mirror pct, fast runs kpi value.
     """
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     journal = [_run(NOW - 3600, trigger='integrate', fast=True, collected=10,
                     passed=10, seconds=5.0, suite='partial'),
                _ev('tests.coverage', {'repo': 'clacoto', 'tested': 3, 'total': 4, 'pct': 75.0},
@@ -340,7 +340,7 @@ def test_fast_tile_dash_when_no_run_could_be_fast(tmp_path, monkeypatch):
 
     Search: fast runs kpi dash na, born day marker history, no capable integrate runs.
     """
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_development_roots', lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     for name in ('a', 'b', 'c'):
         (tmp_path / name).mkdir()
     kpi = {'type': 'kpi', 'id': 'fast_runs', 'metric': 'runs_fast', 'capable': 'runs_integrate',

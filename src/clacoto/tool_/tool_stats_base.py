@@ -18,6 +18,7 @@ What lives here:
   synthetic-cwd check (`_tool_stats_cwd_synthetic`) and the per-cwd answer cache;
 * `_tool_stats_tool_label` — the readable tool label (consecutive duplicate path segments collapse);
 * `_tool_stats_quantile` — the nearest-rank quantile the Tests section's JS mirror follows;
+* `_tool_stats_known_roots` — the repositories the stats knows (coverage counts over their files);
 * `TOOL_STATS_SEARCH_CONFIDENT_SCORE` — the score at or above which a find is "confident".
 
 Every name here is private to the report family (the constant is the documented verdict
@@ -29,6 +30,7 @@ import os
 import re
 import subprocess
 from collections import Counter
+from pathlib import Path
 
 # The search-log verdict marks mirror the PostToolUse show hook: a confident exact match is a green
 # ✓, a found-but-not-confident hit a yellow ?, a miss pale-pink "nothing found". The find.show event
@@ -156,3 +158,40 @@ def _tool_stats_tool_label(key: str) -> str:
         if not parts or parts[-1] != piece:
             parts.append(piece)
     return '.'.join(parts)
+
+
+def _tool_stats_known_roots(root: str = '') -> list:
+    """The repositories the stats knows: the collection root's main checkout, the layer
+    checkout and the installed extensions' tool roots — deduped by resolved main root.
+
+    Search: roots the stats collection knows, coverage roots, layer and project roots.
+
+    The Tests page counts tool-file coverage over these repos. Read by the hub and by
+    `tool_stats_memory`; the Development page that also read them is gone (owner 19.12).
+    """
+    from clacoto.config_.config_root import (config_root_layer_checkout,  # noqa: PLC0415
+                                             config_root_main_root)
+    bases = [Path(root) if root else Path.cwd()]
+    layer = config_root_layer_checkout(__file__)
+    if layer is not None:
+        bases.append(layer)
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots  # noqa: PLC0415
+        from clacoto.clacoto.clacoto_stats_sections import (clacoto_stats_plugin_tool_roots,  # noqa: PLC0415
+                                                            clacoto_stats_sidecar_tool_roots)
+        bases.extend(Path(one) for one in clacoto_extensions_tool_roots())
+        bases.extend(Path(one) for one in clacoto_stats_plugin_tool_roots())
+        bases.extend(Path(one) for one in clacoto_stats_sidecar_tool_roots())
+    except Exception:                    # noqa: BLE001 — discovery is optional context, never fatal
+        pass
+    out, seen = [], set()
+    for base in bases:
+        try:
+            main = config_root_main_root(base.resolve())
+        except Exception:                # noqa: BLE001 — a bad root just stays out
+            continue
+        key = str(main)
+        if key not in seen and main.is_dir():
+            seen.add(key)
+            out.append(main)
+    return out
