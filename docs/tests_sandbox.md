@@ -58,7 +58,23 @@ A run that truly cannot be sandboxed opts out with `--no-sandbox` on the CLI or 
 in the environment; the env weighs the same from any entrance — the wrapper CLI and a plain pytest
 re-exec. The marker still says "the wrapper saw this run" so the plugin does not re-exec.
 
-## 7. How to check
+## 7. What the run leaves behind
+
+A run cleans up after itself. The isolation plugin points pytest's basetemp inside the run's fresh
+home (`<run home>/basetemp`, a per-process dir inside it), so everything a run makes — the
+per-test homes, the xdist worker dirs, the neutral cwd stand — lives in one tree. The wrapper then:
+
+* **a passed run** (exit 0) removes the whole fresh home;
+* **a failed run** keeps only `basetemp` — with the strict retention defaults the plugin sets
+  for every suite (`tmp_path_retention_count = 1`, `tmp_path_retention_policy = "failed"`) only the
+  failed tests' dirs are inside — and prints on stderr where they are;
+* **a crashed run** (fail-closed exit 70) removes the whole fresh home like a pass.
+
+Interrupted runs leave orphans: at the start of every run the wrapper sweeps `/tmp` for
+`clacoto-tests-sandbox-*` dirs older than six hours whose recorded `owner.pid` is dead, and removes
+them. A live run's dir — fresh mtime, live pid — is never touched.
+
+## 8. How to check
 
 ```bash
 # the wrapper runs a command in the sandbox

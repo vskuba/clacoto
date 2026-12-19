@@ -29,12 +29,21 @@ subscriber moves the suite events into the real machine journal, keeping a perso
 a card/probe run synthetic. The real home stays read-only inside the sandbox: the write happens
 here, outside, after the child exits. No subscriber — no relay, the cleanup still runs.
 
+The cleanup splits by the exit code: a passed run removes the whole run tree — the sandbox home
+with the pytest basetemp inside it (per-test homes, xdist worker dirs); a failed run keeps only
+its basetemp, where the failed tests' `tmp_path` dirs stay for inspection, and prints where they
+are. A wrapper that died before its cleanup ran left its run root behind: every run root names
+its owner in `owner.pid`, and the sweep on the next start removes the roots of dead wrappers
+older than `TESTS_SANDBOX_ORPHAN_HOURS` — a live run always holds its own dir.
+
 A run that already carries the marker — a nested re-exec from inside a sandbox — does not wrap
 again: it runs directly in the sandbox it is already in, with a fresh home of its own. The sandbox
 shape is inherited by child processes, so a nested bwrap is not needed (and, on a machine whose
 AppArmor strips capabilities from bwrap children, is not even possible).
 
-Search: OS sandbox for test runs, bubblewrap read-only real home, pytest sandbox wrapper tool
+Search: OS sandbox for test runs, bubblewrap read-only real home, pytest sandbox wrapper tool,
+pass fail cleanup split remove whole tree keep tmp_path dirs, orphan run root sweep dead
+wrapper pid, pytest basetemp under the sandbox home one tree.
 """
 import os
 import shutil
@@ -42,6 +51,7 @@ import site
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Optional, Sequence, Tuple, Union
 
@@ -81,6 +91,20 @@ TESTS_SANDBOX_XDG_DIRS = (('XDG_CACHE_HOME', '.cache'), ('XDG_CONFIG_HOME', '.co
 
 # The prefix of the fresh temp home made for one run.
 TESTS_SANDBOX_FRESH_PREFIX = 'clacoto-tests-sandbox-'
+
+# The run's pytest basetemp lives inside the fresh home under this name — the isolation plugin
+# points `config.option.basetemp` at it, so the whole tmp tree of a sandboxed run (per-test homes,
+# xdist worker dirs, the neutral cwd stand) is one directory the wrapper can remove when the run
+# passes, and keep (minus the rest of the home) when it fails.
+TESTS_SANDBOX_BASETEMP_NAME = 'basetemp'
+
+# The pid file inside a run root: the wrapper's own process id. The orphan sweep reads it — a run
+# root whose pid names a dead process is a wrapper that died before its cleanup ran.
+TESTS_SANDBOX_PID_NAME = 'owner.pid'
+
+# A run root older than this whose owner pid is dead is an orphan: the sweep on the next start
+# removes it. A live run holds its own dir however old it gets — the sweep never touches it.
+TESTS_SANDBOX_ORPHAN_HOURS = 6
 
 # The availability answers, cached per real home: the suite pays the probe once, not per run.
 _TESTS_SANDBOX_AVAIL: dict = {}
@@ -207,12 +231,18 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
 
     The sandboxed mode: a fresh temp home for the run (`HOME` and the XDG dirs point at it), the
     real home read-only, the command's exit code passed through as it is; the suite events the child
-    wrote into that home are relayed to the real journal through the seam, then the fresh home is
-    removed. A run that already carries the marker is already inside a sandbox: the command
+    wrote into that home are relayed to the real journal through the seam, then the cleanup runs.
+    A run that already carries the marker is already inside a sandbox: the command
     runs directly — it inherits the sandbox's mounts, the real home is already read-only — and still
     gets a fresh home of its own (its suite events relay into the enclosing run's journal, which the
     outermost wrapper persists). The opt-out mode: the command runs in the environment as given —
     the marker and the real home are still set, so a nested plugin sees the run was seen.
+
+    The cleanup splits by the exit code: a passed run (or a crash before the child started — no run
+    to inspect) removes the whole run tree, the sandbox home with the pytest basetemp inside it; a
+    failed run keeps only its basetemp — the failed tests' `tmp_path` dirs stay for inspection — and
+    prints where they are (`_tests_sandbox_cleanup`). Before anything else the sweep removes the run
+    roots of wrappers that died before their cleanup ran (`tests_sandbox_sweep_orphans`).
 
     Args:
         command: the command to run — an argv sequence (a bare string would be one word).
@@ -229,26 +259,33 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
     # The env opt-out weighs the same as the CLI flag (`docs/tests_sandbox.md` § 6), and the
     # check lives here so every entrance — the wrapper CLI and the autorun hook — honours it.
     opt_out = opt_out or base.get(TESTS_SANDBOX_OFF_ENV) == TESTS_SANDBOX_OFF_VALUE
+    # Before anything else: the run roots of wrappers that died before their cleanup are swept.
+    tests_sandbox_sweep_orphans()
     real = tests_sandbox_home(home)
     child = tests_sandbox_child_env(real, opt_out=opt_out, env=env)
     if opt_out:
         return _tests_sandbox_spawn(command, child, cwd)
     fresh = child['HOME']
+    # The run root names its owner: the orphan sweep on a later start reads this pid.
+    _tests_sandbox_write_pid(fresh)
+    code = TESTS_SANDBOX_CRASH
     try:
         if os.environ.get(TESTS_SANDBOX_MARKER_ENV):
-            return _tests_sandbox_spawn(command, child, cwd)
-        if not tests_sandbox_available(real):
+            code = _tests_sandbox_spawn(command, child, cwd)
+        elif not tests_sandbox_available(real):
             print(_tests_sandbox_unavailable(real), file=sys.stderr)
-            return TESTS_SANDBOX_CRASH
-        # The repo/worktree stays writable even when it lives under the real home: bind it back on
-        # top of the read-only home, so a test may write its cache and artifacts there.
-        run_cwd = str(Path(cwd or os.getcwd()).resolve())
-        extra = ['--bind', run_cwd, run_cwd]
-        # The real user site-packages stay readable under the fresh home: a child python whose HOME
-        # is the fresh temp dir still finds the third-party packages the user installed there.
-        extra += _tests_sandbox_user_site_binds(real, fresh)
-        return _tests_sandbox_spawn(
-            tests_sandbox_bwrap(real, command, extra), child, cwd)
+            code = TESTS_SANDBOX_CRASH
+        else:
+            # The repo/worktree stays writable even when it lives under the real home: bind it back on
+            # top of the read-only home, so a test may write its cache and artifacts there.
+            run_cwd = str(Path(cwd or os.getcwd()).resolve())
+            extra = ['--bind', run_cwd, run_cwd]
+            # The real user site-packages stay readable under the fresh home: a child python whose HOME
+            # is the fresh temp dir still finds the third-party packages the user installed there.
+            extra += _tests_sandbox_user_site_binds(real, fresh)
+            code = _tests_sandbox_spawn(
+                tests_sandbox_bwrap(real, command, extra), child, cwd)
+        return code
     finally:
         # The suite events the child wrote into its ephemeral home journal must survive the
         # cleanup: the seam's core subscriber moves them into the real machine journal (the
@@ -256,7 +293,7 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
         # Failure-soft: no subscriber or a broken relay never blocks the cleanup.
         tests_seam.tests_seam_relay(fresh, {'home': str(real),
                                             'cwd': str(Path(cwd or os.getcwd()).resolve())})
-        shutil.rmtree(fresh, ignore_errors=True)
+        _tests_sandbox_cleanup(fresh, code)
 
 
 def tests_sandbox_argv(argv: Sequence) -> Tuple[list, bool]:
@@ -318,8 +355,116 @@ def tests_sandbox_autorun(config) -> Optional[int]:
         return TESTS_SANDBOX_CRASH
 
 
+def tests_sandbox_sweep_orphans(root=None, hours=None) -> list:
+    """Remove the orphaned run roots of dead wrappers from the temp dir.
+
+    Search: sandbox orphan sweep, dead wrapper run root cleanup, stale sandbox temp dirs.
+
+    A run root older than `hours` whose `owner.pid` names a dead process — or that carries no pid
+    at all — is a wrapper that died before its cleanup ran; its tree is removed. A live wrapper's
+    pid always holds its own dir, however old the run: the sweep never removes what a live run
+    still owns. Only dirs carrying `TESTS_SANDBOX_FRESH_PREFIX` are considered — nothing else in
+    the temp dir is the wrapper's to remove.
+
+    Args:
+        root: the temp dir to sweep; empty — `tempfile.gettempdir`.
+        hours: the age threshold; empty — `TESTS_SANDBOX_ORPHAN_HOURS`.
+
+    Returns:
+        list: the paths removed, in directory order.
+    """
+    root = Path(root or tempfile.gettempdir())
+    hours = TESTS_SANDBOX_ORPHAN_HOURS if hours is None else hours
+    now = time.time()
+    removed = []
+    try:
+        entries = sorted(root.iterdir())
+    except OSError:
+        return removed
+    for entry in entries:
+        if not entry.name.startswith(TESTS_SANDBOX_FRESH_PREFIX) or not entry.is_dir():
+            continue
+        try:
+            if now - entry.stat().st_mtime <= hours * 3600:
+                continue
+        except OSError:
+            continue
+        if not _tests_sandbox_pid_dead(entry / TESTS_SANDBOX_PID_NAME):
+            continue
+        shutil.rmtree(entry, ignore_errors=True)
+        removed.append(str(entry))
+    return removed
+
+
+def _tests_sandbox_write_pid(fresh: str) -> None:
+    """Record the wrapper's pid inside its run root — the orphan sweep reads it.
+
+    Search: sandbox run owner pid file, orphan detection of dead wrapper processes.
+
+    A run root whose pid names a dead process (or that carries no pid at all) is the work of a
+    wrapper that died before its cleanup ran; the sweep on the next start removes it once it is
+    older than `TESTS_SANDBOX_ORPHAN_HOURS`. Failure-soft: a missing pid file only weakens the
+    sweep's liveness check, it never breaks the run.
+    """
+    try:
+        Path(fresh, TESTS_SANDBOX_PID_NAME).write_text(f'{os.getpid()}\n')
+    except OSError:
+        pass
+
+
+def _tests_sandbox_pid_dead(pid_path) -> bool:
+    """True when the pid file names a dead process — or carries no readable pid at all.
+
+    Search: pid liveness check for the orphan sweep, dead process detection by pid file.
+    """
+    try:
+        pid = int(pid_path.read_text().strip())
+    except (OSError, ValueError):
+        return True  # no pid recorded: an old root with no owner is a dead wrapper's
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        return False  # the pid exists but is not ours to signal — treat it as alive
+    return False
+
+
+def _tests_sandbox_cleanup(fresh: str, code: int) -> None:
+    """The run's cleanup: a passed run leaves nothing, a failed run keeps only its pytest dirs.
+
+    Search: sandbox run cleanup pass remove fail keep tmp_path dirs, print kept dirs location.
+
+    A passed run (exit 0) removes the whole run tree — the sandbox home with the pytest basetemp
+    inside it (per-test homes, xdist worker dirs, the neutral cwd stand). A crash before the child
+    started (no run to inspect) does the same. A failed child that materialized its basetemp keeps
+    only the basetemp — the failed tests' `tmp_path` dirs, where pytest's strict retention policy
+    leaves them — and prints where they are; the rest of the run home (XDG seeds, the pid file) is
+    removed. A failed run that never reached pytest leaves nothing to inspect — the tree goes.
+    """
+    root = Path(fresh)
+    keep = root / TESTS_SANDBOX_BASETEMP_NAME
+    if code not in (0, TESTS_SANDBOX_CRASH) and keep.is_dir():
+        try:
+            entries = sorted(root.iterdir())
+        except OSError:
+            entries = []
+        for entry in entries:
+            if entry == keep:
+                continue
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry, ignore_errors=True)
+            else:
+                entry.unlink(missing_ok=True)
+        print(f'{TESTS_SANDBOX_MARKER_ENV}: the run failed (exit {code}) — the failed tests kept '
+              f'their tmp_path dirs at {keep}', file=sys.stderr)
+        return
+    shutil.rmtree(fresh, ignore_errors=True)
+
+
 def _tests_sandbox_fresh_home() -> str:
-    """A fresh temp dir for the run's own home; the caller removes it after the run.
+    """A fresh temp dir for the run's own home; the caller removes it after the run, by the
+    pass/fail split of `_tests_sandbox_cleanup`.
 
     Search: make a fresh temp home for one sandboxed run.
     """
