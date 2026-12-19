@@ -61,7 +61,9 @@ import sys
 # `clacoto_hook_main` grown to take the target from an env var and cap a row by its wait;
 # the ship seams close with the one retried gh/git runner of the commit package
 # (`commit_pr_retry`, `commit_pr_gh`), which the ship and the env sync each kept beside
-# their own commands.
+# their own commands; and the unit-install seam (`systemd_service_install`) lets a plugin
+# installer keep its templates and paths while the base owns the
+# compare/backup/reload/enable order.
 CLACOTO_API_LEVEL = 10
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
@@ -147,6 +149,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_hook:clacoto_hook_main',
     'clacoto.commit_.commit_pr:commit_pr_retry',
     'clacoto.commit_.commit_pr:commit_pr_gh',
+    'clacoto.systemd_.systemd_service:systemd_service_install',
 )
 
 

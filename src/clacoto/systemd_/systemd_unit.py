@@ -64,7 +64,7 @@ def systemd_unit_backup(path: Path, now=None) -> Path:
 
 
 def systemd_unit_install(unit_path: Path, text: str, service: str, *, dry_run: bool = False,
-                         now=None, runner=None) -> dict:
+                         now=None, runner=None, skip_unchanged: bool = False) -> dict:
     """Write a user unit, back up a differing previous one, reload and enable it; returns a report.
 
     Search: install user unit, write systemd unit file, daemon-reload enable now service,
@@ -77,11 +77,15 @@ def systemd_unit_install(unit_path: Path, text: str, service: str, *, dry_run: b
         dry_run: announce the writes and the systemctl commands, write nothing, run nothing.
         now: epoch seconds for the backup stamp (tests).
         runner: `runner(argv, **kwargs)` instead of `subprocess.run` (tests mock systemctl).
+        skip_unchanged: an identical previous unit is left alone — no write, no backup, the
+            action says 'unchanged' (systemctl still runs: the service must be enabled).
+            False — the unit is rewritten every call, as this function always did.
 
     Returns:
-        dict: `{action, dest, backup, commands}` — `action` is 'written' or 'would write',
-        `dest` the unit path, `backup` the timestamped copy of a differing previous unit (else
-        None), `commands` the systemctl lines (printed by the caller, run here unless dry).
+        dict: `{action, dest, backup, commands}` — `action` is 'written', 'would write'
+        (dry-run) or 'unchanged' (`skip_unchanged` on an identical file), `dest` the unit
+        path, `backup` the timestamped copy of a differing previous unit (else None),
+        `commands` the systemctl lines (printed by the caller, run here unless dry).
 
     ⚠ An identical previous unit is left byte-identical and makes no backup (idempotent re-run).
     """
@@ -89,16 +93,20 @@ def systemd_unit_install(unit_path: Path, text: str, service: str, *, dry_run: b
     commands = ['systemctl --user daemon-reload',
                 f'systemctl --user enable --now {service}']
     dest = Path(unit_path)
+    differs = dest.is_file() and dest.read_text(encoding='utf-8') != text
+    unchanged = skip_unchanged and dest.is_file() and not differs
     if dry_run:
-        return {'action': 'would write', 'dest': str(dest), 'backup': None, 'commands': commands}
+        return {'action': 'unchanged' if unchanged else 'would write',
+                'dest': str(dest), 'backup': None, 'commands': commands}
     backup = None
-    if dest.is_file() and dest.read_text(encoding='utf-8') != text:
+    if differs:
         backup = systemd_unit_backup(dest, now)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(text, encoding='utf-8')
+    if not unchanged:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding='utf-8')
     run(['systemctl', '--user', 'daemon-reload'])
     run(['systemctl', '--user', 'enable', '--now', service])
-    return {'action': 'written', 'dest': str(dest),
+    return {'action': 'unchanged' if unchanged else 'written', 'dest': str(dest),
             'backup': str(backup) if backup else None, 'commands': commands}
 
 

@@ -582,6 +582,7 @@ API level: **10**.
 | `clacoto_hook_main` | `clacoto.clacoto.clacoto_hook` |
 | `commit_pr_retry` | `clacoto.commit_.commit_pr` |
 | `commit_pr_gh` | `clacoto.commit_.commit_pr` |
+| `systemd_service_install` | `clacoto.systemd_.systemd_service` |
 <!-- /generated:api-names -->
 
 The contracts in detail:
