@@ -1,8 +1,11 @@
 """Tests for the Time section: the rule table, the segment timeline, the overlaps, the buckets.
 
 The classifier is a DATA table, so most of what is pinned here is the table read on fixtures: a
-pytest command is `tests`, `dsh-board wait` is `subagent`, a bare `ls` is `shell`, an unknown tool is
-`other` — never dropped. The timeline is what makes the numbers honest: every second between two
+pytest command is `tests`, `dsh-board wait` is `subagent`, `git status` is `vcs`, a bare `ls` is
+`shell`, an unknown tool is `other` — never dropped. The Bash rows are searched over the CLASSIFY
+head — the command with its setup prefixes (`cd X &&`, `VAR=…;`, `timeout N`) cut — so a launch
+that hides behind a scratchpad path still reads as what it is. The timeline is what makes the
+numbers honest: every second between two
 rows lands in ONE category (the parallel-call and background-job tests sum the buckets against the
 wall span), a session left open past the cap stops the clock, and a subagent's own rows are skipped.
 """
@@ -12,12 +15,13 @@ import time
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CACHE_V, TOOL_STATS_TIME_CATS,
-                                          TOOL_STATS_TIME_COLS, TOOL_STATS_TIME_IDLE,
-                                          TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_RULES,
-                                          TOOL_STATS_TIME_SERIES, TOOL_STATS_TIME_SPAN,
-                                          TOOL_STATS_TIME_WAIT_CAP, tool_stats_time_buckets,
-                                          tool_stats_time_classify, tool_stats_time_collect,
-                                          tool_stats_time_head)
+                                          TOOL_STATS_TIME_CLS_HEAD_LEN, TOOL_STATS_TIME_COLS,
+                                          TOOL_STATS_TIME_IDLE, TOOL_STATS_TIME_ORDER,
+                                          TOOL_STATS_TIME_RULES, TOOL_STATS_TIME_SERIES,
+                                          TOOL_STATS_TIME_SPAN, TOOL_STATS_TIME_WAIT_CAP,
+                                          tool_stats_time_buckets, tool_stats_time_classify,
+                                          tool_stats_time_cls_head, tool_stats_time_collect,
+                                          tool_stats_time_head, tool_stats_time_norm_head)
 
 NOW = tool_stable_test_clock_now()
 DAY = '2026-12-10'
@@ -46,8 +50,29 @@ def test_classify_the_named_shapes():
         ('Bash', 'cd ~/proj && git push origin master', 'land'),
         ('Bash', 'gh pr merge 41 --squash', 'land'),
         ('Bash', 'gh run watch 454212 --exit-status', 'land'),
+        ('Bash', 'gh run view 45913920001 --json status', 'land'),
+        ('Bash', 'python3 -m circleci_.circleci_watch --slug gh/x/y --branch dev', 'land'),
+        ('Bash', 'PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck .', 'land'),
+        ('Bash', 'bin/project_ai release_prod ship cashier-service-apm 1968', 'land'),
+        ('Bash', '.venv/bin/cct release_.release_ land --branch b --watch', 'land'),
+        ('Bash', 'sed -n 1,30p py_modules/deploy_/deploy_wait.py', 'shell'),
+        ('Bash', 'bin/cai find "дождаться выкладки пайплайн CircleCI" | sed -n 3,1p', 'tools'),
         ('Bash', 'dsh-board wait card-7 --timeout 600', 'subagent'),
         ('Bash', 'PYTHONPATH=. python -m clacoto.tool_.job_output job-3', 'subagent'),
+        ('Bash', 'python3 -m claude_.session.claude_session_goal round 80503a4e', 'subagent'),
+        ('Bash', 'sleep 30; journalctl --user --since "-35s" --no-pager', 'tools'),
+        ('Bash', 'until [ -f /x/out.png ]; do sleep 10; done; ls /x', 'poll'),
+        ('Bash', 'tail -f /var/log/sys.log | grep -m1 ready', 'poll'),
+        ('Bash', 'bash /tmp/x/scratchpad/chatwatch.sh 08:24', 'poll'),
+        ('Bash', 'git status -sb | head -2', 'vcs'),
+        ('Bash', 'git add a.py b.py && git commit -qm msg', 'vcs'),
+        ('Bash', 'git log --oneline -1; git diff | head -150', 'vcs'),
+        ('Bash', 'gh pr view 41 --json state', 'vcs'),
+        ('Bash', 'cct find "check the deployment" | head', 'tools'),
+        ('Bash', 'PYTHONPATH=. timeout 280 python -m mysql_.mysql_remote --rows "SELECT 1"',
+         'tools'),
+        ('Bash', 'docker exec dating_mysql mysql -N -e "SELECT NOW()"', 'tools'),
+        ('Bash', 'bin/cai logs rollout prod cashier-apm --wait 600', 'tools'),
         ('Bash', 'pip install -r requirements.txt', 'build'),
         ('Bash', 'uv pip install pytest', 'build'),
         ('Bash', 'docker build -t img .', 'build'),
@@ -55,7 +80,8 @@ def test_classify_the_named_shapes():
         ('Bash', 'make && make install', 'build'),
         ('Bash', 'curl -s https://api.x/v1/health', 'web'),
         ('Bash', 'ls -la; grep -c TODO src/*.py', 'shell'),
-        ('Bash', 'git status', 'shell'),
+        ('Bash', 'git status', 'vcs'),
+        ('Bash', 'cat notes.md | wc -l; sed -n 1,5p notes.md', 'shell'),
         ('mcp__server__anything', 'x', 'other'),
         ('NothingSuchTool', '', 'other'),
     ]
@@ -64,15 +90,68 @@ def test_classify_the_named_shapes():
     assert not bad, bad
 
 
+def test_classify_reaches_through_the_setup_prefixes():
+    """What the command DOES sits after `cd …&&`, `S=…;` and `timeout N` — the rules see it there."""
+    hidden = [
+        # the scratchpad pattern: cd to a deep path, then the real work
+        ('cd /tmp/claude-1000/-home-u-proj/80503a4e-0b02-4d5f-80aa-123a7ec4dfaa/scratchpad/wt && '
+         'git push -q origin master', 'land'),
+        # an env assignment chain, then a board launch whose --ask text is prose
+        ('S=/tmp/claude-1000/proj/sess/scratchpad && dsh-board new "$PWD" "recon" '
+         '--ask "Run the pytest suite and report"', 'subagent'),
+        # a timeout wrapper over the sandbox test run
+        ('cd ~/proj; set -a; . ./.env; set +a; timeout 1500 .venv/bin/pytest tests/ -q 2>&1 | tail',
+         'tests'),
+        # the CI watcher behind two prefixes
+        ('cd /var/www/cashier-ai && timeout 900 bin/cai circleci_.circleci_board --wait 2>&1 | tail',
+         'land'),
+        # mkdir the scratchpad dir, then the board launch
+        ('mkdir -p /tmp/claude-1000/proj/sess/scratchpad/dsh && dsh-board new /var/www "x" --ask y',
+         'subagent'),
+        # the CI poll loop hides behind the cd and answers land, not vcs, not wait
+        ('cd ~/proj && for i in $(seq 1 60); do s=$(gh run list --limit 1 '
+         '-q .[0].status 2>/dev/null); [ "$s" = completed ] && break; sleep 20; done; echo $s',
+         'land'),
+    ]
+    bad = [(cmd, want, _cls(cmd)) for cmd, want in hidden if _cls(cmd) != want]
+    assert not bad, bad
+
+
+def test_cls_head_cuts_the_segments_keeps_the_rest():
+    """The classify head: setup segments off (cd/env/wrapper), cut at 400 — an echo stays put."""
+    assert tool_stats_time_cls_head({'command': 'cd /x && S=1 && timeout 9 pytest -q'}) == 'pytest -q'
+    assert tool_stats_time_cls_head({'command': 'ls -la'}) == 'ls -la'
+    assert tool_stats_time_cls_head({'file_path': '/x/y.py'}, '/x/y.py') == '/x/y.py'   # fallback
+    long_head = tool_stats_time_cls_head({'command': 'cd /x && ' + 'a ' * 300})
+    assert len(long_head) == TOOL_STATS_TIME_CLS_HEAD_LEN
+
+
+def test_norm_head_the_grouping_key():
+    """The top-N normaliser: prefixes off, first word(s), a subcommand kept for the named tools."""
+    assert tool_stats_time_norm_head('cd /home/u/proj && git status -sb') == 'git status'
+    assert tool_stats_time_norm_head('cd X 2>/dev/null || mkdir -p /t; dsh-board wait c1') \
+        == 'dsh-board wait'
+    assert tool_stats_time_norm_head(
+        'S=/tmp/scratch; PYTHONPATH=. python3 -m net_.net_who sweep') == 'python3 -m net_.net_who'
+    assert tool_stats_time_norm_head('gh pr merge 41 --squash') == 'gh pr merge'
+    assert tool_stats_time_norm_head('/home/u/.venv/bin/pytest -q') == 'pytest'
+    assert tool_stats_time_norm_head('sleep 30; journalctl -n 5') == 'sleep'
+    assert tool_stats_time_norm_head('') == ''
+
+
 def test_classify_table_is_data_and_first_match_wins():
     """The table is a plain tuple of rows over the fixed category set; the order is the priority."""
     assert all(len(row) == 3 for row in TOOL_STATS_TIME_RULES)
     assert {row[2] for row in TOOL_STATS_TIME_RULES} <= set(TOOL_STATS_TIME_ORDER)
     assert TOOL_STATS_TIME_RULES[-1] == ('', '', 'other')      # the catch-all stands last
-    # a backgrounded pytest is TEST work, not a subagent wait: the tests row precedes the wait rows
+    # a backgrounded pytest is TEST work, not a subagent wait: the launch line names pytest and
+    # nothing of the board — only a line that IS a board call (`dsh-board new … --ask "pytest…"`)
+    # reads as subagent, and there the board row stands before the tests rows
     assert (TOOL_STATS_TIME_ORDER.index('tests')
             < TOOL_STATS_TIME_ORDER.index('subagent'))
     assert tool_stats_time_classify('Bash', 'pytest -q') == 'tests'
+    # every category the donut shows is reachable from the table ('model' is a gap, never a row)
+    assert ({row[2] for row in TOOL_STATS_TIME_RULES} | {'model'}) == set(TOOL_STATS_TIME_ORDER)
 
 
 def test_generated_series_follow_the_table():
@@ -81,6 +160,7 @@ def test_generated_series_follow_the_table():
     assert [row['label'] for row in TOOL_STATS_TIME_CATS] == [
         TOOL_STATS_TIME_CATS[i]['label'] for i in range(len(TOOL_STATS_TIME_ORDER))]
     assert len({row['kind'] for row in TOOL_STATS_TIME_SERIES}) == len(TOOL_STATS_TIME_ORDER)
+    assert len(TOOL_STATS_TIME_ORDER) <= 14       # the donut stays readable: a capped taxonomy
 
 
 def test_head_reads_the_arguments_not_a_body():
@@ -283,6 +363,11 @@ def test_collect_is_failure_soft(tmp_path):
 
 
 # ── the fixtures below, so every public test stands above the private helpers ────────────────
+
+def _cls(command: str) -> str:
+    """Classify a Bash command exactly as the collector does: over the prefix-stripped head."""
+    return tool_stats_time_classify('Bash', tool_stats_time_cls_head({'command': command}))
+
 
 def _ts(moment):
     """An epoch as the transcript writes it (ISO in UTC, milliseconds)."""

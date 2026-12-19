@@ -23,8 +23,11 @@ label and its palette kind. `model` and `human` are gaps; the rest are tool call
 | `model`    | thinking and writing between results — a gap that ends at an assistant row |
 | `human`    | human wait — a gap that ends at a real human prompt, counted up to the cap |
 | `tests`    | the suite: pytest, `tests_.tests_sandbox`, `deploy_integrate`'s test step, phpunit/jest/go test |
-| `land`     | landing and integrate: `deploy_integrate` outside the test step, `git push`/`merge`/`worktree`, `gh pr merge`, `gh run watch`, CI |
-| `subagent` | waiting on another agent: the `Agent`/`Task` tool, `dsh-board`, `job_output`, a background job's tail |
+| `land`     | landing, integrate and deploy: `deploy_integrate` outside the test step, `deploy_*`/`release_*` scripts, `git push`/`merge`/`worktree`, `gh pr merge`, `gh run watch`, `circleci_*` |
+| `subagent` | waiting on another agent: the `Agent`/`Task` tool, `dsh-board` (wait/working/new/ask), `job_output`, a board goal read |
+| `poll`     | a bare wait: `sleep`, an `until`/poll loop, `tail -f`, a `*watch*.sh` / `*wait*.py` script |
+| `vcs`      | the rest of version control: `git status`/`diff`/`log`/`add`/`commit`/`fetch`, `gh pr view`, `gh auth` |
+| `tools`    | a Clacoto tool run: `cct …`, `bin/cai`, a `python -m <pkg>_…` module, db/logs/redis queries |
 | `build`    | builds and installs: pip/uv/npm/composer install, docker build, make, cargo, tsc |
 | `files`    | file reads and edits: Read/Write/Edit/Glob/Grep |
 | `web`      | WebFetch/WebSearch, browser tools, a curl of an http URL |
@@ -42,6 +45,12 @@ FIRST MATCH WINS, over the transcript's tool name and the head of the call's arg
 command, a file path, a query — never a body). Nothing matched — `other`. A new shape of work is a
 new ROW in this table, not a new branch of code: `tool_stats_time_classify` is the one function
 that reads it, and `tool_stats_time_test.py` pins it on fixtures.
+
+The Bash rows are searched over the CLASSIFY head (`tool_stats_time_cls_head`), not the 72-character
+display head the ops table carries: the real work of a session command usually hides behind a
+prefix — `cd /tmp/claude-1000/<project>/<session>/scratchpad && dsh-board new …`, `S=…; for i in
+…; do gh run list …` — so the prefixes are stripped and a longer slice is searched, or 80 % of the
+board launches, CI watches and test suites would read as anonymous `cd`/`S=` shell work.
 
 ## No second count of the same second (overlaps)
 
@@ -82,10 +91,12 @@ from clacoto.tool_.tool_stats_base import _tool_stats_project_for_cwd, _tool_sta
 
 # The fixed category set. EVERY tuple the model carries is aligned to these positions: the day
 # buckets, the hour buckets and the collector's cache all read `TOOL_STATS_TIME_ORDER.index(cat)`.
-TOOL_STATS_TIME_ORDER = ('model', 'human', 'tests', 'land', 'subagent', 'build', 'files', 'web',
-                         'shell', 'other')
+# `poll`, not `wait`, as an id: the bucket column `hr_wait` already belongs to the time nobody
+# spent (a session left open past the cap), and every category takes its column as `hr_<id>`.
+TOOL_STATS_TIME_ORDER = ('model', 'human', 'tests', 'land', 'subagent', 'poll', 'build', 'files',
+                         'web', 'vcs', 'tools', 'shell', 'other')
 # The reading label and the palette kind of each category (docs/tool_report.md: a widget names a
-# MEANING, the renderer picks the token) — ten distinct kinds for ten categories.
+# MEANING, the renderer picks the token) — one distinct kind per category for thirteen categories.
 TOOL_STATS_TIME_CATEGORIES = {
     'model': {'label': 'Model: thinking, writing', 'kind': 'neutral'},
     'human': {'label': 'Human wait', 'kind': 'neutral2'},
@@ -93,8 +104,11 @@ TOOL_STATS_TIME_CATEGORIES = {
     'land': {'label': 'Landing / integrate', 'kind': 'success'},
     'subagent': {'label': 'Subagents & waits', 'kind': 'neutral4'},
     'build': {'label': 'Builds / installs', 'kind': 'neutral3'},
-    # ten categories outlast the seven semantic kinds: the last four ride the categorical ramp of
-    # the page (`cat7`…`cat10`), one slot each, so no two slices of the donut share a colour
+    # thirteen categories outlast the nine semantic kinds: the tail rides the categorical ramp of
+    # the page (`cat7`…`cat13`), one slot each, so no two slices of the donut share a colour
+    'poll': {'label': 'Waits / polling', 'kind': 'cat11'},
+    'vcs': {'label': 'Git / GitHub', 'kind': 'cat12'},
+    'tools': {'label': 'Clacoto tools', 'kind': 'cat13'},
     'files': {'label': 'File reads / edits', 'kind': 'cat7'},
     'web': {'label': 'Web', 'kind': 'cat8'},
     'shell': {'label': 'Other shell', 'kind': 'cat9'},
@@ -119,29 +133,56 @@ TOOL_STATS_TIME_IDLE = len(TOOL_STATS_TIME_ORDER) + 1   # the seconds past the c
 
 # The classifier: rows `(tool pattern, argument pattern, category)`, checked IN ORDER, first match
 # wins. The tool pattern is a full match of the transcript's tool name, the argument pattern is
-# searched over the head of the call (the Bash command, the path, the query). Empty — anything.
-# Order is the reading: an install is a BUILD even when it names a test runner; a `deploy_integrate`
-# that runs pytest is TEST work because the test rows stand before the land rows; a backgrounded
-# pytest is `tests`, not `subagent`. The catch-all `other` stands last.
+# searched over the CLASSIFY head of a Bash call (`tool_stats_time_cls_head`: prefix segments
+# stripped, 400 characters) and over the plain head of every other tool. Empty — anything.
+# Order is the reading: an install is a BUILD even when it names a test runner; a board line whose
+# `--ask` text mentions pytest is a SUBAGENT launch (its prompt is prose), so the board row stands
+# before the test rows; a `deploy_integrate` that runs pytest inline is TEST work, because the test
+# rows stand before the land rows; a backgrounded pytest is `tests`, not `subagent`. The catch-all
+# `other` stands last. The rows are a data table: the split of the donut IS this text.
 TOOL_STATS_TIME_RULES = (
     ('Read|Write|Edit|MultiEdit|NotebookEdit|Glob|Grep', '', 'files'),
-    # installs first: `uv pip install pytest` is a BUILD even though it names a test runner
+    # installs first: `uv pip install pytest` is a BUILD even though it names a test runner.
+    # `make` counts only at a segment start — over a long classify head a prose "make sure" must
+    # not turn a board launch into a build.
     ('Bash|bash', r'\b(?:pip|pip3|uv pip|poetry)\b[^\n]*\binstall\b|\bnpm (?:ci|install)\b'
                   r'|\b(?:pnpm|yarn) install\b|\bcomposer (?:install|update)\b'
-                  r'|\bdocker (?:build|compose (?:up|build))\b|\bmake\b|\bcargo (?:build|install)\b'
-                  r'|\btsc\b|\bsetup\.py\b|\bbuild\.py\b', 'build'),
+                  r'|\bdocker (?:build|compose (?:up|build))\b|(?:^|&&|\|\||;)\s*make\b'
+                  r'|\bcargo (?:build|install)\b|\btsc\b|\bsetup\.py\b|\bbuild\.py\b', 'build'),
     ('WebFetch|WebSearch', '', 'web'),
     ('Task|Agent', '', 'subagent'),
     ('AskUserQuestion', '', 'human'),
+    # the board first of all command rows: a launch line carries a whole task brief in `--ask`,
+    # and that prose must not be mistaken for the work of the line itself
+    ('Bash|bash', r'\bdsh[- _]board\b|\bjob_output\b|\bjob (?:output|kill)\b|\bdsh job\b'
+                  r'|\bdsh_wait\b|claude_session_goal', 'subagent'),
     ('Bash|bash', r'(?:^|[\s;&(])(?:\S*/)?pytest\b|tests_\.tests_sandbox|clacoto\.tests_'
-                  r'|\bpytest_sandbox\b', 'tests'),
+                  r'|\bpytest_sandbox\b|-m\s+unittest\b', 'tests'),
     ('Bash|bash', r'\bphpunit\b|\bpest\b|artisan test|\bgo test\b|\bjest\b'
                   r'|\bnpm (?:run )?test\b|\bpnpm (?:run )?test\b|\byarn test\b|\bmake test\b', 'tests'),
     ('Bash|bash', r'deploy_integrate\b|\bcct (?:deploy|integrate)\b', 'land'),
+    # land: the layer's deploy scripts, publishing git, the CI watchers — the trip to the default
+    # branch. `deploy_` counts as a RUN module (`-m deploy_.deploy_precheck`, `deploy_.deploy_wait`),
+    # not as a path read (`sed deploy_/deploy_wait.py` is still shell); `circleci` only as the tool
+    # name, not as the word in a query text.
     ('Bash|bash', r'\bgit (?:push|merge|rebase|worktree|cherry-pick|tag)\b'
-                  r'|\bgh pr (?:merge|create)\b|\bgh run (?:watch|list)\b|\bcircleci\b'
-                  r'|\bclacoto\.deploy_', 'land'),
-    ('Bash|bash', r'\bdsh[- ]board\b|\bjob_output\b|\bjob (?:output|kill)\b|\bdsh job\b', 'subagent'),
+                  r'|\bgh pr (?:merge|create)\b|\bgh run (?:watch|list|view|cancel)\b'
+                  r'|\bcircleci_(?:\.|[a-z])|\bcircleci\s'
+                  r'|\bclacoto\.deploy_|\bdeploy_\.[a-z]|-m\s+deploy_[a-z]*\b', 'land'),
+    ('Bash|bash', r'\brelease_prod\b|\brelease_\.|\bcct release_|\brelease_ land\b', 'land'),
+    # vcs: the everyday git/gh the land rows did not claim — status, diff, log, add, commit, fetch
+    ('Bash|bash', r'(?:^|[\s;&(|])(?:[^\s;&|]*/)?git\s+|\bgit -[cC]\b'
+                  r'|\bgh\s+(?:pr|run|repo|release|auth|api|issue|status|search)\b', 'vcs'),
+    # tools: the Clacoto layer runs — cct, the project runners, a `python -m <pkg>_.<tool>`, the db/log reach-outs
+    ('Bash|bash', r'(?:^|[\s;&(|$])(?:[^\s;&|]*/)?cct\s+|bin/(?:cai|project_ai|project_[a-z]+)\b'
+                  r'|-m\s+[a-z][a-z0-9_]*_\.|\b(?:db|logs|jira|slack)_[a-z]'
+                  r'|\b(?:mysql|psql|mongo|redis|journalctl)[\w-]*', 'tools'),
+    # wait: the loops no other row claimed — a sleep, an until-poll, a tail of a growing log,
+    # a scratchpad watcher script being RUN (`bash …/chatwatch.sh`); a *wait*.py merely named in
+    # a `sed`/`cat` line is file work, not a wait
+    ('Bash|bash', r'(?:^|[\s;&(])sleep\b|\buntil\b|tail\s+-[cf]\b|inotifywait'
+                  r'|(?:^|[\s;&(])(?:bash|sh|python3?|time)\s+(?:[^\s;&|]*/)?[\w.-]*'
+                  r'(?:watch|wait)[\w.-]*\.(?:sh|py)\b', 'poll'),
     ('Bash|bash', r'\b(?:curl|wget)\b[^\n]*https?://', 'web'),
     ('Bash|bash', '', 'shell'),
     ('mcp__.*browser.*|mcp__.*playwright.*', '', 'web'),
@@ -159,6 +200,23 @@ TOOL_STATS_TIME_WAIT_CAP = 1800.0
 TOOL_STATS_TIME_MODEL_CAP = 3600.0
 # The argument head the op table shows (and the cache stores): one line, cut short.
 TOOL_STATS_TIME_HEAD_LEN = 72
+# The CLASSIFY head of a Bash call: longer than the display head and with the setup prefixes cut
+# off, so the keyword rows reach the work a command actually does (`cd <scratchpad> && dsh-board
+# new …`, `S=…; timeout 900 bin/cai …`). It is matched, never stored — the privacy line above the
+# cache is the display head, not this one.
+TOOL_STATS_TIME_CLS_HEAD_LEN = 400
+# The setup segments cut before matching, in a loop until the line stops moving.
+_TIME_CD_SEGMENT = re.compile(r'^(?:cd\s+(?:"[^"]*"|\'[^\']*\'|[^\s;&|]+)(?:\s+\d?>\S+)*'
+                              r'\s*(?:&&|\|\||;)\s*)+')
+_TIME_SETUP_SEGMENT = re.compile(r'^(?:(?:mkdir|touch|rm)\s+(?:-\S+\s+)*(?:"[^"]*"|\'[^\']*\'|'
+                                 r'[^\s;&|]+)(?:\s+[^\s;&|]+)?\s*(?:&&|\|\||;)\s*)+')
+_TIME_ENV_SEGMENT = re.compile(r'^(?:[A-Za-z_]\w*=(?:"[^"]*"|\'[^\']*\'|\$[({][^)}]*[)}]|'
+                               r'[^\s;&|]*)(?:\s*[;&|]+\s*|\s+))+')
+_TIME_WRAP_SEGMENT = re.compile(r'^(?:time|timeout\s+\S+|nohup|nice|setsid|env|command)'
+                                r'\s+(?:--?\S+\s+)*')
+# The first words whose subcommand belongs in the group key of the top-N table.
+_TIME_NORM_TWO = ('git', 'gh', 'dsh-board', 'dsh', 'cct', 'cargo', 'docker', 'npm', 'npx', 'uv',
+                  'pip', 'pip3', 'poetry', 'kubectl', 'systemctl', 'service', 'composer', 'make')
 # Ops kept per session in the cache — the page's table takes the longest of these over the window.
 TOOL_STATS_TIME_OPS_PER_SESSION = 8
 # Ops kept in the model at all (the top table is 10 rows; the interval switch needs a reserve).
@@ -169,13 +227,64 @@ TOOL_STATS_TIME_OPS_KEEP = 60
 TOOL_STATS_TIME_CACHE = '~/.cache/clacoto/stats-time.json'
 # The cache's own version: a rule or a shape change invalidates EVERY record (the classifier is code
 # the cache remembers, so an edited table must force a re-parse — not a half-old model).
-TOOL_STATS_TIME_CACHE_V = 7
+# 8: the "Other shell" slice split — the `poll`/`vcs`/`tools` categories joined the set, the Bash
+#    rows are searched over the classify head (prefixes cut), and the land/board rows widened.
+TOOL_STATS_TIME_CACHE_V = 8
 
 # The fields a call's head is read from, in the order that reads best.
 _HEAD_FIELDS = ('command', 'description', 'file_path', 'path', 'pattern', 'query', 'url',
                 'prompt', 'question', 'task', 'what')
 # A `<task-notification>` row names the tool call whose job it closes.
 _NOTIF_TOOL_ID = re.compile(r'<tool-use-id>\s*([A-Za-z0-9_.-]+)')
+
+
+def tool_stats_time_cls_head(input_value, fallback: str = '') -> str:
+    """The command the classifier reads: setup prefixes cut, the line collapsed, cut at 400.
+
+    Search: classify head of a bash command, strip cd prefix, what did this compound command do.
+
+    A session command names its real work AFTER its setup (`cd <scratchpad> && dsh-board new …`,
+    `S=…; timeout 900 bin/cai …`); the display head (72 characters) hides it. The result is a
+    classifier input, not a page value — only the display head is cached, so nothing longer ships.
+    """
+    command = input_value.get('command') if isinstance(input_value, dict) else None
+    if not isinstance(command, str) or not command.strip():
+        return fallback
+    text = ' '.join(command.split())[:2 * TOOL_STATS_TIME_CLS_HEAD_LEN]
+    for _ in range(8):                       # segments come in runs: cd A && B=1 && timeout 9 cmd
+        before = text
+        for pattern in (_TIME_CD_SEGMENT, _TIME_SETUP_SEGMENT, _TIME_ENV_SEGMENT, _TIME_WRAP_SEGMENT):
+            match = pattern.match(text)
+            if match and match.end() < len(text):
+                text = text[match.end():]
+        if text == before:
+            break
+    return text[:TOOL_STATS_TIME_CLS_HEAD_LEN]
+
+
+def tool_stats_time_norm_head(command: str) -> str:
+    """The group key of a command for the top-N tables: setup prefixes off, first word(s) kept.
+
+    Search: normalise bash command for grouping, first word of a command, git/gh subcommand key.
+
+    `cd X && pytest -q …` → `pytest`; `git -c … commit -m …` → `git commit`; `dsh-board wait …` →
+    `dsh-board wait`; a `.venv/bin/python -m tool_.tool_find` keeps its module. A leading `/` or a
+    path is cut to its basename so the same tool groups together across repositories.
+    """
+    words = tool_stats_time_cls_head({'command': command}).split(' ')
+    if not words or not words[0]:
+        return ''
+    first = words[0].split('/')[-1] if '/' in words[0] else words[0]
+    keep = [first]
+    if first in ('python', 'python3', 'node') and words[1:2] == ['-m'] and len(words) > 2:
+        keep = [first, '-m', words[2].strip('"\'|;&')]
+    elif first in _TIME_NORM_TWO and len(words) > 1:
+        keep.append(words[1])
+        if first == 'gh' and words[1] in ('pr', 'run', 'repo') and len(words) > 2:
+            keep.append(words[2])
+    elif first == 'bash' and words[1:2] in (['-c'], ['-lc']) and len(words) > 2:
+        keep = [first, words[2].strip('"\'|;&')]
+    return ' '.join(keep)
 
 
 def tool_stats_time_classify(tool: str, args: str = '') -> str:
@@ -185,7 +294,8 @@ def tool_stats_time_classify(tool: str, args: str = '') -> str:
 
     Args:
         tool: the tool name as the transcript writes it (`Bash`, `Read`, `mcp__…`).
-        args: the head of the call's arguments (a command, a path, a query) — never a body.
+        args: the head of the call's arguments (for a Bash call the CLASSIFY head — see
+            `tool_stats_time_cls_head`; for every other tool the plain head) — never a body.
 
     Returns:
         str: one id of `TOOL_STATS_TIME_ORDER`.
@@ -429,7 +539,9 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
                     # a tool with no readable argument (a question to the person, a stop) still
                     # names itself in the ops table — an empty cell reads as a hole in the data
                     args = tool_stats_time_head(block.get('input')) or name
-                    index = TOOL_STATS_TIME_ORDER.index(tool_stats_time_classify(name, args))
+                    # the classifier reads the prefix-stripped command; the stored head stays 72
+                    index = TOOL_STATS_TIME_ORDER.index(tool_stats_time_classify(
+                        name, tool_stats_time_cls_head(block.get('input'), args)))
                     call = [moment, index, name, args]
                     open_calls[block.get('id')] = call
                     if isinstance(block.get('input'), dict) and block['input'].get('run_in_background'):

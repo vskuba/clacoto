@@ -95,7 +95,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 20  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 21  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -163,6 +163,9 @@ TOOL_STATS_MODEL_VERSION = 20  # 5: the All tools table declares value `tabs` (o
                               #    rows [seconds], meta when/project/cat/head) feed the new `donut`
                               #    and `hourbars` widgets; `tool_durs` keeps the land and test op
                               #    seconds for the median tiles; the `Retro` section moves to order 6
+                              # 21: the Time category set grows 10 → 13 (`poll`, `vcs`, `tools` —
+                              #    the "Other shell" slice split): `profile` rows are 13 columns and
+                              #    the day buckets carry three more additive `hr_<category>` keys
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 

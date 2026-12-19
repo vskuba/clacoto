@@ -69,8 +69,8 @@ each with a copyable `tool_recipe_save` command) — one renderer each in the la
 semantic **`kind`** — the volume tiers `neutral`/`volume` (blue), `neutral2` (pale blue),
 `neutral3` (petrol), `neutral4` (violet) for plain counts, the verdicts `failure`/`miss`/`deny`
 (pale pink) and — for a taxonomy wider than the seven semantic hues — the categorical slots
-`cat7`…`cat10` (`--cat-7`…`--cat-10`, one colour per category, so the Time page's ten categories
-never share a fill),
+`cat7`…`cat13` (`--cat-7`…`--cat-13`, one colour per category, so the Time page's thirteen
+categories never share a fill),
 (pale pink), `success` (green), `warning` (amber) — and the renderer picks the palette token by
 meaning, never by series index, so a new section inherits the one colour scheme (the `--neutral`,
 `--neutral2`, `--neutral3`, `--neutral4`, `--failure`, `--success`, `--warning` theme tokens, light
