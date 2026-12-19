@@ -107,17 +107,17 @@ def test_scan_blob_absent_pattern_is_empty(tmp_path):
 # ————— the deprecated names answer —————
 
 
-def test_old_sqllite3_names_alias_the_new():
-    """The old sqllite3 module and names resolve to the new sqlite3_ ones."""
+def test_old_sqllite3_module_address_still_folds():
+    """The misspelled module address folds here; the misspelled names inside it are cut.
+
+    The fold is the bootstrap's (`clacoto_path.CLACOTO_PATH_RENAMED`) and stays for the
+    consumers pinned to an older core; the `sqllite3_*` rebinds were removed on 19.12.
+    """
     # COMPAT: the old path is imported on purpose — the alias finder must keep it answering.
     import clacoto.sqllite3.sqllite3_ as old
     assert old is mod
-    assert old.sqllite3_connect_readonly is mod.sqlite3_connect_readonly
-    assert old.sqllite3_copy_readonly is mod.sqlite3_readonly_copy
-    assert old.sqllite3_kv_extract is mod.sqlite3_kv_extract
-    assert old.sqllite3_read_localstorage is mod.sqlite3_localstorage_read
-    assert old.sqllite3_scan_blob is mod.sqlite3_blob_scan
-    assert old.SQLLITE3_TMP_DIR == mod.SQLITE3_TMP_DIR
+    assert not hasattr(old, 'sqllite3_connect_readonly')
+    assert not hasattr(old, 'SQLLITE3_TMP_DIR')
 
 
 # ── implementation details ──

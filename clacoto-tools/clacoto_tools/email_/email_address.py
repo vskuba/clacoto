@@ -184,21 +184,16 @@ def email_address_latin(text: str) -> str:
     return re.sub(r'[^a-z]', '', latin)
 
 
-# ── deprecated names — the old `email_.email_` API answers here, warn-once ──────
-# External consumers still import `email_make`/`email_local`/`email_latin` and the
-# `EMAIL_*` constants from `email_.email_`; the module path folds to `email_.email_address`
-# and these rebinds keep the old names working. Registered in clacoto_alias.CLACOTO_ALIASES.
+# ── deprecated names — the old `email_.email_` functions answer here, warn-once ──────
+# External consumers still import `email_make`/`email_local`/`email_latin` from
+# `email_.email_`; the module path folds to `email_.email_address` and these rebinds keep
+# the old names working. The `EMAIL_*` constants were never read outside the layer and
+# were cut (19.12) — the `EMAIL_ADDRESS_*` spellings are the only ones. Registered in
+# clacoto_alias.CLACOTO_ALIASES.
 
 email_make = email_address_from_name
 email_local = email_address_local
 email_latin = email_address_latin
-EMAIL_SHAPES = EMAIL_ADDRESS_SHAPES
-EMAIL_TAILS = EMAIL_ADDRESS_TAILS
-EMAIL_TAILS_FORCED = EMAIL_ADDRESS_TAILS_FORCED
-EMAIL_TAIL_SEPARATORS = EMAIL_ADDRESS_TAIL_SEPARATORS
-EMAIL_YEAR_FROM = EMAIL_ADDRESS_YEAR_FROM
-EMAIL_YEAR_TO = EMAIL_ADDRESS_YEAR_TO
-EMAIL_LOCAL_MAX = EMAIL_ADDRESS_LOCAL_MAX
 
 
 # ── implementation details ────────────────────────────────────────────────────

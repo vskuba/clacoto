@@ -234,20 +234,15 @@ def test_cli_with_seed_repeats_the_same_batch():
 
 
 def test_old_email_names_alias_the_new():
-    """The old email_.email_ module, functions and constants resolve to the new ones."""
+    """The old module and its three functions resolve; the seven constants were cut."""
     # COMPAT: the old path is imported on purpose — the alias finder must keep it answering.
     import clacoto.email_.email_ as old
     assert old is mod
     assert old.email_make is mod.email_address_from_name
     assert old.email_local is mod.email_address_local
     assert old.email_latin is mod.email_address_latin
-    assert old.EMAIL_SHAPES == mod.EMAIL_ADDRESS_SHAPES
-    assert old.EMAIL_TAILS == mod.EMAIL_ADDRESS_TAILS
-    assert old.EMAIL_TAILS_FORCED == mod.EMAIL_ADDRESS_TAILS_FORCED
-    assert old.EMAIL_TAIL_SEPARATORS == mod.EMAIL_ADDRESS_TAIL_SEPARATORS
-    assert old.EMAIL_YEAR_FROM == mod.EMAIL_ADDRESS_YEAR_FROM
-    assert old.EMAIL_YEAR_TO == mod.EMAIL_ADDRESS_YEAR_TO
-    assert old.EMAIL_LOCAL_MAX == mod.EMAIL_ADDRESS_LOCAL_MAX
+    for name in ('EMAIL_SHAPES', 'EMAIL_TAILS', 'EMAIL_LOCAL_MAX'):
+        assert not hasattr(old, name), name      # cut 19.12 — only EMAIL_ADDRESS_* lives
 
 
 # ————— stand-ins —————

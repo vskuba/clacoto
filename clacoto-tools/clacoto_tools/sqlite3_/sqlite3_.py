@@ -217,16 +217,6 @@ def sqlite3_blob_scan(db_path: str, pattern: bytes, column: str = 'value',
         conn.close()
 
 
-# Deprecated aliases of the `sqllite3` names — the namespace took the sqlite3_ spelling
-# (the bare sqlite3 is the stdlib); the old ones keep answering (registry: clacoto/clacoto_alias.py).
-sqllite3_connect_readonly = sqlite3_connect_readonly
-sqllite3_copy_readonly = sqlite3_readonly_copy
-sqllite3_kv_extract = sqlite3_kv_extract
-sqllite3_read_localstorage = sqlite3_localstorage_read
-sqllite3_scan_blob = sqlite3_blob_scan
-SQLLITE3_TMP_DIR = SQLITE3_TMP_DIR
-
-
 # ── implementation details ──
 
 
