@@ -82,11 +82,35 @@ def test_user_site_binds_skips_a_user_site_outside_the_home(monkeypatch, tmp_pat
 
 
 def test_argv_split_takes_the_flag_before_the_dash():
-    """`--no-sandbox` before `--` opts out; a flag after `--` is command data."""
-    assert sandbox.tests_sandbox_argv(['--no-sandbox', '--', 'pytest', '-q']) == (['pytest', '-q'], True)
-    assert sandbox.tests_sandbox_argv(['pytest', '--no-sandbox']) == (['pytest'], True)
-    assert sandbox.tests_sandbox_argv(['--', 'sh', '-c', 'pytest']) == (['sh', '-c', 'pytest'], False)
-    assert sandbox.tests_sandbox_argv([]) == ([], False)
+    """`--no-sandbox` and `--full` before the `--` are the wrapper's own; after it, data."""
+    assert sandbox.tests_sandbox_argv(['--no-sandbox', '--', 'pytest', '-q']) == (['pytest', '-q'], True, False)
+    assert sandbox.tests_sandbox_argv(['pytest', '--no-sandbox']) == (['pytest'], True, False)
+    assert sandbox.tests_sandbox_argv(['--full', '--', 'pytest', '-q']) == (['pytest', '-q'], False, True)
+    assert sandbox.tests_sandbox_argv(['--', 'sh', '-c', 'pytest']) == (['sh', '-c', 'pytest'], False, False)
+    assert sandbox.tests_sandbox_argv([]) == ([], False, False)
+
+
+def test_autorun_plans_the_command_before_re_running_it(monkeypatch):
+    """The hook hands the re-exec command through `tests_budget` and runs what the plan returns."""
+    monkeypatch.delenv(sandbox.TESTS_SANDBOX_MARKER_ENV, raising=False)
+    seen = {}
+
+    def execute(command, run, cwd='', env=None, full=False, out=None):
+        seen['command'] = list(command)
+        seen['cwd'] = cwd
+        return run(list(command) + ['planned'], {'MARK': 'child'})
+
+    monkeypatch.setattr(sandbox.tests_budget, 'tests_budget_execute', execute)
+    monkeypatch.setattr(sandbox, 'tests_sandbox_run',
+                        lambda argv, cwd=None, env=None, **kw: seen.update(
+                            argv=list(argv), env=env) or 4)
+    config = types.SimpleNamespace(invocation_params=types.SimpleNamespace(
+        args=('-q',), dir=Path('/p')))
+
+    assert sandbox.tests_sandbox_autorun(config) == 4
+    assert seen['command'] == [sys.executable, '-m', 'pytest', '-q']
+    assert seen['cwd'] == '/p'
+    assert seen['argv'][-1] == 'planned' and seen['env'] == {'MARK': 'child'}
 
 
 def test_child_env_sandboxed_points_home_at_a_fresh_dir():
@@ -347,6 +371,29 @@ def test_wrapper_cli_answers_the_usage_without_a_command():
 
     assert done.returncode == 2
     assert 'usage' in done.stderr
+
+
+def test_wrapper_cli_full_holds_and_frees_a_slot(tmp_path):
+    """`--full` on the wrapper: the chosen suite holds a full-suite slot across the child run;
+    the slot pool is empty again when the child is done, and the decision was printed."""
+    root = config_root_layer_checkout(__file__)
+    assert root is not None, 'the test runs from a wheel — the CLI check needs the checkout'
+    slots = tmp_path / 'slots'
+    # the outer suite carries the sandbox marker; an empty one means "not inside yet", which is
+    # exactly the state a card's terminal is in when it invokes the wrapper
+    env = {**os.environ, 'PYTHONPATH': os.pathsep.join([str(root / 'src'), os.environ.get('PYTHONPATH', '')]),
+           'CLACOTO_TESTS_SLOT_DIR': str(slots), 'CLACOTO_TESTS_BUDGET_OFF': '',
+           'CLACOTO_TESTS_SANDBOX': ''}
+
+    done = subprocess.run(
+        [sys.executable, '-m', 'clacoto.tests_.tests_sandbox', '--no-sandbox', '--full', '--',
+         sys.executable, '-m', 'pytest', '-q', '--version'],
+        cwd=str(root), env=env, capture_output=True, text=True, timeout=120)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert 'tests-budget: FULL — full suite chosen (--full)' in done.stdout
+    assert 'full-suite slot 1 of' in done.stdout
+    assert not list(slots.glob('full-*.json')), 'the slot survived the finished run'
 
 
 def test_plain_pytest_run_refuses_a_real_home_write(tmp_path):

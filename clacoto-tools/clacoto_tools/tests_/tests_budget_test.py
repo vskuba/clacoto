@@ -1,0 +1,336 @@
+"""Tests for tests_budget: the pytest span, the bare-suite shape, the plan, the slot pool, the -n rewrite.
+
+Everything lands in `tmp_path`: the slot pool is a temp dir via `CLACOTO_TESTS_SLOT_DIR` (never
+the real run dir), waits are driven with a standing-in sleeper and a deadline, and the seam
+answer is monkey-patched — the selector itself belongs to `code_deps_tests_test`.
+"""
+import io
+import json
+import os
+import time
+from pathlib import Path
+
+import clacoto.tests_.tests_budget as tb
+
+# The profile-shape command of the clacoto layer: the thing cards run bare.
+FULL_CMD = ['python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-n', '8']
+
+
+# ————— the pytest span and the bare-suite shape —————
+
+def test_pytest_span_finds_the_invocation_behind_launchers():
+    """The span is the pytest command word: bare, after an interpreter's -m, after systemd-run."""
+    assert tb.tests_budget_pytest_span(['pytest', '-q']) == 0
+    assert tb.tests_budget_pytest_span(FULL_CMD) == 2
+    cmd = ['systemd-run', '--user', '--scope', '-q', '-p', 'MemoryMax=3G', '-p',
+           'MemorySwapMax=0', '/venv/bin/python', '-m', 'pytest', '-q']
+    assert tb.tests_budget_pytest_span(cmd) == 10
+
+
+def test_pytest_span_is_not_a_value_or_a_shell_string():
+    """A plugin value (`-p pytest-cov`) and a `bash -c` string are not the pytest invocation."""
+    assert tb.tests_budget_pytest_span(['python', '-m', 'pytest', '-p', 'pytest-cov']) == 2
+    assert tb.tests_budget_pytest_span(['bash', '-c', 'pytest -q']) == -1
+    assert tb.tests_budget_pytest_span(['node', 'scripts/run-tests.mjs']) == -1
+    assert tb.tests_budget_pytest_span(['echo', 'pytest']) == -1   # `pytest` after a non-flag word
+
+
+def test_bare_suite_only_when_no_paths_and_no_filters():
+    """Flags and their values are the profile's shape; a path, a `-k`, a dangling option are not."""
+    assert tb.tests_budget_bare_suite(FULL_CMD, 2) is True
+    assert tb.tests_budget_bare_suite(['python', '-m', 'pytest', '--tb=short', '-x'], 2) is True
+    assert tb.tests_budget_bare_suite(['python', '-m', 'pytest', '-q', 'src'], 2) is False
+    assert tb.tests_budget_bare_suite(['python', '-m', 'pytest', '-q', 'a_test.py::test_x'], 2) is False
+    assert tb.tests_budget_bare_suite(['python', '-m', 'pytest', '-q', '-k', 'budget'], 2) is False
+    assert tb.tests_budget_bare_suite(['python', '-m', 'pytest', '-q', '-m', 'not slow'], 2) is False
+    assert tb.tests_budget_bare_suite(['python', '-m', 'pytest', '-q', '--lf'], 2) is False
+    assert tb.tests_budget_bare_suite(['python', '-m', 'pytest', '-q', '-n'], 2) is False
+
+
+# ————— the plan —————
+
+def test_plan_passes_untouched_runs_through(monkeypatch):
+    """Non-pytest, an explicit path, a filter and the budget-off switch all answer `plain`."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_OFF_ENV, raising=False)
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+
+    def boom(*args, **kwargs):
+        raise AssertionError('the plan must not consult the seam for these commands')
+
+    monkeypatch.setattr(tb, '_tests_budget_select', boom)
+    assert tb.tests_budget_plan(['make', 'check'])['kind'] == tb.TESTS_BUDGET_PLAIN
+    assert tb.tests_budget_plan(['python', '-m', 'pytest', '-q', 'src/x_test.py'])['kind'] \
+        == tb.TESTS_BUDGET_PLAIN
+    assert tb.tests_budget_plan(['python', '-m', 'pytest', '-q', '-k', 'x'])['kind'] \
+        == tb.TESTS_BUDGET_PLAIN
+    monkeypatch.setenv(tb.TESTS_BUDGET_OFF_ENV, '1')
+    assert tb.tests_budget_plan(FULL_CMD)['kind'] == tb.TESTS_BUDGET_PLAIN
+
+
+def test_plan_inside_a_sandbox_does_not_double_plan(monkeypatch):
+    """The marker set: the inner run is the outer run's — the budget belongs to the outer side."""
+    monkeypatch.setenv('CLACOTO_TESTS_SANDBOX', 'bwrap')
+
+    def boom(*args, **kwargs):
+        raise AssertionError('a sandboxed child must not re-plan its budget')
+
+    monkeypatch.setattr(tb, '_tests_budget_select', boom)
+    assert tb.tests_budget_plan(FULL_CMD)['kind'] == tb.TESTS_BUDGET_PLAIN
+
+
+def test_plan_selected_appends_the_paths_and_reports_the_counts(monkeypatch):
+    """A selection answer: the paths land on the command, the line says `N of M test files`."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: _dec(tests=['a_test.py', 'dir/b_test.py']))
+
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
+
+    assert plan['kind'] == tb.TESTS_BUDGET_SELECTED and plan['fast'] is True
+    assert plan['command'] == FULL_CMD + ['a_test.py', 'dir/b_test.py']
+    assert '2 of 40 test files selected vs master' in plan['lines'][0]
+
+
+def test_plan_full_decision_carries_the_reasons_and_takes_the_suite(monkeypatch):
+    """The selector's FULL: the command is kept whole, the reasons are on the line."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec(
+        full=True, reasons=['conftest.py: conftest fixtures apply to the whole suite']))
+
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
+
+    assert plan['kind'] == tb.TESTS_BUDGET_FULL and plan['command'] == FULL_CMD
+    assert 'FULL' in plan['lines'][0] and 'conftest fixtures' in plan['lines'][0]
+
+
+def test_plan_empty_selection_still_runs_the_suite(monkeypatch):
+    """No affected tests: a bare suite command is a request for the whole suite, not for nothing."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec())
+
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
+
+    assert plan['kind'] == tb.TESTS_BUDGET_FULL
+    assert 'no affected test files' in plan['lines'][0]
+
+
+def test_plan_chosen_full_skips_the_selector(monkeypatch):
+    """`--full` (the flag or the env): the suite is chosen, the seam is never asked."""
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+
+    def boom(*args, **kwargs):
+        raise AssertionError('a chosen full run has nothing to select')
+
+    monkeypatch.setattr(tb, '_tests_budget_select', boom)
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    assert tb.tests_budget_plan(FULL_CMD, full=True)['kind'] == tb.TESTS_BUDGET_FULL
+    monkeypatch.setenv(tb.TESTS_BUDGET_FULL_ENV, '1')
+    plan = tb.tests_budget_plan(FULL_CMD)
+    assert plan['kind'] == tb.TESTS_BUDGET_FULL and 'CLACOTO_TESTS_FULL=1' in plan['lines'][0]
+
+
+def test_plan_without_a_selector_answer_leaves_the_run_as_asked(monkeypatch):
+    """No git, no seam, a broken subscriber — no judgment: the command passes through plain."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: None)
+
+    assert tb.tests_budget_plan(FULL_CMD, cwd='/repo')['kind'] == tb.TESTS_BUDGET_PLAIN
+
+
+# ————— the slot pool —————
+
+def test_slots_cap_holds_and_the_wait_names_the_holders(monkeypatch, tmp_path):
+    """Two slots, two holders: the third waits, its line names whom it waits for; a free slot
+    is taken by the next poll."""
+    _slot_env(monkeypatch, tmp_path)
+    first = tb.tests_budget_acquire(cwd='/x/clacoto')
+    second = tb.tests_budget_acquire(cwd='/y/shop')
+    assert (first['index'], second['index']) == (1, 2)
+    assert second['active'] == 2 and first['active'] == 1
+
+    class Nap:
+        """A sleeper that stands in for the poll: the third acquirer frees a slot after one nap."""
+
+        def __init__(self):
+            self.naps = 0
+
+        def __call__(self, seconds):
+            self.naps += 1
+            if self.naps == 1:
+                tb.tests_budget_release(second)
+
+    out = io.StringIO()
+    third = tb.tests_budget_acquire(cwd='/z/plugin', out=out, sleep=Nap())
+    line = out.getvalue()
+
+    assert third['index'] == 2 and third['active'] == 2
+    assert 'waiting for a full-suite slot' in line and 'clacoto (pid' in line
+    assert 'shop (pid' in line
+    tb.tests_budget_release(first)
+    tb.tests_budget_release(third)
+    assert tb.tests_budget_holders() == []
+
+
+def test_slot_of_a_dead_owner_is_taken_over(monkeypatch, tmp_path):
+    """A record whose pid answers to nothing is a crashed run's remains — the slot frees."""
+    _slot_env(monkeypatch, tmp_path, slots='1')
+    folder = tmp_path / 'slots'
+    folder.mkdir(parents=True)
+    dead = next(pid for pid in range(999_000, 999_999) if not _pid_exists(pid))
+    (folder / 'full-1.json').write_text(json.dumps(
+        {'pid': dead, 'repo': 'ghost', 'cwd': '/g', 'started': time.time()}), encoding='utf-8')
+
+    slot = tb.tests_budget_acquire(cwd='/x/now')
+
+    assert slot['index'] == 1 and slot['active'] == 1
+    tb.tests_budget_release(slot)
+
+
+def test_slot_release_touches_only_its_own_lock(monkeypatch, tmp_path):
+    """A file another run took meanwhile is not this run's to delete."""
+    _slot_env(monkeypatch, tmp_path, slots='1')
+    slot = tb.tests_budget_acquire(cwd='/x/mine')
+    Path(slot['path']).write_text(json.dumps(
+        {'pid': os.getpid() + 7, 'repo': 'other', 'cwd': '/o', 'started': time.time()}),
+        encoding='utf-8')
+
+    tb.tests_budget_release(slot)
+
+    assert Path(slot['path']).is_file(), 'a foreign lock was deleted by the release'
+
+
+def test_slot_dir_unwritable_runs_unscheduled(monkeypatch, tmp_path):
+    """The cap never holds a machine hostage: no slot folder — acquire answers None, no crash."""
+    blocked = tmp_path / 'blocked'
+    blocked.write_text('not a folder', encoding='utf-8')
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(blocked / 'slots'))
+
+    assert tb.tests_budget_acquire(cwd='/x/any', deadline=0.05, sleep=lambda s: None) is None
+
+
+# ————— the workers —————
+
+def test_workers_derive_from_cores_over_active_runs(monkeypatch):
+    """32 cores, two active full runs: 16 workers each — never 64 asks on 32 cores."""
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 32)
+
+    assert tb.tests_budget_workers(2) == 16
+    assert tb.tests_budget_workers(1) == 32
+    assert tb.tests_budget_workers(64) == 1          # a tiny machine still runs one worker
+
+
+def test_workers_apply_narrows_never_widens():
+    """A profile `-n 8` stands when the machine allows more and falls when it allows fewer;
+    `auto` takes the derived width; a run without xdist is left serial — the plan cuts, never widens."""
+    assert tb.tests_budget_workers_apply(FULL_CMD, 16) == FULL_CMD   # asked 8, allowed 16: 8
+    assert tb.tests_budget_workers_apply(FULL_CMD, 4)[-1] == '4'     # allowed 4: the ask falls
+    assert tb.tests_budget_workers_apply(['python', '-m', 'pytest', '-n8'], 4)[-1] == '-n4'
+    assert tb.tests_budget_workers_apply(['pytest', '--numprocesses=auto'], 6) == \
+        ['pytest', '--numprocesses=6']
+    assert tb.tests_budget_workers_apply(['pytest', '--numprocesses', 'auto'], 6) == \
+        ['pytest', '--numprocesses', '6']
+    assert tb.tests_budget_workers_apply(['python', '-m', 'pytest', '-q'], 16) == \
+        ['python', '-m', 'pytest', '-q']
+
+
+def test_cores_reads_the_affinity_mask():
+    """The cores count is the mask this process may run on, at least one."""
+    assert tb.tests_budget_cores() >= 1
+
+
+# ————— execute: the seam between the plan, the pool and the run —————
+
+def test_execute_selected_marks_the_child_and_skips_the_pool(monkeypatch, tmp_path):
+    """A selected run: paths on the argv, CLACOTO_TESTS_FAST in the child env, no slot taken."""
+    _slot_env(monkeypatch, tmp_path)
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: _dec(tests=['a_test.py']))
+    seen = {}
+
+    def run(argv, env):
+        seen['argv'] = argv
+        seen['env'] = env
+        return 0
+
+    assert tb.tests_budget_execute(FULL_CMD, run, cwd='/repo', out=io.StringIO()) == 0
+    assert seen['argv'][-1] == 'a_test.py'
+    assert seen['env']['CLACOTO_TESTS_FAST'] == '1'
+    assert tb.tests_budget_holders() == []
+
+
+def test_execute_full_holds_a_slot_and_bounds_n(monkeypatch, tmp_path):
+    """A FULL run: the slot is held across the child, `-n` stays within the machine, released."""
+    _slot_env(monkeypatch, tmp_path)
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: _dec(full=True, reasons=['hub module']))
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 8)   # 8 cores / 1 run = 8: `-n 8` stands
+    inside = {}
+
+    def run(argv, env):
+        # while the child runs, the pool shows exactly this run as a holder
+        inside['holders'] = [one['record']['repo'] for one in tb.tests_budget_holders()]
+        inside['argv'] = argv
+        return 3
+
+    out = io.StringIO()
+    assert tb.tests_budget_execute(FULL_CMD, run, cwd='/repo/clacoto', out=out) == 3
+
+    assert inside['holders'] == ['clacoto']
+    assert inside['argv'] == FULL_CMD                          # memory-tuned 8 not widened to 8+
+    assert 'FULL (1 reason' in out.getvalue()
+    assert 'full-suite slot 1 of 2' in out.getvalue()
+    assert tb.tests_budget_holders() == []
+
+
+def test_execute_full_narrows_the_profile_number_under_contention(monkeypatch, tmp_path):
+    """Two active runs on 8 cores allow 4 each: the profile's `-n 8` is cut to `-n 4`."""
+    _slot_env(monkeypatch, tmp_path)
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: _dec(full=True, reasons=['hub module']))
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 8)
+    taken = tb.tests_budget_acquire(cwd='/repo/other')         # the neighbour holds one slot
+    seen = {}
+
+    def run(argv, env):
+        seen['argv'] = argv
+        return 0
+
+    tb.tests_budget_execute(FULL_CMD, run, cwd='/repo/clacoto', out=io.StringIO())
+    tb.tests_budget_release(taken)
+
+    assert seen['argv'][-1] == '4'                            # 8 cores / 2 runs = 4
+
+
+def _pid_exists(pid: int) -> bool:
+    """Whether this machine runs the pid — the test's own liveness probe for the ghost owner."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _slot_env(monkeypatch, tmp_path, slots='2'):
+    """Point the pool at the test's own temp dir; the real home and run dir stay untouched."""
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOTS_ENV, slots)
+
+
+def _dec(tests=None, full=False, reasons=()):
+    """A seam decision dict in the shape `code_deps_tests_select` answers with."""
+    return {'mode': 'full' if full else ('selected' if tests else 'none'), 'full': full,
+            'reasons': list(reasons), 'tests': list(tests or []), 'changed': ['a.py'],
+            'test_files': 40, 'base': 'master'}

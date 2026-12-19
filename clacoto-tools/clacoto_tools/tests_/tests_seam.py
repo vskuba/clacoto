@@ -1,12 +1,13 @@
-"""The universal seam the core subscribes to: suite-event recording and the core's cache table.
+"""The universal seam the core subscribes to: suite events, core caches, the test selection.
 
 Search: tests isolation universal seam, core subscription entry point, suite event recorder discovery,
 checkout entry point fallback from pyproject, core cache declarations for the test reset.
 
 The shared test isolation (`tests_.tests_isolation`) is a **universal tool** (rule 8): it must not
-import the core. Yet two things it does are core concerns — writing the suite's `tests.run` /
-`tests.memory` events into the unified journal, and clearing the core's process-lifetime caches
-between tests. This module is the seam that inverts the arrow: the universal side defines the
+import the core. Yet the things it does are core concerns — writing the suite's `tests.run` /
+`tests.memory` events into the unified journal, clearing the core's process-lifetime caches
+between tests, and answering the run planner (`tests_budget`) with the test selection. This
+module is the seam that inverts the arrow: the universal side defines the
 contract and discovers subscribers; the **core subscribes** and does the core work. The universal
 plugin never names a core module — it asks the seam.
 
@@ -30,6 +31,13 @@ with any of these optional keys:
 * ``caches`` — a ``(dict_table, lru_table, singleton_table)`` triple declaring the core's
   process-lifetime caches for the per-test reset (the same shapes `tests_isolation_cache_reset`
   walks). The universal side merges its own universal caches with these.
+* ``select(context)`` — called by the sandbox wrapper's run planner (`tests_budget`) before a
+  bare whole-suite pytest run: the core answers with its test-selection decision — a dict
+  carrying ``tests`` (the affected test files), ``full``/``mode``, ``reasons``, ``test_files``
+  and ``base`` — so the wrapper runs the selection instead of the suite without ever naming a
+  core module. `context` carries ``root`` (the tree under test) and ``base`` (the default-branch
+  ref the change stands against). The first subscriber with a dict answer wins; a subscriber
+  that raises or answers nothing is no answer, and the run stays the full suite it was asked for.
 
 Discovery has two channels, one owner (this module owns the group name and the contract):
 
@@ -43,7 +51,8 @@ An absent subscriber degrades softly: no subscription, no journal write, no core
 the isolation itself (temporary home, clean env, model guard) keeps working regardless.
 
 Search: tests seam discover subscribers, tests seam configure context, tests seam emit event,
-tests seam relay sandbox journal, tests seam caches merge, entry point group clacoto.tests_seam.
+tests seam relay sandbox journal, tests seam caches merge, tests seam select decision,
+entry point group clacoto.tests_seam.
 """
 import importlib
 import importlib.metadata
@@ -169,6 +178,38 @@ def tests_seam_caches() -> tuple:
         singleton_table.extend(caches[2] or ())
     _TESTS_SEAM_CACHES = (tuple(dict_table), tuple(lru_table), tuple(singleton_table))
     return _TESTS_SEAM_CACHES
+
+
+def tests_seam_select(root, base='') -> dict:
+    """Ask every subscriber's `select` for the test-selection decision; the first dict wins.
+
+    Search: tests seam select decision, which tests a change touches without naming a core module.
+
+    The sandbox run planner (`tests_budget`) calls this before a bare whole-suite pytest command:
+    the core subscriber answers with its `code_deps_tests` decision dict, so the universal wrapper
+    learns WHICH tests the change touches without naming a core module (rule 8). Any failure is
+    soft: no subscriber, a raising hook or a non-dict answer all mean "no answer" — the caller
+    keeps the run as the full suite it was asked for.
+
+    Args:
+        root: the tree under test (a repository root or a worktree).
+        base: the default-branch ref the change stands against; empty — the working tree only.
+
+    Returns:
+        dict: the decision (`{'mode', 'full', 'reasons', 'tests', 'test_files', 'base', ...}`);
+        empty when nothing can answer.
+    """
+    context = {'root': str(root), 'base': str(base or '')}
+    for sub in tests_seam_discover():
+        hook = sub.get('select')
+        if callable(hook):
+            try:
+                got = hook(context)
+            except Exception:                # noqa: BLE001 — a broken selector is no answer
+                continue
+            if isinstance(got, dict):
+                return got
+    return {}
 
 
 def _tests_seam_entry_points() -> list:
