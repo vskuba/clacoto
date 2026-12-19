@@ -19,6 +19,13 @@ Two kinds of entry live in `CONFIG_ENV_VARS`:
   per-role local server, `*_API_KEY` for the model providers, `MYSQL_*_HOST` for named database
   profiles, `PROJECT_AI_*` for the legacy fallback). A family is matched with `fnmatch`.
 
+**A deprecated entry says when it dies.** An old name kept as a fallback carries `replaces` (the
+rename it answers for), `renamed_on` (the day the rename landed) and `remove_after` (the day the
+fallback may go). The three fields stand together or not at all: the deprecated-alias registry
+derives its env rows from them, so a rename declared here without its dates is a bridge with no
+end, and the wall (the precheck `alias` stop, the `code_lint` `alias_use` stop) has nothing to
+bite on. The dates are read nowhere else — `clacoto_alias` no longer keeps an env date map.
+
 `local=True` marks the keys that belong in the per-project machine file `.clacoto/.env`;
 `config_local` builds its template from exactly those entries, so the file a consumer sees is
 unchanged. `secret=True` marks a credential: its generic default stays empty and no value is
@@ -72,6 +79,14 @@ class ConfigEnvVar(NamedTuple):
         that supersedes it; for a new family with a shape fallback, the old shape it answers for.
         The deprecated-alias registry (`clacoto.clacoto.clacoto_alias`) derives its env rows from
         this field, so an env rename is registered here once, never copied.
+    renamed_on: the YYYY-MM-DD the rename of `replaces` landed (git log -S the new name). It is
+        set together with `replaces`, on the deprecated entry: a rename declared without a date
+        is a rename nobody can tell how long the old name has been answering.
+    remove_after: the YYYY-MM-DD past which the deprecated name may be removed — the deadline of
+        the fallback this entry reads. Both env dates live here, so an env row is dated in the
+        same place it is declared (`clacoto_alias` derives the row and copies both fields).
+        A passed date is a wall: the precheck `alias` check and `code_lint` `alias_use` stop on
+        it — the removal wave either cuts the fallback or pushes the date with a reason.
     """
 
     name: str
@@ -81,6 +96,8 @@ class ConfigEnvVar(NamedTuple):
     owner: str = ''
     local: bool = False
     replaces: str = ''
+    renamed_on: str = ''
+    remove_after: str = ''
 
 
 # The usage-journal console and marker names (owner `tool_/tool_usage.py`). These constants are
@@ -160,7 +177,8 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_ALIAS_WARN', 'let the deprecated-alias warning speak under pytest (a test that pins it)',
                  owner='clacoto/clacoto_alias.py'),
     ConfigEnvVar('PROJECT_AI_NAME', 'legacy name of CLACOTO_NAME, still read as a fallback',
-                 owner='project/project_tools.py', replaces='CLACOTO_NAME'),
+                 owner='project/project_tools.py', replaces='CLACOTO_NAME', renamed_on='2026-12-10',
+                 remove_after='2027-01-15'),
     ConfigEnvVar('PROJECT_SETUP_VENV_REBOOT', 'setup re-creates the venv even when it exists',
                  owner='project/project_setup.py'),
     ConfigEnvVar('VIRTUAL_ENV', 'the active virtual environment the project detects', owner='project/project.py'),
@@ -174,7 +192,8 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('SQLITE3_DIR', 'the sqlite subdirectory under DATA_DIR (config_get sqlite3_dir)',
                  owner='ai_/ai_memory_short.py'),
     ConfigEnvVar('SQLLITE3_DIR', 'legacy name of SQLITE3_DIR, still read as a fallback',
-                 owner='ai_/ai_memory_short.py', replaces='SQLITE3_DIR'),
+                 owner='ai_/ai_memory_short.py', replaces='SQLITE3_DIR', renamed_on='2026-12-17',
+                 remove_after='2027-02-15'),
     ConfigEnvVar('BASE_PATH', 'the base path the uvicorn panel mounts under', owner='uvicorn_/uvicorn_base.py'),
     ConfigEnvVar('BASE_URL', 'the base url the panel and tests answer at',
                  default='http://localhost:8000', owner='uvicorn_/uvicorn_panel.py'),
@@ -228,13 +247,16 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLAUDE_PLUGIN_OPTION_PYTHON', 'the userConfig python the plugin runs tools on',
                  owner='project/project_setup.py'),
     ConfigEnvVar('CLACOTO_PLUGIN_PYTHON', 'deprecated interpreter env the plugin still reads',
-                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_PYTHON'),
+                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_PYTHON',
+                 renamed_on='2026-12-12', remove_after='2027-01-15'),
     ConfigEnvVar('PROJECT_AI_PYTHON', 'legacy interpreter env the plugin still reads',
-                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_PYTHON'),
+                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_PYTHON',
+                 renamed_on='2026-12-12', remove_after='2027-01-15'),
     ConfigEnvVar('CLAUDE_PLUGIN_OPTION_EVERYWHERE', 'the userConfig option: checkpoints on in all folders',
                  owner='scripts/claude_plugin.py'),
     ConfigEnvVar('CLACOTO_PLUGIN_EVERYWHERE', 'deprecated everywhere env the plugin still reads',
-                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_EVERYWHERE'),
+                 owner='scripts/claude_plugin.py', replaces='CLAUDE_PLUGIN_OPTION_EVERYWHERE',
+                 renamed_on='2026-12-12', remove_after='2027-01-15'),
     ConfigEnvVar('CLAUDE_RECIPE_SHOW_COLOR', 'color the recipe-show hook output', default='1',
                  owner='hooks/claude_hook.py'),
     ConfigEnvVar('CLAUDE_SESSION_TRANSCRIPT_HOMES', 'the home globs whose transcripts the session reads',
@@ -453,7 +475,8 @@ CONFIG_ENV_VARS = (
 
     # --- open families: a name with `*` is matched with fnmatch, a run-time-derived set ---
     ConfigEnvVar('LLM_*_API_URL', 'per-role local server address (the role word stands for <SIZE>)',
-                 owner='ai_/ai_local.py', replaces=r'[A-Za-z]+\d+_*'),
+                 owner='ai_/ai_local.py', replaces=r'[A-Za-z]+\d+_*', renamed_on='2026-12-15',
+                 remove_after='2027-03-15'),
     ConfigEnvVar('LLM_*_API_KEY', 'per-role local server key', secret=True, owner='ai_/ai_local.py'),
     ConfigEnvVar('LLM_*_MODEL', 'per-role served model name', owner='ai_/ai_local.py'),
     ConfigEnvVar('LLM_*_TIMEOUT', 'per-role request timeout', owner='ai_/ai_local.py'),
@@ -467,7 +490,7 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('MYSQL_*_SSL', 'a named database profile ssl flag', owner='mysql_/mysql_query.py'),
     ConfigEnvVar('MYSQL_*_WIREGUARD', 'a named database profile wireguard tunnel', owner='mysql_/mysql_query.py'),
     ConfigEnvVar('PROJECT_AI_*', 'the legacy PROJECT_AI_* fallback of the CLACOTO_* names', owner='project/project.py',
-                 replaces='CLACOTO_*'),
+                 replaces='CLACOTO_*', renamed_on='2026-12-10', remove_after='2027-01-15'),
 )
 
 # Exact names only — the families (a `*` in the name) are matched separately by fnmatch.
@@ -688,6 +711,11 @@ def config_env_page() -> str:
         'A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.\n'
         '`In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an\n'
         'empty default and are never printed. Defaults are the generic fallbacks, never a real value.\n\n'
+        'A `Replaces` entry is a deprecated name kept as a fallback, or a family that answers for an\n'
+        'old shape; its dates ride on the same entry (`renamed_on`, `remove_after`) and the dated\n'
+        'view of them is `docs/alias_registry.md`, the page of every deprecated name the layer\n'
+        'still answers to. A passed date is a wall: the precheck `alias` stop, the `code_lint`\n'
+        '`alias_use` stop.\n\n'
         'An extension declares its own variables through the `clacoto_env` entry-point group\n'
         'or, when it plugs in by path and has no package metadata, through a committed\n'
         '`.clacoto/env.json` at its repo root; the lint knows them at run time, but they are\n'

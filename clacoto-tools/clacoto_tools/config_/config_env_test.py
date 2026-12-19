@@ -6,6 +6,7 @@ that a secret keeps an empty default, and that the docs page is generated from t
 (no real environment value is ever read).
 """
 import json
+import re
 from pathlib import Path
 
 from clacoto.config_ import config_env as ce
@@ -15,6 +16,8 @@ from clacoto.config_.config_env import (CONFIG_ENV_BY_NAME, CONFIG_ENV_FAMILIES,
                                         config_env_page, config_env_page_drift,
                                         config_env_repo_vars, config_env_table)
 from clacoto.config_.config_local import CONFIG_LOCAL_KEYS
+
+_ISO_DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 
 def test_every_entry_has_a_purpose_and_owner():
@@ -61,6 +64,23 @@ def test_local_secrets_keep_an_empty_default():
     for var in config_env_local():
         if var.secret:
             assert var.default == '', var.name
+
+
+def test_a_deprecated_entry_carries_both_dates():
+    """A fallback registered with `replaces` also says when it landed and when it may go.
+
+    The env row of the deprecated-alias registry is derived from these fields, and the wall (the
+    precheck `alias` stop, the `code_lint` `alias_use` stop) bites on the second one — a rename
+    declared without dates is a bridge nobody can retire.
+    """
+    deprecated = [var for var in CONFIG_ENV_VARS if var.replaces]
+    assert deprecated, 'the registry declares no deprecated name at all'
+    for var in deprecated:
+        assert _ISO_DATE.match(var.renamed_on), var.name
+        assert _ISO_DATE.match(var.remove_after), var.name
+        assert var.renamed_on < var.remove_after, var.name
+        assert var.purpose.strip() and var.owner, var.name
+    assert all(not var.renamed_on or var.replaces for var in CONFIG_ENV_VARS)
 
 
 def test_table_has_a_row_per_entry():
