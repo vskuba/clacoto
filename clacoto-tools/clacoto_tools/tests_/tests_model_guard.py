@@ -6,7 +6,7 @@ no real model in a test session, clacoto_real_encoder opt-in marker.
 ONE env switch — `CLACOTO_TESTS_NO_REAL_MODEL=1` — set by the shared isolation plugin
 (`clacoto.tests_.tests_isolation`) at session start and inherited by every subprocess. While it is on:
 
-* the layer's encoder factory (`clacoto.tool_.tool_find_semantic._semantic_encoder`, shared by the
+* the layer's encoder factory (`clacoto.tool_.tool_semantic_encoder._semantic_encoder`, shared by the
   recipe search) refuses to load bge-m3 — it raises before importing onnxruntime, so no test process
   pays the ~1 GB model load;
 * a catch-all at the LIBRARY BOUNDARY refuses any real model session — `onnxruntime.InferenceSession`,
