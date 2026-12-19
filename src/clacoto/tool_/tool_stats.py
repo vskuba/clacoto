@@ -98,7 +98,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 22  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 23  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -182,6 +182,12 @@ TOOL_STATS_MODEL_VERSION = 22  # 5: the All tools table declares value `tabs` (o
                               #    installed-layer registry plus the two buckets, never `Other`),
                               #    `meta.project_keys` every bucket the window holds; the old
                               #    `(unknown)` label is gone
+                              # 23: the Retro gap rows say WHERE the tool belongs — each gap item
+                              #    carries `scope` {kind: layer|plugin|project|?, name, path}: the
+                              #    floor an existing tool really lives on (the search's own walk of
+                              #    the roots) or the proposal for a new tool (`tool_stats_retro_
+                              #    propose`, ties toward the project) — and `projects`, the evidence
+                              #    projects of the row for the meta line (owner card 19.12)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -1852,7 +1858,11 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'and the last-seen day.',
                 'A row reads "improve <tool>" when a near existing tool answers the intent — the '
                 'search\'s own top hit, else the shared ranker over the inventories — and "new '
-                'tool" when nothing does. Gate friction, time sinks and suggestions ride below.']},
+                'tool" when nothing does. Each row also says where the tool belongs: the floor an '
+                'existing tool lives on (the universal layer, one plugin, one project — hover the '
+                'badge for its module), or the scope a new tool earns from its evidence (several '
+                'projects or nothing project-specific name a shared tool, ties go to the project, '
+                'uncertain rows say scope?). Gate friction, time sinks and suggestions ride below.']},
         ]},
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
          'description': 'Suite runs, pass rate, coverage, memory and slow tests',

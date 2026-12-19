@@ -2,12 +2,14 @@
 
 The session stream (weak/empty finds, the miss registry, solved-without-a-tool outcomes, gate
 denies) and the extension retro records merge into ONE ranked candidate list per intent, each row
-reading "improve <tool>" (the find's own top hit, else the shared scorer) or "new tool"; the
-secondary blocks carry gate friction, time sinks and suggestions. The scorer is stubbed — no
-inventory scan in the suite.
+reading "improve <tool>" (the find's own top hit, else the shared scorer) or "new tool", and every
+row says WHERE the tool belongs — the floor an existing tool lives on, or the scope a new tool
+earns from its evidence; the secondary blocks carry gate friction, time sinks and suggestions. The
+scorer and the scope walk are stubbed — no inventory scan in the suite.
 
 Search: tool_stats_retro tests, retro candidates merge sources, improve nearest tool ranker,
-miss dual-write dedup, gate friction time sinks suggestions buckets, show_queries masking.
+miss dual-write dedup, gate friction time sinks suggestions buckets, show_queries masking,
+candidate scope chip layer plugin project, new tool scope proposal rule.
 """
 import time
 
@@ -46,6 +48,7 @@ def test_nearest_tool_comes_from_the_shared_ranker(monkeypatch):
         calls.append(query)
         return [{'name': 'image_svg_render', 'weight': 12.0, 'coverage': 0.9}]
     monkeypatch.setattr('clacoto.tool_.tool_find.tool_find_score', _score)
+    monkeypatch.setattr(rs, '_retro_where', lambda tool, root='': ('', '', ''))
     now = time.time()
     _data, items = _collect(events=[_find(now - 100, 'convert svg to png batch', hits=(), n=0)])
     assert calls == ['convert svg to png batch']
@@ -261,6 +264,118 @@ def test_empty_inputs_build_empty_maps():
     assert items == {'gaps': {}, 'friction': {}, 'sinks': {}, 'suggestions': {}}
 
 
+# — scope: every candidate says WHERE the tool belongs (owner card 19.12) —
+
+
+def test_improve_row_names_the_floor_the_tool_lives_on(monkeypatch):
+    """A named tool resolves through the search's own walk: the chip says plugin + name,
+    the badge hover carries the module address."""
+    _nearest_stub(monkeypatch,
+                  where=('plugin', 'ink-home', 'ink_home.sync.sync_ledger'))
+    now = time.time()
+    events = [_find(now - 100, 'sync cashier invoices', hits=['clacoto.sync.sync_cashier'])]
+    _data, items = _collect(events=events)
+    scope = items['gaps']['1']['scope']
+    assert (scope['kind'], scope['name']) == ('plugin', 'ink-home')
+    assert scope['path'] == 'ink_home.sync.sync_ledger'
+    assert rs._retro_chip(items['gaps']['1']) == 'plugin: ink-home'
+
+
+def test_improve_row_of_a_tool_the_floors_carry_no_more_asks(monkeypatch):
+    """A tool the inventories no longer carry is `scope?` — no guessed home."""
+    _nearest_stub(monkeypatch)                                # `_retro_where` → nothing found
+    now = time.time()
+    _data, items = _collect(events=[_find(now - 100, 'rename a git branch', hits=['gone_tool'])])
+    assert items['gaps']['1']['scope']['kind'] == '?'
+    assert rs._retro_chip(items['gaps']['1']) == 'scope?'
+
+
+def test_where_a_tool_lives_takes_the_first_floor_carrying_the_name(monkeypatch):
+    """`_retro_where` walks the search's own floors (project, plugin, layer) — a name two floors
+    carry belongs to the one the search would answer with; the module key finds the file too."""
+    def _roots_stub(extra=None, root=None):
+        return ([{'base': '/x/cashier/.clacoto/tools', 'tag': 'cashier/.clacoto/tools',
+                  'default': False, 'records': [{'name': 'deploy_precheck_main'}]},
+                 {'base': '/home/vasyl/PycharmProjects/clacoto', 'tag': 'layer',
+                  'default': True,
+                  'records': [{'name': 'main', 'where': 'src/clacoto/deploy_/deploy_precheck_main.py'}]}],
+                [])
+    monkeypatch.setattr('clacoto.tool_.tool_find._roots', _roots_stub)
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions', lambda: [])
+    assert rs._retro_where('deploy_precheck_main')[:2] == ('project', 'cashier')
+    found = rs._retro_where('clacoto.deploy_.deploy_precheck_main')
+    assert found[0] == 'layer'                                                   # module key → layer
+    assert found[2] == 'clacoto.deploy_.deploy_precheck_main'
+    assert rs._retro_where('nothing_like_it') == ('', '', '')
+
+
+def test_new_tool_spanning_projects_is_universal(monkeypatch):
+    """The same plain intent seen in two projects is a shared need — the chip says `layer`."""
+    _nearest_stub(monkeypatch, '')
+    now = time.time()
+    events = [_find(now - 100, 'flatten nested json payloads', hits=(), n=0, project='alpha'),
+              _find(now - 50, 'flatten nested json payloads', hits=(), n=0, project='beta')]
+    _data, items = _collect(events=events)
+    assert items['gaps']['1']['scope']['kind'] == 'layer'
+    assert items['gaps']['1']['projects'] == ['alpha', 'beta']
+
+
+def test_new_tool_naming_a_project_goes_to_that_project(monkeypatch):
+    """Evidence spans two projects, but the intent names one by subject — the tie goes to it."""
+    _nearest_stub(monkeypatch, '')
+    now = time.time()
+    events = [_find(now - 100, 'sync the cashier invoice ledger', hits=(), n=0,
+                    project='cashier-service-ai'),
+              _find(now - 50, 'sync the cashier invoice ledger', hits=(), n=0, project='acme')]
+    _data, items = _collect(events=events)
+    assert items['gaps']['1']['scope'] == {'kind': 'project', 'name': 'cashier-service-ai',
+                                           'path': ''}
+
+
+def test_new_tool_in_one_project_stays_that_project(monkeypatch):
+    """All the evidence sits in one project — the knowledge came out of that repo: project."""
+    _nearest_stub(monkeypatch, '')
+    now = time.time()
+    _data, items = _collect(events=[_find(now - 100, 'debt marker scanner', hits=(), n=0,
+                                          project='cashier-service-ai')])
+    assert items['gaps']['1']['scope'] == {'kind': 'project', 'name': 'cashier-service-ai',
+                                           'path': ''}
+    assert rs._retro_chip(items['gaps']['1']) == 'project: cashier-service-ai'
+
+
+def test_new_tool_without_any_project_evidence_asks(monkeypatch):
+    """A row whose only project is the unknown label carries no honest scope — `scope?`."""
+    _nearest_stub(monkeypatch, '')
+    now = time.time()
+    events = [_find(now - 100, 'flatten nested json payloads', hits=(), n=0)]
+    for event in events:
+        event['project'] = '(unknown)'
+    _data, items = _collect(events=events)
+    assert items['gaps']['1']['scope']['kind'] == '?'
+    assert items['gaps']['1']['projects'] == []
+
+
+def test_propose_rule_shape():
+    """`tool_stats_retro_propose`: the documented order, ties toward the project."""
+    propose = rs.tool_stats_retro_propose
+    assert propose([]) == ('?', '')                                   # no evidence — ask
+    assert propose(['(unknown)']) == ('?', '')
+    assert propose(['alpha', 'beta']) == ('layer', '')               # spans repos — universal
+    assert propose(['alpha']) == ('project', 'alpha')                # one home — the tie rule
+    assert propose(['alpha', 'beta'], 'the alpha needs a ledger lock') == ('project', 'alpha')
+    assert propose(['alpha-ai', 'beta-app'], 'alpha and beta disagree') == ('?', '')
+    # A generic word of a repo's NAME names no subject: 'service' alone does not tie the row.
+    assert propose(['cashier-service', 'beta'], 'check the payment service timeout') == ('layer', '')
+
+
+def test_a_shape_word_of_a_repo_name_names_no_subject():
+    """`_retro_text_names`: distinctive words only — the slug whole, or a word that means it."""
+    assert rs._retro_text_names('cashier-service-ai', 'the Cashier invoice ledger')
+    assert rs._retro_text_names('cashier-service-ai', 'cashier-service-ai needs a retry tool')
+    assert not rs._retro_text_names('cashier-service-ai', 'the service returns 500')
+    assert not rs._retro_text_names('cashier-service-ai', 'flatten nested json payloads')
+
+
 def test_nearest_thresholds_use_the_shared_weak_bars(monkeypatch):
     """`_retro_nearest`: a top hit at/above the weak weight or coverage is near, below is not."""
     def _score(query, records, limit=0, root=None, roots=None, tests=False):
@@ -278,10 +393,10 @@ def test_nearest_thresholds_use_the_shared_weak_bars(monkeypatch):
     assert rs._retro_nearest('anything') == ''                    # failure-soft
 
 
-def _find(t, query, hits=(), n=1, weak=True, session='s1'):
+def _find(t, query, hits=(), n=1, weak=True, session='s1', project='proj-a'):
     # No cwd: the project label fallback answers (a synthetic /tmp cwd would be dropped).
     return {'kind': 'find', 't': t, 'query': query, 'hits': list(hits), 'n': n,
-            'weak': weak, 'session': session, 'project': 'proj-a'}
+            'weak': weak, 'session': session, 'project': project}
 
 
 # The fixtures attribute their records by the label 'proj-a' and no folder: the one project rule
@@ -296,5 +411,9 @@ def _collect(events=(), miss_rows=(), journal=(), outcome_map=None, records=(), 
                                        dict(outcome_map or {}), list(records), **over)
 
 
-def _nearest_stub(monkeypatch, answer=''):
+def _nearest_stub(monkeypatch, answer='', where=None):
     monkeypatch.setattr(rs, '_retro_nearest', lambda query: answer)
+    # The scope walk of an "improve" row is stubbed too — the suite never touches the real
+    # inventories; `where` is the (kind, name, path) a named tool resolves to, none by default.
+    found = where or ('', '', '')
+    monkeypatch.setattr(rs, '_retro_where', lambda tool, root='': found)

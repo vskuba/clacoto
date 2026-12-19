@@ -18,13 +18,18 @@ The same intent (the norm of the query text) lands in ONE row with a count per s
 example queries, the session count and the last-seen day. Each row says "improve <tool>" when a
 near existing tool answers the intent — the find event's own top hit first, else the shared
 scorer over the inventories (`tool_find_score`, one ranker, never a second) — and "new tool"
-when nothing does. Gate friction (the `gate.decision` denies plus the extensions' gate blocks),
-time sinks and suggestions ride as secondary blocks. Data + widget specs only; the page is the
-renderer's (`docs/ecosystem.md`).
+when nothing does. Every row also says WHERE the tool belongs (`_retro_scope`): an existing
+tool's own floor — the layer, one extension, one project — walked the way the search resolves
+names; a new tool gets a proposal from the evidence (`tool_stats_retro_propose`), and `scope?`
+where the evidence says nothing honest. Gate friction (the `gate.decision` denies plus the
+extensions' gate blocks), time sinks and suggestions ride as secondary blocks. Data + widget
+specs only; the page is the renderer's (`docs/ecosystem.md`).
 
     PYTHONPATH=src:. python -m clacoto.tool_.tool_stats_retro [days] [project]
 """
+import re
 from datetime import datetime
+from pathlib import Path
 
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_norm,
@@ -42,6 +47,11 @@ TOOL_STATS_RETRO_EXAMPLES = 3
 # A find event and a miss row of the same session and intent this close together are ONE search
 # (a miss dual-writes into both streams) — the intent counts once.
 TOOL_STATS_RETRO_DUAL_WRITE_S = 120.0
+# Project-name words that name no subject: the shape of a repo name, not what it is about —
+# a scope proposal counts a text as naming a project only by a word left after these go out.
+TOOL_STATS_RETRO_GENERIC_WORDS = frozenset(
+    ('core', 'main', 'app', 'apps', 'service', 'services', 'src', 'lib', 'tool', 'tools',
+     'project', 'projects', 'dev'))
 
 
 def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outcome_map: dict,
@@ -70,7 +80,9 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         `weak_searches`, `own_code`, `denies`, `records`, `sink_minutes`) and the per-day item
         maps (`gaps`, `friction` — rows `[total, session, subagent, last_t]`; `sinks` — rows
         `[minutes, 0, minutes, last_t]`); `items` the static metadata the widgets read: `gaps`
-        (rank order), `friction`, `sinks`, `suggestions`.
+        (rank order — each entry also carries `scope` `{kind, name, path}`: where the tool
+        belongs, and `projects`: the evidence projects of the row), `friction`, `sinks`,
+        `suggestions`.
     """
     # The bucket helpers (`_tool_stats_event_project`, `_tool_stats_slot`) and the text helpers
     # (`_tool_stats_norm`, `_tool_stats_top_words`) are taken from the `tool_stats_base` leaf at
@@ -225,11 +237,14 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
     for rank, row in enumerate(ranked[:TOOL_STATS_RETRO_TOP], 1):
         gid = str(rank)
         tool = row['tool'] or _retro_nearest(row['text'])
+        projs = sorted({proj for (_day, proj) in row['days']})
         items_map['gaps'][gid] = {'text': row['text'], 'tool': tool,
                                   'action': 'improve' if tool else 'new',
                                   'last': _retro_day(row['last_t']),
                                   'examples': row['examples'][:TOOL_STATS_RETRO_EXAMPLES],
-                                  'sessions': len(row['sessions'])}
+                                  'sessions': len(row['sessions']),
+                                  'scope': _retro_scope(tool, row['text'], projs, root),
+                                  'projects': [p for p in projs if p and p != '(unknown)'][:4]}
         _retro_marks(data, row, gid, 'gaps')
     for rank, row in enumerate(sorted(friction.values(),
                                       key=lambda r: (-(r['session'] + r['subagent']), -r['last_t']))
@@ -253,6 +268,43 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
                                [:TOOL_STATS_RETRO_SUGGESTIONS_TOP], 1):
         items_map['suggestions'][str(rank)] = {'text': row['text'], 'last': _retro_day(row['t'])}
     return data, items_map
+
+
+def tool_stats_retro_propose(projects, text: str = '') -> tuple:
+    """Where a NEW tool belongs, from the row's evidence — a small rule, ties go to the project.
+
+    Search: propose a new tool scope, layer or project for a candidate, candidate scope rule
+
+    The evidence is which projects' sessions and cards produced the row and whether the intent
+    text names one of them by subject (the project's distinctive word — its name without the
+    shape words). In order:
+      * the text names exactly one project → that project; a tie, and ties go to the project:
+        knowledge about a concrete project never enters the shared layer (the layer's own rule);
+      * the text names two or more projects → ('?', '') — a shared need wearing project words,
+        no guessing which home a row with several named subjects has;
+      * the evidence spans two or more projects and the text names none → ('layer', ''):
+        several repos need the same thing — that is what universal means;
+      * all the evidence sits in one project → that project (the same tie rule: the knowledge
+        came out of that repo, the shared layer stays clean);
+      * no project evidence at all → ('?', '') — say `scope?`, do not guess.
+
+    The namespace of the nearest existing tool speaks for "improve" rows only — a "new tool"
+    row has no near tool by construction — `_retro_where` reads that floor for them.
+
+    Returns:
+        (kind, name): ('layer'|'plugin'|'project'|'?', the plugin or project named or '').
+    """
+    real = sorted({str(p or '') for p in (projects or []) if p and p != '(unknown)'})
+    named = [p for p in real if _retro_text_names(p, text)]
+    if len(named) == 1:
+        return ('project', named[0])
+    if len(named) > 1:
+        return ('?', '')
+    if len(real) > 1:
+        return ('layer', '')
+    if len(real) == 1:
+        return ('project', real[0])
+    return ('?', '')
 
 
 def _retro_text(key: str, entry) -> str:
@@ -325,6 +377,118 @@ def _retro_nearest(query: str) -> str:
     return str(top.get('name') or '')
 
 
+def _retro_text_names(project: str, text: str) -> bool:
+    """Whether the intent text names one project: its slug, or a distinctive word of it."""
+    low = str(text or '').lower()
+    slug = str(project or '').lower()
+    if not slug or not low:
+        return False
+    if re.search(r'(?<!\w)' + re.escape(slug) + r'(?!\w)', low):
+        return True
+    return any(len(word) >= 4 and word not in TOOL_STATS_RETRO_GENERIC_WORDS
+               and re.search(r'(?<!\w)' + re.escape(word) + r'(?!\w)', low)
+               for word in re.split(r'[^a-z0-9]+', slug))
+
+
+def _retro_where(tool: str, root: str = '') -> tuple:
+    """Where an existing tool lives — the walk the search itself takes, once by that name.
+
+    The floors are walked in the search's own order (project roots, extension floors, the
+    shared layer last), so a name two floors carry belongs to the one the search would have
+    answered with: the chip and the ranking never disagree. `root` names the shared layer.
+
+    Returns:
+        (kind, name, path): 'layer' | 'plugin' + the extension name | 'project' + the project
+        name, and the module address of the tool; ('', '', '') — the name is not on any floor
+        (a tool that moved away or died), or the walk itself was impossible.
+    """
+    if not tool:
+        return ('', '', '')
+    try:
+        from clacoto.tool_.tool_find import _roots  # noqa: PLC0415 — the search's own walk
+        bases, _skipped = _roots(root=root or None)
+    except Exception:  # noqa: BLE001 — no walk: the row falls back to `scope?`
+        return ('', '', '')
+    needle, tail = str(tool), str(tool).rsplit('.', 1)[-1]
+    for base in bases:
+        for record in base['records']:
+            if _retro_record_is(record, needle, tail):
+                kind, who = _retro_floor(base)
+                return (kind, who, _retro_module_of(record) or str(record.get('where') or ''))
+    return ('', '', '')
+
+
+def _retro_record_is(record: dict, tool: str, tail: str) -> bool:
+    """Whether one inventory record IS the named tool: its own name, or its module address.
+
+    A name answers the bare tool word (`file_file_list`); a module key
+    (`clacoto.deploy_.deploy_precheck_main`) answers through the address of the file — the
+    same two spellings the usage journal keys its find hits by.
+    """
+    name = str(record.get('name') or '')
+    if name and name == tool:
+        return True
+    where = str(record.get('where') or '')
+    if not where.endswith('.py') or tail not in where:
+        return False
+    module = _retro_module_of(record)
+    return module == tool or module.rsplit('.', 1)[-1] == tail
+
+
+def _retro_floor(base: dict) -> tuple:
+    """The scope of one search root: the layer, one extension's floor, or one project's."""
+    if base.get('default'):
+        return ('layer', '')
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions  # noqa: PLC0415
+        for ext in clacoto_extensions():
+            if any(str(Path(item).resolve()) == str(base['base'])
+                   for item in (ext.get('tool_roots') or [])):
+                return ('plugin', str(ext.get('name') or base['base'].name))
+    except Exception:  # noqa: BLE001 — discovery is failure-soft by contract
+        pass
+    tag = str(base.get('tag') or '')
+    return ('project', tag.split('/', 1)[0] if '/' in tag else (tag or base['base'].name))
+
+
+def _retro_module_of(record: dict) -> str:
+    """The module address of a record — the hover line of an "improve <tool>" badge; '' for data."""
+    where = str(record.get('where') or '')
+    if not where.endswith('.py'):
+        return ''
+    from clacoto.tool_.tool_catalog import tool_catalog_module_name  # noqa: PLC0415
+    return tool_catalog_module_name(where)
+
+
+def _retro_scope(tool: str, text: str, projects: list, root: str = '') -> dict:
+    """One candidate's scope verdict: WHERE the tool belongs, as the page's chip reads it.
+
+    An existing tool ("improve" row) lives where the search's walk finds it — the layer, one
+    extension, one project; a name the floors do not carry (a tool that moved away or died)
+    gets `scope?`, not a guess. A new tool gets the proposal rule over the row's evidence.
+    """
+    if tool:
+        kind, who, path = _retro_where(tool, root)
+        if kind:
+            return {'kind': kind, 'name': who, 'path': path}
+        return {'kind': '?', 'name': '', 'path': ''}
+    kind, who = tool_stats_retro_propose(projects, text)
+    return {'kind': kind, 'name': who, 'path': ''}
+
+
+def _retro_chip(meta: dict) -> str:
+    """The scope chip of one candidate row in words: `layer`, `plugin: x`, `project: y`, `scope?`."""
+    scope = meta.get('scope') or {}
+    kind, who = str(scope.get('kind') or ''), str(scope.get('name') or '')
+    if kind == 'layer':
+        return 'layer'
+    if kind == 'plugin':
+        return f'plugin: {who}'
+    if kind == 'project':
+        return f'project: {who}'
+    return 'scope?'
+
+
 def _retro_sources_note(row: dict) -> str:
     """Where a friction row came from: 'session', 'subagent' or both."""
     if row['session'] and row['subagent']:
@@ -363,7 +527,11 @@ def _main(argv) -> int:
     print(f'Retro candidates ({days}d, {len(records)} extension record(s)):')
     for gid, meta in gaps.items():
         note = f"improve {meta['tool']}" if meta['action'] == 'improve' else 'new tool'
-        print(f"  {gid}. [{note}] {meta['text']}  (last {meta['last']})")
+        where = _retro_chip(meta)
+        path = (meta.get('scope') or {}).get('path') or ''
+        print(f"  {gid}. [{note}] {meta['text']}  → {where}"
+              + (f' @ {path}' if path else '')
+              + f"  (last {meta['last']})")
     if not gaps:
         print('  none — no searches answered weakly, no extension records in the window')
     return 0
