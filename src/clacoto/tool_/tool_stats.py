@@ -61,6 +61,7 @@ from clacoto.clacoto.clacoto_stats_sections import (clacoto_retro_sources,
                                                     clacoto_stats_sections_collect)
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from clacoto.docs_.docs_about import docs_about_html, docs_about_packaged
+from clacoto.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
 from clacoto.tool_.tool_find_journal import tool_find_journal_load
@@ -1040,11 +1041,11 @@ def _tool_stats_atomic_write(path: str, text: str) -> None:
     """Write text to a temporary sibling and rename it over the target — a reader never sees a half file.
 
     Search: atomic text write rename, write a file atomically
+
+    The mechanics live in the public `file_.file_write_atomic`; this name stays
+    for the module's own call sites.
     """
-    tmp = f'{path}.tmp.{os.getpid()}'
-    with open(tmp, 'w', encoding='utf-8') as handle:
-        handle.write(text)
-    os.replace(tmp, path)
+    file_write_atomic(path, text)
 
 
 def _tool_stats_root(root: str = '', project: str = '') -> str:

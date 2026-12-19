@@ -18,10 +18,10 @@ import difflib
 import json
 import os
 import shutil
-import stat
 import sys
-import tempfile
 from datetime import datetime
+
+from clacoto.file_.file_write_atomic import file_write_atomic
 
 
 def file_replace(path: str, pairs: list, *, count: int = 1,
@@ -145,19 +145,12 @@ def _pairs_checked(pairs) -> list:
 
 
 def _text_write_atomic(path: str, text: str) -> None:
-    """Write via a temp file in the same dir + os.replace, keeping the file mode."""
-    mode = stat.S_IMODE(os.stat(path).st_mode)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)),
-                               prefix='.file_replace-', suffix='.tmp')
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as f:
-            f.write(text)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
+    """Write via a temp file in the same dir + os.replace, keeping the file mode.
+
+    The mechanics live in the public `file_.file_write_atomic`; this is the
+    alias the module has always answered to, kept for anyone calling it.
+    """
+    file_write_atomic(path, text)
 
 
 if __name__ == '__main__':

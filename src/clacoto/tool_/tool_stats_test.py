@@ -1136,6 +1136,22 @@ def test_search_row_drops_not_found_events_tile(tmp_path):
     assert sea.get('miss_events') == 1              # the default journal's one miss still buckets
 
 
+def test_tool_stats_writer_is_the_public_one(tmp_path, monkeypatch):
+    """`_tool_stats_atomic_write` goes through the public `file_write_atomic`, not a private copy.
+
+    Search: atomic text write rename, write a file atomically
+    """
+    from clacoto.tool_ import tool_stats
+
+    target = tmp_path / 'stats.json'
+    calls = []
+    monkeypatch.setattr(tool_stats, 'file_write_atomic',
+                        lambda path, text: calls.append((path, text)))
+    tool_stats._tool_stats_atomic_write(str(target), '{"version": 39}')
+    assert calls == [(str(target), '{"version": 39}')]
+    assert not target.exists()          # the fake wrote nothing; the real mechanics are file_'s
+
+
 def _write(tmp_path, name, rows):
     path = str(tmp_path / name)
     with open(path, 'w', encoding='utf-8') as out:

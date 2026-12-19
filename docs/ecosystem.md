@@ -502,7 +502,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **9**.
+API level: **10**.
 
 | Name | Address |
 |---|---|
@@ -576,6 +576,7 @@ API level: **9**.
 | `tests_plugin_seams_hook_context` | `clacoto.tests_.tests_plugin_seams` |
 | `tests_plugin_seams_never_raises_without_base` | `clacoto.tests_.tests_plugin_seams` |
 | `tests_plugin_seams_no_base` | `clacoto.tests_.tests_plugin_seams` |
+| `file_write_atomic` | `clacoto.file_.file_write_atomic` |
 <!-- /generated:api-names -->
 
 The contracts in detail:

@@ -53,7 +53,10 @@ import sys
 # the without-base and API-mismatch acceptances, the allowlist loader, the floors sign) and the
 # canonical layer-bootstrap kit (`project_layer_template_*` — the resolver, hook.sh, root
 # finder and conftest rendered from five parameters, with a drift check beside them).
-CLACOTO_API_LEVEL = 9
+# Level 10 added the atomic text write seam (`file_write_atomic` — the temp-sibling + os.replace
+# discipline with the file mode kept, which the config editor and the stats cache each kept for
+# themselves), so a cache or an installer writes a whole file without ever showing a half one.
+CLACOTO_API_LEVEL = 10
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -132,6 +135,7 @@ CLACOTO_API_NAMES = (
     'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_hook_context',
     'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_never_raises_without_base',
     'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_no_base',
+    'clacoto.file_.file_write_atomic:file_write_atomic',
 )
 
 
