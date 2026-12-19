@@ -4,7 +4,9 @@ The proof at the end runs a real plain `python -m pytest` with a fake home as th
 the tiny test file writes into the real home and the run must refuse it — the whole mechanism end
 to end.
 """
+import fcntl
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -446,20 +448,20 @@ def test_synthetic_home_rule_inside_the_sandbox(monkeypatch):
     assert iso._clacoto_tests_synthetic_home(sandbox_home)
 
 
-# ── cleanup and the orphan sweep ──
+# ── cleanup and the family retention sweep ──
 
 @pytest.fixture(autouse=True)
 def sweep_on_a_temp_root(monkeypatch, tmp_path):
     """The run tests never sweep the real temp dir: the sweep is proven on its own root below.
 
-    Search: hermetic sweep in run tests, temp root for the orphan sweep fixture.
+    Search: hermetic sweep in run tests, temp root for the retention sweep fixture.
     """
-    real = sandbox.tests_sandbox_sweep_orphans
+    real = sandbox.tests_sandbox_sweep
 
-    def sweep(root=None, hours=None):
-        return real(root or tmp_path / 'sweep-root', hours)
+    def sweep(root=None, **kw):
+        return real(root or tmp_path / 'sweep-root', **kw)
 
-    monkeypatch.setattr(sandbox, 'tests_sandbox_sweep_orphans', sweep)
+    monkeypatch.setattr(sandbox, 'tests_sandbox_sweep', sweep)
 
 
 def test_write_pid_records_the_wrapper_pid(tmp_path):
@@ -473,44 +475,295 @@ def test_write_pid_records_the_wrapper_pid(tmp_path):
     assert (fresh / sandbox.TESTS_SANDBOX_PID_NAME).read_text().strip() == str(os.getpid())
 
 
-def test_sweep_removes_an_old_orphan_with_a_dead_pid(tmp_path):
-    """An old run root whose owner pid is dead is a wrapper that died before its cleanup: the
-    sweep removes it, and only it.
+def test_sweep_removes_an_old_orphan_with_a_dead_pid(tmp_path, capsys):
+    """An old run root whose owner pid is dead is a wrapper that died before its cleanup: past
+    the cap (here: keep nothing) the sweep removes it, and only it.
 
     Search: orphan sweep removes dead pid run root, stale sandbox dir cleanup proof.
     """
     root = tmp_path / 'tmp'
     root.mkdir()
-    dead = subprocess.Popen([sys.executable, '-c', 'pass'])
-    dead.wait()                                          # its pid is dead by the time we name it
-    orphan = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'dead-owner')
-    orphan.mkdir()
-    (orphan / sandbox.TESTS_SANDBOX_PID_NAME).write_text(f'{dead.pid}\n')
-    old = time.time() - (sandbox.TESTS_SANDBOX_ORPHAN_HOURS + 1) * 3600
-    os.utime(orphan, (old, old))
-    assert sandbox.tests_sandbox_sweep_orphans(root=root) == [str(orphan)]
+    orphan = _dead_tree(root, 'dead-owner', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1)
+    stats = sandbox.tests_sandbox_sweep(root=root,
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
     assert not orphan.exists()
+    assert stats['removed'] == 1 and stats['kept'] == 0 and not stats['low']
+    assert stats['inodes'] >= 1 and stats['bytes'] >= 0
+    assert f'sandbox: kept 0 failed trees, removed 1 (' in capsys.readouterr().err
 
 
-def test_sweep_spares_a_live_runs_dir(tmp_path):
-    """The sweep never removes what a live run owns: a live pid holds its dir however old it is,
-    a fresh root is not an orphan yet, and a dir without the prefix is not the wrapper's.
+def test_sweep_keeps_the_newest_cap_and_removes_the_rest(tmp_path, capsys):
+    """The retention cap: of the dead-owner trees the newest `TESTS_SANDBOX_KEEP_FAILED` stay,
+    everything older than the freshness window and past the cap goes.
 
-    Search: sweep spares live pid dir, young run root not an orphan, foreign dir untouched.
+    Search: retention cap keeps five newest failed trees removes the rest.
     """
     root = tmp_path / 'tmp'
     root.mkdir()
-    live = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'live-owner')
-    live.mkdir()
-    (live / sandbox.TESTS_SANDBOX_PID_NAME).write_text(f'{os.getpid()}\n')  # this process lives
-    old = time.time() - (sandbox.TESTS_SANDBOX_ORPHAN_HOURS + 1) * 3600
-    os.utime(live, (old, old))                                 # old, but its owner is alive
-    young = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'young-owner')
-    young.mkdir()                                              # fresh: not an orphan yet
+    trees = [_dead_tree(root, f'old{i}', 2 + i, files=2) for i in range(8)]  # old0 newest
+    stats = sandbox.tests_sandbox_sweep(root=root)
+    assert stats['kept'] == sandbox.TESTS_SANDBOX_KEEP_FAILED
+    assert stats['removed'] == 8 - sandbox.TESTS_SANDBOX_KEEP_FAILED
+    assert all(one.is_dir() for one in trees[:sandbox.TESTS_SANDBOX_KEEP_FAILED])
+    assert all(not one.exists() for one in trees[sandbox.TESTS_SANDBOX_KEEP_FAILED:])
+    err = capsys.readouterr().err
+    assert f'sandbox: kept {sandbox.TESTS_SANDBOX_KEEP_FAILED} failed trees, removed 3 (' in err
+    assert 'inodes)' in err
+
+
+def test_sweep_keeps_the_cap_plus_everything_young(tmp_path):
+    """The cap counts trees, freshness protects time: a tree younger than the fresh window stays
+    even when the newest-only cap has no place for it.
+
+    Search: sweep keeps trees younger than one hour past the cap.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    youngest = _dead_tree(root, 'a-youngest', 0.2)         # rank 0: the cap's one place is its
+    young = _dead_tree(root, 'b-young', 0.7)              # past the cap, but inside the window
+    old = _dead_tree(root, 'c-old', 2)                    # past the cap and past the window
+    stats = sandbox.tests_sandbox_sweep(
+        root=root, env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '1'})
+    assert stats['kept'] == 2 and stats['removed'] == 1
+    assert youngest.is_dir() and young.is_dir() and not old.exists()
+
+
+def test_sweep_spares_a_live_runs_dir(tmp_path, capsys):
+    """The sweep never removes what a live run owns: a live pid holds its dir however old it is,
+    a young tree stays by freshness, and a dir without the prefix is not the wrapper's.
+
+    Search: sweep spares live pid dir, young run root kept by freshness, foreign dir untouched.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    live = _dead_tree(root, 'live-owner', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1, pid=os.getpid())
+    young = _dead_tree(root, 'young-owner', 0.5)          # fresh: stays on its own right
     foreign = root / 'someone-elses-dir'
-    foreign.mkdir()                                            # no prefix: not the wrapper's
-    assert sandbox.tests_sandbox_sweep_orphans(root=root) == []
+    foreign.mkdir()                                       # no prefix: not the wrapper's
+    stats = sandbox.tests_sandbox_sweep(root=root,
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+    assert stats['removed'] == 0
     assert live.is_dir() and young.is_dir() and foreign.is_dir()
+    assert capsys.readouterr().err == ''                  # nothing removed, nothing to say
+
+
+def test_sweep_spares_a_live_run_holding_its_lock(tmp_path, capsys):
+    """A root whose lock is held is live: however old it is, however its pid reads, never swept.
+
+    Search: flock held live run survives sweep, live lock proof namespace independent.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    live = _dead_tree(root, 'lock-held', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1)
+    fd = os.open(live / sandbox.TESTS_SANDBOX_LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_EX)  # the pid file says dead; the lock says the run is home
+    try:
+        stats = sandbox.tests_sandbox_sweep(root=root,
+                                            env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+    finally:
+        os.close(fd)
+    assert stats['removed'] == 0 and stats['kept'] == 0
+    assert live.is_dir()
+    assert capsys.readouterr().err == ''
+
+
+def test_sweep_removes_a_dead_root_whose_lock_is_free(tmp_path):
+    """The lock beats the pid: a root nobody holds is dead even when its owner pid still reads
+    alive — a recycled pid would otherwise keep the garbage around forever.
+
+    Search: free lock dead root recycled pid, lock authority over pid sweep.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    recycled = _dead_tree(root, 'recycled-pid', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1,
+                          pid=os.getpid(), lock=True)
+    stats = sandbox.tests_sandbox_sweep(root=root,
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+    assert stats['removed'] == 1 and not recycled.exists()
+
+
+def test_sweep_spares_a_legacy_root_with_a_live_pid(tmp_path):
+    """A root made before the lock file answers by its pid, as it always has: the live pid is a
+    live run and the sweep walks past it.
+
+    Search: legacy root without lock file pid fallback sweep.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    legacy = _dead_tree(root, 'no-lock-file', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1,
+                        pid=os.getpid())
+    stats = sandbox.tests_sandbox_sweep(root=root,
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+    assert stats['removed'] == 0 and legacy.is_dir()
+
+
+def test_run_holds_its_lock_while_the_child_runs(tmp_path, monkeypatch):
+    """The wrapper's lock is on for the child's whole life: mid-spawn, the root's flock answers
+    every try-lock with "held" — a sweep asking at any moment reads the tree as live.
+
+    Search: wrapper flock held during spawn proof, root lock lifetime of a run.
+    """
+    asked = {}
+
+    def fake_spawn(command, child, cwd):
+        lock = Path(child[sandbox.TESTS_SANDBOX_TEMPROOT_ENV]).parent \
+            / sandbox.TESTS_SANDBOX_LOCK_NAME
+        fd = os.open(lock, os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            asked['held'] = False
+        except OSError:
+            asked['held'] = True
+        finally:
+            os.close(fd)
+        return 0
+
+    monkeypatch.setattr(sandbox, '_tests_sandbox_spawn', fake_spawn)
+    code = sandbox.tests_sandbox_run(['true'], home=tmp_path / 'real-home', opt_out=True)
+    assert code == 0 and asked['held'] is True
+
+
+def test_sweep_skips_a_symlink_named_like_a_run(tmp_path):
+    """A symlink wearing the family name is not the wrapper's to remove: the sweep walks past it.
+
+    Search: sweep skips symlink sandbox family, never touch outside the family.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    elsewhere = root / 'somewhere-else'
+    elsewhere.mkdir()
+    link = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'link')
+    link.symlink_to(elsewhere)
+    stats = sandbox.tests_sandbox_sweep(root=root)
+    assert stats['removed'] == 0
+    assert link.is_symlink() and elsewhere.is_dir()
+
+
+def test_guard_low_inodes_sweeps_down_to_one_tree(tmp_path, capsys):
+    """The hard guard: with the temp dir's filesystem out of inodes the sweep keeps a single
+    tree, says so on stderr, and a live run's dir is still never touched.
+
+    Search: low free inodes guard sweeps sandbox family to one kept tree.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    stale = [_dead_tree(root, f'old{i}', 2 + i) for i in range(3)]
+    live = _dead_tree(root, 'live-owner', 5, pid=os.getpid())
+    probe = types.SimpleNamespace(f_files=1_000_000, f_favail=50_000,        # 5 % free inodes
+                                  f_bavail=1_000_000, f_frsize=4096)         # bytes are fine
+    stats = sandbox.tests_sandbox_sweep(root=root, statvfs=lambda one: probe)
+    assert stats['low'] and stats['kept'] == sandbox.TESTS_SANDBOX_GUARD_KEEP
+    assert stats['removed'] == 2
+    assert live.is_dir() and sum(one.is_dir() for one in stale) == 1
+    err = capsys.readouterr().err
+    assert 'sandbox: low space on' in err and 'down to 1 kept tree' in err
+    assert 'sandbox: kept 1 failed tree, removed 2 (' in err
+
+
+def test_guard_low_bytes_sweeps_down_to_one_tree(tmp_path, capsys):
+    """The other floor: free bytes below the guard floor sweep the family down to one tree,
+    even while the inodes look healthy.
+
+    Search: low free bytes guard sweeps sandbox family to one kept tree.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    first = _dead_tree(root, 'a-newest', 2)
+    second = _dead_tree(root, 'b-older', 3)
+    probe = types.SimpleNamespace(f_files=1_000_000, f_favail=900_000,       # inodes fine
+                                  f_bavail=400_000, f_frsize=4096)           # 1.5 G free bytes
+    stats = sandbox.tests_sandbox_sweep(root=root, statvfs=lambda one: probe)
+    assert stats['low'] and stats['kept'] == 1 and stats['removed'] == 1
+    assert first.is_dir() and not second.exists()
+    assert 'free bytes' in capsys.readouterr().err
+
+
+def test_guard_enough_space_keeps_the_default_cap(tmp_path, capsys):
+    """A healthy filesystem leaves the guard asleep: the default cap stands, and a sweep that
+    removes nothing says nothing.
+
+    Search: statvfs healthy guard no message, sweep silent when nothing removed.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    trees = [_dead_tree(root, f'ok{i}', 2 + i) for i in range(3)]
+    probe = types.SimpleNamespace(f_files=1_000_000, f_favail=900_000,
+                                  f_bavail=20_000_000, f_frsize=4096)        # 80 G free
+    stats = sandbox.tests_sandbox_sweep(root=root, statvfs=lambda one: probe)
+    assert not stats['low'] and stats['kept'] == 3 and stats['removed'] == 0
+    assert all(one.is_dir() for one in trees)
+    assert capsys.readouterr().err == ''
+
+
+def test_keep_env_override_parses(tmp_path):
+    """`CLACOTO_TESTS_SANDBOX_KEEP` sets the cap; a value that is not a number is ignored.
+
+    Search: sandbox keep failed env override parse.
+    """
+    assert sandbox._tests_sandbox_keep({'CLACOTO_TESTS_SANDBOX_KEEP': '1'}) == 1
+    assert sandbox._tests_sandbox_keep({'CLACOTO_TESTS_SANDBOX_KEEP': 'x'}) == \
+        sandbox.TESTS_SANDBOX_KEEP_FAILED
+    assert sandbox._tests_sandbox_keep({'CLACOTO_TESTS_SANDBOX_KEEP': '-2'}) == 0
+
+
+def test_sweep_line_formats_bytes_and_inodes():
+    """The one-line report reads in whole units: `2.1 G`, `410k inodes`.
+
+    Search: sandbox sweep report line human bytes inodes format.
+    """
+    assert sandbox._tests_sandbox_human_bytes(2_100_000_000) == '2.0 G'
+    assert sandbox._tests_sandbox_human_bytes(900) == '900 B'
+    assert sandbox._tests_sandbox_human_inodes(410_900) == '411k'
+    assert sandbox._tests_sandbox_human_inodes(900) == '900'
+
+
+def test_child_env_routes_the_temp_root_into_the_run_root(tmp_path):
+    """Both modes point `PYTEST_DEBUG_TEMPROOT` at `basetemp` inside the run root, so pytest's
+    own `pytest-of-<user>` tree lands inside the family; the opt-out mode keeps `HOME` as given.
+
+    Search: pytest-of-user routed into the sandbox family, PYTEST_DEBUG_TEMPROOT run root.
+    """
+    fresh = str(tmp_path / 'run-root')
+    env = sandbox.tests_sandbox_child_env('/home/someone', env={'HOME': '/home/someone'},
+                                          fresh=fresh)
+    assert env[sandbox.TESTS_SANDBOX_TEMPROOT_ENV] == os.path.join(
+        fresh, sandbox.TESTS_SANDBOX_BASETEMP_NAME)
+    assert env['HOME'] == fresh                                       # sandboxed: fresh home
+    off = sandbox.tests_sandbox_child_env('/home/someone', opt_out=True,
+                                          env={'HOME': '/home/someone'}, fresh=fresh)
+    assert off['HOME'] == '/home/someone'                             # opt-out: environment kept
+    assert off[sandbox.TESTS_SANDBOX_TEMPROOT_ENV] == os.path.join(
+        fresh, sandbox.TESTS_SANDBOX_BASETEMP_NAME)
+    bare = sandbox.tests_sandbox_child_env('/home/someone', opt_out=True, env={'HOME': '/h'})
+    assert sandbox.TESTS_SANDBOX_TEMPROOT_ENV not in bare           # no run root: no temp root
+
+
+def test_run_opt_out_keeps_pytest_temp_tree_inside_the_family(tmp_path, capsys, monkeypatch):
+    """An opt-out run leaves nothing in the global `/tmp/pytest-of-<user>`: its numbered temp
+    tree lives under the run root's basetemp, which the cleanup keeps on a failure and prints.
+
+    Search: opt-out run pytest temp tree inside the family, cleanup keeps pytest-of tree.
+    """
+    proof = tmp_path / 'proof'
+    proof.mkdir()
+    env = {**os.environ, 'HOME': str(tmp_path / 'real-home')}
+    code = sandbox.tests_sandbox_run(
+        [sys.executable, '-c',
+         'import os, pathlib\n'
+         'root = pathlib.Path(os.environ["PYTEST_DEBUG_TEMPROOT"])\n'
+         '(root / "pytest-of-x" / "pytest-1").mkdir(parents=True)\n'
+         '(root / "pytest-of-x" / "pytest-1" / "f").write_text("kept")\n'
+         'raise SystemExit(1)'],
+        env=env)
+    assert code == 1
+    err = capsys.readouterr().err
+    kept = re.search(r'tmp_path dirs at (\S+)/basetemp\n', err)
+    assert kept, err
+    tree = Path(kept.group(1))
+    assert tree.name.startswith(sandbox.TESTS_SANDBOX_FRESH_PREFIX)
+    assert (tree / sandbox.TESTS_SANDBOX_BASETEMP_NAME / 'pytest-of-x' / 'pytest-1'
+            / 'f').read_text() == 'kept'
+    shutil.rmtree(tree, ignore_errors=True)
 
 
 def test_cleanup_keeps_only_the_basetemp_of_a_failed_run(tmp_path):
@@ -564,7 +817,30 @@ def test_run_failing_child_keeps_its_basetemp_and_prints_it(monkeypatch, tmp_pat
     home = Path(proof.read_text())
     keep = home / sandbox.TESTS_SANDBOX_BASETEMP_NAME
     assert (keep / 'test_failed').is_dir()                    # the failed tests' dir stayed
-    assert [p.name for p in home.iterdir()] == [sandbox.TESTS_SANDBOX_BASETEMP_NAME]
+    assert sorted(p.name for p in home.iterdir()) == sorted(
+        (sandbox.TESTS_SANDBOX_BASETEMP_NAME, sandbox.TESTS_SANDBOX_LOCK_NAME))
     err = capsys.readouterr().err
     assert f'the run failed (exit 1)' in err
     assert str(keep) in err                                   # where they are, printed
+
+
+def _dead_tree(root, name, age_hours, files=1, pid='dead', lock=False):
+    """One retained family tree the sweep may take: an owner pid, a basetemp with `files` dirs.
+
+    `age_hours` older than now; `pid` 'dead' names a process that exited, 'live' this one, None
+    leaves the root without an owner file; `lock` puts a FREE `.runlock` in the root — the
+    mark of a wrapper that came and went: the lock, not the pid, is then the authority.
+    """
+    tree = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + name)
+    (tree / sandbox.TESTS_SANDBOX_BASETEMP_NAME).mkdir(parents=True)
+    for one in range(files):
+        (tree / sandbox.TESTS_SANDBOX_BASETEMP_NAME / f'test_{one}').mkdir()
+    if pid is not None:
+        dead = subprocess.Popen([sys.executable, '-c', 'pass'])
+        dead.wait()                                        # its pid is dead by the time we name it
+        (tree / sandbox.TESTS_SANDBOX_PID_NAME).write_text(f'{dead.pid if pid == "dead" else pid}\n')
+    if lock:
+        (tree / sandbox.TESTS_SANDBOX_LOCK_NAME).write_text('')
+    stamp = time.time() - age_hours * 3600
+    os.utime(tree, (stamp, stamp))
+    return tree
