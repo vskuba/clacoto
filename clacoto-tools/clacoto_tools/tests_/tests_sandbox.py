@@ -254,8 +254,9 @@ def tests_sandbox_child_env(real_home: Union[str, Path], opt_out: bool = False,
     root routed into the sandbox family.
 
     Both modes carry the marker (the plugin sees it and does not re-exec) and the real home path
-    (a proof reads it). The sandboxed mode points `HOME` and the four XDG dirs at a fresh temp dir
-    under `/tmp` — the run's own state; the opt-out mode keeps the environment as it is. Both
+    (a proof reads it). The sandboxed mode points `HOME` and the four XDG dirs at a fresh run
+    root — under the session's temp root — and points the temp trio `TMPDIR`/`TEMP`/`TMP` at it
+    too, the run's own state; the opt-out mode keeps the environment as it is. Both
     point `PYTEST_DEBUG_TEMPROOT` at `basetemp` inside the run root, so even a pytest the plugin
     does not route (an opt-out run, a nested bare pytest without it) keeps its numbered temp tree
     inside the family the sweep owns instead of the global `/tmp/pytest-of-<user>`.
@@ -277,6 +278,11 @@ def tests_sandbox_child_env(real_home: Union[str, Path], opt_out: bool = False,
     if not opt_out:
         fresh = fresh or _tests_sandbox_fresh_home()
         child['HOME'] = fresh
+        # The run root is the child's temp root too: a session may hand in a `TMPDIR` living
+        # under the real home — read-only inside the sandbox — and a stale value would send the
+        # child's temp files to some root outside the run's tree; the run's own root is
+        # writable in the namespace and disposable by contract.
+        child['TMPDIR'] = child['TEMP'] = child['TMP'] = fresh
         for var, sub in TESTS_SANDBOX_XDG_DIRS:
             child[var] = os.path.join(fresh, sub)
     if fresh:
@@ -354,6 +360,11 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
             # top of the read-only home, so a test may write its cache and artifacts there.
             run_cwd = str(Path(cwd or os.getcwd()).resolve())
             extra = ['--bind', run_cwd, run_cwd]
+            # The run root stays writable in the namespace even when the temp root lives under
+            # the real home — a session whose `TMPDIR` is its private scratch, so mkdtemp puts
+            # the fresh home there: the run's own tree is bound back on top of the read-only
+            # home; it is this run's tree, and this run is the one that removes it.
+            extra += ['--bind', fresh, fresh]
             # The real user site-packages stay readable under the fresh home: a child python whose HOME
             # is the fresh temp dir still finds the third-party packages the user installed there.
             extra += _tests_sandbox_user_site_binds(real, fresh)
