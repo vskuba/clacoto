@@ -349,6 +349,34 @@ def test_env_opt_out_frees_the_run_from_failing_closed(monkeypatch):
     assert seen['argv'] == ['pytest']
 
 
+def test_a_run_root_under_the_real_home_is_bound_back_writable(monkeypatch, tmp_path):
+    """A session whose `TMPDIR` is its private scratch: mkdtemp puts the fresh home under the
+    read-only home bind, so the run binds its own tree back writable on top of the home."""
+    monkeypatch.delenv(sandbox.TESTS_SANDBOX_MARKER_ENV, raising=False)
+    monkeypatch.setattr(sandbox, 'tests_sandbox_available', lambda home=None: True)
+    scratch = tmp_path / 'real-home' / 'tmp'
+    monkeypatch.setenv('TMPDIR', str(scratch))
+    fresh = scratch / 'clacoto-tests-sandbox-fixed'
+    monkeypatch.setattr(sandbox, '_tests_sandbox_fresh_home',
+                        lambda: (fresh.mkdir(parents=True, exist_ok=True), str(fresh))[1])
+    seen = {}
+
+    def record(argv, env, cwd):
+        seen['argv'] = list(argv)
+        seen['temproot'] = env[sandbox.TESTS_SANDBOX_TEMPROOT_ENV]
+        return 0
+
+    monkeypatch.setattr(sandbox, '_tests_sandbox_spawn', record)
+
+    assert sandbox.tests_sandbox_run(['pytest'], home=tmp_path / 'real-home') == 0
+    argv = seen['argv']
+    pairs = [i for i, one in enumerate(argv)
+             if one == '--bind' and argv[i + 1:i + 3] == [str(fresh)] * 2]
+    assert pairs, argv
+    assert pairs[0] > argv.index('--ro-bind')     # on top of the read-only home
+    assert seen['temproot'].startswith(str(fresh))    # pytest's temp tree stays inside the root
+
+
 def test_wrapper_cli_runs_the_command_and_answers_with_its_code():
     """The CLI: `-- <command>` runs the command, its exit code is the wrapper's."""
     root = config_root_layer_checkout(__file__)
@@ -729,9 +757,12 @@ def test_child_env_routes_the_temp_root_into_the_run_root(tmp_path):
     assert env[sandbox.TESTS_SANDBOX_TEMPROOT_ENV] == os.path.join(
         fresh, sandbox.TESTS_SANDBOX_BASETEMP_NAME)
     assert env['HOME'] == fresh                                       # sandboxed: fresh home
+    for key in ('TMPDIR', 'TEMP', 'TMP'):                             # and its temp trio
+        assert env[key] == fresh, key
     off = sandbox.tests_sandbox_child_env('/home/someone', opt_out=True,
                                           env={'HOME': '/home/someone'}, fresh=fresh)
     assert off['HOME'] == '/home/someone'                             # opt-out: environment kept
+    assert 'TMPDIR' not in off                                        # kept as given, not pointed
     assert off[sandbox.TESTS_SANDBOX_TEMPROOT_ENV] == os.path.join(
         fresh, sandbox.TESTS_SANDBOX_BASETEMP_NAME)
     bare = sandbox.tests_sandbox_child_env('/home/someone', opt_out=True, env={'HOME': '/h'})

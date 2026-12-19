@@ -34,7 +34,10 @@ Bubblewrap, unprivileged user namespaces. The whole root stays writable (`--bind
 under test and `/tmp` are the host's, a child process inherits all of it), the real home is re-mounted
 read-only on top of it (`--ro-bind`), the run's own directory is bound writable on top of that (so a
 `.pytest_cache` inside the repo still writes), `/dev`, `/proc` and `/dev/shm` are fresh mounts, and
-`HOME` + the four `XDG_*` dirs point at a fresh temp dir made for the run. The network is **not**
+`HOME`, the four `XDG_*` dirs and the temp trio `TMPDIR`/`TEMP`/`TMP` point at a fresh run root
+made for the run — the root itself is bound writable on top of the read-only home, so a session
+whose `TMPDIR` is a private scratch under its own home still gives the child a writable temp dir,
+and everything the child makes as "temp" lands inside the run's tree. The network is **not**
 unshared — a test that needs it keeps it.
 
 The marker `CLACOTO_TESTS_SANDBOX=bwrap` is set in the sandboxed process; `CLACOTO_TESTS_SANDBOX_REAL_HOME`
