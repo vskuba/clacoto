@@ -98,7 +98,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 23  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 24  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -188,6 +188,16 @@ TOOL_STATS_MODEL_VERSION = 23  # 5: the All tools table declares value `tabs` (o
                               #    the roots) or the proposal for a new tool (`tool_stats_retro_
                               #    propose`, ties toward the project) — and `projects`, the evidence
                               #    projects of the row for the meta line (owner card 19.12)
+                              # 24: the Retro gap rows come NAMED — each gap item also carries
+                              #    `proposed` {name, namespace, cct, by}: the full namespaced
+                              #    identity of an existing tool ('floor'), or for a new tool the
+                              #    source card's `proposed` entry that passed the naming rules
+                              #    and the live-inventory collision check ('source'), else the
+                              #    base's deterministic derivation — a namespace whose own tools
+                              #    share a content word with the intent plus one or two intent
+                              #    words ('derived'), never a folder that merely ranked high;
+                              #    when nothing speaks, by 'ask' and the row says `name?`; a
+                              #    valid proposed scope from the source wins the chip (owner 19.12)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -1862,7 +1872,11 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'existing tool lives on (the universal layer, one plugin, one project — hover the '
                 'badge for its module), or the scope a new tool earns from its evidence (several '
                 'projects or nothing project-specific name a shared tool, ties go to the project, '
-                'uncertain rows say scope?). Gate friction, time sinks and suggestions ride below.']},
+                'uncertain rows say scope?). Every row comes named: an improve row states the '
+                'full identity — the namespace, the cct call, the module on hover — and a new '
+                'tool carries the name its source card proposed (validated by the base) or the '
+                'name the base derived from the nearest tools and the intent words, marked which. '
+                'Gate friction, time sinks and suggestions ride below.']},
         ]},
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
          'description': 'Suite runs, pass rate, coverage, memory and slow tests',

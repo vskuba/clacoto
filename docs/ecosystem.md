@@ -378,7 +378,12 @@ dsh = "dsh_.dsh_stats_sections:retro_source"
 
 The point (or the sidecar row) resolves to a callable `collect(window) -> list` of records, each
 `{ts, project, session, card, source, items}` with items `searched_not_found`, `hand_written`,
-`gate_blocks`, `time_sinks`, `suggestions` — the shape a tool's retrospective keeps. The base
+`gate_blocks`, `time_sinks`, `suggestions` — the shape a tool's retrospective keeps. A gap item
+(`searched_not_found`/`hand_written`) may carry `proposed`: `{name, namespace, scope}` — the name
+the card chose for the missing tool (the canonical `<topic>_<matter>` of docs/project_tools.md),
+the namespace folder of the nearest existing tool its own search saw, and the scope it judged
+(`layer`/`plugin: x`/`project: y`). The base validates every proposal against the naming rules and
+the live inventories and derives a name itself where one is absent or fails, marking which won. The base
 normalizes, filters on the window and merges same-intent rows with `clacoto_retro_sources(window)`
 (`clacoto.clacoto.clacoto_stats_sections`), failure-soft and time-boxed like the sections. The
 base names no extension: no sources installed, the section rides on the session rows alone.

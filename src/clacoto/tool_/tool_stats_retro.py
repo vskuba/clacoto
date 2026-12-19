@@ -21,7 +21,10 @@ scorer over the inventories (`tool_find_score`, one ranker, never a second) — 
 when nothing does. Every row also says WHERE the tool belongs (`_retro_scope`): an existing
 tool's own floor — the layer, one extension, one project — walked the way the search resolves
 names; a new tool gets a proposal from the evidence (`tool_stats_retro_propose`), and `scope?`
-where the evidence says nothing honest. Gate friction (the `gate.decision` denies plus the
+where the evidence says nothing honest. Every row also comes WITH a name (`_retro_name`): the
+full namespaced identity of an existing tool and its `cct` call, or — for a new tool — the
+source card's proposal that passed the naming rules, else a deterministic derivation from the
+same evidence; the row says who chose it. Gate friction (the `gate.decision` denies plus the
 extensions' gate blocks), time sinks and suggestions ride as secondary blocks. Data + widget
 specs only; the page is the renderer's (`docs/ecosystem.md`).
 
@@ -31,7 +34,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_bucket_for_label,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET,
+                                           TOOL_STATS_OTHER_BUCKET, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_norm,
                                            _tool_stats_root, _tool_stats_slot,
                                            _tool_stats_top_words)
@@ -44,6 +48,8 @@ TOOL_STATS_RETRO_SINKS_TOP = 10
 TOOL_STATS_RETRO_SUGGESTIONS_TOP = 15
 # Example queries shown per candidate row.
 TOOL_STATS_RETRO_EXAMPLES = 3
+# How far the name derivation looks into the ranker's list for a namespace that speaks the intent.
+TOOL_STATS_RETRO_DERIVE_HITS = 6
 # A find event and a miss row of the same session and intent this close together are ONE search
 # (a miss dual-writes into both streams) — the intent counts once.
 TOOL_STATS_RETRO_DUAL_WRITE_S = 120.0
@@ -52,6 +58,27 @@ TOOL_STATS_RETRO_DUAL_WRITE_S = 120.0
 TOOL_STATS_RETRO_GENERIC_WORDS = frozenset(
     ('core', 'main', 'app', 'apps', 'service', 'services', 'src', 'lib', 'tool', 'tools',
      'project', 'projects', 'dev'))
+# The selector's buckets that name NO concrete project (tool_stats_base): 'Other' is machine work
+# with no project to hang on, the layer and legacy buckets are the shared machinery itself. The
+# scope rule reads them as shared/none evidence, never as a project to name in a chip.
+TOOL_STATS_RETRO_BUCKET_LABELS = frozenset(
+    (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_OTHER_BUCKET, '(unknown)'))
+# The canonical tool name (docs/project_tools.md, checked by code_lint): the folder's object
+# word followed by the matter words — `code_debt_scan` under `code_/`. A proposed name that
+# misses this shape is not a name; the base derives one instead.
+TOOL_STATS_RETRO_NAME_RE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$')
+# Words a name must not be made of: they ride every intent sentence and name no subject.
+TOOL_STATS_RETRO_STOP_WORDS = frozenset(
+    ('the', 'and', 'but', 'not', 'for', 'from', 'with', 'that', 'this', 'these', 'those',
+     'its', 'are', 'was', 'were', 'been', 'does', 'did', 'have', 'has', 'had', 'all', 'any',
+     'some', 'each', 'every', 'other', 'into', 'over', 'under', 'again', 'once', 'when',
+     'where', 'while', 'which', 'what', 'then', 'than', 'such', 'yes', 'make', 'makes',
+     'made', 'using', 'get', 'gets', 'got', 'put', 'puts', 'give', 'gave', 'run', 'runs',
+     'instead', 'helper', 'helpers', 'script', 'scripts', 'thing', 'stuff', 'work', 'works',
+     'done', 'need', 'needs', 'needed', 'want', 'wants', 'call', 'calls', 'way', 'ways',
+     'time', 'times', 'day', 'week', 'can', 'may', 'must', 'will', 'shall', 'should',
+     'would', 'could', 'might', 'across', 'between', 'among', 'per', 'via', 'onto', 'upon',
+     'inside', 'outside', 'within'))
 
 
 def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outcome_map: dict,
@@ -69,7 +96,9 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         outcome_map: `{id(find_event): {'kind', ...}}` from `tool_find_outcome_collect`.
         records: normalized extension retro records (`clacoto_retro_sources`): `{ts, project,
             session, card, source, items}` with items `searched_not_found`, `hand_written`,
-            `gate_blocks`, `time_sinks`, `suggestions`.
+            `gate_blocks`, `time_sinks`, `suggestions`. A `searched_not_found` or `hand_written`
+            entry may carry `proposed`: the name, namespace and scope the card wants for the
+            tool — the base validates every proposal and derives one where it fails.
         since, until: the window bounds (epoch seconds); the records filter on them — a source
             may ignore the window it was handed, the base must not.
         recipes_path, root, aliases: the project resolution inputs, as the other sections use.
@@ -81,8 +110,9 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         maps (`gaps`, `friction` — rows `[total, session, subagent, last_t]`; `sinks` — rows
         `[minutes, 0, minutes, last_t]`); `items` the static metadata the widgets read: `gaps`
         (rank order — each entry also carries `scope` `{kind, name, path}`: where the tool
-        belongs, and `projects`: the evidence projects of the row), `friction`, `sinks`,
-        `suggestions`.
+        belongs; `proposed` `{name, namespace, cct, by}`: the name it carries, chosen by the
+        floor, the source card or the base's derivation; and `projects`: the evidence projects
+        of the row), `friction`, `sinks`, `suggestions`.
     """
     # The bucket helpers (`_tool_stats_event_project`, `_tool_stats_slot`) and the text helpers
     # (`_tool_stats_norm`, `_tool_stats_top_words`) are taken from the `tool_stats_base` leaf at
@@ -98,15 +128,22 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
     def label(text):
         return str(text or '')[:160] if show_queries else _tool_stats_top_words(text)
 
-    def mark(rows, key, text, t, source, proj, who=''):
-        """One signal into a merged row: per-source counts, the newest text, per-day×project marks."""
+    def mark(rows, key, text, t, source, proj, who='', prop=None):
+        """One signal into a merged row: per-source counts, the newest text, per-day×project marks.
+
+        `prop` — the source card's `proposed` dict of an extension entry: the name and scope it
+        wants for the tool; the newest non-empty proposal rides (the freshest card saw most).
+        """
         row = rows.get(key)
         if row is None:
             row = rows[key] = {'text': text, 'session': 0, 'subagent': 0, 'last_t': 0.0,
-                               'sessions': set(), 'tool': '', 'days': {}, 'examples': []}
+                               'sessions': set(), 'tool': '', 'days': {}, 'examples': [],
+                               'proposed': None, 'prop_t': 0.0}
         row['subagent' if source == 'subagent' else 'session'] += 1
         if t >= row['last_t']:
             row['last_t'], row['text'] = t, text
+        if isinstance(prop, dict) and prop and t >= row['prop_t']:
+            row['proposed'], row['prop_t'] = prop, t
         if text and text not in row['examples']:
             row['examples'].append(text)
         if who:
@@ -197,12 +234,13 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         items = rec.get('items') or {}
         who = str(rec.get('card') or rec.get('session') or '')
         for key in ('searched_not_found', 'hand_written'):
-            for text in items.get(key) or []:
-                text = _retro_text(key, text)
+            for entry in items.get(key) or []:
+                text = _retro_text(key, entry)
                 norm = _tool_stats_norm(text)
                 if not norm:
                     continue
-                mark(gaps, norm, label(text), ts, 'subagent', proj, who=who)
+                prop = entry.get('proposed') if isinstance(entry, dict) else None
+                mark(gaps, norm, label(text), ts, 'subagent', proj, who=who, prop=prop)
         for text in items.get('gate_blocks') or []:
             what = label(_retro_text('gate_blocks', text))
             norm = _tool_stats_norm(what)
@@ -238,13 +276,17 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         gid = str(rank)
         tool = row['tool'] or _retro_nearest(row['text'])
         projs = sorted({proj for (_day, proj) in row['days']})
+        scope = _retro_scope(tool, row['text'], projs, root, row.get('proposed'))
         items_map['gaps'][gid] = {'text': row['text'], 'tool': tool,
                                   'action': 'improve' if tool else 'new',
                                   'last': _retro_day(row['last_t']),
                                   'examples': row['examples'][:TOOL_STATS_RETRO_EXAMPLES],
                                   'sessions': len(row['sessions']),
-                                  'scope': _retro_scope(tool, row['text'], projs, root),
-                                  'projects': [p for p in projs if p and p != '(unknown)'][:4]}
+                                  'scope': scope,
+                                  'proposed': _retro_name(tool, row['text'], root,
+                                                          row.get('proposed'), scope),
+                                  'projects': [p for p in projs if p and
+                                               p not in ('(unknown)', TOOL_STATS_OTHER_BUCKET)][:4]}
         _retro_marks(data, row, gid, 'gaps')
     for rank, row in enumerate(sorted(friction.values(),
                                       key=lambda r: (-(r['session'] + r['subagent']), -r['last_t']))
@@ -275,17 +317,21 @@ def tool_stats_retro_propose(projects, text: str = '') -> tuple:
 
     Search: propose a new tool scope, layer or project for a candidate, candidate scope rule
 
-    The evidence is which projects' sessions and cards produced the row and whether the intent
-    text names one of them by subject (the project's distinctive word — its name without the
-    shape words). In order:
-      * the text names exactly one project → that project; a tie, and ties go to the project:
-        knowledge about a concrete project never enters the shared layer (the layer's own rule);
+    The evidence is the projects the selector resolved for the row (tool_stats_base, one rule):
+    concrete project names plus the shared buckets. The `Clacoto (layer & plugins)` and
+    `Legacy (old core)` buckets are work done on the shared machinery — a tool born there is a
+    shared tool; `Other` and the retired `(unknown)` name no project at all. What remains, in
+    order:
+      * the text names exactly one concrete project → that project; a tie, and ties go to the
+        project: knowledge about a concrete project never enters the shared layer (the layer's rule);
       * the text names two or more projects → ('?', '') — a shared need wearing project words,
         no guessing which home a row with several named subjects has;
-      * the evidence spans two or more projects and the text names none → ('layer', ''):
+      * the evidence spans two or more concrete projects and the text names none → ('layer', ''):
         several repos need the same thing — that is what universal means;
-      * all the evidence sits in one project → that project (the same tie rule: the knowledge
-        came out of that repo, the shared layer stays clean);
+      * all the evidence sits in one project → that project (the same tie rule) — even when a
+        row also saw the layer machine, one concrete home keeps its knowledge out of the layer;
+      * no concrete project at all, but the evidence rests on a shared bucket → ('layer', ''):
+        work born on the layer and its plugins is a tool of the shared floor;
       * no project evidence at all → ('?', '') — say `scope?`, do not guess.
 
     The namespace of the nearest existing tool speaks for "improve" rows only — a "new tool"
@@ -294,16 +340,21 @@ def tool_stats_retro_propose(projects, text: str = '') -> tuple:
     Returns:
         (kind, name): ('layer'|'plugin'|'project'|'?', the plugin or project named or '').
     """
-    real = sorted({str(p or '') for p in (projects or []) if p and p != '(unknown)'})
-    named = [p for p in real if _retro_text_names(p, text)]
+    labels = {str(p or '') for p in (projects or [])
+              if p and p not in ('(unknown)', TOOL_STATS_OTHER_BUCKET)}
+    shared = bool(labels & {TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET})
+    named_projects = sorted(labels - TOOL_STATS_RETRO_BUCKET_LABELS)
+    named = [p for p in named_projects if _retro_text_names(p, text)]
     if len(named) == 1:
         return ('project', named[0])
     if len(named) > 1:
         return ('?', '')
-    if len(real) > 1:
+    if len(named_projects) > 1:
         return ('layer', '')
-    if len(real) == 1:
-        return ('project', real[0])
+    if len(named_projects) == 1:
+        return ('project', named_projects[0])     # one concrete home: the tie, even beside shared
+    if shared:
+        return ('layer', '')                       # no project, but the shared machinery itself
     return ('?', '')
 
 
@@ -312,7 +363,9 @@ def _retro_text(key: str, entry) -> str:
 
     `searched_not_found` rows carry `{query, what_i_did_instead}`; `hand_written` rows carry
     `{what, where, reusable}`; `gate_blocks` rows carry `{gate, why, resolved}`. The field naming
-    the missing thing wins; a plain string rides as it is.
+    the missing thing wins; a plain string rides as it is. A gap entry may additionally carry
+    `proposed` — the name/namespace/scope the card wants for the tool — read off the entry itself
+    in the collect loop, never through this text seam.
     """
     if isinstance(entry, dict):
         if key == 'searched_not_found':
@@ -350,6 +403,22 @@ def _retro_solved_kinds() -> tuple:
     return TOOL_FIND_OUTCOME_SOLVED
 
 
+def _retro_nearest_detail(query: str, limit: int = 1) -> list:
+    """The shared ranker's top raw hits for an intent, threshold unapplied; [] when unreachable.
+
+    One ranker, one walk: the name decision reads the top hit, the name derivation reads the
+    top few — the inventories behind them are process-cached, the ranking is cheap.
+    """
+    if not query:
+        return []
+    from clacoto.tool_.tool_find import tool_find_score  # noqa: PLC0415 — one ranker, no second
+    try:
+        found = tool_find_score(query, [], limit=limit, tests=False)
+    except Exception:  # noqa: BLE001 — a ranking failure leaves the candidate unnamed-but-new
+        return []
+    return [hit for hit in found or [] if isinstance(hit, dict)]
+
+
 def _retro_nearest(query: str) -> str:
     """The nearest existing tool for an intent, by the shared ranker; '' when nothing is near.
 
@@ -357,24 +426,17 @@ def _retro_nearest(query: str) -> str:
     no second similarity engine. A top hit weighing at or above the search's own weak threshold
     (or covering the query words at it) is a near tool: the candidate reads "improve <tool>".
     """
-    if not query:
-        return ''
-    from clacoto.tool_.tool_find import (TOOL_FIND_WEAK, TOOL_FIND_WEAK_WEIGHT,  # noqa: PLC0415
-                                         tool_find_score)
-    try:
-        found = tool_find_score(query, [], limit=1, tests=False)
-    except Exception:  # noqa: BLE001 — a ranking failure leaves the candidate a plain "new tool"
-        return ''
-    top = found[0] if found else None
-    if not isinstance(top, dict):
+    from clacoto.tool_.tool_find import TOOL_FIND_WEAK, TOOL_FIND_WEAK_WEIGHT  # noqa: PLC0415
+    top = _retro_nearest_detail(query)[0:1]
+    if not top:
         return ''
     try:
-        weight, coverage = float(top.get('weight') or 0), float(top.get('coverage') or 0)
+        weight, coverage = float(top[0].get('weight') or 0), float(top[0].get('coverage') or 0)
     except (TypeError, ValueError):
         return ''
     if weight < TOOL_FIND_WEAK_WEIGHT and coverage < TOOL_FIND_WEAK:
         return ''
-    return str(top.get('name') or '')
+    return str(top[0].get('name') or '')
 
 
 def _retro_text_names(project: str, text: str) -> bool:
@@ -460,20 +522,214 @@ def _retro_module_of(record: dict) -> str:
     return tool_catalog_module_name(where)
 
 
-def _retro_scope(tool: str, text: str, projects: list, root: str = '') -> dict:
+def _retro_scope(tool: str, text: str, projects: list, root: str = '', prop=None) -> dict:
     """One candidate's scope verdict: WHERE the tool belongs, as the page's chip reads it.
 
     An existing tool ("improve" row) lives where the search's walk finds it — the layer, one
     extension, one project; a name the floors do not carry (a tool that moved away or died)
-    gets `scope?`, not a guess. A new tool gets the proposal rule over the row's evidence.
+    gets `scope?`, not a guess. A new tool takes the scope its source card proposed when the
+    proposal is sound (`_retro_scope_prop`), else the evidence rule (`tool_stats_retro_propose`).
     """
     if tool:
         kind, who, path = _retro_where(tool, root)
         if kind:
             return {'kind': kind, 'name': who, 'path': path}
         return {'kind': '?', 'name': '', 'path': ''}
+    if isinstance(prop, dict):
+        ok = _retro_scope_prop(prop.get('scope'), projects)
+        if ok:
+            return {'kind': ok[0], 'name': ok[1], 'path': ''}
     kind, who = tool_stats_retro_propose(projects, text)
     return {'kind': kind, 'name': who, 'path': ''}
+
+
+def _retro_scope_prop(scope, projects) -> tuple | None:
+    """The source card's proposed scope, validated; None — the evidence rule answers instead.
+
+    A shape the chip understands (`{'kind', 'name'}` or `'kind: name'`); a layer needs no name,
+    a plugin or a project must name it; a proposed project the row's evidence never saw is the
+    card misjudging its own stream — the base does not carry a project no session touched.
+    """
+    kind = who = ''
+    if isinstance(scope, dict):
+        kind = str(scope.get('kind') or '').strip().lower()
+        who = str(scope.get('name') or '').strip()
+    elif isinstance(scope, str):
+        head, _, tail = scope.partition(':')
+        kind, who = head.strip().lower(), tail.strip()
+    if kind == 'layer':
+        return ('layer', '')
+    if kind in ('plugin', 'project') and who:
+        if kind == 'project':
+            real = {str(p) for p in (projects or [])} - TOOL_STATS_RETRO_BUCKET_LABELS
+            if real and who not in real:
+                return None
+        return (kind, who)
+    return None
+
+
+def _retro_name(tool: str, text: str, root: str = '', prop=None, scope: dict | None = None) -> dict:
+    """The name one candidate carries, and who chose it: `{'name', 'namespace', 'cct', 'by'}`.
+
+    "improve" rows state the FULL identity of the existing tool — its name, the namespace
+    folder the floor walk saw (`db_.db_query` carries its own), the `cct <namespace>.<name>`
+    call the owner types — by 'floor'. A "new tool" row comes named from the first moment: the
+    source card's proposal that passes `_retro_valid_proposal` (by 'source'), else the base's
+    own deterministic derivation over the row's evidence (by 'derived', `_retro_derive`). When
+    neither speaks — no proposal held and no namespace's tools share a content word with the
+    intent — the row says `name?` (by 'ask'), the honest sibling of `scope?`: a name for a
+    human, never one invented from noise.
+    """
+    if tool:
+        head, _, tail = str(tool).rpartition('.')
+        name = tail or str(tool)
+        # a module-address spelling keeps only the folder word: `clacoto.sync.sync_cashier`
+        # was called as `cct sync.sync_cashier`.
+        ns = head.rsplit('.', 1)[-1] if head else ''
+        if not ns and scope:
+            parts = str(scope.get('path') or '').split('.')
+            if len(parts) >= 2:
+                ns = parts[-2]                       # the floor walk saw the file, the file saw its folder
+        return {'name': name, 'namespace': ns, 'cct': _retro_call(ns, name), 'by': 'floor'}
+    ok = _retro_valid_proposal(prop, root) if isinstance(prop, dict) else None
+    if ok:
+        return {'name': ok['name'], 'namespace': ok['namespace'],
+                'cct': _retro_call(ok['namespace'], ok['name']), 'by': 'source'}
+    ok = _retro_derive(text, root)
+    if ok:
+        return {'name': ok['name'], 'namespace': ok['namespace'],
+                'cct': _retro_call(ok['namespace'], ok['name']), 'by': 'derived'}
+    return {'name': '', 'namespace': '', 'cct': '', 'by': 'ask'}
+
+
+def _retro_call(ns: str, name: str) -> str:
+    """The cct call of one candidate name, namespaced when the namespace is known."""
+    return f'cct {ns}.{name}' if ns else f'cct {name}'
+
+
+def _retro_valid_proposal(prop: dict, root: str = '') -> dict | None:
+    """The source card's proposed name, validated; None — the base derives one instead.
+
+    The canonical shape `<topic>_<matter>` (code_lint's rule, docs/project_tools.md); the
+    namespace, when the card named one, agrees with the name's topic word; and the name belongs
+    to no tool the floors already carry — a proposal that names an existing tool is not a name
+    for a NEW one.
+    """
+    name = str(prop.get('name') or '').strip().lower()
+    if not TOOL_STATS_RETRO_NAME_RE.match(name):
+        return None
+    ns = str(prop.get('namespace') or prop.get('folder') or '').strip().lower().rstrip('/')
+    if ns and ns.rsplit('.', 1)[-1].rstrip('_') != name.split('_', 1)[0]:
+        return None
+    ns = ns or f'{name.split("_", 1)[0]}_'          # no folder named: the topic word is the folder
+    if _retro_where(name, root)[0]:
+        return None
+    return {'name': name, 'namespace': ns}
+
+
+def _retro_derive(text: str, root: str = '') -> dict | None:
+    """A name the base can stand behind from the row's evidence alone; None — no evidence to speak.
+
+    Deterministic, over the ranker's top six: a namespace qualifies only when its OWN tools
+    speak the intent — a word of the hit's name (or its folder word) is a content word of the
+    intent. A folder that merely ranked high on shared doc noise is not evidence of belonging:
+    'circleci_' does not speak of duplicate code. The matter is one or two content words of the
+    intent, preferring the spelling the existing names use ('scanner' answers with 'scan' when a
+    tool says scan). No namespace speaks — the row says `name?`, inventing nothing; a derivation
+    that lands on a tool the floors already carry proposed nothing new — None too.
+    """
+    hits = _retro_nearest_detail(text, TOOL_STATS_RETRO_DERIVE_HITS)
+    if not hits:
+        return None
+    lex = {seg for hit in hits for seg in str(hit.get('name') or '').lower().split('_')
+           if len(seg) >= 3}
+    forms = _retro_intent_forms(text, lex)
+    pick = None
+    for hit in hits:
+        segs = {s for s in str(hit.get('name') or '').lower().split('_') if len(s) >= 3}
+        segs = segs | {s[:-1] for s in segs if s.endswith('s')}
+        folder = Path(str(hit.get('where') or '')).parent.name.lower().rstrip('_')
+        if segs & forms or (len(folder) >= 3 and folder in forms):
+            pick = hit
+            break
+    if pick is None:
+        return None
+    ns = _retro_ns_of(pick)
+    topic = ns.rsplit('.', 1)[-1].rstrip('_') if ns else ''
+    if not topic:
+        return None
+    words = _retro_matter(text, lex, topic)
+    if not words:
+        return None                              # the topic alone is not yet a `<topic>_<matter>`
+    name = '_'.join([topic] + words[:2])
+    if len(name) > 40:
+        name = '_'.join([topic] + words[:1])
+    if not TOOL_STATS_RETRO_NAME_RE.match(name):
+        return None
+    if _retro_where(name, root)[0]:
+        return None
+    return {'name': name, 'namespace': ns}
+
+
+def _retro_intent_forms(text: str, lex: set) -> set:
+    """The intent's content words in every spelling a tool name might answer with.
+
+    The raw word, its lexicon stem ('scanner'→'scan' when a tool says scan) and the plural
+    stripped ('repos'→'repo'); stop and shape words speak of no subject and never join.
+    """
+    out: set = set()
+    for word in re.findall(r'[a-z][a-z0-9]{2,}', str(text or '').lower()):
+        if word in TOOL_STATS_RETRO_STOP_WORDS or word in TOOL_STATS_RETRO_GENERIC_WORDS:
+            continue
+        out.add(word)
+        out.add(_retro_lex_form(word, lex))
+        if word.endswith('s'):
+            out.add(word[:-1])
+    return out
+
+
+def _retro_ns_of(hit: dict) -> str:
+    """The namespace folder of one inventory hit: the folder the file lives in, else its first word."""
+    where = str(hit.get('where') or '')
+    if where:
+        folder = Path(where).parent.name
+        if folder and folder not in ('.', '/') and not folder.endswith('.py'):
+            return folder
+    head = str(hit.get('name') or '').lower().split('_')[0]
+    return f'{head}_' if head else ''
+
+
+def _retro_matter(text: str, lex: set, topic: str) -> list:
+    """Up to two content words of the intent — the data's spelling wins the tie, filler never speaks."""
+    matched: list = []
+    plain: list = []
+    for word in re.findall(r'[a-z][a-z0-9]{2,}', str(text or '').lower()):
+        if word in TOOL_STATS_RETRO_STOP_WORDS or word in TOOL_STATS_RETRO_GENERIC_WORDS:
+            continue
+        form = _retro_lex_form(word, lex)
+        if not form or form == topic or form in matched or form in plain:
+            continue
+        (matched if form in lex else plain).append(form)
+    return (matched + plain)[:2]
+
+
+def _retro_lex_form(word: str, lex: set) -> str:
+    """The spelling of one intent word that the existing tool names use, else the word itself.
+
+    Intents speak in running words, tool names in stems: scanner→scan, marker→mark,
+    reports→report, hashing→hash, caches→cache. Empty lexicon — every word is its own form.
+    """
+    if not lex:
+        return word
+    for cand in (word, word[:-1] if word.endswith('s') else word,
+                 word[:-3] if word.endswith('ner') else word,
+                 word[:-1] if word.endswith('r') else word,
+                 word[:-2] if word.endswith(('er', 'or', 'ns')) else word,
+                 word[:-3] if word.endswith(('ing', 'ers', 'ors')) else word,
+                 word[:-4] if word.endswith('tion') else word):
+        if cand in lex and len(cand) >= 3:
+            return cand
+    return word
 
 
 def _retro_chip(meta: dict) -> str:
@@ -529,7 +785,11 @@ def _main(argv) -> int:
         note = f"improve {meta['tool']}" if meta['action'] == 'improve' else 'new tool'
         where = _retro_chip(meta)
         path = (meta.get('scope') or {}).get('path') or ''
+        name = meta.get('proposed') or {}
+        call = name.get('cct') or ''
         print(f"  {gid}. [{note}] {meta['text']}  → {where}"
+              + (f' | {call} ({name["by"]})' if call
+                 else ' | name?' if name.get('by') == 'ask' else '')
               + (f' @ {path}' if path else '')
               + f"  (last {meta['last']})")
     if not gaps:

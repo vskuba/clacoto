@@ -4,16 +4,23 @@ The session stream (weak/empty finds, the miss registry, solved-without-a-tool o
 denies) and the extension retro records merge into ONE ranked candidate list per intent, each row
 reading "improve <tool>" (the find's own top hit, else the shared scorer) or "new tool", and every
 row says WHERE the tool belongs — the floor an existing tool lives on, or the scope a new tool
-earns from its evidence; the secondary blocks carry gate friction, time sinks and suggestions. The
-scorer and the scope walk are stubbed — no inventory scan in the suite.
+earns from its evidence — and comes NAMED: the full identity and the cct call of an existing
+tool, or for a new one the source card's validated proposal, else the base's deterministic
+derivation. The secondary blocks carry gate friction, time sinks and suggestions. The scorer and
+the scope walk are stubbed — no inventory scan in the suite.
 
 Search: tool_stats_retro tests, retro candidates merge sources, improve nearest tool ranker,
 miss dual-write dedup, gate friction time sinks suggestions buckets, show_queries masking,
-candidate scope chip layer plugin project, new tool scope proposal rule.
+candidate scope chip layer plugin project, new tool scope proposal rule, proposed tool name
+validation derivation collision, cct call identity namespace.
 """
 import time
 
+import pytest
+
 import clacoto.tool_.tool_stats_retro as rs
+
+_WHERE = rs._retro_where    # the real floor walk, kept for the test that drives it directly
 
 
 def test_weak_find_with_hits_is_an_improve_row(monkeypatch):
@@ -302,16 +309,17 @@ def test_where_a_tool_lives_takes_the_first_floor_carrying_the_name(monkeypatch)
                 [])
     monkeypatch.setattr('clacoto.tool_.tool_find._roots', _roots_stub)
     monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions', lambda: [])
-    assert rs._retro_where('deploy_precheck_main')[:2] == ('project', 'cashier')
-    found = rs._retro_where('clacoto.deploy_.deploy_precheck_main')
+    assert _WHERE('deploy_precheck_main')[:2] == ('project', 'cashier')
+    found = _WHERE('clacoto.deploy_.deploy_precheck_main')
     assert found[0] == 'layer'                                                   # module key → layer
     assert found[2] == 'clacoto.deploy_.deploy_precheck_main'
-    assert rs._retro_where('nothing_like_it') == ('', '', '')
+    assert _WHERE('nothing_like_it') == ('', '', '')
 
 
 def test_new_tool_spanning_projects_is_universal(monkeypatch):
     """The same plain intent seen in two projects is a shared need — the chip says `layer`."""
     _nearest_stub(monkeypatch, '')
+    _projects_stub(monkeypatch)
     now = time.time()
     events = [_find(now - 100, 'flatten nested json payloads', hits=(), n=0, project='alpha'),
               _find(now - 50, 'flatten nested json payloads', hits=(), n=0, project='beta')]
@@ -323,6 +331,7 @@ def test_new_tool_spanning_projects_is_universal(monkeypatch):
 def test_new_tool_naming_a_project_goes_to_that_project(monkeypatch):
     """Evidence spans two projects, but the intent names one by subject — the tie goes to it."""
     _nearest_stub(monkeypatch, '')
+    _projects_stub(monkeypatch)
     now = time.time()
     events = [_find(now - 100, 'sync the cashier invoice ledger', hits=(), n=0,
                     project='cashier-service-ai'),
@@ -335,6 +344,7 @@ def test_new_tool_naming_a_project_goes_to_that_project(monkeypatch):
 def test_new_tool_in_one_project_stays_that_project(monkeypatch):
     """All the evidence sits in one project — the knowledge came out of that repo: project."""
     _nearest_stub(monkeypatch, '')
+    _projects_stub(monkeypatch)
     now = time.time()
     _data, items = _collect(events=[_find(now - 100, 'debt marker scanner', hits=(), n=0,
                                           project='cashier-service-ai')])
@@ -360,6 +370,13 @@ def test_propose_rule_shape():
     propose = rs.tool_stats_retro_propose
     assert propose([]) == ('?', '')                                   # no evidence — ask
     assert propose(['(unknown)']) == ('?', '')
+    # The selector's buckets: 'Other' names no subject; the shared buckets are a layer clue.
+    assert propose(['Other']) == ('?', '')
+    assert propose(['Clacoto (layer & plugins)']) == ('layer', '')
+    assert propose(['Legacy (old core)', 'Other']) == ('layer', '')
+    assert propose(['cashier-service-ai', 'Other']) == ('project', 'cashier-service-ai')
+    assert propose(['cashier-service-ai', 'Clacoto (layer & plugins)']) \
+        == ('project', 'cashier-service-ai')          # one concrete project: the tie rule wins
     assert propose(['alpha', 'beta']) == ('layer', '')               # spans repos — universal
     assert propose(['alpha']) == ('project', 'alpha')                # one home — the tie rule
     assert propose(['alpha', 'beta'], 'the alpha needs a ledger lock') == ('project', 'alpha')
@@ -393,6 +410,163 @@ def test_nearest_thresholds_use_the_shared_weak_bars(monkeypatch):
     assert rs._retro_nearest('anything') == ''                    # failure-soft
 
 
+def test_source_proposed_name_survives_validation(monkeypatch):
+    """A card's `proposed` entry, validated, rides as it is: the name, the folder, the cct call;
+    the chip honours the proposed scope too."""
+    _nearest_stub(monkeypatch)                                # no collisions, no near tool
+    records = [{'ts': time.time(), 'project': 'acme', 'card': 'c1', 'source': 'ext',
+                'items': {'searched_not_found': [
+                    {'query': 'scan the repo for debt markers', 'what_i_did_instead': 'grep',
+                     'proposed': {'name': 'code_debt_scan', 'namespace': 'code_',
+                                  'scope': {'kind': 'layer'}}}]}}]
+    _data, items = _collect(records=records)
+    row = items['gaps']['1']
+    assert row['action'] == 'new'
+    assert row['proposed'] == {'name': 'code_debt_scan', 'namespace': 'code_',
+                               'cct': 'cct code_.code_debt_scan', 'by': 'source'}
+    assert row['scope']['kind'] == 'layer'                    # the source scope beat the rule
+
+
+def test_proposed_scope_naming_an_untouched_project_is_dropped(monkeypatch):
+    """The card may name the tool but not claim a project the row never saw; the name rides on,
+    the folder falls to the topic word."""
+    _nearest_stub(monkeypatch)
+    _projects_stub(monkeypatch)
+    records = [{'ts': time.time(), 'project': 'acme', 'card': 'c1', 'source': 'ext',
+                'items': {'hand_written': [
+                    {'what': 'a yaml anchor resolver', 'where': 'tmp.py', 'reusable': True,
+                     'proposed': {'name': 'yaml_anchor_resolve',
+                                  'scope': 'project: other-repo'}}]}}]
+    _data, items = _collect(records=records)
+    row = items['gaps']['1']
+    assert row['proposed']['by'] == 'source'
+    assert row['proposed']['namespace'] == 'yaml_'
+    assert row['proposed']['cct'] == 'cct yaml_.yaml_anchor_resolve'
+    assert (row['scope']['kind'], row['scope']['name']) == ('project', 'acme')
+
+
+def test_a_bad_proposal_is_derived_away(monkeypatch):
+    """A name that misses the canonical shape is not a name: the base derives its own — from
+    the folder of the nearest tool and the intent words in the spelling the names use."""
+    _nearest_stub(monkeypatch)
+
+    def _weak(query, records, limit=0, root=None, roots=None, tests=False):
+        return {'name': 'code_lint_debt_scan', 'weight': 1.0, 'coverage': 0.1,
+                'where': '/x/src/clacoto/code_/code_lint.py'}
+    monkeypatch.setattr(rs, '_retro_nearest_detail',
+                        lambda query, limit=3: [_weak(query, [])][:limit])
+    records = [{'ts': time.time(), 'project': 'acme', 'card': 'c1', 'source': 'ext',
+                'items': {'searched_not_found': [
+                    {'query': 'debt marker scanner temporary TODO finder',
+                     'what_i_did_instead': 'grep', 'proposed': {'name': 'ScanAllDebts'}}]}}]
+    _data, items = _collect(records=records)
+    assert items['gaps']['1']['proposed'] == {
+        'name': 'code_debt_scan', 'namespace': 'code_',
+        'cct': 'cct code_.code_debt_scan', 'by': 'derived'}
+
+
+def test_a_taken_name_falls_to_the_honest_ask(monkeypatch):
+    """A proposal that names an existing tool is not a name for a NEW one; when the derivation
+    lands on the same taken word too, the row says `name?` — no invented second home."""
+    monkeypatch.setattr(rs, '_retro_nearest', lambda query: '')
+    monkeypatch.setattr(rs, '_retro_where', lambda tool, root='':
+                        ('layer', '', 'clacoto.code_.code_debt_scan')
+                        if tool == 'code_debt_scan' else ('', '', ''))
+    monkeypatch.setattr(rs, '_retro_nearest_detail', lambda query, limit=6: [
+        {'name': 'code_lint_debt_scan', 'weight': 1.0, 'coverage': 0.1,
+         'where': '/x/src/clacoto/code_/code_lint.py'}])
+    records = [{'ts': time.time(), 'project': 'acme', 'card': 'c1', 'source': 'ext',
+                'items': {'searched_not_found': [
+                    {'query': 'debt marker scanner temporary TODO finder',
+                     'what_i_did_instead': 'grep',
+                     'proposed': {'name': 'code_debt_scan', 'namespace': 'code_'}}]}}]
+    _data, items = _collect(records=records)
+    assert items['gaps']['1']['proposed'] == {'name': '', 'namespace': '', 'cct': '',
+                                              'by': 'ask'}
+
+
+def test_the_namespace_whose_tools_speak_wins_over_the_top_folder(monkeypatch):
+    """A folder counts only when its OWN tools share a content word with the intent: 'duplicate
+    code across repos' belongs to `code_` (its twin tools speak code), not to `circleci_`."""
+    monkeypatch.setattr(rs, '_retro_nearest', lambda query: '')
+    monkeypatch.setattr(rs, '_retro_nearest_detail', lambda query, limit=6: [
+        {'name': 'circleci_board_snapshot', 'weight': 6.2, 'coverage': 0.5,
+         'where': '/x/src/clacoto/circleci_/circleci_board.py'},
+        {'name': 'deploy_smoke_applies', 'weight': 6.0, 'coverage': 0.5,
+         'where': '/x/src/clacoto/deploy_/deploy_smoke.py'},
+        {'name': 'code_twin_format', 'weight': 4.0, 'coverage': 0.4,
+         'where': '/x/src/clacoto/code_/code_twin.py'},
+        {'name': 'code_twin', 'weight': 3.0, 'coverage': 0.3,
+         'where': '/x/src/clacoto/code_/code_twin.py'}])
+    now = time.time()
+    _data, items = _collect(events=[_find(now - 100, 'duplicate code across repos',
+                                         hits=(), n=0)])
+    prop = items['gaps']['1']['proposed']
+    assert prop['namespace'] == 'code_'                     # circleci_ and deploy_ said nothing
+    assert prop['name'].startswith('code_duplicate')
+    assert prop['cct'].startswith('cct code_.code_duplicate')
+    assert prop['by'] == 'derived'
+
+
+def test_no_speaking_namespace_asks_instead_of_guessing(monkeypatch):
+    """When no namespace's tools share a content word with the intent the row says `name?` —
+    the honest sibling of `scope?`, not a wrong name (the 'debt marker scanner' lesson)."""
+    monkeypatch.setattr(rs, '_retro_nearest', lambda query: '')
+    monkeypatch.setattr(rs, '_retro_nearest_detail', lambda query, limit=6: [
+        {'name': 'tests_isolation_configure', 'weight': 2.5, 'coverage': 0.33,
+         'where': '/x/src/clacoto/tests_/tests_isolation.py'},
+        {'name': 'deploy_proof_verify', 'weight': 2.1, 'coverage': 0.17,
+         'where': '/x/src/clacoto/deploy_/deploy_proof.py'},
+        {'name': 'docs_blocks_block', 'weight': 2.1, 'coverage': 0.17,
+         'where': '/x/src/clacoto/docs_/docs_blocks.py'}])
+    now = time.time()
+    _data, items = _collect(events=[_find(now - 100, 'debt marker scanner temporary TODO finder',
+                                         hits=(), n=0)])
+    assert items['gaps']['1']['proposed'] == {'name': '', 'namespace': '', 'cct': '',
+                                              'by': 'ask'}
+
+
+def test_improve_row_identity_is_the_namespaced_cct_call(monkeypatch):
+    """A bare function name takes its namespace from the walked module; a dotted module key
+    keeps the folder it shows — the row states the call the owner types."""
+    _nearest_stub(monkeypatch, where=('layer', '', 'clacoto.deploy_.deploy_precheck'))
+    now = time.time()
+    _data, items = _collect(events=[_find(now - 100, 'precheck the deploy',
+                                         hits=['deploy_precheck_main'])])
+    assert items['gaps']['1']['proposed'] == {
+        'name': 'deploy_precheck_main', 'namespace': 'deploy_', 'by': 'floor',
+        'cct': 'cct deploy_.deploy_precheck_main'}
+    _data, items = _collect(events=[_find(now - 90, 'read the prod logs',
+                                         hits=['clacoto.sync.sync_cashier'])])
+    assert items['gaps']['1']['proposed'] == {
+        'name': 'sync_cashier', 'namespace': 'sync', 'by': 'floor',
+        'cct': 'cct sync.sync_cashier'}
+
+
+def test_derivation_without_any_tool_asks(monkeypatch):
+    """No ranker hit at all — no namespace to speak: `name?`, the first content word is not a
+    home the base would promise."""
+    _nearest_stub(monkeypatch)                                # the ranker answers with nothing
+    now = time.time()
+    _data, items = _collect(events=[_find(now - 100, 'flatten nested json payloads',
+                                         hits=(), n=0)])
+    assert items['gaps']['1']['proposed'] == {'name': '', 'namespace': '', 'cct': '',
+                                              'by': 'ask'}
+
+
+def test_lexicon_spelling_prefers_the_stem_the_names_use():
+    """`_retro_matter`: intent words in the spelling the inventories carry, filler out, the
+    topic never repeated; with an empty lexicon the raw order answers."""
+    matter = rs._retro_matter
+    assert matter('debt marker scanner temporary TODO finder', {'debt', 'scan'}, 'code') \
+        == ['debt', 'scan']
+    assert matter('flatten nested json payloads', set(), '') == ['flatten', 'nested']
+    assert matter('the code must scan code files', {'scan'}, 'code') == ['scan', 'files']
+    assert matter('make a report helper', set(), 'report') == []
+    assert rs._retro_lex_form('scanner', {'scan'}) == 'scan'
+    assert rs._retro_lex_form('scanner', set()) == 'scanner'
+
+
 def _find(t, query, hits=(), n=1, weak=True, session='s1', project='proj-a'):
     # No cwd: the project label fallback answers (a synthetic /tmp cwd would be dropped).
     return {'kind': 'find', 't': t, 'query': query, 'hits': list(hits), 'n': n,
@@ -417,3 +591,21 @@ def _nearest_stub(monkeypatch, answer='', where=None):
     # inventories; `where` is the (kind, name, path) a named tool resolves to, none by default.
     found = where or ('', '', '')
     monkeypatch.setattr(rs, '_retro_where', lambda tool, root='': found)
+
+
+def _projects_stub(monkeypatch):
+    """The selector resolves a label against the machine's registry; the scope tests name their
+    projects outright — the rule under test begins where the one project rule ends."""
+    monkeypatch.setattr(rs, '_tool_stats_event_project',
+                        lambda event, recipes_path='', root='', aliases=None:
+                        event.get('project') or rs.TOOL_STATS_OTHER_BUCKET)
+    monkeypatch.setattr(rs, '_tool_stats_bucket_for_label',
+                        lambda label, root='': label or rs.TOOL_STATS_OTHER_BUCKET)
+
+
+@pytest.fixture(autouse=True)
+def _no_inventories(monkeypatch):
+    """No test reads the machine: the shared ranker finds nothing and no derived name collides
+    with a live tool — until a test answers through the same attributes with its own inventory."""
+    monkeypatch.setattr('clacoto.tool_.tool_find.tool_find_score', lambda *args, **kw: [])
+    monkeypatch.setattr(rs, '_retro_where', lambda tool, root='': ('', '', ''))

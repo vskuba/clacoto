@@ -212,9 +212,14 @@ def clacoto_retro_sources(window: dict) -> list:
     Each point — and each `retro_sources` row of the plugins' `.clacoto/stats_sections.json`
     sidecar (the plugin mode) — resolves to a callable `collect(window) -> list` of records;
     every record is normalized to `{ts, project, session, card, source, items}` and the unusable
-    rows drop. Failure-soft like the sections: a missing, broken or throwing source contributes
-    nothing — never a crash, never a broken report; each collect is time-boxed. The base names no
-    extension: no sources installed, the answer is an empty list.
+    rows drop. A `searched_not_found` or `hand_written` entry may carry `proposed` — a name the
+    card chose for the missing tool, `{name, namespace, scope}`: the canonical `<topic>_<matter>`
+    of the tool naming rules, the namespace folder of the nearest existing tool, the scope the
+    card judged — and the base validates every proposal against the naming rules and the live
+    inventories, deriving a name itself where a proposal is absent or fails. Failure-soft like
+    the sections: a missing, broken or throwing source contributes nothing — never a crash, never
+    a broken report; each collect is time-boxed. The base names no extension: no sources
+    installed, the answer is an empty list.
 
     Args:
         window: `{since, until, days, now, project, root}` — the interval the base collected;
