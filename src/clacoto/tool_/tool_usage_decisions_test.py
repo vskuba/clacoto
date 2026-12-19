@@ -386,6 +386,61 @@ def test_state_roundtrip(tmp_path):
                           'name': '', 'done': False}
 
 
+def test_signal_folds_into_the_nearest_create_by_meaning(monkeypatch, fake_encoder):
+    """Card 2: one need in different words with no token home folds through the shared matcher."""
+    from clacoto.tool_ import tool_usage_decisions as dec
+    from clacoto.tool_.outcome import outcome_match as match
+    monkeypatch.setattr(match, '_ENCODER', fake_encoder)
+    monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0.6')
+    rows = [_create_row('export the sales chart to png weekly')]
+    dec._merge_signals(rows, {}, [_signal('export sales chart into png weekly report')],
+                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None)
+    assert len(rows) == 1                                   # folded, not a second candidate
+    assert rows[0]['occurrences'] == 2
+
+
+def test_signal_meaning_fold_respects_the_off_switch_and_light_mode(monkeypatch, fake_encoder):
+    """`memory.similarity` 0 (and the light pending path) skip the meaning fold: the signal stands."""
+    from clacoto.tool_ import tool_usage_decisions as dec
+    from clacoto.tool_.outcome import outcome_match as match
+    monkeypatch.setattr(match, '_ENCODER', fake_encoder)
+    monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0')
+    rows = [_create_row('export the sales chart to png weekly')]
+    dec._merge_signals(rows, {}, [_signal('export sales chart into png weekly report')],
+                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None)
+    assert len(rows) == 2                                   # off: no fold happened
+    rows = [_create_row('export the sales chart to png weekly')]
+    monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0.6')
+    dec._merge_signals(rows, {}, [_signal('export sales chart into png weekly report')],
+                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None, meaning=False)
+    assert len(rows) == 2                                   # light: the encoder is not asked
+
+
+def test_unrelated_signal_still_needs_its_own_row(monkeypatch, fake_encoder):
+    """The meaning fold joins, never invents: a distant signal still opens its own candidate."""
+    from clacoto.tool_ import tool_usage_decisions as dec
+    from clacoto.tool_.outcome import outcome_match as match
+    monkeypatch.setattr(match, '_ENCODER', fake_encoder)
+    monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0.6')
+    rows = [_create_row('export the sales chart to png weekly')]
+    dec._merge_signals(rows, {}, [_signal('rotate the api signing key quarterly')],
+                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None)
+    assert len(rows) == 2 and rows[1]['occurrences'] == 1
+
+
+def _create_row(title, key='fuzzle quokka wamble'):
+    """One bare CREATE row for `_merge_signals` (the token key is unrelated to the title on purpose)."""
+    return {'id': f'dec-{title[:8]}', 'kind': TOOL_USAGE_DECISION_CREATE, 'key': key,
+            'title': title, 'query': title, 'status': 'new', 'occurrences': 1, 'sessions': 1,
+            'projects': 1, 'days': 1, 'first_t': NOW - 2 * DAY, 'last_t': NOW - DAY,
+            'first': '2026-06-20', 'last': '2026-06-21', 'minutes': 0.0, 'weight': 1.0,
+            'evidence': {}, 'nearest': [], 'suggest': {}}
+
+
+def _signal(what):
+    return {'source': 'retro', 'ts': NOW - DAY, 'session': 's9', 'project': 'alpha',
+            'kind': 'searched_not_found', 'what': what, 'note': '', 'minutes': 0.0, 'card': 'card:1'}
+
 def _find(t, query, project='alpha', session='s1', hits=(), best=0.0):
     return {'t': t, 'kind': 'find', 'project': project, 'session': session,
             'cwd': f'/tmp/{project}', 'query': query, 'hits': list(hits), 'n': len(hits),

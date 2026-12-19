@@ -249,7 +249,8 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
         decision = _cluster_decision(cluster, kind, now, weights)
         decisions.append(decision)
         by_key.setdefault(decision['key'], decision)
-    _merge_signals(decisions, by_key, signals, now, weights, threshold, vocab)
+    _merge_signals(decisions, by_key, signals, now, weights, threshold, vocab,
+                   meaning=not light)
     decisions.extend(_crash_decisions(events, signals, now, weights, inventory, short_map))
     if inventory:
         decisions.extend(_idle_decisions(events, inventory, by_key, days, remove_days, now,
@@ -653,7 +654,7 @@ def _cluster_decision(cluster: dict, kind: str, now: float, weights: dict) -> di
 
 
 def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, weights: dict,
-                   jaccard: float, vocab: set | None = None) -> None:
+                   jaccard: float, vocab: set | None = None, meaning: bool = True) -> None:
     """Fold contributed signals into CREATE decisions by intent overlap (create when absent).
 
     A signal joins the CREATE decision whose token set overlaps it most (Jaccard, the same
@@ -662,6 +663,11 @@ def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, wei
     add an occurrence. No close decision — a new CREATE candidate keyed by the signal. A junk
     intent is dropped; a new candidate must be about this project's tools when an inventory
     is present (the same topic gate the weak clusters pass).
+
+    `meaning` (tool-loop card 2) adds the second look the outcome memory uses: when the token
+    overlap finds no home, `outcome_match_best` — the ONE embedding matcher shared with
+    `tool_find_memory`, threshold `memory.similarity` — folds a signal phrased in different
+    words into the nearest CREATE row by meaning. The cheap pending path runs it off.
     """
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
 
@@ -684,6 +690,14 @@ def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, wei
                 sim = 0.0
             if sim >= jaccard and sim > best_sim:
                 decision, best_sim = candidate, sim
+        if decision is None and meaning:
+            # one need in different words: the shared meaning matcher of the outcome memory
+            from clacoto.tool_.outcome.outcome_match import outcome_match_best
+            hit = outcome_match_best(what, [(one['id'], one.get('title') or one.get('query') or '')
+                                            for one in decisions
+                                            if one['kind'] == TOOL_USAGE_DECISION_CREATE])
+            if hit:
+                decision = next(one for one in decisions if one['id'] == hit['key'])
         if decision is None:
             if vocab is not None and not _topic_affinity(what, vocab):
                 continue                             # not about this project's tools

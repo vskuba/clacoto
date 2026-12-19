@@ -714,10 +714,110 @@ def test_probe_search_counts_nothing(proj, monkeypatch):
     assert 'reads' not in state and 'last_read' not in state
 
 
+# ── card 2: L2 by meaning (the shared embedding matcher) ──
+
+
+def test_meaning_paraphrase_answers_a_repeat_search(proj, monkeypatch, fake_encoder):
+    """The same need in other words reaches the trusted record by embedding — the block prints first."""
+    mem.tool_find_memory_rank([])                     # silence the lexical corpus: meaning alone
+    _meaning_env(monkeypatch, fake_encoder, similarity='0.6')
+    stored = 'export the sales chart to png weekly'
+    store.outcome_store_trusted_save(proj, outcome_intent_id(stored),
+                                     _record(outcome='Export the weekly sales chart',
+                                             queries=[stored]))
+    read = mem.tool_find_memory_read('export sales chart into png weekly report')
+    assert read['memory'] == 'similar'
+    similar = read['similar']
+    assert similar['confident'] and similar['score'] >= 0.6 and not similar['pool']
+    assert similar['matched'] == stored
+    lines = mem.tool_find_memory_lines(read)
+    assert lines[0].startswith("✓ learned (similar: 'export the sales chart to png weekly')")
+    assert 'Outcome: Export the weekly sales chart' in '\n'.join(lines)
+
+
+def test_meaning_unrelated_stays_silent(proj, monkeypatch, fake_encoder):
+    """A different need in words that do not reach the floor: no memory speaks, the ranking stands."""
+    mem.tool_find_memory_rank([])
+    _meaning_env(monkeypatch, fake_encoder, similarity='0.6')
+    stored = 'export the sales chart to png weekly'
+    store.outcome_store_trusted_save(proj, outcome_intent_id(stored),
+                                     _record(outcome='Export the weekly sales chart',
+                                             queries=[stored]))
+    read = mem.tool_find_memory_read('rotate the api signing key quarterly')
+    assert read['memory'] == 'none' and not read['similar']
+    assert mem.tool_find_memory_lines(read) == []
+
+
+def test_meaning_threshold_edge_and_off_switch(proj, monkeypatch, fake_encoder):
+    """The floor is the setting: the exact score answers (>=), a hair above misses, ≤ 0 disables."""
+    from clacoto.tool_.outcome import outcome_match as match
+    mem.tool_find_memory_rank([])
+    _meaning_env(monkeypatch, fake_encoder, similarity='0.1')
+    stored = 'export the sales chart to png weekly'
+    query = 'export sales chart into png weekly report'
+    store.outcome_store_trusted_save(proj, outcome_intent_id(stored),
+                                     _record(outcome='Export the weekly sales chart',
+                                             queries=[stored]))
+    raw = match.outcome_match_best(query, {'x': [stored]}, threshold=0.1,
+                                   encoder=fake_encoder)['score']
+    assert raw > 0.1
+    monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', str(raw))           # the edge itself is a hit
+    assert mem.tool_find_memory_read(query)['memory'] == 'similar'
+    monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', str(raw + 1e-4))    # above it — silence
+    assert mem.tool_find_memory_read(query)['memory'] == 'none'
+    monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0')                # off: meaning matching dies
+    assert mem.tool_find_memory_read(query)['memory'] == 'none'
+
+
+def test_meaning_hand_solved_never_answers(proj, monkeypatch, fake_encoder):
+    """An own-code outcome is retro and decisions material — it does not answer a repeat search."""
+    mem.tool_find_memory_rank([])
+    _meaning_env(monkeypatch, fake_encoder, similarity='0.4')
+    stored = 'export the sales chart to png weekly'
+    hand = OutcomeRecord(outcome='Wrote an export script', kind='own-code',
+                         do=['wrote scripts/export_chart.py'], queries=[stored])
+    store.outcome_store_trusted_save(proj, outcome_intent_id(stored), hand)
+    read = mem.tool_find_memory_read('export sales diagram as png every week')
+    assert read['memory'] == 'none' and not read['similar']
+
+
+def test_meaning_cross_project_rules(proj, tmp_path, monkeypatch, fake_encoder):
+    """A universal outcome learned in one project answers here (shared); a project-tool one never does."""
+    mem.tool_find_memory_rank([])
+    _meaning_env(monkeypatch, fake_encoder, similarity='0.6',
+                 pool_dir=tmp_path / 'pool')
+    learner = tmp_path / 'proj-a'
+    (learner / '.clacoto' / 'memory').mkdir(parents=True)
+    universal = 'mirror the live browser tab into a png'
+    project_tool = 'audit the widget registry snapshot'
+    store.outcome_store_trusted_save(learner, outcome_intent_id(universal), _record(
+        outcome='Mirror the live tab', queries=[universal]))                    # a layer tool
+    store.outcome_store_trusted_save(learner, outcome_intent_id(project_tool), _record(
+        outcome='Audit the widget registry', do='cct acme_.acme_widget "<id>"',
+        queries=[project_tool]))                                                # a project tool
+    read = mem.tool_find_memory_read('save the live browser tab as png now')
+    assert read['memory'] == 'similar' and read['similar']['pool'] is True
+    assert read['similar']['matched'] == universal
+    assert mem.tool_find_memory_lines(read)[0].startswith("✓ learned (shared: '")
+    miss = mem.tool_find_memory_read('audit the widget registry snapshot list')  # would hit, but the
+    # project-tool record was never mirrored: the cross-project door stays closed for it
+    assert miss['memory'] == 'none' and not miss['similar']
+
+
 def _record(do='cct tool_.tool_find "<query>"', outcome='Search the layer by intent', queries=None):
     return OutcomeRecord(outcome=outcome, kind='tool', do=[do], look=['docs/tool_find.md'],
                          avoid=['guessing a module name'], guard=['read the docstring first'],
                          queries=queries or ['find a tool by intent in words'])
+
+
+def _meaning_env(monkeypatch, fake_encoder, similarity='0.6', pool_dir=None):
+    """The meaning-match stage: the fake encoder pinned (no service, no model, no disk), the
+    `memory.similarity` floor set, and — when asked — the universal pool at a temp directory."""
+    from clacoto.tool_.outcome import outcome_match as match
+    monkeypatch.setattr(match, '_ENCODER', fake_encoder)
+    monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', similarity)
+    if pool_dir is not None:
+        monkeypatch.setenv(match.OUTCOME_MATCH_POOL_ENV, str(pool_dir))
 
 
 def _bases(base: Path, write: bool = True):

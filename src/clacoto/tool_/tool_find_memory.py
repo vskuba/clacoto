@@ -42,6 +42,16 @@ so learning or forgetting invalidates the cache. The trusted records join the co
 `tool_find`; the returned list is the tools alone, so no caller and no consumer bench that has no
 memory notices anything at all.
 
+Card 2 (tool-loop, 21.12.2026) adds the meaning half of L2: when no exact intent and no confident
+lexical variant answers, `outcome_match_best` measures the query against the stored wordings of the
+trusted records through the ONE machine-wide search encoder (bge-m3, no second model), on a
+`memory.similarity` threshold (env `CLACOTO_MEMORY_SIMILARITY`, tiny accessor, the settings-store
+seam). Hand-solved outcomes (own-code/shell) never answer a repeat search by themselves — they feed
+retro and decisions. Memory stays per project; only outcomes solved with universal (layer) tools
+are mirrored into the machine pool and may answer in another project — project-tool ones never.
+The lexical key remains the fast exact path (L1), and the matcher is silent when no encoder
+answers: every old behaviour stands untouched.
+
 M5 makes the learned outcomes improve the tools (design §1 P5). Two read-side effects live here:
 * Redundancy — once the tool an other-tool record points at ranks confident for the record's queries
   by itself, the record is marked `redundant` in `local/` (`tool_find_memory_redundant_mark`, written
@@ -70,6 +80,8 @@ from pathlib import Path
 from clacoto.tool_.outcome.outcome import (OutcomeRecord, outcome_avoid_tool, outcome_avoid_tool_keys,
                                            outcome_intent_id, outcome_query_norm, outcome_render,
                                            outcome_stale_tools, outcome_stale_tools_all)
+from clacoto.tool_.outcome.outcome_match import (outcome_match_answers, outcome_match_best,
+                                                 outcome_match_pool_load, outcome_match_texts)
 from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_ignore,
                                                  outcome_store_local_load, outcome_store_local_save,
                                                  outcome_store_lock, outcome_store_trusted_load,
@@ -452,7 +464,12 @@ def tool_find_memory_read(query, bases=None) -> dict:
     the learned block is not shown first. L2 (search memory M4): no exact record answers, but a learned
     entry of another intent ranked in the last merged search → `memory: 'similar'` with
     `similar: {intent, outcome, record, matched, confident}`; `confident` means the learned row is
-    the top of the merged ranking AND the normal verdict calls it confident. A draft only →
+    the top of the merged ranking AND the normal verdict calls it confident. When nothing lexical is
+    confident, L2 also runs BY MEANING (tool-loop card 2): the shared embedding matcher
+    (`outcome_match_best`, threshold `memory.similarity`) measures the query against every fresh,
+    non-redundant trusted record and against the machine's universal-outcome pool — a hit answers
+    `memory: 'similar'` with `score` and `pool` (the row came from another project's universal
+    outcome). No encoder, matching off, or nothing close → the lexical result stands. A draft only →
     `memory: 'draft'` (the `record` still carries it, the row rendering does not hide it). No
     `.clacoto/`, the off switch, or nothing found → `memory: 'none'`. `learn_fp` is the inventory
     fingerprint stored at learning (baselined on the first read when absent).
@@ -497,7 +514,11 @@ def tool_find_memory_read(query, bases=None) -> dict:
         out['memory'], out['record'] = 'draft', state['record']
         _mark_read(root, intent, 'draft')           # the grey line showed: counted, not yet learned
     _memory_l2(out, query)                    # wording variants: a learned entry of another intent
-    if out['similar']:
+    if not (out['similar'] or {}).get('confident'):
+        _memory_meaning(out, query, bases)    # L2 by meaning: the shared embedding matcher
+    if out['similar'] and not out['similar'].get('pool'):
+        # the record lives in this project's store: its read counts (M6); a pool record (another
+        # project's universal outcome) is not counted here — its home store owns its counters
         _mark_read(root, str(out['similar'].get('intent') or ''), 'similar')
     return out
 
@@ -510,10 +531,12 @@ def tool_find_memory_lines(read, found=(), verdict='', bases=None) -> list:
 
     A trusted record → "✓ learned (search memory):" then `outcome_render` (Outcome/Kind/Do/Look/
     Avoid/Guard), with a "new since last time" line first when a confident new tool outranks it. A
-    confident similar (M4) → "✓ learned (similar: 'the stored wording')" and the same block; a
-    similar that only ranked has no block — its voice is the row inside the list
-    (`tool_find_memory_rows`). A draft → one grey line "last time (unconfirmed): <Outcome>
-    (<kind>)". None → no lines: the search output is exactly what it was before memory existed.
+    confident similar (M4) → "✓ learned (similar: 'the stored wording')" and the same block; one
+    reached from the universal pool (another project's outcome of a universal tool — card 2) is
+    honest about it: "✓ learned (shared: 'the stored wording')". A similar that only ranked has no
+    block — its voice is the row inside the list (`tool_find_memory_rows`). A draft → one grey line
+    "last time (unconfirmed): <Outcome> (<kind>)". None → no lines: the search output is exactly
+    what it was before memory existed.
     """
     memory = read.get('memory')
     if memory == 'trusted':
@@ -529,7 +552,8 @@ def tool_find_memory_lines(read, found=(), verdict='', bases=None) -> list:
         similar = read.get('similar') or {}
         if similar.get('confident'):
             wording = similar.get('matched') or similar.get('outcome') or ''
-            return [f"✓ learned (similar: '{wording}'):",
+            lead = 'shared' if similar.get('pool') else 'similar'
+            return [f"✓ learned ({lead}: '{wording}'):",
                     outcome_render(OutcomeRecord.from_dict(similar.get('record') or {}))]
         if read.get('record'):                # a draft of the exact intent still tells its line
             record = OutcomeRecord.from_dict(read['record'])
@@ -729,6 +753,59 @@ def _memory_l2(out, query) -> None:
                       'record': best.get('record') or {},
                       'matched': _matched_wording(query, best.get('record') or {}),
                       'confident': confident}
+
+
+def _memory_meaning(out, query, bases=None) -> None:
+    """The meaning half of L2 (tool-loop card 2): the query vs the stored records by embedding.
+
+    The lexical key is the fast exact path; this answers when the need returns in different words.
+    The candidates are the project's fresh, non-redundant trusted records (the M4 corpus already
+    filters both, staleness and redundancy included) minus the hand-solved kinds — an own-code or
+    shell outcome never answers a repeat search by itself (owner law 20.12.2026, it is create
+    material for the decisions feed) — plus the machine's universal pool: trusted outcomes of
+    OTHER projects whose Do steps name layer tools only. A project-tool record can never reach
+    this list from another project (it is never mirrored into the pool). The match runs through
+    `outcome_match_best` — the same single function the decisions merge uses; the threshold is
+    the `memory.similarity` setting. No store, no candidates (the common case — an unlearned
+    project pays nothing, the encoder is not even asked), the matcher switched off, no encoder
+    reachable, or nothing close → the caller's lexical result stands untouched.
+    """
+    if tool_find_memory_off() or not str(query or '').strip():
+        return
+    dirs = outcome_store_dirs()
+    if dirs is None:
+        return
+    root = dirs[0]
+    candidates, meta = [], {}
+    entries, _penalties = tool_find_memory_corpus('', bases)
+    for entry in entries:
+        payload = entry.get('memory') or {}
+        intent, record = str(payload.get('intent') or ''), payload.get('record') or {}
+        if not intent or intent == out['intent'] or not outcome_match_answers(record):
+            continue
+        wordings = outcome_match_texts(record)
+        if wordings:
+            candidates.append((intent, wordings))
+            meta[intent] = (record, False)
+    pool = outcome_match_pool_load(exclude_root=root)
+    if pool:
+        items = sorted(pool.items())
+        gone = outcome_stale_tools_all([data for _iid, data in items])
+        for (iid, data), missing in zip(items, gone):
+            if missing or iid in meta or iid == out['intent'] or not outcome_match_answers(data):
+                continue
+            wordings = outcome_match_texts(data)
+            if wordings:
+                candidates.append((iid, wordings))
+                meta[iid] = (data, True)
+    hit = outcome_match_best(query, candidates)
+    if not hit:
+        return
+    record, pooled = meta[hit['key']]
+    out['memory'] = 'similar'
+    out['similar'] = {'intent': hit['key'], 'outcome': str(record.get('outcome') or ''),
+                      'record': record, 'matched': hit['matched'], 'confident': True,
+                      'score': round(hit['score'], 3), 'pool': pooled}
 
 
 def _matched_wording(query, record: dict) -> str:

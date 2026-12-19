@@ -23,6 +23,8 @@ fold the Russian yo to ye, drop filler and short words, strip endings). Its stab
 (`outcome_intent_id`). Many wordings of one task — "Resend callbacks", "resend callback" — land on
 one record. The record keeps the wordings as `queries` match keys (level 2 of the match); the
 normalized id is level 1.
+Matching by meaning (§8) is the level that survives a rewording neither the id nor the corpus
+tokens connect.
 
 ## 2. The window
 
@@ -180,6 +182,53 @@ in the same call; `tool_find` itself returns tools only, so its consumers are un
 survive the tool-limit cut — the limit trims tools, not voices — but never take the first line from a
 confident real tool. The trusted store is part of the result-cache fingerprint, so learning and forgetting
 invalidate cached rankings (the `mem` component; the find code version went to 2).
+
+### Matching by meaning (card 2, 21.12.2026)
+
+Words alone miss the reword that changes them all — a Russian ask, a synonym, a shorter line. When no
+exact intent and no confident lexical variant answers, the read side asks the machine's ONE search
+encoder: `outcome_match_best` embeds the new query and the stored wordings of every fresh,
+non-redundant trusted record (the Outcome phrase plus the query keys — the same lines the corpus
+indexes) and the closest-wording score that reaches `memory.similarity` answers with the learned
+block, `✓ learned (similar: '<matched wording>')` (the `score` and the `pool` flag ride along).
+
+- **The setting.** `memory.similarity` is read through ONE accessor — `outcome_match_similarity()`:
+  env `CLACOTO_MEMORY_SIMILARITY` over the calibrated default **0.80**; ≤ 0 switches the channel off.
+  The shared settings store (a later card) plugs into this single accessor, nowhere else.
+- **The calibration** (read-only, the live journal of 21.12.2026: 148 same-session reworded `find`
+  pairs against 50,906 cross-session low-overlap negatives, bge-m3 int8 through the service):
+
+  | threshold | precision | recall |
+  |---|---|---|
+  | 0.70 | 0.51 | 0.93 |
+  | 0.80 | 0.90 | 0.66 |
+  | 0.88 | 0.98 | 0.28 |
+
+  The 0.80 floor wins the answer's place (a block printed first must not mislead); the hand-read
+  band 0.80–0.90 says the lexical oracle mislabeled most of its "false positives" — they are the
+  same need in the other language ("объяснить код" ↔ "explain code", 0.90), which is the point of
+  the channel.
+- **The cache.** Vectors are kept per wording, keyed by (model tag, text hash) under
+  `~/.cache/clacoto/memory-match/` — a changed wording hashes apart and re-encodes; invalidation is
+  by content, never by stamps. A test-pinned encoder never touches the disk. Cold cost measured on
+  this machine (the layer's own store: 23 records, 42 unique wordings, 21.12.2026): a fresh daemon —
+  spawn + model load + the whole first batch — **2.6 s**; a warm batch of the same store 0.95 s; a
+  warm read encodes the query alone in ~15 ms. The service stays up
+  `TOOL_SEMANTIC_SERVICE_IDLE_MIN` (15) minutes, so a working session pays the cold path once.
+- **The owner laws** (design §2) ride inside the channel, not around it: a hand-solved outcome
+  (`own-code`, `shell`) never answers a repeat search by itself — it feeds the retro and the
+  decisions (§9); memory stays per project — the meaning match sees the project's own trusted store
+  plus the **universal pool** (`~/.cache/clacoto/memory/universal/`, override
+  `CLACOTO_MEMORY_POOL_DIR`), mirrored at trusted-save with outcomes whose Do steps name layer
+  tools only; a project-tool record never leaves its project, and forgetting removes its mirror.
+  A pool answer prints honestly: `✓ learned (shared: '<wording>')`.
+- **The same matcher groups the decisions' signals.** `tool_usage_decisions._merge_signals` folds a
+  contributed signal whose tokens find no home into the nearest CREATE row through the very
+  `outcome_match_best` when the report is not the light pending path — one need asked in different
+  words becomes one decision wherever Jaccard misses.
+- **No encoder, no change.** When the client answers None (no service, no deps — a consumer without
+  the plugin venv), the meaning channel is silent and everything above this section stands exactly
+  as it was.
 
 ## 9. Learned outcomes improve the tools (M5)
 

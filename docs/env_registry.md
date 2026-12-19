@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 168 exact variables and 14 open families.
+The layer declares 170 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -127,6 +127,8 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_FIND_MEASURE_ROOT` | the root the search measure runs over | `(empty)` | no | tool_/tool_find_semantic_measure.py | no | — |
 | `TOOL_FIND_CACHE_DIR` | override the find result-cache directory (tests, measurement) | `(empty)` | no | tool_/tool_find_memory.py | no | — |
 | `TOOL_FIND_MEMORY` | the search-memory read side (0 — no learned block, no result cache) | `1` | no | tool_/tool_find_memory.py | no | — |
+| `CLACOTO_MEMORY_SIMILARITY` | the memory.similarity cosine floor: how close a stored outcome must be to a new query to answer it by meaning (the shared encoder); <= 0 — matching by meaning off; a non-number — the default | `0.80` | no | tool_/outcome/outcome_match.py | no | — |
+| `CLACOTO_MEMORY_POOL_DIR` | the machine pool of universal learned outcomes (an outcome solved with layer tools, shareable across projects); empty — ~/.cache/clacoto/memory/universal | `(empty)` | no | tool_/outcome/outcome_match.py | no | — |
 | `TOOL_MISSING_FILE` | the missing-tools report file | `(empty)` | no | tool_/tool_missing.py | no | — |
 | `TOOL_RECIPE` | the recipe search block | `1` | no | tool_/recipe.py | no | — |
 | `TOOL_RECIPE_DIR` | override the legacy .recipe folder read (tests); saved recipes live in the project outcome store | `(empty)` | no | tool_/recipe.py | no | — |

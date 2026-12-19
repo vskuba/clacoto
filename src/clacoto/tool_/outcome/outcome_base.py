@@ -525,24 +525,38 @@ def outcome_base_store_trusted_save(root, intent: str, record) -> bool:
 
     No timestamps, sessions or counters ride into the committed file: only the six pattern
     fields and the query match keys. The caller lints first (`outcome_lint`); this writes.
-    Failure-soft — False when the write did not land.
+    Failure-soft — False when the write did not land. A landed write mirrors the record into the
+    machine's universal pool when it was solved with layer tools only (owner law 20.12.2026:
+    a universal outcome may answer a repeat search in another project, a project-tool one
+    never leaves the project) — `outcome_match_pool_sync`, silence on any pool fault.
     """
     record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record)
     path = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
     text = json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True, indent=1) + '\n'
-    return _outcome_store_atomic(path, text)
+    ok = _outcome_store_atomic(path, text)
+    if ok:
+        from clacoto.tool_.outcome.outcome_match import outcome_match_pool_sync
+        outcome_match_pool_sync(root, intent, record)
+    return ok
 
 def outcome_base_store_trusted_drop(root, intent: str) -> bool:
     """Remove a trusted record (demotion on drift) — True when a file was really removed.
 
     Search: drop a trusted outcome, demote a memory record, remove the trusted record.
+
+    The universal pool mirror goes with the record: forgetting in one project must not leave the
+    outcome answering searches in another (`outcome_match_pool_sync` with no record — a drop).
     """
     path = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    removed = False
     try:
         path.unlink()
-        return True
+        removed = True
     except OSError:
-        return False
+        pass
+    from clacoto.tool_.outcome.outcome_match import outcome_match_pool_sync
+    outcome_match_pool_sync(root, intent, None)
+    return removed
 
 def outcome_base_store_local_load(root, intent: str):
     """One local draft state by intent — its dict, or None; a broken/missing file is None.

@@ -377,6 +377,13 @@ CONFIG_ENV_VARS = (
                  owner='tool_/tool_find_memory.py'),
     ConfigEnvVar('TOOL_FIND_MEMORY', 'the search-memory read side (0 — no learned block, no result cache)',
                  default='1', owner='tool_/tool_find_memory.py'),
+    ConfigEnvVar('CLACOTO_MEMORY_SIMILARITY', 'the memory.similarity cosine floor: how close a '
+                 'stored outcome must be to a new query to answer it by meaning (the shared '
+                 'encoder); <= 0 — matching by meaning off; a non-number — the default',
+                 default='0.80', owner='tool_/outcome/outcome_match.py'),
+    ConfigEnvVar('CLACOTO_MEMORY_POOL_DIR', 'the machine pool of universal learned outcomes (an '
+                 'outcome solved with layer tools, shareable across projects); empty — '
+                 '~/.cache/clacoto/memory/universal', owner='tool_/outcome/outcome_match.py'),
     ConfigEnvVar('TOOL_MISSING_FILE', 'the missing-tools report file', owner='tool_/tool_missing.py'),
     ConfigEnvVar('TOOL_RECIPE', 'the recipe search block', default='1', owner='tool_/recipe.py'),
     ConfigEnvVar('TOOL_RECIPE_DIR', 'override the legacy .recipe folder read (tests); saved recipes '
@@ -543,6 +550,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'TOOL_SEMANTIC_SERVICE', 'TOOL_SEMANTIC_SERVICE_IDLE_MIN', 'TOOL_SEMANTIC_SERVICE_SOCK',
     'TOOL_SEMANTIC_SERVICE_PY', 'TOOL_SEMANTIC_SERVICE_WAIT',
     'TOOL_FIND_MEASURE_DEV', 'TOOL_FIND_MEASURE_ROOT', 'TOOL_FIND_CACHE_DIR', 'TOOL_FIND_MEMORY',
+    'CLACOTO_MEMORY_SIMILARITY', 'CLACOTO_MEMORY_POOL_DIR',
     'TOOL_MISSING_FILE', 'TOOL_RECIPE', 'TOOL_RECIPE_DIR',
     'TOOL_STATS_REPORTS_DIR')
 
