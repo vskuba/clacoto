@@ -47,14 +47,18 @@ import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-from clacoto.adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
+from clacoto.adb_.adb_ws import adb_ws_open
 from clacoto.browser.browser_read import (BROWSER_READ_JS, BROWSER_READ_LINK_LIMIT,
                                    BROWSER_READ_LINK_TEXT_LIMIT, BROWSER_READ_TEXT_LIMIT,
                                    browser_read_squeeze)
+# The CDP plumbing — the endpoint, the timeout, the tab list, locating, the call — lives in the
+# leaf `browser_tab_cdp`: the form module stands on the same primitives, and pulling them from
+# here (whose CLI imports the forms late) would close the ring. The names keep their historical
+# `browser_tab_*` addresses through this re-export, so consumers do not change their imports.
+from clacoto.browser.browser_tab_cdp import (BROWSER_TAB_CDP, BROWSER_TAB_TIMEOUT, _call,
+                                             browser_tab_cdp_list as browser_tab_list,
+                                             browser_tab_cdp_find as browser_tab_find)
 from clacoto.config_.config_local import config_local_get
-
-BROWSER_TAB_CDP = 'http://127.0.0.1:9223'
-BROWSER_TAB_TIMEOUT = 20.0
 
 # The profile where the person keeps live logins; starting without it is a clean Chrome
 # without cookies, and the whole point of the module is lost. A machine names its own
@@ -77,38 +81,6 @@ BROWSER_TAB_PROGRESS_JS = r"""
           chars: el ? String(el.innerText || '').length : 0};
 }
 """
-
-
-def browser_tab_list(cdp: str = BROWSER_TAB_CDP) -> list:
-    """
-    The open tabs of live Chrome: `[{id, url, title}]`.
-
-    Search: which tabs are open in chrome; the browser's tab list over cdp;
-    find an open tab by address.
-    """
-    with urllib.request.urlopen(f"{cdp.rstrip('/')}/json", timeout=5) as answer:
-        targets = json.load(answer)
-    return [{'id': t['id'], 'url': t.get('url', ''), 'title': t.get('title', ''),
-             'ws': t.get('webSocketDebuggerUrl', '')}
-            for t in targets if t.get('type') == 'page']
-
-
-def browser_tab_find(match: str, cdp: str = BROWSER_TAB_CDP) -> dict:
-    """
-    The tab whose address or title contains `match` (case-insensitive).
-
-    Search: tab whose address or title contains match, find an open chrome tab, locate a tab by url or title
-
-    Several fitting — the first in Chrome's list is taken, that is the **last
-    active** one. None found — a `LookupError` with a list of what is open.
-    """
-    tabs = browser_tab_list(cdp)
-    needle = match.lower()
-    for tab in tabs:
-        if needle in tab['url'].lower() or needle in tab['title'].lower():
-            return tab
-    raise LookupError(f'there is no tab with "{match}"; open: '
-                      + '; '.join(t['url'][:80] for t in tabs))
 
 
 def browser_tab_read(match: str, cdp: str = BROWSER_TAB_CDP, selector: str = 'body',
@@ -305,18 +277,6 @@ def browser_tab_chrome(cdp: str = BROWSER_TAB_CDP, profile: str = "",
     return {'started': True, 'pid': proc.pid, 'argv': argv, **version}
 
 
-def _call(sock: socket.socket, call_id: int, method: str, params: dict) -> dict:
-    """One CDP call: we wait for the answer with our own `id`, events on the way are skipped."""
-    adb_ws_send(sock, json.dumps({'id': call_id, 'method': method, 'params': params}))
-    while True:
-        message = json.loads(adb_ws_recv(sock))
-        if message.get('id') != call_id:
-            continue
-        if 'error' in message:
-            raise RuntimeError(f"{method}: {message['error'].get('message')}")
-        return message.get('result') or {}
-
-
 def _read_expr(selector: str, limit: int) -> str:
     """The page-reading expression — shared by `browser_tab_read` and `browser_tab_open`."""
     return (f'({BROWSER_READ_JS})('
@@ -403,6 +363,8 @@ def _main() -> int:
         return 0
 
     if args.cmd == 'form':
+        # the import is late: this branch alone pulls the form module; the seam is one-way —
+        # the form takes the CDP primitives from the leaf `browser_tab_cdp`, not from this file
         from clacoto.browser.browser_tab_form import browser_tab_form
         report = browser_tab_form(args.match, args.cdp, args.root)
         return _print_form(report)
