@@ -25,7 +25,12 @@ pytest) ask this module to plan the run before it spawns:
 * the slot also bounds the xdist width: the command's `-n`/`--numprocesses` is narrowed to at
   most cores / active full runs, so two concurrent suites never ask for 64 workers on 32 cores;
   a profile number already smaller (the repo's memory-tuned `-n 8`) stands — the plan cuts,
-  it never widens.
+  it never widens;
+* a FULL run that names no `--dist` of its own gets `--dist worksteal`: files hand over to
+  workers as they free up instead of pinning each file to one worker (measured −26% wall time
+  of the base suite at -n 8, peak inside the same 3G scope). A command that names its own
+  `--dist` keeps it, and a run that names nothing outside the plan falls to the base conftest's
+  `loadfile` — the fallback stands.
 
 A selected (fast) run takes no slot, keeps its `-n` as given, and marks the child with
 `CLACOTO_TESTS_FAST=1` so the suite's `tests.run` event says honestly it was a selected run.
@@ -76,6 +81,10 @@ TESTS_BUDGET_ON_VALUE = '1'
 
 # The wrapper's CLI flag equivalent to the full-env switch.
 TESTS_BUDGET_FULL_FLAG = '--full'
+
+# The xdist dist mode a FULL run gets when it names none: files hand over to workers as they
+# free up (measured −26% wall time over `loadfile` at -n 8, peak inside the same 3G scope).
+TESTS_BUDGET_FULL_DIST = 'worksteal'
 
 # How many concurrent FULL-suite runs one machine allows when nothing says otherwise.
 TESTS_BUDGET_SLOTS = 2
@@ -276,6 +285,9 @@ def tests_budget_execute(command, run, cwd='', env=None, full=False, out=None) -
     argv = plan['command']
     slot = None
     if plan['kind'] == TESTS_BUDGET_FULL:
+        # The dist shape of a full run stands on its own, slot or no slot: worksteal unless the
+        # command already names a dist of its own.
+        argv = tests_budget_dist_apply(argv)
         slot = tests_budget_acquire(cwd=cwd, env=env_map, out=stream)
         if slot:
             active = max(1, int(slot.get('active') or 1))
@@ -450,6 +462,39 @@ def tests_budget_workers(active: int) -> int:
         int: workers for one run, so N runs together never exceed the cores.
     """
     return max(1, tests_budget_cores() // max(1, int(active or 1)))
+
+
+def tests_budget_dist_apply(command) -> list:
+    """Name `--dist worksteal` on a full run that does not name a dist of its own.
+
+    Search: full-suite xdist dist mode, worksteal for whole-suite runs.
+
+    A full suite hands files to workers as they free up (`worksteal`) instead of pinning each
+    file to one worker (`loadfile`, xdist's default and the base conftest's forcing): the
+    measured wall time of the base suite at -n 8 fell by a quarter, the memory peak stayed
+    inside the same 3G scope. A command that names its own `--dist` keeps it — the repository's
+    own choice stands, `loadfile` among them. The naming stands only when a worker count is
+    asked: a serial full run has no workers to distribute, and a bare pytest without xdist
+    would not know the flag at all.
+    """
+    argv = [str(one) for one in command]
+    span = tests_budget_pytest_span(argv)
+    if span < 0:
+        return argv
+    workers_named = False
+    for tok in argv[span + 1:]:
+        tok = str(tok)
+        if tok.split('=', 1)[0] == '--dist':
+            return argv
+        if (tok in ('-n', '--numprocesses')
+                or (tok.startswith('-n') and len(tok) > 2 and not tok.startswith('--'))
+                or tok.startswith('--numprocesses=')):
+            workers_named = True
+    if not workers_named:
+        return argv
+    argv.insert(span + 1, '--dist')
+    argv.insert(span + 2, TESTS_BUDGET_FULL_DIST)
+    return argv
 
 
 def tests_budget_workers_apply(command, workers: int) -> list:

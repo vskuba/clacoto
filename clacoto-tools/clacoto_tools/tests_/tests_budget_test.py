@@ -47,6 +47,48 @@ def test_bare_suite_only_when_no_paths_and_no_filters():
     assert tb.tests_budget_bare_suite(['python', '-m', 'pytest', '-q', '-n'], 2) is False
 
 
+# ————— the dist rewrite —————
+
+def test_dist_apply_names_worksteal_when_workers_are_asked():
+    """A FULL run with a worker count and no dist gets `--dist worksteal` right after the
+    pytest word: files hand over to workers as they free up instead of pinning each file to
+    one. Attached (`-n8`) spellings count as a worker count too."""
+    assert tb.tests_budget_dist_apply(FULL_CMD) == \
+        ['python', '-m', 'pytest', '--dist', tb.TESTS_BUDGET_FULL_DIST, '-q', '-p',
+         'no:cacheprovider', '-n', '8']
+    assert tb.tests_budget_dist_apply(['python', '-m', 'pytest', '-n8', '-q']) == \
+        ['python', '-m', 'pytest', '--dist', tb.TESTS_BUDGET_FULL_DIST, '-n8', '-q']
+
+
+def test_dist_apply_leaves_a_serial_full_run_alone():
+    """A FULL run that asks no workers stays serial: no workers to distribute, and a bare
+    pytest without xdist would not know the flag at all."""
+    assert tb.tests_budget_dist_apply(['python', '-m', 'pytest', '-q']) == \
+        ['python', '-m', 'pytest', '-q']
+
+
+def test_dist_apply_keeps_an_own_dist():
+    """A command that names its own dist — both spellings — keeps its say."""
+    assert tb.tests_budget_dist_apply(['python', '-m', 'pytest', '-n', '4', '--dist',
+                                       'loadgroup', '-q']) == \
+        ['python', '-m', 'pytest', '-n', '4', '--dist', 'loadgroup', '-q']
+    assert tb.tests_budget_dist_apply(['python', '-m', 'pytest', '-n', 'auto',
+                                       '--dist=loadscope']) == \
+        ['python', '-m', 'pytest', '-n', 'auto', '--dist=loadscope']
+
+
+def test_dist_apply_leaves_a_non_pytest_command_alone():
+    """No pytest word: nothing to rewrite."""
+    cmd = ['make', 'check']
+    assert tb.tests_budget_dist_apply(cmd) == cmd
+
+
+def test_dist_apply_is_idempotent():
+    """Applying it twice adds the dist once — `--dist` is a value flag the bare shape keeps."""
+    once = tb.tests_budget_dist_apply(FULL_CMD)
+    assert tb.tests_budget_dist_apply(once) == once
+
+
 # ————— the plan —————
 
 def test_plan_passes_untouched_runs_through(monkeypatch):
@@ -266,7 +308,8 @@ def test_execute_selected_marks_the_child_and_skips_the_pool(monkeypatch, tmp_pa
 
 
 def test_execute_full_holds_a_slot_and_bounds_n(monkeypatch, tmp_path):
-    """A FULL run: the slot is held across the child, `-n` stays within the machine, released."""
+    """A FULL run: the slot is held across the child, the dist names worksteal of its own,
+    `-n` stays within the machine, released."""
     _slot_env(monkeypatch, tmp_path)
     monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
     monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
@@ -285,7 +328,9 @@ def test_execute_full_holds_a_slot_and_bounds_n(monkeypatch, tmp_path):
     assert tb.tests_budget_execute(FULL_CMD, run, cwd='/repo/clacoto', out=out) == 3
 
     assert inside['holders'] == ['clacoto']
-    assert inside['argv'] == FULL_CMD                          # memory-tuned 8 not widened to 8+
+    # the FULL run names the dist of its own; `-n 8` stands (8 cores / 1 run, not widened)
+    assert inside['argv'] == ['python', '-m', 'pytest', '--dist', tb.TESTS_BUDGET_FULL_DIST,
+                              *FULL_CMD[3:]]
     assert 'FULL (1 reason' in out.getvalue()
     assert 'full-suite slot 1 of 2' in out.getvalue()
     assert tb.tests_budget_holders() == []
