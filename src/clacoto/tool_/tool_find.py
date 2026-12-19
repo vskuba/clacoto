@@ -1515,7 +1515,7 @@ def _tool_find_deprecated(record: dict, funcs: dict, mods: dict) -> tuple:
     """(new name, remove_after) when the record is a registered deprecated alias, else ('', '').
 
     A function record answers by its name; a module shim answers by its dotted address
-    (`code_/code_def_order.py` → `code_.code_def_order`).
+    (`ai_/ai_thread.py` → `ai_.ai_thread`).
     """
     hit = funcs.get(record.get('name', ''))
     if hit:

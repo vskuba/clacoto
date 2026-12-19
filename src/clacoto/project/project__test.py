@@ -23,14 +23,11 @@ import clacoto.project.project as mod
 # ————— the old names are the new resolver's objects —————
 
 def test_root_aliases_reexport_the_resolver():
-    """Every deprecated root helper is the very same object as the config_root resolver's."""
+    """Every root helper still answered here is the very object of the moved resolver."""
     assert mod.project_root is cr.config_root_project_root
     assert mod.project_main_root is cr.config_root_main_root
     assert mod.project_layer_up is cr.config_root_layer_up
     assert mod.project_layer_checkout is cr.config_root_layer_checkout
-    assert mod.project_root_of_checkout is cr.config_root_of_checkout
-    assert mod.project_path_in_install is cr.config_root_in_install
-    assert mod.project_layout is cr.config_root_layout
 
 
 def test_layout_constants_reexport_the_resolver():

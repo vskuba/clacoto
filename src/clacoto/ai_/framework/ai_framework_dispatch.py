@@ -172,7 +172,6 @@ async def ai_framework_dispatch_run(ai_frameworks: list[AbstractAiFramework]):
 # followed the file; the old ones keep answering (registry: clacoto/clacoto_alias.py).
 ai_thread_framework_run = ai_framework_dispatch_run
 AI_FRAMEWORK_QUEUE_TTL = AI_FRAMEWORK_DISPATCH_QUEUE_TTL
-async_task_running = AI_FRAMEWORK_DISPATCH_RUNNING
 
 
 def _ai_framework_dispatch_done_callback(task, name):

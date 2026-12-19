@@ -19,8 +19,8 @@ parser = ToolArgumentParser(description='…')       # instead of argparse.Argum
 sub = parser.add_subparsers(dest='cmd')            # children inherit the hint themselves
 ```
 
-The old address `tool_.tool_cli` is a deprecated re-export alias of the new module:
-it still imports, but new code names `clacoto.cli_.cli_argparse` right away.
+The old address `tool_.tool_cli` is gone: the re-export module was removed on 19.12, so an
+import of it now fails. Code names `clacoto.cli_.cli_argparse`.
 
 Nothing more needs changing: the same arguments are parsed by the same argparse,
 only the refusal's texts and the silent fixing of a `_`/`-` variant change. For foreign

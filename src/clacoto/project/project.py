@@ -53,8 +53,7 @@ try:
         PROJECT_GIT_TIMEOUT, PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
         PROJECT_LEGACY_TOOLS_DIR,
         config_root_git, config_root_in_pip, config_root_layer_checkout,
-        config_root_layer_up, config_root_layout, config_root_main_root,
-        config_root_of_checkout, config_root_in_install, config_root_project_root,
+        config_root_layer_up, config_root_main_root, config_root_project_root,
     )
 except ImportError:
     from config_.config_root import (
@@ -66,8 +65,7 @@ except ImportError:
         PROJECT_GIT_TIMEOUT, PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
         PROJECT_LEGACY_TOOLS_DIR,
         config_root_git, config_root_in_pip, config_root_layer_checkout,
-        config_root_layer_up, config_root_layout, config_root_main_root,
-        config_root_of_checkout, config_root_in_install, config_root_project_root,
+        config_root_layer_up, config_root_main_root, config_root_project_root,
     )
 
 # Deprecated aliases of the moved resolver (the core/tools split): the old names keep
@@ -76,9 +74,6 @@ project_root = config_root_project_root
 project_main_root = config_root_main_root
 project_layer_up = config_root_layer_up
 project_layer_checkout = config_root_layer_checkout
-project_root_of_checkout = config_root_of_checkout
-project_path_in_install = config_root_in_install
-project_layout = config_root_layout
 
 
 def project_find_cmd() -> str:

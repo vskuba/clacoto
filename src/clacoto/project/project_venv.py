@@ -36,10 +36,9 @@ from pathlib import Path
 
 from clacoto.project.project import CLACOTO_MODULES_DIR, clacoto_submodule_dirs, clacoto_tool_dirs
 
-# The Clacoto directory: it gives the path to requirements-tools.txt wherever the project stands.
-PROJECT_VENV_MODULES_DIR = CLACOTO_MODULES_DIR
 # What we install: the tools of the layer (dotenv, PIL, numpy, …) — not the thin requirements.txt core.
-PROJECT_VENV_REQUIREMENTS = PROJECT_VENV_MODULES_DIR / 'requirements-tools.txt'
+# `CLACOTO_MODULES_DIR` gives the path wherever the project stands.
+PROJECT_VENV_REQUIREMENTS = CLACOTO_MODULES_DIR / 'requirements-tools.txt'
 # The venv name in the project root — bin.sh.tmpl, the hooks and `project_python` read it.
 PROJECT_VENV_DIR = '.venv'
 PROJECT_VENV_PYTHON = '.venv/bin/python'
@@ -161,7 +160,7 @@ def project_venv_probe(py: str, root='.'):
     root = Path(root).resolve()
     env = dict(os.environ, PYTHONPATH=':'.join(       # wherever the layer lies, there it goes into PYTHONPATH
         [str(d) for d in clacoto_tool_dirs(root) + clacoto_submodule_dirs(root)]
-        + [str(PROJECT_VENV_MODULES_DIR)]))
+        + [str(CLACOTO_MODULES_DIR)]))
     try:
         done = subprocess.run([py, '-c', PROJECT_VENV_PROBE, *PROJECT_VENV_PROBE_MODULES],
                               capture_output=True, text=True, timeout=120, env=env, check=False)

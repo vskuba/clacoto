@@ -45,8 +45,8 @@ def test_of_finds_a_function_alias():
 
 def test_of_folds_a_module_address():
     """A module address answers short or with the clacoto. prefix, whole or by its dotted head."""
-    assert clacoto_alias_of('tool_.tool_cli').new == 'cli_.cli_argparse'
-    assert clacoto_alias_of('clacoto.tool_.tool_cli').new == 'cli_.cli_argparse'
+    assert clacoto_alias_of('email_.email_').new == 'email_.email_address'
+    assert clacoto_alias_of('clacoto.email_.email_').new == 'email_.email_address'
     assert clacoto_alias_of('project_.project_tools').old == 'project_'      # package head
     assert clacoto_alias_of('project_.project_').new == 'project.project'    # namesake module
     assert clacoto_alias_of('claude_.hook.gate.x').old == 'claude_.hook'     # former address
@@ -121,13 +121,24 @@ def test_warn_speaks_once_per_old_name(monkeypatch, capsys):
 
 
 def test_warn_carries_the_removal_date(monkeypatch, capsys):
-    """A row with a remove_after speaks the date; the lookup supplies new and kind when omitted."""
+    """A row with a remove_after speaks the date; the lookup supplies new and kind when omitted.
+
+    The row is the test's own, not one borrowed from the registry: which rows carry a date is
+    the registry's business (a removal wave changes that set), the line's shape is not.
+    """
+    sample = DeprecatedAlias('note_book_old_run', 'note_book_run', 'function',
+                             'tool_/tool_find.py:1', '2026-12-19', '2027-01-15')
     monkeypatch.setenv('CLACOTO_ALIAS_WARN', '1')
     monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    saved = ca.CLACOTO_ALIASES
     ca._clacoto_alias_warn_reset()
-    clacoto_alias_warn('project_root_of_checkout')
+    try:
+        ca.CLACOTO_ALIASES = saved + (sample,)
+        clacoto_alias_warn('note_book_old_run')
+    finally:
+        ca.CLACOTO_ALIASES = saved
     err = capsys.readouterr().err
-    assert 'config_root_of_checkout' in err and 'removal 2027-01-15' in err
+    assert 'note_book_run' in err and 'removal 2027-01-15' in err
 
 
 def test_warn_is_silent_under_a_probe(monkeypatch, capsys):

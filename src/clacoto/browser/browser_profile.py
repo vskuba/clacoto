@@ -186,13 +186,6 @@ def browser_profile_readonly_copy(db_path: str, tmp_dir: str = BROWSER_PROFILE_T
     return sqlite3_readonly_copy(db_path, tmp_dir)
 
 
-# Deprecated aliases of the former names — the action stood before the object
-# (docs/naming_rules.md); the old ones keep answering (registry: clacoto/clacoto_alias.py).
-browser_profile_read_localstorage = browser_profile_localstorage_read
-browser_profile_read_cookies = browser_profile_cookies_read
-browser_profile_copy_readonly = browser_profile_readonly_copy
-
-
 # ── implementation details ──
 
 
