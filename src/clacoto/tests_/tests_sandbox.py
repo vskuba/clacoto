@@ -43,9 +43,17 @@ here, outside, after the child exits. No subscriber — no relay, the cleanup st
 The cleanup splits by the exit code: a passed run removes the whole run tree — the sandbox home
 with the pytest basetemp inside it (per-test homes, xdist worker dirs); a failed run keeps only
 its basetemp, where the failed tests' `tmp_path` dirs stay for inspection, and prints where they
-are. A wrapper that died before its cleanup ran left its run root behind: every run root names
-its owner in `owner.pid`, and the sweep on the next start removes the roots of dead wrappers
-older than `TESTS_SANDBOX_ORPHAN_HOURS` — a live run always holds its own dir.
+are. Retained trees are capped: every run root names its owner in `owner.pid`, and on every start
+the wrapper sweeps its OWN family (`clacoto-tests-sandbox-*`) — of the trees no live wrapper holds (the
+root's flock free, the owner pid gone) it keeps the `TESTS_SANDBOX_KEEP_FAILED` most recent (env `CLACOTO_TESTS_SANDBOX_KEEP`) plus
+anything younger than `TESTS_SANDBOX_KEEP_FRESH_HOURS`, and removes the rest. A hard guard sits in
+front: when the temp dir's filesystem is low on space (free inodes below `TESTS_SANDBOX_GUARD_INODE_RATIO`,
+free bytes below `TESTS_SANDBOX_GUARD_FREE_BYTES`) the sweep goes down to one kept tree and says so
+on stderr. A live run always holds its own dir: the wrapper takes an exclusive flock on the root the
+moment it exists and the sweep try-locks before touching anything — a lock is a fact across
+pid namespaces and pid reuse, a pid is not. Nothing outside the family prefix is ever touched — including pytest's own `/tmp/pytest-of-<user>`: the wrapper points
+`PYTEST_DEBUG_TEMPROOT` at its fresh home, so even a run without the plugin's basetemp routing
+(an opt-out run) lands inside the family.
 
 A run that already carries the marker — a nested re-exec from inside a sandbox — does not wrap
 again: it runs directly in the sandbox it is already in, with a fresh home of its own. The sandbox
@@ -55,8 +63,12 @@ AppArmor strips capabilities from bwrap children, is not even possible).
 Search: OS sandbox for test runs, bubblewrap read-only real home, pytest sandbox wrapper tool,
 test sandbox wrapper applies fast test selection, tests_sandbox --full force the whole suite,
 pass fail cleanup split remove whole tree keep tmp_path dirs, orphan run root sweep dead
-wrapper pid, pytest basetemp under the sandbox home one tree.
+wrapper pid, pytest basetemp under the sandbox home one tree, sandbox retention cap keep N most
+recent failed run trees, low free inodes guard sweep family to one kept tree, route
+pytest-of-user temp root into the sandbox family, live run flock on the root sweep try-locks,
+pid lies across namespaces pid reuse lock is the proof.
 """
+import fcntl
 import os
 import shutil
 import site
@@ -115,9 +127,36 @@ TESTS_SANDBOX_BASETEMP_NAME = 'basetemp'
 # root whose pid names a dead process is a wrapper that died before its cleanup ran.
 TESTS_SANDBOX_PID_NAME = 'owner.pid'
 
-# A run root older than this whose owner pid is dead is an orphan: the sweep on the next start
-# removes it. A live run holds its own dir however old it gets — the sweep never touches it.
-TESTS_SANDBOX_ORPHAN_HOURS = 6
+# How many dead-owner run trees the sweep keeps at most, newest first — the retained basetemps of
+# failed runs are disk (inodes) that someone pays for, and a tmpfs `/tmp` runs out of inodes long
+# before it runs out of bytes. `CLACOTO_TESTS_SANDBOX_KEEP` overrides it for one machine.
+TESTS_SANDBOX_KEEP_FAILED = 5
+TESTS_SANDBOX_KEEP_FAILED_ENV = 'CLACOTO_TESTS_SANDBOX_KEEP'
+
+# A dead-owner tree younger than this is kept too: the cap counts trees, freshness protects a
+# person who is still walking through the failures of the last hour.
+TESTS_SANDBOX_KEEP_FRESH_HOURS = 1.0
+
+# The hard guard, checked before every run: a tmpfs /tmp full of inodes breaks the run itself (a
+# `__pycache__` write fails with ENOSPC while the bytes look fine), so when the temp dir's
+# filesystem drops below either floor the sweep keeps exactly one tree and says so on stderr.
+TESTS_SANDBOX_GUARD_KEEP = 1
+TESTS_SANDBOX_GUARD_INODE_RATIO = 0.10
+TESTS_SANDBOX_GUARD_FREE_BYTES = 2 * 1024 ** 3
+
+# The env pytest reads for the root of its own `pytest-of-<user>` tree; the wrapper points it at
+# the run home so a run whose basetemp is not routed by the plugin (an opt-out run, a nested bare
+# pytest without it) still lands inside the family the sweep owns.
+TESTS_SANDBOX_TEMPROOT_ENV = 'PYTEST_DEBUG_TEMPROOT'
+
+# The run root's lock: taken exclusively by the wrapper the moment the root exists and closed
+# after its cleanup, so for the whole life of the run the lock IS the run. The sweep try-locks
+# a root before touching it: a lock is a fact across pid namespaces and pid reuse, a pid is not.
+TESTS_SANDBOX_LOCK_NAME = '.runlock'
+
+# A root younger than this is not judged in any mode: it may be a root whose wrapper is between
+# `mkdtemp` and its first lock — a window the low-space guard (freshness off) must never race.
+TESTS_SANDBOX_STALE_FLOOR = 300.0
 
 # The availability answers, cached per real home: the suite pays the probe once, not per run.
 _TESTS_SANDBOX_AVAIL: dict = {}
@@ -207,19 +246,26 @@ def tests_sandbox_available(home: Union[str, Path, None] = None, timeout: int = 
 
 
 def tests_sandbox_child_env(real_home: Union[str, Path], opt_out: bool = False,
-                            env: Optional[dict] = None) -> dict:
+                            env: Optional[dict] = None,
+                            fresh: Optional[str] = None) -> dict:
     """The child's environment: the marker, the real home, and the fresh HOME the run gets.
 
-    Search: sandbox child environment, fresh temp home for the test run env.
+    Search: sandbox child environment, fresh temp home for the test run env, pytest-of-user temp
+    root routed into the sandbox family.
 
     Both modes carry the marker (the plugin sees it and does not re-exec) and the real home path
     (a proof reads it). The sandboxed mode points `HOME` and the four XDG dirs at a fresh temp dir
-    under `/tmp` — the run's own state; the opt-out mode keeps the environment as it is.
+    under `/tmp` — the run's own state; the opt-out mode keeps the environment as it is. Both
+    point `PYTEST_DEBUG_TEMPROOT` at `basetemp` inside the run root, so even a pytest the plugin
+    does not route (an opt-out run, a nested bare pytest without it) keeps its numbered temp tree
+    inside the family the sweep owns instead of the global `/tmp/pytest-of-<user>`.
 
     Args:
         real_home: the real home the run must not write to.
         opt_out: run without the sandbox — the environment is kept as given.
         env: the base environment; empty — `os.environ`.
+        fresh: the run root the caller made; empty — the sandboxed mode makes one itself
+            (the opt-out mode then sets no temp root).
 
     Returns:
         dict: the child's environment.
@@ -229,10 +275,12 @@ def tests_sandbox_child_env(real_home: Union[str, Path], opt_out: bool = False,
                                        else TESTS_SANDBOX_MARKER_BWRAP)
     child[TESTS_SANDBOX_REAL_HOME_ENV] = str(tests_sandbox_home(real_home))
     if not opt_out:
-        fresh = _tests_sandbox_fresh_home()
+        fresh = fresh or _tests_sandbox_fresh_home()
         child['HOME'] = fresh
         for var, sub in TESTS_SANDBOX_XDG_DIRS:
             child[var] = os.path.join(fresh, sub)
+    if fresh:
+        child[TESTS_SANDBOX_TEMPROOT_ENV] = os.path.join(fresh, TESTS_SANDBOX_BASETEMP_NAME)
     return child
 
 
@@ -249,13 +297,18 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
     runs directly — it inherits the sandbox's mounts, the real home is already read-only — and still
     gets a fresh home of its own (its suite events relay into the enclosing run's journal, which the
     outermost wrapper persists). The opt-out mode: the command runs in the environment as given —
-    the marker and the real home are still set, so a nested plugin sees the run was seen.
+    the marker and the real home are still set, so a nested plugin sees the run was seen; pytest's
+    temp root is still pointed inside the run root, so its numbered tmp tree lands in the family.
+    The run locks its root (`.runlock`, `_tests_sandbox_hold_lock`) for its whole life: the
+    sweep asks the lock, not the pid, whether a tree is live.
 
-    The cleanup splits by the exit code: a passed run (or a crash before the child started — no run
-    to inspect) removes the whole run tree, the sandbox home with the pytest basetemp inside it; a
-    failed run keeps only its basetemp — the failed tests' `tmp_path` dirs stay for inspection — and
-    prints where they are (`_tests_sandbox_cleanup`). Before anything else the sweep removes the run
-    roots of wrappers that died before their cleanup ran (`tests_sandbox_sweep_orphans`).
+    Both modes make a run root inside the family: the sandboxed one uses it as the fresh home, the
+    opt-out one only as the temp root pytest is pointed at. The cleanup splits by the exit code: a
+    passed run (or a crash before the child started — no run to inspect) removes the whole run tree,
+    the sandbox home with the pytest basetemp inside it; a failed run keeps only its basetemp — the
+    failed tests' `tmp_path` dirs stay for inspection — and prints where they are
+    (`_tests_sandbox_cleanup`). Before anything else the sweep caps the family: it keeps the newest
+    dead-owner trees within the retention rule and removes the rest (`tests_sandbox_sweep`).
 
     Args:
         command: the command to run — an argv sequence (a bare string would be one word).
@@ -272,18 +325,26 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
     # The env opt-out weighs the same as the CLI flag (`docs/tests_sandbox.md` § 6), and the
     # check lives here so every entrance — the wrapper CLI and the autorun hook — honours it.
     opt_out = opt_out or base.get(TESTS_SANDBOX_OFF_ENV) == TESTS_SANDBOX_OFF_VALUE
-    # Before anything else: the run roots of wrappers that died before their cleanup are swept.
-    tests_sandbox_sweep_orphans()
+    # Before anything else: the family is swept down to the retention cap (tests_sandbox_sweep).
+    tests_sandbox_sweep()
     real = tests_sandbox_home(home)
-    child = tests_sandbox_child_env(real, opt_out=opt_out, env=env)
-    if opt_out:
-        return _tests_sandbox_spawn(command, child, cwd)
-    fresh = child['HOME']
-    # The run root names its owner: the orphan sweep on a later start reads this pid.
+    # The run root is the family's in both modes: the sandboxed one gets it as HOME, the opt-out
+    # one keeps its environment but points pytest's temp root inside it. The root is locked for
+    # the run's whole life and names its owner in `owner.pid`: a wrapper that dies mid-run
+    # leaves a free lock, and the sweep's is its tree on the next start.
+    fresh = _tests_sandbox_fresh_home()
+    # The lock goes on before anything else is written into the root: from the first moment
+    # the root exists, every sweep on the machine reads it as live.
+    lock_fd = _tests_sandbox_hold_lock(fresh)
+    try:
+        (Path(fresh) / TESTS_SANDBOX_BASETEMP_NAME).mkdir(exist_ok=True)
+    except OSError:
+        pass
+    child = tests_sandbox_child_env(real, opt_out=opt_out, env=env, fresh=fresh)
     _tests_sandbox_write_pid(fresh)
     code = TESTS_SANDBOX_CRASH
     try:
-        if os.environ.get(TESTS_SANDBOX_MARKER_ENV):
+        if opt_out or os.environ.get(TESTS_SANDBOX_MARKER_ENV):
             code = _tests_sandbox_spawn(command, child, cwd)
         elif not tests_sandbox_available(real):
             print(_tests_sandbox_unavailable(real), file=sys.stderr)
@@ -303,10 +364,17 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
         # The suite events the child wrote into its ephemeral home journal must survive the
         # cleanup: the seam's core subscriber moves them into the real machine journal (the
         # write happens here, OUTSIDE the sandbox — the real home stays read-only within it).
+        # The opt-out child journals into the real home already; no relay for it.
         # Failure-soft: no subscriber or a broken relay never blocks the cleanup.
-        tests_seam.tests_seam_relay(fresh, {'home': str(real),
-                                            'cwd': str(Path(cwd or os.getcwd()).resolve())})
+        if not opt_out:
+            tests_seam.tests_seam_relay(fresh, {'home': str(real),
+                                                'cwd': str(Path(cwd or os.getcwd()).resolve())})
         _tests_sandbox_cleanup(fresh, code)
+        if lock_fd is not None:
+            try:
+                os.close(lock_fd)
+            except OSError:
+                pass
 
 
 def tests_sandbox_argv(argv: Sequence) -> Tuple[list, bool, bool]:
@@ -381,45 +449,161 @@ def tests_sandbox_autorun(config) -> Optional[int]:
         return TESTS_SANDBOX_CRASH
 
 
-def tests_sandbox_sweep_orphans(root=None, hours=None) -> list:
-    """Remove the orphaned run roots of dead wrappers from the temp dir.
+def tests_sandbox_sweep(root=None, statvfs=None, env: Optional[dict] = None) -> dict:
+    """The retention sweep of the family: the newest kept trees stay, the rest of the dead go.
 
-    Search: sandbox orphan sweep, dead wrapper run root cleanup, stale sandbox temp dirs.
+    Search: sandbox orphan sweep, dead wrapper run root cleanup, stale sandbox temp dirs,
+    retention cap keep N most recent failed run trees, low free inodes guard sweep to one tree,
+    sweep try-locks the run root lock live check, pid namespace lies flock proves.
 
-    A run root older than `hours` whose `owner.pid` names a dead process — or that carries no pid
-    at all — is a wrapper that died before its cleanup ran; its tree is removed. A live wrapper's
-    pid always holds its own dir, however old the run: the sweep never removes what a live run
-    still owns. Only dirs carrying `TESTS_SANDBOX_FRESH_PREFIX` are considered — nothing else in
-    the temp dir is the wrapper's to remove.
+    A family root (`TESTS_SANDBOX_FRESH_PREFIX`) no wrapper holds is a candidate: where the
+    root carries `.runlock` the LOCK is the authority (`_tests_sandbox_run_live`) — held means
+    live, free means gone, whatever the pid file claims; roots made before the lock answer by
+    their pid as they always have. A live run's dir is never a candidate, never kept in the
+    count, never removed; a root younger than `TESTS_SANDBOX_STALE_FLOOR` is not judged at all. Of the candidates the sweep keeps the newest `keep` trees and
+    anything younger than `fresh_hours`, and removes the rest — the retained basetemps of failed
+    runs are inodes someone pays for, and a tmpfs `/tmp` dies of inodes long before bytes. The
+    cap is `TESTS_SANDBOX_KEEP_FAILED` (env `CLACOTO_TESTS_SANDBOX_KEEP`); the hard guard goes
+    first: when the filesystem of the temp dir is low on space (`_tests_sandbox_low_space`) the
+    sweep keeps a single tree and says so on stderr. Nothing outside the prefix is ever touched:
+    a symlink under the name is skipped, the rest of the temp dir is not the wrapper's to remove.
+    The result prints in one line when it removed anything or the guard fired.
 
     Args:
         root: the temp dir to sweep; empty — `tempfile.gettempdir`.
-        hours: the age threshold; empty — `TESTS_SANDBOX_ORPHAN_HOURS`.
+        statvfs: the space probe of the root's filesystem; empty — `os.statvfs`.
+        env: the environment the keep cap is read from; empty — `os.environ`.
 
     Returns:
-        list: the paths removed, in directory order.
+        dict: {'kept': trees left in place, 'removed': paths removed, 'bytes': bytes freed,
+            'inodes': inodes freed, 'low': whether the guard fired}.
     """
     root = Path(root or tempfile.gettempdir())
-    hours = TESTS_SANDBOX_ORPHAN_HOURS if hours is None else hours
+    low, reason = _tests_sandbox_low_space(root, statvfs)
+    keep = TESTS_SANDBOX_GUARD_KEEP if low else _tests_sandbox_keep(env)
+    fresh_hours = 0.0 if low else TESTS_SANDBOX_KEEP_FRESH_HOURS
+    if low:
+        print(f'sandbox: low space on {root} ({reason}) — sweeping the family down to '
+              f'{TESTS_SANDBOX_GUARD_KEEP} kept tree', file=sys.stderr)
     now = time.time()
-    removed = []
+    candidates = []
     try:
         entries = sorted(root.iterdir())
     except OSError:
-        return removed
+        entries = []
     for entry in entries:
-        if not entry.name.startswith(TESTS_SANDBOX_FRESH_PREFIX) or not entry.is_dir():
+        if not entry.name.startswith(TESTS_SANDBOX_FRESH_PREFIX):
             continue
         try:
-            if now - entry.stat().st_mtime <= hours * 3600:
+            # A symlink is not the family's to remove, however it is named.
+            if entry.is_symlink() or not entry.is_dir():
                 continue
+            mtime = entry.stat().st_mtime
         except OSError:
             continue
-        if not _tests_sandbox_pid_dead(entry / TESTS_SANDBOX_PID_NAME):
+        if now - mtime < TESTS_SANDBOX_STALE_FLOOR:
+            continue  # too young to judge: it may be a root between mkdtemp and its first lock
+        # A live run's own root never enters the list: its held lock says so across any
+        # namespace; the roots made before the lock answer by their pid, however old they get.
+        if _tests_sandbox_run_live(entry):
             continue
+        candidates.append((mtime, entry))
+    kept, removed, freed_bytes, freed_inodes = 0, 0, 0, 0
+    for rank, (mtime, entry) in enumerate(
+            sorted(candidates, key=lambda pair: (-pair[0], str(pair[1])))):
+        if rank < keep or now - mtime <= fresh_hours * 3600:
+            kept += 1
+            continue
+        _entries, inodes, size = _tests_sandbox_tree_cost(entry)
         shutil.rmtree(entry, ignore_errors=True)
-        removed.append(str(entry))
-    return removed
+        if not entry.exists():
+            removed += 1
+            freed_inodes += inodes
+            freed_bytes += size
+    if removed or low:
+        trees = 'trees' if kept != 1 else 'tree'
+        print(f'sandbox: kept {kept} failed {trees}, removed {removed} '
+              f'({_tests_sandbox_human_bytes(freed_bytes)}, '
+              f'{_tests_sandbox_human_inodes(freed_inodes)} inodes)', file=sys.stderr)
+    return {'kept': kept, 'removed': removed, 'bytes': freed_bytes, 'inodes': freed_inodes,
+            'low': low}
+
+
+def _tests_sandbox_keep(env: Optional[dict] = None) -> int:
+    """The keep cap: the env override when it is a whole number, the module default otherwise.
+
+    Search: sandbox keep failed trees env override, CLACOTO_TESTS_SANDBOX_KEEP.
+    """
+    raw = (os.environ if env is None else env).get(TESTS_SANDBOX_KEEP_FAILED_ENV)
+    try:
+        return max(0, int(str(raw)))
+    except (TypeError, ValueError):
+        return TESTS_SANDBOX_KEEP_FAILED
+
+
+def _tests_sandbox_low_space(root: Path, statvfs=None) -> Tuple[bool, str]:
+    """Is the filesystem under the temp dir too low to run into: the guard in front of the sweep.
+
+    Search: tmpfs free inodes guard before a test run, free space floor sandbox sweep.
+
+    A tmpfs `/tmp` at 100 % inodes breaks the run itself — the first `__pycache__` write answers
+    ENOSPC while the bytes look fine — so free inodes below `TESTS_SANDBOX_GUARD_INODE_RATIO`,
+    or free bytes below `TESTS_SANDBOX_GUARD_FREE_BYTES`, drop the sweep to a single kept tree.
+    A filesystem that reports no inode table (f_files 0) passes the inode check; a failing probe
+    is read as enough space.
+
+    Returns:
+        tuple: (True and the reason for the stderr line) or (False, '').
+    """
+    try:
+        probe = (statvfs or os.statvfs)(str(root))
+    except OSError:
+        return False, ''
+    total, avail = getattr(probe, 'f_files', 0), getattr(probe, 'f_favail', 0)
+    if total and avail < total * TESTS_SANDBOX_GUARD_INODE_RATIO:
+        return True, f'free inodes {avail * 100 // total} % of {total}'
+    free = getattr(probe, 'f_bavail', 0) * getattr(probe, 'f_frsize', 0)
+    if free < TESTS_SANDBOX_GUARD_FREE_BYTES:
+        return True, f'free bytes {_tests_sandbox_human_bytes(free)}'
+    return False, ''
+
+
+def _tests_sandbox_tree_cost(path: Path) -> Tuple[int, int, int]:
+    """What one tree costs the filesystem: (entries, inodes, bytes), counted on the way out.
+
+    One scandir walk, counted before the removal: on a tmpfs every entry is an inode, and the
+    bytes are the blocks actually held (`st_blocks`), not the apparent size.
+    """
+    entries, inodes, size = 1, 1, 0
+    stack = [str(path)]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as walk:
+                for child in walk:
+                    entries += 1
+                    inodes += 1
+                    try:
+                        size += child.stat(follow_symlinks=False).st_blocks * 512
+                    except OSError:
+                        pass
+                    if child.is_dir(follow_symlinks=False):
+                        stack.append(child.path)
+        except OSError:
+            pass
+    return entries, inodes, size
+
+
+def _tests_sandbox_human_bytes(count: int) -> str:
+    """Bytes for the sweep line: the largest whole unit that still fits, one decimal."""
+    for unit, floor in (('T', 2 ** 40), ('G', 2 ** 30), ('M', 2 ** 20), ('K', 2 ** 10)):
+        if count >= floor:
+            return f'{count / floor:.1f} {unit}'
+    return f'{count} B'
+
+
+def _tests_sandbox_human_inodes(count: int) -> str:
+    """Inodes for the sweep line: thousands with the k, plain numbers below a thousand."""
+    return f'{count / 1000:.0f}k' if count >= 1000 else str(count)
 
 
 def _tests_sandbox_write_pid(fresh: str) -> None:
@@ -428,9 +612,11 @@ def _tests_sandbox_write_pid(fresh: str) -> None:
     Search: sandbox run owner pid file, orphan detection of dead wrapper processes.
 
     A run root whose pid names a dead process (or that carries no pid at all) is the work of a
-    wrapper that died before its cleanup ran; the sweep on the next start removes it once it is
-    older than `TESTS_SANDBOX_ORPHAN_HOURS`. Failure-soft: a missing pid file only weakens the
-    sweep's liveness check, it never breaks the run.
+    wrapper that died before its cleanup ran; the sweep on the next start folds it into the
+    retention cap (`tests_sandbox_sweep`). Since `TESTS_SANDBOX_LOCK_NAME` the lock, not this
+    file, is the liveness proof — the pid answers for the roots made before the lock and for
+    a run whose lock could not be taken. Failure-soft: a missing pid file only weakens that
+    fallback, it never breaks the run.
     """
     try:
         Path(fresh, TESTS_SANDBOX_PID_NAME).write_text(f'{os.getpid()}\n')
@@ -456,6 +642,57 @@ def _tests_sandbox_pid_dead(pid_path) -> bool:
     return False
 
 
+def _tests_sandbox_hold_lock(fresh: str) -> Optional[int]:
+    """Take the run root's exclusive lock for the run's lifetime; None when it cannot be taken.
+
+    Search: sandbox run root flock hold, live run marker namespace proof, run lock file.
+
+    The wrapper locks `.runlock` inside its own fresh root the moment the root exists and closes
+    the fd after the cleanup — for the whole time the root is the run's, the lock names the run.
+    A pid file cannot say that across pid namespaces or after pid reuse; an flock lives on the
+    open file description, so any sweep that can open the file can ask the kernel who is home.
+    Failure-soft: a lock the wrapper cannot take leaves the pid file as the liveness marker.
+    """
+    try:
+        fd = os.open(os.path.join(fresh, TESTS_SANDBOX_LOCK_NAME),
+                     os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    except OSError:
+        return None
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def _tests_sandbox_run_live(run_root: Path) -> bool:
+    """Whether a wrapper holds the run root: the lock first, the legacy pid file as the fallback.
+
+    Search: sandbox sweep live run check, flock try lock sweep, pid file fallback legacy root.
+
+    A root that carries the lock file answers by the lock alone: held — live, whoever the pid
+    file names; free — the wrapper is gone, however the pid reads (a recycled pid looks alive
+    forever, a pid from another namespace looks dead forever). A root made before the lock answers
+    by its pid, as it always has. A root the sweep cannot open belongs to someone else: live —
+    doubt keeps a tree, it is the rule of this whole module.
+    """
+    lock = run_root / TESTS_SANDBOX_LOCK_NAME
+    try:
+        fd = os.open(lock, os.O_RDWR | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return not _tests_sandbox_pid_dead(run_root / TESTS_SANDBOX_PID_NAME)
+    except OSError:
+        return True
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        held = False
+    except OSError:
+        held = True
+    os.close(fd)  # the probe releases what it took: the sweep holds nothing anywhere
+    return held
+
+
 def _tests_sandbox_cleanup(fresh: str, code: int) -> None:
     """The run's cleanup: a passed run leaves nothing, a failed run keeps only its pytest dirs.
 
@@ -463,21 +700,30 @@ def _tests_sandbox_cleanup(fresh: str, code: int) -> None:
 
     A passed run (exit 0) removes the whole run tree — the sandbox home with the pytest basetemp
     inside it (per-test homes, xdist worker dirs, the neutral cwd stand). A crash before the child
-    started (no run to inspect) does the same. A failed child that materialized its basetemp keeps
-    only the basetemp — the failed tests' `tmp_path` dirs, where pytest's strict retention policy
-    leaves them — and prints where they are; the rest of the run home (XDG seeds, the pid file) is
-    removed. A failed run that never reached pytest leaves nothing to inspect — the tree goes.
+    started (no run to inspect) does the same. A failed child that materialized a non-empty
+    basetemp keeps only the basetemp — the failed tests' `tmp_path` dirs, where pytest's strict
+    retention policy leaves them — and prints where they are; the rest of the run home (XDG seeds,
+    the pid file) is removed. The root's free `.runlock` stays beside the basetemp: the mark the
+    sweep reads as "no wrapper lives here". A failed run that never reached pytest leaves nothing to inspect:
+    the wrapper made the basetemp dir before the spawn, so an empty one means no tmp tree ever
+    lived there — the tree goes.
     """
     root = Path(fresh)
     keep = root / TESTS_SANDBOX_BASETEMP_NAME
-    if code not in (0, TESTS_SANDBOX_CRASH) and keep.is_dir():
+    filled = keep.is_dir()
+    if filled:
+        try:
+            filled = any(True for _ in keep.iterdir())
+        except OSError:
+            filled = False
+    if code not in (0, TESTS_SANDBOX_CRASH) and filled:
         try:
             entries = sorted(root.iterdir())
         except OSError:
             entries = []
         for entry in entries:
-            if entry == keep:
-                continue
+            if entry == keep or entry.name == TESTS_SANDBOX_LOCK_NAME:
+                continue  # the free lock stays as the root's mark: the sweep reads it as dead
             if entry.is_dir() and not entry.is_symlink():
                 shutil.rmtree(entry, ignore_errors=True)
             else:

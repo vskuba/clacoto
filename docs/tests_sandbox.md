@@ -56,7 +56,9 @@ strips capabilities from bwrap children, is not even possible).
 
 A run that truly cannot be sandboxed opts out with `--no-sandbox` on the CLI or `CLACOTO_TESTS_SANDBOX_OFF=1`
 in the environment; the env weighs the same from any entrance — the wrapper CLI and a plain pytest
-re-exec. The marker still says "the wrapper saw this run" so the plugin does not re-exec.
+re-exec. The marker still says "the wrapper saw this run" so the plugin does not re-exec. The opt-out
+run keeps its environment, yet still owns a run root inside the family: pytest's temp root
+(`PYTEST_DEBUG_TEMPROOT`) points at its `basetemp`, so the cleanup and the sweep below cover it too.
 
 ## 7. What the run leaves behind
 
@@ -70,9 +72,20 @@ per-test homes, the xdist worker dirs, the neutral cwd stand — lives in one tr
   failed tests' dirs are inside — and prints on stderr where they are;
 * **a crashed run** (fail-closed exit 70) removes the whole fresh home like a pass.
 
-Interrupted runs leave orphans: at the start of every run the wrapper sweeps `/tmp` for
-`clacoto-tests-sandbox-*` dirs older than six hours whose recorded `owner.pid` is dead, and removes
-them. A live run's dir — fresh mtime, live pid — is never touched.
+Retained trees are capped — a tmpfs `/tmp` dies of inodes long before bytes, and the incident
+this rule came from was exactly that: a hundred retained basetemps filled the inode table while
+the bytes looked fine. On every start the wrapper sweeps its OWN family (`clacoto-tests-sandbox-*`
+dirs no wrapper holds — a free `.runlock`, or, for roots made before the lock, a dead
+  `owner.pid`): it keeps the five most recent trees
+(`CLACOTO_TESTS_SANDBOX_KEEP` overrides the cap) plus anything younger than an hour, and removes
+the rest; the result prints in one line (`sandbox: kept 5 failed trees, removed 37 (2.1 G, 410k
+inodes)`). A hard guard sits in front: when the temp dir's filesystem holds under 10 % free inodes
+or under 2 G free bytes, the sweep goes down to one kept tree and says so on stderr. A live run
+always holds its own dir with an exclusive flock taken the moment the root exists — the sweep
+try-locks before it touches anything, because a lock is a fact across pid namespaces and pid
+reuse while a pid is not — and nothing outside the family prefix is ever touched:
+pytest's own `/tmp/pytest-of-<user>` is kept out of the picture by the `PYTEST_DEBUG_TEMPROOT`
+routing above, not by deleting it.
 
 ## 8. How to check
 
