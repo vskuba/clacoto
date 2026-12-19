@@ -48,7 +48,12 @@ import sys
 # token-file and origin-allowlist mechanics the extension page servers copied between
 # themselves) and the subscription same-account sign (`claude_subscription_same` — the
 # weekly-reset drift comparison two extension readers copied).
-CLACOTO_API_LEVEL = 8
+# Level 9 added the shared kit seams of the plugins: the public test seams the plugin suites
+# retyped one by one (`tests_plugin_seams_*` — the recording fake systemctl, the hook-card say,
+# the without-base and API-mismatch acceptances, the allowlist loader, the floors sign) and the
+# canonical layer-bootstrap kit (`project_layer_template_*` — the resolver, hook.sh, root
+# finder and conftest rendered from five parameters, with a drift check beside them).
+CLACOTO_API_LEVEL = 9
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -116,6 +121,17 @@ CLACOTO_API_NAMES = (
     'clacoto_path:clacoto_path_bootstrap',
     'clacoto.text_.text_short:text_short',
     'clacoto.code_.code_dotted:code_dotted_name',
+    'clacoto.project.project_layer_template:project_layer_template_render',
+    'clacoto.project.project_layer_template:project_layer_template_drift',
+    'clacoto.project.project_layer_template:project_layer_template_main',
+    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_allow_patterns',
+    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_api_mismatch_speaks_one_line',
+    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_card_says_what_the_wiring_says',
+    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_fake_systemctl',
+    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_floors_point_at_the_repository',
+    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_hook_context',
+    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_never_raises_without_base',
+    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_no_base',
 )
 
 

@@ -502,7 +502,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **8**.
+API level: **9**.
 
 | Name | Address |
 |---|---|
@@ -565,6 +565,17 @@ API level: **8**.
 | `clacoto_path_bootstrap` | `clacoto_path` |
 | `text_short` | `clacoto.text_.text_short` |
 | `code_dotted_name` | `clacoto.code_.code_dotted` |
+| `project_layer_template_render` | `clacoto.project.project_layer_template` |
+| `project_layer_template_drift` | `clacoto.project.project_layer_template` |
+| `project_layer_template_main` | `clacoto.project.project_layer_template` |
+| `tests_plugin_seams_allow_patterns` | `clacoto.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_api_mismatch_speaks_one_line` | `clacoto.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_card_says_what_the_wiring_says` | `clacoto.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_fake_systemctl` | `clacoto.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_floors_point_at_the_repository` | `clacoto.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_hook_context` | `clacoto.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_never_raises_without_base` | `clacoto.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_no_base` | `clacoto.tests_.tests_plugin_seams` |
 <!-- /generated:api-names -->
 
 The contracts in detail:
