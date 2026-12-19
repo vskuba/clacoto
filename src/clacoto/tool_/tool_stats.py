@@ -10,7 +10,7 @@ Two forms live here, one collection core:
   90-day window into per-day buckets per section. The base owns the data and the model; the HTML
   page is rendered by an installed renderer extension discovered through the
   `clacoto.stats_renderer` entry-point group (`clacoto_stats_renderer`), which switches the
-  interval (Today/7d/30d/90d/All/custom),
+  interval (24h/7d/30d/90d/All/custom),
   the comparison with the previous interval and the project filter client-side over the embedded
   buckets. `cct stats [7d|30d|90d|all] [--project P] [--open] [--json]` prints 5–10 key KPI lines
   with deltas; `--html/--open/--pdf` delegate to the installed renderer and otherwise
@@ -79,8 +79,8 @@ from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_slots_state)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
-                                           TOOL_STATS_SEARCH_CONFIDENT_SCORE,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_LAYER_BUCKET,
+                                           TOOL_STATS_OTHER_BUCKET, TOOL_STATS_SEARCH_CONFIDENT_SCORE,
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_known_roots,
                                            _tool_stats_norm, _tool_stats_project_for_cwd,
@@ -88,7 +88,9 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_O
                                            _tool_stats_repo_name, _tool_stats_root,
                                            _tool_stats_session_cwds, _tool_stats_slot,
                                            _tool_stats_tool_label, _tool_stats_top_words,
-                                           _tool_stats_words)
+                                           _tool_stats_words, tool_stats_base_day_key,
+                                           tool_stats_base_hour_key, tool_stats_base_hour_slots,
+                                           tool_stats_base_is_hour_key, tool_stats_base_recent_rows)
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
@@ -99,7 +101,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 25  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 26  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -207,6 +209,13 @@ TOOL_STATS_MODEL_VERSION = 25  # 5: the All tools table declares value `tabs` (o
                               #    `slot_wait` duration list behind the p95) from the `slot_wait_s`
                               #    field of the `tests.run` events, and the setter is a base action
                               #    (`clacoto_report_slots_set`) the page forwards its −/+ control to
+                              # 26: hour buckets for the rolling 24 h window: sections carry
+                              #    `YYYY-MM-DDTHH` keys beside their day keys (one dict, the keys never
+                              #    collide), the model gains `hours` — the hour slots of the last
+                              #    TOOL_STATS_HOUR_BUCKETS h — and the interval is named `24h` where
+                              #    the old `today` (calendar day) was: the hour pass runs the SAME
+                              #    collectors over the recent rows (tool_stats_base's bucketing
+                              #    helpers; `bucket_key` on every collector)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -346,7 +355,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         now: "now" in seconds; 0 — `time.time()`.
         usage_path, recipes_path, missing_path: journal files for tests; empty — defaults.
         catalog: a ready `tool_catalog` catalog; empty — built on its own.
-        interval: the initial interval selection (`today`, `7d`, `30d`, `90d`, `all`, `custom`).
+        interval: the initial interval selection (`24h`, `7d`, `30d`, `90d`, `all`, `custom`);
+            the legacy `today` maps to `24h` — the window is now rolling, not the calendar day.
         since, until: the custom range bounds (`YYYY-MM-DD`), with `interval='custom'`.
         show_queries: embed full journal query texts; default True — the report is local (in
             `~/.cache`), so the console-style search log shows the real queries. `--hide-queries`
@@ -371,6 +381,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         may be shared. The token feed carries counts only (deduplicated by `message.id`).
     """
     now = float(now or time.time())
+    # The rolling 24 h window (model 21) replaced the calendar-day `today`: the old name maps to
+    # `24h` here, once, so every reader below — meta, terminal, page — only knows the new name.
+    if interval == 'today':
+        interval = '24h'
     root = _tool_stats_root(root, project) or os.getcwd()
     short = project if project and _tool_stats_is_name(project) else os.path.basename(root)
     days = int(days)
@@ -518,10 +532,50 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # retro sources and the extension sections below both ride it.
     window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
               'project': short if project else '', 'root': root}
+    ext_records = clacoto_retro_sources(window)
     data['retro'], items['retro'] = tool_stats_retro_collect(
-        events, miss_rows, journal, outcome_map, clacoto_retro_sources(window),
+        events, miss_rows, journal, outcome_map, ext_records,
         since=since_ts, until=now, recipes_path=recipes_path, root=root, aliases=aliases,
         show_queries=show_queries)
+    # Hour buckets for the rolling 24 h window (model 21) — the ONE bucketing place: a SECOND
+    # pass of the SAME collectors (never a copy of their logic) over the rows of the last
+    # TOOL_STATS_HOUR_BUCKETS h, each threading `bucket_key=tool_stats_base_hour_key`. The hour keys
+    # (`YYYY-MM-DDTHH`) merge as sibling keys INTO the same section dicts: day keys keep the
+    # whole day's rows, hour keys add the recent hours' rows on top — a reader given day keys
+    # sums days, a reader given hour keys sums hours, and the two never double count because a
+    # selection is always one family of keys. `hdata` merges BEFORE the item cap so one top-N
+    # trims both families' item rows together. The tokens feed stays day-resolved (the
+    # transcript cache stores per-day counts — there is nothing honest to bucket by hour).
+    hour_slots = tool_stats_base_hour_slots(now)
+    hevents = tool_stats_base_recent_rows(events, now)
+    hrecipes = tool_stats_base_recent_rows(recipes, now)
+    hmiss = tool_stats_base_recent_rows(miss_rows, now)
+    hjournal = tool_stats_base_recent_rows(journal, now)
+    hdata: dict = {s['id']: {} for s in sections}
+    _tool_stats_buckets(hevents, hrecipes, hmiss, hdata, items, modules, recipes_path,
+                        show_queries, root=root, origin=origin, aliases=aliases,
+                        outcome_map=outcome_map, bucket_key=tool_stats_base_hour_key)
+    hdata['recipes'] = tool_stats_recipes_collect(
+        hevents, hrecipes, root, now, show_queries, journal=hjournal, catalog=catalog,
+        origin=origin, bucket_key=tool_stats_base_hour_key)[0]
+    _tool_stats_journal_buckets(hjournal, hdata, items, recipes_path, root=root,
+                                aliases=aliases, recipe_show_keys=recipe_show_keys,
+                                bucket_key=tool_stats_base_hour_key)
+    tool_stats_tests_collect(hjournal, hdata['clacoto'], items['clacoto'],
+                             bucket_key=tool_stats_base_hour_key)
+    tool_stats_lint_collect(hjournal, hdata['code_lint'], items['code_lint'],
+                            bucket_key=tool_stats_base_hour_key)
+    # Coverage: recorded snapshots only, bucketed by their event hour; the fresh walk is a
+    # day-shaped act (roots empty, pending dropped — the model never records on this pass).
+    tool_stats_tests_coverage_collect([], hjournal, hdata['clacoto'], now=now,
+                                      bucket_key=tool_stats_base_hour_key)
+    hdata['retro'] = tool_stats_retro_collect(
+        hevents, hmiss, hjournal, outcome_map, ext_records,
+        since=now - TOOL_STATS_HOUR_BUCKETS * 3600, until=now,
+        recipes_path=recipes_path, root=root, aliases=aliases, show_queries=show_queries,
+        bucket_key=tool_stats_base_hour_key)[0]
+    for sid in data:
+        data[sid].update(hdata[sid])
     _tool_stats_cap_items(data, items)
     for section in sections:
         section['data'] = data[section['id']]
@@ -571,6 +625,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                 for i in range((datetime.fromtimestamp(now).date() - start).days + 1)]
     return {
         'version': TOOL_STATS_MODEL_VERSION,
+        # The hour slots of the last TOOL_STATS_HOUR_BUCKETS h (model 21): sorted hour keys the
+        # sections may carry buckets under — the 24 h view's time axis, DST-safe by construction
+        # (a repeated wall hour stands once, a skipped one never appears).
+        'hours': hour_slots,
         'meta': {
             'title': 'Clacoto dashboard', 'mode': 'live',
             'project': short if project else 'all projects', 'root': root,
@@ -625,7 +683,7 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
 
     Args:
         model: a `tool_stats_model` dictionary.
-        interval: `today`, `Nd`, `all` or `custom`; empty — the model's initial interval.
+        interval: `24h`, `Nd`, `all` or `custom`; empty — the model's initial interval.
         project: a project label to narrow the buckets; empty — all embedded projects.
         since, until: the custom range bounds (`YYYY-MM-DD`).
 
@@ -641,9 +699,13 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     m, o = cur['metrics'], old['metrics'] if old else None
     s, so = sea['metrics'], sea_old['metrics'] if sea_old else None
     label = _tool_stats_interval_label(model, days, interval, since, until)
-    span = f'{days[0]} – {days[-1]}' if days else 'no days'
+
+    def _edge(day: str) -> str:    # readable window edges for both bucket families
+        return (day.replace('T', ' ') + ':00') if tool_stats_base_is_hour_key(day) else day
+    span = f'{_edge(days[0])} – {_edge(days[-1])}' if days else 'no days'
+    unit = 'h' if days and tool_stats_base_is_hour_key(days[0]) else 'd'
     lines = [f"Clacoto dashboard — {model['meta']['project']} — {label} ({span})"
-             + (f' vs previous {len(prev)} d' if prev else '')]
+             + (f' vs previous {len(prev)} {unit}' if prev else '')]
 
     # A previous interval with NO data at all is not a comparison base: the delta shows '—'
     # (no comparison), never a misleading 'new' on every KPI. 'new' stays for a metric that is
@@ -708,9 +770,16 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
         empty_prev=hooks_empty)
     add('Converted', rate(h, 'converted', 'denies'), rate(ho, 'converted', 'denies'), pp=True,
         empty_prev=hooks_empty)
-    tok = _tool_stats_aggregate(model, 'tokens', days, project)['metrics']
+    # The tokens feed is day-resolved: the transcript cache stores per-session per-DAY counts, so
+    # an hour-shaped selection has no honest buckets to read — the rolling 24 h line then states
+    # the calendar days the window touched (at most two), said plainly.
+    tok_days = (sorted({str(d)[:10] for d in days})
+                if any(tool_stats_base_is_hour_key(d) for d in days) else list(days))
+    tok = _tool_stats_aggregate(model, 'tokens', tok_days, project)['metrics']
     tok_in = tok.get('tokens_input', 0) + tok.get('tokens_cache_creation', 0)
-    lines.append(f"Tokens in/out: {tok_in}/{tok.get('tokens_output', 0)}")
+    lines.append(('Tokens in/out (rolling 24 h, day-resolved): '
+                  if len(tok_days) != len(days) else 'Tokens in/out: ')
+                 + f"{tok_in}/{tok.get('tokens_output', 0)}")
     return '\n'.join(lines)
 
 
@@ -969,6 +1038,7 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     if w.get('value') is not None:
         return float(w.get('value') or 0)
     source = w.get('source') or section_id
+    days = _tool_stats_family_days(model, source, days)   # so the `last`/`max` loops read the same
     agg = _tool_stats_aggregate(model, source, days, project)
     if w.get('stat') in ('median', 'p95'):
         if w.get('dur_key'):
@@ -1028,8 +1098,14 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
         metas = (sec.get('items') or {}).get(w.get('items'), {})
         if not days:
             return 0
-        lo = datetime.strptime(days[0], '%Y-%m-%d').timestamp()
-        hi = datetime.strptime(days[-1], '%Y-%m-%d').timestamp() + 86399
+        # Window edges of the selection's own bucket family: day keys span calendar days, hour
+        # keys (the rolling 24 h window) span their hours.
+        def _edge(day: str, is_end: bool) -> float:
+            fmt, tail = ('%Y-%m-%d', 86399) if not tool_stats_base_is_hour_key(day) \
+                else ('%Y-%m-%dT%H', 3599)
+            return datetime.strptime(day, fmt).timestamp() + (tail if is_end else 0)
+        lo = _edge(days[0], False)
+        hi = _edge(days[-1], True)
         return sum(1 for m in metas.values() if lo <= (m.get('first_t') or 0) <= hi)
     if w.get('num') is not None:
         den = agg['metrics'].get(w.get('den'), 0) or 0
@@ -1068,7 +1144,7 @@ def _tool_stats_acquire(*, refresh=False, interval='', since='', until='', proje
 
     Args:
         refresh: True — ignore the cached model and recompute.
-        interval: `today`, `Nd`, `all` or `custom`; empty — the default.
+        interval: `24h`, `Nd`, `all` or `custom`; empty — the default.
         since, until: the custom range bounds (`YYYY-MM-DD`).
         project, root: the project filter; any set — the request is filtered.
         days: legacy explicit window in days; 0 — derive it from the interval.
@@ -2326,7 +2402,8 @@ def _tool_stats_bucket_flags(bucket: dict, cache: str, memory: str) -> None:
 def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict, items: dict,
                         modules: set, recipes_path: str, show_queries: bool = False,
                         root: str = '', origin=None, aliases: dict | None = None,
-                        outcome_map: dict | None = None, journal_flag_keys: set | None = None) -> None:
+                        outcome_map: dict | None = None, journal_flag_keys: set | None = None,
+                        bucket_key=None) -> None:
     """Fill the per-day×project buckets and the static item metadata of every section in one pass.
 
     All metrics are additive per day (sums, counts, session-id lists, per-item tuples, per-tool
@@ -2345,9 +2422,14 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     memory/cache flags ride the merged show stream (model 18): this pass buckets a record's flags
     only when its key is NOT among them — every live show enters the memory/cache denominators
     exactly once, whatever half of the stream its trail survived in.
+
+    `bucket_key` — an optional epoch→key callable overriding the day bucket; the rolling-24 h
+    pass of `tool_stats_model` runs this SAME function over the recent rows with
+    `tool_stats_base_hour_key`, so hourly buckets are the same shape as day buckets, never a copy.
     """
     classify = origin if origin is not None else (lambda raw, key: 'layer')
     journal_flag_keys = journal_flag_keys or set()
+    _key = bucket_key or tool_stats_base_day_key
     # recipe impressions first: the per-recipe run attribution below reads their item metadata
     # Search-card impressions (the find show journal — search cards shown to the agent; the file name
     # is historical). These belong to the Search section as "Search cards shown", NOT to Recipes:
@@ -2355,7 +2437,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     # collector (with the migrate-read of the old .recipe stores).
     for rec in recipes:
         t = float(rec.get('t') or 0)
-        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        day = _key(t)
         cwd = str(rec.get('cwd') or '')
         proj = _tool_stats_event_project(rec, recipes_path, root, aliases)
         if proj is None:
@@ -2378,7 +2460,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     run_times = [t for t, _n in runs_at]
     for event in events:
         t = float(event.get('t') or 0)
-        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        day = _key(t)
         kind = str(event.get('kind') or '')
         proj = _tool_stats_event_project(event, recipes_path, root, aliases)
         if proj is None:
@@ -2486,7 +2568,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     miss_seen = set()
     for rec in sorted(miss_rows, key=lambda r: float(r.get('t') or 0)):
         t = float(rec.get('t') or 0)
-        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        day = _key(t)
         cwd = str(rec.get('cwd') or '')
         proj = _tool_stats_event_project(rec, recipes_path, root, aliases)
         if proj is None:
@@ -2524,7 +2606,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
 
 def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_path: str,
                                 root: str = '', aliases: dict | None = None,
-                                recipe_show_keys: set | None = None) -> None:
+                                recipe_show_keys: set | None = None,
+                                bucket_key=None) -> None:
     """Fill the hooks & gates and deploy/integrate sections from the unified event journal.
 
     Search: bucket hook timings and gate decisions per day, gate effectiveness funnel,
@@ -2543,7 +2626,12 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     `recipe_show_keys` are the `(t, session, query)` find.show keys the recipes pass already counted
     for "shown" (the dual-write lands the same search in both sources): the journal pass adds the
     verdict/confident/memory/cache metrics for every live show but does not count `shown` twice.
+
+    `bucket_key` — the rolling-24 h pass buckets the same facts by hour (a deploy run rides on
+    its first step's hour); the funnel links a deny to the show/allow events by TIME, so the
+    window logic is bucket-family agnostic.
     """
+    _key = bucket_key or tool_stats_base_day_key
     recipe_show_keys = recipe_show_keys or set()
     hooks, deploy = data['hooks'], data['deploy']
     hitems, ditems = items['hooks'], items['deploy']
@@ -2556,7 +2644,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
     for event in timings:
         t = float(event.get('t') or 0)
-        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        day = _key(t)
         proj = _tool_stats_event_project(event, recipes_path, root, aliases)
         if proj is None:
             proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
@@ -2589,7 +2677,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     allows_by_session: dict = {}
     for event in decisions:
         t = float(event.get('t') or 0)
-        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        day = _key(t)
         proj = _tool_stats_event_project(event, recipes_path, root, aliases)
         if proj is None:
             proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
@@ -2624,7 +2712,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
     for event in stray:
         t = float(event.get('t') or 0)
-        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        day = _key(t)
         proj = _tool_stats_event_project(event, recipes_path, root, aliases)
         if proj is None:
             proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
@@ -2659,7 +2747,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         # verdict-carrying shows (`shown_verdict`), not every show — the honest line starts
         # where the verdict field starts, so verdict-less history never drags it toward zero.
         if steps:
-            sday = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+            sday = _key(t)
             sproj = _tool_stats_event_project(event, recipes_path, root, aliases)
             if sproj is None:
                 sproj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
@@ -2760,7 +2848,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         if run:
             grouped.append(run)
         for rn in grouped:
-            day = datetime.fromtimestamp(float(rn[0].get('t') or 0)).strftime('%Y-%m-%d')
+            day = _key(float(rn[0].get('t') or 0))
             ok = not any((e.get('payload') or {}).get('result') == 'fail' for e in rn)
             seconds = sum(float((e.get('payload') or {}).get('seconds') or 0) for e in rn)
             bucket = _tool_stats_slot(deploy, day, repo)
@@ -2773,7 +2861,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             bucket.setdefault('tool_durs', {}).setdefault(repo, []).append(round(seconds, 2))
         for event in evs:
             t = float(event.get('t') or 0)
-            day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+            day = _key(t)
             payload = event.get('payload') or {}
             step = str(payload.get('step') or '') or '(unknown)'
             result = str(payload.get('result') or '')
@@ -2847,14 +2935,22 @@ def _tool_stats_first_date(events: list, recipes: list, miss_rows: list, now: fl
 
 
 def _tool_stats_interval_days(model: dict, interval: str = '', since: str = '', until: str = '') -> list:
-    """The day labels of an interval: today, Nd, all, or a custom YYYY-MM-DD range."""
+    """The bucket keys of an interval: 24h (rolling — the last 24 hour slots), Nd, all, or a
+    custom YYYY-MM-DD range over the day list.
+
+    The keys are always one family: hour keys for `24h` when the collected model carries hour
+    buckets (version 21+), day keys otherwise. The legacy `today` names the same rolling window;
+    on a model without hour buckets the window honestly narrows to the last day — exactly what
+    the old `today` showed, so an old saved page never dead-ends on empty keys.
+    """
     days = model.get('days') or []
+    hours = model.get('hours') or []
     meta = model.get('meta') or {}
     interval = interval or meta.get('interval') or TOOL_STATS_DEFAULT_INTERVAL
+    if interval in ('24h', 'today'):
+        return hours[-24:] if hours else days[-1:]
     if interval == 'all':
         return list(days)
-    if interval == 'today':
-        return days[-1:]
     if interval == 'custom':
         lo = since or meta.get('custom_since') or ''
         hi = until or meta.get('custom_until') or ''
@@ -2865,10 +2961,13 @@ def _tool_stats_interval_days(model: dict, interval: str = '', since: str = '', 
 
 
 def _tool_stats_previous_days(model: dict, days: list) -> list:
-    """The equal-length span immediately before the interval; empty when there is none."""
+    """The equal-length span immediately before the interval; empty when there is none. The
+    universe is the bucket family the selection came from — the hour slots for a rolling 24 h
+    pick, the day list for every day-shaped one."""
     if not days:
         return []
-    all_days = model.get('days') or []
+    all_days = ((model.get('hours') or []) if tool_stats_base_is_hour_key(days[0])
+                else (model.get('days') or []))
     if days[0] not in all_days:
         return []
     i = all_days.index(days[0])
@@ -2886,7 +2985,23 @@ def _tool_stats_interval_label(model: dict, days: list, interval: str = '',
         return f'{lo} – {hi}'
     if interval == 'all':
         return f'all ({len(days)} d)'
+    if interval == 'today':    # an older model's meta may still name the calendar day
+        return '24h'
     return interval
+
+
+def _tool_stats_family_days(model: dict, source: str, days: list) -> list:
+    """A selection as one source can serve it — the page's `forSource` mirror.
+
+    The 24 h window selects hour keys; a source without hour buckets (a plugin section, an old
+    saved model) honestly falls back to the calendar days the window touches — never to nothing.
+    """
+    if not days or not tool_stats_base_is_hour_key(days[0]):
+        return list(days)
+    sec = next((s for s in model.get('sections') or [] if s.get('id') == source), None)
+    if sec and any(tool_stats_base_is_hour_key(k) for k in (sec.get('data') or {})):
+        return list(days)
+    return sorted({str(d)[:10] for d in days})
 
 
 def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str = '') -> dict:
@@ -2902,6 +3017,7 @@ def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str
     metrics, merged, sessions, tool_durs = {}, {}, set(), {}
     if not sec:
         return {'metrics': metrics, 'items': merged, 'sessions': sessions, 'tool_durs': tool_durs}
+    days = _tool_stats_family_days(model, section_id, days)
     for day in days:
         by_proj = (sec.get('data') or {}).get(day) or {}
         for proj in ([project] if project else list(by_proj)):
@@ -2968,7 +3084,8 @@ def _main(argv=None) -> int:
                     'the HTML page is rendered by an installed renderer extension '
                     '(entry-point group clacoto.stats_renderer).')
     ap.add_argument('interval', nargs='?', default='',
-                    help='today | 7d | 30d | 90d | all (default 30d; the HTML switches client-side)')
+                    help='24h | 7d | 30d | 90d | all (default 30d; the HTML switches client-side; '
+                         'the legacy `today` maps to 24h — the window is rolling now)')
     ap.add_argument('--days', type=int, default=0,
                     help='legacy: collect and show exactly N days (0 — the whole journal)')
     ap.add_argument('--project', default='', help='project name or path to its folder')
@@ -2995,8 +3112,10 @@ def _main(argv=None) -> int:
                          'or an explicit path')
     a = ap.parse_args(argv)
     interval = a.interval.lower()
-    if interval and interval not in ('today', 'all', 'custom') and not re.fullmatch(r'\d+d', interval):
-        print(f'unknown interval {a.interval}; use today, 7d, 30d, 90d or all', file=sys.stderr)
+    if interval == 'today':
+        interval = '24h'      # the window became rolling; the old name keeps working, same answer
+    if interval and interval not in ('24h', 'all', 'custom') and not re.fullmatch(r'\d+d', interval):
+        print(f'unknown interval {a.interval}; use 24h, 7d, 30d, 90d or all', file=sys.stderr)
         return 2
     for name, value in (('--since', a.since), ('--until', a.until)):
         if value and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):

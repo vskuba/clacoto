@@ -29,7 +29,7 @@ compare. Not for one question — for it there are neighboring CLIs (`tool_usage
 
 ```bash
 cct stats                       # 30 days, all projects: KPI lines + the stable HTML report path
-cct stats 7d                    # a week; also today, 30d, 90d, all
+cct stats 7d                    # a week; also 24h, 30d, 90d, all
 cct stats all --open            # the whole journal, open the page in the browser
 cct stats 30d --project clacoto # one project (the page filter narrows further, client-side)
 cct stats --since 2026-12-01 --until 2026-12-10   # a custom range
@@ -45,7 +45,8 @@ cct stats --html out.html       # an explicit file; --pdf out.pdf prints PDF (Ch
 The same entry as a module: `PYTHONPATH=. python3 -m clacoto.tool_.tool_stats [interval] [flags]`.
 `cct stats` is dispatched in `project/project_tools.py` and logs its run to the usage journal like
 any other tool. The interval argument selects the terminal window and the page's initial selection;
-the page itself switches Today / 7d / 30d / 90d / All / custom client-side over the embedded buckets.
+the page itself switches 24h / 7d / 30d / 90d / All / custom client-side over the embedded buckets.
+The legacy name `today` (the calendar day) maps to the rolling `24h` wherever an interval is read.
 
 A hook-command — the very same right in a Claude Code session, without tokens: the message
 `/tool-stats`, `stats`, or «статистика инструментов» (the Russian phrase "tool statistics" — a live
@@ -284,9 +285,13 @@ phrases that reduce to the same label merge their counts), and the
 group keys are anonymized (a short hash). `--show-queries` is kept as a deprecated no-op alias (full
 queries are now the default). Either way there is no prompt text, no command bodies, no miss
 `context` (a human's last line) and no transcript text — the token feed carries counts only.
-The header's window label shows the **selected interval** (`7 d`, `30 d`, `90 d`, `all`), not a fixed
-"window 90 d"; the real collected span rides in the label's tooltip (`collected window: N d`, for
-`all` the number of days from the first event to today). On the `30 d` / `90 d` / `all` intervals a
+The header's window label shows the **selected interval** (`24h`, `7 d`, `30 d`, `90 d`, `all`), not
+a fixed "window 90 d"; the real collected span rides in the label's tooltip (`collected window: N d`,
+for `all` the number of days from the first event to today). `24h` is the ROLLING last 24 hours, not
+the calendar day (the old `Today`): the model carries hour buckets beside the day ones (§7), a 24 h
+selection reads them, so an x-axis names its hours (`HH:00` ticks, sparse) instead of repeating one
+date, and a per-run chart labels its bars with the reader's local `HH:MM`. The `7d`/`30d`/`90d`
+windows keep per-day buckets (`MM-DD` ticks). On the `30 d` / `90 d` / `all` intervals a
 timeseries starts its x-axis at the **first day that carries data** in the interval (leading all-zero
 days are trimmed) and notes `data since <date>` — an empty leading stretch is not drawn as a flat zero
 line. The sidebar background runs the full page height.
@@ -377,10 +382,16 @@ when no page renderer is installed — the caller prints `TOOL_STATS_RENDERER_HI
 The rendering engine lives in the dashboard extension; the base produces the model it consumes.
 One layout serves two data shapes:
 
-* **The report model** `{version, meta, days, sections}` (`report_model_html`). `meta` carries
+* **The report model** `{version, meta, days, hours, sections}` (`report_model_html`). `meta` carries
   the title/project/root/stamp, `mode` (`live` — per-day buckets with the interval switcher;
   `static` — stacked cards), the initial `interval` and the `projects` filter options; `days` are the
-  ordered day labels; a section is `{id, title, description, group, order, data, items, widgets}`
+  ordered day labels; `hours` (model 21) the ordered local hour slots of the collected hour window
+  (`YYYY-MM-DDTHH`, `TOOL_STATS_HOUR_BUCKETS` of them) — the rolling `24h` selection is their last
+  24, and inside a section's `data` an hour bucket is a SIBLING key of the day keys, the same shape,
+  so every bucket reader treats the two families alike; `'T' in key` tells them apart
+  (`tool_stats_base_is_hour_key`), a selection is always one family, and a source without hour buckets
+  honestly reads the calendar days the window touches (`_tool_stats_family_days`, mirrored by the
+  page's `forSource`). A section is `{id, title, description, group, order, data, items, widgets}`
   (`description` — the one-line page summary the dashboard shows next to the title, model 17;
   plugins bring it through the §3.5 seam), optionally with a
   `layout` naming widget ids per slot — `{kind: 'chart-left-stack-right', left, left_below?, right?,

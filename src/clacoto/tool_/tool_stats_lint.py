@@ -19,12 +19,13 @@ Alongside the per-rule map each day×repo bucket carries a `lint_debt_total` met
 of the day's latest per-rule counts — so the section can draw the total-debt trend over the
 interval (a snapshot total per day, not a sum of snapshots across days).
 """
-from datetime import datetime
+from clacoto.tool_.tool_stats_base import tool_stats_base_day_key
 
 from clacoto.tool_.tool_stats_base import _tool_stats_repo_name
 
 
-def tool_stats_lint_collect(journal: list, data: dict, items: dict) -> None:
+def tool_stats_lint_collect(journal: list, data: dict, items: dict,
+                            bucket_key=None) -> None:
     """Fill the Code lint section's lint-debt buckets from `lint.debt` events; `data`/`items`
     are the section's own dicts (filled in place).
 
@@ -32,16 +33,19 @@ def tool_stats_lint_collect(journal: list, data: dict, items: dict) -> None:
     lint debt total per day.
 
     Each day×repo bucket holds the per-rule latest snapshot (`lint_debt`) and the day's total
-    debt (`lint_debt_total`, the sum of those latest counts) for the trend widget.
+    debt (`lint_debt_total`, the sum of those latest counts) for the trend widget. `bucket_key` —
+    the rolling-24 h pass buckets the same latest-snapshot rule by hour instead of day.
     """
+    _key = bucket_key or tool_stats_base_day_key
     events = sorted((e for e in journal if e.get('kind') == 'lint.debt'),
                     key=lambda e: float(e.get('t') or 0))
     for event in events:
-        _lint_debt_bucket(event, data, items)
+        _lint_debt_bucket(event, data, items, _key)
     _lint_debt_totals(data)
 
 
-def _lint_debt_bucket(event: dict, data: dict, items: dict) -> None:
+def _lint_debt_bucket(event: dict, data: dict, items: dict,
+                      key=tool_stats_base_day_key) -> None:
     """One `lint.debt` event into its day×repo bucket: per rule the latest count and its stamp.
 
     Search: bucket lint debt per day repo, latest debt count per rule.
@@ -52,7 +56,7 @@ def _lint_debt_bucket(event: dict, data: dict, items: dict) -> None:
     payload = event.get('payload') or {}
     repo = _tool_stats_repo_name(str(event.get('cwd') or ''), str(payload.get('repo') or ''))
     t = float(event.get('t') or 0)
-    day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+    day = key(t)
     bucket = data.setdefault(day, {}).setdefault(repo, {})
     debt = bucket.setdefault('lint_debt', {})
     metas = items.setdefault('lint_debt', {})

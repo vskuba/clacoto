@@ -301,6 +301,7 @@ def test_slots_widget_spec_and_live_pool_state(tmp_path, monkeypatch):
     """
     from clacoto.tests_ import tests_budget as tb
     from clacoto.tool_.tool_stats import TOOL_STATS_SLOT_WAIT_BORN
+    from clacoto.tool_.tool_stats_base import tool_stats_base_is_hour_key
     monkeypatch.delenv('CLACOTO_TESTS_SLOTS', raising=False)
     monkeypatch.setenv('CLACOTO_TESTS_SLOT_DIR', str(tmp_path / 'pool'))
     monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
@@ -318,10 +319,17 @@ def test_slots_widget_spec_and_live_pool_state(tmp_path, monkeypatch):
     assert (holder['repo'], holder['branch'], holder['pid']) == ('clacoto', 'dsh/card-7',
                                                                  os.getpid())
     assert holder['alive'] and 50 <= holder['age_s'] <= 130
-    runs = sum((b.get('wait_runs') or 0) for day in section['data'].values() for b in day.values())
-    sums = round(sum((b.get('wait_sum') or 0.0) for day in section['data'].values()
+    # model 26: the data dict carries two key families — a selection reads ONE of them, so the
+    # sums below filter to the day family first (raw `sum(data.values())` would double-count).
+    days = {k: v for k, v in section['data'].items() if not tool_stats_base_is_hour_key(k)}
+    hours = {k: v for k, v in section['data'].items() if tool_stats_base_is_hour_key(k)}
+    runs = sum((b.get('wait_runs') or 0) for day in days.values() for b in day.values())
+    sums = round(sum((b.get('wait_sum') or 0.0) for day in days.values()
                      for b in day.values()), 1)
     assert runs == 1 and sums == 30.5            # the waited run rides the day×repo buckets
+    # the run is one hour old: the same trail rides the hour×repo buckets of the recent window
+    hour_runs = sum((b.get('wait_runs') or 0) for hour in hours.values() for b in hour.values())
+    assert hour_runs == 1
 
 
 def test_slots_widget_state_default_pool(tmp_path, monkeypatch):

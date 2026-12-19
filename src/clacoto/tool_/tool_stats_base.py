@@ -32,14 +32,26 @@ What lives here:
   resolved cwd wins, the journal label is the fallback) and the session→folder map behind it;
 * `_tool_stats_layer_state` / `_tool_stats_project_index` / `_tool_stats_projects_offered` — the
   registry behind that bucket: what layout a checkout runs, which checkouts the machine holds, and
-  which entries the project selector may offer.
+  which entries the project selector may offer;
+* the ONE bucketing place `tool_stats_base_day_key` / `tool_stats_base_hour_key` / `tool_stats_base_hour_slots` /
+  `tool_stats_base_recent_rows` / `TOOL_STATS_HOUR_BUCKETS` — the calendar-day key of an epoch and the
+  hour bucket key of the rolling 24 h view (model 23). Every section collector buckets through a
+  `bucket_key` callable that defaults to the day key, so an hour-shaped pass reuses the SAME
+  bucketing rules: the report model ships hour buckets for the last `TOOL_STATS_HOUR_BUCKETS` h
+  (the 24 h window plus its compare twin) beside the day buckets, and a page that draws hours on
+  its own (the Time page) buckets events with these same helpers, never a private formula. Hour
+  keys ('YYYY-MM-DDTHH', local) live in the same bucket dicts as day keys ('YYYY-MM-DD', local)
+  and never collide with them.
 
 The two journal reads the session map needs (the recipe journal, the transcript slug) stand as
 this leaf's own module-level imports — read-only helpers outside the report family — and
 `tool_stats_memory` and `tool_stats_retro` collect from here at module level too, never the hub.
 
-Every name here is private to the report family (the constant is the documented verdict
-threshold); the public API of the report stays in `tool_stats`.
+The bucketing helpers (the day/hour keys and the window cut) are the family's ONE public
+exception, re-exported from `tool_stats`: a page that buckets events on its own (the Time page)
+takes them from the public API, so hour and day buckets everywhere in Clacoto come from one rule.
+Every other name here is private to the report family (the constant is the documented verdict
+threshold); the rest of the public API of the report stays in `tool_stats`.
 """
 import glob
 import hashlib
@@ -48,6 +60,7 @@ import os
 import re
 import subprocess
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
@@ -58,6 +71,63 @@ from clacoto.tool_.tool_find_journal import tool_find_journal_load
 # carries a `verdict` (confident/weak/none) once the search writes it; older events are classified by
 # their stored top score, and a scoreless old event stays '?' (unknown) — never a confident ✓.
 TOOL_STATS_SEARCH_CONFIDENT_SCORE = 0.75
+
+# ── the ONE bucketing place (day keys and the rolling-24 h hour keys, model 21) ────────────────
+# How long the model ships hour buckets for: the 24 h window plus its compare twin, so the page
+# can draw a rolling "24h" window AND its `vs previous interval` deltas from the same collection.
+TOOL_STATS_HOUR_BUCKETS = 48
+
+
+def tool_stats_base_day_key(t: float) -> str:
+    """The calendar-day bucket key of an epoch, the reader's local 'YYYY-MM-DD'.
+
+    Search: day bucket key, local date key, epoch to day bucket.
+    """
+    return datetime.fromtimestamp(float(t or 0)).strftime('%Y-%m-%d')
+
+
+def tool_stats_base_hour_key(t: float) -> str:
+    """The hour bucket key of an epoch, the reader's local 'YYYY-MM-DDTHH'.
+
+    Search: hour bucket key, hourly bucket, rolling 24 h key.
+
+    Sortable like a day key and visually distinct from it ('T' inside), so both shapes ride in the
+    same bucket dict without colliding. Collectors take this as their optional `bucket_key`.
+    """
+    return datetime.fromtimestamp(float(t or 0)).strftime('%Y-%m-%dT%H')
+
+
+def tool_stats_base_is_hour_key(key) -> bool:
+    """Whether a bucket key is an hour key — 'T' inside; a day key never carries it.
+
+    Search: bucket family test, hour or day key, key kind.
+    """
+    return 'T' in str(key or '')
+
+
+def tool_stats_base_hour_slots(now: float, count: int = TOOL_STATS_HOUR_BUCKETS) -> list:
+    """The `count` hour keys covering the last `count` hours, oldest first, ending with now's hour.
+
+    Search: hour slots list, last 24 hours keys, rolling window hours.
+
+    Stepped in epoch space (one hour apart by timestamp), so every event inside the window lands
+    on a listed key; across a DST transition the hour a fold repeats or skips appears once or not
+    at all — the honest shape of a local hour list.
+    """
+    return sorted({tool_stats_base_hour_key(float(now or 0) - i * 3600) for i in range(int(count))})
+
+
+def tool_stats_base_recent_rows(rows: list, now: float, hours: int = TOOL_STATS_HOUR_BUCKETS) -> list:
+    """The rows whose `t` falls inside the last `hours` hours — the input cut of the hour pass.
+
+    Search: recent rows cut, last N hours rows, hour pass input.
+
+    No upper bound: a future-stamped event lands on an hour key outside the slot list and simply
+    stays off the drawn window, exactly like a future-dated one stays off the day list.
+    """
+    since = float(now or 0) - int(hours) * 3600
+    return [row for row in rows if float(row.get('t') or 0) >= since]
+
 
 # The per-cwd answer cache of `_tool_stats_project_for_cwd` (a git call per distinct cwd is
 # wasteful; the answer is stable for the life of the process).

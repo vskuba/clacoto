@@ -84,7 +84,7 @@ TOOL_STATS_RETRO_STOP_WORDS = frozenset(
 def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outcome_map: dict,
                              records: list, since: float = 0.0, until: float = 0.0,
                              recipes_path: str = '', root: str = '', aliases: dict | None = None,
-                             show_queries: bool = True) -> tuple:
+                             show_queries: bool = True, bucket_key=None) -> tuple:
     """The Retro buckets: merged candidates, gate friction, time sinks, suggestions.
 
     Search: retro section buckets, merge session and extension retro, rank tool gap candidates.
@@ -103,6 +103,8 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             may ignore the window it was handed, the base must not.
         recipes_path, root, aliases: the project resolution inputs, as the other sections use.
         show_queries: False reduces every text to its top words (the shareable page).
+        bucket_key: an optional epoch→key callable overriding the day bucket (the rolling-24 h
+            pass passes `tool_stats_base_hour_key`). Item labels keep the calendar day either way.
 
     Returns:
         (data, items): `data[day][project]` carries the per-day metrics (`misses`,
@@ -119,6 +121,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
     # module level — the hub imports this collector, the collector pulls the hub back in nowhere.
 
     data: dict = {}
+    _day = bucket_key or _retro_day  # the bucket of a timestamp: the day, or the hour in the pass
     gaps: dict = {}          # intent norm → the merged candidate row
     friction: dict = {}      # what norm → the merged friction row
     sinks: dict = {}         # what norm → the merged time-sink row
@@ -148,7 +151,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             row['examples'].append(text)
         if who:
             row['sessions'].add(who)
-        day = _retro_day(t)
+        day = _day(t)
         if day:
             day_mark = row['days'].setdefault((day, proj), [0, 0])
             day_mark[0 if source == 'session' else 1] += 1
@@ -170,7 +173,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             continue
         proj = _tool_stats_event_project(event, recipes_path, root, aliases) \
             or TOOL_STATS_OTHER_BUCKET
-        bucket = _tool_stats_slot(data, _retro_day(t), proj)
+        bucket = _tool_stats_slot(data, _day(t), proj)
         if weak:
             bucket['weak_searches'] = bucket.get('weak_searches', 0) + 1
         if solved_without:
@@ -193,7 +196,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         session = str(src.get('session') or '')
         proj = _tool_stats_event_project(src, recipes_path, root, aliases) \
             or TOOL_STATS_OTHER_BUCKET          # a temp cwd: machine work, no project folder
-        bucket = _tool_stats_slot(data, _retro_day(t), proj)
+        bucket = _tool_stats_slot(data, _day(t), proj)
         bucket['misses'] = bucket.get('misses', 0) + 1     # the registry metric counts every row
         twin = seen_find.get((session, norm))
         if twin is not None and abs(t - twin) <= TOOL_STATS_RETRO_DUAL_WRITE_S:
@@ -218,7 +221,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             what = gate
         proj = _tool_stats_event_project(event, recipes_path, root, aliases) \
             or TOOL_STATS_OTHER_BUCKET
-        bucket = _tool_stats_slot(data, _retro_day(t), proj)
+        bucket = _tool_stats_slot(data, _day(t), proj)
         bucket['denies'] = bucket.get('denies', 0) + 1
         mark(friction, _tool_stats_norm(what), what, t, 'session', proj)
 
@@ -229,7 +232,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             continue
         # An extension's record names its own project: the same rule decides, never the basename.
         proj = _tool_stats_bucket_for_label(str(rec.get('project') or ''), root)
-        bucket = _tool_stats_slot(data, _retro_day(ts), proj)
+        bucket = _tool_stats_slot(data, _day(ts), proj)
         bucket['records'] = bucket.get('records', 0) + 1
         items = rec.get('items') or {}
         who = str(rec.get('card') or rec.get('session') or '')
@@ -258,7 +261,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
                 continue
             row = mark(sinks, norm, what, ts, 'subagent', proj, who=who)
             row['minutes'] = row.get('minutes', 0.0) + minutes
-            day_key = (_retro_day(ts), proj)
+            day_key = (_day(ts), proj)
             row['day_min'] = row.get('day_min', {})
             row['day_min'][day_key] = round(row['day_min'].get(day_key, 0.0) + minutes, 1)
             if minutes:

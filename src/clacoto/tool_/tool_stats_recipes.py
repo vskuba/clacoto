@@ -41,7 +41,6 @@ static item metadata. With nothing at all the section shows an honest empty stat
 """
 import os
 from collections import Counter
-from datetime import datetime
 
 from clacoto.tool_.recipe.tool_recipe_candidates import (tool_recipe_candidates_forgotten,
                                                           tool_recipe_candidates_id,
@@ -55,7 +54,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET,
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_cwd_bucket, _tool_stats_norm,
                                            _tool_stats_project_for_cwd, _tool_stats_tool_label,
-                                           _tool_stats_top_words)
+                                           _tool_stats_top_words, tool_stats_base_day_key)
 from clacoto.tool_.tool_usage import tool_usage_name_key
 
 # An executed chain: consecutive runs of one session within this gap are one chain; a new find
@@ -82,7 +81,8 @@ TOOL_STATS_RECIPES_EMPTY = [
 
 def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: float,
                                show_queries: bool = True, journal: list | None = None,
-                               catalog: list | None = None, origin=None) -> tuple[dict, dict]:
+                               catalog: list | None = None, origin=None,
+                               bucket_key=None) -> tuple[dict, dict]:
     """The Recipes section's per-day buckets and item metadata from the three honest sources.
 
     Search: collect recipe section buckets, assembled chains executed chains candidates, recipe chains list.
@@ -95,7 +95,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
             help discover the known project roots for the saved stores). A chain search also cuts
             an executed chain and marks it "followed".
         root: the explicit project root, if any (also scanned for saved stores).
-        now: "now" in seconds — the snapshot day.
+        now: "now" in seconds — the bucket the snapshot rows ride on.
         show_queries: False reduces the chain query texts and candidate tasks to top words
             (the shareable page).
         journal: accepted for compatibility; the executed chains read `events` (the Tools source),
@@ -105,6 +105,8 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         origin: the run-name classifier (`_tool_stats_origin_resolver`, 'layer'|'project'|'extension');
             an extension-origin run (session-loop driver, subagent orchestration — not a task step) is
             dropped from the run sequence BEFORE chains are built. None — no filtering.
+        bucket_key: an optional epoch→key callable overriding the day bucket (the rolling-24 h
+            pass passes `tool_stats_base_hour_key`); the snapshot rows ride on `now`'s bucket.
 
     Returns:
         tuple: `(data, items)` — `data[day][project]` the numeric buckets, `items` the static
@@ -116,14 +118,15 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     # level from `tool_stats_base` (a leaf), so no late import back into `tool_stats` is needed.
     data: dict = {}
     items: dict = {'areas': {}, 'reasons': {}, 'recipes': {}, 'chains': {}, 'executed': {}}
-    now_day = datetime.fromtimestamp(now).strftime('%Y-%m-%d')
+    _key = bucket_key or tool_stats_base_day_key
+    now_bucket = _key(now)  # the snapshot rows (saved stores) ride on the current bucket
     gap = TOOL_STATS_RECIPE_CHAIN_GAP_MIN * 60
 
     def slot(day: str, proj: str) -> dict:
         return data.setdefault(day, {}).setdefault(proj, {})
 
     def day_of(t: float) -> str:
-        return datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        return _key(t)
 
     def proj_of_cwd(cwd: str) -> str | None:
         """One cwd → its project bucket (the one rule); None — a synthetic temp folder, drop."""
@@ -252,7 +255,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
                 tools.append(split[1] if split else str(step.get('fn') or ''))
             rid = str(rec.get('id') or '') or f'{proj}-{total}'
             key = proj + '|' + rid
-            snap = slot(now_day, proj)
+            snap = slot(now_bucket, proj)
             snap['total'] = snap.get('total', 0) + 1
             snap['steps_sum'] = snap.get('steps_sum', 0) + nsteps
             areas = snap.setdefault('areas', {})
@@ -287,7 +290,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     # With nothing at all, emit a zero snapshot so the section still renders its KPIs and the
     # honest empty states instead of a blank card.
     if total == 0 and assembled_count == 0 and exec_count == 0:
-        snap = slot(now_day, TOOL_STATS_OTHER_BUCKET)
+        snap = slot(now_bucket, TOOL_STATS_OTHER_BUCKET)
         snap.setdefault('total', 0)
         snap.setdefault('assembled', 0)
         snap.setdefault('exec_total', 0)

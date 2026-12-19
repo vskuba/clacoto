@@ -16,11 +16,14 @@ from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION,
                                TOOL_STATS_ORIGIN_LABELS, _main,
                                _tool_stats_aggregate, _tool_stats_anon_key,
-                               _tool_stats_delta, _tool_stats_interval_days,
+                               _tool_stats_delta, _tool_stats_family_days,
+                               _tool_stats_interval_days,
+                               _tool_stats_interval_label,
                                _tool_stats_previous_days, _tool_stats_project_for_cwd,
                                _tool_stats_quantile, _tool_stats_sections,
                                _tool_stats_tool_label, _tool_stats_top_words, _tool_stats_words,
-                               tool_stats_collect, tool_stats_kpi_value,
+                               tool_stats_collect, tool_stats_base_hour_key, tool_stats_base_hour_slots,
+                               tool_stats_base_is_hour_key, tool_stats_kpi_value,
                                tool_stats_model, tool_stats_report, tool_stats_reports_dir,
                                tool_stats_summary)
 
@@ -571,24 +574,33 @@ def test_model_tools_changes_widget_and_meta(tmp_path):
 
 
 def test_model_buckets_per_day_and_project(tmp_path):
-    """Runs and searches bucket per day: the known project under its name, the unknown one in 'Other'.
+    """Runs and searches bucket per day under their own project labels, in-scope and foreign
+    alike; the hour family (model 23) carries the last 48 h of the same rows by their own hour.
 
     Owner 19.12: a record whose folder is no repository the machine knows is not a project — it rides
     the leftover bucket, and its numbers still count inside "All projects" (the sums are unchanged).
     """
     model = _model(tmp_path)
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
-    # the in-scope run and the foreign run land on different days, each in its own bucket
-    runs = sum(b.get('runs', 0) for day in overview['data'].values() for b in day.values())
+    # the in-scope run and the foreign run land on different days under their own project labels
+    days = {k: day for k, day in overview['data'].items() if not tool_stats_base_is_hour_key(k)}
+    runs = sum(b.get('runs', 0) for day in days.values() for b in day.values())
     assert runs == 2
-    searches = sum(b.get('searches', 0) for day in overview['data'].values() for b in day.values())
+    searches = sum(b.get('searches', 0) for day in days.values() for b in day.values())
     assert searches == 2
-    projects = {p for day in overview['data'].values() for p in day}
+    projects = {p for day in days.values() for p in day}
     assert 'proj' in projects and 'Other' in projects
     assert 'other' not in projects          # '/home/x/other' is nobody's checkout on this machine
-    foreign = sum(b.get('runs', 0) for day in overview['data'].values()
+    foreign = sum(b.get('runs', 0) for day in days.values()
                   for p, b in day.items() if p == 'Other')
     assert foreign == 1                     # the foreign run is counted, just not as a project
+    # the hour family: the recent events re-bucketed by their own hour (the 3-days-old run is
+    # outside the hour slots) — the same events on a finer grid, never a double count, because
+    # a selection is always one family of keys.
+    hours = {k: day for k, day in overview['data'].items() if tool_stats_base_is_hour_key(k)}
+    assert hours and all(k in model['hours'] for k in hours)
+    assert sum(b.get('runs', 0) for day in hours.values() for b in day.values()) == 1
+    assert sum(b.get('searches', 0) for day in hours.values() for b in day.values()) == 2
 
 
 def test_model_tools_origin_and_failures(tmp_path):
@@ -749,17 +761,58 @@ def test_model_summary_deltas(tmp_path):
 
 
 def test_model_interval_and_previous_days(tmp_path):
-    """Interval selection picks today/Nd/all and the previous span is the equal-length slice before it."""
+    """Interval selection picks 24h (rolling, the hour family)/Nd/all and the previous span is
+    the equal-length slice before it in the selection's own bucket family."""
     model = _model(tmp_path)
     days = model['days']
+    hours = model['hours']
     assert _tool_stats_interval_days(model, 'all') == days
-    assert _tool_stats_interval_days(model, 'today') == days[-1:]
+    assert _tool_stats_interval_days(model, '24h') == hours[-24:]
+    assert _tool_stats_interval_days(model, 'today') == hours[-24:]   # the legacy name rides 24h
     assert _tool_stats_interval_days(model, '1d') == days[-1:]
     last2 = _tool_stats_interval_days(model, '2d')
     assert last2 == days[-2:]
     prev = _tool_stats_previous_days(model, last2)
     assert prev == days[-4:-2]                  # the equal-length span immediately before
     assert _tool_stats_previous_days(model, days) == []  # "all" has no previous
+    sel = _tool_stats_interval_days(model, '24h')
+    assert _tool_stats_previous_days(model, sel) == hours[max(0, len(hours) - 48):len(hours) - 24]
+
+
+def test_model_hour_slots_and_rolling_24h(tmp_path):
+    """Model 18: `hours` lists the hour slots of the last 48 h sorted, the rolling `24h` picks
+    the last 24 of them, an old saved model without hours honestly falls back to the last day."""
+    model = _model(tmp_path)
+    hours = model['hours']
+    assert hours == sorted(hours) and hours[-1] == tool_stats_base_hour_key(NOW)
+    assert tool_stats_base_hour_slots(NOW) == hours
+    assert 47 <= len(hours) <= 48               # a DST day repeats one hour — dedup stands it once
+    assert all(tool_stats_base_is_hour_key(k) for k in hours)
+    sel = _tool_stats_interval_days(model, '24h')
+    assert sel == hours[-24:]
+    assert _tool_stats_interval_label(model, sel, '24h') == '24h'
+    # an old saved model (no hours): the rolling window narrows to what it can show — the last day
+    old = dict(model)
+    old.pop('hours')
+    assert _tool_stats_interval_days(old, '24h') == model['days'][-1:]
+    assert _tool_stats_interval_days(old, 'today') == model['days'][-1:]
+    old['meta'] = dict(model['meta'], interval='today')
+    assert _tool_stats_interval_label(old, model['days'][-1:], '') == '24h'
+
+
+def test_model_family_days_fallback(tmp_path):
+    """The 24 h hour-key selection over a source without hour buckets (a plugin section, an old
+    model) reads its touched calendar days — the terminal mirror of the page's `forSource`."""
+    model = _model(tmp_path)
+    sel = model['hours'][-24:]
+    day_only = {'id': 'plugin', 'title': 'Plugin', 'data':
+                {d: {'proj': {'runs': 1}} for d in model['days']}}
+    model = dict(model, sections=model['sections'] + [day_only])
+    assert _tool_stats_family_days(model, 'overview', sel) == sel   # hours stay hours
+    touched = sorted({str(h)[:10] for h in sel})
+    assert _tool_stats_family_days(model, 'plugin', sel) == touched
+    assert _tool_stats_aggregate(model, 'plugin', sel)['metrics']['runs'] == len(touched)
+    assert tool_stats_kpi_value(model, 'plugin', {'metric': 'runs'}, sel) == len(touched)
 
 
 def test_model_custom_range(tmp_path):

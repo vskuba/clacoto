@@ -45,10 +45,10 @@ p95, the waited runs). The live part is a read of the pool at collection time (`
 slots_state`), the history part rides the day×repo buckets like every other metric.
 """
 import re
-from datetime import datetime
 from pathlib import Path
 
-from clacoto.tool_.tool_stats_base import _tool_stats_repo_name, _tool_stats_quantile
+from clacoto.tool_.tool_stats_base import (_tool_stats_quantile, _tool_stats_repo_name,
+                                           tool_stats_base_day_key)
 
 # The trigger labels a suite run carries; the per-day run counts split by them.
 TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
@@ -62,13 +62,17 @@ _SUMMARY_WORDS = (('passed', 'passed'), ('failed', 'failed'), ('skipped', 'skipp
 _SUMMARY_DURATION = re.compile(r'\bin\s+(?:[\d.]+\s*s|\d+:\d{2}(?::\d{2})?)\b')
 
 
-def tool_stats_tests_collect(journal: list, data: dict, items: dict) -> None:
+def tool_stats_tests_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
     """Fill the Tests section's per-day×repo buckets from `tests.run` events and the integrate
     backfill; `data`/`items` are the section's own dicts (filled in place).
 
     Search: collect tests section buckets, tests run section data, backfill integrate test steps,
     suite memory peak events, fast runs count.
+
+    `bucket_key` — an optional epoch→key callable overriding the day bucket (the rolling-24 h
+    pass of the report model passes `tool_stats_base_hour_key`); default: the local day key.
     """
+    _key = bucket_key or tool_stats_base_day_key
     runs = [e for e in journal if e.get('kind') == 'tests.run']
     steps = [e for e in journal if e.get('kind') == 'deploy.integrate'
              and str((e.get('payload') or {}).get('step') or '') == 'test']
@@ -90,8 +94,8 @@ def tool_stats_tests_collect(journal: list, data: dict, items: dict) -> None:
         records.append(_integrate_backfill_record(event))
     records.sort(key=lambda rec: rec['t'])
     for rec in records:
-        _tests_bucket(rec, data, items)
-    _tests_memory_bucket(journal, data, items)
+        _tests_bucket(rec, data, items, _key)
+    _tests_memory_bucket(journal, data, items, _key)
     _tests_day_medians(data)
 
 
@@ -145,7 +149,7 @@ def tool_stats_tests_slots_state() -> dict:
 # ── test coverage of the functionality (the honest definition lives here, stated on the page) ──
 
 def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
-                                      now: float = 0.0) -> list:
+                                      now: float = 0.0, bucket_key=None) -> list:
     """The Tests section's coverage buckets: tool modules with a co-located `*_test.py` over all
     tool modules, per day×repo — a snapshot per day, never a sum over snapshots.
 
@@ -169,36 +173,45 @@ def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
         list: `(repo, tested, total)` for each repo whose TODAY has no recorded event yet — the
         snapshots the machine-wide refresh should record so the trend grows (see
         `tool_stats_tests_coverage_record`). A read path calls the collector and drops this list.
+        `bucket_key` — the rolling-24 h pass: the RECORDED snapshots bucket by their event time;
+        the fresh-walk fallback is a day-shaped act, so the hour pass skips it and returns no
+        pending snapshots.
     """
     import time as _time                                   # noqa: PLC0415 — the fallback clock
-    today = datetime.fromtimestamp(float(now or _time.time())).strftime('%Y-%m-%d')
+    _key = bucket_key or tool_stats_base_day_key
+    today = tool_stats_base_day_key(float(now or _time.time()))
     seen_today: set = set()
     for event in sorted(journal, key=lambda e: float(e.get('t') or 0)):
         if event.get('kind') != 'tests.coverage':
             continue
         p = event.get('payload') or {}
         repo = _tool_stats_repo_name(str(event.get('cwd') or ''), str(p.get('repo') or ''))
-        day = datetime.fromtimestamp(float(event.get('t') or 0)).strftime('%Y-%m-%d')
+        t = float(event.get('t') or 0)
+        day = tool_stats_base_day_key(t)
         if day == today:
             seen_today.add(repo)
         total = int(p.get('total') or 0)
         if total <= 0:
             continue
-        bucket = data.setdefault(day, {}).setdefault(repo, {})
+        bucket = data.setdefault(_key(t), {}).setdefault(repo, {})
         bucket['cov_tested'] = int(p.get('tested') or 0)
         bucket['cov_total'] = total
     pending = []
-    for root in roots:
-        repo = Path(str(root)).name
-        if not repo or repo in seen_today:
-            continue                        # the day's snapshot stands — the walk does not repeat
-        tested, total = _coverage_counts(root)
-        if not total:
-            continue                        # no tool modules here — nothing honest to report
-        bucket = data.setdefault(today, {}).setdefault(repo, {})
-        bucket['cov_tested'] = tested
-        bucket['cov_total'] = total
-        pending.append((repo, tested, total))
+    if bucket_key is None:
+        # The fresh walk fills a day that has no snapshot yet — a day-shaped act. The hour pass
+        # buckets the RECORDED snapshots by their event hour only; inventing an hourly value from
+        # a filesystem count would be a fiction (the coverage percent is a per-day fact).
+        for root in roots:
+            repo = Path(str(root)).name
+            if not repo or repo in seen_today:
+                continue                    # the day's snapshot stands — the walk does not repeat
+            tested, total = _coverage_counts(root)
+            if not total:
+                continue                    # no tool modules here — nothing honest to report
+            bucket = data.setdefault(today, {}).setdefault(repo, {})
+            bucket['cov_tested'] = tested
+            bucket['cov_total'] = total
+            pending.append((repo, tested, total))
     return pending
 
 
@@ -301,13 +314,14 @@ def _tests_parse_summary(line: str) -> dict:
     return out
 
 
-def _tests_bucket(rec: dict, data: dict, items: dict) -> None:
-    """One suite-run record into its day×repo bucket: run counts, pass/fail, duration lists,
-    the latest collected count, the failing-run console line and the slowest-test rows.
+def _tests_bucket(rec: dict, data: dict, items: dict, key=tool_stats_base_day_key) -> None:
+    """One suite-run record into its day×repo (hour×repo for the rolling-24 h pass) bucket: run
+    counts, pass/fail, duration lists, the latest collected count, the failing-run console line
+    and the slowest-test rows.
 
     Search: bucket suite run per day repo, tests run metrics faillog slowest.
     """
-    day = datetime.fromtimestamp(rec['t']).strftime('%Y-%m-%d')
+    day = key(rec['t'])
     repo = rec['repo']
     bucket = data.setdefault(day, {}).setdefault(repo, {})
     full = rec['suite'] == 'full'
@@ -338,7 +352,7 @@ def _tests_bucket(rec: dict, data: dict, items: dict) -> None:
             bucket['tests_collected'] = rec['collected']   # latest full run's size, not a sum
     if not rec['ok']:
         bucket['fail_runs'] = bucket.get('fail_runs', 0) + 1
-        _tests_faillog(bucket, items, rec, day)
+        _tests_faillog(bucket, items, rec)
     for slow in rec['slowest']:
         nid = str(slow.get('id') or '')
         sec = float(slow.get('sec') or 0)
@@ -350,7 +364,7 @@ def _tests_bucket(rec: dict, data: dict, items: dict) -> None:
         items.setdefault('slowest', {}).setdefault(nid, {'short': nid})
 
 
-def _tests_memory_bucket(journal: list, data: dict, items: dict) -> None:
+def _tests_memory_bucket(journal: list, data: dict, items: dict, key=tool_stats_base_day_key) -> None:
     """The `tests.memory` events into the same day×repo buckets: the day's highest suite peak
     (worker peaks summed) and the highest single-worker peak, in MiB, from full-suite runs only
     (a partial run measures a slice, not the suite); the run's own cgroup ceiling becomes the
@@ -376,7 +390,7 @@ def _tests_memory_bucket(journal: list, data: dict, items: dict) -> None:
             continue
         repo = _tool_stats_repo_name(str(event.get('cwd') or ''), str(p.get('repo') or ''))
         t = float(event.get('t') or 0)
-        day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+        day = key(t)
         bucket = data.setdefault(day, {}).setdefault(repo, {})
         bucket['mem_peak_mib'] = max(float(bucket.get('mem_peak_mib') or 0), round(peak, 1))
         worker = max((float(one) for one in workers.values()), default=0.0)
@@ -389,18 +403,21 @@ def _tests_memory_bucket(journal: list, data: dict, items: dict) -> None:
             bucket['mem_look_mib'] = round(cap * TESTS_MEM_LOOK_RATIO, 1)
         suite = str(p.get('suite') or 'full')
         run = str(p.get('run') or '') or f"t{t:.0f}"
-        key = f"{repo}|{run}"
-        row = bucket.setdefault('mem_runs', {}).setdefault(key, [0.0, 0.0])
+        run_key = f"{repo}|{run}"
+        row = bucket.setdefault('mem_runs', {}).setdefault(run_key, [0.0, 0.0])
         row[0] = max(float(row[0]), round(peak, 1))
         row[1] = max(float(row[1]), round(worker, 1))
         items.setdefault('mem_runs', {}).setdefault(
-            key, {'short': run, 'project': repo, 'suite': suite, 't': t})
+            run_key, {'short': run, 'project': repo, 'suite': suite, 't': t})
 
 
-def _tests_faillog(bucket: dict, items: dict, rec: dict, day: str) -> None:
+def _tests_faillog(bucket: dict, items: dict, rec: dict) -> None:
     """The console-style line of one failing run: `Tests: <repo> <suite> ✗ N failed · Xs · trigger`.
 
     Search: failing run console line, tests faillog item.
+
+    The item key carries the run's DAY (never the hour bucket's key) so the day pass and the
+    rolling-24 h pass of one and the same run stand as one item, not twins.
     """
     if rec['failed']:
         mark = f"✗ {rec['failed']} failed"
@@ -416,7 +433,7 @@ def _tests_faillog(bucket: dict, items: dict, rec: dict, day: str) -> None:
         parts.append({'t': '· fast', 'k': 'muted'})
     if rec['backfill']:
         parts.append({'t': '· backfill', 'k': 'muted'})
-    key = f"{rec['repo']}|{rec['t']:.3f}|{day}"
+    key = f"{rec['repo']}|{rec['t']:.3f}|{tool_stats_base_day_key(rec['t'])}"
     bucket.setdefault('faillog', {})[key] = [1, rec['t']]
     items.setdefault('faillog', {}).setdefault(key, {'word': 'Tests', 'parts': parts,
                                                      'project': rec['repo']})
