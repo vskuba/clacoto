@@ -32,9 +32,21 @@ suite stands on:
 * the test isolation plugin `tests_/tests_isolation.py`;
 * the interpreter/packaging entries `sitecustomize.py`, `setup.py`;
 * a hub module: its transitive reverse-dependents exceed `CODE_DEPS_TESTS_HUB_SHARE`
-  (40%) of all modules — selecting most of the suite piecewise is slower than running it;
+  (40%) of all modules — selecting most of the suite piecewise is slower than running it.
+  One exception: a hub edit that only ADDS top-level names (a new constant, a new function —
+  a purely-additive diff against the `git` pre-image, no existing definition touched, no new
+  top-level statement that runs code). Such an edit cannot change what the unchanged tree
+  already does, so instead of FULL it selects the hub's own tests, the tests of its direct
+  importers and the tests of files naming the added symbols. A modified or removed
+  definition stays FULL, as does a change to a hub a conftest imports;
 * a changed file that maps to no module and is not prose (`.md`, `.rst`) — an unmapped
   change is not proven safe, so the whole suite runs.
+
+Machine-local artifacts are not a change: untracked files under the agent and memory
+folders, cache directories and `.pickle` files (the `CODE_DEPS_TESTS_LOCAL_*` list) drop
+out of the change set before any trigger sees them — a card's own `.clacoto/memory/*.json`
+must not force the suite it queues for. Git decides: the same path COMMITTED (a project's
+trusted memory record) stays a real change and is judged as any other data file.
 
 The changed files come from `git diff --name-only <base>...HEAD` plus the working tree
 (unstaged, staged, untracked); `changed=` passes an explicit list instead (a measurement
@@ -76,6 +88,16 @@ CODE_DEPS_TESTS_ENTRIES = ('sitecustomize.py', 'setup.py')
 
 # Prose: a change to documentation selects no tests (unless a module names the file).
 CODE_DEPS_TESTS_DOC_EXT = ('.md', '.rst')
+
+# Machine-local artifacts of a checkout: where cards write (memories, the agent folder,
+# this harness's profile) and what tools cache. An UNTRACKED file under one of these
+# patterns is not a change to the repository — it must not seed, and it must not answer
+# "maps to no module — full run" (a card worktree poisoned its own suite with its own
+# memory jsons). The list is explicit; a committed file of the same name stays a change.
+CODE_DEPS_TESTS_LOCAL_DIRS = ('.claude', '.clacoto/memory')          # root-relative prefixes
+CODE_DEPS_TESTS_LOCAL_FILES = ('.clacoto/.env', '.env', '.clacoto/dsh.json')
+CODE_DEPS_TESTS_LOCAL_ANY = ('__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache')
+CODE_DEPS_TESTS_LOCAL_EXT = ('.pickle',)
 
 CODE_DEPS_TESTS_FULL = 'full'
 CODE_DEPS_TESTS_SELECTED = 'selected'
@@ -145,7 +167,8 @@ def code_deps_tests_select(root='.', base='', changed=None,
     Args:
         root: the tree to judge (a layer or project root).
         base: git ref the change stands against (`base...HEAD` plus the working tree);
-            empty — the working tree against HEAD only.
+            empty — the working tree against HEAD only. It is also the pre-image the
+            additive-hub check compares the changed file against.
         changed: explicit changed-file list (relative paths); None — ask git.
         hub_share: the reverse-dependent share of a module that forces a full run.
 
@@ -162,8 +185,9 @@ def code_deps_tests_select(root='.', base='', changed=None,
     files = graph['files']
     changed = (_changed_files(base_dir, base) if changed is None
                else sorted({str(one) for one in changed}))
+    changed = _drop_local_artifacts(base_dir, changed)
 
-    reasons, seeds, data = [], {}, []
+    reasons, seeds, data, data_hits = [], {}, [], set()
     for rel in changed:
         path = str((base_dir / rel).resolve())
         name = PurePosixPath(rel).name
@@ -191,6 +215,7 @@ def code_deps_tests_select(root='.', base='', changed=None,
         for rel in data:
             hit = readers.get(rel, [])
             if hit:
+                data_hits.update(hit)
                 for reader in hit:
                     seeds.setdefault(reader, f'reads changed data {rel}')
             else:
@@ -198,21 +223,42 @@ def code_deps_tests_select(root='.', base='', changed=None,
 
     modules = sum(1 for one in files.values() if not one['test'])
     test_files = sum(1 for one in files.values() if one['test'])
+    additive = {}
     for path, label in list(seeds.items()):
         if files.get(path, {}).get('test'):
             continue
         closure = _reverse_closure(graph, path)
         dependents = sum(1 for one in closure if not files[one]['test'])
         if modules and dependents > hub_share * modules:
-            reasons.append(f'hub module {files[path]["module"]}: {dependents} reverse-dependent '
-                           f'modules of {modules} (> {hub_share:.0%}) — full run')
+            added = (_additive_names(base_dir, _relative(path, base_dir), base)
+                     if label.startswith('changed module') and path not in data_hits
+                     else None)
+            if added is None:
+                reasons.append(f'hub module {files[path]["module"]}: {dependents} '
+                               f'reverse-dependent modules of {modules} '
+                               f'(> {hub_share:.0%}) — full run')
+            else:
+                additive[path] = added
 
     if reasons:
         return {'mode': CODE_DEPS_TESTS_FULL, 'full': True, 'reasons': reasons,
                 'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
                 'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0}
 
-    for path in _walk_back(graph, seeds, hard_only=True):
+    narrow = {}
+    for path, added in additive.items():
+        got, why_full = _narrow_hub(graph, files, base_dir, path, added)
+        if why_full:
+            reasons.append(why_full)
+        else:
+            narrow.update(got)
+    if reasons:
+        return {'mode': CODE_DEPS_TESTS_FULL, 'full': True, 'reasons': reasons,
+                'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
+                'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0}
+
+    normal = {p: label for p, label in seeds.items() if p not in additive}
+    for path in _walk_back(graph, normal, hard_only=True):
         if Path(path).name == 'conftest.py':
             reasons.append(f'{_relative(path, base_dir)} is affected through real imports — '
                            f'its fixtures load for every test, full run')
@@ -221,7 +267,9 @@ def code_deps_tests_select(root='.', base='', changed=None,
                 'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
                 'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0}
 
-    visited = _walk_back(graph, seeds)
+    visited = _walk_back(graph, normal)
+    for path, info in narrow.items():
+        visited.setdefault(path, info)
 
     tests, why, chains = {}, {}, {}
     for path, info in visited.items():
@@ -431,6 +479,40 @@ def _changed_files(base: Path, ref: str) -> list:
     return sorted(one for one in names if one.strip())
 
 
+def _drop_local_artifacts(base: Path, changed: list) -> list:
+    """The change set without untracked machine-local artifacts (card memories, agent dirs).
+
+    A path matching `CODE_DEPS_TESTS_LOCAL_*` drops out only when git does not track it:
+    a project that COMMITS its `.clacoto/memory` records keeps those changes in the set.
+    """
+    spots = {}
+    for one in changed:
+        rel = _relative(one, base)
+        if _is_local_artifact(rel):
+            spots[one] = rel
+    if not spots:
+        return changed
+    tracked = set(git_command_ask(base, 'ls-files', '--',
+                                  *sorted(set(spots.values()))).splitlines())
+    return [one for one in changed if one not in spots or spots[one] in tracked]
+
+
+def _is_local_artifact(rel: str) -> bool:
+    """Whether a root-relative path is a machine-local artifact of the checkout."""
+    path = PurePosixPath(rel)
+    if path.suffix.lower() in CODE_DEPS_TESTS_LOCAL_EXT:
+        return True
+    if any(one in path.parts for one in CODE_DEPS_TESTS_LOCAL_ANY):
+        return True
+    if path.as_posix() in CODE_DEPS_TESTS_LOCAL_FILES:
+        return True
+    for spot in CODE_DEPS_TESTS_LOCAL_DIRS:
+        segs = PurePosixPath(spot).parts
+        if len(path.parts) > len(segs) and path.parts[:len(segs)] == segs:
+            return True
+    return False
+
+
 def _seed_deleted(seeds: dict, graph: dict, base: Path, rel: str) -> None:
     """A deleted module seeds the files that still name it — their imports break."""
     path = base / rel
@@ -440,6 +522,193 @@ def _seed_deleted(seeds: dict, graph: dict, base: Path, rel: str) -> None:
     neighbour = str(path.with_name(path.stem + '_test.py'))
     if neighbour in graph['files']:
         seeds.setdefault(neighbour, f'tests of deleted module {rel}')
+
+
+# The additive-hub check: a change is additive when it only binds fresh top-level names.
+# Everything that runs at import time — imports (they execute the imported module),
+# `if`/`for`/`try` blocks, bare expressions, a constant built by a call — must survive the
+# diff untouched, so those statements are compared verbatim instead of as bindings.
+def _additive_names(base: Path, rel: str, ref: str):
+    """The top-level names a purely-additive edit adds; None if not proven additive.
+
+    The pre-image is the `git` version of the file (the merge-base with `ref`, HEAD when
+    empty); the diff of the two ASTs may only add statements that bind fresh names and
+    define, not run. No repo, no pre-image, an unparseable file, an edit of an existing
+    definition, a new import or any new statement that calls code — all answer None, and
+    None keeps today's hub rule: full run.
+    """
+    spot = ref or 'HEAD'
+    if ref:
+        spot = git_command_ask(base, 'merge-base', ref, 'HEAD') or spot
+    old_src = git_command_ask(base, 'show', f'{spot}:{rel}')
+    if not old_src.strip():
+        return None
+    try:
+        new_src = (base / rel).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return None
+    return _added_bindings(old_src, new_src)
+
+
+def _added_bindings(old_src: str, new_src: str):
+    """The names added by an additive-only module edit; None when anything else changed."""
+    old_tree, new_tree = _parse_module(old_src), _parse_module(new_src)
+    if old_tree is None or new_tree is None:
+        return None
+    fixed_old, binds_old = _top_defs(old_tree)
+    fixed_new, binds_new = _top_defs(new_tree)
+    if fixed_old != fixed_new:
+        return None                     # an import or executable statement moved
+    old_names = set()
+    for names, _dump, _node in binds_old:
+        old_names |= names
+    shared, added = [], []
+    for names, dump, node in binds_new:
+        if names <= old_names:
+            shared.append((names, dump))
+        elif names & old_names:
+            return None                 # one statement rebinds an old name together with a new one
+        else:
+            added.append((names, node))
+    if shared != [(names, dump) for names, dump, _node in binds_old]:
+        return None                     # a definition modified, removed, or reordered
+    out = set()
+    for names, node in added:
+        if any(one.startswith('__') for one in names) or not _pure_addition(node):
+            return None                 # dunders and running code change the module everywhere
+        out |= names
+    return out
+
+
+def _parse_module(src: str):
+    """Parse module source; a broken file is no answer at all (None forces the full run)."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return ast.parse(src)
+    except (SyntaxError, ValueError, UnicodeDecodeError):
+        return None
+
+
+def _top_defs(tree: ast.Module) -> tuple:
+    """Module-level statements split three ways: prose skipped, running compared verbatim,
+    binding collected as (names, dump, node); unenumerable bindings fall to the running side.
+    """
+    fixed, binds = [], []
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) \
+                and isinstance(stmt.value.value, str):
+            continue                    # module docstring: the text gates read it, not the graph
+        names = _bound_names(stmt)
+        dump = ast.dump(stmt)
+        if names is None:
+            fixed.append(dump)
+        else:
+            binds.append((names, dump, stmt))
+    return fixed, binds
+
+
+def _bound_names(stmt):
+    """The fresh top-level names one statement binds; None when it cannot be enumerated."""
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return frozenset({stmt.name})
+    if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+        targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+        out = set()
+        for target in targets:
+            names = _target_names(target)
+            if names is None:
+                return None
+            out |= names
+        return frozenset(out) if out else None
+    return None
+
+
+def _target_names(target):
+    """Names bound by an assignment target; attribute/subscript/starred targets run code."""
+    if isinstance(target, ast.Name):
+        return {target.id}
+    if isinstance(target, (ast.Tuple, ast.List)):
+        out = set()
+        for element in target.elts:
+            if not isinstance(element, ast.Name):
+                return None
+            out.add(element.id)
+        return out
+    return None
+
+
+def _pure_addition(node) -> bool:
+    """Whether a binding statement only defines: nothing executes at import time."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return True                     # a body runs when called, not when the module loads
+    if isinstance(node, ast.ClassDef):
+        rest = [one for one in node.body
+                if not isinstance(one, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        rest += list(node.bases) + [one.value for one in node.keywords]
+        return not any(_executes(one) for one in rest)
+    value = node.value
+    return value is None or not _executes(value)
+
+
+def _executes(node) -> bool:
+    """Whether evaluating this node runs code (a call, await or yield in its expression)."""
+    return any(isinstance(one, (ast.Call, ast.Await, ast.Yield, ast.YieldFrom))
+               for one in ast.walk(node))
+
+
+def _narrow_hub(graph: dict, files: dict, base: Path, path: str, added: set) -> tuple:
+    """The tests an additive hub change runs: its own, its direct importers', and the files
+    naming the added names — or the reason the narrowing does not hold.
+
+    The reverse closure of a hub is most of the suite — that is the whole point of this
+    rule — so no walk-back happens here. An additive edit can matter only where the module
+    is actually read (its importers, whose own definitions stay untouched) or where the new
+    names are spelled out; string spellings of `module.name` land in the graph's `dangling`
+    map, which is searched for each added name. A conftest importing the hub breaks the
+    rule: its fixtures load for every test whatever it imports.
+    """
+    rev = {}
+    for edge in graph['edges']:
+        if edge['kind'] in (code_deps.CODE_DEPS_MODULE, code_deps.CODE_DEPS_LAZY):
+            rev.setdefault(edge['to'], []).append(edge['from'])
+    addr = files[path]['module'] or _relative(path, base)
+    out = {}
+
+    def take(test_path: str, chain: list, label: str) -> None:
+        if files.get(test_path, {}).get('test') and Path(test_path).name != 'conftest.py':
+            out.setdefault(test_path, {'seed': test_path, 'chain': chain, 'label': label})
+
+    own = str(Path(path).with_name(Path(path).stem + '_test.py'))
+    take(own, [path, own], f'additive change to hub {addr}: its own tests')
+    for importer in sorted(set(rev.get(path, []))):
+        if Path(importer).name == 'conftest.py':
+            return {}, (f'conftest {_relative(importer, base)} imports the hub {addr}: '
+                        f'its fixtures load for every test, full run')
+        if files[importer]['test']:
+            take(importer, [path, importer], f'additive change to hub {addr}: a test imports it')
+        else:
+            imp = files[importer]['module'] or _relative(importer, base)
+            neighbour = str(Path(importer).with_name(Path(importer).stem + '_test.py'))
+            take(neighbour, [path, importer, neighbour],
+                 f'additive change to hub {addr}: tests of direct importer {imp}')
+    spellings = [addr]
+    rest = addr.split('.')
+    if len(rest) > 2 and rest[0] == 'clacoto' and rest[1] != 'clacoto':
+        spellings.append('.'.join(rest[1:]))         # the short alias the graph indexes too
+    for name in sorted(added):
+        for spelling in spellings:
+            for namer in sorted(set(graph['dangling'].get(f'{spelling}.{name}', []))):
+                if namer == path or namer not in files:
+                    continue
+                who = files[namer]['module'] or _relative(namer, base)
+                label = f'additive change to hub {addr}: {who} names the added {name}'
+                if files[namer]['test']:
+                    take(namer, [path, namer], label)
+                else:
+                    neighbour = str(Path(namer).with_name(Path(namer).stem + '_test.py'))
+                    take(neighbour, [path, namer, neighbour], label)
+    return out, ''
 
 
 def _reverse_closure(graph: dict, seed: str) -> set:

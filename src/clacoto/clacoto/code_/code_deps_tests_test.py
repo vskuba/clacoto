@@ -4,7 +4,12 @@ The safety contract in fixtures: a leaf change selects only its own tests, a hub
 selects its dependents' tests, a conftest change (direct or through the graph) forces the
 full suite — and so do pytest config, dependencies, the isolation plugin, and a hub over
 the threshold. Data files seed their readers; deleted modules seed the files that name
-them. Git-backed fixtures pass the identity through the environment, never `git config`.
+them. A hub edit proven additive against its git pre-image (only new names, nothing
+running) selects the hub's own tests, its direct importers' and the files naming the
+added symbols; a modified or removed definition, a new import, a statement that calls
+code, or a conftest behind the hub keeps the full run. Untracked machine-local artifacts
+(card memories, `.claude`, caches, pickles) are not a change; a committed one still is.
+Git-backed fixtures pass the identity through the environment, never `git config`.
 """
 import json
 import os
@@ -144,6 +149,154 @@ def test_hub_over_the_threshold_forces_full(tmp_path):
                and '3 reverse-dependent modules of 7' in one for one in res['reasons'])
 
 
+def test_additive_hub_change_selects_importers_instead_of_full(tmp_path):
+    """A hub edit that only adds names runs the hub's and its importers' tests, not the suite."""
+    hub = _hub_over_threshold(tmp_path)
+    hub.write_text(hub.read_text(encoding='utf-8')
+                   + "\ndef hub_two():\n    return 2\n\nHUB_NEW = 'fresh'\n", encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert not res['full'] and res['mode'] == ct.CODE_DEPS_TESTS_SELECTED
+    assert set(res['tests']) == {'src/clacoto/hub_/hub_mod_test.py',
+                                 'src/clacoto/a_/a_mod_test.py',
+                                 'src/clacoto/b_/b_mod_test.py',
+                                 'src/clacoto/c_/c_mod_test.py'}
+    assert any('additive change to hub clacoto.hub_.hub_mod' in res['why'][one]
+               for one in res['tests'])
+
+
+def test_additive_hub_preimage_is_the_base_ref(tmp_path):
+    """The same additive edit measured against `base=` (a land replay) narrows as well."""
+    hub = _hub_over_threshold(tmp_path)
+    _git(tmp_path, 'checkout', '-qb', 'feature')
+    hub.write_text(hub.read_text(encoding='utf-8') + "HUB_NEW = 'fresh'\n", encoding='utf-8')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-qm', 'additive hub constant')
+
+    res = ct.code_deps_tests_select(tmp_path, base='master')
+
+    assert not res['full']
+    assert set(res['tests']) == {'src/clacoto/hub_/hub_mod_test.py',
+                                 'src/clacoto/a_/a_mod_test.py',
+                                 'src/clacoto/b_/b_mod_test.py',
+                                 'src/clacoto/c_/c_mod_test.py'}
+
+
+def test_additive_hub_names_reach_the_files_that_use_them(tmp_path):
+    """A file that spells the added symbol in a string (no import) is picked by the name scan."""
+    hub = _hub_over_threshold(tmp_path, extra={
+        'src/clacoto/nam_/nam_mod.py': "REF = 'clacoto.hub_.hub_mod.HUB_NEW'\n",
+        'src/clacoto/nam_/nam_mod_test.py': 'from clacoto.nam_.nam_mod import REF\n'})
+    hub.write_text(hub.read_text(encoding='utf-8') + "HUB_NEW = 'fresh'\n", encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert not res['full']
+    assert 'src/clacoto/nam_/nam_mod_test.py' in res['tests']
+    assert 'names the added HUB_NEW' in res['why']['src/clacoto/nam_/nam_mod_test.py']
+
+
+def test_hub_prose_only_edit_narrows_to_importers(tmp_path):
+    """Comments and the module docstring bind nothing: the hub edit is additive, no new names."""
+    hub = _hub_over_threshold(tmp_path)
+    hub.write_text('# a note about the hub\n' + hub.read_text(encoding='utf-8'), encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert not res['full'] and len(res['tests']) == 4
+
+
+def test_hub_modified_definition_still_forces_full(tmp_path):
+    """A new statement that rebinds an existing name is a modification: the suite runs."""
+    hub = _hub_over_threshold(tmp_path)
+    hub.write_text(hub.read_text(encoding='utf-8') + 'def hub_one():\n    return 3\n',
+                   encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert res['full']
+    assert any('hub module clacoto.hub_.hub_mod' in one for one in res['reasons'])
+
+
+def test_hub_removed_definition_still_forces_full(tmp_path):
+    """A gone constant changes every consumer: the suite runs."""
+    hub = _hub_over_threshold(tmp_path)
+    hub.write_text('HUB_CONST = 1\n', encoding='utf-8')      # hub_one removed, a constant added
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert res['full']
+    assert any('hub module clacoto.hub_.hub_mod' in one for one in res['reasons'])
+
+
+def test_additive_hub_with_running_statement_forces_full(tmp_path):
+    """A constant built by a call runs code at import of 295 dependents — not additive."""
+    hub = _hub_over_threshold(tmp_path)
+    hub.write_text(hub.read_text(encoding='utf-8') + "HUB_TWO = len('abc')\n", encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert res['full']
+    assert any('hub module clacoto.hub_.hub_mod' in one for one in res['reasons'])
+
+
+def test_additive_hub_with_new_import_forces_full(tmp_path):
+    """A new top-level import executes a module at every hub load — not proven additive."""
+    hub = _hub_over_threshold(tmp_path)
+    hub.write_text(hub.read_text(encoding='utf-8') + 'import json\n\nHUB_TWO = 2\n',
+                   encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert res['full']
+
+
+def test_additive_hub_behind_a_conftest_import_forces_full(tmp_path):
+    """The conftest imports the hub: its fixtures load for every test whatever the hub adds."""
+    hub = _hub_over_threshold(tmp_path, extra={'conftest.py':
+                                               'from clacoto.hub_.hub_mod import hub_one\n'})
+    hub.write_text(hub.read_text(encoding='utf-8') + "HUB_NEW = 'fresh'\n", encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert res['full']
+    assert any('conftest' in one and 'imports the hub' in one for one in res['reasons'])
+
+
+def test_additive_hub_merges_with_other_seeds(tmp_path):
+    """The narrowed hub joins the ordinary selection of the other changed files, not replaces it."""
+    hub = _hub_over_threshold(tmp_path)
+    hub.write_text(hub.read_text(encoding='utf-8') + "HUB_NEW = 'fresh'\n", encoding='utf-8')
+    leaf = tmp_path / 'src' / 'clacoto' / 'leaf_' / 'leaf_mod.py'
+    leaf.write_text(leaf.read_text(encoding='utf-8') + 'LEAF_TWO = 2\n', encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert not res['full']
+    assert set(res['tests']) == {'src/clacoto/hub_/hub_mod_test.py',
+                                 'src/clacoto/a_/a_mod_test.py',
+                                 'src/clacoto/b_/b_mod_test.py',
+                                 'src/clacoto/c_/c_mod_test.py',
+                                 'src/clacoto/leaf_/leaf_mod_test.py'}
+
+
+def test_hub_change_reading_changed_data_stays_full(tmp_path):
+    """An additive hub edit next to a change of the data file the hub itself reads: data decides."""
+    hub = _hub_over_threshold(tmp_path, extra={
+        'src/clacoto/hub_/hub_mod.py': "LEX = 'hub_/lexicon.txt'\n"
+                                       'def hub_one():\n    return 1\n',
+        'src/clacoto/hub_/lexicon.txt': 'word\n'})
+    hub.write_text(hub.read_text(encoding='utf-8') + "HUB_NEW = 'fresh'\n", encoding='utf-8')
+    (tmp_path / 'src' / 'clacoto' / 'hub_' / 'lexicon.txt').write_text('word\nnew\n',
+                                                                       encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert res['full']
+    assert any('hub module' in one for one in res['reasons'])
+
+
 def test_data_file_change_selects_its_readers_and_their_dependents(tmp_path):
     """A lexicon is read by a module: the reader's tests and its dependents' tests come."""
     _tree(tmp_path)
@@ -248,6 +401,46 @@ def test_unmapped_file_forces_full(tmp_path):
     assert any('maps to no module' in one for one in res['reasons'])
 
 
+def test_machine_local_artifacts_do_not_force_full(tmp_path):
+    """Card memories and agent artifacts of a worktree are not a change: no FULL, no seeds."""
+    _tree(tmp_path)
+    _git_init(tmp_path)
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-qm', 'base')
+    for spot in ('.clacoto/memory/11fe12.json', '.claude/settings.json', '.claude/x/y.md',
+                 '.pytest_cache/v/cache/lastfailed', 'build/cache.pickle', '.clacoto/dsh.json'):
+        _file(tmp_path, spot, '{"draft": true}\n')
+    _file(tmp_path, 'src/clacoto/leaf_/leaf_mod.py',
+          'from clacoto.base_.base_mod import base_one\ndef leaf_one():\n    return 2\n')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert not res['full'] and res['mode'] == ct.CODE_DEPS_TESTS_SELECTED
+    assert res['tests'] == ['src/clacoto/leaf_/leaf_mod_test.py']
+    assert not any('memory' in one or '.claude' in one for one in res['changed'])
+    # an explicit list is filtered the same way: the replay over history sees no artifacts
+    alone = ct.code_deps_tests_select(tmp_path, changed=['.clacoto/memory/11fe12.json',
+                                                         '.claude/settings.json'])
+    assert alone['mode'] == ct.CODE_DEPS_TESTS_NONE and not alone['full']
+    assert alone['changed'] == []
+
+
+def test_committed_memory_record_still_counts(tmp_path):
+    """The exclusion is for UNTRACKED artifacts: a committed record is a real data change."""
+    _tree(tmp_path)
+    _file(tmp_path, '.clacoto/memory/trusted.json', '{"answer": 1}\n')
+    _git_init(tmp_path)
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-qm', 'base')
+    (tmp_path / '.clacoto' / 'memory' / 'trusted.json').write_text('{"answer": 2}\n',
+                                                                   encoding='utf-8')
+
+    res = ct.code_deps_tests_select(tmp_path)
+
+    assert res['full']
+    assert any('trusted.json' in one and 'maps to no module' in one for one in res['reasons'])
+
+
 def test_working_tree_changes_are_seen(tmp_path):
     """Unstaged edits and untracked files are part of the change, not only commits."""
     _tree(tmp_path)
@@ -313,6 +506,29 @@ def test_main_full_run_prints_the_why(tmp_path, capsys):
     assert ct._main([str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert 'FULL RUN' in out and 'conftest' in out
+
+
+def _hub_over_threshold(tmp_path, extra=None) -> Path:
+    """A committed repo whose hub crosses the share: 3 importers of 6 modules (> 40%).
+
+    The git base is what the additive-hub check compares against; `extra` adds (or
+    overwrites) files BEFORE that base commit, so they are unchanged-but-present parts
+    of the scene. Returns the hub module path, ready for an edit.
+    """
+    _tree(tmp_path, unrelated=0)
+    for name in ('a_', 'b_', 'c_'):
+        _file(tmp_path, f'src/clacoto/{name}/{name}mod.py',
+              'from clacoto.hub_.hub_mod import hub_one\n')
+        _file(tmp_path, f'src/clacoto/{name}/{name}mod_test.py',
+              f'from clacoto.{name}.{name}mod import one\n')
+    _file(tmp_path, 'src/clacoto/hub_/hub_mod_test.py',
+          'from clacoto.hub_.hub_mod import hub_one\n')
+    for spot, code in (extra or {}).items():
+        _file(tmp_path, spot, code)
+    _git_init(tmp_path)
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-qm', 'base')
+    return tmp_path / 'src' / 'clacoto' / 'hub_' / 'hub_mod.py'
 
 
 def _tree(root, unrelated=4) -> None:
