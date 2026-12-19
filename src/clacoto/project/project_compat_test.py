@@ -150,10 +150,15 @@ class TestOldLayoutRunsUntouched:
 
         assert done.returncode == 0 and 'hello_world' in done.stdout, done.stdout
 
-    def test_setup_shim_forwards_to_cct_setup(self):
-        shim = REPO / 'src' / 'clacoto' / 'project' / 'bin' / 'project_ai_setup'
+    def test_setup_entry_answers_by_its_live_name(self):
+        """The setup entry ships under its live name and runs setup through `project_tools`.
 
-        assert shim.is_file() and 'cct_setup' in shim.read_text(encoding='utf-8')
+        `bin/project_ai_setup` is a door of the alias registry, not an address a test pins:
+        holding the shim here would keep it alive past the day the owner cuts it.
+        """
+        entry = REPO / 'src' / 'clacoto' / 'project' / 'bin' / 'cct_setup'
+
+        assert entry.is_file() and 'clacoto.project.project_tools' in entry.read_text(encoding='utf-8')
 
 
 class TestNamesResolve:

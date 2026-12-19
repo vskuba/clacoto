@@ -288,13 +288,18 @@ def test_env_reader_is_silent_when_the_new_name_supplies_the_value(monkeypatch, 
 
 
 def test_tool_find_marks_a_deprecated_alias():
-    """A deprecated function hit carries its live twin and removal date, and ranks below the twin."""
+    """A deprecated function hit carries its live twin and removal date, and ranks below the twin.
+
+    The pinned door is `mysql_seed_split` (a live row of `mysql_/mysql_seed.py`); the date is read
+    off the row, not hard-coded, so the day the row joins the dated set the test still holds.
+    """
     from tool_.tool_find import tool_find
-    hits = tool_find('code def order', limit=8)
+    hits = tool_find('sql split statements', limit=8)
     marked = {h['name']: h for h in hits if h.get('deprecated')}
-    assert 'code_def_order' in marked
-    assert marked['code_def_order']['deprecated'] == 'code_lint'
-    assert marked['code_def_order']['remove_after'] == '2027-01-15'
+    row = clacoto_alias_of('mysql_seed_split')
+    assert 'mysql_seed_split' in marked
+    assert marked['mysql_seed_split']['deprecated'] == row.new
+    assert marked['mysql_seed_split']['remove_after'] == row.remove_after
     names = [h['name'] for h in hits]
-    if 'code_lint' in names and 'code_def_order' in names:
-        assert names.index('code_lint') < names.index('code_def_order')   # live twin ranks above
+    if row.new in names and 'mysql_seed_split' in names:
+        assert names.index(row.new) < names.index('mysql_seed_split')   # live twin ranks above

@@ -1920,12 +1920,12 @@ def test_alias_use_stops_on_a_new_import_of_an_old_module(tmp_path):
     """A new module importing a registered old module address is a stop."""
     _file(tmp_path, 'note_book.py', '''
         """A consumer."""
-        import tool_.tool_cli
+        import mysql_.backup_engine
 
 
         def note_book_run():
-            """Touch the shim."""
-            return tool_.tool_cli
+            """Touch the old address."""
+            return mysql_.backup_engine
     ''')
     found = [one for one in _alias_kinds(tmp_path) if one['kind'] == CODE_LINT_ALIAS_USE]
     assert found and all(one['level'] == 'stop' for one in found)

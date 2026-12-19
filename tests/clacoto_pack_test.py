@@ -40,7 +40,9 @@ PACK_DATA_FILES = (
     'clacoto/cct.py',
     'clacoto/__init__.py',
     'clacoto/project/bin/cct_setup',
-    'clacoto/project/bin/project_ai_setup',
+    # The entry of the old name (`bin/project_ai_setup`) is a door of the alias registry, not a
+    # path this guard pins: `bin.sh.tmpl` is what the shipped setup reads at runtime.
+    'clacoto/project/template/bin.sh.tmpl',
     'clacoto/project/template/conftest.py.tmpl',
     'clacoto/tool_/tool_find_synonyms.txt',
     'clacoto/tool_/tool_find_ru_en.txt',
