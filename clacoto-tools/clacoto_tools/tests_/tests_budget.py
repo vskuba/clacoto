@@ -2,7 +2,8 @@
 
 Search: fast test selection in the sandbox wrapper, machine-wide cap on concurrent full suite
 runs, full-suite slot lock under the run dir, xdist workers from free cores per running slot,
-CLACOTO_TESTS_FULL force the whole suite, tests-budget decision line.
+CLACOTO_TESTS_FULL force the whole suite, tests-budget decision line, set the number of
+full-suite slots, where the slots setting lives, slot wait seconds of a suite run.
 
 A card's command `python -m pytest -q -n 8` runs the WHOLE suite while the change touches a
 dozen files; four such runs at once starve the machine (measured 19.12: 32 xdist workers on 32
@@ -21,7 +22,9 @@ pytest) ask this module to plan the run before it spawns:
   `CLACOTO_TESTS_FULL=1`, or a whole-suite intent the caller states) — takes one of
   `CLACOTO_TESTS_SLOTS` (default 2) slot locks under the base's run dir
   (`~/.cache/clacoto/runs/full-suite`): ONE machine-wide pool, because clacoto, the plugins and
-  the shop all run through this sandbox; a waiting run prints that it waits and for whom;
+  the shop all run through this sandbox; a waiting run prints that it waits and for whom,
+  and hands the waited seconds to the child (`CLACOTO_TESTS_SLOT_WAIT`) so its `tests.run`
+  event carries `slot_wait_s`;
 * the slot also bounds the xdist width: the command's `-n`/`--numprocesses` is narrowed to at
   most cores / active full runs, so two concurrent suites never ask for 64 workers on 32 cores;
   a profile number already smaller (the repo's memory-tuned `-n 8`) stands — the plan cuts,
@@ -42,11 +45,19 @@ the machine or for any run that must not be rewritten.
 
 The slot files follow the layer's lock shape (`clacoto_stats_cache_lock_acquire` is the twin,
 core-side): `O_CREAT|O_EXCL` under a 0700 dir, the record inside names the owner (pid, repo,
-cwd, start), a dead pid's slot is taken over, and so is one older than the stale window (a run
-the check timeout killed). The universal side names no core module (rule 8): the selector lives
-behind the seam the core subscribes to.
+cwd, branch, start), a dead pid's slot is taken over, and so is one older than the stale window
+(a run the check timeout killed). The universal side names no core module (rule 8): the selector
+lives behind the seam the core subscribes to.
+
+The CAP itself is a persisted MACHINE setting (`tests_budget_slots_set`, owner's ask 19.12 — the
+Tests page shows and changes it): `slots.json` lives next to the slot locks in the base's own run
+dir (not `~/.config`, not a project `.env`); precedence `CLACOTO_TESTS_SLOTS` env > the stored
+setting > the default 2; the setter bounds the value into 1..cores, writes it atomically and
+records a `tests.slots.set` journal event (old→new, who=dashboard/cli).
 
     python -m clacoto.tests_.tests_budget            # who holds the full-suite slots now
+    python -m clacoto.tests_.tests_budget slots      # the cap, where it comes from, the holders
+    python -m clacoto.tests_.tests_budget slots 3    # set the cap (clamped to 1..cores)
     python -m clacoto.tests_.tests_sandbox --full -- pytest -q -n 8   # a chosen full run
 
 Search: which tests this change touches before running them, cap the machine's suite runs.
@@ -60,7 +71,7 @@ import time
 from pathlib import Path
 
 from clacoto.config_.config_env import TESTS_SANDBOX_MARKER_ENV
-from clacoto.git_.git_ref import git_ref_default_branch
+from clacoto.git_.git_ref import git_ref_branch, git_ref_default_branch
 from clacoto.tests_ import tests_seam
 
 # The plan kinds: the run as asked / the whole suite (needs a slot) / the selection appended.
@@ -103,6 +114,16 @@ TESTS_BUDGET_REPEAT_S = 120.0
 # How long an unreadable slot file is trusted as a holder that is mid-write (create and record
 # land back to back); older remains of a crashed owner are dropped instead.
 TESTS_BUDGET_CORRUPT_S = 120.0
+
+# The machine setting of the cap: `slots.json`, stored next to the slot locks in the base's own
+# run dir (the dir `CLACOTO_TESTS_SLOT_DIR` redirects — never `~/.config`, never a project
+# `.env`). Precedence: the env `CLACOTO_TESTS_SLOTS` > this file > the default 2; the setter
+# bounds the value into 1..cores, writes it atomically and records a `tests.slots.set` event.
+TESTS_BUDGET_SLOTS_FILE = 'slots.json'
+
+# The child-env marker of the slot wait (registered in config_env): the seconds a FULL run spent
+# waiting in `tests_budget_acquire`; the isolation plugin reads it into the tests.run event.
+TESTS_BUDGET_SLOT_WAIT_ENV = 'CLACOTO_TESTS_SLOT_WAIT'
 
 # The child-env marker of a selected run (the registry entry lives in config_env, owner
 # `tests_/tests_isolation.py`, which reads it into the tests.run event).
@@ -293,9 +314,14 @@ def tests_budget_execute(command, run, cwd='', env=None, full=False, out=None) -
             active = max(1, int(slot.get('active') or 1))
             width = tests_budget_workers(active)
             argv = tests_budget_workers_apply(argv, width)
+            waited = float(slot.get('waited') or 0)
+            if waited > 0:
+                child[TESTS_BUDGET_SLOT_WAIT_ENV] = f'{waited:.1f}'
             print(f'{TESTS_BUDGET_MARK}: full-suite slot {slot["index"]} of {slot["count"]} — '
                   f'{active} run(s) active, -n ≤ {width} ({tests_budget_cores()} cores '
-                  f'/ {active} run(s))', file=stream, flush=True)
+                  f'/ {active} run(s))'
+                  + (f', waited {waited:.0f} s for the slot' if waited > 0 else ''),
+                  file=stream, flush=True)
     try:
         return run(argv, child)
     finally:
@@ -315,29 +341,136 @@ def tests_budget_slot_dir(env=None) -> str:
     return os.path.abspath(os.path.expanduser(raw))
 
 
-def tests_budget_slot_count(env=None) -> int:
-    """How many full-suite runs a machine allows at once: `CLACOTO_TESTS_SLOTS`, else the default.
+def tests_budget_slots_path(env=None) -> str:
+    """The machine setting of the cap: `slots.json`, stored next to the slot locks.
 
-    Search: how many full suite runs at once, slot cap override from the environment.
+    Search: where the slots setting file lives, full-suite slots.json path.
+
+    The dir is the one `tests_budget_slot_dir` answers (env `CLACOTO_TESTS_SLOT_DIR` included),
+    so a scratch dir redirects the locks and the setting together.
+    """
+    return os.path.join(tests_budget_slot_dir(env), TESTS_BUDGET_SLOTS_FILE)
+
+
+def tests_budget_slots_state(env=None) -> dict:
+    """The cap as it stands for this machine, and where it comes from.
+
+    Search: effective full-suite slot cap and its source, slots env vs setting vs default.
+
+    Returns:
+        dict: `{'count', 'source', 'env_raw', 'stored', 'cores', 'dir', 'path'}` — `source` is
+        `env` (CLACOTO_TESTS_SLOTS shadows everything), `setting` (the stored file) or `default`;
+        `env_raw`/`stored` are the raw values or None, `cores` bounds what the setter may store.
     """
     env = os.environ if env is None else env
+    stored = _tests_budget_slots_stored(env)
+    cores = tests_budget_cores()
+    raw = str(env.get(TESTS_BUDGET_SLOTS_ENV) or '').strip()
+    env_raw = None
+    if raw:
+        try:
+            env_raw = int(raw)
+        except ValueError:
+            env_raw = raw                       # present but not a number: it shadows nothing
+    if isinstance(env_raw, int) and env_raw >= 1:
+        return {'count': env_raw, 'source': 'env', 'env_raw': env_raw, 'stored': stored,
+                'cores': cores, 'dir': tests_budget_slot_dir(env),
+                'path': tests_budget_slots_path(env)}
+    if stored:
+        return {'count': stored, 'source': 'setting', 'env_raw': env_raw, 'stored': stored,
+                'cores': cores, 'dir': tests_budget_slot_dir(env),
+                'path': tests_budget_slots_path(env)}
+    return {'count': max(1, TESTS_BUDGET_SLOTS), 'source': 'default', 'env_raw': env_raw,
+            'stored': stored, 'cores': cores, 'dir': tests_budget_slot_dir(env),
+            'path': tests_budget_slots_path(env)}
+
+
+def tests_budget_slots_set(n, who: str = '', journal_path: str = '', env=None) -> dict:
+    """Persist the machine-wide cap on concurrent FULL-suite runs; the answer names what happened.
+
+    Search: set the full-suite slots number, persist slots cap, tests.slots.set journal event.
+
+    The bounds are 1..cores (a value outside is clamped, the answer says so); the write is atomic
+    (`file_write_atomic` — a reader never sees a half file) into `tests_budget_slots_path`. Each
+    move is journaled as a `tests.slots.set` event (`old`→`new`, `who` = dashboard/cli); a journal
+    that cannot be written never cancels the setting. The env `CLACOTO_TESTS_SLOTS` keeps
+    precedence: a stored setting under an env override lands but stays shadowed — the answer names
+    it (`shadowed`) so the caller (the Tests page) can say so honestly.
+
+    Args:
+        n: the requested number of slots (an int or its string spelling).
+        who: who asked — `dashboard` / `cli`; empty — `cli` (the module's own entrance).
+        journal_path: the journal file for the event; empty — the default layout.
+        env: the environment to read the override from; empty — `os.environ`.
+
+    Returns:
+        dict: `{ok, message, path, old, new, who, shadowed}` — `old`/`new` are the EFFECTIVE caps
+        before and after; a non-number answers `{ok: False, message}` without touching anything.
+    """
+    env = os.environ if env is None else env
+    from clacoto.file_.file_write_atomic import file_write_atomic  # noqa: PLC0415 — the shared writer
+    before = tests_budget_slots_state(env)
+    who = str(who or 'cli')
     try:
-        got = int(env.get(TESTS_BUDGET_SLOTS_ENV) or TESTS_BUDGET_SLOTS)
-    except ValueError:
-        got = TESTS_BUDGET_SLOTS
-    return max(1, got)
+        asked = int(str(n).strip())
+    except (TypeError, ValueError):
+        return {'ok': False, 'path': before['path'], 'old': before['count'],
+                'new': before['count'], 'who': who, 'shadowed': before['source'] == 'env',
+                'message': f'not a number of slots: {n!r}'}
+    value = min(max(1, asked), max(1, before['cores']))
+    path = before['path']
+    raw = {'slots': value, 'set_ts': round(time.time(), 3), 'who': who}
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        file_write_atomic(path, json.dumps(raw) + '\n')
+        os.chmod(path, 0o600)
+    except OSError as err:
+        return {'ok': False, 'path': path, 'old': before['count'], 'new': before['count'],
+                'who': who, 'shadowed': before['source'] == 'env',
+                'message': f'the slots setting could not be written to {path}: {err}'}
+    after = tests_budget_slots_state(env)
+    _tests_budget_slots_journal(before, after, value, asked, who, journal_path)
+    note = '' if value == asked else f' (clamped to {value}: the bounds are 1..{before["cores"]} cores)'
+    if after['source'] == 'env':
+        note += (f' — CLACOTO_TESTS_SLOTS={after["env_raw"]} still outranks the stored setting'
+                 ' and is in force until it is cleared')
+    return {'ok': True, 'path': path, 'old': before['count'], 'new': after['count'],
+            'stored': value, 'who': who, 'shadowed': after['source'] == 'env',
+            'message': f'the machine-wide full-suite slot cap is stored as {value}{note}'}
+
+
+def tests_budget_slot_count(env=None) -> int:
+    """How many full-suite runs a machine allows at once: env > the stored setting > default.
+
+    Search: how many full suite runs at once, slot cap override from the environment,
+    persisted slots setting precedence.
+    """
+    env = os.environ if env is None else env
+    return tests_budget_slots_state(env)['count']
 
 
 def tests_budget_holders(env=None, now=None) -> list:
     """The live slot holders: `[{'index', 'record', 'age'}]`, oldest first; dead owners skipped.
 
     Search: who holds the full-suite slots, list the running suite owners.
+
+    The walk covers every `full-*.json` in the slot dir — not only the current pool — so a holder
+    left over from a bigger cap (the cap was lowered while its run was live) still shows up.
     """
     env = os.environ if env is None else env
     now = float(now if now is not None else time.time())
+    folder = tests_budget_slot_dir(env)
+    paths = {idx: path for idx, path in _tests_budget_slot_paths(
+        folder, tests_budget_slot_count(env))}
+    try:
+        for spot in Path(folder).glob('full-*.json'):
+            m = re.fullmatch(r'full-(\d+)\.json', spot.name)
+            if m:
+                paths.setdefault(int(m.group(1)), spot)
+    except OSError:
+        pass                                   # no dir yet: nothing is held
     out = []
-    for idx, path in _tests_budget_slot_paths(tests_budget_slot_dir(env),
-                                              tests_budget_slot_count(env)):
+    for idx, path in sorted(paths.items()):
         rec = _tests_budget_slot_read(path, now)
         if rec is not None:
             out.append({'index': idx, 'record': rec, 'age': now - float(rec.get('started') or 0)})
@@ -349,11 +482,11 @@ def tests_budget_acquire(cwd='', env=None, out=None, sleep=None, deadline=None) 
 
     Search: acquire a full-suite slot lock, wait for a free suite slot and say for whom.
 
-    `O_CREAT|O_EXCL` per slot file, the record inside naming the owner (pid, repo, cwd, start,
-    why). A fresh lock owned by another is left alone; a dead pid's or one older than the stale
-    window is dropped and retaken — the run that left it is gone. When every slot stands held,
-    the wait is announced once with its holders and repeated on the announcement period, then
-    the poll resumes. `deadline` bounds the wait for tests; None means "until a slot frees".
+    `O_CREAT|O_EXCL` per slot file, the record inside naming the owner (pid, repo, cwd, branch,
+    start, why). A fresh lock owned by another is left alone; a dead pid's or one older than the
+    stale window is dropped and retaken — the run that left it is gone. When every slot stands
+    held, the wait is announced once with its holders and repeated on the announcement period,
+    then the poll resumes. `deadline` bounds the wait for tests; None means "until a slot frees".
 
     Args:
         cwd: the tree whose run takes the slot (names the holder).
@@ -363,9 +496,10 @@ def tests_budget_acquire(cwd='', env=None, out=None, sleep=None, deadline=None) 
         deadline: seconds to wait before answering None; None — wait forever.
 
     Returns:
-        dict or None: `{'path', 'index', 'count', 'active'}` for the held slot, or None when the
-        wait ended on the deadline or the slot dir is unwritable (the caller then runs
-        unscheduled — the cap never holds a machine hostage).
+        dict or None: `{'path', 'index', 'count', 'active', 'waited'}` for the held slot — `waited`
+        is the seconds spent in the loop — or None when the wait ended on the deadline or the slot
+        dir is unwritable (the caller then runs unscheduled — the cap never holds a machine
+        hostage).
     """
     env = os.environ if env is None else env
     out = out if out is not None else sys.stderr
@@ -373,6 +507,7 @@ def tests_budget_acquire(cwd='', env=None, out=None, sleep=None, deadline=None) 
     folder = tests_budget_slot_dir(env)
     count = tests_budget_slot_count(env)
     label = Path(str(cwd or os.getcwd())).name or 'repo'
+    branch = _tests_budget_branch(cwd or os.getcwd())
     started = time.monotonic()
     announced = last_note = 0.0
     while True:
@@ -400,8 +535,9 @@ def tests_budget_acquire(cwd='', env=None, out=None, sleep=None, deadline=None) 
                 return None
             with os.fdopen(fd, 'w', encoding='utf-8') as handle:
                 json.dump({'pid': os.getpid(), 'repo': label, 'cwd': str(cwd or os.getcwd()),
-                           'started': now}, handle)
-            return {'path': str(path), 'index': idx, 'count': count, 'active': len(holders) + 1}
+                           'branch': branch, 'started': now}, handle)
+            return {'path': str(path), 'index': idx, 'count': count, 'active': len(holders) + 1,
+                    'waited': round(time.monotonic() - started, 1)}
         if dropped:
             continue                           # a dead owner's slot just freed — retry at once
         if deadline is not None and time.monotonic() - started >= deadline:
@@ -528,12 +664,15 @@ def tests_budget_workers_apply(command, workers: int) -> list:
 
 
 def tests_budget_summary(env=None) -> str:
-    """One line answering 'what does the machine allow and who stands in it' (the CLI body).
+    """One line answering 'what does the machine allow, where from, and who stands in it' (the CLI body).
 
-    Search: show full-suite slot holders, tests budget status line.
+    Search: show full-suite slot holders, tests budget status line, slots cap source.
     """
+    env = os.environ if env is None else env
+    state = tests_budget_slots_state(env)
     holders = tests_budget_holders(env)
-    pool = f'{tests_budget_slot_count(env)} slot(s) at {tests_budget_slot_dir(env)}'
+    pool = (f'{state["count"]} slot(s) at {state["dir"]} '
+            f'(from {state["source"]}; bounds 1..{state["cores"]} cores)')
     if not holders:
         return f'{TESTS_BUDGET_MARK}: the machine is quiet — {pool}'
     return f'{TESTS_BUDGET_MARK}: {pool} — ' + _tests_budget_holders_line(
@@ -561,6 +700,69 @@ def _tests_budget_select(cwd):
         return None
     decision.setdefault('base', base)
     return decision or None
+
+
+def _tests_budget_branch(cwd) -> str:
+    """The checkout's current branch for a slot record — what card runs hold the pool; '' on trouble.
+
+    Search: branch of the repo holding a suite slot, slot record card name.
+
+    A detached HEAD, no git or a git that will not answer leaves the field empty: the record still
+    names the repo and the cwd, which is the worktree the DSH card lives in. Failure-soft: the
+    branch is a label on the lock, never a reason to skip taking it.
+    """
+    try:
+        return git_ref_branch(str(cwd or os.getcwd())) or ''
+    except (RuntimeError, OSError):
+        return ''
+
+
+def _tests_budget_slots_stored(env=None):
+    """The stored cap as an int; None when the file is absent, unreadable or out of bounds.
+
+    Search: read the stored slots setting, slots.json parse.
+
+    A value outside 1..cores (a bigger cap stored when the machine had more cores) is clamped,
+    not dropped — the setting says what the owner asked for; the cores bound says what today's
+    machine can honour.
+    """
+    env = os.environ if env is None else env
+    try:
+        raw = json.loads(Path(tests_budget_slots_path(env)).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    try:
+        got = int(raw.get('slots'))
+    except (TypeError, ValueError):
+        return None
+    if got < 1:
+        return None
+    return min(got, max(1, tests_budget_cores()))
+
+
+def _tests_budget_slots_journal(before, after, value, asked, who, journal_path) -> None:
+    """One `tests.slots.set` event for a stored cap: old→new effective, requested, who.
+
+    Search: tests.slots.set journal event, journal slot cap change old new who.
+
+    The write goes through the seam (rule 8 — the universal side names no core module): the core
+    subscriber journals it, honoring the off switch and the live target. A missing subscriber or a
+    journal that cannot be written never cancels the setting — the event is history, not a gate.
+    `journal_path`, when given, is the explicit target (tests).
+    """
+    try:
+        tests_seam.tests_seam_emit('tests.slots.set',
+                                   {'repo': 'clacoto', 'old': before['count'],
+                                    'new': after['count'], 'requested': asked,
+                                    'stored': value, 'who': who, 'source': after['source'],
+                                    'env_raw': after['env_raw'],
+                                    'shadowed': after['source'] == 'env'},
+                                   {'home': str(Path.home()), 'cwd': os.getcwd(),
+                                    'journal': str(journal_path or '')})
+    except Exception:                               # noqa: BLE001 — history, not a gate
+        pass
 
 
 def _tests_budget_narrow(asked, workers: int) -> str:
@@ -634,11 +836,25 @@ def _tests_budget_holders_line(holders) -> str:
 
 
 def _main(argv=None) -> int:
-    """CLI: who holds the full-suite slots right now."""
+    """CLI: who holds the full-suite slots now; `slots [N]` reads or sets the machine cap.
+
+    Search: tests budget cli, cct tests_.tests_budget slots command, show or set slot cap.
+    """
     ap = argparse.ArgumentParser(
         prog='tests_budget',
-        description='The test-run budget: show which full-suite slots of this machine are held.')
-    ap.parse_args(argv)
+        description='The test-run budget: show which full-suite slots of this machine are held, '
+                    'read or set the machine-wide cap (1..cores, stored next to the slot locks).')
+    ap.add_argument('command', nargs='?', default='status', choices=('status', 'slots'),
+                    help='status (default): the holders line; slots: the cap and where it comes '
+                         'from; slots N: persist the cap (CLACOTO_TESTS_SLOTS keeps precedence)')
+    ap.add_argument('value', nargs='?', default='',
+                    help='the number of slots to store (with `slots`)')
+    ns = ap.parse_args(argv)
+    if ns.command == 'slots' and str(ns.value or '') != '':
+        answer = tests_budget_slots_set(ns.value, who='cli')
+        print(f'{TESTS_BUDGET_MARK}: {answer["message"]}')
+        print(tests_budget_summary())
+        return 0 if answer['ok'] else 1
     print(tests_budget_summary())
     return 0
 

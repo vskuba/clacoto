@@ -17,6 +17,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[2]
@@ -101,10 +102,12 @@ def test_temp_home_child_writes_nothing_real(tmp_path):
 
 def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     """A real-home session with an explicit temp journal records exactly one `tests.run` event
-    there (never the real journal): the counts, the partial suite kind, the integrate trigger and
-    the fast marker — the `--fast` selection of the loop recorded at its source.
+    there (never the real journal): the counts, the partial suite kind, the integrate trigger, the
+    fast marker and the slot wait — the `--fast` selection and the wrapper's waited seconds
+    recorded at their source.
 
-    Search: tests run emission one event, suite run counts trigger journal write, fast marker.
+    Search: tests run emission one event, suite run counts trigger journal write, fast marker,
+    slot wait marker child env.
     """
     from clacoto.tests_ import tests_isolation as iso
     journal = tmp_path / 'events.jsonl'
@@ -115,7 +118,8 @@ def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     (foreign / 'test_x.py').write_text('def test_a():\n    assert True\n', encoding='utf-8')
     env = {**os.environ, 'HOME': str(iso._REAL_HOME), 'PYTHONPATH': str(SRC),
            'PYTHONDONTWRITEBYTECODE': '1', 'CLACOTO_JOURNAL_FILE': str(journal),
-           'CLACOTO_TESTS_TRIGGER': 'integrate', 'CLACOTO_TESTS_FAST': '1'}
+           'CLACOTO_TESTS_TRIGGER': 'integrate', 'CLACOTO_TESTS_FAST': '1',
+           'CLACOTO_TESTS_SLOT_WAIT': '42.3'}
     done = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                            str(foreign / 'test_x.py')],
                           cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
@@ -128,7 +132,49 @@ def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     assert payload['suite'] == 'partial'       # an explicit file argument narrows the run
     assert payload['trigger'] == 'integrate'   # the launcher's marker reached the plugin
     assert payload['fast'] is True             # the selected-run marker reached the event too
+    assert payload['slot_wait_s'] == 42.3      # and so did the wrapper's waited seconds
     assert payload['exitstatus'] == 0
+
+
+def test_slot_wait_marker_parses_junk_and_absence_to_zero(monkeypatch):
+    """The wrapper writes plain decimal seconds; a stray value or no marker reads 0.0. A run that
+    took its slot at once reports no `slot_wait_s` — the page counts waited runs, not a quiet pool.
+
+    Search: slot wait env parse fallback, run payload slot wait omission zero.
+    """
+    from clacoto.tests_ import tests_isolation as iso
+    monkeypatch.delenv(iso.TESTS_SLOT_WAIT_ENV, raising=False)
+    assert iso._clacoto_tests_env_seconds(iso.TESTS_SLOT_WAIT_ENV) == 0.0
+    monkeypatch.setenv(iso.TESTS_SLOT_WAIT_ENV, 'soon')
+    assert iso._clacoto_tests_env_seconds(iso.TESTS_SLOT_WAIT_ENV) == 0.0
+    monkeypatch.setenv(iso.TESTS_SLOT_WAIT_ENV, '15.4')
+    assert iso._clacoto_tests_env_seconds(iso.TESTS_SLOT_WAIT_ENV) == 15.4
+
+    class Opt:
+        file_or_dir = []
+        keyword = ''
+        markexpr = ''
+        numprocesses = 0
+
+    class Pm:
+        def get_plugin(self, name):
+            return type('T', (), {'stats': {'passed': [0]}})()
+
+    class Cfg:
+        rootpath = Path.cwd()
+        option = Opt()
+        pluginmanager = Pm()
+        _clacoto_tests_cwd = ''
+        _clacoto_tests_start = time.time() - 5
+        _clacoto_tests_slot_wait = 0.0
+
+    def payload():
+        return iso._clacoto_tests_run_payload(type('S', (), {'config': Cfg(),
+                                                             'testscollected': 1})(), 0)
+
+    assert 'slot_wait_s' not in payload()
+    Cfg._clacoto_tests_slot_wait = 41.7
+    assert payload()['slot_wait_s'] == 41.7
 
 
 def test_synthetic_home_detection(tmp_path):

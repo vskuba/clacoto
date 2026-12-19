@@ -20,8 +20,10 @@ with any of these optional keys:
   (the journal target resolved from the launch home and its env overrides). `context` carries
   ``home`` and ``cwd`` — the launch home and directory, as strings.
 * ``record(kind, payload, context)`` — called by the controller at session finish for each suite
-  event; the core writes it to the journal. Failure-soft: a subscriber that raises never breaks the
-  suite report.
+  event (`tests.run`, `tests.memory`), and by the run planner's slots setter for the machine
+  setting (`tests.slots.set`); the core writes it to the journal. Failure-soft: a subscriber that
+  raises never breaks the suite report. `context` may carry ``journal`` — an explicit target
+  overriding the captured one (what a test passes; a live caller leaves it empty).
 * ``relay(child_home, context)`` — called by the OS sandbox wrapper (`tests_sandbox`) after the
   sandboxed child exits, BEFORE its ephemeral home is removed. A sandboxed session captures its
   journal target from its own fresh temp `HOME`, so its suite events land in a home that is about
@@ -112,14 +114,16 @@ def tests_seam_configure(context) -> None:
 
 
 def tests_seam_emit(kind, payload, context) -> None:
-    """Hand one suite event to every subscriber's `record`; failure-soft, never breaks the report.
+    """Hand one `tests.*` event to every subscriber's `record`; failure-soft, never breaks the run.
 
-    Search: tests seam emit suite event, record tests run tests memory through subscribers.
+    Search: tests seam emit suite event, record tests run tests memory through subscribers,
+    slots set event through the seam.
 
     Args:
-        kind: the event kind (`tests.run`, `tests.memory`).
+        kind: the event kind (`tests.run`, `tests.memory`, `tests.slots.set`).
         payload: the event payload dict.
-        context: ``{'home': str, 'cwd': str}`` — the launch home and directory.
+        context: ``{'home': str, 'cwd': str, 'journal': str}`` — the launch home and directory;
+            `journal` (optional) names the explicit target for the write.
     """
     for sub in tests_seam_discover():
         hook = sub.get('record')

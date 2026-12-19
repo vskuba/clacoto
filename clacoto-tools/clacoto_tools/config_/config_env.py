@@ -320,12 +320,18 @@ CONFIG_ENV_VARS = (
                  'rewrite) — the escape hatch for measuring the machine',
                  owner='tests_/tests_budget.py'),
     ConfigEnvVar('CLACOTO_TESTS_SLOTS',
-                 'how many concurrent FULL-suite test runs one machine allows (the slot cap)',
+                 'how many concurrent FULL-suite test runs one machine allows (the slot cap) — '
+                 'outranks the stored setting beside the slot locks; the Tests page shows and '
+                 'changes the setting, this variable shadows it while it stands',
                  default='2', owner='tests_/tests_budget.py'),
     ConfigEnvVar('CLACOTO_TESTS_SLOT_DIR',
                  'where the full-suite slot locks live — one machine-wide pool the base sandbox '
-                 'contends for, under the base run dir',
+                 'contends for, under the base run dir; the slots setting file lives beside them',
                  default='~/.cache/clacoto/runs/full-suite', owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_SLOT_WAIT',
+                 'the seconds a full-suite run spent waiting for a slot — the budget wrapper marks '
+                 'the child, the isolation plugin reads it into the tests.run event',
+                 owner='tests_/tests_budget.py, tests_/tests_isolation.py'),
 
     ConfigEnvVar('CLAUDE_GATE_TEST_SANDBOX_PASS',
                  'release valve: skip the test-sandbox gate once (env or a command prefix)',
