@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-import clacoto.tool_.tool_find as find_module
+import clacoto.tool_.tool_find_roots as roots_module   # the roots law lives in its own leaf
 import clacoto.tool_.recipe.tool_recipe_block as block
 import clacoto.tool_.recipe.tool_recipe_search as search
 
@@ -27,7 +27,7 @@ def tree(tmp_path, monkeypatch):
         'why': 'hidden_step', 'why_text': 'sending to telegram is hidden from search',
         'note': 'the bot receives text', 'added': '2026-12-07'}, ensure_ascii=False) + '\n')
     monkeypatch.setenv('TOOL_RECIPE_DIR', str(tmp_path / '.recipe'))
-    monkeypatch.setattr(find_module, 'TOOL_CATALOG_ROOT', tmp_path)
+    monkeypatch.setattr(roots_module, 'TOOL_CATALOG_ROOT', tmp_path)
     monkeypatch.setattr(search, 'TOOL_RECIPE_SEMANTIC_CACHE', tmp_path / 'recipes.npz')
     return tmp_path
 

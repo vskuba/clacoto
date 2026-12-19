@@ -87,11 +87,11 @@ def test_unparseable_file_counts_as_alive(tree):
 
 def test_roots_default_to_search_roots(monkeypatch, tmp_path):
     """Without `roots` — the same auto-roots and shared layer as `tool_find` without `--root`."""
-    import clacoto.tool_.tool_find as find_module
+    import clacoto.tool_.tool_find_roots as roots_module   # the roots law lives in its leaf
     monkeypatch.delenv('TOOL_FIND_ROOTS', raising=False)
     monkeypatch.chdir(tmp_path)  # outside git: no auto-roots, the liveness measures the shared layer
     _write(tmp_path / 'web_/web_shot.py', 'def web_shot_capture(src, out): pass\n')
-    monkeypatch.setattr(find_module, 'TOOL_CATALOG_ROOT', tmp_path)
+    monkeypatch.setattr(roots_module, 'TOOL_CATALOG_ROOT', tmp_path)
 
     steps = _recipe('web_/web_shot.py:web_shot_capture', 'no_/gone.py:fn')
     annotated = live.tool_recipe_live(steps)

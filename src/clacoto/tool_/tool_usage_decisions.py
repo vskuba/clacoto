@@ -578,6 +578,31 @@ def tool_usage_decisions_pending(events: list, inventory: list | None = None, si
     return line
 
 
+def tool_usage_decisions_sections() -> dict:
+    """What this tile contributes to the usage table: the tool-decisions report and the finder.
+
+    Search: decisions report section provider, usage hub reads the decisions report, the findability
+    probe finder.
+
+    `probe` carries the layer's own finder: `tool_usage.tool_usage_catalog_probe` asks which catalog
+    tools the search cannot surface, and the search is this tile's business too (`_nearest_tools`
+    resolves it the same way) — the hub, which sits below the search floor, must not name it.
+    Contributing here is the contract of `usage_signals` (`docs/ecosystem.md` §3.3) turned one
+    floor inward: the hub reads the table `tool_usage_sections` collects, it imports no tile.
+    """
+    def _finder(query: str, limit: int, root=None, roots=()):
+        from clacoto.tool_.tool_find import tool_find
+        return tool_find(query, limit=limit, root=root, roots=list(roots or []))
+
+    return {'decisions': {'report': tool_usage_decisions, 'decide': tool_usage_decisions_decide,
+                          'format': tool_usage_decisions_format,
+                          'pending': tool_usage_decisions_pending, 'top': tool_usage_decisions_top,
+                          'signals': tool_usage_signals,
+                          'state_load': tool_usage_decisions_state_load,
+                          'suggest_name': _suggest_name_place},
+            'probe': {'find': _finder}}
+
+
 # ── implementation details ──
 
 

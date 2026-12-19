@@ -41,6 +41,10 @@ from clacoto.tool_.outcome.outcome import (OUTCOME_PLACEHOLDER, OutcomeRecord,
 from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_load,
                                                  outcome_store_trusted_drop, outcome_store_trusted_load,
                                                  outcome_store_trusted_one, outcome_store_trusted_save)
+# The report halves of the usage family reach each other through the sections table, not through
+# imports: this tile reads the decisions report and its naming rule from the table, and contributes
+# its own apply step there (`tool_usage_sections`).
+from clacoto.tool_.tool_usage_sections import tool_usage_sections_get
 
 # A create proposal needs the intent solved by hand repeatedly: a trusted own-code/shell record
 # (proven by a confirming line or two successful repeats — the M2 trust law) counts as 2+, an
@@ -261,8 +265,10 @@ def tool_usage_memory_place(record, root, bases=None, inventory=None) -> dict:
     names a project tool) is tied; a record with only layer-side references is generic; a record with
     no Look at all cannot prove universality, so it stays project. `{}` when no valid name forms.
     """
-    from clacoto.tool_.tool_usage_decisions import _suggest_name_place
-    suggest = _suggest_name_place(record.outcome, 1)
+    # the decisions tile owns the naming rule and contributes it to the table; no silent miss:
+    # without the tile the naming rule is absent, and an absent provider fails like the old
+    # failed import did rather than quietly returning no suggestion.
+    suggest = tool_usage_sections_get('decisions')['suggest_name'](record.outcome, 1)
     if not suggest:
         return {}
     name = suggest['name']
@@ -421,6 +427,19 @@ def tool_usage_memory_edit(intent, outcome='', root=None) -> dict:
     return out
 
 
+def tool_usage_memory_sections() -> dict:
+    """What this tile contributes to the usage table: the memory proposal's apply step.
+
+    Search: memory apply section provider, the usage hub reads the memory tile.
+
+    The usage hub's `--apply` runs the probe check of one memory proposal, which is this tile's
+    business; the hub reads it from the table instead of importing the tile (the tile reads the
+    usage journal, so the import would close the circle). The naming rule the proposal needs
+    comes from the decisions tile the same way.
+    """
+    return {'memory': {'apply': tool_usage_memory_apply}}
+
+
 # ── private helpers ──
 
 
@@ -561,12 +580,13 @@ def _memory_invalidate(path, bases=None):
     """Drop the process search caches after a tool edit so the probe ranks the fresh inventory.
 
     The file-based catalog cache invalidates itself by the edited file's stamp; the process caches
-    (`tool_find._ROOTS_SCAN`, the fingerprint memo) must be cleared by hand or the probe would rank
-    the pre-edit inventory. The find code version is unchanged (only a tool docstring moved).
+    (the roots inventory memo `tool_find_roots.TOOL_FIND_ROOTS_SCAN`, the fingerprint memo) must be
+    cleared by hand or the probe would rank the pre-edit inventory. The find code version is
+    unchanged (only a tool docstring moved).
     """
-    from clacoto.tool_ import tool_find as find_mod
     from clacoto.tool_ import tool_find_memory as mem_mod
-    find_mod._ROOTS_SCAN.clear()
+    from clacoto.tool_ import tool_find_roots as roots_mod
+    roots_mod.TOOL_FIND_ROOTS_SCAN.clear()
     mem_mod._FP_MEMO.clear()
 
 
@@ -583,9 +603,8 @@ def _main(argv=None) -> int:
     if not args.apply:
         ap.print_help()
         return 2
-    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions
     from clacoto.tool_.tool_usage import tool_usage_load
-    report = tool_usage_decisions(tool_usage_load(), [], light=False)
+    report = tool_usage_sections_get('decisions')['report'](tool_usage_load(), [], light=False)
     decision = next((d for d in report['decisions'] if d['id'] == args.apply), None)
     if decision is None:
         print(f'no active decision {args.apply}')

@@ -10,6 +10,8 @@ import pytest
 
 import clacoto.tool_.tool_find as find
 import clacoto.tool_.tool_find_memory as mem
+# the roots law (which layer a search falls back to) lives in its own leaf now
+import clacoto.tool_.tool_find_roots as roots
 import clacoto.tool_.tool_usage_memory as um
 from clacoto.tool_.outcome.outcome import (OutcomeRecord, outcome_avoid_tool, outcome_avoid_tool_keys,
                                            outcome_intent_id)
@@ -36,7 +38,8 @@ def proj(tmp_path, monkeypatch):
         '    Search: send a widget notification; notify a widget channel."""\n', encoding='utf-8')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv('TOOL_FIND_ROOTS', str(src))
-    monkeypatch.setattr(find, 'TOOL_CATALOG_ROOT', src)   # the temp catalog is the whole search world
+    # the layer default is read by the roots leaf since the roots law moved out of the hub
+    monkeypatch.setattr(roots, 'TOOL_CATALOG_ROOT', src)   # the temp catalog is the whole search world
     monkeypatch.setenv(mem.TOOL_FIND_CACHE_DIR_ENV, str(tmp_path / 'find-cache'))
     monkeypatch.delenv(mem.TOOL_FIND_MEMORY_ENV, raising=False)
     monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)

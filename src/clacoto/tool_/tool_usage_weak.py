@@ -249,6 +249,20 @@ def tool_usage_weak_under_roots(event: dict, roots: list) -> bool:
     return False
 
 
+def tool_usage_weak_sections() -> dict:
+    """What this tile contributes to the usage table: the missing-tools candidates section.
+
+    Search: weak candidates section provider, the usage hub reads the weak table.
+
+    The usage hub formats the summary and asks the table for the candidates block instead of
+    importing this module (which stands above the search floor that reads the hub). Contributing
+    here is the same contract an extension signs with `usage_signals` (`docs/ecosystem.md` §3.3),
+    one floor inward.
+    """
+    return {'weak': {'clusters': tool_usage_weak_clusters, 'table': tool_usage_weak_table,
+                     'under_roots': tool_usage_weak_under_roots}}
+
+
 # ── implementation details ──
 
 def _weak_canon(word: str) -> str:

@@ -22,6 +22,12 @@ is demoted when the last three finalized drafts all differ from it (drift, desig
 lints first — a STOP never writes. Journal events: `memory.draft` / `memory.trusted` /
 `memory.demoted` (stats later).
 
+The record, the store and the builder of an explicit (stated) draft live in `outcome_base.py`:
+`outcome.py` used to import this module while this module imported `outcome.py` back, and the
+search hub imports the confirmation route — that circle is what the leaf breaks. The builder is
+re-bound here under its historical name, so `outcome_draft_explicit` keeps answering from this
+module for the retro feed and for the tests.
+
 The Stop confirmation gate (`hooks/claude_hook/gate/claude_hook_gate_outcome.py`) blocks the turn
 once with `outcome_draft_block` — the unconfirmed-draft lines plus the exact `--note` commands — so
 the agent (not only the human) sees the confirmation ask; `--note "<query>" skip` dismisses a draft.
@@ -29,8 +35,6 @@ the agent (not only the human) sees the confirmation ask; `--note "<query>" skip
 `TOOL_USAGE_OFF=1` turns the automatic capture and the confirmation gate off (the usage journal's own
 switch); an explicit `--note` or retro statement still writes. Nothing here executes a Do step.
 """
-import hashlib
-import json
 import os
 import re
 import time
@@ -38,17 +42,26 @@ from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import CLACOTO_JOURNAL_OFF_ENV
 from clacoto.config_.config_root import CLACOTO_DIR
-from clacoto.tool_.outcome.outcome import (OUTCOME_LOOK_MAX, OUTCOME_QUERIES_MAX, OutcomeRecord,
-                                           outcome_intent_id, outcome_lint, outcome_note_fields,
-                                           outcome_phrase, outcome_placeholders, outcome_render)
-from clacoto.tool_.outcome.outcome_store import (OUTCOME_STORE_FOLDER, outcome_store_dirs,
-                                                 outcome_store_local_list, outcome_store_local_load,
-                                                 outcome_store_local_save, outcome_store_lock,
-                                                 outcome_store_root, outcome_store_trusted_drop,
-                                                 outcome_store_trusted_load, outcome_store_trusted_one,
-                                                 outcome_store_trusted_save,
-                                                 outcome_store_watermark_load,
-                                                 outcome_store_watermark_save)
+from clacoto.tool_.outcome.outcome_base import (
+    OUTCOME_DRAFT_LAST, OUTCOME_DRAFT_PROMOTE, OUTCOME_DRAFT_PROMOTE_STATED,
+    OUTCOME_DRAFT_STATED_SOURCES, OUTCOME_LOOK_MAX, OUTCOME_QUERIES_MAX, OUTCOME_STORE_FOLDER,
+    OutcomeRecord,
+    outcome_base_draft_explicit, outcome_base_draft_explicit as outcome_draft_explicit,
+    outcome_base_intent_id as outcome_intent_id, outcome_base_lint as outcome_lint,
+    outcome_base_note_fields as outcome_note_fields, outcome_base_phrase as outcome_phrase,
+    outcome_base_placeholders as outcome_placeholders, outcome_base_render as outcome_render,
+    outcome_base_store_dirs as outcome_store_dirs,
+    outcome_base_store_local_list as outcome_store_local_list,
+    outcome_base_store_local_load as outcome_store_local_load,
+    outcome_base_store_local_save as outcome_store_local_save,
+    outcome_base_store_lock as outcome_store_lock,
+    outcome_base_store_trusted_one as outcome_store_trusted_one,
+    outcome_base_store_trusted_load as outcome_store_trusted_load,
+    outcome_base_store_trusted_save as outcome_store_trusted_save,
+    outcome_base_store_root as outcome_store_root,
+    outcome_base_store_watermark_load as outcome_store_watermark_load,
+    outcome_base_store_watermark_save as outcome_store_watermark_save,
+    _outcome_draft_journal, _outcome_draft_settle, _outcome_draft_sig)
 from clacoto.tool_.tool_find_outcome import tool_find_outcome_actions, tool_find_outcome_collect
 from clacoto.tool_.tool_usage import tool_usage_event_live, tool_usage_name_key
 
@@ -56,31 +69,12 @@ from clacoto.tool_.tool_usage import tool_usage_event_live, tool_usage_name_key
 OUTCOME_DRAFT_KIND_MAP = {'used': 'tool', 'other': 'other-tool', 'own_code': 'own-code',
                           'shell': 'shell', 'web': 'web', 'subagent': 'subagent',
                           'answer': 'answer-only'}
-# Identical successful drafts that earn trust without a confirmation (design P2).
-OUTCOME_DRAFT_PROMOTE = 2
-# A STATED outcome — the solver's own words, not an inference — earns trust at once. The card-driven
-# half of this machine's work (DSH board sessions, probe and worktree searches) is synthetic by the
-# live rule and never repeats as a LIVE draft, so an inference-only bar pins every such project's
-# trusted store empty by construction. The alternative — letting card searches count repeats — was
-# rejected as the less safe rule: a card's scratch queries would fabricate repetition evidence in a
-# store that recon showed already misplaced. Here the trust is one person's assertion: a wrong stated
-# outcome can mislead until it is healed, rather than nothing ever being trusted. The healing paths
-# all stay: the promotion lints (a STOP never writes), a restated correction replaces the record, a
-# `--note` confirms over it, drift demotes after three differing finalized drafts, and the dashboard
-# forgets it by id (`tool_usage_memory` forget).
-OUTCOME_DRAFT_PROMOTE_STATED = 1
-# Draft sources whose outcome is a statement, not an inference (see OUTCOME_DRAFT_PROMOTE_STATED).
-OUTCOME_DRAFT_STATED_SOURCES = ('retro',)
-# The finalized drafts kept for the drift test (the last three, design P3).
-OUTCOME_DRAFT_LAST = 3
 # The show check's ceiling: never more than this many lines per Stop (one per new search).
 OUTCOME_DRAFT_SHOW_MAX = 3
 # The transcript tools whose input path is a Look reference (paths read).
 OUTCOME_DRAFT_READ_TOOLS = ('Read', 'Glob', 'Grep')
 # A Do argv line is cut to this length (the pattern's line ceiling).
 OUTCOME_DRAFT_ARGV_MAX = 200
-
-
 def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=None) -> int:
     """The record check's body: build/update the drafts of the finds the watermark has not closed.
 
@@ -330,42 +324,6 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
     return True, outcome_render(record) + f'\nTrusted record written: {path}'
 
 
-def outcome_draft_explicit(root, query: str, record, source='retro', session='') -> str:
-    """Record an explicit draft (a retro statement, a solver's own words) — finalized at once.
-
-    Search: record an explicit outcome draft, retro draft, solver stated outcome, stated retro
-    trusted at once.
-
-    The draft is successful and final by construction (the solver said it): a statement is trusted
-    at its first finalization (`OUTCOME_DRAFT_PROMOTE_STATED`, the lint still gates the write) — an
-    inference built by `outcome_draft_refresh` is not, it must repeat (`OUTCOME_DRAFT_PROMOTE`).
-    A restated correction of the same intent replaces the trusted record; drift, a `--note` edit over
-    it and the dashboard forget remain the ways back.
-    `session` — the owning session the statement belongs to (a card's id when the retro feed
-    hands a card's answer): the draft is shown only under that session, so a card-born statement
-    never blocks the orchestrator's Stop gate (item 3). Empty — keep the stored session, or none.
-    Returns the intent id, or '' when the store could not be written.
-    """
-    intent = outcome_intent_id(query)
-    record = OutcomeRecord.from_dict(record).to_dict()
-    now = time.time()
-    try:
-        with outcome_store_lock(root, intent):
-            state = outcome_store_local_load(root, intent) or {}
-            queries = list(dict.fromkeys((state.get('queries') or []) + [query]))
-            state.update({'intent': intent, 'query': query, 'record': record,
-                          'sig': _outcome_draft_sig(record), 'find_t': now,
-                          'session': session or state.get('session') or '', 'worked': True, 'final': True,
-                          'shown': False, 'source': source,
-                          'queries': queries[:OUTCOME_QUERIES_MAX], 't': now})
-            event_kind = _outcome_draft_settle(root, intent, state) or 'memory.draft'
-            outcome_store_local_save(root, intent, state)
-    except OSError:
-        return ''
-    _outcome_draft_journal(event_kind, intent, query, record)
-    return intent
-
-
 def _outcome_draft_record(find: dict, info: dict, actions: list, events: list,
                           end: float, root) -> tuple:
     """One find's draft record from the classifier kind and the window actions; (record, worked)."""
@@ -393,52 +351,6 @@ def _outcome_draft_record(find: dict, info: dict, actions: list, events: list,
     record = {'outcome': outcome_phrase(query), 'kind': kind, 'do': do, 'look': look,
               'avoid': avoid, 'guard': '', 'queries': [query]}
     return record, worked
-
-
-def _outcome_draft_settle(root, intent: str, state: dict) -> str:
-    """Finalize a draft: count repeats, promote it once proven, demote on drift.
-
-    Proof depends on the source: a STATED draft (`OUTCOME_DRAFT_STATED_SOURCES` — the solver's own
-    words, final and worked by construction) is trusted at its first finalization, and a restated
-    correction replaces the trusted record directly; an inferred draft must repeat identically
-    (`OUTCOME_DRAFT_PROMOTE`). All three paths lint first — a STOP keeps the draft, never writes.
-
-    Returns the journal kind to emit ('memory.trusted' / 'memory.demoted') or '' — the caller
-    journals once.
-    """
-    sig = state.get('sig') or ''
-    if state.get('last_sig') == sig:
-        state['repeats'] = int(state.get('repeats') or 0) + 1
-    else:
-        state['repeats'] = 1
-    state['last_sig'] = sig
-    state['last'] = ((state.get('last') or []) + [sig])[-OUTCOME_DRAFT_LAST:]
-    stated = state.get('source') in OUTCOME_DRAFT_STATED_SOURCES
-    trusted = outcome_store_trusted_one(root, intent)
-    if trusted is not None:
-        tsig = _outcome_draft_sig(trusted)
-        last = state.get('last') or []
-        if len(last) >= OUTCOME_DRAFT_LAST and all(s != tsig for s in last):
-            outcome_store_trusted_drop(root, intent)
-            state['repeats'] = 1
-            state.pop('trust', None)
-            return 'memory.demoted'
-        if stated and sig and sig != tsig and state.get('worked'):
-            record = state.get('record') or {}                  # the solver corrected their statement
-            stops = [f for f in outcome_lint(record, root=root) if f['level'] == 'stop']
-            if not stops and outcome_store_trusted_save(root, intent, record):
-                state['trust'] = 'stated'
-                return 'memory.trusted'
-            return ''
-        return ''
-    need = OUTCOME_DRAFT_PROMOTE_STATED if stated else OUTCOME_DRAFT_PROMOTE
-    if state.get('worked') and int(state.get('repeats') or 0) >= need:
-        record = state.get('record') or {}
-        stops = [f for f in outcome_lint(record, root=root) if f['level'] == 'stop']
-        if not stops and outcome_store_trusted_save(root, intent, record):
-            state['trust'] = 'stated' if stated else 'repeats'  # the page tells an assertion from an inference
-            return 'memory.trusted'
-    return ''
 
 
 def _outcome_draft_under(cwd, root, memo=None) -> bool:
@@ -562,18 +474,3 @@ def _outcome_draft_show_line(state: dict) -> str:
     note = f'Outcome: {phrase}' if phrase else 'Outcome: ...'
     command = f'cct find --note {shlex.quote(query)} {shlex.quote(note)}'
     return f'Memory draft (unconfirmed): "{shown}" → {kind}. Confirm: {command}'
-
-
-def _outcome_draft_sig(record) -> str:
-    """The pattern signature of a record (the query keys excluded — they grow, the pattern repeats)."""
-    data = OutcomeRecord.from_dict(record).to_dict()
-    data.pop('queries', None)
-    return hashlib.sha1(json.dumps(data, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()[:16]
-
-
-def _outcome_draft_journal(kind: str, intent: str, query: str, record: dict) -> None:
-    """One memory lifecycle event to the unified journal — failure-soft, never throws."""
-    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
-    clacoto_journal_append(kind, {'intent': intent, 'query': query,
-                                  'outcome_kind': record.get('kind', ''),
-                                  'outcome': record.get('outcome', '')})

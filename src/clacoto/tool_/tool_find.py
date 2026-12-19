@@ -65,11 +65,8 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path by itself
 
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,
-                               CLACOTO_SRC_LEGACY_NAME, CLACOTO_TOOLS_NAME, CLACOTO_SUBMODULE_DIR,
-                               PROJECT_LEGACY_ENTRY, clacoto_tool_dirs, project_entry_shown)
-from clacoto.tool_.tool_catalog import (TOOL_CATALOG_NESTED_SRC, TOOL_CATALOG_ROOT, tool_catalog,
-                                tool_catalog_cli_mark, tool_catalog_covers,
-                                tool_catalog_namespace)
+                               PROJECT_LEGACY_ENTRY, project_entry_shown)
+from clacoto.tool_.tool_catalog import (tool_catalog, tool_catalog_cli_mark, tool_catalog_namespace)
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
@@ -83,11 +80,20 @@ from clacoto.tool_.tool_find_score import (TOOL_FIND_CONFIDENT_COVERAGE, TOOL_FI
                                    TOOL_FIND_WEAK, TOOL_FIND_WEAK_WEIGHT, _is_test, _ru_en_map, _stem,
                                    _tokens, tool_find_score_confidence as tool_find_confidence,
                                    tool_find_score_is_self as tool_find_is_self,
-                                   tool_find_score_query_groups as tool_find_query_groups)
+                                   tool_find_score_query_groups as tool_find_query_groups,
+                                   tool_find_score_translate_ru as tool_find_translate_ru)
+# The search roots law lives in its own leaf (it needs the catalog, not the hub). The hub
+# re-exports every name, so `_roots`/`_scan`/`_tag`/`_ROOTS_SCAN` keep answering from here.
+from clacoto.tool_.tool_find_roots import (TOOL_FIND_ROOTS_ENV, TOOL_FIND_ROOTS_SCAN as _ROOTS_SCAN,
+                                   tool_find_roots as _roots, tool_find_roots_auto as _auto_roots,
+                                   tool_find_roots_declaration_only as _declaration_only_root,
+                                   tool_find_roots_extensions as _extension_roots,
+                                   tool_find_roots_git_toplevel as _git_toplevel,
+                                   tool_find_roots_has_namespaces as _has_namespaces,
+                                   tool_find_roots_scan as _scan, tool_find_roots_tag as _tag)
 
 TOOL_FIND_LIMIT = 12
 TOOL_FIND_CARD_TOP = 3          # how many findings the short card shows (a normal call)
-TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # extra roots, os.pathsep
 # The past project entry — an address marker: its presence in a folder means "a project
 # lives here", but the call is already `cct` from the plugin (`project_entry_shown`).
 TOOL_FIND_ENTRY = 'cct'        # the entry name is shared: the plugin puts it on PATH
@@ -122,8 +128,6 @@ TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:src/clacoto|tools/[a-z0-9_]+|plugin
 # is background; above the ceiling the contribution stops growing, so a single typo in
 # the inventory cannot outweigh a name.
 TOOL_FIND_RARE = 1.5
-
-_ROOTS_SCAN: dict[str, list[dict]] = {}  # a root's inventory once per process — see `_scan`
 
 
 def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
@@ -505,43 +509,6 @@ def tool_find_synonym_lines() -> list:
             continue
 
     return lines
-
-
-def tool_find_translate_ru(query: str) -> str:
-    """Translate a Cyrillic query to English words through `tool_find_ru_en.txt`.
-
-    Search: translate a cyrillic query to english, russian query to english words, translate the search query
-
-    Latin words pass through as they are; each Cyrillic word is looked up in the map in the
-    order: the word as it is → its stem (`_stem`) → the longest prefix key of length ≥ 4
-    (so an inflected "снимком" is found by the "снимок" entry). Words without a map entry
-    stay as they are — the search still runs on them. A query without Cyrillic or an empty
-    one is returned unchanged.
-    """
-    if not TOOL_FIND_CYRILLIC.search(query):
-        return query
-
-    pairs = _ru_en_map()
-    if not pairs:
-        return query
-
-    out: list[str] = []
-    for raw in query.replace('.,;:!?()[]{}«»"\'…', ' ').split():
-        word = raw.strip('-–—').lower().replace('ё', 'е')
-        if not word:
-            continue
-        if not TOOL_FIND_CYRILLIC.search(word):
-            out.append(word)                             # Latin passes through
-            continue
-        hit = pairs.get(word) or pairs.get(_stem(word))
-        if hit is None:
-            for length in range(len(word), 3, -1):       # longest prefix key, len ≥ 4
-                hit = pairs.get(word[:length])
-                if hit is not None:
-                    break
-        out.extend(hit.split() if hit else [word])
-
-    return ' '.join(dict.fromkeys(out)) if out else query
 
 
 def tool_find_shared_concepts(query_a: str, query_b: str) -> int:
@@ -946,167 +913,9 @@ def _head(item: dict) -> str:
     return head + f"  [{item['root']}]" if 'root' in item else head
 
 
-def _declaration_only_root(base: Path) -> bool:
-    """A root with only project declarations: the project has no topics there and none is promised.
-
-    A core-only project after the layer move: `.clacoto/tools` is set up for the search
-    declaration, real `*_` topics have not appeared there yet — there is no indexable
-    content, but it is not a layout error. An empty or ghost root does not lose the
-    warning: without declarations it stays empty.
-    """
-    try:
-        kids = [p for p in base.iterdir() if p.is_dir() and p.name.endswith('_')]
-    except OSError:
-        return False
-    return bool(kids) and all(p.name in TOOL_CATALOG_NESTED_SRC for p in kids)
-
-
-def _roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
-    """Search roots: project ones first, installed extensions next, the shared layer last.
-
-    A root is a directory whose subdirectories are namespaces (like `clacoto` itself: the
-    `ci_/` package with `ci_*.py` files); the inventory is taken by the same `tool_catalog`,
-    there is no separate scanner for the project. Duplicate paths count once. Duplicate
-    containment counts once too: a root inside a root (`src` of the checkout beside the
-    checkout itself) is a second inventory of the same files — the outer root is kept, the
-    inner goes out before the scan, without losing a record; a root the outer walk does not
-    index (`.clacoto/tools` inside the project — the branch is pruned there) stays. A missing
-    or empty **project** root is not an error: it goes into `skipped`; an empty shared layer
-    silently gives an empty output, as before.
-
-    Args:
-        extra: roots from `--root`; the paths from `TOOL_FIND_ROOTS` are added to them.
-        root: the shared layer; empty — the one where `tool_catalog` lives.
-
-    Returns:
-        (bases, skipped): bases — `{base, tag, default, records}` in ranking order;
-        skipped — the paths of the skipped **given** project roots.
-    """
-    default = Path(root) if root else TOOL_CATALOG_ROOT
-    if isinstance(extra, (str, Path)):  # one root as a string must not break apart character by character
-        extra = [extra]
-    given = [item for item in (extra or []) if str(item).strip()]
-    env = os.environ.get(TOOL_FIND_ROOTS_ENV, '')
-    given += [item for item in env.split(os.pathsep) if item.strip()]
-
-    bases: list[dict] = []
-    skipped: list[str] = []
-    seen: set[str] = set()
-    # The given roots turn off the auto-search: since the human named the roots — the order is theirs.
-    todo = [(item, True) for item in given]
-    todo += [(item, False) for item in ([] if given else _auto_roots())]
-    # Installed extensions are machine-wide, like the layer itself: their tool roots are
-    # searched even when the human named project roots (docs/ecosystem.md, base ← extensions).
-    todo += [(item, False) for item in _extension_roots()]
-    todo.append((default, False))
-
-    candidates: list[tuple[Path, bool]] = []
-    for item, is_project in todo:
-        base = Path(item).resolve()
-        if str(base) in seen:
-            continue
-        seen.add(str(base))
-        candidates.append((base, is_project))
-
-    # A root inside another root is inventoried by the outer walk already — the inner one
-    # is dropped before the scan, so the tree is walked once, not twice.
-    todo = [(base, is_project) for base, is_project in candidates
-            if not any(tool_catalog_covers(other, base) for other, _ in candidates
-                       if other != base)]
-
-    for base, is_project in todo:
-        records = _scan(base)
-        if not records:
-            if is_project and not _declaration_only_root(base):
-                skipped.append(str(base))
-            continue
-
-        bases.append({
-            'base': base,
-            'tag': _tag(base),
-            'default': str(base) == str(Path(default).resolve()),
-            'records': records,
-        })
-
-    # The order decides the ties: the project roots before the shared layer, inside the order — as given.
-    bases.sort(key=lambda item: item['default'])
-
-    return bases, skipped
-
-
-def _scan(base: Path) -> list[dict]:
-    """A root's inventory once per process: the header and the search both call `_roots`.
-
-    The cache lives until the end of the run — for the CLI it is seconds of saving without
-    losing freshness (files do not change within one run). The output copies records, the
-    cache is not dirtied.
-    """
-    if not base.is_dir():
-        return []
-    if str(base) not in _ROOTS_SCAN:
-        _ROOTS_SCAN[str(base)] = tool_catalog(base)
-    return _ROOTS_SCAN[str(base)]
-
-
-def _auto_roots() -> list[Path]:
-    """The project root by itself, from cwd: `.clacoto/` (or `src/` for un-migrated) of the git toplevel, full of namespaces.
-
-    The global instruction calls the search from the project directory without `--root`;
-    without this auto-root the project tools (`.clacoto/provider_/…`) stay invisible, and
-    the agent writes its own over the ready-made. No git, no roots, or no `*_` in them —
-    not a warning, but silence: cwd can be any directory.
-    """
-    top = _git_toplevel(Path.cwd())
-    if top is None:
-        return []
-    return [base for base in clacoto_tool_dirs(top) if _has_namespaces(base)]
-
-
-@lru_cache(maxsize=1)
-def _extension_roots() -> tuple:
-    """Tool roots of installed extensions, once per process — discovery is failure-soft.
-
-    The base names no extension: it discovers whatever declares the `clacoto.extensions`
-    entry point and adds the roots each registration declares (`docs/ecosystem.md`). A
-    broken or absent discovery is an empty tuple, never a crash of the search.
-    """
-    try:
-        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots
-        return tuple(clacoto_extensions_tool_roots())
-    except Exception:  # noqa: BLE001 — an extension must never knock the search down
-        return ()
-
-
-def _git_toplevel(start: Path) -> Path | None:
-    """The nearest ancestor with `.git` — the same as `git rev-parse --show-toplevel`."""
-    for base in (start, *start.parents):
-        if (base / '.git').exists():
-            return base
-    return None
-
-
-def _has_namespaces(base: Path) -> bool:
-    """A tool directory — a root if it holds directories like `dashboard_/` under it."""
-    if not base.is_dir():
-        return False
-    return any(p.is_dir() and len(p.name) > 1 and p.name.endswith('_')
-               for p in base.iterdir())
-
-
 def _roots_line(bases: list[dict]) -> str:
     """The output header: which roots really went through the search, in ranking order."""
     return 'Search roots: ' + ', '.join(f"[{base['tag']}]" for base in bases)
-
-
-def _tag(base: Path) -> str:
-    """The short root label for the output: `acme-service-ai/.clacoto/tools`, `clacoto`."""
-    base = Path(base).resolve()
-    if base.name in (CLACOTO_SUBMODULE_DIR, 'py_modules'):
-        return base.name                                    # the layer checkout: short, by name
-    if base.parent.name == CLACOTO_DIR \
-            and base.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME):
-        return f'{base.parent.parent.name}/{CLACOTO_DIR}/{base.name}'  # `.clacoto/tools` — two levels up
-    return f'{base.parent.name}/{base.name}' if base.parent.name else (base.name or '.')
 
 
 def _run(base: Path, where: str, runner: str = '') -> str:

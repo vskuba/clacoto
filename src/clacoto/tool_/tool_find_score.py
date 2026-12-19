@@ -4,8 +4,9 @@ The scoring leaf of the find family: the word kernel, the verdict thresholds, th
 Search: find scoring kernel, confidence verdict thresholds, query word match groups, stemming leaf.
 
 Every entry point of the search needs the same three things and nothing else: how a query becomes
-comparable words (`_tokens`, `_stem`, the Russian → English map), how a hit's weight and coverage
-become a verdict (`tool_find_score_confidence` over the thresholds below), and which records are tests or
+comparable words (`_tokens`, `_stem`, the Russian → English map and its fold
+`tool_find_score_translate_ru`), how a hit's weight and coverage become a verdict
+(`tool_find_score_confidence` over the thresholds below), and which records are tests or
 the search itself (`_is_test`, `tool_find_score_is_self`). They live here — a pure kernel that imports
 nothing from `clacoto` — so the hub (`tool_find`), the journal, the semantic top-up and any future
 consumer may take them at the top level without closing a circle back to the hub.
@@ -187,6 +188,45 @@ def tool_find_score_is_self(where: str) -> bool:
 
 
 # --- the private helpers: the word kernel at work ---
+
+def tool_find_score_translate_ru(query: str) -> str:
+    """Translate a Cyrillic query to English words through `tool_find_ru_en.txt`.
+
+    Search: translate a cyrillic query to english, russian query to english words, translate the search query
+
+    The map applied to a whole query — it lives with the map itself (`_ru_en_map`, `_stem`,
+    `TOOL_FIND_CYRILLIC` are all in this kernel), so a consumer that only needs the fold does not
+    pull the search hub. Latin words pass through as they are; each Cyrillic word is looked up in
+    the map in the order: the word as it is → its stem (`_stem`) → the longest prefix key of
+    length ≥ 4 (so an inflected "снимком" is found by the "снимок" entry). Words without a map
+    entry stay as they are — the search still runs on them. A query without Cyrillic or an empty
+    one is returned unchanged.
+    """
+    if not TOOL_FIND_CYRILLIC.search(query):
+        return query
+
+    pairs = _ru_en_map()
+    if not pairs:
+        return query
+
+    out: list[str] = []
+    for raw in query.replace('.,;:!?()[]{}«»"\'…', ' ').split():
+        word = raw.strip('-–—').lower().replace('ё', 'е')
+        if not word:
+            continue
+        if not TOOL_FIND_CYRILLIC.search(word):
+            out.append(word)                             # Latin passes through
+            continue
+        hit = pairs.get(word) or pairs.get(_stem(word))
+        if hit is None:
+            for length in range(len(word), 3, -1):       # longest prefix key, len ≥ 4
+                hit = pairs.get(word[:length])
+                if hit is not None:
+                    break
+        out.extend(hit.split() if hit else [word])
+
+    return ' '.join(dict.fromkeys(out)) if out else query
+
 
 def _tokens(text: str) -> list[str]:
     """Words of a string: lower case, `ё`→`е`, without short words and without filler words.

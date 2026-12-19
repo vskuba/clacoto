@@ -12,7 +12,7 @@ import shutil
 
 import pytest
 
-import clacoto.tool_.tool_find as find_module
+import clacoto.tool_.tool_find_roots as roots_module   # the roots law lives in its own leaf
 import clacoto.tool_.recipe.tool_recipe_search as search
 
 
@@ -34,7 +34,7 @@ def tree(tmp_path, monkeypatch):
         'why': 'split', 'why_text': 'query and dump are two steps'},
         ensure_ascii=False) + '\n')
     monkeypatch.setenv('TOOL_RECIPE_DIR', str(tmp_path / '.recipe'))
-    monkeypatch.setattr(find_module, 'TOOL_CATALOG_ROOT', tmp_path)  # the shared layer — the fixture
+    monkeypatch.setattr(roots_module, 'TOOL_CATALOG_ROOT', tmp_path)  # the shared layer — the fixture
     monkeypatch.setattr(search, 'TOOL_RECIPE_SEMANTIC_CACHE', tmp_path / 'recipes.npz')
     return tmp_path
 

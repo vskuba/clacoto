@@ -18,6 +18,7 @@ from clacoto.tool_.tool_find import (TOOL_FIND_LIMIT, TOOL_FIND_ROOTS_ENV, tool_
                              tool_find_card, tool_find_map, tool_find_semantic_needed,
                              tool_find_text)
 import clacoto.tool_.tool_find as tf_module
+import clacoto.tool_.tool_find_roots as roots_module   # the roots law lives in its own leaf
 import clacoto.tool_.tool_find_steps as steps_module
 
 REPO = Path(__file__).resolve().parents[3]
@@ -262,7 +263,7 @@ def test_extension_tool_roots_are_searched_even_with_given_roots(tmp_path, layer
         def ext_thing(x):
             """An extension tool."""
     ''')
-    monkeypatch.setattr(tf_module, '_extension_roots', lambda: (ext,))
+    monkeypatch.setattr(roots_module, 'tool_find_roots_extensions', lambda: (ext,))
 
     bases, _ = tf_module._roots([tmp_path / 'proj'], root=layer)
 

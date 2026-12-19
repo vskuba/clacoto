@@ -87,6 +87,12 @@ from clacoto.tool_.tool_usage_journal import tool_usage_journal_event_live as to
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_load as tool_usage_load
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_name_key as tool_usage_name_key
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_short_map as tool_usage_short_map
+# The report halves (`tool_usage_weak`, `tool_usage_decisions`, `tool_usage_memory`) sit ABOVE the
+# search floor, and the search floor reads this hub — so the hub importing them closed a circle over
+# the whole usage family. They contribute into a table instead (`tool_usage_sections`, the core twin
+# of the `usage_signals` contract in docs/ecosystem.md §1) and this module reads the table: the
+# writer, the stats and the CLI stay here, the report sections arrive from the tiles that own them.
+from clacoto.tool_.tool_usage_sections import tool_usage_sections_get
 
 # A run within this window after a search counts as its outcome: the search "worked".
 TOOL_USAGE_WINDOW_MIN = 10
@@ -245,15 +251,18 @@ def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> 
         `{'package.module:function': rank | 0}`.
     """
     from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
-    from clacoto.tool_.tool_find import tool_find, tool_find_is_self
+    from clacoto.tool_.tool_find_score import tool_find_score_is_self
+    finder = (tool_usage_sections_get('probe') or {}).get('find')
     base = root or TOOL_CATALOG_ROOT
     inventory = [{'module': f'{tool_catalog_module_name(r["where"])}:{r["name"]}', 'summary': r.get('summary', '')}
                  for r in tool_catalog(base)
                  if r.get('kind') == 'func' and r.get('summary') and not r['name'].startswith(('_', 'test_'))
                  and not r['where'].endswith('_test.py')
                  # `main` is the CLI entry, not a tool; the search excludes itself from the output on purpose
-                 and r['name'] != 'main' and not tool_find_is_self(r['where'])]
-    return tool_usage_probe(inventory, lambda q, n: tool_find(q, limit=n, root=base, roots=[]),
+                 and r['name'] != 'main' and not tool_find_score_is_self(r['where'])]
+    if finder is None:
+        return {}
+    return tool_usage_probe(inventory, lambda q, n: finder(q, limit=n, root=base, roots=[]),
                             limit, key=tool_usage_func_key)
 
 
@@ -476,12 +485,12 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
         names = stats['idle'][key]
         if names:
             lines += ['', f'{len(names)} {text}:'] + [f'  {name}' for name in names]
-    if stats.get('weak_events'):
-        from clacoto.tool_.tool_usage_weak import tool_usage_weak_clusters, tool_usage_weak_table
-        clusters = tool_usage_weak_clusters(stats['weak_events'], stats.get('runs_at') or (),
-                                            jaccard=jaccard)
-        lines += ['', tool_usage_weak_table(clusters, top=None if weak_all else top,
-                                            all_projects=all_projects)]
+    weak = tool_usage_sections_get('weak')
+    if stats.get('weak_events') and weak:
+        clusters = weak['clusters'](stats['weak_events'], stats.get('runs_at') or (),
+                                    jaccard=jaccard)
+        lines += ['', weak['table'](clusters, top=None if weak_all else top,
+                                    all_projects=all_projects)]
     elif stats.get('weak'):
         lines += ['', 'Weak queries — no tool or the description uses the wrong words:'] + [
             f'  "{q}"' for q in list(dict.fromkeys(stats['weak']))[-10:]]
@@ -556,16 +565,21 @@ def _main(argv=None) -> int:
               f'{len(ranks) - len(lost)}; not findable by their own description: {len(lost)}')
         print('\n'.join(f'  {name}' for name in lost))
         return 1 if lost else 0
-    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide,
-                                             tool_usage_decisions_format, tool_usage_decisions_pending,
-                                             tool_usage_decisions_top, tool_usage_signals,
-                                             tool_usage_decisions_state_load)
+    # The decisions report and the memory proposal are tiles' sections (`tool_usage_sections`),
+    # not imports of this hub: the hub reads the table, the tiles filled it when they loaded.
+    dec = tool_usage_sections_get('decisions')
+    mem = tool_usage_sections_get('memory')
+    weak_tile = tool_usage_sections_get('weak')
+    (tool_usage_decisions, tool_usage_decisions_decide, tool_usage_decisions_format,
+     tool_usage_decisions_pending, tool_usage_decisions_top, tool_usage_signals,
+     tool_usage_decisions_state_load) = (dec['report'], dec['decide'], dec['format'], dec['pending'],
+                                         dec['top'], dec['signals'], dec['state_load'])
     cross = bool(a.all_projects or a.roots)
     scope = 'all-projects' if cross else 'project'
     events = tool_usage_load(a.file, a.days, '' if cross else a.project)
     if a.roots:
-        from clacoto.tool_.tool_usage_weak import tool_usage_weak_under_roots
-        events = [e for e in events if tool_usage_weak_under_roots(e, a.roots)]
+        under_roots = weak_tile['under_roots']
+        events = [e for e in events if under_roots(e, a.roots)]
     if not a.with_synthetic:
         events = [e for e in events if tool_usage_event_live(e)]
     weights = json.loads(a.weights) if a.weights else None
@@ -574,13 +588,12 @@ def _main(argv=None) -> int:
     common = dict(days=a.days, scope=scope, jaccard=a.jaccard, remove_days=a.remove_days,
                   weights=weights, with_synthetic=a.with_synthetic)
     if a.apply:
-        from clacoto.tool_.tool_usage_memory import tool_usage_memory_apply
         report = tool_usage_decisions(events, [], signals, state, light=False, **common)
         decision = next((d for d in report['decisions'] if d['id'] == a.apply), None)
         if decision is None:
             print(f'no active decision {a.apply}', file=sys.stderr)
             return 2
-        result = tool_usage_memory_apply(decision)
+        result = mem['apply'](decision)
         print(result['text'] or result['error'])
         return 0 if result['ok'] else 1
     if a.decide:
