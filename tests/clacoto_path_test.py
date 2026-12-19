@@ -140,6 +140,40 @@ def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch)
     assert done.stdout.strip() == 'a'                         # the layer lives without the registry too
 
 
+def test_plugin_install_records_carry_the_newest_fields(tmp_path, monkeypatch):
+    """The rich registry reader adds version + stamps so a caller can pick the newest record; the flat one keeps `(name, installPath)`.
+
+    Search: plugin install records version stamps, newest registry record fields.
+
+    A cache holds several versions of a plugin and the registry can list more than one record
+    per name; only the record fields mark which install is newest. `_plugin_install_entries`
+    stays the plain `(name, installPath)` projection the floors and sidecar already trust.
+    """
+    from clacoto_path import _plugin_install_entries, _plugin_install_records
+
+    monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
+    home = tmp_path / 'home'
+    (home / '.claude' / 'plugins').mkdir(parents=True)
+    (home / '.claude' / 'plugins' / 'installed_plugins.json').write_text(json.dumps({'plugins': {
+        'two@mp': [{'scope': 'user', 'installPath': str(tmp_path / 'two' / '0.1.5'), 'version': '0.1.5',
+                    'lastUpdated': '2026-01-01T00:00:00.000Z', 'installedAt': '2025-12-01T00:00:00.000Z'},
+                   {'scope': 'user', 'installPath': str(tmp_path / 'two' / '0.1.9'), 'version': '0.1.9',
+                    'lastUpdated': '2026-02-01T00:00:00.000Z', 'installedAt': '2026-01-05T00:00:00.000Z'}],
+        'one@mp': {'scope': 'user', 'installPath': str(tmp_path / 'one'), 'version': '1.0'},
+    }}), encoding='utf-8')
+
+    records = _plugin_install_records(str(home))
+    assert records == [
+        ('two', str(tmp_path / 'two' / '0.1.5'), '0.1.5',
+         '2026-01-01T00:00:00.000Z', '2025-12-01T00:00:00.000Z'),
+        ('two', str(tmp_path / 'two' / '0.1.9'), '0.1.9',
+         '2026-02-01T00:00:00.000Z', '2026-01-05T00:00:00.000Z'),
+        ('one', str(tmp_path / 'one'), '1.0', '', ''),
+    ]
+    # the flat projection is unchanged: same name/install pairs, stamps dropped
+    assert _plugin_install_entries(str(home)) == [(r[0], r[1]) for r in records]
+
+
 def test_plugin_enabled_settings_rule(tmp_path):
     """Enablement rule: user, project on top, `local` on top of the project, explicit false — false."""
     from clacoto_path import clacoto_path_plugin_enabled

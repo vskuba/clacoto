@@ -230,10 +230,11 @@ def _tool_stats_machinery_roots() -> set:
 
     Two sources, both discovered and never named: the layer's own checkout (the repository around
     the module this leaf lives in, which a wheel install has not) and the tool roots of the
-    installed extensions — the entry-point registrations and the enabled plugins' stats sidecars —
-    each resolved to its MAIN checkout so a worktree of a plugin counts as the plugin. The
-    collection root is deliberately NOT here: the project the report runs for is a project.
-    Failure-soft: a broken registry contributes nothing.
+    installed extensions — the one resolver the search uses, `tool_find_roots_extension_rows`
+    (entry-point registrations ∪ the enabled plugins' sidecars) — each resolved to its MAIN
+    checkout so a worktree of a plugin counts as the plugin. The collection root is deliberately
+    NOT here: the project the report runs for is a project. Failure-soft: a broken registry
+    contributes nothing.
     """
     global _tool_stats_machinery_cache
     from clacoto.config_.config_root import (config_root_layer_checkout,  # noqa: PLC0415
@@ -245,10 +246,8 @@ def _tool_stats_machinery_roots() -> set:
     if layer is not None:
         bases.append(layer)
     try:
-        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots  # noqa: PLC0415
-        from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_plugin_tool_roots  # noqa: PLC0415
-        bases.extend(Path(one) for one in clacoto_extensions_tool_roots())
-        bases.extend(Path(one) for one in clacoto_stats_plugin_tool_roots())
+        from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows  # noqa: PLC0415
+        bases.extend(root for root, _name in tool_find_roots_extension_rows())
     except Exception:                    # noqa: BLE001 — discovery is context, never fatal
         pass
     out = set()
@@ -820,6 +819,8 @@ def _tool_stats_known_roots(root: str = '') -> list:
 
     The Tests page counts tool-file coverage over these repos. Read by the hub and by
     `tool_stats_memory`; the Development page that also read them is gone (owner 19.12).
+    The extension roots come from the one resolver the search uses
+    (`tool_find_roots_extension_rows` — entry points ∪ plugin sidecars).
     """
     from clacoto.config_.config_root import (config_root_layer_checkout,  # noqa: PLC0415
                                              config_root_main_root)
@@ -828,12 +829,8 @@ def _tool_stats_known_roots(root: str = '') -> list:
     if layer is not None:
         bases.append(layer)
     try:
-        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots  # noqa: PLC0415
-        from clacoto.clacoto.clacoto_stats_sections import (clacoto_stats_plugin_tool_roots,  # noqa: PLC0415
-                                                            clacoto_stats_sidecar_tool_roots)
-        bases.extend(Path(one) for one in clacoto_extensions_tool_roots())
-        bases.extend(Path(one) for one in clacoto_stats_plugin_tool_roots())
-        bases.extend(Path(one) for one in clacoto_stats_sidecar_tool_roots())
+        from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows  # noqa: PLC0415
+        bases.extend(root for root, _name in tool_find_roots_extension_rows())
     except Exception:                    # noqa: BLE001 — discovery is optional context, never fatal
         pass
     out, seen = [], set()
@@ -847,6 +844,8 @@ def _tool_stats_known_roots(root: str = '') -> list:
             seen.add(key)
             out.append(main)
     return out
+
+
 def _tool_stats_root(root: str = '', project: str = '') -> str:
     """Project root: explicit, or the git top of the current folder; a worktree climbs to the main folder."""
     if root:

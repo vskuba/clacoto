@@ -502,11 +502,10 @@ def _retro_floor(base: dict) -> tuple:
     if base.get('default'):
         return ('layer', '')
     try:
-        from clacoto.clacoto.clacoto_extensions import clacoto_extensions  # noqa: PLC0415
-        for ext in clacoto_extensions():
-            if any(str(Path(item).resolve()) == str(base['base'])
-                   for item in (ext.get('tool_roots') or [])):
-                return ('plugin', str(ext.get('name') or base['base'].name))
+        from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows  # noqa: PLC0415
+        for root, name in tool_find_roots_extension_rows():   # both install modes, named
+            if str(Path(root).resolve()) == str(base['base']):
+                return ('plugin', name or base['base'].name)
     except Exception:  # noqa: BLE001 — discovery is failure-soft by contract
         pass
     tag = str(base.get('tag') or '')

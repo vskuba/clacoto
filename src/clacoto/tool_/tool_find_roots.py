@@ -1,10 +1,14 @@
 """
 Which roots a project's tool catalog lives on — the search roots, without the search.
 
-Search: project tool roots, the search roots law, which folders hold a catalog, root inventory once per run.
+Search: project tool roots, the search roots law, which folders hold a catalog, root inventory once
+per run, extension tool roots resolver.
 
 `tool_find` searches the roots this module names: the project's own `.clacoto/tools` (or the
-legacy `src`), the roots installed extensions declare, and the shared layer. It is a catalog
+legacy `src`), the roots installed extensions declare, and the shared layer.
+`tool_find_roots_extension_rows` is the ONE resolver of extension tool roots — the
+`clacoto.extensions` entry points ∪ the sidecar roots of the installed plugins (the plugin mode,
+`docs/ecosystem.md`) — used by the search floors and by the usage stats alike. It is a catalog
 law, not a ranking law — it needs `tool_catalog`, `project` and `clacoto_extensions`, and nothing
 of the search hub. It lives here for the consumers that stand below the hub and may not import
 it: the outcome record (`outcome_base` asks it which Do modules the catalog knows), the recipe
@@ -132,17 +136,53 @@ Search: auto tool roots from cwd, project clacoto tools folder, find the project
     return [base for base in clacoto_tool_dirs(top) if tool_find_roots_has_namespaces(base)]
 
 
+def tool_find_roots_extension_rows() -> list:
+    """(tool root, extension name) rows of every installed extension — the one resolver the search and the stats share.
+
+Search: extension tool root rows, entry points union plugin sidecars, which extension owns a root, newest installed plugin version.    Two sources, both discovered and neither named (rule 6, `docs/ecosystem.md`): the
+    `clacoto.extensions` entry-point registrations (pip mode) and the sidecar `tool_roots` of
+    the installed enabled plugins (plugin mode — the registry names them, the newest installed
+    record per plugin). The roots keep their declaring extension's name so the Retro chip can
+    say `plugin: <name>` for a tool that lives on a sidecar floor. De-duplicated by real path,
+    entry points first; each source is failure-soft on its own — a broken discovery contributes
+    nothing, never a crash.
+
+    Returns:
+        list[tuple[Path, str]]: existing root directories with the extension name, in order.
+    """
+    rows: list[tuple] = []
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions
+        for extension in clacoto_extensions():
+            for root in extension['tool_roots']:
+                rows.append((root, str(extension.get('name') or '')))
+    except Exception:  # noqa: BLE001 — a broken pip-mode discovery adds no floor
+        pass
+    try:
+        from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_plugin_tool_root_rows
+        rows.extend(clacoto_stats_plugin_tool_root_rows())
+    except Exception:  # noqa: BLE001 — a broken registry adds no floor
+        pass
+    out, seen = [], set()
+    for root, name in rows:
+        key = os.path.realpath(str(root))
+        if key not in seen:
+            seen.add(key)
+            out.append((root, name))
+    return out
+
+
 @lru_cache(maxsize=1)
 def tool_find_roots_extensions() -> tuple:
     """Tool roots of installed extensions, once per process — discovery is failure-soft.
 
 Search: extension tool roots, installed plugin floors to search, discover extension roots.    The base names no extension: it discovers whatever declares the `clacoto.extensions`
-    entry point and adds the roots each registration declares (`docs/ecosystem.md`). A
-    broken or absent discovery is an empty tuple, never a crash of the search.
+    entry point AND whatever the installed plugin registry lists with a sidecar
+    (`docs/ecosystem.md`) — one resolver, `tool_find_roots_extension_rows`. A broken or
+    absent discovery is an empty tuple, never a crash of the search.
     """
     try:
-        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots
-        return tuple(clacoto_extensions_tool_roots())
+        return tuple(root for root, _name in tool_find_roots_extension_rows())
     except Exception:  # noqa: BLE001 — an extension must never knock the search down
         return ()
 

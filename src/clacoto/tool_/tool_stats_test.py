@@ -901,9 +901,9 @@ def test_model_origin_three_valued(tmp_path, monkeypatch):
     install = tmp_path / 'install'
     (install / 'bin').mkdir(parents=True)
     (install / 'bin' / 'dsh-board').write_text('#!/bin/sh\n', encoding='utf-8')
-    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_tool_roots', lambda: [])
-    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_tool_roots',
-                        lambda: [str(root)])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions', lambda: [])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_tool_root_rows',
+                        lambda: [(root, 'fake-ext')])
     monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections._plugin_sidecars',
                         lambda: [('fake-ext', str(install), {})])
     names = ['claude_.session.claude_session_goal', 'dsh_.dsh_board_cli', 'dsh-board',

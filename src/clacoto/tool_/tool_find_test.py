@@ -272,17 +272,53 @@ def test_extension_tool_roots_are_searched_even_with_given_roots(tmp_path, layer
     assert any(h['name'] == 'ext_thing' for h in hits)
 
 
-def test_extension_discovery_failure_is_silent(tmp_path, layer, monkeypatch):
-    """A broken discovery adds no root and never knocks the search down: the guard lives in
-    `_extension_roots`, so the discovery it calls is what raises here."""
+def test_extension_rows_are_one_resolver_both_modes(tmp_path, monkeypatch):
+    """The one resolver of extension roots: entry-point roots first, the enabled plugins' sidecar
+    roots next, each row named by its extension; one real path declared twice counts once."""
     from clacoto.clacoto import clacoto_extensions as ce
+    from clacoto.clacoto import clacoto_stats_sections as cs
+    pip_root = tmp_path / 'pip' / 'src'
+    pip_root.mkdir(parents=True)
+    twin = tmp_path / 'twin'
+    twin.symlink_to(pip_root)                              # the same real path, another spelling
+    plugin_root = tmp_path / 'plug' / 'scripts'
+    plugin_root.mkdir(parents=True)
+    monkeypatch.setattr(ce, 'clacoto_extensions', lambda: [
+        {'name': 'pip-ext', 'tool_roots': [pip_root]}, {'name': 'twin-ext', 'tool_roots': [twin]}])
+    monkeypatch.setattr(cs, 'clacoto_stats_plugin_tool_root_rows',
+                        lambda: [(plugin_root, 'plug-ext'), (pip_root, 'dup')])
+
+    rows = roots_module.tool_find_roots_extension_rows()
+
+    assert [(str(root), name) for root, name in rows] == [
+        (str(pip_root), 'pip-ext'), (str(plugin_root), 'plug-ext')]
+
+
+def test_extension_discovery_failure_is_silent(tmp_path, layer, monkeypatch):
+    """A broken discovery never knocks the search down: each source of the resolver is wrapped
+    on its own — the one that raises contributes nothing, the other still lands its floor."""
+    from clacoto.clacoto import clacoto_extensions as ce
+    from clacoto.clacoto import clacoto_stats_sections as cs
     tf_module._extension_roots.cache_clear()
+    ext = tmp_path / 'plug' / 'scripts'
+    _write(ext / 'plug_/plug_tool.py', '''
+        def plug_tool(x):
+            """A plugin tool."""
+    ''')
 
     def _boom():
         raise RuntimeError('boom')
-    monkeypatch.setattr(ce, 'clacoto_extensions_tool_roots', _boom)
+
+    monkeypatch.setattr(ce, 'clacoto_extensions', _boom)
+    monkeypatch.setattr(cs, 'clacoto_stats_plugin_tool_root_rows', lambda: [(ext, 'plug')])
+    bases, _ = tf_module._roots(root=layer)
+    assert [b['base'] for b in bases] == [ext.resolve(), layer.resolve()]
+
+    monkeypatch.setattr(cs, 'clacoto_stats_plugin_tool_root_rows', _boom)
+    tf_module._extension_roots.cache_clear()
     bases, _ = tf_module._roots(root=layer)
     assert [b['base'] for b in bases] == [layer.resolve()]
+    tf_module._extension_roots.cache_clear()
 
 
 def test_covers_rule(tmp_path):

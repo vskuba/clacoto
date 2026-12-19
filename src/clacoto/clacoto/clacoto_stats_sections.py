@@ -56,7 +56,9 @@ interpreter) would silently lose every extension section. The second source is a
 `path` is a plugin-relative directory added to `sys.path` for the import (it must stay inside the
 plugin); `module`/`factory` name the same registration object the entry point resolves to. The
 optional `tool_roots` (plugin-relative) declare the extension's tool roots for the same plugin
-mode — `clacoto_stats_plugin_tool_roots` serves them to the stats origin classification. Only
+mode — `clacoto_stats_plugin_tool_root_rows` serves them to the one extension-root resolver
+(`tool_.tool_find_roots.tool_find_roots_extension_rows`), which the search floors and the stats
+origin classification share; only the newest installed record of a plugin contributes. Only
 ENABLED installed plugins are read (the `clacoto_path` settings decision, the same one the plugin
 floors use). Entry points win a duplicate section id; the sidecar fills what they cannot see.
 
@@ -151,31 +153,50 @@ def clacoto_stats_sections() -> list:
     return out
 
 
-def clacoto_stats_plugin_tool_roots() -> list:
-    """The tool roots the installed enabled plugins declare in their stats sidecar (plugin mode).
+def clacoto_stats_plugin_tool_root_rows() -> list:
+    """`(tool root, plugin name)` rows the installed enabled plugins declare in their sidecar (plugin mode).
 
-    Search: plugin tool roots from sidecar, extension tool roots plugin mode, stats origin roots.
+    Search: plugin tool root rows, which plugin declares a tool root, extension tool roots plugin
+    mode, newest installed plugin version roots.
 
     The optional `tool_roots` of `.clacoto/stats_sections.json` — plugin-relative directories,
-    resolved inside the install path. They mirror the `clacoto.extensions` entry-point tool roots
-    for a plugin that is never pip-installed, so the stats origin classification (layer / project /
-    extension) sees the extension's namespaces under the hook interpreter too. Failure-soft: a
-    missing/broken sidecar contributes nothing.
+    resolved inside the install path (the same containment gate as the sidecar sections). They
+    mirror the `clacoto.extensions` entry-point tool roots for a plugin that is never pip-installed,
+    so the shared resolver `tool_.tool_find_roots.tool_find_roots_extension_rows` (the search's
+    floors AND the stats origin classification) sees the extension's namespaces under the hook
+    interpreter too. Only the NEWEST installed record of a plugin contributes (the cache keeps old
+    versions; they declare the same namespaces, stale). Failure-soft: a missing/broken sidecar
+    contributes nothing; the base names no plugin — the registry does.
 
     Returns:
-        list[str]: absolute existing directories, deduplicated, in registry order.
+        list[tuple[Path, str]]: existing root directories with the registry name of their plugin,
+        deduplicated by real path, in registry order.
     """
     out, seen = [], set()
-    for _name, install, data in _plugin_sidecars():
+    newest = _plugin_newest_installs()
+    for name, install, data in _plugin_sidecars():
+        if newest and newest.get(name, install) != install:
+            continue                     # a stale record of a plugin the registry lists newer
         for rel in data.get('tool_roots') or []:
             floor = _sidecar_inside(install, rel)
             if floor is None or not floor.is_dir():
                 continue
-            key = str(floor)
+            key = os.path.realpath(str(floor))
             if key not in seen:
                 seen.add(key)
-                out.append(key)
+                out.append((floor, name))
     return out
+
+
+def clacoto_stats_plugin_tool_roots() -> list:
+    """The plugin-mode tool roots, flat paths — the rows above without the names.
+
+    Search: plugin tool roots from sidecar, stats origin roots.
+
+    Returns:
+        list[str]: absolute existing directories, deduplicated, in registry order.
+    """
+    return [str(floor) for floor, _name in clacoto_stats_plugin_tool_root_rows()]
 
 
 def clacoto_stats_sections_collect(window: dict, registrations: list | None = None) -> list:
@@ -340,6 +361,27 @@ def _plugin_sidecars() -> list:
         if isinstance(data, dict) and data.get('contract') == CLACOTO_STATS_SECTIONS_CONTRACT:
             out.append((name, install, data))
     return out
+
+
+def _plugin_newest_installs() -> dict:
+    """Plugin name → the install path of its NEWEST installed registry record; empty when unreadable.
+
+    The cache directory keeps old versions and the registry can list several records per name;
+    the newest wins by version (`X.Y[.Z]` as ints), then the record's update and install stamps,
+    then the order of appearance.
+    """
+    try:
+        from clacoto.clacoto.clacoto_extensions import _version_tuple  # noqa: PLC0415 — one parser
+        from clacoto_path import _plugin_install_records
+        best = {}
+        for index, (name, install, version, last_updated, installed_at) in enumerate(
+                _plugin_install_records(os.path.expanduser('~'))):
+            key = (_version_tuple(version), last_updated, installed_at, index)
+            if name not in best or key > best[name][0]:
+                best[name] = (key, install)
+        return {name: one[1] for name, one in best.items()}
+    except Exception:  # noqa: BLE001 — no records: no filtering, the sidecar rows stand
+        return {}
 
 
 def _plugin_sidecar_sections() -> list:

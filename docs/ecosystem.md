@@ -191,10 +191,17 @@ extension = {
   factory), normalizes it to the schema, drops a wrong `contract`, a duplicate name, or a
   `min_base_version` newer than the installed base, and is **failure-soft**: a missing,
   broken or throwing entry point degrades to "not present", never crashes the base.
-* `clacoto_extensions_tool_roots()` returns the existing root directories, flat.
+* `clacoto_extensions_tool_roots()` returns the existing root directories of the
+  entry-point registrations, flat (the pip mode).
+* `tool_find_roots.tool_find_roots_extension_rows()` is the **one resolver of extension tool
+  roots** the search and the stats share: entry points ∪ the installed plugins' sidecar
+  `tool_roots` (§3.5), each row carrying the name of the extension that declared it,
+  de-duplicated by real path, the newest installed plugin record only. The base names no
+  plugin — it reads whatever the installations registry lists.
 * `tool_find._roots` appends those roots (after project roots, before the shared layer), so
   an extension tool is found and runnable exactly like a base tool, marked with its root
-  label. The roots are searched even when the human named project roots — an installed
+  label; a tool living on a sidecar floor reads as `plugin: <name>` in the Retro section.
+  The roots are searched even when the human named project roots — an installed
   extension is machine-wide, like the layer itself. Discovery is cached per process and
   wrapped failure-soft (`tool_find._extension_roots`).
 
@@ -210,9 +217,10 @@ entry point registers and **one** discovery path (`importlib.metadata`) serves b
 pip/submodule and the plugin mode. A manifest-declared `clacoto` block carrying the same
 fields is the fallback for a plugin that is never pip-installed; the schema is identical, so
 an extension author writes one registration and both installation modes consume it. For the
-**report sections** (and the stats origin's tool roots) the implemented plugin-mode bridge is the
-committed `.clacoto/stats_sections.json` sidecar of §3.5 — it needs no pip install and works under
-the hook interpreter that runs the hourly self-refresh.
+**report sections** and for the extension **tool roots** (the search's floors and the stats origin —
+§3.1, §3.5) the implemented plugin-mode bridge is the committed `.clacoto/stats_sections.json`
+sidecar of §3.5 — it needs no pip install and works under the hook interpreter that runs the
+hourly self-refresh.
 
 ### 3.2 Hooks and skills
 
@@ -388,10 +396,13 @@ normalizes, filters on the window and merges same-intent rows with `clacoto_retr
 (`clacoto.clacoto.clacoto_stats_sections`), failure-soft and time-boxed like the sections. The
 base names no extension: no sources installed, the section rides on the session rows alone.
 * `tool_roots[]` (optional) — the extension's tool-root directories, plugin-relative, resolved
-  inside the install path. The report's **origin** classifier reads them
-  (`clacoto_stats_plugin_tool_roots()`) so a tool launched from an extension is attributed to the
-  *extension*, not to a project, even under the hook interpreter where `clacoto.extensions` entry
-  points are likewise absent.
+  inside the install path. They feed the one resolver `tool_find_roots_extension_rows()`
+  (`clacoto_stats_plugin_tool_roots()` is its flat projection): the **search** puts these floors
+  between the project and the layer, so a plugin's tools are findable by `cct find`, and the
+  report's **origin** classifier attributes a tool launched from an extension to the *extension*
+  — even under the hook interpreter where `clacoto.extensions` entry points are likewise absent.
+  Only the **newest installed record** of a plugin contributes its roots (the cache keeps old
+  versions; they declare the same namespaces, stale).
 * The base reads the sidecar only for a plugin that is **enabled** in the Claude Code settings and
   whose manifest **depends on clacoto** (the same gates as the plugin floors, `clacoto_path`). A
   missing, broken or wrong-contract file declares nothing — failure-soft. The base names no

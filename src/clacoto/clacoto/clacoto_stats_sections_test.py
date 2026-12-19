@@ -280,6 +280,72 @@ def test_plugin_tool_roots_come_from_the_sidecar(tmp_path, monkeypatch):
     assert roots == [str((install / 'scripts').resolve())]
 
 
+def test_plugin_tool_root_rows_name_the_plugin(tmp_path, monkeypatch):
+    """The rows carry the registry plugin name — the search floor's Retro chip reads it."""
+    _points(monkeypatch, [])
+    install, _mod = _fake_plugin(tmp_path, monkeypatch, name='fake-ext')
+    assert cs.clacoto_stats_plugin_tool_root_rows() == [(install.resolve() / 'scripts', 'fake-ext')]
+
+
+def test_plugin_tool_roots_take_the_newest_record_only(tmp_path, monkeypatch):
+    """Several installed records per plugin — only the newest version's sidecar roots count.
+
+    The cache keeps old versions and the registry can list them all; a stale record declares
+    the same namespaces at an old path. The version wins over the update stamps; a name absent
+    from the readable records keeps its rows (no filtering, not a guess).
+    """
+    _points(monkeypatch, [])
+    home = tmp_path / 'home'
+    (home / '.claude' / 'plugins').mkdir(parents=True)
+    installs = {}
+    for ver in ('0.1.5', '0.1.9'):
+        install = tmp_path / 'install' / ver
+        (install / '.claude-plugin').mkdir(parents=True)
+        (install / '.clacoto').mkdir()
+        (install / 'scripts').mkdir()
+        (install / '.claude-plugin' / 'plugin.json').write_text(
+            json.dumps({'name': 'fake-ext', 'dependencies': ['clacoto']}), encoding='utf-8')
+        (install / '.clacoto' / 'stats_sections.json').write_text(
+            json.dumps({'contract': 1, 'tool_roots': ['scripts']}), encoding='utf-8')
+        installs[ver] = install
+    # the OLD record is the last-updated one: the version must win the pick
+    (home / '.claude' / 'plugins' / 'installed_plugins.json').write_text(json.dumps({'plugins': {
+        'fake-ext@mp': [
+            {'installPath': str(installs['0.1.9']), 'version': '0.1.9',
+             'lastUpdated': '2026-01-01T00:00:00.000Z'},
+            {'installPath': str(installs['0.1.5']), 'version': '0.1.5',
+             'lastUpdated': '2026-12-01T00:00:00.000Z'}]}}), encoding='utf-8')
+    (home / '.claude' / 'settings.json').write_text(
+        json.dumps({'enabledPlugins': {'fake-ext@mp': True}}), encoding='utf-8')
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    assert cs.clacoto_stats_plugin_tool_roots() == [str((installs['0.1.9'] / 'scripts').resolve())]
+
+
+def test_plugin_tool_roots_stay_when_records_are_unreadable(tmp_path, monkeypatch):
+    """No readable records (a wheel ships no `clacoto_path`, a broken registry): no filtering.
+
+    The newest-record rule is a refinement, not a gate — with nothing to compare, the sidecar
+    rows the plugin gates already let through stand, deduplicated by real path.
+    """
+    _points(monkeypatch, [])
+    install, _mod = _fake_plugin(tmp_path, monkeypatch)
+    monkeypatch.setattr(cs, '_plugin_newest_installs', lambda: {})
+    assert cs.clacoto_stats_plugin_tool_root_rows() == [(install.resolve() / 'scripts', 'fake-ext')]
+
+
+def test_plugin_tool_roots_dedup_by_real_path(tmp_path, monkeypatch):
+    """Two sidecar rows naming the same directory — one row survives."""
+    _points(monkeypatch, [])
+    install, _mod = _fake_plugin(tmp_path, monkeypatch)
+    (install / '.clacoto' / 'stats_sections.json').write_text(json.dumps(
+        {'contract': 1, 'tool_roots': ['scripts', os.path.join('scripts', '..') + os.sep + 'scripts']}),
+        encoding='utf-8')
+    assert cs.clacoto_stats_plugin_tool_root_rows() == [(install.resolve() / 'scripts', 'fake-ext')]
+
+
 def test_model_folds_a_sidecar_section_and_overview_kpi(tmp_path, monkeypatch):
     """The model discovers the sidecar section and the Overview gains its first KPI (sourced)."""
     _points(monkeypatch, [])

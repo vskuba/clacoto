@@ -308,12 +308,31 @@ def test_where_a_tool_lives_takes_the_first_floor_carrying_the_name(monkeypatch)
                   'records': [{'name': 'main', 'where': 'src/clacoto/deploy_/deploy_precheck_main.py'}]}],
                 [])
     monkeypatch.setattr('clacoto.tool_.tool_find._roots', _roots_stub)
-    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions', lambda: [])
+    monkeypatch.setattr('clacoto.tool_.tool_find_roots.tool_find_roots_extension_rows', lambda: [])
     assert _WHERE('deploy_precheck_main')[:2] == ('project', 'cashier')
     found = _WHERE('clacoto.deploy_.deploy_precheck_main')
     assert found[0] == 'layer'                                                   # module key → layer
     assert found[2] == 'clacoto.deploy_.deploy_precheck_main'
     assert _WHERE('nothing_like_it') == ('', '', '')
+
+
+def test_plugin_mode_floor_names_the_plugin(monkeypatch):
+    """A tool on an installed plugin's sidecar floor answers `plugin: <name>` on the Retro chip.
+
+    The floor is plugin mode (never pip-installed, no entry point), so its name comes from the
+    one resolver's rows — the shared registry entry, not a base-held constant. The chip and the
+    search agree because the resolver IS the search's extension floor.
+    """
+    from pathlib import Path
+    floor = Path('/home/vasyl/.claude/plugins/cache/mp/fake-ext/0.1.9/scripts').resolve()
+
+    def _roots_stub(extra=None, root=None):
+        return ([{'base': floor, 'tag': '0.1.9/scripts', 'default': False,
+                  'records': [{'name': 'dsh_board', 'where': 'dsh_/dsh_board.py'}]}], [])
+    monkeypatch.setattr('clacoto.tool_.tool_find._roots', _roots_stub)
+    monkeypatch.setattr('clacoto.tool_.tool_find_roots.tool_find_roots_extension_rows',
+                        lambda: [(floor, 'fake-ext')])
+    assert _WHERE('dsh_board')[:2] == ('plugin', 'fake-ext')
 
 
 def test_new_tool_spanning_projects_is_universal(monkeypatch):

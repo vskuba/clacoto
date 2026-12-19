@@ -96,9 +96,14 @@ def clacoto_extensions_report() -> list:
 
 
 def clacoto_extensions_tool_roots() -> list:
-    """The tool roots of every installed extension, flat — what the search appends.
+    """The tool roots of every installed extension (pip mode), flat — the registrations' half.
 
     Search: extension tool roots for cct find, extension search roots.
+
+    The search and the stats walk the ONE resolver `tool_.tool_find_roots
+    .tool_find_roots_extension_rows`, which pairs these roots with the installed plugins'
+    sidecar roots (the plugin mode, `docs/ecosystem.md`); this function serves the entry-point
+    registrations only — the shape frozen for extensions (§4.1).
 
     Returns:
         list[Path]: existing root directories, in discovery order, deduplicated by path.

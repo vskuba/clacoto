@@ -5,6 +5,7 @@ inventory of four hundred files does not take part in the gluing check — here 
 base does with its result. A live call remains where the base is responsible for the format whole:
 the `Search roots:` header is compared with `tool_find`'s own output.
 """
+import os
 import subprocess
 import sys
 import textwrap
@@ -362,8 +363,13 @@ def test_show_header_is_the_line_the_shared_cli_prints(project):
         # otherwise the subprocess writes the search into the real `~/.cache/tool_usage`. The heavy
         # semantic/recipe/memory subsystems stay off: the test compares the lexical header line only,
         # and the minimal-env child must not load the bge-m3 encoder from the real home's model cache.
+        # HOME is carried explicitly: an env-less child falls back to the pwd home and would then
+        # discover the machine's installed extensions (the search's plugin floors are machine-wide),
+        # while the test process runs under the isolation plugin's clean HOME — the two must agree.
         cwd=project.parent, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1',
-                                 'TOOL_FIND_SEMANTIC': '0', 'TOOL_RECIPE': '0', 'TOOL_FIND_MEMORY': '0'},
+                                 'TOOL_FIND_SEMANTIC': '0', 'TOOL_RECIPE': '0', 'TOOL_FIND_MEMORY': '0',
+                                 'HOME': str(Path.home()),
+                                 'CLAUDE_CONFIG_DIR': os.environ.get('CLAUDE_CONFIG_DIR', '')},
         capture_output=True, text=True, timeout=120)
 
     assert proc.returncode == 0, proc.stderr

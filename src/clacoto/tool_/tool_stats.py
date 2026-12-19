@@ -2161,8 +2161,9 @@ def _tool_stats_origin_resolver(modules: set):
     Search: tool origin layer project extension, classify run origin, extension tool namespaces.
 
     Layer: the base inventory modules (and the `clacoto.` prefix). Extension: the module
-    addresses of the discovered extension tool roots — the `clacoto.extensions` entry points
-    plus the installed plugins' sidecar roots (the plugin mode the hourly refresh runs in).
+    addresses of the discovered extension tool roots — the one resolver the search uses
+    (`tool_find_roots_extension_rows`: the `clacoto.extensions` entry points ∪ the installed
+    plugins' sidecar roots, the plugin mode the hourly refresh runs in).
     A historical prefix is peeled segment by segment: `claude_.session.X` graduated into the
     session plugin whose root declares the `session` namespace, so `session.X` matches there.
     A dotless console name (`dsh-board`) matches an executable shim in an installed extension
@@ -2172,11 +2173,9 @@ def _tool_stats_origin_resolver(modules: set):
     """
     ext_modules, ext_bins, base_bins = set(), set(), set()
     try:
-        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots  # noqa: PLC0415
-        from clacoto.clacoto.clacoto_stats_sections import (clacoto_stats_plugin_tool_roots,  # noqa: PLC0415
-                                                            _plugin_sidecars)
-        roots = [str(r) for r in clacoto_extensions_tool_roots()]
-        roots += clacoto_stats_plugin_tool_roots()
+        from clacoto.clacoto.clacoto_stats_sections import _plugin_sidecars  # noqa: PLC0415
+        from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows  # noqa: PLC0415
+        roots = [str(r) for r, _name in tool_find_roots_extension_rows()]
         for root in dict.fromkeys(roots):
             for row in tool_catalog(root) or []:
                 if row.get('where'):
