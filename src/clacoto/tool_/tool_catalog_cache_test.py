@@ -1,4 +1,4 @@
-"""Tests of the inventory disk cache (`tool_catalog`): the cache speeds up but does not go stale.
+"""Tests of the inventory caches (`tool_catalog`): they speed up but do not go stale.
 
 The main test is `test_edit_seen_next_search`: the next search sees a docstring edit at once,
 without any flags. The rest hold smaller promises: cache validity by the tree marks (edit,
@@ -6,7 +6,11 @@ addition, deletion), equality of a hit and a fresh walk, atomic file replacement
 resilience to a corrupt cache and a write failure, the switch and the pytest rule (under tests
 without an explicit path — no `~/.cache`). The per-root group holds the promises of the
 slot-per-root scheme: two roots hit both, an edit rebuilds its own root only, the directory
-of slots holds the cap.
+of slots holds the cap. The memo group holds the in-process layer over them all: a declared-
+static tree is walked once per process (`tool_catalog_static_add`, `TOOL_CATALOG_STATIC`) and
+the repeat is verified by the same tree marks, while an undeclared tree — every test's own
+tmp layer — keeps being walked fresh on every call, and a tree with a `plugins/` floor is
+refused even under the declaration.
 """
 import os
 import pickle
@@ -19,7 +23,7 @@ from pathlib import Path
 import pytest
 
 import clacoto.tool_.tool_catalog as tc
-from clacoto.tool_.tool_catalog import tool_catalog
+from clacoto.tool_.tool_catalog import tool_catalog, tool_catalog_static_add
 
 SOURCE = '''
     """A module about film."""
@@ -359,6 +363,205 @@ def test_under_pytest_home_untouched(layer, monkeypatch):
     monkeypatch.delenv(tc.TOOL_CATALOG_CACHE_ENV, raising=False)
     assert tool_catalog(layer)               # the inventory meanwhile is ordinary
     assert tc._cache_path(layer) is None     # there was nowhere to write — and it did not write
+
+
+# ── the memo of the static trees: the same truth, paid once per process ──
+
+@pytest.fixture
+def memo_box(monkeypatch):
+    """A sealed memo: the test's own declarations, the test's own remembered inventories."""
+    monkeypatch.setattr(tc, '_STATIC_ROOTS', set())
+    monkeypatch.setattr(tc, '_CATALOG_MEMO', {})
+    monkeypatch.delenv(tc.TOOL_CATALOG_MEMO_ENV, raising=False)
+    monkeypatch.delenv(tc.TOOL_CATALOG_STATIC_ENV, raising=False)
+    monkeypatch.delenv(tc.TOOL_CATALOG_CACHE_ENV, raising=False)      # the disk stays off: memo alone
+    monkeypatch.delenv(tc.TOOL_CATALOG_CACHE_DIR_ENV, raising=False)
+
+
+@pytest.fixture
+def builds(monkeypatch, memo_box):
+    """Count the real AST walks — every memo promise below is a promise about this counter."""
+    counter = []
+    original = tc._build
+
+    def counted(base):
+        counter.append(base)
+        return original(base)
+
+    monkeypatch.setattr(tc, '_build', counted)
+    return counter
+
+
+def test_static_tree_walks_once_per_process(builds, layer):
+    """A declared tree is walked once; the repeat comes from the memo and answers the same.
+
+    Search: catalog memo static tree built once, checkout inventory shared across tests.
+    """
+    tool_catalog_static_add(layer)
+    first = tool_catalog(layer)
+    assert len(builds) == 1
+
+    second = tool_catalog(layer)
+    assert len(builds) == 1, 'the repeat re-walked the static tree'
+    assert [r['name'] for r in second if r['kind'] == 'func'] == \
+           [r['name'] for r in first if r['kind'] == 'func']
+
+
+def test_undeclared_tree_walks_every_call(builds, layer):
+    """Nobody declared this tree — every call walks it again: a test's own layer stays fresh.
+
+    Search: tmp tree not memoized, per-test catalog stays fresh.
+    """
+    tool_catalog(layer)
+    tool_catalog(layer)
+    assert len(builds) == 2
+    assert not tc._CATALOG_MEMO                          # and nothing was remembered of it
+
+
+def test_edit_rebuilds_the_memo(builds, layer):
+    """An edit moves the file mark: the memo rebuilds — the declaredness never means a stale answer.
+
+    Search: memo rebuild after edit, static tree inventory not stale.
+    """
+    tool_catalog_static_add(layer)
+    assert 'aged' in tool_catalog(layer)[0]['summary']
+    assert len(builds) == 1
+
+    path = layer / 'film_' / 'film_scan.py'
+    stat = path.stat()
+    path.write_text(textwrap.dedent(SOURCE.replace('aged film', 'fresh film')), encoding='utf-8')
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))   # past a coarse tick
+
+    assert 'fresh' in tool_catalog(layer)[0]['summary']
+    assert len(builds) == 2
+    tool_catalog(layer)
+    assert len(builds) == 2, 'the rebuilt memo serves the third call'
+
+
+def test_added_file_rebuilds_via_folder_mark(builds, layer):
+    """A file that appeared moves the folder mark: the added function lands in the answer.
+
+    Search: memo sees a new file by the folder stamp.
+    """
+    tool_catalog_static_add(layer)
+    tool_catalog(layer)
+    (layer / 'film_' / 'film_cut.py').write_text(
+        'def film_cut(strip):\n    """Cut the film by perforation."""\n    return strip\n',
+        encoding='utf-8')
+
+    names = {r['name'] for r in tool_catalog(layer) if r['kind'] == 'func'}
+    assert names == {'film_scan', 'film_cut'}
+    assert len(builds) == 2
+
+
+def test_memo_switch_off_walks_again(builds, layer, monkeypatch):
+    """`TOOL_CATALOG_MEMO=0` — no memo even for a declared root: the switch of the speed.
+
+    Search: catalog memo switch off, TOOL_CATALOG_MEMO zero.
+    """
+    monkeypatch.setenv(tc.TOOL_CATALOG_MEMO_ENV, '0')
+    tool_catalog_static_add(layer)
+    tool_catalog(layer)
+    tool_catalog(layer)
+    assert len(builds) == 2
+    assert not tc._CATALOG_MEMO
+
+
+def test_env_declares_static_roots(builds, layer, monkeypatch):
+    """`TOOL_CATALOG_STATIC` declares roots from outside the process — a relative name too.
+
+    Search: TOOL_CATALOG_STATIC env declaration, static roots pathsep.
+    """
+    monkeypatch.chdir(layer.parent)
+    monkeypatch.setenv(tc.TOOL_CATALOG_STATIC_ENV, 'layer')           # the same tree, by a relative name
+    tool_catalog(layer)
+    tool_catalog(layer)
+    assert len(builds) == 1
+
+
+def test_two_static_roots_keep_their_own_answers(builds, layer, tmp_path):
+    """Each declared root remembers its own inventory; a repeat of either does not re-walk.
+
+    Search: two roots memo own inventory, no cross-root memo answer.
+    """
+    other = tmp_path / 'other'
+    module = other / 'strip_' / 'strip_cut.py'
+    module.parent.mkdir(parents=True)
+    module.write_text('def strip_cut(x):\n    """Cut the strip."""\n    return x\n', encoding='utf-8')
+    tool_catalog_static_add(layer)
+    tool_catalog_static_add(other)
+
+    assert [r['name'] for r in tool_catalog(layer) if r['kind'] == 'func'] == ['film_scan']
+    assert [r['name'] for r in tool_catalog(other) if r['kind'] == 'func'] == ['strip_cut']
+    assert len(builds) == 2
+    tool_catalog(layer)
+    tool_catalog(other)
+    assert len(builds) == 2
+
+
+def test_plugins_floor_is_refused(builds, memo_box, tmp_path):
+    """A tree with a `plugins/` floor is never memoized even under declaration: its cut reads the home.
+
+    `_plugin_unindexed` answers from the enabled-plugins settings — outside the walked tree,
+    invisible to its marks; the memo of such a tree could hold an answer the settings changed.
+
+    Search: plugins floor refused memo, settings-dependent pruning not remembered.
+    """
+    base = tmp_path / 'layered'
+    module = base / 'plugins' / 'one' / 'hooks' / 'pkg_' / 'pkg_go.py'
+    module.parent.mkdir(parents=True)
+    module.write_text('def pkg_go_run():\n    """Run."""\n    return 1\n', encoding='utf-8')
+    tool_catalog_static_add(base)
+
+    tool_catalog(base)
+    tool_catalog(base)
+    assert len(builds) == 2
+    assert not tc._CATALOG_MEMO
+
+
+def test_memo_payload_is_nobody_s(builds, layer):
+    """The caller gets copies: scribbling on records leaves the remembered inventory whole and unmarked.
+
+    Search: memo returns copies, catalog records not shared mutable.
+    """
+    tool_catalog_static_add(layer)
+    first = tool_catalog(layer)
+    first[0]['name'] = 'scribbled'
+    first.append({'kind': 'func', 'name': 'ghost'})
+
+    second = tool_catalog(layer)
+    assert [r['name'] for r in second if r['kind'] == 'func'] == ['film_scan']
+    payload = tc._CATALOG_MEMO[str(layer.resolve())]
+    assert all('missing' not in record for record in payload['entries'])
+    assert len(builds) == 1
+
+
+def test_memo_hit_skips_the_disk_slot(layer, memo_box, monkeypatch, tmp_path):
+    """A memo hit answers without the disk slot: one load per process, the slot stays for the next one.
+
+    Search: memo hit skips disk cache load, slot read once per process.
+    """
+    box = tmp_path / 'kesh'
+    monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_DIR_ENV, str(box))
+    loads = []
+    original_load = tc._cache_load
+
+    def counted(path):
+        loads.append(path)
+        return original_load(path)
+
+    monkeypatch.setattr(tc, '_cache_load', counted)
+    original_build = tc._build
+    walked = []
+    monkeypatch.setattr(tc, '_build', lambda base: walked.append(base) or original_build(base))
+    tool_catalog_static_add(layer)
+
+    tool_catalog(layer)                    # build: the slot consulted once (miss), written, memo stored
+    assert len(loads) == 1 and len(walked) == 1
+    for _ in range(3):
+        tool_catalog(layer)                # memo hits: no slot load, no walk, no re-store
+    assert len(loads) == 1 and len(walked) == 1
+    assert box.is_dir()                    # the slot exists for the next process all the same
 
 
 def _cache_files(cache_dir):

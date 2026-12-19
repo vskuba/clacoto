@@ -15,7 +15,10 @@ What it subscribes:
   `HOME`, capture the journal target from the live launch environment (the `CLACOTO_JOURNAL_FILE` /
   `CLACOTO_JOURNAL_DIR` overrides, else the launch home's default layout). The drop removes those
   overrides and the fixtures move `HOME`, so the target must be fixed here — the same capture the
-  universal plugin used to do itself, now owned by the core that owns the journal.
+  universal plugin used to do itself, now owned by the core that owns the journal. The checkout
+  trees (the layer root, the launch directory) are declared **static** for the catalog memo here:
+  a worker walks the committed inventory once, not once per test, while a test's own tmp tree
+  stays undeclared and keeps being walked fresh.
 * **record** — write one suite event (`tests.run`, `tests.memory`) to the unified journal, attributed
   to the repo's MAIN checkout (the envelope cwd the stats resolver buckets by). Honors the journal's
   off switch; failure-soft, never breaks the suite report.
@@ -28,7 +31,10 @@ What it subscribes:
   target: nothing to relay.
 * **caches** — the core's process-lifetime caches keyed by paths or names, in the shapes the universal
   reset walks. Declaring them here keeps the knowledge of core caches in the core; the universal
-  plugin merges them with its own universal caches and clears only already-imported modules.
+  plugin merges them with its own universal caches and clears only already-imported modules. The
+  split is part of the declaration: an ordinary entry is cleared whole after every test, an entry
+  scoped `'basetemp'` loses only the keys under the run's temp tree — the self-verifying caches
+  (the catalog memo of the checkout) keep the entries of the static trees between tests.
 * **select** — answer the sandbox run planner (`tests_budget`) with the `code_deps_tests` test
   selection for the tree under test, so a bare whole-suite pytest command can run the selection
   instead of the suite while the universal side still names no core module (rule 8).
@@ -64,7 +70,8 @@ def clacoto_tests_seam_subscription() -> dict:
 def clacoto_tests_seam_configure(context) -> None:
     """Capture the journal target from the live launch environment, before the drop; failure-soft.
 
-    Search: core tests seam configure, capture journal target before env drop.
+    Search: core tests seam configure, capture journal target before env drop,
+    declare the checkout trees static for the catalog memo.
 
     Args:
         context: ``{'home': str, 'cwd': str}`` — the launch home and directory.
@@ -75,6 +82,10 @@ def clacoto_tests_seam_configure(context) -> None:
         _CLACOTO_TESTS_SEAM_JOURNAL = _clacoto_tests_seam_target(home)
     except Exception:                        # noqa: BLE001 — a capture must not break configure
         _CLACOTO_TESTS_SEAM_JOURNAL = None
+    try:
+        _clacoto_tests_seam_static_trees(context)
+    except Exception:                        # noqa: BLE001 — the memo is speed, never law
+        pass
 
 
 def clacoto_tests_seam_record(kind, payload, context) -> None:
@@ -190,7 +201,9 @@ def clacoto_tests_seam_caches() -> tuple:
 
     Returns:
         tuple: `(dict_table, lru_table, singleton_table)` in the shapes `tests_isolation_cache_reset`
-        walks — `(module, attr)`, `(module, (attrs...))`, `(module, attr)` respectively.
+        walks — `(module, attr)`, `(module, (attrs...))`, `(module, attr)` respectively; a dict entry
+        may add a purge scope as its third element (`(module, attr, 'basetemp')` — a self-verifying
+        cache keyed by tree paths: entries under the run's temp tree are purged, the rest survives).
     """
     return (_CLACOTO_TESTS_SEAM_DICT_CACHES,
             _CLACOTO_TESTS_SEAM_LRU_CACHES,
@@ -236,6 +249,33 @@ def _clacoto_tests_seam_target(home) -> Path:
     return base / 'events.jsonl'
 
 
+def _clacoto_tests_seam_static_trees(context) -> None:
+    """Declare the committed checkout trees static: their catalog memo lives for the worker.
+
+    Search: core tests seam static trees, declare checkout root for the catalog memo,
+    warm the layer inventory across tests
+
+    The layer's checkout (the root `tool_catalog` itself inventories) and the launch directory
+    of the suite are the trees a run does not edit between tests — the AST walk of each is
+    seconds, and repeating it after every per-test cache reset is the suite's center of gravity
+    (recon 19.12, §3). Once declared, the memo answers a repeat by `stat` marks only; an edit
+    between tests still rebuilds, so the declaredness is a permission, not a stale answer.
+    A test's own tmp tree is never declared here — its inventories stay a fresh walk every call,
+    and the scoped reset purges anything a test declared itself under the run's basetemp.
+    """
+    from clacoto.tool_.tool_catalog import (  # noqa: PLC0415
+        TOOL_CATALOG_ROOT, tool_catalog_static_add)
+    tool_catalog_static_add(TOOL_CATALOG_ROOT)
+    launch = (context or {}).get('cwd') or ''
+    if launch:
+        path = Path(launch)
+        try:
+            if path.is_dir() and path.resolve() != TOOL_CATALOG_ROOT:
+                tool_catalog_static_add(path)     # a plugin suite: its own checkout is static too
+        except OSError:
+            pass
+
+
 def _clacoto_tests_seam_main_root(cwd) -> Path:
     """The git MAIN checkout of the launch directory — the stats resolver's subject for the run.
 
@@ -253,6 +293,10 @@ def _clacoto_tests_seam_main_root(cwd) -> Path:
 # The core's process-lifetime caches, keyed by paths or names: a test's `tmp_path` root must not live
 # past the test. Declared here in the core (the owner of these modules); the universal reset merges
 # them with its own universal caches and touches only already-imported modules — it never imports.
+# A dict entry may carry a third element — the purge scope: `'basetemp'` marks a cache keyed by
+# absolute tree paths, whose entries OUTSIDE the run's temp tree are self-verifying (the inventory
+# memo re-checks its tree by `stat` marks on every hit) and survive the reset, while the entries
+# under the basetemp — a test's own tree — go out. An entry without a scope is cleared whole.
 _CLACOTO_TESTS_SEAM_DICT_CACHES = (
     ('clacoto.tool_.tool_find', '_ROOTS_SCAN'),
     ('clacoto.tool_.tool_find_semantic', '_SEMANTIC_INDEXES'),
@@ -264,6 +308,7 @@ _CLACOTO_TESTS_SEAM_DICT_CACHES = (
     ('clacoto.tool_.recipe.tool_recipe_candidates', '_CANDIDATE_RESOLVER_CACHE'),
     ('clacoto.tool_.tool_usage_decisions', '_DOC_DECL_CACHE'),
     ('clacoto.tool_.tool_usage_session', '_TOOL_USAGE_SESSION_COUNTS_CACHE'),
+    ('clacoto.tool_.tool_catalog', '_CATALOG_MEMO', 'basetemp'),
 )
 _CLACOTO_TESTS_SEAM_LRU_CACHES = (
     ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner',

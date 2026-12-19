@@ -414,7 +414,72 @@ def test_bench_level_sits_out_and_comes_back_on_demand(tmp_path):
     assert '2 passed' in switched.stdout
 
 
+# ── the scoped cache reset ──
+
+def test_scoped_dict_cache_purges_only_the_run_tree(monkeypatch):
+    """`('module', 'attr', 'basetemp')` — the keys under the run's temp tree go out, the rest stays:
+
+    a self-verifying cache of the static checkout is the per-worker payload, an entry of a dead
+    `tmp_path` root must not accumulate. Only a plain `(module, attr)` entry is cleared whole.
+
+    Search: basetemp scoped purge, static inventory survives reset.
+    """
+    from clacoto.tests_ import tests_isolation
+    from clacoto.tests_ import tests_seam
+    _seed_fake_caches(monkeypatch, tests_seam,
+                      (('fake.scoped.caches', 'scoped', 'basetemp'),
+                       ('fake.scoped.caches', 'plain')))
+
+    cleared = tests_isolation.tests_isolation_cache_reset(basetemp='/run/basetemp/p0')
+    assert '/run/basetemp/p0/test0' not in _CacheHost.scoped
+    assert '/checkout/tree' in _CacheHost.scoped           # the static tree survives the reset
+    assert ('not', 'a path') in _CacheHost.scoped          # non-path keys are not the temp tree
+    assert not _CacheHost.plain                            # an ordinary entry clears whole as before
+    assert cleared == ['fake.scoped.caches.scoped', 'fake.scoped.caches.plain']
+
+
+def test_scoped_dict_cache_clears_whole_without_basetemp(monkeypatch):
+    """No basetemp known — the strict answer: a scoped cache clears like any other.
+
+    Search: reset without basetemp clears scoped cache, doubt is the reason to clear.
+    """
+    from clacoto.tests_ import tests_isolation
+    from clacoto.tests_ import tests_seam
+    _seed_fake_caches(monkeypatch, tests_seam, (('fake.scoped.caches', 'scoped', 'basetemp'),))
+
+    cleared = tests_isolation.tests_isolation_cache_reset()
+    assert not _CacheHost.scoped
+    assert cleared == ['fake.scoped.caches.scoped']
+
+
+def test_the_module_sweep_and_the_reset_share_the_basetemp(request, tmp_path):
+    """One owner of "what the run owns on disk": the helper answers the basetemp with a separator.
+
+    Search: run basetemp helper trailing separator, module sweep and cache purge one root.
+    """
+    from clacoto.tests_ import tests_isolation
+    root = tests_isolation._tests_isolation_basetemp(request)
+    assert root and root.endswith(os.sep)
+    assert str(tmp_path).startswith(root)          # the test's own tree lives under it
+
+
 # ── implementation details ──
+
+class _CacheHost:
+    """A stand-in for an imported module: the reset walks `sys.modules` by name, never imports."""
+    scoped = None
+    plain = None
+
+
+def _seed_fake_caches(monkeypatch, tests_seam, entries):
+    """Put a fake subscriber table and a fake module into the process for one reset call."""
+    _CacheHost.scoped = {'/checkout/tree': ['inventory'],
+                         '/run/basetemp/p0/test0': ['dead root'],
+                         ('not', 'a path'): ['kept anyway']}
+    _CacheHost.plain = {'anything': ['goes out']}
+    monkeypatch.setitem(sys.modules, 'fake.scoped.caches', _CacheHost)
+    monkeypatch.setattr(tests_seam, 'tests_seam_caches',
+                        lambda: (entries, (), ()))
 
 def _child_run(tmp_path) -> subprocess.CompletedProcess:
     """Launch the child pytest from inside the foreign project dir; give back the whole run."""

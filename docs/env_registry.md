@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 164 exact variables and 14 open families.
+The layer declares 166 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -110,6 +110,8 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_USAGE_DECISIONS_STATE` | the tool-decisions state file | `(empty)` | no | tool_/tool_usage_decisions.py | no | — |
 | `TOOL_CATALOG_CACHE` | the tool-catalog cache file; empty or 0 — cache off | `(empty)` | no | tool_/tool_catalog.py | no | — |
 | `TOOL_CATALOG_CACHE_DIR` | the directory the tool-catalog cache file lives in | `(empty)` | no | tool_/tool_catalog.py | no | — |
+| `TOOL_CATALOG_MEMO` | switch the in-process catalog memo off; 0 — off | `(empty)` | no | tool_/tool_catalog.py | no | — |
+| `TOOL_CATALOG_STATIC` | the trees the catalog memo may remember, os.pathsep — separated | `(empty)` | no | tool_/tool_catalog.py | no | — |
 | `TOOL_FIND_ROOTS` | extra roots the tool search walks | `(empty)` | no | tool_/tool_find.py | no | — |
 | `TOOL_FIND_RERANK` | rerank the word-search results | `1` | no | tool_/tool_find_rerank.py | no | — |
 | `TOOL_FIND_SEMANTIC` | the semantic top-up block of the tool search | `1` | no | tool_/tool_find_semantic.py | no | — |

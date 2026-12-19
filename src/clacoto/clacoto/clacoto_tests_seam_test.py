@@ -229,6 +229,82 @@ def test_select_answers_with_the_code_deps_tests_decision(tmp_path):
     assert got['test_files'] == 1 and got['base'] == 'master'
 
 
+def test_configure_declares_the_checkout_trees_static(tmp_path, monkeypatch):
+    """The layer root and the launch directory enter the static set; the memo may remember them.
+
+    Search: core tests seam configure static trees, launch dir declared for the catalog memo.
+
+    The walk of a committed checkout is seconds and every test repeats it; configure (once per
+    worker, before the env drop) declares the two trees a suite does not edit between tests.
+    The journal side of configure is neutralized here: this test is about the static set only.
+    """
+    import clacoto.tool_.tool_catalog as tc
+    from pathlib import Path as _Path
+    monkeypatch.setattr(tc, '_STATIC_ROOTS', set())
+    monkeypatch.setattr(seam, '_CLACOTO_TESTS_SEAM_JOURNAL', None)
+    launch = tmp_path / 'launch'
+    launch.mkdir()
+
+    seam.clacoto_tests_seam_configure({'home': str(tmp_path / 'h'), 'cwd': str(launch)})
+
+    assert str(tc.TOOL_CATALOG_ROOT) in {str(_Path(one).resolve()) for one in tc._STATIC_ROOTS}
+    assert str(launch.resolve()) in tc._STATIC_ROOTS
+
+
+def test_configure_is_soft_on_a_dead_launch_dir(tmp_path, monkeypatch):
+    """A launch directory that does not exist marks nothing and breaks nothing.
+
+    Search: core tests seam static trees dead cwd, soft marking failure.
+    """
+    import clacoto.tool_.tool_catalog as tc
+    monkeypatch.setattr(tc, '_STATIC_ROOTS', set())
+    monkeypatch.setattr(seam, '_CLACOTO_TESTS_SEAM_JOURNAL', None)
+
+    seam.clacoto_tests_seam_configure({'home': str(tmp_path), 'cwd': str(tmp_path / 'gone')})
+
+    assert str(tc.TOOL_CATALOG_ROOT) in tc._STATIC_ROOTS
+    assert len(tc._STATIC_ROOTS) == 1          # only the layer root — the gone dir was refused
+
+
+def test_the_catalog_memo_is_declared_scoped():
+    """The core declares `_CATALOG_MEMO` with the `'basetemp'` scope — and keeps `_ROOTS_SCAN` plain.
+
+    Search: catalog memo basetemp scope declaration, roots scan stays fully cleared.
+
+    The scope is the reviewable split: a self-verifying cache survives for the static trees, a
+    cache without content marks of its own (the scan index) is cleared whole — it cannot tell a
+    moved tree from a still one, so doubt stays the reason to clear.
+    """
+    dict_table, _lru, _single = seam.clacoto_tests_seam_caches()
+    memo = [entry for entry in dict_table if entry[0] == 'clacoto.tool_.tool_catalog']
+    assert memo == [('clacoto.tool_.tool_catalog', '_CATALOG_MEMO', 'basetemp')]
+    scan = [entry for entry in dict_table if entry[1] == '_ROOTS_SCAN']
+    assert scan and all(len(entry) == 2 for entry in scan)
+
+
+def test_the_catalog_memo_survives_the_real_reset(monkeypatch, request):
+    """End to end over the declared tables: the checkout memo stands, a temp-tree memo goes out.
+
+    Search: catalog memo survives per-test reset, tmp inventory purged by the reset.
+
+    The core declares the memo with the `'basetemp'` scope, the universal reset reads the run's
+    temp tree from the session: a dead tmp root must not accumulate, the inventory of the
+    checkout is the same for every test and pays its walk once per worker.
+    """
+    import clacoto.tool_.tool_catalog as tc
+    from clacoto.tests_ import tests_isolation
+    basetemp = tests_isolation._tests_isolation_basetemp(request)
+    assert basetemp.endswith(os.sep) and Path(basetemp).is_dir()
+
+    # memo keys are resolved tree paths — the purge matches its resolved root against them
+    dead = str((Path(basetemp) / 'p0' / 'test0').resolve())
+    monkeypatch.setattr(tc, '_CATALOG_MEMO', {'/checkout/tree': {'entries': []},
+                                              dead: {'entries': []}})
+    tests_isolation.tests_isolation_cache_reset(basetemp=basetemp)
+    assert '/checkout/tree' in tc._CATALOG_MEMO
+    assert dead not in tc._CATALOG_MEMO
+
+
 # ── implementation details ──────────────────────────────────────────────────
 
 

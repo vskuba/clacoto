@@ -17,6 +17,19 @@ never gives**, a cache failure (no rights, broken file) — silently walk again.
 is set by `TOOL_CATALOG_CACHE` (empty value or `0` — cache off; the root hash is appended to
 the file name all the same), the directory of the default name — `TOOL_CATALOG_CACHE_DIR`.
 
+Over the disk cache stands an in-process **memo for static trees**. A test suite inventories the
+same checkout tree hundreds of times; between two calls of one process the tree rarely moves, and
+the disk cache is off under tests by design. A root declared static (`tool_catalog_static_add`, or
+the same paths through `TOOL_CATALOG_STATIC`) is therefore remembered in the process too, keyed by
+the resolved tree path and verified by the same content marks as the disk file — one `stat` of each
+recorded folder and file, not a walk and not a parse: an edit between calls rebuilds, so the memo,
+like the cache, never answers stale. A tree whose walk can depend on what stands OUTSIDE it — a
+`plugins/` floor, pruned by the enabled-plugins settings of the home — is not remembered even under
+the declaration: its marks do not guarantee its answer. A tree nobody declared (a test's own tmp
+layer) keeps being walked fresh on every call, exactly as before; the isolation plugin purges memo
+entries keyed under the run's temp tree after every test and keeps the checkout's. `TOOL_CATALOG_MEMO=0`
+switches the memo off; the command line declares nothing and changes not at all.
+
 The two halves of the inventory answer different questions. A function says "what does it do"
 (`uvicorn_panel_request`), a topic from `docs/readme.md` — "how it is built and what already
 tripped people up". People usually look for the second and call the first, so both live in the inventory.
@@ -103,6 +116,18 @@ TOOL_CATALOG_CACHE_VERSION = 3    # cache format; editing record fields — +1
                                   # (3: the src/clacoto layout; 2: the hooks/scripts floors)
 TOOL_CATALOG_CACHE_DIGITS = 12    # hex digits of the root hash in the file name of the slot
 TOOL_CATALOG_CACHE_ROOTS_MAX = 16  # root slots in the directory; the least used goes out
+
+# The in-process memo of the static trees: `{resolved root: payload}` with the payload in the
+# SAME shape as the disk slot (`version`, `roots`, `dirs`, `files`, `entries`) — so the same
+# `_cache_fresh` verifies both. A root enters the memo only when declared static
+# (`tool_catalog_static_add`, `TOOL_CATALOG_STATIC`) and when its walked tree carries no
+# `plugins/` floor (its pruning would read the home settings — content marks do not
+# guarantee its answer). The records of the payload are the memo's own: a hit copies them
+# before marking, a builder of another list never dirties the remembered inventory.
+TOOL_CATALOG_MEMO_ENV = 'TOOL_CATALOG_MEMO'      # `0` — the memo off (speed only, never truth)
+TOOL_CATALOG_STATIC_ENV = 'TOOL_CATALOG_STATIC'  # static roots, `os.pathsep` — separated
+_STATIC_ROOTS: set = set()                       # declared roots (resolved) — see `tool_catalog_static_add`
+_CATALOG_MEMO: dict = {}                         # resolved root -> payload; declared only, reset-scoped
 
 # Branches the inventory does not take — the rule lives in the `file_walk` prune (`_prune_branch`):
 # a nested project (its own `.clacoto/core` layout; the un-migrated ones — the old entry) is searched
@@ -223,16 +248,36 @@ def tool_catalog(root=None) -> list[dict]:
     the path is set by `TOOL_CATALOG_CACHE_ENV`): before the answer the timestamps and sizes
     of the recorded folders and files are checked — only `stat`, without a walk; an edit of any
     file changes the mark, and the next call sees it — the cache does not give stale records.
-    The cache is only an acceleration: its absence, a failure or a switch change the speed but
-    not the answer. The returned list is new on every call; the records inside must not be
-    changed in place — whoever needs their own copy of a record makes `dict(record)` (that is
-    what `tool_find` does).
+    A declared-static tree is additionally taken from the in-process memo (see
+    `tool_catalog_static_add`) under the same check. The cache is only an acceleration: its
+    absence, a failure or a switch change the speed but not the answer. The returned list is
+    new on every call; the records inside must not be changed in place — whoever needs their
+    own copy of a record makes `dict(record)` (that is what `tool_find` does).
 
     ⚠ Only **regular** files land in the inventory: a symlink to a device or a fifo
     (`zero.py -> /dev/zero`) would be read to the end of memory, not to the end of the file.
     """
     base = Path(root) if root else TOOL_CATALOG_ROOT
     return _catalog(base)
+
+
+def tool_catalog_static_add(root) -> None:
+    """Declare a tree static: its inventory may be remembered in the process between calls.
+
+    Search: mark a tree static for the catalog memo, share a checkout inventory across tests
+
+    The command line declares nothing and keeps walking each call from the disk cache or the
+    tree; a test suite calls this once per worker for its own checkout, and the heavy
+    `tool_find`/`tool_stats` cluster stops paying a fresh AST-walk per test. The declaration is
+    a permission, not a promise of freshness: every later call re-checks the tree by the recorded
+    `stat` marks and rebuilds on the first doubt, so an edit between tests lands in the answer.
+    A tree carrying a `plugins/` floor is never remembered even under the declaration — its walk
+    reads the enabled-plugins settings of the home, which no tree mark sees.
+
+    Args:
+        root: the tree to declare; resolved the same way the cache keys resolve it.
+    """
+    _STATIC_ROOTS.add(str(Path(root).resolve()))
 
 
 def tool_catalog_covers(outer, inner) -> bool:
@@ -467,13 +512,23 @@ def _prune_branch(path: Path) -> bool:
 
 
 def _catalog(base: Path) -> list[dict]:
-    """The inventory of a root reusing the previous walk: the tree is the same — the records from the cache.
+    """The inventory of a root reusing the previous walk: the tree is the same — the records from the memo or the cache.
 
-    Cache validity — by the stamps of the recorded tree (folders and files), only `stat`, without
-    a walk: a missing or moved stamp, another root or version — and the inventory is rebuilt, so
-    the "cache is good" branch cannot go stale: doubt is itself the reason to rebuild. Any cache
-    failure — path, rights, broken pickle — does not change the answer: a walk as with the cache off.
+    The in-process memo of a declared-static tree answers first; its payload is verified by the
+    same `_cache_fresh` as a disk slot, so neither the memo nor the cache goes stale: an edit
+    between calls, a moved or gone stamp — and the walk runs again. The disk cache follows; a disk
+    hit is not copied into the memo — the memo remembers its own builds. Any cache failure —
+    path, rights, broken pickle — does not change the answer: a walk as with the cache off.
     """
+    key = _memo_key(base)
+    if key:
+        remembered = _CATALOG_MEMO.get(key)
+        if remembered is not None and _cache_fresh(remembered, base):
+            # the dependency mark is set again even on a memo hit (the environment — venv,
+            # paths — may have moved), and on a copy: the records of the payload belong to
+            # the memo alone, the caller gets its own list of its own dicts
+            return _mark_missing([dict(record) for record in remembered['entries']], base)
+
     path = _cache_path(base)
     if path is not None:
         saved = _cache_load(path)
@@ -486,11 +541,49 @@ def _catalog(base: Path) -> list[dict]:
             return _mark_missing(saved['entries'], base)
 
     records = _build(base)
-    if path is not None:
+    if path is not None or key:
         dirs, files = _stamps(base)
-        _cache_store(path, base, records, dirs, files)   # into the cache — without marks: they come from the environment
+        if path is not None:
+            _cache_store(path, base, records, dirs, files)   # into the cache — without marks: they come from the environment
+        if key and not _settings_pruned_floor(dirs):
+            # without marks here too, and without the caller's dicts: the memo keeps its own
+            _CATALOG_MEMO[key] = {'version': TOOL_CATALOG_CACHE_VERSION,
+                                  'roots': [key],
+                                  'dirs': dirs, 'files': files,
+                                  'entries': [dict(record) for record in records]}
 
     return _mark_missing(records, base)
+
+
+def _memo_key(base: Path) -> str:
+    """The memo address of the tree: declared static and the switch on — the resolved path, else ''.
+
+    The declaration lives in `_STATIC_ROOTS` (`tool_catalog_static_add`); `TOOL_CATALOG_STATIC`
+    adds roots from outside the process (`os.pathsep` — separated), `TOOL_CATALOG_MEMO=0` switches
+    the memo off. Both are read at the moment of the call — otherwise a test could not swap them.
+    """
+    if (os.environ.get(TOOL_CATALOG_MEMO_ENV) or '').strip() == '0':
+        return ''
+    key = str(base.resolve())
+    if key in _STATIC_ROOTS:
+        return key
+    extra = os.environ.get(TOOL_CATALOG_STATIC_ENV) or ''
+    for one in extra.split(os.pathsep):
+        one = one.strip()
+        if one and str(Path(one).expanduser().resolve()) == key:
+            return key
+    return ''
+
+
+def _settings_pruned_floor(dirs: dict) -> bool:
+    """Whether the walked tree carries a `plugins/` floor: its branch cut reads the home settings.
+
+    `_plugin_unindexed` answers from the enabled-plugins settings of the home and of the project —
+    those stand OUTSIDE the walked tree, and no folder or file mark of it notices their change.
+    A tree with a directory under a `plugins` parent does not enter the memo even under a static
+    declaration: the marks of it do not guarantee its inventory.
+    """
+    return any(TOOL_CATALOG_PLUGINS in rel.split('/')[:-1] for rel in dirs)
 
 
 def _mark_missing(records: list[dict], base: Path) -> list[dict]:
