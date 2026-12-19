@@ -303,7 +303,7 @@ def _step_of(step) -> dict:
             'reranker': _tool_name(step.get('reranker')), 'reranker_score': _score_of(step.get('reranker_score')),
             'reranker_none': bool(step.get('reranker_none')), 'affinity_moved': bool(step.get('affinity_moved')),
             'weak': bool(step.get('weak')),
-            # the verdict of the top hit — `tool_find_confidence` over the step's findings; a step
+            # the verdict of the top hit — `tool_find_score_confidence` over the step's findings; a step
             # built without it (an old caller) gets the honest half of it from the `weak` flag
             'verdict': str(step.get('verdict') or ('weak' if step.get('weak') else 'confident')),
             # search memory M3, M4: the result-cache status of the step ('hit' | 'miss') and the
@@ -342,17 +342,18 @@ def _flat_step(query: str, hits, rerank=None, weak=None, cache='miss', memory='n
 def _verdict_of(hits, query: str = '') -> str:
     """The verdict of the top hit — `confident` / `weak` / `none` — from the one scorer's numbers.
 
-    `tool_find_confidence` over the step's findings: the weight, the coverage and the lead over
+    `tool_find_score_confidence` over the step's findings: the weight, the coverage and the lead over
     the runner-up are already in the records, so the journal does not invent a second measure —
     the hook's check mark and the statistics' honest hit rate both read this single field. The
     step's `query` is asked for too: a one-word query is covered wholly by every hit containing
     the word, so the verdict there turns on the lead, and only the query says it is one word.
-    The import is late: `tool_find` writes this journal, the circle must not close.
+    The import is late: the verdict leaf carries no package imports, so the late line keeps the
+    journal's own try/except the only gate on this path.
     """
     try:
-        from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups       # late: tool_find imports this
-        verdict, _ = tool_find_confidence([hit for hit in (hits or []) if isinstance(hit, dict)],
-                                          words=len(tool_find_query_groups(query)))
+        from clacoto.tool_.tool_find_score import tool_find_score_confidence, tool_find_score_query_groups   # late: the scoring leaf, import-free — no circle
+        verdict, _ = tool_find_score_confidence([hit for hit in (hits or []) if isinstance(hit, dict)],
+                                                words=len(tool_find_score_query_groups(query)))
         return verdict
     except Exception:                                       # noqa: BLE001 — a record without a verdict must still be written
         return 'weak'

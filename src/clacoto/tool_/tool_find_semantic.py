@@ -61,11 +61,7 @@ TOOL_FIND_SEMANTIC_BRIEF = 80    # characters of the description line in the blo
 
 # layout floors in prose paths — the same cut as in `tool_find`: the description vector does not depend on the layout
 TOOL_FIND_SEMANTIC_FLOOR = re.compile(r'(?<![\w.-])(?:tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
-TOOL_FIND_SEMANTIC_MODEL = 'models--gpahal--bge-m3-onnx-int8'    # bge-m3 int8 ONNX in the HF cache
 TOOL_FIND_SEMANTIC_CACHE = Path.home() / '.cache' / 'tool_find_semantic' / 'vectors.npz'
-TOOL_FIND_SEMANTIC_MAXLEN = 96   # tokenizer truncation: a description unit is a line or two, more is not needed
-TOOL_FIND_SEMANTIC_BATCH = 32    # encoder batch size
-TOOL_FIND_SEMANTIC_THREADS = 8   # onnxruntime threads inside one operation
 TOOL_FIND_SEMANTIC_VENDOR = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)    # a copy of the layer (on any layout): not a separate root in the project search
 TOOL_FIND_SEMANTIC_FLAG = '--sem'    # an explicit call of the top-up: the block is printed even when the lexicon answered confidently
 TOOL_FIND_SEMANTIC_HINT_OFF = ('  by meaning is off here — the shared encoder is not reachable; the base '
@@ -239,8 +235,9 @@ class ToolFindSemanticIndex:
     def _build(self, roots) -> None:
         """Describe the roots, gather the description units, fill in the cache vectors and save the cache."""
         np = self._np
-        # Lazy import: a reverse import of `tool_find` at the top level would be a cycle.
-        from clacoto.tool_.tool_find import _is_test, tool_find_is_self
+        # The record predicates live in the scoring leaf; the late line keeps the index build
+        # free of a top-level dependency on the find family.
+        from clacoto.tool_.tool_find_score import _is_test, tool_find_score_is_self
 
         records = []
         shared_root = Path(TOOL_CATALOG_ROOT).resolve()   # the reference: the shared layer against its own tree
@@ -263,7 +260,7 @@ class ToolFindSemanticIndex:
                         for one in TOOL_FIND_SEMANTIC_VENDOR)):
                     continue  # a vendored copy of the layer inside the project — gets no vectors of its own
                 if (record['kind'] == 'func' and not _is_test(record)
-                        and not tool_find_is_self(record['where']) and self._unit_texts(record)):
+                        and not tool_find_score_is_self(record['where']) and self._unit_texts(record)):
                     records.append((record, tag, is_shared))
 
         texts: list[str] = []
@@ -398,76 +395,6 @@ def _semantic_default_encoder():
         return _SEMANTIC_ENCODER
     from clacoto.tool_.tool_semantic_encoder import tool_semantic_encoder_encode
     return tool_semantic_encoder_encode
-
-
-def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
-    """The bge-m3 encoder (int8 ONNX, CPU): `(texts) -> list of normalized vectors`; lazy.
-
-    The model is looked up in the huggingface cache (`~/.cache/huggingface/hub`), there is no
-    download: no model — `FileNotFoundError`, and the top-up is silently skipped. A batch pads the
-    sequences to the longest in it, the cutoff is `TOOL_FIND_SEMANTIC_MAXLEN`.
-    """
-    global _SEMANTIC_ENCODER
-    if _SEMANTIC_ENCODER is not None:
-        return _SEMANTIC_ENCODER
-    # The ecosystem guard: a test session forbids the real model. Refuse LOUDLY before importing
-    # onnxruntime, so no test process pays the ~1 GB load; the optional top-up and the recipe block
-    # treat the refusal as their usual gentle "no embeddings" skip. The `clacoto_real_encoder`
-    # marker lifts the switch for an explicit quality bench. One owner: tests_.tests_model_guard.
-    from clacoto.tests_.tests_model_guard import (clacoto_model_guard_active,
-                                                 clacoto_model_guard_forbid)
-    if clacoto_model_guard_active():
-        clacoto_model_guard_forbid('bge-m3 encoder')
-    np = _semantic_np()
-    import onnxruntime as ort
-    from tokenizers import Tokenizer
-
-    home = Path.home() / '.cache' / 'huggingface' / 'hub' / TOOL_FIND_SEMANTIC_MODEL / 'snapshots'
-    matches = sorted(snapshot for snapshot in home.glob('*/')
-                     if (snapshot / 'model_quantized.onnx').exists()
-                     and (snapshot / 'tokenizer.json').exists())
-    if not matches:
-        raise FileNotFoundError(f'model {TOOL_FIND_SEMANTIC_MODEL} not found in {home}')
-    root = matches[-1]
-
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = min(threads, os.cpu_count() or threads)
-    options.inter_op_num_threads = 1
-    session = ort.InferenceSession(str(root / 'model_quantized.onnx'), sess_options=options,
-                                   providers=['CPUExecutionProvider'])
-    outputs = session.get_outputs()
-    dense = next((output for output in outputs if 'dense' in output.name), outputs[0])
-    tokenizer = Tokenizer.from_file(str(root / 'tokenizer.json'))
-    # tokenizers 1.x ships reworked bindings: the runnable encoder lives behind `compile()`, and the
-    # 0.x `enable_truncation`/`enable_padding` switches do not exist there at all. Truncation and
-    # padding are computed inside `encode` below, so the feed stays rectangular across versions.
-    if not hasattr(tokenizer, 'encode_batch') and hasattr(tokenizer, 'compile'):
-        tokenizer = tokenizer.compile()
-    names = [entry.name for entry in session.get_inputs()]
-
-    def encode(texts):
-        vectors = []
-        for start in range(0, len(texts), TOOL_FIND_SEMANTIC_BATCH):
-            chunk = [text or '—' for text in texts[start:start + TOOL_FIND_SEMANTIC_BATCH]]
-            encodings = tokenizer.encode_batch(chunk)
-            ids = [list(enc.ids)[:TOOL_FIND_SEMANTIC_MAXLEN] for enc in encodings]
-            width = max((len(row) for row in ids), default=0)
-            feeds = {'input_ids': np.array([row + [1] * (width - len(row)) for row in ids],
-                                           dtype=np.int64)}   # 1 is bge-m3's '[PAD]' (XLM-R family)
-            if 'attention_mask' in names:
-                feeds['attention_mask'] = np.array([[1] * len(row) + [0] * (width - len(row))
-                                                    for row in ids], dtype=np.int64)
-            if 'token_type_ids' in names:
-                feeds['token_type_ids'] = np.zeros_like(feeds['input_ids'])
-            result = session.run([dense.name], feeds)
-            vectors.append(np.asarray(result[0], dtype=np.float32))
-        matrix = np.concatenate(vectors) if vectors else np.zeros((0, 0), dtype=np.float32)
-        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
-        return matrix / np.where(norms > 0, norms, 1.0)
-
-    encode.model_tag = f'{TOOL_FIND_SEMANTIC_MODEL}@{root.name}'
-    _SEMANTIC_ENCODER = encode
-    return encode
 
 
 def _semantic_np():

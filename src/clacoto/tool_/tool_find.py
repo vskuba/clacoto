@@ -75,6 +75,15 @@ from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, too
                                       tool_find_semantic_hits)
 from clacoto.clacoto.clacoto_alias import clacoto_alias_rows, clacoto_alias_warn
 from clacoto.tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
+from clacoto.tool_.tool_find_score import (TOOL_FIND_CONFIDENT_COVERAGE, TOOL_FIND_CONFIDENT_MARGIN,
+                                   TOOL_FIND_CONFIDENT_MIN_COVERAGE, TOOL_FIND_CONFIDENT_SOLO_MARGIN,
+                                   TOOL_FIND_CONFIDENT_WEIGHT, TOOL_FIND_CYRILLIC, TOOL_FIND_EN_ENDINGS,
+                                   TOOL_FIND_EN_MIN_ROOT, TOOL_FIND_ENDINGS, TOOL_FIND_MIN_ROOT,
+                                   TOOL_FIND_RU_EN_FILE, TOOL_FIND_SELF, TOOL_FIND_SPLIT, TOOL_FIND_STOP,
+                                   TOOL_FIND_WEAK, TOOL_FIND_WEAK_WEIGHT, _is_test, _ru_en_map, _stem,
+                                   _tokens, tool_find_score_confidence as tool_find_confidence,
+                                   tool_find_score_is_self as tool_find_is_self,
+                                   tool_find_score_query_groups as tool_find_query_groups)
 
 TOOL_FIND_LIMIT = 12
 TOOL_FIND_CARD_TOP = 3          # how many findings the short card shows (a normal call)
@@ -83,17 +92,8 @@ TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'  # extra roots, os.pathsep
 # lives here", but the call is already `cct` from the plugin (`project_entry_shown`).
 TOOL_FIND_ENTRY = 'cct'        # the entry name is shared: the plugin puts it on PATH
 TOOL_FIND_MIN_STEM = 5          # the shared piece from which words count as kin
-TOOL_FIND_MIN_ROOT = 4          # the root left after stripping an ending
 TOOL_FIND_PREFIX = 0.85         # a shared start: "picture" and "picture-DAT" are one word
 TOOL_FIND_FRAGMENT = 0.45       # a piece in the middle: "login" inside "relogin" — maybe chance
-# The weak verdict is measured, not invented: the bench tops give the strong rows coverage
-# 0.82–1.0 and the lightest weight-saved row 11.47, while a query answered by fragments lands
-# at 0.73 / 6.18 — both thresholds sit in those measured gaps.
-TOOL_FIND_WEAK = 0.8            # match quality below which the output is called weak: a finding covering
-                                # most word groups but not the query whole is a starting point, not an answer
-TOOL_FIND_WEAK_WEIGHT = 10.0    # the weight of the top finding at which moderate coverage is no longer a reason
-                                # to doubt: the weight carries the answer when coverage is partial — two name-field
-                                # matches (`TOOL_FIND_WEIGHT['name']` × 2) at moderate coverage already answer
 TOOL_FIND_SEMANTIC_HITS = TOOL_FIND_CARD_TOP   # enough findings for the "by meaning" top-up to be an add-on,
                                                # not the only window: fewer — the lexis answered thinly
 TOOL_FIND_SYNONYM = 0.9         # a match by a synonym-group word — a bit cheaper than exact
@@ -110,90 +110,13 @@ TOOL_FIND_PROJECT = 1.15        # a small bonus for a project-root finding in th
 TOOL_FIND_DEPRECATED = 0.5      # a registered deprecated alias ranks below its live twin: the same multiplicative
                                 # penalty idea, so the weight stays the ordering key and the live name wins a tie
 
-# The confident verdict, unlike `weak`, is about the **top** hit, not the whole output — it
-# is what the shows journal records and the console line marks. A green check promises "this
-# is the tool", so every road to it must leave no doubt. The weight floor sits in the journal
-# of the last seven days: of the shown searches whose top weighed below 5, the tool was run in
-# the same session within ten minutes in 1% of cases, no better than a coin that always says
-# "found". A partial-coverage road needs a real lead — 1.5× the runner-up; the earlier 1.05
-# let a top that led by 5% while matching half the query words wear a green check, and a lead
-# that thin is two guesses, not an answer — and at least half the query words matched: a top
-# resting on one word of a multi-word query is a candidate, never an answer. A one-word query
-# is its own trap: every hit that contains the word covers it wholly, so there coverage
-# promises nothing and only a lead of 1.1× separates the tool from the field.
-TOOL_FIND_CONFIDENT_WEIGHT = 5.0    # the top weight below which the hit is not an answer, however it covered
-TOOL_FIND_CONFIDENT_MARGIN = 1.5    # the lead over the runner-up from which a partial-coverage top stands alone
-TOOL_FIND_CONFIDENT_MIN_COVERAGE = 0.5   # the margin road closes below it: half the query words is the least an answer may rest on
-TOOL_FIND_CONFIDENT_SOLO_MARGIN = 1.1    # a one-word query: the lead a full-coverage top needs — its coverage proves nothing here
-TOOL_FIND_CONFIDENT_COVERAGE = TOOL_FIND_WEAK   # the words of the query covered — the same honest line as `weak`
-
-# English suffixes stripped before comparing Latin words — the same idea as
-# `TOOL_FIND_ENDINGS` for Russian: snapshots, capturing, captured normalise to a common
-# root; a doubled consonant left by the suffix folds to one (running → run). Order:
-# longest first; the root stays at least `TOOL_FIND_EN_MIN_ROOT` letters.
-TOOL_FIND_EN_ENDINGS = ('ing', 'ed', 'es', 's')
-TOOL_FIND_EN_MIN_ROOT = 3
-
-# The Russian → English map for the Cyrillic fallback (see `tool_find_translate_ru`).
-TOOL_FIND_RU_EN_FILE = Path(__file__).resolve().parent / 'tool_find_ru_en.txt'
-
-# The tool removes itself from the output: "search for the tool-search tool" is not an
-# answer, and the example words from its docstrings would otherwise become corpus and
-# catch other people's queries.
-TOOL_FIND_SELF = 'tool_/tool_find.py'
-
-
-def tool_find_is_self(where: str) -> bool:
-    """Is this the search itself? The path — the current one, from a project submodule or the old flat layout.
-
-    Search: is this hit the search itself, exclude the find tool from its own results, self reference check of a hit
-    """
-    return str(where) == TOOL_FIND_SELF or str(where).endswith('/' + TOOL_FIND_SELF)
 # Packages folded onto the floors of the new layout: a project's `scripts/deploy.py` is not a floor.
 _WHERE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 
 TOOL_FIND_WEIGHT = {'name': 5.0, 'summary': 3.0, 'where': 3.0, 'text': 1.0, 'search': 8.0}
-TOOL_FIND_SPLIT = re.compile(r'[^0-9a-zа-яё]+')
 
 # the layout floors inside paths in the prose (the same cut as `_where_text` for the path field)
 TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:src/clacoto|tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
-
-# Russian endings stripped before comparing words — only those after which the root
-# stays no shorter than `TOOL_FIND_MIN_ROOT`; order: longest to shortest. Root
-# alternations ("закрыть"/"закрывается") are not afraid of endings — the synonym
-# table is for those.
-TOOL_FIND_ENDINGS = tuple(sorted((
-    'ивать', 'ывать', 'овать', 'евать', 'аться', 'яться',
-    'ывали', 'ивали', 'овали', 'ывала', 'ивала', 'овала', 'ывало', 'ивало', 'овало',
-    'ются', 'ется', 'ятся', 'аются', 'ались', 'ание', 'ение', 'ние',
-    'ться', 'тся', 'ься', 'ала', 'яла', 'ало', 'яло', 'али', 'яли', 'ила', 'ыло',
-    'ули', 'или', 'ает', 'яет', 'ует', 'иет', 'ают', 'яют', 'уют', 'ешь', 'ишь',
-    'ёт', 'уем', 'им', 'ите', 'ими', 'ями', 'ами', 'ыми', 'ого', 'его', 'ому', 'ему',
-    'ых', 'их', 'ах', 'ях', 'ам', 'ям', 'ия', 'ья', 'ию', 'ью', 'ов', 'ев', 'ий',
-    'ый', 'ие', 'ые', 'ая', 'яя', 'ую', 'юю', 'ой', 'ей', 'ать', 'ять', 'ть', 'ти',
-    'чь', 'ся', 'ла', 'ло', 'ли', 'ет', 'ут', 'ют', 'ат', 'ят', 'ит', 'а', 'я', 'ы',
-    'и', 'о', 'е', 'у', 'ю', 'ь',
-), key=len, reverse=True))
-TOOL_FIND_CYRILLIC = re.compile(r"[\u0400-\u04FF]")
-
-# Words that describe intent, not the subject: in the inventory they mean nothing.
-# Demonstrative and personal pronouns are the same links: "which table did they hide
-# it in" searches for a table, not for "they"; the journal shows that pronouns catch junk.
-TOOL_FIND_STOP = frozenset((
-    'как', 'что', 'чем', 'где', 'для', 'это', 'или', 'без', 'над', 'под', 'при',
-    'хочу', 'нужно', 'надо', 'мне', 'сделать', 'получить',
-    'они', 'этот', 'эта', 'эти', 'эту', 'этого', 'этом', 'этой', 'этим',
-    'них', 'нее', 'неё', 'него',
-    # English function words: they describe intent, not the subject.
-    'the', 'and', 'for', 'with', 'from', 'that', 'this', 'these', 'those',
-    'are', 'was', 'were', 'has', 'have', 'had', 'can', 'will', 'would',
-    'should', 'could', 'about', 'into', 'over', 'under', 'between', 'their',
-    'there', 'here', 'them', 'they', 'its', 'you', 'your', 'but', 'not',
-    'all', 'any', 'some', 'more', 'most', 'other', 'also', 'just', 'only',
-    'very', 'same', 'such', 'now', 'how', 'why', 'who', 'what', 'when',
-    'where', 'which', 'while', 'because', 'before', 'after', 'during',
-    'against', 'does', 'done', 'been', 'being', 'py',
-))
 
 # The ceiling of the rarity multiplier (see `_idf`): a rare word is a mark, a common one
 # is background; above the ceiling the contribution stops growing, so a single typo in
@@ -341,52 +264,6 @@ def tool_find_weak(found: list[dict]) -> bool:
     best = max((f.get('coverage', 1.0) for f in found), default=0.0)
     top = max((f.get('weight', 0.0) for f in found), default=0.0)
     return best < TOOL_FIND_WEAK and top < TOOL_FIND_WEAK_WEIGHT
-
-
-def tool_find_confidence(found: list[dict], words: int = 0) -> tuple[str, float | None]:
-    """The verdict of the top hit: `confident` / `weak` / `none`, and its weight.
-
-    Search: is the top hit confident, verdict of a search top, confident weak none ranking verdict
-
-    `confident` — the weight is at or above `TOOL_FIND_CONFIDENT_WEIGHT` and the top leaves no
-    doubt. Either the matched words cover the query (`TOOL_FIND_CONFIDENT_COVERAGE`) — with one
-    exception: a one-word query (`words == 1`) is covered wholly by every hit that contains the
-    word, so there the top must also lead the runner-up by `TOOL_FIND_CONFIDENT_SOLO_MARGIN`.
-    Or the top stands on partial coverage no thinner than `TOOL_FIND_CONFIDENT_MIN_COVERAGE`
-    with a lead of `TOOL_FIND_CONFIDENT_MARGIN` over the runner-up. A thin cover, a tie, a
-    lonely word — a candidate, not an answer: `weak`; with no findings — `none`. The verdict is
-    computed where the search is shown (the journal write), so the console line and the
-    statistics read one number, not two guesses. `words` is the number of content words in the
-    query, 0 when the caller does not know it — then the one-word rule simply never speaks.
-    """
-    rows = [row for row in (found or []) if isinstance(row, dict)]
-    if not rows:
-        return 'none', None
-    top = rows[0]
-    try:
-        weight = float(top.get('weight'))
-    except (TypeError, ValueError):
-        return 'weak', None        # a record the scorer never touched — no honest number about it
-    if weight < TOOL_FIND_CONFIDENT_WEIGHT:
-        return 'weak', weight
-    try:
-        covered = float(top.get('coverage'))
-    except (TypeError, ValueError):
-        covered = 0.0
-    runner_up = None
-    if len(rows) > 1:
-        try:
-            runner_up = float(rows[1].get('weight'))
-        except (TypeError, ValueError):
-            runner_up = None
-    alone = runner_up is not None and runner_up > 0
-    if covered >= TOOL_FIND_CONFIDENT_COVERAGE:
-        if words == 1 and alone and weight < TOOL_FIND_CONFIDENT_SOLO_MARGIN * runner_up:
-            return 'weak', weight  # the cover proves nothing for one word — only the lead decides
-        return 'confident', weight
-    if covered >= TOOL_FIND_CONFIDENT_MIN_COVERAGE and (not alone or weight >= TOOL_FIND_CONFIDENT_MARGIN * runner_up):
-        return 'confident', weight
-    return 'weak', weight
 
 
 def tool_find_semantic_needed(found: list[dict], forced: bool = False) -> bool:
@@ -665,34 +542,6 @@ def tool_find_translate_ru(query: str) -> str:
         out.extend(hit.split() if hit else [word])
 
     return ' '.join(dict.fromkeys(out)) if out else query
-
-
-def tool_find_query_groups(query: str) -> list[tuple[str, ...]]:
-    """Query words as match groups: a Cyrillic word groups with its English translations.
-
-    Search: query words as match groups, cyrillic word grouped with translations, group query words for matching
-
-    Each group is the original word plus the words its `tool_find_ru_en.txt` translation
-    gives (just the word when there is no Cyrillic, no map, or no entry). A record covering
-    any form of the group earns the best kinship of the group — coverage counts concepts,
-    not word forms, so a translation does not dilute it: a Russian docstring and an English
-    one each answer their own form of the same word.
-    """
-    pairs = _ru_en_map() if TOOL_FIND_CYRILLIC.search(query) else {}
-    groups: list[tuple[str, ...]] = []
-    for word in _tokens(query):
-        hit = None
-        if pairs:
-            hit = pairs.get(word) or pairs.get(_stem(word))
-            if hit is None:
-                for length in range(len(word), 3, -1):      # longest prefix key, len >= 4
-                    hit = pairs.get(word[:length])
-                    if hit is not None:
-                        break
-        group = tuple(dict.fromkeys((word, *_tokens(hit)) if hit else (word,)))
-        if group not in groups:
-            groups.append(group)
-    return groups
 
 
 def tool_find_shared_concepts(query_a: str, query_b: str) -> int:
@@ -1361,43 +1210,6 @@ def _where_text(where: str) -> str:
     return '/'.join(parts)
 
 
-def _tokens(text: str) -> list[str]:
-    """Words of a string: lower case, `ё`→`е`, without short words and without filler words.
-
-    The `ё` key is rare, half of the queries come with `е`; the corpus is the same:
-    "отчёт" and "отчета" are one word, not two different stems.
-    """
-    return [word for word in TOOL_FIND_SPLIT.split(text.lower().replace('ё', 'е'))
-            if len(word) >= 3 and word not in TOOL_FIND_STOP]
-
-
-@lru_cache(maxsize=None)
-def _stem(word: str) -> str:
-    """The root of a word: the longest of the common endings is stripped.
-
-    Russian: strips only the ending after which at least `TOOL_FIND_MIN_ROOT` remains:
-    "вкладку" and "вкладки" reduce to "вкладк", and "год" stays "год" — nothing to strip.
-    Latin: the endings of `TOOL_FIND_EN_ENDINGS` are stripped when at least
-    `TOOL_FIND_EN_MIN_ROOT` letters remain, and a doubled final consonant folds to one
-    (running → run, stopped → stop); a short word stays as it is — the synonym table is
-    for those.
-    """
-    if not TOOL_FIND_CYRILLIC.search(word):
-        for ending in TOOL_FIND_EN_ENDINGS:
-            if word.endswith(ending) and len(word) - len(ending) >= TOOL_FIND_EN_MIN_ROOT:
-                root = word[:-len(ending)]
-                if len(root) >= 2 and root[-1] == root[-2] and root[-1] not in 'aeiou':
-                    root = root[:-1]                    # running → run, stopped → stop
-                return root
-        return word
-
-    for ending in TOOL_FIND_ENDINGS:
-        if word.endswith(ending) and len(word) - len(ending) >= TOOL_FIND_MIN_ROOT:
-            return word[:-len(ending)]
-
-    return word
-
-
 @lru_cache(maxsize=None)
 def _synonym_groups() -> tuple[tuple[str, ...], ...]:
     """Synonym groups of `tool_find_synonym_lines()`; no files — an empty refinement.
@@ -1419,37 +1231,6 @@ def _synonym_groups() -> tuple[tuple[str, ...], ...]:
     return tuple(groups)
 
 
-@lru_cache(maxsize=None)
-def _ru_en_map() -> dict[str, str]:
-    """The Russian → English word map from `tool_find_ru_en.txt`; no file — an empty map.
-
-    Each line is `russian -> english words` with `#` comments; the words are broken down by
-    the same `_tokens`, so the `ё` key folds to `е` on both sides. Each entry is also stored
-    under its stem (`_stem`), so an inflected query word is found without an exact match.
-    Broken lines are silently skipped — the map is an aid, not a contract.
-    """
-    try:
-        lines = TOOL_FIND_RU_EN_FILE.read_text(encoding='utf-8').splitlines()
-    except OSError:
-        return {}
-
-    pairs: dict[str, str] = {}
-    for line in lines:
-        line = line.split('#', 1)[0].strip()
-        if '->' not in line:
-            continue
-        left, right = line.split('->', 1)
-        words = _tokens(right.strip())
-        if not words:
-            continue
-        for key in {left.strip(), _stem(left.strip())}:
-            key = key.replace('ё', 'е')                  # ё-folding on the store side too
-            if key and key not in pairs:
-                pairs[key] = ' '.join(words)
-
-    return pairs
-
-
 def _expand(word: str) -> list[str]:
     """Other words of the group of the given word: its own form, a translation, a subject nickname.
 
@@ -1464,13 +1245,6 @@ def _expand(word: str) -> list[str]:
                     if other != word and other not in out and _stem(other) != stem]
 
     return out
-
-
-def _is_test(record: dict) -> bool:
-    """Is this a test record: a `*_test.py` or `test_*.py` file, or a `test_*` name."""
-    file = record['where'].rsplit('/', 1)[-1]
-    return (file.endswith('_test.py') or (file.startswith('test_') and file.endswith('.py'))
-            or (record['kind'] == 'func' and record['name'].startswith('test_')))
 
 
 def _drop_tests(records: list[dict], score: dict[int, float],

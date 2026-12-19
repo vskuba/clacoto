@@ -15,6 +15,8 @@ plugin owns the encoder — this module is its service side and its client side:
 - the CLIENT (`tool_semantic_encoder_encode`) tries the service first, falls back to the
   in-process model when its deps are importable here, and returns `None` quietly when neither
   is there — consumers need no deps of their own;
+- the FACTORY (`_semantic_encoder`) loads the bge-m3 int8 ONNX model in-process behind the model
+  guard, once per process — the client fallback and the daemon both call it;
 - the `tool_find` hint prints `--sem` only while the encoder is actually reachable
   (`tool_semantic_encoder_available`), otherwise one honest line says how to enable it.
 
@@ -55,6 +57,13 @@ TOOL_SEMANTIC_SERVICE_WAIT_DEFAULT = 30.0
 TOOL_SEMANTIC_SERVICE_PING_TIMEOUT = 2.0
 TOOL_SEMANTIC_SERVICE_REQUEST_TIMEOUT = 120.0
 
+# The in-process model behind the factory `_semantic_encoder` below: the bge-m3 int8 ONNX
+# snapshot in the HF cache, the tokenizer cutoff, the batch and the thread count of one encode.
+TOOL_FIND_SEMANTIC_MODEL = 'models--gpahal--bge-m3-onnx-int8'    # bge-m3 int8 ONNX in the HF cache
+TOOL_FIND_SEMANTIC_MAXLEN = 96   # tokenizer truncation: a description unit is a line or two, more is not needed
+TOOL_FIND_SEMANTIC_BATCH = 32    # encoder batch size
+TOOL_FIND_SEMANTIC_THREADS = 8   # onnxruntime threads inside one operation
+
 
 def tool_semantic_encoder_encode(texts: list) -> list | None:
     """`encode(texts) -> vectors` for every consumer: the service first, the in-process model as the fallback.
@@ -79,7 +88,6 @@ def tool_semantic_encoder_encode(texts: list) -> list | None:
         return [list(vector) for vector in clacoto_model_guard_fake_encoder(texts)]
     if _deps_importable():
         try:
-            from clacoto.tool_.tool_find_semantic import _semantic_encoder
             return [list(vector) for vector in _semantic_encoder()(texts)]
         except Exception:
             return None
@@ -215,6 +223,81 @@ def tool_semantic_encoder_serve(sock=None, idle_min: float | None = None) -> int
     return 0
 
 
+_PROCESS_ENCODER = None          # the loaded in-process encoder: one model load per process
+
+
+def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
+    """The bge-m3 encoder (int8 ONNX, CPU): `(texts) -> list of normalized vectors`; lazy.
+
+    The factory lives here: the encoder module owns the model, so the client fallback and the
+    daemon both call it and the model loads once per process. The model is looked up in the
+    huggingface cache (`~/.cache/huggingface/hub`), there is no download: no model —
+    `FileNotFoundError`, and the top-up is silently skipped. A batch pads the sequences to the
+    longest in it, the cutoff is `TOOL_FIND_SEMANTIC_MAXLEN`.
+    """
+    global _PROCESS_ENCODER
+    if _PROCESS_ENCODER is not None:
+        return _PROCESS_ENCODER
+    # The ecosystem guard: a test session forbids the real model. Refuse LOUDLY before importing
+    # onnxruntime, so no test process pays the ~1 GB load; the optional top-up and the recipe block
+    # treat the refusal as their usual gentle "no embeddings" skip. The `clacoto_real_encoder`
+    # marker lifts the switch for an explicit quality bench. One owner: tests_.tests_model_guard.
+    from clacoto.tests_.tests_model_guard import (clacoto_model_guard_active,
+                                                 clacoto_model_guard_forbid)
+    if clacoto_model_guard_active():
+        clacoto_model_guard_forbid('bge-m3 encoder')
+    import numpy as np
+    import onnxruntime as ort
+    from tokenizers import Tokenizer
+
+    home = Path.home() / '.cache' / 'huggingface' / 'hub' / TOOL_FIND_SEMANTIC_MODEL / 'snapshots'
+    matches = sorted(snapshot for snapshot in home.glob('*/')
+                     if (snapshot / 'model_quantized.onnx').exists()
+                     and (snapshot / 'tokenizer.json').exists())
+    if not matches:
+        raise FileNotFoundError(f'model {TOOL_FIND_SEMANTIC_MODEL} not found in {home}')
+    root = matches[-1]
+
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = min(threads, os.cpu_count() or threads)
+    options.inter_op_num_threads = 1
+    session = ort.InferenceSession(str(root / 'model_quantized.onnx'), sess_options=options,
+                                   providers=['CPUExecutionProvider'])
+    outputs = session.get_outputs()
+    dense = next((output for output in outputs if 'dense' in output.name), outputs[0])
+    tokenizer = Tokenizer.from_file(str(root / 'tokenizer.json'))
+    # tokenizers 1.x ships reworked bindings: the runnable encoder lives behind `compile()`, and the
+    # 0.x `enable_truncation`/`enable_padding` switches do not exist there at all. Truncation and
+    # padding are computed inside `encode` below, so the feed stays rectangular across versions.
+    if not hasattr(tokenizer, 'encode_batch') and hasattr(tokenizer, 'compile'):
+        tokenizer = tokenizer.compile()
+    names = [entry.name for entry in session.get_inputs()]
+
+    def encode(texts):
+        vectors = []
+        for start in range(0, len(texts), TOOL_FIND_SEMANTIC_BATCH):
+            chunk = [text or '—' for text in texts[start:start + TOOL_FIND_SEMANTIC_BATCH]]
+            encodings = tokenizer.encode_batch(chunk)
+            ids = [list(enc.ids)[:TOOL_FIND_SEMANTIC_MAXLEN] for enc in encodings]
+            width = max((len(row) for row in ids), default=0)
+            feeds = {'input_ids': np.array([row + [1] * (width - len(row)) for row in ids],
+                                           dtype=np.int64)}   # 1 is bge-m3's '[PAD]' (XLM-R family)
+            if 'attention_mask' in names:
+                feeds['attention_mask'] = np.array([[1] * len(row) + [0] * (width - len(row))
+                                                    for row in ids], dtype=np.int64)
+            if 'token_type_ids' in names:
+                feeds['token_type_ids'] = np.zeros_like(feeds['input_ids'])
+            result = session.run([dense.name], feeds)
+            vectors.append(np.asarray(result[0], dtype=np.float32))
+        matrix = np.concatenate(vectors) if vectors else np.zeros((0, 0), dtype=np.float32)
+        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+        return matrix / np.where(norms > 0, norms, 1.0)
+
+    encode.model_tag = f'{TOOL_FIND_SEMANTIC_MODEL}@{root.name}'
+    _PROCESS_ENCODER = encode
+    return encode
+
+
 def _main(argv=None) -> int:
     """The command line: `--serve` (the default), `--status` or `--stop` against a running daemon.
 
@@ -256,7 +339,6 @@ def _handle(payload: dict) -> dict:
         return {'error': 'texts must be a non-empty list of strings'}
     try:
         if _SERVER_MODEL is None:
-            from clacoto.tool_.tool_find_semantic import _semantic_encoder
             _SERVER_MODEL = _semantic_encoder()
         vectors = _SERVER_MODEL(texts)
         return {'vectors': [[float(value) for value in vector] for vector in vectors],

@@ -39,6 +39,7 @@ src/clacoto/tool_/tool_catalog.py:*  # the legacy «Ищут словами» ma
 src/clacoto/tool_/tool_catalog_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
 src/clacoto/tool_/tool_cost.py:*  # the Russian fix-word regex and its quoted words in the docstring
 src/clacoto/tool_/tool_find.py:*  # RU ending suffixes, stop-words, the Cyrillic regex, quoted RU examples in docstrings
+src/clacoto/tool_/tool_find_score.py:*  # RU stop-words, ending suffixes, the Cyrillic regex, quoted RU examples in docstrings
 src/clacoto/tool_/tool_find_bench.py:*  # the Russian fallback bench queries — must stay Russian
 src/clacoto/tool_/tool_find_bench_test.py:*  # search fixtures: RU fallback queries, fake tool docstrings, expected output
 src/clacoto/tool_/tool_find_memory.py:*отправить колбэк по платежу*  # the M4 RU–EN bench pair: the Russian half must stay Russian

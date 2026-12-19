@@ -23,7 +23,7 @@ from clacoto.tests_.tests_model_guard import (
     CLACOTO_REAL_ENCODER_MARKER, CLACOTO_TESTS_NO_REAL_MODEL_ENV,
     ClacotoRealModelForbiddenError, clacoto_model_guard_active,
     clacoto_model_guard_fake_encoder)
-from clacoto.tool_ import tool_find_semantic as sem
+from clacoto.tool_ import tool_semantic_encoder as enc
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,9 +59,9 @@ def test_fake_encoder_fixture_is_deterministic(fake_encoder):
 
 def test_encoder_factory_refuses_the_real_model_in_process(monkeypatch):
     """A direct factory call with the switch on raises the loud refusal naming the fixture/marker."""
-    monkeypatch.setattr(sem, '_SEMANTIC_ENCODER', None)   # clear the slot so the real load is attempted
+    monkeypatch.setattr(enc, '_PROCESS_ENCODER', None)   # clear the slot so the real load is attempted
     with pytest.raises(ClacotoRealModelForbiddenError, match='fake_encoder'):
-        sem._semantic_encoder()
+        enc._semantic_encoder()
 
 
 def test_library_boundary_blocks_inference_session():
@@ -77,7 +77,7 @@ def test_subprocess_inherits_the_switch_and_refuses():
     env = {**os.environ, 'PYTHONPATH': f'{ROOT}/src:{ROOT}'}
     proc = subprocess.run(
         [sys.executable, '-c',
-         'from clacoto.tool_.tool_find_semantic import _semantic_encoder; _semantic_encoder()'],
+         'from clacoto.tool_.tool_semantic_encoder import _semantic_encoder; _semantic_encoder()'],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert proc.returncode != 0
     assert 'fake_encoder' in proc.stderr and 'clacoto_real_encoder' in proc.stderr
@@ -93,9 +93,9 @@ def test_marked_bench_passes_through_the_guard(monkeypatch):
     That proves the marker let it through; no real ~1 GB model is loaded here.
     """
     assert not clacoto_model_guard_active()              # the marker lifted the switch for this test
-    monkeypatch.setattr(sem, '_SEMANTIC_ENCODER', None)
+    monkeypatch.setattr(enc, '_PROCESS_ENCODER', None)
     with pytest.raises(FileNotFoundError):               # real lookup, temp home empty — not the guard
-        sem._semantic_encoder()
+        enc._semantic_encoder()
 
 
 def test_static_rule_stops_an_unmarked_model_import():
