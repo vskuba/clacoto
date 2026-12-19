@@ -76,6 +76,21 @@ def test_summary_reports_dir_and_defaults_delegate(monkeypatch):
     assert clacoto_report.clacoto_report_page_refresh_s() == CLACOTO_STATS_PAGE_REFRESH_S
 
 
+def test_step_chain_seams_delegate_to_the_base(monkeypatch):
+    """The plain chain and the step parts come from the stats core, not from a facade copy.
+
+    Search: facade step chain plain text delegate, step parts facade seam
+    """
+    import clacoto.tool_.tool_stats as core
+
+    seen = []
+    monkeypatch.setattr(core, '_tool_stats_chain_plain', lambda steps: seen.append(steps) or 'chain')
+    assert clacoto_report.clacoto_report_chain_plain([{'text': 'go'}]) == 'chain'
+    assert seen == [[{'text': 'go'}]]
+    monkeypatch.setattr(core, '_tool_stats_step_parts', lambda step: [('plain', step['text'])])
+    assert clacoto_report.clacoto_report_step_parts({'text': 'go'}) == [('plain', 'go')]
+
+
 def test_sections_contract_delegates():
     """The section contract values come from the base section core, not from a second table."""
     from clacoto.clacoto import clacoto_stats_sections

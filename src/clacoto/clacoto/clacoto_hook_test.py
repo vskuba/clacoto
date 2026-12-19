@@ -331,6 +331,83 @@ def test_main_timing_env_prints_the_line(fake, monkeypatch, capsys):
     assert 'clacoto_hook Stop:' in err and 'journal=' in err and 'total=' in err
 
 
+def test_main_target_env_names_the_target_when_argv_is_empty(fake, monkeypatch, capsys):
+    """`target_env=` — the extension's wiring bakes no event into the command: the env names it.
+
+    Search: dispatcher target from env extension wiring
+    """
+    fake.add('journal', kind='record').event('Stop', '', 'journal')
+    _feed(monkeypatch, {'hook_event_name': 'Stop'})
+    monkeypatch.setenv('FAKE_EXT_HOOK_TARGET', 'Stop')
+
+    assert ch.clacoto_hook_main([], target_env='FAKE_EXT_HOOK_TARGET') == 0
+
+    assert fake.calls == ['journal']
+    assert capsys.readouterr().out == ''
+
+
+def test_main_payload_picks_the_row_when_no_target_is_named(fake, monkeypatch, capsys):
+    """No argv, no env value — the payload's own `hook_event_name` chooses the row.
+
+    Search: dispatcher derive target from payload event json
+    """
+    fake.add('stopper', answers={'decision': 'block', 'reason': 'eaten'}) \
+        .event('UserPromptSubmit', '', 'stopper')
+    _feed(monkeypatch, {'hook_event_name': 'UserPromptSubmit', 'prompt': 'go'})
+    monkeypatch.delenv('FAKE_EXT_HOOK_TARGET', raising=False)
+
+    assert ch.clacoto_hook_main([], target_env='FAKE_EXT_HOOK_TARGET') == 0
+
+    assert json.loads(capsys.readouterr().out) == {'decision': 'block', 'reason': 'eaten'}
+
+
+def test_main_payload_without_a_row_and_tool_outside_the_matcher_are_quiet(fake, monkeypatch,
+                                                                           capsys):
+    """The payload names an event the table does not carry — or a tool the matcher excludes."""
+    fake.add('loud', answers={'systemMessage': 'x'}).event('PostToolUse', 'Write|Edit', 'loud')
+    for payload in ({'hook_event_name': 'SessionStart'},
+                    {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash'}):
+        _feed(monkeypatch, payload)
+        monkeypatch.delenv('FAKE_EXT_HOOK_TARGET', raising=False)
+
+        assert ch.clacoto_hook_main([], target_env='FAKE_EXT_HOOK_TARGET') == 0
+
+        assert capsys.readouterr().out == ''
+    assert fake.calls == []
+
+
+def test_main_timeouts_cap_the_budget_the_timing_shows(fake, monkeypatch, capsys):
+    """`timeouts=` — the row's shown budget is the smaller of the table budgets and the wait.
+
+    Search: dispatcher timeouts cap shown budget extension wait
+    """
+    fake.add('journal', kind='record', budget_ms=1000).event('Stop', '', 'journal')
+    _feed(monkeypatch, {'hook_event_name': 'Stop'})
+    monkeypatch.setenv(ch.CLACOTO_HOOK_TIMING_ENV, '1')
+
+    assert ch.clacoto_hook_main(['Stop'], timeouts={('Stop', ''): 0.12}) == 0
+
+    assert 'budget=120 ms' in capsys.readouterr().err      # 120 ms wait, not the table's 1000
+
+
+def test_main_extension_target_without_a_row_is_quiet(fake, monkeypatch, capsys, tmp_path):
+    """An extension's table with no row for the named event: silent 0, no base check runs.
+
+    Search: extension tables no row silent pass membership
+    """
+    dispatch = _extension_tables_module(tmp_path, monkeypatch)
+
+    fake.add('base_loud').event('Stop', '', 'base_loud')
+    _feed(monkeypatch, {'hook_event_name': 'Stop'})
+
+    assert ch.clacoto_hook_main(
+        ['Stop'], checks=dispatch.CLACOTO_EXT_HOOK_CHECKS,
+        events=dispatch.CLACOTO_EXT_HOOK_EVENTS, target_env='FAKE_EXT_HOOK_TARGET') == 0
+
+    assert fake.calls == []
+    assert capsys.readouterr().out == ''
+
+
 def test_a_record_over_its_ceiling_is_stopped_and_said(fake, monkeypatch, capsys):
     """A record past `CLACOTO_HOOK_RECORD_CAP_MS` is cut: the answer is dropped, the tool is free.
 

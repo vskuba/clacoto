@@ -355,10 +355,9 @@ def _tool(name: str, rejected: bool = False, final: bool = False) -> str:
 
 
 def _short(text, limit) -> str:
-    """Into one line and within the length: line breaks — space, tail — ellipsis."""
-    text = ' '.join(str(text).split())
-
-    return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
+    """Into one line and within the length: line breaks — space, tail — ellipsis; `text_short` is the home."""
+    from clacoto.text_.text_short import text_short          # the layer: at call time, not at import
+    return text_short(text, limit)
 
 
 if __name__ == '__main__':

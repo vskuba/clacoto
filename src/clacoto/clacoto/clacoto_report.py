@@ -3,7 +3,7 @@ The report facade: the ONE public module a dashboard-style extension uses to rea
 model and run the report page's actions.
 
 Search: public report model api, report action api fixed table, dashboard base seam,
-report model schema version, page actions named functions.
+report model schema version, page actions named functions, step chain as plain text facade.
 
 The base owns the data (`clacoto.tool_.tool_stats` collects the versioned model,
 `clacoto.tool_.tool_usage_memory` writes the memory records, `tool_recipe_save` saves a
@@ -98,6 +98,30 @@ def clacoto_report_summary(model: dict, interval: str = '', project: str = '',
     """
     from clacoto.tool_.tool_stats import tool_stats_summary   # noqa: PLC0415 — the facade reads the core
     return tool_stats_summary(model, interval, project=project, since=since, until=until)
+
+
+def clacoto_report_chain_plain(steps: list) -> str:
+    """The recipe's step chain as plain text — the one renderer-safe chain line.
+
+    Search: step chain as plain markdown text, choice marks without colour, render the chain as text
+
+    Args:
+        steps: the recipe's steps; empty or None — the em dash, as the report itself prints.
+
+    Returns:
+        str: «step text» and the choice marks without colour, joined with '; '.
+    """
+    from clacoto.tool_.tool_stats import _tool_stats_chain_plain  # noqa: PLC0415 — the facade reads the core
+    return _tool_stats_chain_plain(steps)
+
+
+def clacoto_report_step_parts(step):
+    """One step as its marks `(kind, text)` — the renderer colours them, plain text joins them.
+
+    Search: step marks show hook, plain step text without hooks floor, one step as parts
+    """
+    from clacoto.tool_.tool_stats import _tool_stats_step_parts   # noqa: PLC0415 — the facade reads the core
+    return _tool_stats_step_parts(step)
 
 
 def clacoto_report_reports_dir() -> str:

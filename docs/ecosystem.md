@@ -577,6 +577,9 @@ API level: **10**.
 | `tests_plugin_seams_never_raises_without_base` | `clacoto.tests_.tests_plugin_seams` |
 | `tests_plugin_seams_no_base` | `clacoto.tests_.tests_plugin_seams` |
 | `file_write_atomic` | `clacoto.file_.file_write_atomic` |
+| `clacoto_report_chain_plain` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_step_parts` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_hook_main` | `clacoto.clacoto.clacoto_hook` |
 <!-- /generated:api-names -->
 
 The contracts in detail:

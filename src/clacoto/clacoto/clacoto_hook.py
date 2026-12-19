@@ -443,7 +443,8 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
             'total_ms': (time.monotonic() - began) * 1000}
 
 
-def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None) -> int:
+def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None,
+                      target_env: str = '', timeouts: dict = None) -> int:
     """The CLI: `clacoto_hook <Event>[:<matcher>]`, the hook JSON on stdin. Always a silent 0.
 
     A row of the table prints its one merged JSON on stdout; an unknown target, unparsable
@@ -454,7 +455,9 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None) -> in
     This is the **one public entry an extension calls from its own module**: pass the
     extension's argv and its own `checks`/`events` tables and the same loop answers for the
     extension's table — one dispatcher process per event, the base's behaviour untouched
-    when the tables stay None (`docs/hook_pattern.md`, "For extensions").
+    when the tables stay None (`docs/hook_pattern.md`, "For extensions"). An extension whose
+    wiring cannot bake the event into the command line names it through `target_env`, and
+    says how long its rows may take through `timeouts`.
 
     Search: dispatcher cli main exit code stdin one json, extension public entry own tables
 
@@ -462,32 +465,61 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None) -> in
         argv: the arguments; None — this process's `sys.argv[1:]`.
         checks: the checks table to run; None — the module's `CLACOTO_HOOK_CHECKS`.
         events: the wiring to answer from; None — the module's `CLACOTO_HOOK_EVENTS`.
+        target_env: the name of the env var holding the target string when argv carries no
+            argument — and with no env value either, the payload's own event picks the row.
+            Omitted — the behaviour is exactly what it was without this parameter.
+        timeouts: `{(event, matcher): seconds}` — the wall the extension's wiring gives the
+            row; the budget the timing line and the journal show is then the smaller of the
+            table's budget and that wait. Omitted — exactly the old behaviour.
     """
     raw = list(sys.argv[1:] if argv is None else argv)
     args = [one for one in raw if not one.startswith('-')]
-    if '-h' in raw or not args:
+    if '-h' in raw or (not args and not target_env):
         print('usage: clacoto_hook <' + '|'.join(sorted(clacoto_hook_target_names(events)))
               + '>  — the event JSON on stdin', file=sys.stderr)
         return 0
+    target = args[0] if args else (os.environ.get(target_env) or '').strip()
     try:
-        parsed = clacoto_hook_parse_target(args[0])
-        if not parsed:
-            return 0                                              # not our target — silent pass
-        try:
-            data = json.loads(sys.stdin.buffer.read().decode('utf-8', 'replace') or '{}')
-        except (ValueError, TypeError):
-            return 0                                              # a broken pipe is not a suspicion
-        if not isinstance(data, dict):
-            return 0
+        if target:
+            parsed = clacoto_hook_parse_target(target)
+            if not parsed:
+                return 0                                              # not our target — silent pass
+            try:
+                data = json.loads(sys.stdin.buffer.read().decode('utf-8', 'replace') or '{}')
+            except (ValueError, TypeError):
+                return 0                                              # a broken pipe is not a suspicion
+            if not isinstance(data, dict):
+                return 0
+            if (target_env or timeouts is not None) and parsed not in (
+                    CLACOTO_HOOK_EVENTS if events is None else events):
+                return 0                              # another extension's row — silent pass
+        else:
+            # No target string anywhere: the extension's wiring fired blind, the payload
+            # says which of its rows this call belongs to.
+            try:
+                data = json.loads(sys.stdin.buffer.read().decode('utf-8', 'replace') or '{}')
+            except (ValueError, TypeError):
+                return 0                                              # a broken pipe is not a suspicion
+            if not isinstance(data, dict):
+                return 0
+            parsed = _clacoto_hook_target_from_payload(data, events)
+            if not parsed:
+                return 0                                 # no row for this event — silent pass
+        label = target or (f'{parsed[0]}:{parsed[1]}' if parsed[1] else parsed[0])
         outcome = clacoto_hook_run(*parsed, data, checks=checks, events=events)
+        budget_ms = outcome['budget_ms']
+        wait = (timeouts or {}).get(parsed)
+        if wait is not None:
+            budget_ms = min(budget_ms, float(wait) * 1000)
+        spoken = outcome if budget_ms == outcome['budget_ms'] else {**outcome, 'budget_ms': budget_ms}
         timing = str(os.environ.get(CLACOTO_HOOK_TIMING_ENV) or '').strip()
         if timing and timing != '0':
             # the stderr line stays opt-in under the existing flag semantics; `0` — off entirely
-            parts = ' '.join(f'{name}={ms:.0f}' for name, ms in sorted(outcome['timings'].items()))
-            print(f'clacoto_hook {args[0]}: {parts} total={outcome["total_ms"]:.0f} '
-                  f'budget={outcome["budget_ms"]:.0f} ms', file=sys.stderr)
+            parts = ' '.join(f'{name}={ms:.0f}' for name, ms in sorted(spoken['timings'].items()))
+            print(f'clacoto_hook {label}: {parts} total={spoken["total_ms"]:.0f} '
+                  f'budget={spoken["budget_ms"]:.0f} ms', file=sys.stderr)
         if timing != '0':
-            _clacoto_hook_journal_timing(args[0], data, outcome)  # on by default; `0` — off
+            _clacoto_hook_journal_timing(label, data, spoken)         # on by default; `0` — off
         if outcome['answer']:
             print(json.dumps(outcome['answer'], ensure_ascii=False))
         return 0
@@ -498,6 +530,27 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None) -> in
 # ————— internals —————
 # The floor helpers come at call time, not at import: `project_setup` and `deploy_hooks`
 # import these tables on their own startup.
+
+def _clacoto_hook_target_from_payload(data: dict, events: dict = None):
+    """The row a payload names for itself: the event by name, a tool by the matcher.
+
+    Search: hook payload target row match, derive dispatcher target from event json
+
+    Returns:
+        tuple|None: the `(event, matcher)` whose event is the payload's `hook_event_name`
+            and whose matcher admits the payload's tool — an empty matcher matches any
+            tool, a tool row needs the tool among its `|` alternatives; None — no row fits.
+    """
+    events = CLACOTO_HOOK_EVENTS if events is None else events
+    name = str((data or {}).get('hook_event_name') or '')
+    tool = str((data or {}).get('tool_name') or '')
+    for event, matcher in events:
+        if event != name:
+            continue
+        if not matcher or (tool and tool in matcher.split('|')):
+            return event, matcher
+    return None
+
 
 def _clacoto_hook_gate_off():
     """The floor's valve reader, or None where the floor is unreachable (a wheel install)."""
