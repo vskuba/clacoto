@@ -201,11 +201,14 @@ DEPLOY_INTEGRATE_LOG_KEEP = 5
 # checkout's interpreter; `{layer_src}` is the directory holding the `clacoto` package that runs
 # this integration (a checkout's src/ or site-packages), so the defaults also work for a plugin
 # repository with a partial profile, whose own src/ carries no clacoto. `lint` has no default:
-# the precheck already carries the lint lane.
+# the precheck already carries the lint lane. The test default names `--dist worksteal`: a full
+# suite hands files to workers as they free up instead of pinning each file to one worker
+# (measured −26% wall time over `--dist loadfile` at -n 8, memory peak inside the same 3G scope);
+# the base conftest keeps `loadfile` as the fallback for runs that name no dist of their own.
 DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
     'precheck': 'PYTHONPATH=src:.:{layer_src} {python} -m clacoto.deploy_.deploy_precheck .',
     'test': ('systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 '
-             '{python} -m pytest -q -p no:cacheprovider -n 8'),
+             '{python} -m pytest -q -p no:cacheprovider -n 8 --dist worksteal'),
     'smoke': 'PYTHONPATH=src:.:{layer_src} {python} -m clacoto.deploy_.deploy_smoke .',
 }
 
@@ -912,11 +915,10 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     # (the isolation plugin reads this marker; a bare `pytest` reads 'manual'). Set after the
     # sanitization so it reaches the test step — it is a launcher marker, not a project setting.
     env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
-    # The directory holding the running `clacoto` package (for PYTHONPATH): one floor up
-    # is the package itself in both layouts, its parent is the holder — no constant climb
-    # of two floors, which lands in `lib/pythonX` and sweeps site-packages in a wheel.
+    # The layer's src for `{layer_src}` in the profile commands: the holder of the
+    # running `clacoto` package (see `_deploy_integrate_layer_src`).
     fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
-            'layer_src': str(Path(__file__).resolve().parents[1].parent)}
+            'layer_src': _deploy_integrate_layer_src()}
     for name in DEPLOY_INTEGRATE_CHECKS:
         started = time.monotonic()
         if name == 'smoke' and no_smoke:
@@ -1029,7 +1031,7 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
     env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
-    layer_src = str(Path(__file__).resolve().parents[1].parent)
+    layer_src = _deploy_integrate_layer_src()
     for plan in plans:
         started = time.monotonic()
         root = plan['root']
@@ -1052,14 +1054,35 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
         _row(res, 'dependent', started, 'ok', f'{root.name}: {last[:100]}')
 
 
+def _deploy_integrate_layer_src() -> str:
+    """The holder of the `clacoto` package that runs this integration — the layer's src.
+
+    Search: layer src for PYTHONPATH, the package holder of the running layer.
+
+    One floor up from this module is the package itself in both layouts (a checkout's `src/`
+    and an installed package), its parent is the holder — no constant climb of two floors,
+    which lands in `lib/pythonX` and sweeps site-packages in a wheel.
+    """
+    return str(Path(__file__).resolve().parents[1].parent)
+
+
 def _fast_select(wt: Path, default: str, python: str):
     """The test selection for the picked change, from the worktree's own `code_deps_tests`.
 
     The selector runs on the worktree's code (`PYTHONPATH` over its floors) against the
     default branch; a worktree without the module, or a broken answer, is None — the
     caller falls back to the full suite and says so.
+
+    ⚠ The selector imports `clacoto` itself, so the path carries the layer's src — the
+    checkout or install this integration runs with — beside the worktree's own floors:
+    a plugin repository has no `clacoto` under its own floors, and without the layer on
+    the path every plugin's selection answers "selector unavailable" and the full suite
+    runs. The plugin's own floors (`scripts`, `hooks`) stand in front, so the dependency
+    walk resolves the plugin's modules the way its suite imports them.
     """
-    env = {**deploy_profile_env(), 'PYTHONPATH': f'{wt / "src"}:{wt}'}
+    paths = [str(wt / 'src'), str(wt), str(wt / 'scripts'), str(wt / 'hooks'),
+             _deploy_integrate_layer_src()]
+    env = {**deploy_profile_env(), 'PYTHONPATH': ':'.join(paths)}
     rc, out = _check_run([python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
                           str(wt), '--base', default, '--json'], wt, env)
     if rc != 0:

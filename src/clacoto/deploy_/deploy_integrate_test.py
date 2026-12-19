@@ -847,6 +847,18 @@ def test_land_refuses_a_default_branch_that_moved(tmp_path):
 
 # ————— profile, report, CLI —————
 
+def test_layer_defaults_carry_the_layer_src_and_the_worksteal_dist():
+    """The defaults work for a plugin repo and name the full-run shape: precheck/smoke carry
+    `{layer_src}` (a plugin's own src has no clacoto); the test default names the 3G memory
+    scope, `-n 8` and `--dist worksteal` — files hand over to workers as they free up."""
+    defaults = di.DEPLOY_INTEGRATE_LAYER_DEFAULTS
+    for name in ('precheck', 'smoke'):
+        assert '{layer_src}' in defaults[name] and '{python}' in defaults[name]
+    test = defaults['test']
+    assert 'MemoryMax=3G' in test and 'MemorySwapMax=0' in test
+    assert '-n 8' in test and '--dist worksteal' in test and '{python}' in test
+
+
 def test_profile_reads_json_and_missing_or_broken_is_empty(tmp_path):
     """The profile reader returns the dict; a missing or broken file is an empty profile."""
     repo = _repo(tmp_path)
@@ -869,9 +881,15 @@ def test_format_is_a_table_and_names_the_failure(tmp_path):
 
 
 def test_main_returns_zero_on_success_and_one_on_failure(tmp_path, capsys, monkeypatch):
-    """The CLI entry prints the table and passes the verdict as the exit code."""
+    """The CLI entry prints the table and passes the verdict as the exit code.
+
+    The selector is pinned to a FULL decision: the profile test command must run for the
+    verdict to turn on it — the selection lane has its own tests below.
+    """
     user = f'pytest-{tmp_path.name}'
     monkeypatch.setattr(di, 'getpass', types.SimpleNamespace(getuser=lambda: user))
+    monkeypatch.setattr(di, '_fast_select', lambda wt, default, python: {
+        'full': True, 'tests': [], 'reasons': ['the CLI verdict, not the selection']})
     repo = _repo(tmp_path)
     _profile(repo)
     try:
@@ -956,6 +974,47 @@ def test_fast_command_empty_selection_skips_and_missing_selector_falls_back():
     assert 'selector unavailable' in note
 
 
+def test_fast_select_carries_the_layer_src_beside_the_worktree_floors(tmp_path, monkeypatch):
+    """The selector subprocess runs on the worktree's floors with the layer's src behind them.
+
+    A plugin repository has no `clacoto` under its own floors, and without the layer on the
+    path every plugin's selection answers "selector unavailable" and the full suite runs —
+    the plugin's own floors (`src`, the repo root, `scripts`, `hooks`) stand in front, so the
+    dependency walk resolves the plugin's modules the way its suite imports them.
+    """
+    wt = tmp_path / 'wt'
+    wt.mkdir()
+    seen = {}
+
+    def fake_run(argv, cwd, env):
+        seen['argv'] = argv
+        seen['cwd'] = cwd
+        seen['env'] = env
+        return 0, '{"tests": ["a_test.py"], "full": false, "reasons": []}'
+
+    monkeypatch.setattr(di, '_check_run', fake_run)
+
+    got = di._fast_select(wt, 'master', 'python3')
+
+    assert got == {'tests': ['a_test.py'], 'full': False, 'reasons': []}
+    assert seen['argv'] == ['python3', '-m', 'clacoto.clacoto.code_.code_deps_tests',
+                            str(wt), '--base', 'master', '--json']
+    assert seen['cwd'] == wt
+    assert seen['env']['PYTHONPATH'].split(':') == [
+        str(wt / 'src'), str(wt), str(wt / 'scripts'), str(wt / 'hooks'),
+        di._deploy_integrate_layer_src()]
+
+
+def test_fast_select_a_broken_selector_is_none(tmp_path, monkeypatch):
+    """A selector that cannot run or answers garbage is None — the caller falls back to the full suite."""
+    wt = tmp_path / 'wt'
+    wt.mkdir()
+    monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (1, 'boom'))
+    assert di._fast_select(wt, 'master', 'python3') is None
+    monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (0, 'not json at all'))
+    assert di._fast_select(wt, 'master', 'python3') is None
+
+
 def test_fast_runs_the_selected_paths_in_the_profile_command(tmp_path, monkeypatch):
     """The loop under --fast appends the selection to the profile's test command, marks the step
     row and the journal event with `fast`, and sets `CLACOTO_TESTS_FAST` for the suite process."""
@@ -1036,8 +1095,9 @@ def test_fast_empty_selection_skips_the_test_step(tmp_path, monkeypatch):
     assert step['result'] == 'skip' and 'no affected tests' in step['detail']
 
 
-def test_fast_without_the_selector_in_the_worktree_falls_back_to_full(tmp_path, monkeypatch):
-    """A synthetic repo has no code_deps_tests: the real subprocess fails, the suite runs."""
+def test_fast_selector_works_in_a_bare_repo(tmp_path, monkeypatch):
+    """The layer's src reaches the selector subprocess: a bare repo at its base gets a working
+    selection — the empty one skips the test step instead of running the whole suite."""
     repo = _repo(tmp_path)
     _profile(repo, test='true')
     monkeypatch.setattr(di, 'project_setup_python', lambda root: sys.executable)
@@ -1046,11 +1106,31 @@ def test_fast_without_the_selector_in_the_worktree_falls_back_to_full(tmp_path, 
 
     assert res['ok'], res['error']
     step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert step['result'] == 'skip' and 'no affected tests' in step['detail']
+
+
+def test_fast_without_the_selector_falls_back_to_full(tmp_path, monkeypatch):
+    """A worktree whose selector cannot run (a broken interpreter here) falls back to the full
+    suite: the step runs the profile command whole and the row says the selector was unavailable."""
+    repo = _repo(tmp_path)
+    log = tmp_path / 'args.txt'
+    _profile(repo, test=f'echo whole "$@" > {shlex.quote(str(log))}')
+    monkeypatch.setattr(di, 'project_setup_python', lambda root: '/nonexistent/python')
+
+    res = _run(repo, ['HEAD'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    assert log.read_text(encoding='utf-8').strip() == 'whole'
+    step = next(one for one in res['steps'] if one['step'] == 'test')
     assert step['result'] == 'ok' and 'selector unavailable' in step['detail']
 
 
 def test_default_single_land_runs_the_fast_lane(tmp_path, monkeypatch):
-    """A single-branch land is fast by default: the selection reaches the test step unasked."""
+    """A single-branch land is fast by default: the selection reaches the test step unasked.
+
+    The call carries no `fast` key on purpose — the default of `deploy_integrate` is what the
+    loop mechanics tests turn off in their `_run` helper.
+    """
     repo = _repo(tmp_path)
     log = tmp_path / 'args.txt'
     _profile(repo, test=f'echo pytest "$@" > {shlex.quote(str(log))}')
@@ -1058,7 +1138,7 @@ def test_default_single_land_runs_the_fast_lane(tmp_path, monkeypatch):
                         lambda wt, default, python: {'full': False, 'reasons': [],
                                                      'tests': ['t_one_test.py']})
 
-    res = _run(repo, ['HEAD'], tmp_path)
+    res = deploy_integrate(repo, ['HEAD'], worktree_root=str(tmp_path / 'base'))
 
     assert res['ok'], res['error']
     assert log.read_text(encoding='utf-8').split() == ['pytest', 't_one_test.py']
@@ -1101,7 +1181,7 @@ def test_fast_selected_run_carries_no_full_intent(tmp_path, monkeypatch):
                         lambda wt, default, python: {'full': False, 'reasons': [],
                                                      'tests': ['t_one_test.py']})
 
-    res = _run(repo, ['HEAD'], tmp_path)
+    res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
     assert res['ok'], res['error']
     assert envs.read_text(encoding='utf-8').strip() == '[]'
@@ -1119,7 +1199,7 @@ def test_full_fallback_marks_the_budget_intent_too(tmp_path, monkeypatch):
                         lambda wt, default, python: {'full': True, 'tests': [],
                                                      'reasons': ['conftest.py changed']})
 
-    res = _run(repo, ['HEAD'], tmp_path)
+    res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
     assert res['ok'], res['error']
     assert envs.read_text(encoding='utf-8').strip() == '[1]'
@@ -1506,9 +1586,12 @@ def _profile(repo, **overrides) -> None:
         _git(repo, 'commit', '-qm', 'check profile')
 
 
-def _run(repo, refs, tmp_path, **kwargs) -> dict:
-    """The loop with the worktree base under the test's own tmp directory."""
-    return deploy_integrate(repo, refs, worktree_root=str(tmp_path / 'base'), **kwargs)
+def _run(repo, refs, tmp_path, fast=False, **kwargs) -> dict:
+    """The loop with the worktree base under the test's own tmp directory; the full suite by
+    default — the loop mechanics do not depend on the selection, and a hermetic run without
+    the selector subprocess is the honest place to judge them. The fast lane has its own
+    tests; the ones that need it pass `fast=True`."""
+    return deploy_integrate(repo, refs, worktree_root=str(tmp_path / 'base'), fast=fast, **kwargs)
 
 
 def _git(repo, *args) -> str:

@@ -3,9 +3,11 @@ Tests of the test-sandbox gate (`claude_hook_gate_test_sandbox`).
 
 A test run for Claude Code is an ordinary `Bash` run, so the gate stands on every command and wakes
 only on the pytest marks. Checked: what counts as a pytest run and what is only a mention of
-pytest, the pass cases (through the wrapper, opted out, released by the valve), the deny reason
-showing the wrapper command, the card agreeing with the wiring, and the `__main__` shim answering on
-the pipe — a hold is a stop on `stderr`, a pass is silence.
+pytest — pytest as an **argv word**, not a substring: a heredoc body, a grep pattern and a comment
+are mentions, a real pytest call outside the sandbox is held — the pass cases (through the wrapper,
+opted out, released by the valve), the deny reason showing the wrapper command, the card agreeing
+with the wiring, and the `__main__` shim answering on the pipe — a hold is a stop on `stderr`, a
+pass is silence.
 
 The valve is taken out of the environment by the hermetic fixture, so the command-valve tests see
 the command itself, not a leak from the owner's environment.
@@ -38,6 +40,11 @@ class TestWhatCountsAsARun:
         'pytest tests/ && pytest src/',
         'cd repo && pytest -q',
         'FOO=1 pytest src/',
+        'systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 '
+        'python -m pytest -q -n 8 --dist worksteal',
+        'sh -c "pytest src/"',
+        'bash -lc "pytest -q"',
+        'cd repo && pytest -q\nls',
     ])
     def test_a_run_is_recognized(self, command):
         assert claude_hook_gate_test_sandbox_runs(command), command
@@ -53,6 +60,12 @@ class TestWhatCountsAsARun:
         'make test',
         'python run.py',
         'mypytest src/',
+        "cat > run.sh <<'EOF'\npytest -q\nEOF",
+        "python - <<'PY'\nimport pytest\nprint(pytest.__version__)\nPY",
+        'git log --grep=pytest',
+        'rg pytest .',
+        '# pytest runs tests',
+        'echo "pytest is a tool"',
     ])
     def test_a_mention_is_not_a_run(self, command):
         assert not claude_hook_gate_test_sandbox_runs(command), command
@@ -95,6 +108,22 @@ class TestTheCheck:
 
         assert got['block'] is False
         assert 'not a pytest run' in got['why']
+
+    def test_a_pytest_word_inside_a_heredoc_is_not_held(self):
+        """A heredoc body is data, not a command: writing a script that runs pytest is no pytest run."""
+        got = claude_hook_gate_test_sandbox_check("cat > run.sh <<'EOF'\npytest -q\nEOF")
+
+        assert got['block'] is False
+        assert 'not a pytest run' in got['why']
+
+    def test_a_real_pytest_call_outside_the_sandbox_is_still_held(self):
+        """The other side of the argv-word contract: a full systemd-run pytest call is a run, held."""
+        got = claude_hook_gate_test_sandbox_check(
+            'systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 '
+            'python -m pytest -q -n 8 --dist worksteal')
+
+        assert got['block'] is True
+        assert 'outside the sandbox' in got['why']
 
 
 class TestTheFormat:
@@ -158,6 +187,13 @@ class TestTheShim:
                                capture_output=True, text=True, env=env)
         assert quiet.returncode == 0
         assert quiet.stdout.strip() == ''
+
+        heredoc = subprocess.run([sys.executable, gate.__file__],
+                                 input=json.dumps({'tool_name': 'Bash', 'tool_input': {
+                                     'command': "cat > run.sh <<'EOF'\npytest -q\nEOF"}}),
+                                 capture_output=True, text=True, env=env)
+        assert heredoc.returncode == 0
+        assert heredoc.stdout.strip() == ''
 
 
 @pytest.fixture(autouse=True)

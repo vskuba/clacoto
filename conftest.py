@@ -25,8 +25,10 @@ What this conftest keeps is the suite's own collection-time discipline:
   — a raiser in the slot. The guard stays out of this conftest on purpose: a conftest
   import of `tool_find_semantic`, even lazy, pulls its whole dependency chain into every
   test's closure and forces a full run for any change along it (`code_deps_tests`);
-* with xdist, whole files go to one worker (`--dist loadfile`) so a heavy import is paid
-  by the worker that owns the file, not by all of them.
+* with xdist, a run that names no dist puts whole files on one worker (`--dist loadfile`)
+  so a heavy import is paid by the worker that owns the file, not by all of them — the
+  fallback; a FULL run names `--dist worksteal` of its own (the layer default and the
+  budget plan) and hands files over to workers as they free up.
 """
 import os
 import sys
@@ -60,7 +62,8 @@ pytest_plugins = ['clacoto.tests_.tests_isolation']
 def pytest_configure(config):
     """One file per xdist worker: a heavy import is paid by the worker that owns the file."""
     # Whole files to one worker: a heavy run-time import (cv2, qdrant, pydantic_ai) is
-    # paid by the worker that owns the file, not spread over all of them. An explicit
-    # --dist on the command line keeps its say.
+    # paid by the worker that owns the file, not spread over all of them — the fallback for
+    # runs that name no dist. An explicit --dist on the command line keeps its say (a FULL
+    # run names `--dist worksteal`: the layer default and the budget plan).
     if getattr(config.option, 'numprocesses', None) and config.getoption('dist', 'load') == 'load':
         config.option.dist = 'loadfile'

@@ -18,16 +18,24 @@ checkable: `claude_hook_gate_test_sandbox_runs` shows which one fired.
 
 ## What a "pytest run" is, and what is only a mention of pytest
 
-The gate must tell a run apart from a mention. `pytest src/` runs the suite; `pip install pytest`
-or `which pytest` only names the tool. The two regexes carry this:
+The gate must tell a run apart from a mention, and it does it on the **argv words**, not on
+substrings. The command is cut into segments on the shell separators (`;`, `&&`, `||`, `|`, `&`,
+newlines), each segment is tokenized with quotes honoured, and the first word that is neither an
+option, an assignment, a redirection, nor a launcher is the program. pytest is a run when it is
+that program word — `pytest src/`, `FOO=1 pytest`, `cd repo && pytest -q`,
+`systemd-run -q -p MemoryMax=3G python -m pytest` (launchers are translucent, their options and
+`NAME=value` settings skipped) — or when an interpreter (`python`, `python3.12`, `pypy3`, …)
+carries `-m pytest`, or a shell's `-c` text does.
 
-* `claude_hook_gate_test_sandbox_runs` — a pytest mark that is a **run**: `pytest` or `py.test`
-  standing as a command word (`(?<![\\w./-])(?:pytest|py\\.test)(?=\\s|$)`), and not merely named
-  by a verb before it (`install`, `show`, `which`, … — `claude_hook_gate_test_sandbox_mention`).
+Everything else is a mention: `pip install pytest`, `which pytest`, `pip freeze | grep pytest`,
+`mypytest src/` (a longer word, not pytest), a heredoc body (`cat <<'EOF'` with `pytest -q`
+inside — data, not a command), a grep pattern (`git log --grep=pytest`, `rg pytest .`), a comment
+(`# pytest runs tests`). A command that both mentions and runs pytest (`pip install pytest &&
+pytest src/`) is a run — the segments judge for themselves.
 
-⚠ A command that both mentions and runs pytest (`pip install pytest && pytest src/`) is a run —
-the mention regex only removes the runs that are nothing but a naming, so a false negative here is
-harmless: the auto re-exec in `clacoto.tests_.tests_sandbox` still sandboxes the plain run.
+⚠ The misses are cheap: a false negative is harmless — the auto re-exec in
+`clacoto.tests_.tests_sandbox` still sandboxes a plain pytest run. A false hold is the expensive
+side: the gate would climb into commands that never run the suite.
 
 ## How it answers
 
@@ -72,17 +80,30 @@ CLAUDE_HOOK_GATE_TEST_SANDBOX_PASS = 'CLAUDE_GATE_TEST_SANDBOX_PASS'
 CLAUDE_HOOK_GATE_TEST_SANDBOX_WRAPPER = 'tests_sandbox'
 CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF = 'CLACOTO_TESTS_SANDBOX_OFF'
 
-# A pytest mark that is a run: `pytest` or `py.test` as a command word — not part of a longer
-# word (`mypytest`), and followed by whitespace or the end of the command.
-_TESTS_SANDBOX_RUN_RE = re.compile(r'(?<![\w./-])(?:pytest|py\.test)(?=\s|$)')
+# The program words that are a pytest run, matched as whole argv words: `mypytest` is not among
+# them. A run is pytest standing as the program of a command segment (see `_tests_sandbox_program`).
+_TESTS_SANDBOX_PYTEST_WORDS = frozenset({'pytest', 'py.test'})
 
-# A pytest mark that is only a naming: a verb before the tool (`install pytest`, `show pytest`,
-# `which pytest`, …). The run regex still matches these, so the mention regex is what removes the
-# naming-only commands from the runs.
-_TESTS_SANDBOX_MENTION_RE = re.compile(
-    r'(?:install|requires?|needs?|adds?|download|freeze|show|lists?|search|find|grep|egrep|fgrep|'
-    r'cat|less|more|which|whereis|locate|whats?|describe|help|doc|docs)'
-    r'\s+(?:-{1,2}\S+\s+)*(?:[\w.+/"<>!=~:-]+\s+)*(?:pytest|py\.test)(?=\s|$)')
+# Translucent launchers: the program they run stands after them, with its own options and settings
+# between — `systemd-run -q -p MemoryMax=3G python -m pytest` has `python` as its program.
+_TESTS_SANDBOX_LAUNCHERS = frozenset({
+    'command', 'doas', 'env', 'exec', 'nohup', 'nice', 'pkexec', 'sudo', 'stdbuf', 'systemd-run',
+    'time', 'timeout', 'watch', 'xargs'})
+
+# Shells that take a command text with `-c` (or a short cluster ending in `c`: `-lc`, `-ec`): the
+# text inside is analyzed like the command itself.
+_TESTS_SANDBOX_SHELLS = frozenset({'bash', 'csh', 'dash', 'fish', 'ksh', 'sh', 'tcsh', 'zsh'})
+
+# An interpreter program that can carry `-m pytest`: `python`, `python3.12`, `pypy3`, …
+_TESTS_SANDBOX_INTERPRETER_RE = re.compile(r'^(?:python|pypy)[\d.]*$', re.IGNORECASE)
+
+# A leading assignment (`FOO=1`, the gate's own valve, a systemd-run `-p` property): a setting,
+# never a program.
+_TESTS_SANDBOX_ASSIGN_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
+
+# A heredoc — `<<TAG`, `<<'TAG'`, `<<"TAG"`, `<<-TAG`: the body up to the terminator line is data,
+# not a command, and is cut out before the segments are read.
+_TESTS_SANDBOX_HEREDOC_RE = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[\s\S]*?\n[ \t]*\1(?![\w-])")
 
 
 def claude_hook_gate_test_sandbox(event: dict) -> dict:
@@ -150,16 +171,19 @@ def claude_hook_gate_test_sandbox_runs(command) -> bool:
         command: the command text about to be run.
 
     Returns:
-        bool: True when the text carries a pytest mark that is a run and not a naming.
+        bool: True when a segment of the command has pytest as its program word, or an
+        interpreter carrying `-m pytest`, or a shell whose `-c` text does.
 
-    ⚠ The run mark is the command word itself; the mention mark is a verb before it. A command
-    with both is a run — the mention only removes the naming-only commands.
+    ⚠ pytest as an argv word, not a substring: `mypytest`, a heredoc body, a grep pattern and a
+    comment are mentions, not runs. The misses are cheap — the auto re-exec in
+    `clacoto.tests_.tests_sandbox` still sandboxes a plain pytest run; a false hold is the
+    expensive side.
 
     Search: test sandbox runs pytest detection, is this command a pytest run
     """
-    text = str(command or '')
+    text = _TESTS_SANDBOX_HEREDOC_RE.sub(' ', str(command or ''))
 
-    return bool(_TESTS_SANDBOX_RUN_RE.search(text)) and not bool(_TESTS_SANDBOX_MENTION_RE.search(text))
+    return any(_tests_sandbox_segment_runs(segment) for segment in re.split(r'[;|&\n]+', text))
 
 
 def claude_hook_gate_test_sandbox_format(verdict) -> str:
@@ -180,6 +204,91 @@ def claude_hook_gate_test_sandbox_format(verdict) -> str:
         '    python -m clacoto.tests_.tests_sandbox -- <your pytest command>\n'
         '\n'
         f'To opt out for one run, prefix the command with {CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF}=1.')
+
+
+def _tests_sandbox_segment_runs(segment) -> bool:
+    """One command segment: pytest as the program word, an interpreter with `-m pytest`, or a shell with `-c`."""
+    words = _tests_sandbox_words(segment)
+
+    if '--' in words:
+        # A bare `--` ends the options: what stands after it is a command of its own — the
+        # sandbox wrapper `python -m clacoto.tests_.tests_sandbox -- pytest src/` carries the
+        # pytest run behind it, and the wrapper command itself is no run.
+        i = words.index('--')
+        return (_tests_sandbox_words_run(words[:i]) or _tests_sandbox_words_run(words[i + 1:]))
+
+    return _tests_sandbox_words_run(words)
+
+
+def _tests_sandbox_words_run(words) -> bool:
+    """Whether these words carry pytest as the program word — or an interpreter with `-m pytest`, or a shell with `-c`."""
+    program = _tests_sandbox_program(words)
+
+    if not program:
+        return False
+    base = program.rsplit('/', 1)[-1]
+
+    if base in _TESTS_SANDBOX_PYTEST_WORDS:
+        return True
+    if _TESTS_SANDBOX_INTERPRETER_RE.match(base):
+        return any(one == '-m' and i + 1 < len(words)
+                   and words[i + 1].rsplit('/', 1)[-1] in _TESTS_SANDBOX_PYTEST_WORDS
+                   for i, one in enumerate(words))
+    if base in _TESTS_SANDBOX_SHELLS:
+        return any((one == '-c' or (one.startswith('-') and one.endswith('c') and len(one) > 2))
+                   and i + 1 < len(words) and _tests_sandbox_segment_runs(words[i + 1])
+                   for i, one in enumerate(words))
+    return False
+
+
+def _tests_sandbox_program(words) -> str:
+    """The program word of a segment: the first word that is not an option, an assignment, a redirection, or a launcher."""
+    for word in words:
+        if not word:
+            continue
+        if word.startswith('-') or word[0] in '<>' or word[0].isdigit():
+            continue
+        if _TESTS_SANDBOX_ASSIGN_RE.match(word):
+            continue
+        if word.rsplit('/', 1)[-1] in _TESTS_SANDBOX_LAUNCHERS:
+            continue
+        return word
+    return ''
+
+
+def _tests_sandbox_words(segment) -> list:
+    """The words of a segment with quotes honoured: `'a b'` is one word `a b`, `\"pytest\"` is one word `pytest`."""
+    words = []
+    buf = []
+    quote = ''
+    i = 0
+
+    while i < len(segment):
+        char = segment[i]
+        if quote:
+            if char == quote:
+                quote = ''
+            elif quote == '"' and char == '\\' and i + 1 < len(segment):
+                buf.append(segment[i + 1])
+                i += 1
+            else:
+                buf.append(char)
+        elif char in ('"', "'"):
+            quote = char
+        elif char == '\\' and i + 1 < len(segment):
+            buf.append(segment[i + 1])
+            i += 1
+        elif char.isspace():
+            if buf:
+                words.append(''.join(buf))
+                buf = []
+        else:
+            buf.append(char)
+        i += 1
+
+    if buf:
+        words.append(''.join(buf))
+    return words
 
 
 if __name__ == '__main__':

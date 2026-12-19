@@ -18,16 +18,24 @@ run the suite, does not look at the test code.
 
 ## 2. A "pytest run" is not a mention of pytest
 
-The gate must tell a run apart from a mention. `pytest src/` runs the suite; `pip install pytest` or
-`which pytest` only names the tool. Two regexes carry this:
+The gate must tell a run apart from a mention, and it does it on the **argv words**, not on
+substrings: the command is cut into segments on the shell separators (`;`, `&&`, `||`, `|`, `&`,
+newlines), each segment is tokenized with quotes honoured, and the first word that is neither an
+option, an assignment, a redirection, nor a launcher is the program
+(`claude_hook_gate_test_sandbox_runs`).
 
-* a pytest mark that is a **run**: `pytest` or `py.test` standing as a command word
-  (`claude_hook_gate_test_sandbox_runs`);
-* and not merely named by a verb before it (`install`, `show`, `which`, `cat`, … — the mention regex).
+pytest is a run when it is that program word — `pytest src/`, `FOO=1 pytest`, `cd repo && pytest -q`
+— or when an interpreter (`python`, `python3.12`, …) carries `-m pytest`, or a shell's `-c` text
+does; launchers are translucent (`systemd-run -q -p MemoryMax=3G python -m pytest` has `python` as
+its program). Everything else is a mention: `pip install pytest`, `which pytest`,
+`pip freeze | grep pytest`, `mypytest src/` (a longer word, not pytest), a heredoc body
+(`cat <<'EOF'` with `pytest -q` inside), a grep pattern (`git log --grep=pytest`), a comment
+(`# pytest runs tests`).
 
 ⚠ A command that both mentions and runs pytest (`pip install pytest && pytest src/`) is a run — the
-mention regex only removes the runs that are nothing but a naming, so a false negative here is
-harmless: the auto re-exec in `clacoto.tests_.tests_sandbox` still sandboxes the plain run.
+segments judge for themselves. The misses are cheap: a false negative is harmless, because the auto
+re-exec in `clacoto.tests_.tests_sandbox` still sandboxes the plain run; a false hold is the
+expensive side.
 
 ## 3. The valve, in either of its two forms
 
