@@ -23,10 +23,20 @@ root: its own `clacoto`, symlinks to `.env` and `.venv`. But everything addresse
 by *repository* rather than by directory must look at the main checkout —
 `project_main_root` (an alias of `config_root_main_root`).
 
-Search: which Python runs in the project, the project environment, the entry point to name.
+**Whose conventions a repository owes.** `project_is_clacoto` answers whether the
+tree belongs to the layer's ecosystem at all: the layer's own checkout, a project
+with tools on the layer, the layer vendored or named as a dependency. A gate reads
+it before it demands anything of the house rules; a standalone repository — one that
+never asked for Clacoto — is not to be held for not importing it. The repository's
+own `.clacoto/dsh.json` may state the answer outright.
+
+Search: which Python runs in the project, the project environment, the entry point to name,
+does this repository belong to clacoto.
 """
 import argparse
+import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -178,6 +188,91 @@ def project_is_layer_dir(path) -> bool:
     return any((path / one).exists() for one in
                ('clacoto_path.py', 'src/clacoto/project/project.py',
                 'project_/project_.py', 'tools/dev/project_/project_.py'))
+
+
+# The repository's check profile: the same machine-local file whose `precheck`/`lint`/`test`
+# commands `deploy_.deploy_integrate` reads. Only ONE key is read here — a boolean — so that the
+# conventions question is answered in the identity layer without importing the deploy package
+# (which imports this one). The commands keep their single reader; this is not a second one.
+PROJECT_CLACOTO_PROFILE = f'{CLACOTO_DIR}/dsh.json'
+PROJECT_CLACOTO_PROFILE_KEY = 'clacoto_conventions'
+
+# The structural signs of the layer's OWN checkout: the current `src/` layout, the root
+# launcher, and the two former floors. A tree holding any of these IS the layer — whatever its
+# dependency files say. The same set `project_is_layer_dir` reads, applied to a root.
+PROJECT_CLACOTO_LAYER_MARKS = ('clacoto_path.py', 'src/clacoto/project/project.py',
+                               'project_/project_.py', 'tools/dev/project_/project_.py')
+
+# The places only the layer's layout creates: a project's tools on the layer (current and
+# former homes), the folder the layer's submodule is checked out into. Bare `src/`, `hooks/`,
+# `data/` prove nothing — every Python repository has them — and so proves little a bare
+# `.clacoto/`: that is exactly where a standalone repository keeps the profile naming ITS test
+# command, and a false "belongs here" is the thing this predicate must never do to it.
+PROJECT_CLACOTO_OWN_DIRS = (CLACOTO_TOOLS_DIR, CLACOTO_SRC_LEGACY_DIR, CLACOTO_SUBMODULE_HOME,
+                            CLACOTO_LEGACY_DIR)
+
+# The former submodule homes: a folder named `clacoto` or `py_modules` at the root counts only
+# with the layer inside it — the names are too commonplace to carry the verdict alone.
+PROJECT_CLACOTO_VENDOR_DIRS = (CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR)
+
+# Where a dependency on the layer is written down: the packaging files of the tools this
+# ecosystem installs with, plus `.gitmodules` — a repository carrying the layer as a submodule
+# belongs here even while that submodule's folder stands empty.
+PROJECT_CLACOTO_DEP_FILES = ('pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile',
+                             'uv.lock', 'poetry.lock', '.gitmodules')
+PROJECT_CLACOTO_DEP_GLOBS = ('requirements*.txt',)
+
+# The layer's distribution name as a whole word: `clacoto>=0.1`, `clacoto[extra]`,
+# `…/clacoto.git`, the entry-point group `clacoto.extensions` — but not `myclacoto` and not a
+# module named `clacoto_notes.py`: a word character on either side keeps the token out.
+PROJECT_CLACOTO_DEP_RE = re.compile(r'(?<![A-Za-z0-9_])clacoto(?![A-Za-z0-9_])')
+
+
+def project_is_clacoto(root='.') -> bool:
+    """Whether this repository owes the Clacoto conventions, or stands outside the ecosystem.
+
+    Search: is this repository a clacoto project, does the repo owe the clacoto conventions,
+    a standalone project without the layer, skip clacoto checks for a foreign repository
+
+    Args:
+        root: the repository root to judge; a path or a string.
+
+    Returns:
+        bool: True — the layer's own checkout, or a repository attached to it (project tools on
+        the layer, the layer vendored or named as a dependency). False — a standalone repository:
+        the house rules of the layer (the tool pattern, the base isolation, the env and alias
+        registries, the docs blocks, the boundaries) are not owed here, and a gate must not
+        demand them.
+
+    ⚠⚠ The check profile answers first: `<root>/.clacoto/dsh.json`, key `clacoto_conventions`
+    (`true`/`false`), is an explicit human decision and outranks every structural sign. A key
+    that is missing, unreadable, or not a boolean is NOT an answer — the structure decides. That
+    is how a repository which merely mentions the word `clacoto` in a comment of its lockfile
+    switches the conventions off, and how a repository that lives in an unusual layout — a layer
+    checkout renamed, a vendored copy without markers — switches them on.
+
+    ⚠ Failure-soft by construction: a missing file, an unreadable one, a broken JSON — the sign
+    is simply absent. A repository is never held down by the predicate misreading the disk; the
+    worst it can do here is fall back to the structural answer.
+
+    ⚠ The signs are about ATTACHMENT to the layer, not about quality: a project with the layer
+    vendored but never imported still owes the conventions, because the layer's docs, registry
+    and isolation are what its own tooling reads.
+    """
+    stated = _project_conventions_flag(Path(root))
+    if stated is not None:
+        return stated
+
+    base = Path(root)
+
+    if any((base / one).exists() for one in PROJECT_CLACOTO_LAYER_MARKS):
+        return True                                     # this repository is the layer itself
+    if any((base / one).is_dir() for one in PROJECT_CLACOTO_OWN_DIRS):
+        return True                                     # the layer's layout is in place
+    if any(_project_has_layer_marks(base / one) for one in PROJECT_CLACOTO_VENDOR_DIRS):
+        return True                                     # a vendored checkout of the layer
+
+    return _project_names_layer(base)                   # the layer is a declared dependency
 
 
 def project_layer_label() -> str:
@@ -403,6 +498,38 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
         env.update({str(key): str(value) for key, value in extra.items()})
     return env
 
+
+def _project_conventions_flag(base: Path):
+    """The profile's explicit `clacoto_conventions` answer: True, False, or None — not stated."""
+    try:
+        raw = json.loads((base / PROJECT_CLACOTO_PROFILE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None                                     # no profile, or a broken one: no answer
+    value = raw.get(PROJECT_CLACOTO_PROFILE_KEY) if isinstance(raw, dict) else None
+
+    return value if isinstance(value, bool) else None
+
+
+def _project_has_layer_marks(spot: Path) -> bool:
+    """Whether a vendored folder holds the layer's checkout (by its name alone it means nothing)."""
+    return spot.is_dir() and any((spot / one).exists() for one in PROJECT_CLACOTO_LAYER_MARKS)
+
+
+def _project_names_layer(base: Path) -> bool:
+    """Whether a dependency declaration of the repository names the layer's distribution."""
+    files = [base / one for one in PROJECT_CLACOTO_DEP_FILES if (base / one).is_file()]
+    for pattern in PROJECT_CLACOTO_DEP_GLOBS:
+        files += sorted(base.glob(pattern))
+
+    return any(PROJECT_CLACOTO_DEP_RE.search(_project_text(one)) for one in files)
+
+
+def _project_text(path: Path) -> str:
+    """A declaration file as text; unreadable — empty, which is the same as "no sign"."""
+    try:
+        return path.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return ''
 
 def _project_in_consumer() -> bool:
     """The layer runs from a consumer project: a submodule (`.clacoto/core`) or a pip install.

@@ -43,11 +43,40 @@ every deploy, and it is needed exactly every time.
 | `instead`     | `tool_instead`      | your own code on top of what the shared layer already has |
 | `keys`        | dict-registry parsing | a key vanished from a registry — a set value on prod silently reverts to the default |
 | `smoke`       | `deploy_smoke`     | a live entry point broken — the suite imports modules one by one and never sees the call site |
+| `conflict`    | `deploy_conflict`  | a file still carrying `<<<<<<<`, or an index with an unmerged path — half a merge deploys as a broken artifact |
 | `hooks`       | `deploy_hooks`     | a registered hook that is gone, a card naming another event than the wiring, a hook that dies on the event it is handed, a hook over its budget or a budget over five times the measured median |
 | `private`     | `code_private`    | traces of the private machine in a public repo: denylist words, routable IPv4, real-domain e-mail |
 | `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 | `plugin`      | `deploy_plugin`   | a hooks.json entry points at a file that does not exist, or a skill without frontmatter — the plugin loads with a hole in it |
 | `memory`      | journal `tests.memory` | the last full suite's peak RSS took more than 85 % of the check profile's `MemoryMax` — the next run risks the OOM wall (`look`, never a stop) |
+
+## ⚠⚠ Two scopes, and the split is not cosmetic
+
+The checks live on two sides of one line: **what a repository owes itself**, and **what only a
+Clacoto repository owes the layer**.
+
+`DEPLOY_PRECHECK_CONVENTIONS` — the layer's house rules: `cyrillic`, `lint`, `debt`, `env`,
+`alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `instead`, `hooks`,
+`memory`. Every one of them asks the tree to match something defined in Clacoto: the tool
+pattern, the base isolation plugin, the env and alias registries, the frozen API, the generated
+docs blocks, the core/tools boundary. A standalone repository — its own `pyproject.toml`, no
+`clacoto` among its dependencies, nothing of the layer's layout under `.clacoto/` (a profile
+file there is not an attachment) — never asked for any of it, and holding its push for that is
+how a gate gets bypassed and then switched off.
+
+What stays everywhere: `conflict` (a half-merged file), `private` (a secret or a machine name
+leaving), `commits` (the author's identity on a public repo), `js`, `migrations`, `collate`,
+`lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`. These judge the repository by its own
+artifacts, and most of them already skip themselves with a note where the files are absent.
+
+`project_.project.project_is_clacoto(root)` decides, and the repository's own
+`.clacoto/dsh.json` may overrule it with `"clacoto_conventions": false` or `true`. On a skipped
+run the report carries one `conventions` line — `not a Clacoto project — conventions skipped` —
+so the missing sections read as a decision, not as a broken set.
+
+⚠⚠ The gate reads the same predicate through the same `deploy_precheck`, so a standalone
+repository passes the push check on its own merits: a planted secret still holds it, the missing
+isolation plugin no longer does.
 
 ⚠⚠ The `dead` selection is **doubly scoped**: dead code in a departing file plus
 dead code whose name stood in the **removed** lines of the change. The second half
@@ -117,10 +146,12 @@ from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_LAYER_DEFAULTS,
 # The report vocabulary and renderer live in the leaf `deploy_report`: the smoke and hooks
 # CLIs import them there, never back from this module (it imports their checks at load).
 # The historical public addresses stay here — the names are re-exported, not renamed.
-from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_ORDER,
-                                           DEPLOY_PRECHECK_SHOW, DEPLOY_PRECHECK_STOP,
+from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_NOTE_SECTIONS,
+                                           DEPLOY_PRECHECK_ORDER, DEPLOY_PRECHECK_SHOW,
+                                           DEPLOY_PRECHECK_STOP,
                                            deploy_report_format as deploy_precheck_format,
                                            deploy_report_stopped as deploy_precheck_stopped)
+from clacoto.deploy_.deploy_conflict import deploy_conflict_findings
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
@@ -136,7 +167,7 @@ from clacoto.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from clacoto.git_.git_commit import git_commit_ahead, git_commit_shape
 from clacoto.git_.git_ref import git_ref_branch, git_ref_exists
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
-                               CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR)
+                               CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR, project_is_clacoto)
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
 # everything on disk: gate scripts are code too.
@@ -144,6 +175,44 @@ DEPLOY_PRECHECK_SRCS = (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DI
                                            # code directories: the new one and, until migrate, the old ones
 DEPLOY_PRECHECK_HOOKS = 'hooks'
 DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
+
+# ⚠⚠ Which checks are the layer's HOUSE RULES, and which are facts about any repository.
+#
+# A check named here is skipped whole on a repository that does not belong to the Clacoto
+# ecosystem (`project_.project.project_is_clacoto` says so, and the repository's own
+# `.clacoto/dsh.json` may override): it cannot be asked to adopt the base isolation, name its
+# folders by the tool pattern, keep the env and alias registries, freeze the API, or hold its
+# docs blocks in sync — it never asked for the layer, and a gate that demands the layer's
+# conventions from a standalone repository is a gate that gets switched off (or bypassed) the
+# first time it holds a valid push. One line replaces the whole block:
+# `not a Clacoto project — conventions skipped`.
+#
+# What STAYS, because it is not about Clacoto but about the repository hurting itself:
+# `conflict` (a half-merged file deploys broken), `private` (a secret, a machine name, a real
+# e-mail leaving the machine), `commits` (the author's identity on a public repo), `js` (a page
+# module that does not parse), `migrations`/`collate` (the database will not come up), `lock`
+# (dependencies moved out of the lock), `plugin` (the repo's own manifest wiring), `smoke` and
+# `pages` (the repo's own entry points and templates, self-scoping), `dead`/`keys`/`memory`
+# (advisory `look` rows about the change itself).
+#
+# ⚠ `cyrillic` belongs to the conventions, not to the universal set: the rule it holds — names
+# in Latin, prose in the human's language (`docs/code_rules.md` §1.2), with the `# cyrillic-key:`
+# mark for a foreign key — is this ecosystem's, and a repository written in another script is not
+# breaking anything of ours.
+#
+# ⚠ The list is by CHECK NAME, and `DEPLOY_PRECHECK_ORDER` is the single source of which names
+# exist: a new check must say on which side it stands, and the module docstring section
+# "Two scopes" repeats the same split for the reader.
+DEPLOY_PRECHECK_CONVENTIONS = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation',
+                               'api', 'layers', 'eco', 'channels', 'surface', 'instead',
+                               'hooks', 'memory')
+
+# What the report says when the block above is switched off. ⚠ One line, and it names the
+# reason — a reader who does not know why a third of the checks are missing will assume the set
+# is broken, and the first guess at a broken gate is the bypass.
+DEPLOY_PRECHECK_CONVENTIONS_NOTE = ('not a Clacoto project — conventions skipped '
+                                    '(`.clacoto/dsh.json`: `"clacoto_conventions": true` to ask '
+                                    'for them)')
 
 # The memory headroom line: the last full suite peak above this share of the profile's
 # `MemoryMax` is a `look` — the wall is close, the run itself is not stopped.
@@ -231,6 +300,14 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
 
     ⚠ `whole=True` is for a one-off debt survey, not for a deploy.
 
+    ⚠⚠ A repository that does not belong to the Clacoto ecosystem gets **the universal half**
+    of the set only — see `DEPLOY_PRECHECK_CONVENTIONS`: secrets, identities, merge markers,
+    parseable modules, migrations, locks, the repo's own wiring. The layer's house rules (the
+    tool pattern, the base isolation, the registries, the frozen API, the docs blocks) are
+    skipped with one `conventions` note, and the repository's own `.clacoto/dsh.json` may state
+    the answer outright as `clacoto_conventions: true|false`. A standalone repository must not
+    be held for not importing the layer it never asked for.
+
     ⚠ The order follows `DEPLOY_PRECHECK_ORDER`, not strictness: the output is read
     top to bottom, and one check should not be smeared across it in two places.
 
@@ -239,10 +316,29 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
     right before a deploy, when the set is needed.
     """
     base = Path(root).resolve()
+    # ⚠ A name of `DEPLOY_PRECHECK_NOTE_SECTIONS` is a report section carrying a message about
+    # the set itself — there is no check behind it to run.
     want = [one for one in DEPLOY_PRECHECK_ORDER
-            if (not only or one in only) and one not in skip]
+            if (not only or one in only) and one not in skip
+            and one not in DEPLOY_PRECHECK_NOTE_SECTIONS]
     going = None if whole else _changed(base)
     found = []
+
+    # ⚠⚠ A repository outside the ecosystem is judged on its own correctness only: the house
+    # rules of the layer (see `DEPLOY_PRECHECK_CONVENTIONS`) drop out, and the report says so in
+    # one line instead of leaving a third of its sections silently missing.
+    #
+    # ⚠ An `--only` naming a convention check asks for it anyway — an explicit request outranks
+    # the predicate, because `--only isolation` is a question somebody wants answered. And the
+    # note is printed only when something was really dropped: a run asked for `--only js` stays
+    # exactly as short as it was before the split existed.
+    if not project_is_clacoto(base):
+        asked = set(only) & set(DEPLOY_PRECHECK_CONVENTIONS)
+        dropped = [one for one in want
+                   if one in DEPLOY_PRECHECK_CONVENTIONS and one not in asked]
+        if dropped and 'conventions' not in skip:
+            want = [one for one in want if one not in dropped]
+            found.append(_note('conventions', DEPLOY_PRECHECK_CONVENTIONS_NOTE))
 
     # ⚠ Parsing foreign files sprinkles `SyntaxWarning` (obsolete escapes in someone
     # else's strings), and the warnings went to stderr **interleaved with the gate report**.
@@ -1081,8 +1177,14 @@ def _check_instead(base: Path, going) -> list[dict]:
     return out
 
 
-def _changed(base: Path) -> list[str]:
+def _changed(base: Path, suffixes=('.py', '.sh', '.sql', '.js')) -> list[str]:
     """Files departing with this deploy: against the base branch plus the working tree.
+
+    Search: files of the deploy, what leaves with this push, departing file names
+
+    Args:
+        base: the repository root.
+        suffixes: the extensions to keep; empty — every departing path, whatever it is.
 
     ⚠ Its own pair of `git` calls rather than `commit_scope_changes`: that one shows
     what is changed **in the tree**, while a deploy also carries what is already
@@ -1090,6 +1192,11 @@ def _changed(base: Path) -> list[str]:
 
     ⚠ No base branch (fresh clone, own branch name) — the working tree remains. An
     empty answer is legal: deploys happen without code changes too.
+
+    ⚠ The default filter is **code the checks can read**: `git` output also contains
+    snapshots, dumps, and images, and `tool_instead` would find text-like marks in them.
+    A check that judges the file as bytes — the merge markers of `conflict` sit in a
+    `.html` as happily as in a `.py` — asks for the unfiltered list.
     """
     out = []
 
@@ -1101,9 +1208,7 @@ def _changed(base: Path) -> list[str]:
         if got.returncode == 0:
             out += [one for one in got.stdout.split('\n') if one.strip()]
 
-    # ⚠ Only code the checks can read: `git` output also contains snapshots, dumps,
-    # and images, and `tool_instead` would find text-like marks in them.
-    return sorted({one for one in out if one.endswith(('.py', '.sh', '.sql', '.js'))})
+    return sorted({one for one in out if not suffixes or one.endswith(tuple(suffixes))})
 
 
 def _going(base: Path, path, going) -> bool:
@@ -1407,6 +1512,23 @@ def _check_smoke(base: Path, going) -> list[dict]:
     return deploy_smoke(base)
 
 
+def _check_conflict(base: Path, going) -> list[dict]:
+    """A merge left half-done: markers in the files, unmerged paths in the index.
+
+    ⚠⚠ One of the checks that stay on **every** repository — see `DEPLOY_PRECHECK_CONVENTIONS`
+    for the half skipped outside the ecosystem. A conflict marker is not a style rule of the
+    layer: it is a template that renders `<<<<<<<` and a module that does not import, and the
+    file leaves with the deploy either way.
+
+    ⚠ The file list is the departing set **without** the code filter: a marker in a `.html` or a
+    `.md` deploys just as broken as one in a `.py`, and `going` — built for the code checks —
+    does not carry it. `--whole` hands None: every path the index tracks.
+    """
+    return deploy_conflict_findings(base,
+                                    files=None if going is None
+                                    else _changed(base, suffixes=()))
+
+
 def _check_plugin(base: Path, going) -> list[dict]:
     """Plugin manifests: parse and agree by name, hook entries point at real files, skills have frontmatter.
 
@@ -1496,7 +1618,8 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
-           'keys': _check_keys, 'smoke': _check_smoke, 'private': _check_private,
+           'keys': _check_keys, 'smoke': _check_smoke, 'conflict': _check_conflict,
+           'private': _check_private,
            'commits': _check_commits, 'plugin': _check_plugin,
            'hooks': _check_hooks, 'memory': _check_memory}
 

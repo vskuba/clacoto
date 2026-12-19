@@ -16,12 +16,22 @@ DEPLOY_PRECHECK_STOP = 'stop'
 DEPLOY_PRECHECK_LOOK = 'look'
 
 # Order of checks in the report. ⚠ The names are short: `--only`/`--skip` use them too.
-DEPLOY_PRECHECK_ORDER = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'api',
+#
+# ⚠ `conventions` opens the list and is a SECTION, not a runnable check: it carries the single
+# line saying the house-rule checks were skipped because the repository is not a Clacoto project.
+# It comes first because it explains why a third of the report is missing. The names with nothing
+# behind them are listed in `DEPLOY_PRECHECK_NOTE_SECTIONS`; `deploy_precheck` runs a check only
+# when the name has one.
+DEPLOY_PRECHECK_ORDER = ('conventions',
+                         'cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'api',
                          'lock',
                          'layers', 'eco', 'channels', 'surface',
                          'js', 'migrations', 'collate',
-                         'pages', 'dead', 'instead', 'keys', 'smoke', 'private', 'commits', 'plugin',
-                         'hooks', 'memory')
+                         'pages', 'dead', 'instead', 'keys', 'smoke', 'conflict', 'private',
+                         'commits', 'plugin', 'hooks', 'memory')
+
+# Report sections that carry a message about the set itself and never a finding of their own.
+DEPLOY_PRECHECK_NOTE_SECTIONS = ('conventions',)
 
 # How many findings to show per check: the rest as a count. ⚠ Long reports are read
 # diagonally, and the first finding shown usually explains the rest.

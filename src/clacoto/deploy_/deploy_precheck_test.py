@@ -5,6 +5,7 @@ no prod); checks of foreign modules are substituted, the commits check runs on
 synthetic repos with a bare origin and gh mocked. Registry parsing and words
 from the diff are on real texts, not on mocks.
 """
+import json
 import os
 import subprocess
 import sys
@@ -892,6 +893,177 @@ def test_surface_check_reports_the_departing_files(tmp_path, monkeypatch):
     assert found[0]['where'] == 'src/a.py:1'
 
 
+# ————— the scope of the set: universal half vs the layer's conventions —————
+
+def test_conventions_are_a_named_half_of_the_order():
+    """Every house-rule name is a real check of the set, and the half is non-trivial."""
+    assert pc.DEPLOY_PRECHECK_CONVENTIONS
+    for one in pc.DEPLOY_PRECHECK_CONVENTIONS:
+        assert one in pc.DEPLOY_PRECHECK_ORDER, one
+        assert one in pc._CHECKS, one
+
+
+def test_universal_checks_are_the_rest_of_the_order():
+    """⚠ The split is total: a name added to the order must say on which side it stands —
+    otherwise a standalone repository silently gets a house rule it never asked for."""
+    named = set(pc.DEPLOY_PRECHECK_CONVENTIONS) | set(pc.DEPLOY_PRECHECK_NOTE_SECTIONS)
+    universal = [one for one in pc.DEPLOY_PRECHECK_ORDER if one not in named]
+
+    assert universal == ['lock', 'js', 'migrations', 'collate', 'pages', 'dead', 'keys',
+                         'smoke', 'conflict', 'private', 'commits', 'plugin']
+    assert 'isolation' not in universal and 'private' in universal
+
+
+def test_a_standalone_repo_never_runs_a_convention_check(tmp_path, monkeypatch):
+    """⚠ The reported hold, at its root: a repository that does not belong to the ecosystem
+    is not even ASKED the house rules — no isolation finding, no lint, no registry."""
+    repo = _scope_repo(tmp_path)
+    called = _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, whole=True)
+
+    assert not (set(called) & set(pc.DEPLOY_PRECHECK_CONVENTIONS)), called
+    assert deploy_precheck_stopped(found) == 0
+
+
+def test_a_standalone_repo_reports_the_skip_in_one_line(tmp_path, monkeypatch):
+    """The missing sections are a decision the reader is told about, not a broken set."""
+    repo = _scope_repo(tmp_path)
+    _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, whole=True)
+    notes = [one for one in found if one['check'] == 'conventions']
+    text = deploy_precheck_format(found)
+
+    assert len(notes) == 1 and notes[0]['level'] == ''
+    assert 'not a Clacoto project — conventions skipped' in notes[0]['what']
+    assert '  conventions: not a Clacoto project' in text
+    assert 'Deploy is held' not in text
+
+
+def test_a_standalone_repo_is_still_held_by_a_secret(tmp_path, monkeypatch):
+    """The universal half holds: a routable address leaving the machine stops the deploy
+    whoever the repository belongs to."""
+    repo = _scope_repo(tmp_path)
+    (repo / 'src' / 'notes.py').write_text(
+        '"""The ping helper: reaches the box."""\n\nBOX = "80.90.110.23"\n', encoding='utf-8')
+    _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, whole=True)
+
+    assert deploy_precheck_stopped(found) == 1
+    assert [one['check'] for one in found if one['level'] == DEPLOY_PRECHECK_STOP] == ['private']
+
+
+def test_a_standalone_repo_is_still_held_by_a_conflict_marker(tmp_path, monkeypatch):
+    """A half-merged file is not a Clacoto rule: `conflict` stays on the standalone repo too."""
+    repo = _scope_repo(tmp_path)
+    (repo / 'src' / 'notes.py').write_text('<<<<<<< HEAD\na = 1\n=======\nb = 1\n',
+                                           encoding='utf-8')
+    _git(repo, 'init', '-q', '-b', 'main')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'markers went in')
+    _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, whole=True)
+
+    assert [one['check'] for one in found if one['level'] == DEPLOY_PRECHECK_STOP] == ['conflict']
+
+
+def test_a_clacoto_repo_without_isolation_is_still_held(tmp_path, monkeypatch):
+    """⚠ The other side of the same coin: the ecosystem's own repository owes the base
+    isolation exactly as before — the predicate changes who is asked, not what is asked."""
+    repo = _scope_repo(tmp_path, depends_on_layer=True)
+    called = _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, only=('isolation', 'private', 'conflict'), whole=True)
+
+    assert 'isolation' in called
+    assert [one['check'] for one in found if one['level'] == DEPLOY_PRECHECK_STOP] == ['isolation']
+
+
+def test_the_override_false_silences_the_conventions(tmp_path, monkeypatch):
+    """A repository may state the answer itself: `clacoto_conventions: false` outranks the
+    dependency naming the layer."""
+    repo = _scope_repo(tmp_path, depends_on_layer=True)
+    _profile(repo, {'clacoto_conventions': False})
+    called = _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, whole=True)
+
+    assert not called
+    assert deploy_precheck_stopped(found) == 0
+
+
+def test_the_override_true_asks_a_standalone_repo(tmp_path, monkeypatch):
+    """And the other way round: `true` puts the house rules back where the signs saw none."""
+    repo = _scope_repo(tmp_path)
+    _profile(repo, {'clacoto_conventions': True})
+    called = _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, only=('isolation', 'private', 'conflict'), whole=True)
+
+    assert 'isolation' in called
+    assert [one['check'] for one in found if one['level'] == DEPLOY_PRECHECK_STOP] == ['isolation']
+
+
+def test_an_explicit_only_outranks_the_predicate(tmp_path, monkeypatch):
+    """`--only isolation` on a standalone repository is an order, not a question: the check
+    runs, and the note about the skipped half is not printed for it."""
+    repo = _scope_repo(tmp_path)
+    called = _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, only=('isolation',), whole=True)
+
+    assert called == ['isolation']
+    assert not [one for one in found if one['check'] == 'conventions']
+
+
+def test_skip_silences_the_note_too(tmp_path, monkeypatch):
+    """`--skip conventions` is how a profile command asks for the bare report."""
+    repo = _scope_repo(tmp_path)
+    _spy_conventions(monkeypatch)
+
+    found = deploy_precheck(repo, skip=('conventions',), whole=True)
+
+    assert not [one for one in found if one['check'] == 'conventions']
+
+
+def test_the_conventions_note_never_holds_a_deploy(tmp_path, monkeypatch):
+    """The line is a note (`level` empty): a repository is never stopped by the reason it was
+    spared."""
+    repo = _scope_repo(tmp_path)
+    _spy_conventions(monkeypatch)
+
+    assert all(one['level'] != DEPLOY_PRECHECK_STOP
+               for one in deploy_precheck(repo, whole=True) if one['check'] == 'conventions')
+
+
+def test_conflict_check_is_registered_after_smoke():
+    """`conflict` is a check of the set: after `smoke` in the order and in the registry."""
+    assert pc.DEPLOY_PRECHECK_ORDER.index('conflict') == pc.DEPLOY_PRECHECK_ORDER.index('smoke') + 1
+    assert pc.DEPLOY_PRECHECK_ORDER.index('private') == pc.DEPLOY_PRECHECK_ORDER.index('conflict') + 1
+    assert pc._CHECKS['conflict'] is pc._check_conflict
+
+
+def test_conflict_check_reads_every_departing_text(tmp_path, monkeypatch):
+    """⚠ Not the code filter: a marker in a `.html` deploys as broken as one in a `.py`, and
+    the `going` list built for the code checks does not carry it."""
+    repo = _scope_repo(tmp_path)
+    seen = []
+
+    def fake(base, files=None):
+        seen.append(files)
+        return []
+
+    monkeypatch.setattr(pc, 'deploy_conflict_findings', fake)
+    monkeypatch.setattr(pc, '_changed', lambda base, suffixes=('.py',): ['tpl/page.html'])
+
+    pc._check_conflict(repo, ['notes.py'])
+
+    assert seen == [['tpl/page.html']]
+
+
 # ————— fakes —————
 
 def _git(cwd, *args, env=None):
@@ -1007,3 +1179,49 @@ def _debt_knobs(monkeypatch, tmp_path, *, base: str) -> None:
     monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_BASE', base)
     monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_SRCS', ('src',))
     monkeypatch.setattr(pc, '_debt_cache_file', lambda tree: tmp_path / 'cache' / f'{tree}.json')
+
+
+def _scope_repo(tmp_path, *, depends_on_layer: bool = False):
+    """A repository for the scope tests: a standalone one, or one naming the layer.
+
+    Both carry the shape that got a standalone project held: a `conftest.py` without the
+    isolation plugin and a test file — which is precisely what `isolation` stops on. The
+    dependency line is the only difference between the two, so a finding that moves between
+    them can only come from the predicate.
+    """
+    repo = tmp_path / f'{"attached" if depends_on_layer else "standalone"}-repo'
+    (repo / 'src').mkdir(parents=True, exist_ok=True)
+    (repo / 'src' / 'notes.py').write_text('"""The notes: kept."""\n\nVALUE = 1\n',
+                                           encoding='utf-8')
+    (repo / 'src' / 'notes_test.py').write_text('def test_value():\n    assert 1\n',
+                                                encoding='utf-8')
+    (repo / 'conftest.py').write_text('# no plugin adopted here\n', encoding='utf-8')
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "notes-app"\ndependencies = ['
+        + ('"clacoto>=0.1.0"' if depends_on_layer else '"fastapi>=0.110"')
+        + ']\n', encoding='utf-8')
+    return repo
+
+
+def _profile(repo, body: dict) -> None:
+    """The machine-local check profile of a test repository: `<root>/.clacoto/dsh.json`."""
+    (repo / '.clacoto').mkdir(exist_ok=True)
+    (repo / '.clacoto' / 'dsh.json').write_text(json.dumps(body), encoding='utf-8')
+
+
+def _spy_conventions(monkeypatch) -> list:
+    """Names of the house-rule checks that actually ran: the wrapper calls the real check."""
+    called = []
+    for name in pc.DEPLOY_PRECHECK_CONVENTIONS:
+        real = pc._CHECKS[name]
+        monkeypatch.setitem(pc._CHECKS, name, _spy_check(name, real, called))
+    return called
+
+
+def _spy_check(name: str, real, called: list):
+    """One wrapped check: it records its own name, then answers as the real one does."""
+    def run(base, going):
+        called.append(name)
+        return real(base, going)
+
+    return run

@@ -391,6 +391,12 @@ def deploy_integrate_profile(root) -> dict:
     The keys the loop reads: `precheck`, `lint`, `test`, `smoke` (a shell string or an argv
     list), `identity_email`, `identity_name`. Foreign keys are kept but never read here.
     A broken file is an empty profile, not a crash: the caller decides whether defaults apply.
+
+    ⚠ One key of this file is read elsewhere on purpose: `clacoto_conventions` — a boolean, not
+    a command — is the repository's answer to "does it owe the layer's house rules", and
+    `project_.project.project_is_clacoto` reads it. That reader keeps to one key and imports no
+    command handling, so the identity layer never depends on the deploy package; the commands of
+    this profile keep their single reader here.
     """
     try:
         with open(Path(root) / DEPLOY_INTEGRATE_PROFILE, encoding='utf-8') as handle:

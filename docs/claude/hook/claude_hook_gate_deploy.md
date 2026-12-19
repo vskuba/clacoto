@@ -95,6 +95,22 @@ tree, so the retry of a false hold re-measures instead of re-reading the line th
 (`docs/hook_pattern.md`, "How to pick `budget_ms`"). Where git cannot name the tree, there is
 no cache and every push is checked.
 
+### 4.1 ⚠ A repository that is not of the ecosystem is judged on its own merits
+
+Whichever of the three judges answers, the set itself is scoped by
+`project_.project.project_is_clacoto(root)`: on a standalone repository — its own dependencies,
+the layer named nowhere — the layer's house rules drop out, and the note says so in one line,
+`conventions: not a Clacoto project — conventions skipped`. What stays is what the repository
+owes itself: `private`, `commits`, `conflict`, `js`, `migrations`, `collate`, `lock`, `plugin`,
+`pages`, `smoke`, and the advisory `dead`/`keys`.
+
+This is the fix for a real hold: a standalone repository was once blocked on a push because its
+conftest did not adopt the base isolation plugin — a rule of a system the project never joined.
+The gate's job is to stop a broken deploy, not to enrol a repository into the ecosystem. The
+repository's own `.clacoto/dsh.json` may state the scope either way
+(`"clacoto_conventions": true|false`), and a profile `precheck` command of its own remains the
+first judge, as in § 4.
+
 ## 5. There is no nitpick memory — deliberately
 
 A deploy is repeated until success, and "the second time we let through" would mean "deploy

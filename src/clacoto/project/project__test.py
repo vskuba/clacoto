@@ -1,15 +1,19 @@
-"""`project__test`: interpreter, environment and the deprecated root aliases — offline, tmp folders only.
+"""`project__test`: interpreter, environment, the root aliases, the conventions predicate.
 
 The root/layout half of the module moved to `config_.config_root` (its tests live in
 `config_/config_root_test.py`); here stay the answers that did not move — which
 Python runs, with what environment — and the proof that the old names are the very
 objects of the new resolver. The venv search checks executability, not folder
-existence; an inherited `PYTHONPATH` is appended at the tail, not overwritten. No
-network, docker, or reading foreign `.env` files here.
+existence; an inherited `PYTHONPATH` is appended at the tail, not overwritten.
+`project_is_clacoto` is checked on the shapes the deploy gate meets: a standalone
+repository, a dependency naming the layer, a vendored checkout, an explicit
+`clacoto_conventions` answer in the profile — both directions. Offline, tmp folders
+only: no network, no docker, no reading of foreign `.env` files.
 """
 import os
 import site
 import sys
+from itertools import count
 from pathlib import Path
 
 import clacoto.config_.config_root as cr
@@ -157,6 +161,130 @@ def test_in_consumer_false_for_standalone(tmp_path, monkeypatch):
     assert mod._project_in_consumer() is False
 
 
+# ————— whose conventions a repository owes —————
+
+def test_is_clacoto_true_for_the_layer_checkout():
+    """This very repository is the layer: `src/clacoto/` and the root launcher decide."""
+    assert mod.project_is_clacoto(Path(mod.__file__).resolve().parents[3]) is True
+
+
+def test_is_clacoto_false_for_a_standalone_repo(tmp_path):
+    """⚠ The reported hold: a repository with its own `pyproject.toml`, its own `src/` and
+    its own tests is not a Clacoto project — the layer is named nowhere in it."""
+    repo = _standalone_repo(tmp_path)
+
+    assert mod.project_is_clacoto(repo) is False
+
+
+def test_is_clacoto_true_for_a_dependency_on_the_layer(tmp_path):
+    """The ecosystem sign that travels: a declared dependency on the layer's distribution."""
+    repo = _standalone_repo(tmp_path)
+    (repo / 'pyproject.toml').write_text('[project]\ndependencies = ["clacoto>=0.1.0"]\n',
+                                         encoding='utf-8')
+
+    assert mod.project_is_clacoto(repo) is True
+
+
+def test_is_clacoto_true_for_any_dependency_file(tmp_path):
+    """The sign is read wherever the dependency is written: the pinned export, the legacy
+    setup, the submodule map. One reader for all of them, none of them a project name."""
+    for name, body in (('requirements.txt', 'clacoto==0.1.27\n'),
+                       ('setup.py', "install_requires=['clacoto']\n"),
+                       ('.gitmodules', '[submodule "core"]\n\tpath = .clacoto/core\n'
+                                       '\turl = https://github.com/x/clacoto.git\n')):
+        repo = _standalone_repo(tmp_path)
+        (repo / name).write_text(body, encoding='utf-8')
+
+        assert mod.project_is_clacoto(repo) is True, name
+
+
+def test_is_clacoto_true_for_the_layer_layout_on_disk(tmp_path):
+    """The folders only the layer's layout creates: the project's tools on the layer, and the
+    submodule home — no dependency line needed. A bare `.clacoto/` (a profile file and nothing
+    else) is deliberately NOT a sign: that is how a standalone repo names its own test command.
+    """
+    for spot in (mod.CLACOTO_TOOLS_DIR, mod.CLACOTO_SRC_LEGACY_DIR, mod.CLACOTO_SUBMODULE_HOME,
+                 mod.CLACOTO_LEGACY_DIR):
+        repo = _standalone_repo(tmp_path)
+        (repo / spot).mkdir(parents=True, exist_ok=True)
+
+        assert mod.project_is_clacoto(repo) is True, spot
+
+    bare = _standalone_repo(tmp_path)
+    (bare / mod.CLACOTO_DIR).mkdir()
+    (bare / mod.PROJECT_CLACOTO_PROFILE).write_text('{}', encoding='utf-8')
+    assert mod.project_is_clacoto(bare) is False
+
+
+def test_is_clacoto_true_for_a_vendored_layer(tmp_path):
+    """A checkout of the layer under its former names counts only with the layer inside —
+    the bare name `clacoto/` is too commonplace to carry the verdict."""
+    for spot in ('clacoto', 'py_modules'):
+        repo = _standalone_repo(tmp_path)
+        (repo / spot).mkdir()
+        assert mod.project_is_clacoto(repo) is False, spot
+
+        (repo / spot / 'clacoto_path.py').write_text('', encoding='utf-8')
+        assert mod.project_is_clacoto(repo) is True, spot
+
+
+def test_is_clacoto_reads_the_name_as_a_word(tmp_path):
+    """`myclacoto`, `clacoto_notes.py`, `clacotodb` are not the layer: a name glued to letters
+    or to an underscore says nothing about an attachment to it."""
+    repo = _standalone_repo(tmp_path)
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "myclacoto"\ndependencies = ["clacoto_notes", "clacotodb"]\n',
+        encoding='utf-8')
+    (repo / 'clacoto_notes.py').write_text('', encoding='utf-8')
+
+    assert mod.project_is_clacoto(repo) is False
+
+
+def test_is_clacoto_override_false_wins_over_the_structure(tmp_path):
+    """⚠ The stated answer outranks the signs: a repository of the ecosystem may switch the
+    conventions off in its own `.clacoto/dsh.json`."""
+    repo = _standalone_repo(tmp_path)
+    (repo / 'pyproject.toml').write_text('[project]\ndependencies = ["clacoto>=0.1"]\n',
+                                         encoding='utf-8')
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'dsh.json').write_text('{"clacoto_conventions": false}', encoding='utf-8')
+
+    assert mod.project_is_clacoto(repo) is False
+
+
+def test_is_clacoto_override_true_wins_over_the_absence(tmp_path):
+    """The other direction: a repository in an unusual layout — the layer vendored without a
+    single marker — states `true` and gets the whole set of house rules back."""
+    repo = _standalone_repo(tmp_path)
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'dsh.json').write_text('{"clacoto_conventions": true}', encoding='utf-8')
+
+    assert mod.project_is_clacoto(repo) is True
+
+
+def test_is_clacoto_override_must_be_a_boolean(tmp_path):
+    """A key that is not `true`/`false` is not an answer: the structure decides, and a typo in
+    the profile (`"false"` as a string) never silently switches the checks off."""
+    for body, expected in (('{"clacoto_conventions": "false"}', False),
+                           ('{"clacoto_conventions": 0}', False),
+                           ('{"clacoto_conventions": null}', False),
+                           ('{"other": true}', False),
+                           ('{broken json', False),
+                           ('[1, 2]', False)):
+        repo = _standalone_repo(tmp_path)
+        (repo / '.clacoto').mkdir()
+        (repo / '.clacoto' / 'dsh.json').write_text(body, encoding='utf-8')
+
+        assert mod.project_is_clacoto(repo) is expected, body
+
+
+def test_is_clacoto_takes_a_string_root(tmp_path):
+    """The predicate is called with a path from a config or a command line — a string works."""
+    repo = _standalone_repo(tmp_path)
+
+    assert mod.project_is_clacoto(str(repo)) is False
+
+
 def test_python_pip_is_the_running_interpreter(tmp_path, monkeypatch):
     """Installed layer: the venv is the running interpreter, not a probe under a root."""
     _fake_install(monkeypatch, tmp_path)
@@ -176,6 +304,29 @@ def test_env_pip_omits_the_installed_layer(tmp_path, monkeypatch):
 
 
 # ————— helpers —————
+
+_STANDALONE_SEQ = count()                      # one folder per call: a test may need several repos
+
+
+def _standalone_repo(tmp_path: Path) -> Path:
+    """A repository that never asked for the layer: its own package, its own dependencies,
+    a test file and a conftest without the isolation plugin — the shape the deploy gate
+    used to hold for it.
+
+    Search: a standalone repo fixture, a repository without the clacoto layer
+    """
+    repo = tmp_path / f'standalone-{next(_STANDALONE_SEQ)}'
+    (repo / 'src' / 'standalone_app').mkdir(parents=True)
+    (repo / 'src' / 'standalone_app' / 'notes.py').write_text('VALUE = 1\n', encoding='utf-8')
+    (repo / 'src' / 'standalone_app' / 'notes_test.py').write_text(
+        'def test_value():\n    assert 1\n', encoding='utf-8')
+    (repo / 'conftest.py').write_text('# no shared-layer plugin adopted\n', encoding='utf-8')
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "standalone-app"\nversion = "0.1.0"\n'
+        'dependencies = ["fastapi>=0.110"]\n', encoding='utf-8')
+    (repo / 'requirements.txt').write_text('fastapi\nuvicorn\n', encoding='utf-8')
+    return repo
+
 
 def _venv(path: Path) -> Path:
     """Fake venv: `path/bin/python` is an executable file."""

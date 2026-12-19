@@ -630,6 +630,58 @@ def test_precheck_command_is_not_read_from_tracked_files(monkeypatch, tmp_path):
     assert not [one for one in calls if one[0][0] != 'git']     # nothing of the repo was run
 
 
+def test_a_standalone_repo_passes_the_gate(monkeypatch, tmp_path):
+    """⚠ The reported hold, end to end: a repository that never asked for Clacoto gets the
+    push through — its conftest does not adopt the base isolation, and that is no longer a
+    finding of ours. The layer's own precheck judges, in process, with no stub in the way."""
+    import clacoto.deploy_.deploy_precheck as dp
+
+    repo = _standalone_repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(gate, '_own_check', lambda where: None)
+    monkeypatch.setattr(gate, 'deploy_precheck', dp.deploy_precheck)
+
+    verdict = claude_hook_gate_deploy_verdict('git push origin main', root=str(repo))
+
+    assert verdict['deploy'] is True and verdict['stopped'] == 0
+    assert [one['check'] for one in verdict['found'] if one['level'] == 'stop'] == []
+    assert 'conventions' in [one['check'] for one in verdict['found']]
+
+
+def test_a_standalone_repo_is_still_held_by_a_secret(monkeypatch, tmp_path):
+    """The exemption is about conventions, not about leaks: the same standalone repository
+    with a routable address in a departing file stands blocked, valve or no valve."""
+    import clacoto.deploy_.deploy_precheck as dp
+
+    repo = _standalone_repo(tmp_path, monkeypatch)
+    (repo / 'src' / 'notes.py').write_text('"""The ping helper: reaches the box."""\n\n'
+                                           'BOX = "80.90.110.23"\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    monkeypatch.setattr(gate, '_own_check', lambda where: None)
+    monkeypatch.setattr(gate, 'deploy_precheck', dp.deploy_precheck)
+
+    verdict = claude_hook_gate_deploy_verdict('git push origin main', root=str(repo))
+
+    assert verdict['stopped'] == 1
+    assert [one['check'] for one in verdict['found'] if one['level'] == 'stop'] == ['private']
+    assert 'private' in claude_hook_gate_deploy_format(verdict)
+
+
+def test_a_clacoto_repo_without_isolation_is_still_held(monkeypatch, tmp_path):
+    """The other half of the same line: a repository OF the ecosystem — the dependency names
+    the layer — owes the base isolation exactly as it did before the split."""
+    import clacoto.deploy_.deploy_precheck as dp
+
+    repo = _standalone_repo(tmp_path, monkeypatch, depends_on_layer=True)
+    monkeypatch.setattr(gate, '_own_check', lambda where: None)
+    monkeypatch.setattr(gate, 'deploy_precheck', dp.deploy_precheck)
+
+    verdict = claude_hook_gate_deploy_verdict('git push origin main', root=str(repo))
+
+    assert 'conventions' not in [one['check'] for one in verdict['found']]
+    assert 'isolation' in [one['check'] for one in verdict['found']
+                           if one['level'] == 'stop']
+
+
 def test_cache_ver_names_the_version_directory():
     """The judge label of the fallback: the version directory of the plugin cache path."""
     assert gate._cache_ver(
@@ -950,3 +1002,32 @@ def _hermetic(monkeypatch):
     monkeypatch.delenv(PASS, raising=False)
     monkeypatch.setattr(gate.subprocess, 'run', _git_root(''))
     monkeypatch.setattr(gate, '_own_check', lambda where: None)
+
+
+def _standalone_repo(tmp_path, monkeypatch, *, depends_on_layer: bool = False):
+    """A repository outside the ecosystem, committed on its own branch: its own pyproject,
+    its own `src/`, a conftest that does not adopt the base isolation — the shape the gate
+    held a push of. With the flag, the dependency names the layer instead: the single
+    difference between the two, so a verdict that moves comes from that line alone.
+
+    Search: standalone repo fixture for the push gate, a repo without the base isolation
+
+    Real `git`, real cache valve — the same contract `_git_repo` keeps, because these three
+    tests run the layer's actual precheck over the tree, with no stub between the gate and it.
+    """
+    monkeypatch.setattr(gate.subprocess, 'run', _REAL_RUN)
+    monkeypatch.setenv(gate.CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR_ENV, str(tmp_path / 'gate-cache'))
+    repo = tmp_path / ('attached' if depends_on_layer else 'standalone')
+    (repo / 'src').mkdir(parents=True)
+    (repo / 'src' / 'notes.py').write_text('"""The notes: kept."""\n\nVALUE = 1\n', encoding='utf-8')
+    (repo / 'src' / 'notes_test.py').write_text('def test_value():\n    assert 1\n', encoding='utf-8')
+    (repo / 'conftest.py').write_text('# no plugin adopted here\n', encoding='utf-8')
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "notes-app"\ndependencies = ['
+        + ('"clacoto>=0.1.0"' if depends_on_layer else '"fastapi>=0.110"') + ']\n', encoding='utf-8')
+
+    _git(repo, 'init', '-q', '-b', 'main')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'the app on its own')
+
+    return repo

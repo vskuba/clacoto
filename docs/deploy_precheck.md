@@ -1,8 +1,10 @@
-# Deploy Precheck — thirteen checks of what leaves for prod
+# Deploy Precheck — twenty-seven checks of what leaves for prod
 
-> `deploy_precheck` gathers thirteen checks from the layer and runs them over the code that
+> `deploy_precheck` gathers the static checks of the layer and runs them over the code that
 > **leaves** with the edit, not over the whole project. It is called from the gate `claude_hook_gate_deploy`
 > (how gates work — `docs/claude/hook/`), but the same module is also used by hand.
+> Half of the checks are the layer's house rules and are asked of a Clacoto repository only —
+> § 2.1 is the split and the knob that switches it.
 
 ## 1. Why a check when there is a suite
 
@@ -17,9 +19,14 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `code_rules.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
 | `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`tool_pattern.md`) |
 | `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool_pattern.md`) |
+| `env` | `config_env` | stop (no registry page — a note) | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
+| `alias` | `clacoto_alias` | stop (no registry page — a note) | an alias site without a registry row, a row whose place is gone, the alias page drifted, a row past its `remove_after` |
+| `docs` | `docs_blocks` | stop (no registered blocks — a note) | a generated docs block drifted from its renderer — the block lies about the code it describes |
 | `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `testing_rules.md` §5.2 |
 | `api` | the `clacoto_api.py` declarations vs the base branch | stop (no module / no base copy — a note) | the frozen public names list changed without an API level bump, or the level went down — an extension's compatibility contract must not move silently (`ecosystem.md` §4) |
+| `lock` | `deploy_lock` | stop (no lock adopted — a note) | a dependency declaration moved while `uv.lock` stayed, or the lock moved while the committed export `requirements-pinned.txt` did not — the installer gets another dependency graph than the developer |
 | `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; `look` is old debt, `stop` is the same line touched now |
+| `eco` | `code_eco` | stop/look | the base naming a graduated extension — the reverse rule (`ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
 | `channels` | `code_channel` | stop/look | rule 9 on literals — a path or port of another owner hard-coded in code (the ledger `config_channel`: base rows, env defaults, a repo's `.clacoto/env.json`, installed plugins), an env read no registry declares in the shell/web the lint does not parse; `look` is existing debt, `stop` is a new line (`ecosystem.md` §3.6) |
 | `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
 | `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |
@@ -29,6 +36,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `instead` | `tool_instead` | watch | your own on top of a ready one |
 | `keys` | dict-registry parsing | watch | a key vanished from a registry — a set value reverts to the default |
 | `smoke` | `deploy_smoke` | stop | a live entry point broken — the suite imports modules one by one and never sees the call site |
+| `conflict` | `deploy_conflict` | stop | a file still carrying `<<<<<<<`, or a path the index still holds unmerged: half a merge deploys as a broken artifact, and git lets you commit it |
 | `hooks` | `deploy_hooks` | stop (an unregistered file, a missing card — watch) | the hook wiring run: a registered hook that is gone, a card naming another event than the wiring, a hook that dies or overruns on the event it is handed |
 | `private` | `code_private` | stop (internal addresses — watch) | traces of the private machine in a public repo: denylist words, routable IPv4, an e-mail at a real domain |
 | `commits` | `git log` + `code_private` | stop (message shape — watch) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
@@ -42,6 +50,33 @@ detectors run anyway: they need no config (a routable IPv4 outside the RFC 5737
 documentation ranges, an e-mail at a real domain; `example.com/.net/.org`, GitHub
 `noreply` and the usual public examples are quiet). For a full sweep of the repo rather
 than the departing files: `--whole --only private`.
+
+### 2.1 ⚠⚠ Two scopes: what any repository owes, and what only a Clacoto one does
+
+The checks are split in half by **whose rule they hold**, and the split is decided once, by
+`project_.project.project_is_clacoto(root)`:
+
+| Scope | Checks | Asked of |
+|-------|--------|----------|
+| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself |
+| conventions | `cyrillic`, `lint`, `debt`, `env`, `alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `instead`, `hooks`, `memory` | a repository **of the ecosystem** only: the layer's own checkout, or one with tools on the layer, the layer vendored, or `clacoto` among its dependencies |
+
+A standalone project — its own `pyproject.toml`, the layer named nowhere — is not forced to
+adopt the base isolation plugin, name its folders by the tool pattern, or keep the env and alias
+registries in step: it never asked for the layer, and a gate that holds such a push is a gate
+that gets bypassed. On a skipped run the report carries one line, `conventions: not a Clacoto
+project — conventions skipped`, so the absent sections read as a decision rather than as a
+broken set.
+
+The repository answers for itself through its machine-local profile, `.clacoto/dsh.json`:
+
+```json
+{"clacoto_conventions": false}      // or true: the signs are overruled either way
+```
+
+⚠ A key that is not a boolean is not an answer — a typo (`"false"` as a string) never silently
+switches the checks off; the structural signs decide. An explicit `--only isolation` outranks the
+predicate too: naming a check is asking a question, not requesting a scope.
 
 ## 3. ⚠⚠ Two severities, and the difference is material
 

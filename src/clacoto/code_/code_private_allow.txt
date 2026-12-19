@@ -7,3 +7,7 @@ src/clacoto/code_/code_private_test.py:*: the detector tests must show the real 
 
 # The same address inside the deploy-gate test's fake repo.
 src/clacoto/deploy_/deploy_precheck_test.py:*: the private-check test fixture
+
+# The same address in the gate's standalone-repository fixture: the test proves the universal
+# half still holds a foreign repo, so it has to plant what the detector is made to catch.
+hooks/claude_hook/gate/claude_hook_gate_deploy_test.py:*: the standalone-repo secret fixture
