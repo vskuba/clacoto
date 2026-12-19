@@ -19,10 +19,12 @@ changing since learning does not suppress the learned block; but when a NEW or C
 confident above the learned one, it is announced first with "new since last time".
 
 The result cache lives in `<project>/.clacoto/memory/local/find-cache/`, keyed by the normalized
-query + the project root + the inventory fingerprint (a `tool_catalog` hash of the layer, project
-and extension tool files, their docstrings and Search lines) + the find code version + the options.
-A hit reuses the ranking (the verdict rides along); any tool added or edited changes the fingerprint
-and misses. `--probe` and the benches bypass the cache, read AND write (`tool_usage_is_probe`). The
+query + the project root + the inventory fingerprint (a per-root content hash of the `tool_catalog`'s
+ranking slice — tool names, docstring first lines, Search lines — no file stamps, no body code) +
+the find code version + the options. A hit reuses the ranking (the verdict rides along); a tool
+added, renamed or reworded in its indexed lines changes the fingerprint and misses, while a body
+edit or a checkout that only rewrites mtimes leaves every project's cached answers whole.
+`--probe` and the benches bypass the cache, read AND write (`tool_usage_is_probe`). The
 store is a bounded LRU (`TOOL_FIND_CACHE_MAX` entries), written atomically and failure-soft — a cache
 fault changes speed, never the answer. Linked worktrees use the main repo's local dir, exactly as the
 M1 store does (`outcome_store_dirs`). `TOOL_FIND_CACHE_DIR` points the cache elsewhere (tests,
@@ -102,6 +104,13 @@ _CACHE_STATUS = contextvars.ContextVar('tool_find_memory_cache_status', default=
 # as one list, in the corpus order. `tool_find` returns the tools alone; the memory read side decides
 # what to show from this list. A ContextVar keeps parallel chains from crossing wires.
 _LAST_RANK = contextvars.ContextVar('tool_find_memory_last_rank', default=None)
+
+# The inventory fingerprint's slice: the catalog fields the ranking reads. The scorer indexes
+# `name`, `summary` (the docstring's first line) and `search` (the «Search: …» line) heavily and
+# `where` lightly; `kind` decides the test filter, the memory-row trim and the run line. The whole
+# docstring (`text`, weight 1.0), the file bodies and the file stamps are deliberately NOT hashed:
+# an edit that moves no indexed word must not invalidate every cached answer of every project.
+TOOL_FIND_FP_FIELDS = ('kind', 'where', 'name', 'summary', 'search')
 
 # The inventory fingerprint memo, keyed by the resolved base paths. The inventory is stable within
 # one run (the catalog itself is process-cached by `tool_find._ROOTS_SCAN`); across runs it is rebuilt
@@ -301,16 +310,46 @@ def tool_find_memory_code_version() -> str:
     return f'{TOOL_FIND_CACHE_VERSION}.{digest}'
 
 
+def tool_find_memory_root_fingerprint(base, records, tag: str = '') -> str:
+    """One root's slice of the inventory fingerprint: content of the ranking fields, no file stamps.
+
+    Search: per root catalog fingerprint, content hash of ranking fields, no mtime stamp fingerprint
+
+    The hash takes the resolved root path, the root's role (`tag`) and, per record sorted by
+    `where`/`name`, only the fields the ranking reads (`TOOL_FIND_FP_FIELDS`). Content, not stamps:
+    a `git checkout` or a build that rewrites mtimes without changing any indexed word leaves the
+    digest — and every cached answer keyed on it — whole. An empty records list (a missing root)
+    still digests, so a root that appears or empties moves the fingerprint.
+    """
+    digest = hashlib.sha256()
+    digest.update(str(Path(base)).encode('utf-8'))
+    digest.update(b'\x1f')
+    digest.update(str(tag or '').encode('utf-8'))
+    for record in sorted(records, key=lambda r: (r.get('where') or '', r.get('name') or '')):
+        for field in TOOL_FIND_FP_FIELDS:
+            digest.update(str(record.get(field) or '').encode('utf-8'))
+            digest.update(b'\x1f')
+        digest.update(b'\x1e')
+    return digest.hexdigest()[:16]
+
+
 def tool_find_memory_inventory_fingerprint(bases) -> str:
-    """The inventory fingerprint: a hash of every root's tool files, docstrings and Search lines.
+    """The inventory fingerprint: per root, a hash of what the ranking reads — content, not stamps.
 
-    Search: inventory fingerprint, catalog hash for the cache key, tool added edited invalidation.
+    Search: inventory fingerprint, catalog hash for the cache key, tool added edited invalidation,
+    stable fingerprint, per root cache survives layer edits.
 
-    `bases` is `tool_find._roots`'s list (`{base, tag, records}`). For each root the hash takes the
-    resolved path, then every record's `where`/`name`/`summary`/`search` and a hash of its docstring
-    (`text`), then the `(mtime_ns, size)` stamp of each tool file and the topics index. A tool added,
-    removed, renamed or edited — even a body-only edit — changes the fingerprint, so the result cache
-    misses and ranks fresh. Memoized per run by the base paths (the inventory is stable within a run).
+    `bases` is `tool_find._roots`'s list (`{base, tag, records}`). Each root digests on its own
+    (`tool_find_memory_root_fingerprint`) and the inventory hashes the roots' digests in the bases
+    order: an edit in one repository can only move that repository's slice, never another's, and
+    most edits move none at all. A tool added, removed, renamed, moved, or reworded in its first
+    docstring line or Search line changes the fingerprint, so the result cache misses and ranks
+    fresh. What does NOT change it: a code-body edit (no indexed word moved), a mtime-only touch —
+    a checkout, a build, a pull that rewrites stamps —, a docstring's middle prose (the 1.0-weight
+    remainder of the scorer against the 5.0 and 8.0 of name/search; an accepted staleness, healed
+    by any naming edit or by the find code version), and the topics index file outside its Contents
+    rows (the rows themselves ride the fingerprint as records). Memoized per run by the base paths
+    (the inventory is stable within a run).
     """
     key = tuple(str(one['base']) for one in bases)
     saved = _FP_MEMO.get(key)
@@ -318,22 +357,9 @@ def tool_find_memory_inventory_fingerprint(bases) -> str:
         return saved
     digest = hashlib.sha256()
     for one in bases:
-        base = Path(one['base'])
-        digest.update(str(base).encode('utf-8'))
+        digest.update(tool_find_memory_root_fingerprint(
+            one['base'], one['records'], one.get('tag', '')).encode('ascii'))
         digest.update(b'\x1f')
-        records = sorted(one['records'], key=lambda r: (r.get('where') or '', r.get('name') or ''))
-        seen = set()
-        for record in records:
-            for field in ('where', 'name', 'summary', 'search'):
-                digest.update(str(record.get(field) or '').encode('utf-8'))
-                digest.update(b'\x1f')
-            digest.update(hashlib.sha1(str(record.get('text') or '').encode('utf-8')).digest())
-            digest.update(b'\x1e')
-            where = record.get('where') or ''
-            if where.endswith('.py') and where not in seen:
-                seen.add(where)
-                _fp_stamp(digest, base / where)
-        _fp_stamp(digest, base / 'docs' / 'readme.md')
     out = digest.hexdigest()[:32]
     _FP_MEMO[key] = out
     return out
@@ -721,16 +747,6 @@ def _matched_wording(query, record: dict) -> str:
         if score > best_score:
             best, best_score = wording, score
     return best or str(record.get('outcome') or '')
-
-
-def _fp_stamp(digest, path: Path) -> None:
-    """One file's `(mtime_ns, size)` into the fingerprint hash; an unreachable file adds a marker."""
-    try:
-        stat = path.stat()
-        digest.update(f'{stat.st_mtime_ns}:{stat.st_size}'.encode('utf-8'))
-    except OSError:
-        digest.update(b'gone')
-    digest.update(b'\x1e')
 
 
 def _cache_place(query, bases, limit, tests):

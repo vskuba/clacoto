@@ -4,6 +4,7 @@ Every test stands in a temp project (a temp `.clacoto/`, a temp cache dir): the 
 real project's memory are never touched. The cache tests drop the suite's probe marker so the cache
 is exercised for real; the memory tests read a temp store. No network, no models, no live reranker.
 """
+import hashlib
 import json
 import os
 import time
@@ -132,12 +133,13 @@ def test_cache_invalidates_when_a_tool_is_edited(proj, monkeypatch):
     query = 'render a widget'
     mem.tool_find_memory_cache_store(query, bases, 5, False, [{'name': 'acme_widget'}], 'confident')
     assert mem.tool_find_memory_cache_lookup(query, bases, 5, False) is not None
-    # edit the tool's docstring and rebuild the inventory (the catalog re-walks under pytest)
+    # reword the tool's first docstring line (a ranking-relevant edit) and rebuild the inventory
+    # without rewriting the file back (the catalog re-walks under pytest)
     (proj / 'src' / 'acme_' / 'acme_widget.py').write_text(
         'def acme_widget(name):\n    """Render a widget by name, now with flair.\n\n'
         '    Search: render a widget; draw a widget by name."""\n', encoding='utf-8')
     mem._FP_MEMO.clear()
-    bases = _bases(proj)
+    bases = _bases(proj, write=False)
     assert mem.tool_find_memory_cache_lookup(query, bases, 5, False) is None
     assert mem.tool_find_memory_cache_status() == 'miss'
 
@@ -211,6 +213,226 @@ def test_find_reuses_the_cached_ranking(proj, monkeypatch):
     second = tool_find(query, limit=5)
     assert mem.tool_find_memory_cache_status() == 'hit'
     assert [h['name'] for h in second] == [h['name'] for h in first]
+
+
+# ── inventory fingerprint: per root, content of the ranking slice ──
+
+_WIDGET_SRC = '''def acme_widget(name):
+    """Render a widget by name.
+
+    Args:
+        name: the widget to draw.
+
+    Search: render a widget; draw a widget by name.
+    """
+    return name
+'''
+
+_NOTIFY_SRC = '''def notify_send(text):
+    """Send a widget notification to a channel.
+
+    Args:
+        text: the message body.
+
+    Search: send a widget notification; notify a widget channel.
+    """
+    return text
+'''
+
+_LEDGER_SRC = '''def beta_ledger_open(day):
+    """Open the daily beta ledger.
+
+    Args:
+        day: the date to open.
+
+    Search: open the daily ledger; beta ledger for a day.
+    """
+    return day
+'''
+
+_README_SRC = '''# Contents
+
+| File | Contents |
+|------|----------|
+| `tool_widget.md` | How the widget renderer lays out. |
+
+The index prose below the table is not a topic row.
+'''
+
+
+def _legacy_inventory_fingerprint(bases) -> str:
+    """The pre-fix digest (0.1.44): fields + a sha1 of the whole docstring + per-file (mtime_ns,
+    size) stamps + the topics index stamp. Kept only so the churn replay has its baseline."""
+    digest = hashlib.sha256()
+    for one in bases:
+        base = Path(one['base'])
+        digest.update(str(base).encode('utf-8'))
+        digest.update(b'\x1f')
+        records = sorted(one['records'], key=lambda r: (r.get('where') or '', r.get('name') or ''))
+        seen = set()
+        for record in records:
+            for field in ('where', 'name', 'summary', 'search'):
+                digest.update(str(record.get(field) or '').encode('utf-8'))
+                digest.update(b'\x1f')
+            digest.update(hashlib.sha1(str(record.get('text') or '').encode('utf-8')).digest())
+            digest.update(b'\x1e')
+            where = record.get('where') or ''
+            if where.endswith('.py') and where not in seen:
+                seen.add(where)
+                try:
+                    stat = (base / where).stat()
+                    digest.update(f'{stat.st_mtime_ns}:{stat.st_size}'.encode('utf-8'))
+                except OSError:
+                    digest.update(b'gone')
+                digest.update(b'\x1e')
+        try:
+            stat = (base / 'docs' / 'readme.md').stat()
+            digest.update(f'{stat.st_mtime_ns}:{stat.st_size}'.encode('utf-8'))
+        except OSError:
+            digest.update(b'gone')
+        digest.update(b'\x1e')
+    return digest.hexdigest()[:32]
+
+
+@pytest.fixture
+def fp_roots(tmp_path, monkeypatch):
+    """Two roots of one search: a shared layer (tools + docs/readme.md) and a consumer project."""
+    monkeypatch.setenv('TOOL_CATALOG_CACHE', '0')          # the disk cache must not answer the replay
+    layer = tmp_path / 'layer'
+    project = tmp_path / 'project'
+    for sub, name, src in (('acme_', 'acme_widget.py', _WIDGET_SRC),
+                           ('notify_', 'notify_send.py', _NOTIFY_SRC)):
+        (layer / sub).mkdir(parents=True)
+        (layer / sub / name).write_text(src, encoding='utf-8')
+    (layer / 'docs').mkdir(parents=True)
+    (layer / 'docs' / 'readme.md').write_text(_README_SRC, encoding='utf-8')
+    (project / 'beta_').mkdir(parents=True)
+    (project / 'beta_' / 'beta_ledger.py').write_text(_LEDGER_SRC, encoding='utf-8')
+    return layer, project
+
+
+def _fp_bases(layer, project):
+    return [{'base': project, 'tag': 'project', 'records': tool_catalog(project)},
+            {'base': layer, 'tag': 'layer', 'records': tool_catalog(layer)}]
+
+
+def test_fingerprint_survives_bodies_touches_and_prose(fp_roots):
+    """Body edits, mtime-only touches, docstring middle prose and index-file prose move no digest."""
+    layer, project = fp_roots
+    widget, ledger = layer / 'acme_' / 'acme_widget.py', project / 'beta_' / 'beta_ledger.py'
+    bases = _fp_bases(layer, project)
+    mem._FP_MEMO.clear()
+    before = mem.tool_find_memory_inventory_fingerprint(bases)
+    for i in range(3):                                     # code bodies: no indexed word moved
+        widget.write_text(_WIDGET_SRC + f'\ndef _helper_{i}(x):\n    return x\n', encoding='utf-8')
+    for i in range(3):                                     # middle prose: not the first, not the Search line
+        widget.write_text(_WIDGET_SRC.replace('    Args:', f'    Prose note {i}: internals.\n\n    Args:', 1),
+                          encoding='utf-8')
+    for i in range(3):                                     # stamps: a checkout/build rewriting mtimes
+        moment = 1_600_000_000_000_000_000 + i * 10 ** 9
+        os.utime(widget, ns=(moment, moment))
+        os.utime(ledger, ns=(moment, moment))
+    for i in range(3):                                     # the index file away from a Contents row
+        (layer / 'docs' / 'readme.md').write_text(_README_SRC + f'\nMore prose {i}.\n', encoding='utf-8')
+    bases = _fp_bases(layer, project)
+    mem._FP_MEMO.clear()
+    assert mem.tool_find_memory_inventory_fingerprint(bases) == before
+
+
+def test_fingerprint_moves_on_ranking_relevant_edits(fp_roots):
+    """Every edit that can move the ranking moves the digest: name, path, first line, Search, add, drop."""
+    layer, project = fp_roots
+    widget = layer / 'acme_' / 'acme_widget.py'
+
+    def fp():
+        mem._FP_MEMO.clear()
+        return mem.tool_find_memory_inventory_fingerprint(_fp_bases(layer, project))
+
+    moves = [
+        ('rename', lambda: widget.write_text(_WIDGET_SRC.replace('acme_widget', 'acme_draw'),
+                                             encoding='utf-8')),
+        ('first line', lambda: widget.write_text(_WIDGET_SRC.replace('Render a widget by name.',
+                                                                     'Draw a widget now.'), encoding='utf-8')),
+        ('search line', lambda: widget.write_text(_WIDGET_SRC.replace('render a widget', 'paint a widget'),
+                                                  encoding='utf-8')),
+        ('new tool', [lambda: (layer / 'extra_').mkdir(),
+                      lambda: (layer / 'extra_' / 'extra_run.py').write_text(
+                          'def extra_run():\n    """Run the extra step.\n\n    Search: run extra."""\n',
+                          encoding='utf-8')]),
+        ('dropped tool', lambda: widget.unlink()),
+        ('topic row', lambda: (layer / 'docs' / 'readme.md').write_text(
+            _README_SRC + '| `tool_ledger.md` | How the ledger closes. |\n', encoding='utf-8')),
+    ]
+    for case, steps in moves:
+        seen = fp()
+        for step in ([steps] if callable(steps) else steps):
+            step()
+        assert fp() != seen, case
+
+
+def test_fingerprint_is_per_root(fp_roots):
+    """One root's slice answers for that root alone: a project edit never moves the layer's digest."""
+    layer, project = fp_roots
+    layer_records = tool_catalog(layer)
+    before = mem.tool_find_memory_root_fingerprint(layer, layer_records, 'layer')
+    (project / 'beta_' / 'extra.py').write_text(
+        'def extra_note():\n    """Write an extra note.\n\n    Search: note."""\n', encoding='utf-8')
+    assert mem.tool_find_memory_root_fingerprint(layer, tool_catalog(layer), 'layer') == before
+    assert mem.tool_find_memory_root_fingerprint(layer, tool_catalog(layer), 'other') != before
+
+
+def test_fingerprint_churn_replay_keeps_cached_answers(fp_roots, monkeypatch):
+    """The measured cascade (24 fingerprint changes in ~32 h) replayed on a fixture: the old digest
+    moved on every event and orphaned the cached ranking; the new one survived all 24 and moved only
+    on the ranking-relevant edit that ended the sequence."""
+    layer, project = fp_roots
+    tmp_path = project.parent
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(mem.TOOL_FIND_CACHE_DIR_ENV, str(tmp_path / 'find-cache'))
+    monkeypatch.delenv(mem.TOOL_FIND_MEMORY_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    widget, notify = layer / 'acme_' / 'acme_widget.py', layer / 'notify_' / 'notify_send.py'
+    ledger, readme = project / 'beta_' / 'beta_ledger.py', layer / 'docs' / 'readme.md'
+
+    # the 32 h of the cashier cache: layer and project bodies, checkout touches, prose, index prose
+    seq = ([('body', widget), ('body', notify), ('touch', widget), ('touch', notify),
+            ('prose', widget), ('prose', notify), ('readme', readme), ('body', ledger),
+            ('touch', ledger), ('prose', ledger)] * 2
+           + [('body', widget), ('touch', notify), ('body', ledger), ('touch', widget)])
+    assert len(seq) == 24
+    bases = _fp_bases(layer, project)
+    mem._FP_MEMO.clear()
+    old_fp, new_fp = _legacy_inventory_fingerprint(bases), mem.tool_find_memory_inventory_fingerprint(bases)
+    query, ranking = 'render a widget by name', [{'name': 'acme_widget', 'weight': 6.0}]
+    mem.tool_find_memory_cache_store(query, bases, 5, False, ranking, 'confident')
+    old_moves = new_moves = 0
+    for i, (kind, path) in enumerate(seq):
+        if kind == 'body':
+            path.write_text(path.read_text(encoding='utf-8') + f'\ndef _helper_{i}(x):\n    return x\n',
+                            encoding='utf-8')
+        elif kind == 'touch':
+            moment = 1_600_000_000_000_000_000 + i * 10 ** 9
+            os.utime(path, ns=(moment, moment))
+        elif kind == 'prose':
+            path.write_text(path.read_text(encoding='utf-8').replace(
+                '    Args:', f'    Prose {i}: internals.\n\n    Args:', 1), encoding='utf-8')
+        else:
+            path.write_text(path.read_text(encoding='utf-8') + f'\nMore prose {i}.\n', encoding='utf-8')
+        bases = _fp_bases(layer, project)
+        mem._FP_MEMO.clear()
+        legacy, fresh = _legacy_inventory_fingerprint(bases), mem.tool_find_memory_inventory_fingerprint(bases)
+        old_moves += legacy != old_fp
+        new_moves += fresh != new_fp
+        old_fp, new_fp = legacy, fresh
+    assert old_moves == 24 and new_moves == 0                        # the churn, and none of it ranking
+    assert mem.tool_find_memory_cache_lookup(query, bases, 5, False) == ranking
+    assert mem.tool_find_memory_cache_status() == 'hit'              # the answer of 4 minutes ago survives
+    widget.write_text(_WIDGET_SRC.replace('Render a widget by name.', 'Draw the widget panel.'),
+                      encoding='utf-8')                              # now a real ranking edit
+    bases = _fp_bases(layer, project)
+    mem._FP_MEMO.clear()
+    assert mem.tool_find_memory_cache_lookup(query, bases, 5, False) is None
+    assert mem.tool_find_memory_cache_status() == 'miss'
 
 
 # ── journal flags ──
@@ -537,13 +759,17 @@ def _record(do='cct tool_.tool_find "<query>"', outcome='Search the layer by int
                          queries=queries or ['find a tool by intent in words'])
 
 
-def _bases(base: Path):
-    """A one-tool inventory base: a temp src with a single documented function."""
+def _bases(base: Path, write: bool = True):
+    """A one-tool inventory base: a temp src with a single documented function.
+
+    `write=False` only re-walks the tree — for tests that edited the tool file and must not undo it.
+    """
     src = base / 'src'
     (src / 'acme_').mkdir(parents=True, exist_ok=True)
-    (src / 'acme_' / 'acme_widget.py').write_text(
-        'def acme_widget(name):\n    """Render a widget by name.\n\n'
-        '    Search: render a widget; draw a widget by name."""\n', encoding='utf-8')
+    if write:
+        (src / 'acme_' / 'acme_widget.py').write_text(
+            'def acme_widget(name):\n    """Render a widget by name.\n\n'
+            '    Search: render a widget; draw a widget by name."""\n', encoding='utf-8')
     return [{'base': src, 'tag': 'project', 'records': tool_catalog(src)}]
 
 

@@ -1,9 +1,10 @@
 # Search Memory — how a search learns its outcome
 
 > After each `cct find` the layer watches what actually solved the task, drafts an outcome, and
-> promotes it to a trusted record by confirmation or repetition. The record is the OUTCOME pattern
-> (`outcome_pattern.md`), stored per project. The next search of the same intent reads it back and
-> prints the learned Outcome block first; a result cache reuses the ranking while the inventory holds.
+> promotes it to a trusted record by confirmation, by the solver's own statement, or by repetition.
+> The record is the OUTCOME pattern (`outcome_pattern.md`), stored per project. The next search of
+> the same intent reads it back and prints the learned Outcome block first; a result cache reuses
+> the ranking while the inventory holds.
 
 This is the owner-approved design in short. M1 (the record, its render and lint, the per-project
 store), M2 (the draft lifecycle, the Stop-hook capture and confirmation gate, promotion/demotion,
@@ -53,11 +54,19 @@ Trust (design P2):
 - **confirmation** — `cct find --note "<query>" "<Field>: ..."` (a bare text is `Outcome:`) merges
   the fields over the draft, lints, and writes the trusted record; a STOP prints why, writes nothing.
   `cct find --note "<query>" skip` dismisses a draft: marked seen, never trusted;
+- **statement** — an outcome the solver SAID (a retro `searched_not_found` / `hand_written` entry,
+  `source: retro`) is trusted at its first finalization (`OUTCOME_DRAFT_PROMOTE_STATED`): card-driven
+  work produces no LIVE repeats, so an inference-only bar pins its memory empty forever. The trade-off
+  is one wrong statement misleading until it is healed, rather than nothing ever being trusted; the
+  lint gates the write, and a restated correction, `--note`, drift (§ below) or the dashboard forget
+  are the ways back;
 - **repetition** — two identical successful drafts of one intent (`OUTCOME_DRAFT_PROMOTE`) promote
-  automatically, but only after the lint passes.
+  automatically — this bar stays for INFERRED drafts: what the classifier read must be seen twice.
+  Both bars promote only after the lint passes.
 
 Demotion (design P3): a trusted record is dropped when the last three finalized drafts all differ
-from it (drift). The lifecycle journals `memory.draft` / `memory.trusted` / `memory.demoted`.
+from it (drift); a restated retro correction replaces it at once, a `--note` overwrites it. The
+lifecycle journals `memory.draft` / `memory.trusted` / `memory.demoted`.
 
 ## 4. The confirmation gate
 
@@ -123,10 +132,14 @@ The learning fingerprint is baselined in `local/` on the first read of a trusted
 
 **The result cache** lives in `<project>/.clacoto/memory/local/find-cache/`, keyed by the normalized
 query + the project root + the inventory fingerprint (`tool_find_memory_inventory_fingerprint`: a
-`tool_catalog` hash of the layer, project and extension tool files, their docstrings and Search lines,
-plus each file's stamp) + the find code version (a hash of `tool_find.py`) + the options (limit, tests).
-A hit reuses the ranking, the verdict riding along; any tool added or edited changes the fingerprint
-and misses. `--probe` and the benches bypass the cache, read AND write (`tool_usage_is_probe`). The
+per-root content hash of the `tool_catalog` ranking slice — the tool names, the docstring first lines,
+the Search lines; no file stamps, no body code, no topics index outside its Contents rows) + the find
+code version (a hash of `tool_find.py`) + the options (limit, tests). A hit reuses the ranking, the
+verdict riding along; a tool added, renamed, moved or reworded in its indexed lines changes the
+fingerprint and misses, while a body edit or a checkout that only rewrites mtimes leaves the cached
+answers of every project whole — the churn measured on the live machine (24 distinct digests over 96
+entries in ~32 h) was stamps and bodies, not ranking. `--probe` and the benches bypass the cache, read
+AND write (`tool_usage_is_probe`). The
 store is a bounded LRU (`TOOL_FIND_CACHE_MAX`, 500), written atomically (temp sibling + `os.replace`)
 and failure-soft. Linked worktrees use the main repo's local dir, as the M1 store does.
 `TOOL_FIND_CACHE_DIR` points the cache elsewhere (tests, measurement); `TOOL_FIND_MEMORY=0` turns the
