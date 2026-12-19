@@ -10,9 +10,13 @@ canonical replacement, where the old name still lives, the date the rename lande
 
 Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames
 and former-address folds derive from the bootstrap `clacoto_path.py` by reference (a
-wheel without it gives no path rows). The registry never migrates a caller nor removes
-an alias by itself — it records, warns at the reader seams, annotates the search, and
-gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `alias`).
+wheel without it gives no path rows). An extension registers its own deprecated names
+in the plugin's repo through the same `DeprecatedAlias` shape (`docs/ecosystem.md`
+§3.7); they are not listed here — this page is the base registry alone, identical with
+or without an extension installed, as the env page is. The registry never migrates a
+caller nor removes an alias by itself — it records, warns at the reader seams, annotates
+the search, and gates the tree (`code_lint` kinds `alias_use` / `alias_registration`,
+precheck `alias`).
 
 | Old | New | Kind | Where | Since | Remove after | Note |
 |-----|-----|------|-------|-------|--------------|------|

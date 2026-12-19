@@ -138,6 +138,8 @@ An extension is a Claude Code plugin **and/or** a pip-installable Python package
 * registers a **tool root** so `cct find` / `cct list` index its tools (§3.1);
 * may ship **hooks** and **skills** floors (§3.2);
 * may contribute **`usage_signals`** (§3.3);
+* registers its own **deprecated names** as rows in its own repo through the base's alias
+  shape (§3.7);
 * imports only the base's public surface, never the reverse (§1, §5).
 
 ### 3.1 Registering tool roots — entry-point discovery (implemented)
@@ -437,6 +439,47 @@ consumer hard-coding; anywhere else the literal is a finding — `stop` on a new
 another layer's wire format) carries a `# channel-owner: why` mark on its line and stays visible
 in the source instead of hidden in an allow-file.
 
+### 3.7 Deprecated names — rows registered in the plugin's own repo (implemented)
+
+An extension that ships a deprecated name (an env fallback, a re-export, a constant it still
+answers to) registers a row for it **in its own repository**, through the base's one alias
+shape: `clacoto.clacoto.clacoto_alias.DeprecatedAlias` with its kind vocabulary
+`CLACOTO_ALIAS_KINDS` — both frozen surface names (§4.1), so the import rides the public face
+(§1, §5). The row carries the old name, its replacement, a `kind` from `CLACOTO_ALIAS_KINDS`,
+a `where` relative to the **plugin's** root, the date the rename landed (`since`), the date past
+which the bridge may go (`remove_after`) and a `note` naming the removal event — the same
+columns `docs/alias_registry.md` shows for the base's own rows. The registration lives beside
+the code that reads the old name, the way an extension declares its variables next to its tools
+(§3.4):
+
+```python
+# the plugin's extension module
+from clacoto.clacoto.clacoto_alias import DeprecatedAlias
+
+def extension_alias_rows():
+    """The deprecated names this plugin still answers for (§3.7)."""
+    return (DeprecatedAlias('OLD_ENV_NAME', 'NEW_ENV_NAME', 'env-var',
+                            'hooks/.../gate_x.py:76', '2026-12-12', '2027-02-15',
+                            'remove once the host settings drop the old key'),)
+```
+
+**Who holds the row.** Rule 6 keeps every plugin name out of the base's registry — a folded
+foreign row would also break the base's own gates: the precheck `alias` check resolves each
+row's `where` against the checked-out tree and walls each passed `remove_after`, so a plugin
+path in the list would stop the base over another repository's debt. The base's readers
+(`clacoto_alias_rows`, `clacoto_alias_expired`) and the generated page therefore stay the base
+registry alone — identical with or without an extension installed, as `docs/env_registry.md`
+is (§3.4). The **plugin's own suite** holds its registry to the same properties: a valid
+`DeprecatedAlias` shape, a `kind` from the base's vocabulary, a `where` that still names a live
+line in the plugin's tree, and a `remove_after` that has not passed (the wall, judged at test
+time). The first registered row is `clacoto-patterns`' `CLACOTO_PLUGIN_DESIGN_REVIEW`.
+
+**No discovery hook yet, deliberately.** An entry-point group would let the base fold these
+rows into `clacoto_alias_of` at run time — but nothing is pip-installed on this machine's
+runtimes (the install bridge of §3.1 is a pending event), so a hook would read an empty list
+while adding a schema to hold. The row *shape* is the stable seam: when a real reader arrives,
+the group and the fold land then, and no plugin rewrite follows.
+
 ## 4. Versioning: per-repo semver, one API level
 
 The owner's decision (18.12): **each repository carries its own version number**;
@@ -507,10 +550,12 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **10**.
+API level: **11**.
 
 | Name | Address |
 |---|---|
+| `CLACOTO_ALIAS_KINDS` | `clacoto.clacoto.clacoto_alias` |
+| `DeprecatedAlias` | `clacoto.clacoto.clacoto_alias` |
 | `CLACOTO_API_LEVEL` | `clacoto.clacoto.clacoto_api` |
 | `CLACOTO_API_NAMES` | `clacoto.clacoto.clacoto_api` |
 | `clacoto_api_check` | `clacoto.clacoto.clacoto_api` |
@@ -774,7 +819,8 @@ one in: the base never depends on, imports or names the graduated extension.
 3. Split mixed packages internally first (a core package's domain subpackage, e.g.
    `code_/map` + `code_/pattern`, is kept unfolded by the graph and travels as a unit).
 4. Register the extension's tool root (§3.1), floors, skills and `usage_signals`; declare
-   `min_base_version` (§4) and the variables its tools read (§3.4).
+   `min_base_version` (§4) and the variables its tools read (§3.4); give every deprecated name
+   it still answers a row in its own repo (§3.7).
 5. Run `cct code_deps . --domains` — the base → domain boundary must be clean; run the
    manifest guard (`tests/clacoto_ecosystem_test.py`).
 6. The domain's skills and hooks travel with it; the base keeps only its core skills.
@@ -792,3 +838,4 @@ one in: the base never depends on, imports or names the graduated extension.
 | Extension discovery (entry points) | `src/clacoto/clacoto/clacoto_extensions.py` |
 | Report-section discovery (entry points) | `src/clacoto/clacoto/clacoto_stats_sections.py` |
 | `usage_signals` / tool decisions | `docs/project_tools.md`, `tool_usage_decisions.py` |
+| The deprecated-alias registry and the plugin-side rows (§3.7) | `src/clacoto/clacoto/clacoto_alias.py`, `docs/alias_registry.md` |

@@ -64,13 +64,19 @@ import sys
 # their own commands; and the unit-install seam (`systemd_service_install`) lets a plugin
 # installer keep its templates and paths while the base owns the
 # compare/backup/reload/enable order.
-CLACOTO_API_LEVEL = 10
+# Level 11 added the deprecated-alias row shape — `DeprecatedAlias` with its kind vocabulary
+# (`CLACOTO_ALIAS_KINDS`) — so an extension registers its own deprecated names in its own repo
+# through the base's one shape (docs/ecosystem.md §3.7): the row type is core, and a plugin row
+# is only honest when the shape is a frozen face.
+CLACOTO_API_LEVEL = 11
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
 # parameters, never rename/reorder/delete. The list is rendered into `docs/ecosystem.md` §4.1
 # by the `api-names` docs block; a change here without a level bump is a precheck stop.
 CLACOTO_API_NAMES = (
+    'clacoto.clacoto.clacoto_alias:CLACOTO_ALIAS_KINDS',
+    'clacoto.clacoto.clacoto_alias:DeprecatedAlias',
     'clacoto.clacoto.clacoto_api:CLACOTO_API_LEVEL',
     'clacoto.clacoto.clacoto_api:CLACOTO_API_NAMES',
     'clacoto.clacoto.clacoto_api:clacoto_api_check',

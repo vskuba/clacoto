@@ -1,7 +1,8 @@
 """The one registry of every deprecated alias the layer still answers to: old name, new name, place, dates.
 
 Search: deprecated alias registry, old name to new name, when was this renamed, alias removal date,
-which aliases are still supported, deprecated import path, the alias docs table.
+which aliases are still supported, deprecated import path, the alias docs table, a plugin's own
+alias rows, extension deprecated names registry.
 
 The layer renames things often (the branding move, the core/tools split, the trailing-underscore
 drop, the src-layout move) and keeps the old names working for consumers — but the knowledge of
@@ -22,6 +23,15 @@ from it, a generated docs page (`docs/alias_registry.md`), and gates that hold t
   bootstrap `clacoto_path.py`; the rows are derived from those tables through a **lazy import**
   at call time. A wheel without `clacoto_path` degrades silently (no path rows), exactly like
   `_project_tools_fold_renamed`. The bootstrap never imports this module — only `os`/`sys` there.
+* **Plugin rows — registered in the plugin's own repo, never folded in:** a deprecated name an
+  extension ships gets its row in the extension's repository, built from this module's
+  `DeprecatedAlias` (the dependency rule lets the plugin import the base, never the reverse):
+  a `kind` from `CLACOTO_ALIAS_KINDS`, a `where` relative to the plugin's root, the same date
+  fields, a `note` naming the removal event; the plugin's own suite holds the row to them. The
+  readers, page and wall here answer for base rows only — the precheck resolves every row's
+  `where` against its own tree, so a folded foreign path would stop the base over another
+  repository's debt. This is the documented way a plugin-side bridge stops being invisible
+  **without a plugin name in the base** (rules 5/6, `docs/ecosystem.md` §3.7).
 
 ## The readers
 
@@ -529,9 +539,13 @@ def clacoto_alias_page() -> str:
         '',
         'Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames',
         'and former-address folds derive from the bootstrap `clacoto_path.py` by reference (a',
-        'wheel without it gives no path rows). The registry never migrates a caller nor removes',
-        'an alias by itself — it records, warns at the reader seams, annotates the search, and',
-        'gates the tree (`code_lint` kinds `alias_use` / `alias_registration`, precheck `alias`).',
+        'wheel without it gives no path rows). An extension registers its own deprecated names',
+        'in the plugin\'s repo through the same `DeprecatedAlias` shape (`docs/ecosystem.md`',
+        '§3.7); they are not listed here — this page is the base registry alone, identical with',
+        'or without an extension installed, as the env page is. The registry never migrates a',
+        'caller nor removes an alias by itself — it records, warns at the reader seams, annotates',
+        'the search, and gates the tree (`code_lint` kinds `alias_use` / `alias_registration`,',
+        'precheck `alias`).',
         '',
         '| Old | New | Kind | Where | Since | Remove after | Note |',
         '|-----|-----|------|-------|-------|--------------|------|',

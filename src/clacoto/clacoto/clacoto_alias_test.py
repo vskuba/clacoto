@@ -155,6 +155,18 @@ def test_committed_docs_page_matches_the_registry():
     assert clacoto_alias_page_drift(str(page)) == []
 
 
+def test_page_notes_the_plugin_registry_boundary():
+    """The page sends plugin-side deprecated names to the plugin's own repo (§3.7), and the
+    base registry stays base-only: every row's `where` resolves inside this checkout, so a
+    folded plugin row — the one shape rule 6 forbids here — could not pass unnoticed."""
+    page = clacoto_alias_page()
+    assert 'docs/ecosystem.md' in page and '§3.7' in page
+    root = Path(__file__).resolve().parents[3]
+    for row in clacoto_alias_rows():
+        rel = row.where.split(':')[0]
+        assert (root / rel).is_file() or (root / 'src' / 'clacoto' / rel).is_file(), row
+
+
 def test_page_drift_flags_a_missing_or_edited_page(tmp_path):
     """A missing page and a hand-edited page are both drift; the generated page is in sync."""
     spot = tmp_path / 'alias_registry.md'
