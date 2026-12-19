@@ -50,9 +50,11 @@ from clacoto.tool_.recipe.tool_recipe_candidates import (tool_recipe_candidates_
 from clacoto.tool_.recipe.tool_recipe_store import (TOOL_RECIPE_FOLDER, tool_recipe_split_fn,
                                                     tool_recipe_store_saved,
                                                     tool_recipe_store_root_of)
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_SEARCH_CONFIDENT_SCORE, _tool_stats_anon_key,
-                                           _tool_stats_norm, _tool_stats_project_for_cwd,
-                                           _tool_stats_tool_label, _tool_stats_top_words)
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET,
+                                           TOOL_STATS_SEARCH_CONFIDENT_SCORE,
+                                           _tool_stats_anon_key, _tool_stats_norm,
+                                           _tool_stats_project_for_cwd, _tool_stats_tool_label,
+                                           _tool_stats_top_words)
 from clacoto.tool_.tool_usage import tool_usage_name_key
 
 # An executed chain: consecutive runs of one session within this gap are one chain; a new find
@@ -123,14 +125,14 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         return datetime.fromtimestamp(t).strftime('%Y-%m-%d')
 
     def proj_of_cwd(cwd: str) -> str | None:
-        """One cwd → its project label; None — a synthetic temp folder (drop the record)."""
+        """One cwd → its project bucket (the one rule); None — a synthetic temp folder, drop."""
         cwd = str(cwd or '')
         if not cwd:
-            return '(unknown)'
+            return TOOL_STATS_OTHER_BUCKET
         proj = _tool_stats_project_for_cwd(cwd, root)
         if proj is None:
             return None
-        return proj or '(unknown)'
+        return proj or TOOL_STATS_OTHER_BUCKET
 
     def label_of(text: str) -> str:
         return str(text or '')[:120] if show_queries else _tool_stats_top_words(text)

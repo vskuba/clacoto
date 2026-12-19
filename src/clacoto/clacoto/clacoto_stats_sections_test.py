@@ -163,7 +163,10 @@ def test_model_folds_a_discovered_section(tmp_path, monkeypatch):
     sec = next(s for s in model['sections'] if s['id'] == 'subagents')
     day = datetime.fromtimestamp(now).strftime('%Y-%m-%d')
     assert sec['data'][day]['projX']['runs'] == 5
-    assert 'projX' in model['meta']['projects']
+    # The model carries the section's bucket; the SELECTED project list is the base registry's answer,
+    # so a key an extension invented is not offered as a project (owner 19.12).
+    assert 'projX' in model['meta']['project_keys']
+    assert 'projX' not in model['meta']['projects']
     assert day in model['days']
 
 

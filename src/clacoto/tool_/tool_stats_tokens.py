@@ -27,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_index
+from clacoto.tool_.tool_stats_base import _tool_stats_repo_name
 
 # The on-disk cache: {transcript path: {dev, ino, mtime, size, offset, days, ids_tail, first_t, project}}.
 TOOL_STATS_TOKENS_CACHE = '~/.cache/clacoto/stats-tokens.json'
@@ -90,7 +91,8 @@ def tool_stats_tokens_collect(since: float = 0.0, cache_path: str = '') -> dict:
         first_t = float(state.get('first_t') or 0.0)
         last_t = float(info.st_mtime)
         out[sid] = {
-            'project': state.get('project') or '(unknown)',
+            'project': _tool_stats_repo_name(str(state.get('cwd') or ''),
+                                             str(state.get('project') or '')),
             'days': days, 'first_t': first_t, 'last_t': last_t,
             'span_ms': max(0.0, (last_t - first_t) * 1000) if first_t else 0.0,
             'total': total,
@@ -180,10 +182,12 @@ def _tool_stats_tokens_read(path: str, state: dict, info) -> dict:
         days = {day: list(row) for day, row in (state.get('days') or {}).items()}
         ids_tail = list(state.get('ids_tail') or [])
         first_t = float(state.get('first_t') or 0.0)
+        cwd = str(state.get('cwd') or '')
         project = str(state.get('project') or '')
     else:
         days, ids_tail = {}, []
-        first_t, project = _tool_stats_tokens_head(path)
+        first_t, cwd = _tool_stats_tokens_head(path)
+        project = _tool_stats_repo_name(cwd, '')
     seen = set(ids_tail)
     try:
         with open(path, 'rb') as handle:
@@ -192,7 +196,7 @@ def _tool_stats_tokens_read(path: str, state: dict, info) -> dict:
     except OSError:
         return {'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime, 'size': info.st_size,
                 'offset': offset, 'days': days, 'ids_tail': ids_tail, 'first_t': first_t,
-                'project': project or '(unknown)'}
+                'cwd': cwd, 'project': project}
     end = chunk.rfind(b'\n') + 1  # leave an unfinished line for the next pass
     for line in chunk[:end].splitlines():
         if b'"usage"' not in line:
@@ -213,10 +217,8 @@ def _tool_stats_tokens_read(path: str, state: dict, info) -> dict:
         moment = _tool_stats_tokens_stamp(entry.get('timestamp'))
         if not moment:
             continue
-        if not project:
+        if not cwd:
             cwd = str(entry.get('cwd') or '')
-            if cwd:
-                project = cwd.rstrip(os.sep).rsplit(os.sep, 1)[-1]
         day = datetime.fromtimestamp(moment).strftime('%Y-%m-%d')
         row = days.setdefault(day, [0, 0, 0, 0])
         row[0] += int(usage.get('input_tokens') or 0)
@@ -225,17 +227,17 @@ def _tool_stats_tokens_read(path: str, state: dict, info) -> dict:
         row[3] += int(usage.get('cache_creation_input_tokens') or 0)
     return {'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime, 'size': info.st_size,
             'offset': offset + end, 'days': days, 'ids_tail': ids_tail, 'first_t': first_t,
-            'project': project or '(unknown)'}
+            'cwd': cwd, 'project': _tool_stats_repo_name(cwd, project)}
 
 
 def _tool_stats_tokens_head(path: str):
-    """The first entry timestamp and the project (cwd basename) from the head of a transcript."""
-    first_t, project = 0.0, ''
+    """The first entry timestamp and the working folder from the head of a transcript."""
+    first_t, cwd = 0.0, ''
     try:
         with open(path, 'rb') as handle:
             chunk = handle.read(TOOL_STATS_TOKENS_HEAD_BYTES)
     except OSError:
-        return first_t, project
+        return first_t, cwd
     for line in chunk.splitlines()[:40]:
         try:
             entry = json.loads(line)
@@ -243,13 +245,11 @@ def _tool_stats_tokens_head(path: str):
             continue
         if not first_t:
             first_t = _tool_stats_tokens_stamp(entry.get('timestamp'))
-        if not project:
+        if not cwd:
             cwd = str(entry.get('cwd') or '')
-            if cwd:
-                project = cwd.rstrip(os.sep).rsplit(os.sep, 1)[-1]
-        if first_t and project:
+        if first_t and cwd:
             break
-    return first_t, project
+    return first_t, cwd
 
 
 def _tool_stats_tokens_stamp(value) -> float:

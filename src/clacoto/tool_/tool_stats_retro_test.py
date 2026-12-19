@@ -135,7 +135,7 @@ def test_hand_written_helper_feeds_the_candidates(monkeypatch):
     """A helper written by hand is a tool that should exist — it rides the subagent count."""
     _nearest_stub(monkeypatch)
     now = time.time()
-    records = [{'ts': now - 100, 'project': '/u/proj', 'card': 'c1', 'session': '',
+    records = [{'ts': now - 100, 'project': _ROOT, 'card': 'c1', 'session': '',
                 'source': 'card', 'items': {'hand_written': ['a jsonl diff helper']}}]
     _data, items = _collect(records=records)
     assert items['gaps']['1']['text'] == 'a jsonl diff helper'
@@ -166,13 +166,13 @@ def test_time_sinks_and_suggestions_land_their_blocks(monkeypatch):
     """Time sinks sum minutes per intent; suggestions ride the newest-first static block."""
     _nearest_stub(monkeypatch)
     now = time.time()
-    records = [{'ts': now - 100, 'project': '/u/proj', 'card': 'c1', 'session': '',
+    records = [{'ts': now - 100, 'project': _ROOT, 'card': 'c1', 'session': '',
                 'source': 'card', 'items': {
                     'time_sinks': [{'what': 're-lint by hand', 'minutes': 12},
                                    {'what': 're-lint by hand', 'minutes': 3},
                                    'a plain string sink with no minutes'],
                     'suggestions': ['add a lint loop helper', '  ']}},
-               {'ts': now - 50, 'project': '/u/proj', 'card': 'c2', 'session': '',
+               {'ts': now - 50, 'project': _ROOT, 'card': 'c2', 'session': '',
                 'source': 'card', 'items': {'suggestions': ['newer suggestion']}}]
     data, items = _collect(records=records)
     sink = next(r for r in items['sinks'].values() if r['what'] == 're-lint by hand')
@@ -183,8 +183,9 @@ def test_time_sinks_and_suggestions_land_their_blocks(monkeypatch):
     assert 'add a lint loop helper' in texts
     assert '  ' not in texts                                      # blanks drop
     day = rs._retro_day(now - 100)
-    assert data[day]['proj']['sink_minutes'] == 15.0
-    assert data[day]['proj']['records'] == 2                      # both records of the day
+    # The record names its project by PATH; the one rule resolves it to the project's bucket.
+    assert data[day]['proj-a']['sink_minutes'] == 15.0
+    assert data[day]['proj-a']['records'] == 2                    # both records of the day
 
 
 def test_records_filter_on_the_window(monkeypatch):
@@ -283,7 +284,14 @@ def _find(t, query, hits=(), n=1, weak=True, session='s1'):
             'weak': weak, 'session': session, 'project': 'proj-a'}
 
 
+# The fixtures attribute their records by the label 'proj-a' and no folder: the one project rule
+# resolves a label the collection is rooted in (the report's own subject is a project by definition),
+# which is what a machine-wide run of that project looks like from the journal's side.
+_ROOT = '/srv/work/proj-a'
+
+
 def _collect(events=(), miss_rows=(), journal=(), outcome_map=None, records=(), **over):
+    over.setdefault('root', _ROOT)
     return rs.tool_stats_retro_collect(list(events), list(miss_rows), list(journal),
                                        dict(outcome_map or {}), list(records), **over)
 

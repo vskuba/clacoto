@@ -571,16 +571,24 @@ def test_model_tools_changes_widget_and_meta(tmp_path):
 
 
 def test_model_buckets_per_day_and_project(tmp_path):
-    """Runs and searches bucket per day under their own project labels, in-scope and foreign alike."""
+    """Runs and searches bucket per day: the known project under its name, the unknown one in 'Other'.
+
+    Owner 19.12: a record whose folder is no repository the machine knows is not a project — it rides
+    the leftover bucket, and its numbers still count inside "All projects" (the sums are unchanged).
+    """
     model = _model(tmp_path)
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
-    # the in-scope run and the foreign run land on different days under their own project labels
+    # the in-scope run and the foreign run land on different days, each in its own bucket
     runs = sum(b.get('runs', 0) for day in overview['data'].values() for b in day.values())
     assert runs == 2
     searches = sum(b.get('searches', 0) for day in overview['data'].values() for b in day.values())
     assert searches == 2
     projects = {p for day in overview['data'].values() for p in day}
-    assert 'proj' in projects and 'other' in projects
+    assert 'proj' in projects and 'Other' in projects
+    assert 'other' not in projects          # '/home/x/other' is nobody's checkout on this machine
+    foreign = sum(b.get('runs', 0) for day in overview['data'].values()
+                  for p, b in day.items() if p == 'Other')
+    assert foreign == 1                     # the foreign run is counted, just not as a project
 
 
 def test_model_tools_origin_and_failures(tmp_path):
@@ -1094,10 +1102,13 @@ def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
 
 def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
     """A legacy label ('cai') with no cwd joins the project another record of its session resolved to."""
+    acme = tmp_path / 'acme-service-ai'
+    acme.mkdir()
+    subprocess.run(['git', 'init', '-q', str(acme)], check=True)   # a real checkout resolves
     usage = _write(tmp_path, 'usage.jsonl', [
         # a modern record of session s1 carries a cwd that resolves to acme-service-ai
         {'t': NOW - 3600, 'kind': 'run', 'project': 'acme-service-ai', 'session': 's1',
-         'cwd': str(tmp_path / 'acme-service-ai'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
+         'cwd': str(acme), 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
         # a legacy record of the SAME session: no cwd, only the old label 'cai'
         {'t': NOW - 7200, 'kind': 'run', 'project': 'cai', 'session': 's1',
          'cwd': '', 'name': 'clacoto.tool_.tool_usage', 'rc': 0}])
@@ -1113,32 +1124,47 @@ def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
     assert ov['runs'] == 2                              # both records counted under the one project
 
 
-def test_learned_alias_absent_keeps_the_legacy_label(tmp_path):
-    """A legacy label whose session has no resolved-cwd record keeps its label (no hard-coded mapping)."""
+def test_legacy_label_the_machine_does_not_know_is_other(tmp_path):
+    """A label with no folder and no session alias names no project: it goes to the leftover bucket.
+
+    Owner 19.12 was explicit: the selector lists projects, not whatever a journal wrote. 'cai' is not
+    a checkout anywhere on this machine (no hard-coded mapping rescues it), so its run counts inside
+    "All projects" but is never offered — and the label of a real project on disk still resolves.
+    """
+    cai = tmp_path / 'cai'                    # a checkout the machine knows: the label answers itself
+    cai.mkdir()
+    subprocess.run(['git', 'init', '-q', str(cai)], check=True)
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 3600, 'kind': 'run', 'project': 'cai', 'session': 's9',
-         'cwd': '', 'name': 'clacoto.tool_.tool_stats', 'rc': 0}])
+         'cwd': '', 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
+        {'t': NOW - 3500, 'kind': 'run', 'project': 'no-such-project-xyz', 'session': 's8',
+         'cwd': '', 'name': 'clacoto.tool_.tool_usage', 'rc': 0}])
     model = tool_stats_model(days=7, root=str(tmp_path), now=NOW, catalog=CATALOG,
                              usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
                              missing_path=_write(tmp_path, 'm.jsonl', []),
                              journal_path=_write(tmp_path, 'j.jsonl', []),
                              tokens_cache_path=str(tmp_path / 't.json'))
     assert 'cai' in model['meta']['projects']
+    assert 'no-such-project-xyz' not in model['meta']['project_keys']
+    assert 'Other' in model['meta']['project_keys']       # the unresolvable record, kept in the sums
+    ov = _tool_stats_aggregate(model, 'overview', model['days'], '')['metrics']
+    assert ov['runs'] == 2                                # and its work still counts
 
 
-def test_find_show_synthetic_cwd_kept_under_unknown(tmp_path):
-    """A find.show from a synthetic temp cwd is kept under '(unknown)' — never a None project key."""
+def test_find_show_synthetic_cwd_kept_under_other(tmp_path):
+    """A find.show from a synthetic temp cwd is kept under 'Other' — never a None project key."""
     journal = _write(tmp_path, 'journal.jsonl', [
         {'v': 1, 't': NOW - 3500, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
          'cwd': '/tmp/clacoto-synthetic/empty',
          'payload': {'kind': 'flat', 'query': 'q',
                      'steps': [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'confident'}]}}])
     model = _model(tmp_path, journal_path=journal)
-    assert None not in model['meta']['projects']
+    assert None not in model['meta']['project_keys']
     sea = next(s for s in model['sections'] if s['id'] == 'search')
     day = next(iter(sea['data']))
-    assert '(unknown)' in sea['data'][day]
-    assert sea['data'][day]['(unknown)']['shown_confident'] == 1
+    assert 'Other' in sea['data'][day]                     # the leftover bucket, never a None key
+    assert sea['data'][day]['Other']['shown_confident'] == 1
+    assert 'Other' not in model['meta']['projects']        # and it is never offered as a project
 
 
 def test_search_counts_real_finds_and_shows_each_once(tmp_path):

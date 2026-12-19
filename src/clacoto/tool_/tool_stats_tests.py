@@ -40,7 +40,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from clacoto.tool_.tool_stats_base import _tool_stats_quantile
+from clacoto.tool_.tool_stats_base import _tool_stats_repo_name, _tool_stats_quantile
 
 # The trigger labels a suite run carries; the per-day run counts split by them.
 TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
@@ -68,12 +68,14 @@ def tool_stats_tests_collect(journal: list, data: dict, items: dict) -> None:
     # covered by the plugin's events — backfill only the history before it (no double count).
     first_run: dict = {}
     for event in runs:
-        repo = str((event.get('payload') or {}).get('repo') or '') or '(unknown)'
+        repo = _tool_stats_repo_name(str(event.get('cwd') or ''),
+                                     str((event.get('payload') or {}).get('repo') or ''))
         t = float(event.get('t') or 0)
         first_run[repo] = min(first_run.get(repo, t), t)
     records = [_tests_run_record(e) for e in runs]
     for event in steps:
-        repo = str((event.get('payload') or {}).get('repo') or '') or '(unknown)'
+        repo = _tool_stats_repo_name(str(event.get('cwd') or ''),
+                                     str((event.get('payload') or {}).get('repo') or ''))
         t = float(event.get('t') or 0)
         if repo in first_run and t >= first_run[repo]:
             continue
@@ -135,7 +137,7 @@ def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
         if event.get('kind') != 'tests.coverage':
             continue
         p = event.get('payload') or {}
-        repo = str(p.get('repo') or '') or '(unknown)'
+        repo = _tool_stats_repo_name(str(event.get('cwd') or ''), str(p.get('repo') or ''))
         day = datetime.fromtimestamp(float(event.get('t') or 0)).strftime('%Y-%m-%d')
         if day == today:
             seen_today.add(repo)
@@ -192,7 +194,7 @@ def _tests_run_record(event: dict) -> dict:
     errors = int(p.get('errors') or 0)
     return {
         't': float(event.get('t') or 0),
-        'repo': str(p.get('repo') or '') or '(unknown)',
+        'repo': _tool_stats_repo_name(str(event.get('cwd') or ''), str(p.get('repo') or '')),
         'suite': str(p.get('suite') or 'full'),
         'collected': int(p.get('collected') or 0),
         'passed': int(p.get('passed') or 0),
@@ -220,7 +222,7 @@ def _integrate_backfill_record(event: dict) -> dict:
                  + counts['errors'] + counts['xfailed'] + counts['xpassed'])
     return {
         't': float(event.get('t') or 0),
-        'repo': str(p.get('repo') or '') or '(unknown)',
+        'repo': _tool_stats_repo_name(str(event.get('cwd') or ''), str(p.get('repo') or '')),
         'suite': 'full',
         'collected': collected,
         'passed': counts['passed'], 'failed': counts['failed'],
@@ -323,7 +325,7 @@ def _tests_memory_bucket(journal: list, data: dict, items: dict) -> None:
                      or p.get('peak') or 0)
         if peak <= 0:
             continue
-        repo = str(p.get('repo') or '') or '(unknown)'
+        repo = _tool_stats_repo_name(str(event.get('cwd') or ''), str(p.get('repo') or ''))
         t = float(event.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         bucket = data.setdefault(day, {}).setdefault(repo, {})

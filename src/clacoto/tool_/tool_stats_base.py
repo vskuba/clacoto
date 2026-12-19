@@ -1,7 +1,8 @@
 """The shared building blocks of the stats report: text helpers, cwd attribution, the verdict threshold.
 
 Search: stats shared helpers, query text normalization, cwd project attribution, quantile helper,
-confident score threshold, day project bucket slot, stats collection root, event project label.
+confident score threshold, day project bucket slot, stats collection root, event project bucket,
+which checkouts the machine connects to the layer, project selector option list.
 
 The stats report hub (`tool_stats`) and its section collectors (`tool_stats_recipes`,
 `tool_stats_tests`) share a handful of small private helpers and one threshold constant. They live
@@ -14,15 +15,24 @@ What lives here:
 * text helpers — `_tool_stats_norm` (the grouping key of a query), `_tool_stats_words` /
   `_tool_stats_top_words` (the privacy-safe label of a text), `_tool_stats_anon_key` (a stable
   short hash of a normalized text);
-* `_tool_stats_project_for_cwd` — one cwd → its project name (the git MAIN repo), with the
+* `_tool_stats_project_for_cwd` — one cwd → its repository name (the git MAIN repo), with the
   synthetic-cwd check (`_tool_stats_cwd_synthetic`) and the per-cwd answer cache;
+* THE project rule of an event — `_tool_stats_event_project` is the only writer of a report's
+  project bucket, and `_tool_stats_checkout_kind` / `_tool_stats_projects_offered` are the one rule
+  behind it: a cwd climbs to its repository's MAIN checkout (a worktree to its repo), that checkout
+  is judged by what of the layer it holds (the layer and its plugins → `TOOL_STATS_LAYER_BUCKET`,
+  a project running the current layer → its own name, a project carrying only the old submodule →
+  `TOOL_STATS_LEGACY_BUCKET`), and a folder that is nobody's checkout is `TOOL_STATS_OTHER_BUCKET`;
 * `_tool_stats_tool_label` — the readable tool label (consecutive duplicate path segments collapse);
 * `_tool_stats_quantile` — the nearest-rank quantile the Tests section's JS mirror follows;
 * `_tool_stats_known_roots` — the repositories the stats knows (coverage counts over their files);
 * `TOOL_STATS_SEARCH_CONFIDENT_SCORE` — the score at or above which a find is "confident";
 * `_tool_stats_root` / `_tool_stats_slot` — the collection root of a run, one day×project bucket;
-* `_tool_stats_event_project` / `_tool_stats_session_cwds` — the project label of one event (the
-  resolved cwd wins, the journal label is the fallback) and the session→folder map behind it.
+* `_tool_stats_event_project` / `_tool_stats_session_cwds` — the project bucket of one event (the
+  resolved cwd wins, the journal label is the fallback) and the session→folder map behind it;
+* `_tool_stats_layer_state` / `_tool_stats_project_index` / `_tool_stats_projects_offered` — the
+  registry behind that bucket: what layout a checkout runs, which checkouts the machine holds, and
+  which entries the project selector may offer.
 
 The two journal reads the session map needs (the recipe journal, the transcript slug) stand as
 this leaf's own module-level imports — read-only helpers outside the report family — and
@@ -31,6 +41,7 @@ this leaf's own module-level imports — read-only helpers outside the report fa
 Every name here is private to the report family (the constant is the documented verdict
 threshold); the public API of the report stays in `tool_stats`.
 """
+import glob
 import hashlib
 import math
 import os
@@ -51,6 +62,53 @@ TOOL_STATS_SEARCH_CONFIDENT_SCORE = 0.75
 # The per-cwd answer cache of `_tool_stats_project_for_cwd` (a git call per distinct cwd is
 # wasteful; the answer is stable for the life of the process).
 _tool_stats_cwd_project_cache: dict = {}
+
+# --- the ONE project rule: which bucket an event belongs to -------------------------------------
+#
+# Owner 19.12, the screenshot of the "All projects" selector: the list held `(host)`, `(sessions)`,
+# `(unknown)`, the plugin cache's version dirs (`0.1.10 … 0.1.8`), `bs2`, `bookstack` and the nine
+# *Ai projects — everything the journals happened to carry, not the projects of the ecosystem. The
+# rule those constants encode:
+#
+# * an event's cwd climbs to its repository's MAIN checkout (a worktree to its repo — the old
+#   behaviour, kept);
+# * the MAIN checkout of the layer or of one of its plugins — the plugin's checkout, its install
+#   under `~/.claude/plugins/`, a version dir inside it — is `TOOL_STATS_LAYER_BUCKET`: the
+#   machinery reports as the machinery, never as a version string;
+# * a checkout attached to the layer but carrying only the FORMER layout (`.clacoto/core`, the old
+#   `clacoto/`/`py_modules/`/`project_ai/` homes, no `.clacoto/tools`) is `TOOL_STATS_LEGACY_BUCKET`:
+#   its events are real, they are just not a first-class project until it moves;
+# * a checkout that is nobody's layer at all keeps its own repository name (real work, no claim
+#   about the layer) and a bare journal label survives only when it names a bucket;
+# * anything left over is `TOOL_STATS_OTHER_BUCKET` — a bucket that is counted inside "All
+#   projects" and never offered as a project.
+TOOL_STATS_LAYER_BUCKET = 'Clacoto (layer & plugins)'
+TOOL_STATS_LEGACY_BUCKET = 'Legacy (old core)'
+TOOL_STATS_OTHER_BUCKET = 'Other'
+
+# The cache roots of the plugin installs: `~/.claude/plugins/` (and `CLAUDE_CONFIG_DIR`), the
+# former `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/` dirs the report read as
+# projects. A path with one of these as a prefix is machinery whatever it is named.
+_PLUGIN_DIR_NAME = 'plugins'
+_PLUGIN_CONFIG_DIR_NAME = '.claude'
+
+# The layer's own floor inside a project: `<repo>/.clacoto/core` is a checkout of the shared layer,
+# so work logged under it is the machinery's, not the project's — and a record of a run inside a
+# since-deleted submodule still says so by its path shape.
+_LAYER_DIR_NAME = '.clacoto'
+_LAYER_CORE_NAME = 'core'
+_LAYER_TOOLS_NAME = 'tools'
+_LAYER_CORE_SEG = os.sep + _LAYER_DIR_NAME + os.sep + _LAYER_CORE_NAME + os.sep
+
+# The layout marker of a plugin's own checkout: a repository declaring a Claude Code plugin is
+# part of the machinery, whatever folder it lives in. The layer's current/legacy layout names come
+# from `config_root` itself — the rule never restates them here.
+_LAYER_PLUGIN_MARK = '.claude-plugin'
+
+# The one-shot caches of the rule: the machinery roots (the registry does not move during a run),
+# and the checkout index per collection root — `{name: (bucket, state)}`.
+_tool_stats_machinery_cache: set | None = None
+_tool_stats_index_cache: dict = {}
 
 
 def _tool_stats_norm(text) -> str:
@@ -97,26 +155,270 @@ def _tool_stats_cwd_synthetic(cwd: str) -> bool:
     return 'pytest-of-' in cwd or bool(re.search(r'/pytest-\d+/', cwd))
 
 
-def _tool_stats_project_for_cwd(cwd: str, root: str = '') -> str | None:
-    """One cwd → its project name: the git MAIN repo (a linked worktree maps to its common dir).
+def _tool_stats_main_root(cwd: str) -> str:
+    """One folder → the ABSOLUTE path of its repository's MAIN checkout; '' when git cannot answer.
 
-    Search: resolve cwd to project, git toplevel project attribution, worktree to main repo.
+    Search: main checkout of a cwd, worktree to its repo, git common dir of a folder.
 
-    A linked worktree (`.claude/worktrees/*`, an `*-integrate` checkout) resolves through
-    `git rev-parse --git-common-dir` to the main repository, so its runs count under the project,
-    not the card folder. A subfolder of a repo (`src`, `tools`, `.clacoto`) resolves to the repo
-    top-level, not its own basename. Synthetic temp cwds (/tmp, pytest) outside the collection
-    root return None — the caller drops the record entirely. A folder git cannot answer falls
-    back to the worktree path cut, then the basename (the documented old-record limitation).
-    The answer is cached per cwd (`_tool_stats_cwd_project_cache`).
+    A linked worktree (`.claude/worktrees/*`, an integrate checkout) answers with the MAIN
+    repository, the same climb `_tool_stats_project_for_cwd` documents; a subfolder answers with
+    the repository that holds it. Nothing is invented for a folder git does not know: the caller
+    decides whether the path is machinery by its place, and everything else is no project.
+    The answer is cached per cwd beside the project-name cache.
+    """
+    cwd = str(cwd or '')
+    if not cwd:
+        return ''
+    key = '\x00' + cwd                      # the path answer lives beside the name answer
+    if key in _tool_stats_cwd_project_cache:
+        return _tool_stats_cwd_project_cache[key]
+    main = ''
+    if os.path.isdir(cwd):
+        try:
+            out = subprocess.run(['git', '-C', cwd, 'rev-parse', '--path-format=absolute',
+                                  '--show-toplevel', '--git-common-dir'],
+                                 capture_output=True, text=True, timeout=5)
+            lines = [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
+            if out.returncode == 0 and len(lines) >= 2:
+                top, common = lines[0], lines[1]
+                # A linked worktree's common dir is the MAIN repo's .git — its parent is the
+                # repository; the main checkout itself answers the same way.
+                main = os.path.dirname(common) if os.path.basename(common) == '.git' else top
+        except (OSError, subprocess.SubprocessError):
+            main = ''
+    _tool_stats_cwd_project_cache[key] = main
+    return main
+
+
+def _tool_stats_plugin_dirs() -> tuple:
+    """The plugin homes whose contents are machinery: `<config dir>/plugins` for every config dir.
+
+    Search: plugin install dir machinery, claude config dir plugins, version dir is not a project.
+
+    `~/.claude/plugins` (and `CLAUDE_CONFIG_DIR` when the machine moved it) holds the installs:
+    `plugins/cache/<marketplace>/<plugin>/<version>/` — version-named exports, not repositories.
+    Failure-soft: an unreadable home simply contributes nothing.
+    """
+    out = []
+    homes = [os.environ.get('CLAUDE_CONFIG_DIR', '').strip()]
+    try:
+        homes.append(str(Path.home() / _PLUGIN_CONFIG_DIR_NAME))
+    except OSError:
+        pass
+    for one in homes:
+        if not one:
+            continue
+        out.append(os.path.realpath(os.path.join(one, _PLUGIN_DIR_NAME)))
+    return tuple(dict.fromkeys(out))
+
+
+def _tool_stats_under_plugin_dir(cwd: str) -> bool:
+    """Whether a path lies inside a plugin home (an install, a cache dir, a version dir)."""
+    path = os.path.realpath(str(cwd or ''))
+    if not path:
+        return False
+    for one in _tool_stats_plugin_dirs():
+        if path == one or path.startswith(one + os.sep):
+            return True
+    return False
+
+
+def _tool_stats_machinery_roots() -> set:
+    """The MAIN checkout paths that ARE the layer or one of its installed plugins.
+
+    Search: which checkouts are the layer and its plugins, machinery roots of the report,
+    installed extension repo roots.
+
+    Two sources, both discovered and never named: the layer's own checkout (the repository around
+    the module this leaf lives in, which a wheel install has not) and the tool roots of the
+    installed extensions — the entry-point registrations and the enabled plugins' stats sidecars —
+    each resolved to its MAIN checkout so a worktree of a plugin counts as the plugin. The
+    collection root is deliberately NOT here: the project the report runs for is a project.
+    Failure-soft: a broken registry contributes nothing.
+    """
+    global _tool_stats_machinery_cache
+    from clacoto.config_.config_root import (config_root_layer_checkout,  # noqa: PLC0415
+                                             config_root_main_root)
+    if _tool_stats_machinery_cache is not None:
+        return _tool_stats_machinery_cache
+    bases = []
+    layer = config_root_layer_checkout(__file__)
+    if layer is not None:
+        bases.append(layer)
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_tool_roots  # noqa: PLC0415
+        from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_plugin_tool_roots  # noqa: PLC0415
+        bases.extend(Path(one) for one in clacoto_extensions_tool_roots())
+        bases.extend(Path(one) for one in clacoto_stats_plugin_tool_roots())
+    except Exception:                    # noqa: BLE001 — discovery is context, never fatal
+        pass
+    out = set()
+    for base in bases:
+        try:
+            out.add(os.path.realpath(str(config_root_main_root(Path(base).resolve()))))
+        except Exception:                # noqa: BLE001 — one unreadable root is not a crash
+            continue
+    _tool_stats_machinery_cache = out
+    return out
+
+
+def _tool_stats_is_repo(path: str) -> bool:
+    """Whether a folder is a git checkout of its own (a main repo, or a linked worktree)."""
+    return bool(path) and (os.path.isdir(os.path.join(path, '.git'))
+                           or os.path.isfile(os.path.join(path, '.git')))
+
+
+def _tool_stats_holds_layer(path: str) -> bool:
+    """Whether a folder holds a checkout of the layer itself (the submodule, not a homonym)."""
+    try:
+        from clacoto.project.project import PROJECT_CLACOTO_LAYER_MARKS  # noqa: PLC0415
+        marks = PROJECT_CLACOTO_LAYER_MARKS
+    except Exception:                    # noqa: BLE001 — outside a layer run the names still answer
+        marks = ('clacoto_path.py', 'src/clacoto', 'project_/project_.py')
+    return any(os.path.exists(os.path.join(path, one)) for one in marks)
+
+
+def _tool_stats_layer_state(main: str) -> str:
+    """What layout a MAIN checkout runs: 'machinery' | 'current' | 'legacy' | 'foreign'.
+
+    Search: is this checkout the layer or a plugin, current layer installed in a project,
+    old core submodule project, .clacoto/tools marker.
+
+    The markers are the layer's own layout names, never a project's — the answer says what the
+    CHECKOUT runs, and no project is ever named by hand:
+
+    * `.claude-plugin/plugin.json` inside it, or a root the extension registry named → 'machinery':
+      this IS the layer or one of its plugins;
+    * a folder that is not a git checkout at all → 'foreign': a scratch directory, a home folder, a
+      directory of repositories. It holds work; it is not a project;
+    * `.clacoto/tools` (`CLACOTO_TOOLS_DIR`) → 'current': the project's own tools live on the layout
+      the layer ships today, which is what "the CURRENT layer is installed" means (cashier-service-ai
+      in the pilot, owner 19.12);
+    * a pinned checkout of the layer (`CLACOTO_SUBMODULE_DIRS`, the pre-`.clacoto` `project_ai/`) with
+      no current floor → 'legacy': the old core, the nine *Ai projects and Reserve;
+    * a git checkout carrying the layer's own `.clacoto/` folder but no pinned submodule → 'current';
+    * anything else → 'foreign': a real repository the layer never entered.
+
+    Args:
+        main: a MAIN checkout folder, as `_tool_stats_main_root` answers it, or any folder to judge.
+
+    Returns:
+        str: 'machinery' | 'current' | 'legacy' | 'foreign'.
+    """
+    from clacoto.config_.config_root import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,  # noqa: PLC0415
+                                             CLACOTO_SUBMODULE_DIRS, CLACOTO_TOOLS_DIR)
+    wanted = str(main or '').strip()
+    if not wanted:
+        return 'foreign'
+    base = os.path.realpath(os.path.expanduser(wanted))
+    if not os.path.isdir(base):
+        return 'foreign'
+    if os.path.isfile(os.path.join(base, _LAYER_PLUGIN_MARK, 'plugin.json')):
+        return 'machinery'
+    if base in _tool_stats_machinery_roots():
+        return 'machinery'
+    if not _tool_stats_is_repo(base):
+        return 'foreign'                 # a folder that merely holds checkouts is no project
+    if os.path.isdir(os.path.join(base, CLACOTO_TOOLS_DIR)):
+        return 'current'
+    if any(_tool_stats_holds_layer(os.path.join(base, one))
+           for one in (*CLACOTO_SUBMODULE_DIRS, CLACOTO_LEGACY_DIR)):
+        return 'legacy'
+    if os.path.isdir(os.path.join(base, CLACOTO_DIR)):
+        return 'current'                 # the layer writes here and carries no pinned submodule
+    return 'foreign'
+
+
+def _tool_stats_folder_checkout(cwd: str) -> str:
+    """The checkout a folder belongs to, as far as the disk can say; '' when the folder is gone.
+
+    Search: checkout of a folder, worktree path cut without git, deleted checkout attribution.
+
+    Git answers first (`_tool_stats_main_root`, the precise answer). A path of the shape
+    `<repo>/.claude/worktrees/<card>` whose git is gone — a card whose working copy was removed after
+    the run — still names the repository that owned it. A folder that stands but belongs to no
+    repository answers with itself, so the caller can see it is not one. '' means the folder no
+    longer stands: nothing can be judged from it, and only the documented old-record fallback (its
+    own basename) is left.
+    """
+    raw = str(cwd or '').strip()
+    if not raw or not raw.startswith(('/', '~')):
+        return ''                        # a bare label is a name, not a place: never judged by CWD
+    real = os.path.realpath(os.path.expanduser(raw))
+    if not real:
+        return ''
+    main = _tool_stats_main_root(real)
+    if main:
+        return main
+    owner = _tool_stats_path_owner(real)
+    if owner:
+        return _tool_stats_main_root(owner) or owner
+    return real if os.path.isdir(real) else ''
+
+
+def _tool_stats_path_owner(real: str) -> str:
+    """The repository a path names by itself, when git cannot answer for the folder.
+
+    Search: worktree path cut without git, clacoto floor owner, deleted checkout attribution.
+
+    Two shapes tell which repository a folder belonged to even after the folder is gone:
+    `<repo>/.claude/worktrees/<card>` (a card's working copy) and `<repo>/.clacoto/<floor>/...` (the
+    layer's folder inside a project — its pinned checkout, its tools, its artifacts). The repository
+    owning either shape is returned when it still stands; '' when the path says nothing.
+    """
+    parts = str(real or '').split(os.sep)
+    if '.claude' in parts and 'worktrees' in parts:
+        cut = max(i for i, one in enumerate(parts) if one == '.claude')
+        if cut + 1 < len(parts) and parts[cut + 1] == 'worktrees':
+            owner = os.sep.join(parts[:cut]) or os.sep
+            if os.path.isdir(owner):
+                return owner
+    if _LAYER_DIR_NAME in parts:
+        cut = max(i for i, one in enumerate(parts) if one == _LAYER_DIR_NAME)
+        owner = os.sep.join(parts[:cut]) or os.sep
+        if owner and os.path.isdir(owner):
+            return owner
+    return 
+
+
+def _tool_stats_cwd_bucket(cwd: str, root: str = '') -> str | None:
+    """One folder → the report's project bucket for it; None — a synthetic temp folder, drop.
+
+    Search: resolve cwd to project, git toplevel project attribution, worktree to main repo,
+    plugin cache dir is not a project, old core project bucket, scratch folder is not a project.
+
+    The order the rule decides in (owner 19.12: the selector lists projects, not folders):
+
+    * a synthetic temp folder (/tmp, a pytest tree) outside the collection root — None, the caller
+      drops the record (the documented behaviour, unchanged);
+    * the collection root itself — its own name: it is the subject of the report, and a test collects
+      over a plain folder;
+    * anything under a plugin home (`~/.claude/plugins/…`: the installs, the marketplace clones, the
+      version-named cache dirs), or the MAIN checkout of the layer or of one of its plugins —
+      `TOOL_STATS_LAYER_BUCKET`, so a run logged from `…/clacoto-dashboard/0.1.14` reports as the
+      machinery it was and `0.1.14` never reads as a project;
+    * a checkout pinned to the former layout (a submodule of the layer, the pre-`.clacoto`
+      `project_ai/`) with no current floor — `TOOL_STATS_LEGACY_BUCKET`: real work of a real project
+      that is not first-class until it moves;
+    * a checkout running the layer as it runs today (`.clacoto/tools`, or a `.clacoto/` the layer
+      writes into with no pinned submodule), and a repository the layer never entered — the
+      project's own name: real work in somebody's tree, and the offered list decides which of them
+      the report calls a project;
+    * a folder that stands but is nobody's repository (`/home/dev`, `/var/www`,
+      `…/py-modules-trial/bs2`) — `TOOL_STATS_OTHER_BUCKET`;
+    * a folder that no longer stands — its basename, the documented limitation for old records.
+
+    A linked worktree reaches its MAIN repository through `_tool_stats_main_root`, so its runs count
+    under the project, not under the card folder, and a subfolder of a repo resolves to the repo
+    top-level, not to its own basename. Answers are cached per cwd (`_tool_stats_cwd_project_cache`).
 
     Args:
         cwd: the event's working folder.
-        root: the collection root — a cwd inside it is never dropped as synthetic (a test
-            collects over its own tmp root; the report's subject is not junk).
+        root: the collection root — a cwd inside it is never dropped as synthetic and always answers
+            as the subject of the report.
 
     Returns:
-        str|None: the project name; '' — no folder answer (the caller falls back to the label);
+        str|None: the project bucket; '' — no folder answer (the caller falls back to the label);
         None — a synthetic temp folder, drop the record.
     """
     cwd = str(cwd or '')
@@ -128,31 +430,334 @@ def _tool_stats_project_for_cwd(cwd: str, root: str = '') -> str | None:
         return None
     if cwd in _tool_stats_cwd_project_cache:
         return _tool_stats_cwd_project_cache[cwd]
-    name = ''
-    if os.path.isdir(cwd):
-        try:
-            out = subprocess.run(['git', '-C', cwd, 'rev-parse', '--path-format=absolute',
-                                  '--show-toplevel', '--git-common-dir'],
-                                 capture_output=True, text=True, timeout=5)
-            lines = [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
-            if out.returncode == 0 and len(lines) >= 2:
-                top, common = lines[0], lines[1]
-                # A linked worktree's common dir is the MAIN repo's .git — its parent is the
-                # project; the main repo itself answers the same way. A bare/unusual layout
-                # falls back to the worktree top-level.
-                main = os.path.dirname(common) if os.path.basename(common) == '.git' else top
-                name = os.path.basename(main.rstrip(os.sep)) if main else ''
-        except (OSError, subprocess.SubprocessError):
-            pass
-    if not name:
-        parts = cwd.split(os.sep)
-        if '.claude' in parts and 'worktrees' in parts:
-            cut = max(i for i, p in enumerate(parts) if p == '.claude')
-            name = os.path.basename(os.sep.join(parts[:cut]).rstrip(os.sep))
-        if not name:
-            name = os.path.basename(cwd.rstrip(os.sep))
+    if _tool_stats_under_plugin_dir(cwd):
+        name = TOOL_STATS_LAYER_BUCKET       # an install, a clone, a version dir: the machinery
+    elif _LAYER_CORE_SEG in os.path.realpath(os.path.expanduser(cwd)) + os.sep:
+        name = TOOL_STATS_LAYER_BUCKET       # a path inside the layer's own folder in the project
+    else:
+        main = _tool_stats_folder_checkout(cwd)
+        if not main:
+            name = ''                      # the folder is gone: no answer, the label decides
+        else:
+            state = _tool_stats_layer_state(main)
+            base = os.path.basename(main.rstrip(os.sep))
+            if state == 'machinery':
+                name = TOOL_STATS_LAYER_BUCKET
+            elif state == 'legacy':
+                name = TOOL_STATS_LEGACY_BUCKET
+            elif state == 'current' or _tool_stats_is_repo(main):
+                name = base                  # connected, or a repository the layer never entered
+            else:
+                name = TOOL_STATS_OTHER_BUCKET
+    if not name and cwd == root:
+        # The report's own subject is a project by definition, even when its folder is a plain
+        # directory (a test's tmp root) or is gone: the page is ABOUT this project.
+        name = os.path.basename(root)
+    if not name and inside_root and root and os.path.isdir(os.path.realpath(
+            os.path.expanduser(cwd))):
+        # A collection rooted in a folder that is no repository (a test's tmp tree, a workspace dir):
+        # a folder that stands inside it is the project its own name says.
+        name = os.path.basename(os.path.realpath(os.path.expanduser(cwd)).rstrip(os.sep))
     _tool_stats_cwd_project_cache[cwd] = name
     return name
+
+
+def _tool_stats_project_for_cwd(cwd: str, root: str = '') -> str | None:
+    """One cwd → its project bucket (the rule above); '' — no folder answer, None — drop the record.
+
+    Search: cwd project bucket, project attribution of a folder, worktree to main repo.
+
+    The thin public-facing wrapper of `_tool_stats_cwd_bucket`, kept under the name the report
+    family already calls: `tool_stats` buckets every section through it, and a caller that only
+    wants to know "does this folder answer at all" tests the value (`is None` / truthy).
+    """
+    return _tool_stats_cwd_bucket(cwd, root)
+
+
+def _tool_stats_project_index(root: str = '') -> dict:
+    """The machine's checkout index: a folder name the layer knows → (path, layout state).
+
+    Search: which checkouts are projects, the machine project registry, connected projects on disk.
+
+    The registry the selector is built from, read from the disk rather than from the journals — the
+    owner's decision of 19.12: a project is a project because of what stands in its checkout, not
+    because an event happened to carry its name. The candidates are cheap and bounded: the collection
+    root, the roots `_tool_stats_known_roots` already resolves (the collection's main checkout, the
+    layer's checkout, the installed extensions' tool roots), one floor of siblings of each, and the
+    project homes the transcript reader already globs (`CLAUDE_SESSION_TRANSCRIPT_HOMES`). Each is
+    judged by `_tool_stats_layer_state`; built once per process, per root; failure-soft: an
+    unreadable folder is skipped, never raised.
+
+    Args:
+        root: the collection root whose neighbourhood the registry reads.
+
+    Returns:
+        dict: {folder name: (resolved path, state)} where `state` is 'machinery' | 'current' |
+        'legacy' | 'foreign'. Names that resolve twice keep the first answer.
+    """
+    if root in _tool_stats_index_cache:
+        return _tool_stats_index_cache[root]
+    from clacoto.claude_.session.claude_session_transcript import (  # noqa: PLC0415
+        CLAUDE_SESSION_TRANSCRIPT_HOMES)
+    candidates = []
+    if root:
+        candidates.append(Path(root))
+    try:
+        candidates.extend(_tool_stats_known_roots(root))
+    except Exception:                    # noqa: BLE001 — the known roots are context, never fatal
+        pass
+    anchors = list(candidates)
+    for one in anchors:
+        try:
+            candidates.extend(sorted(one.resolve().parent.iterdir()))
+        except OSError:
+            continue
+    if root:
+        # The collection root's own floor: a workspace directory holding several checkouts, and a
+        # test's tmp tree, both name their projects from here.
+        try:
+            candidates.extend(sorted(Path(root).resolve().iterdir()))
+        except OSError:
+            pass
+    for pattern in CLAUDE_SESSION_TRANSCRIPT_HOMES:
+        candidates.extend(Path(one) for one in glob.glob(os.path.expanduser(pattern)))
+    index = {}
+    for one in candidates:
+        try:
+            if not one.is_dir():
+                continue
+            path = one.resolve()
+        except OSError:
+            continue
+        if one.name.startswith('.'):
+            continue
+        index.setdefault(one.name, (str(path), _tool_stats_layer_state(str(path))))
+    _tool_stats_index_cache[root] = index
+    return index
+
+
+def _tool_stats_bucket_of_state(name: str, state: str) -> str:
+    """A checkout name plus what its folder runs → the report's project bucket.
+
+    Search: bucket of a checkout by layout, machinery and legacy project buckets.
+
+    The single mapping from the registry's state to what the report shows: the layer and its plugins
+    answer as one entry, the projects pinned to the old core answer as one entry, a checkout running
+    the layer today is the project itself, and a folder that is no repository is not a project at all.
+    """
+    if state == 'machinery':
+        return TOOL_STATS_LAYER_BUCKET
+    if state == 'legacy':
+        return TOOL_STATS_LEGACY_BUCKET
+    if state == 'current':
+        return name
+    return TOOL_STATS_OTHER_BUCKET
+
+
+def _tool_stats_not_a_project_name(name: str) -> bool:
+    """Whether a bare label has a shape no project directory carries.
+
+    Search: version dir is not a project name, sentinel project label, module label not a project.
+
+    The plugin cache names its installs by version (`0.1.14`), an extension marks host-wide data with
+    a parenthesised sentinel (`(host)`, `(sessions)`), the search machinery logs itself under a module
+    address (`tool_find_steps`): none of those is ever a project folder, so an unmatched label of one
+    of these shapes goes to 'Other' instead of growing an entry of its own.
+    """
+    text = str(name or '').strip()
+    if not text:
+        return True
+    if re.fullmatch(r'\d+(?:\.\d+)*', text):
+        return True
+    if re.fullmatch(r'\(.*\)', text):
+        return True
+    return '.' in text
+
+
+def _tool_stats_plugin_name(path: str) -> str:
+    """The plugin a path inside the install homes belongs to; '' when the shape does not say.
+
+    Search: plugin name from install path, version dir names the plugin, marketplace clone owner.
+
+    `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/…` and
+    `~/.claude/plugins/marketplaces/<marketplace>/…` are the two shapes the installs take; the
+    version dir is a release of the plugin, never a repository of its own, so the name the report
+    shows is the plugin's. '' — the path is outside the homes or its shape names nothing.
+    """
+    parts = os.path.realpath(os.path.expanduser(str(path or ''))).split(os.sep)
+    for i, one in enumerate(parts):
+        if one == 'cache' and i + 2 < len(parts):
+            return parts[i + 2]
+        if one == 'marketplaces' and i + 1 < len(parts):
+            return parts[i + 1]
+    return ''
+
+
+def _tool_stats_other_or_label(text: str, main: str) -> str:
+    """A folder that is no repository: its parent checkout's name if there is one, else 'Other'.
+
+    Search: folder that is not a repository name, home dir repo label, scratch tree attribution.
+    """
+    parent = os.path.dirname(str(main or '').rstrip(os.sep))
+    if parent and parent != main and _tool_stats_is_repo(parent):
+        return os.path.basename(parent.rstrip(os.sep))
+    return TOOL_STATS_OTHER_BUCKET
+
+
+def _tool_stats_repo_name(cwd: str = '', repo: str = '', root: str = '') -> str:
+    """The repository a record worked in — the same checkout rule, read on the repository axis.
+
+    Search: repository label of an event, version dir repository name, repo label normalization.
+
+    The dev pages (the suite runs, the lint debt, the integrate log) group by REPOSITORY, not by
+    project: what they must never show is the install's version dir where a repository name belongs.
+    The event's folder answers first — the MAIN checkout, or the plugin a path inside the install
+    homes names — then the label the writer recorded, kept when it is not a version-shaped string.
+    Nothing answers → `TOOL_STATS_OTHER_BUCKET`. This is one rule read on a second axis, not a second
+    rule: the same folder resolution, the same registry, the same 'nobody knows it' answer.
+    """
+    label = str(repo or '').strip()
+    if label and '/' not in label and not _tool_stats_not_a_project_name(label):
+        # The writer named the repository it ran in: that answer stands — unless the machine says the
+        # name is a folder that holds no repository at all (`/home/vasyl` recorded as 'vasyl').
+        found = _tool_stats_project_index(root).get(label)
+        if not found or _tool_stats_is_repo(found[0]):
+            return label
+    for one in (cwd, label):
+        text = str(one or '').strip()
+        if not text:
+            continue
+        if _tool_stats_under_plugin_dir(text):
+            name = _tool_stats_plugin_name(text)
+            if name:
+                return name
+            continue
+        if _LAYER_CORE_SEG in os.path.realpath(os.path.expanduser(text)) + os.sep:
+            # A suite run inside the pinned submodule is a run of the layer itself.
+            return os.path.basename(text.split(os.sep + _LAYER_DIR_NAME + os.sep)[0].rstrip(os.sep))
+        main = _tool_stats_folder_checkout(text)
+        if main:
+            # A folder that stands but is no repository names no repository: the home directory a
+            # command ran in, a scratch tree. The label gets its turn, then 'Other'.
+            return (os.path.basename(main.rstrip(os.sep)) if _tool_stats_is_repo(main)
+                    else _tool_stats_other_or_label(text, main))
+        if os.sep in text:
+            # A folder that no longer stands: the name it carried is the only answer left, and it is
+            # the same documented fallback the project rule uses.
+            tail = os.path.basename(os.path.realpath(os.path.expanduser(text)).rstrip(os.sep))
+            if tail and not _tool_stats_not_a_project_name(tail):
+                return tail
+        if '/' not in text and not _tool_stats_not_a_project_name(text):
+            return text
+    return TOOL_STATS_OTHER_BUCKET
+
+
+def _tool_stats_bucket_for_label(label: str, root: str = '') -> str:
+    """A journal's own project label → the report's bucket; what the disk denies is 'Other'.
+
+    Search: project label fallback bucket, legacy label is not a project, unknown project bucket.
+
+    A record with no folder — or with one that no longer stands — is attributed by what its writer
+    recorded, but the label is trusted only as far as the registry (`_tool_stats_project_index`)
+    confirms it: `DatingAi` is a checkout on the old core, so it joins the legacy bucket; a plugin's
+    name is machinery; `cashier-service-ai` runs the layer today, so it stays itself; the collection
+    root's own name always answers (the report's subject is a project by definition). Everything the
+    disk denies — the search machinery's labels, a card id, a bare version dir, a scratch folder that
+    is no repository (`bs2`), an extension's `(host)` sentinel — is `TOOL_STATS_OTHER_BUCKET`: real
+    machine work with no project to hang it on, counted inside "All projects", never offered.
+
+    Args:
+        label: the record's own `project` field.
+        root: the collection root the registry is anchored at.
+
+    Returns:
+        str: the bucket label; never '', never None.
+    """
+    name = str(label or '').strip()
+    if not name:
+        return TOOL_STATS_OTHER_BUCKET
+    if name in (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_OTHER_BUCKET):
+        return name
+    if root and name == os.path.basename(str(root).rstrip(os.sep)):
+        return name
+    if '/' in name or name.startswith('~'):
+        # A path standing in for a project (an extension's retro record names its own root): the
+        # folder rule answers; a path that no longer stands still says which folder the work happened
+        # in, so its basename gets the label's turn — and what neither confirms is 'Other'.
+        resolved = _tool_stats_cwd_bucket(name, root)
+        if resolved:
+            return resolved
+        return _tool_stats_bucket_for_label(
+            os.path.basename(os.path.realpath(os.path.expanduser(name)).rstrip(os.sep)), root)
+    if _tool_stats_not_a_project_name(name):
+        return TOOL_STATS_OTHER_BUCKET
+    found = _tool_stats_project_index(root).get(name)
+    if not found:
+        # No checkout on this machine answers for the name: an old alias, a card id, a scratch
+        # folder's basename, a checkout since deleted. The project is not resolvable, so the record
+        # joins the one leftover bucket — counted inside "All projects", never named as a project.
+        return TOOL_STATS_OTHER_BUCKET
+    path, state = found
+    if state == 'foreign':
+        # A real repository the layer never entered keeps its own name; a folder that is no
+        # repository at all is not a project.
+        return name if _tool_stats_is_repo(path) else TOOL_STATS_OTHER_BUCKET
+    return _tool_stats_bucket_of_state(name, state)
+
+
+def _tool_stats_projects_offered(root: str = '', names=(), index: dict | None = None) -> list:
+    """The selector's options: the registry's projects and the two buckets, never the leftovers.
+
+    Search: selector project list, projects connected to clacoto locally, offered project buckets.
+
+    "All projects" is the client's own first option; beside it the page offers what the rule produced
+    and the registry confirms:
+
+    * every bucket the collection actually carries that a project folder may be named like — so a
+      repository the events resolved to is selectable, and a connected project whose week was quiet
+      stays on the list because the registry says it is installed;
+    * the layer/plugins entry and the legacy entry, each ONE option;
+    * never `TOOL_STATS_OTHER_BUCKET` (the leftovers: unattributable work, counted inside "All
+      projects"), never a label whose shape says it is not a folder — a plugin install's version
+      (`0.1.14`), an extension's parenthesised sentinel (`(host)`, `(sessions)`), a module name
+      (`tool_find_steps`); never a name the registry resolves to the layer or to the old core, because
+      that work already speaks under its bucket.
+
+    Args:
+        root: the collection root, the anchor of the registry scan.
+        names: the project buckets the collected sections carry.
+        index: a ready `_tool_stats_project_index` answer (one scan per collection).
+
+    Returns:
+        list[str]: the option labels, sorted; empty when nothing is offerable.
+    """
+    index = _tool_stats_project_index(root) if index is None else index
+    seen = {str(one) for one in names or [] if one}
+    out = set()
+    for one in seen:
+        if one == TOOL_STATS_OTHER_BUCKET or _tool_stats_not_a_project_name(one):
+            continue                      # a version, a sentinel, a module label: never a project
+        found = index.get(one)
+        if not found or found[1] in ('machinery', 'legacy'):
+            continue                      # unknown to the registry, or it speaks as a bucket
+        if found[1] == 'foreign' and not _tool_stats_is_repo(found[0]):
+            continue                      # a scratch folder the events happened to name
+        out.add(one)                      # a folder the machine knows, with work of its own in it
+    for name, (path, state) in index.items():
+        if state == 'current':
+            out.add(name)                # connected to the current layer, quiet window or not
+    if root:
+        short = os.path.basename(str(root).rstrip(os.sep))
+        found = index.get(short)
+        if short in seen and (not found or found[1] not in ('machinery', 'legacy')):
+            out.add(short)           # the report's own subject is a project, unless it IS the layer
+    out.discard(TOOL_STATS_OTHER_BUCKET)
+    projects = sorted(one for one in out if one not in (TOOL_STATS_LAYER_BUCKET,
+                                                         TOOL_STATS_LEGACY_BUCKET))
+    # The two entries that stand beside the projects come LAST in this order, and they are named as
+    # what they are: the page shows what the machinery holds, then what the old core holds.
+    buckets = [one for one in (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET) if one in seen]
+    return projects + buckets
 
 
 def _tool_stats_tool_label(key: str) -> str:
@@ -267,22 +872,30 @@ _tool_stats_session_cache: dict = {}  # {recipes_path: {session: cwd}} — betwe
 
 def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '',
                               aliases: dict | None = None) -> str | None:
-    """The project label of one event: the resolved cwd (git main repo) wins, the label is the fallback.
+    """THE project of one event: the bucket the rule gives it — the folder first, the label after.
+
+    Search: event project bucket, one rule for the project label, journal label fallback.
+
+    The one function every project label of the report comes through — the KPI buckets, the
+    per-project charts, the Overview's Projects table, the Retro scope. It owns nothing of its own:
+    `_tool_stats_cwd_bucket` answers for a folder (main checkout, plugin, old core), the learned
+    session alias and the journal label answer for a record without one, and a label that resolves
+    to no bucket is `TOOL_STATS_OTHER_BUCKET`. A section may not invent a fourth way.
 
     None — a synthetic temp cwd: the caller drops the record. A record without any folder answer
     consults the learned session alias (another record of the same session resolved to a project)
     before falling back to its journal label — a legacy label like 'cai' is an alias of the project
-    its own session worked in, never a hard-coded name. With no alias it keeps the label.
+    its own session worked in, never a hard-coded name.
     """
     cwd = str(event.get('cwd') or '')
     if not cwd:
         cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
     if cwd:
-        proj = _tool_stats_project_for_cwd(cwd, root)
+        proj = _tool_stats_cwd_bucket(cwd, root)
         if proj is None or proj:
             return proj
     if aliases:
         alias = aliases.get(str(event.get('session') or ''))
         if alias:
             return alias
-    return str(event.get('project') or '') or '(unknown)'
+    return _tool_stats_bucket_for_label(str(event.get('project') or ''), root)

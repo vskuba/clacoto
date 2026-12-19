@@ -78,10 +78,13 @@ from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
                                             tool_stats_tests_collect)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_SEARCH_CONFIDENT_SCORE, _tool_stats_anon_key,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
+                                           TOOL_STATS_SEARCH_CONFIDENT_SCORE,
+                                           _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_known_roots,
                                            _tool_stats_norm, _tool_stats_project_for_cwd,
-                                           _tool_stats_quantile, _tool_stats_root,
+                                           _tool_stats_projects_offered, _tool_stats_quantile,
+                                           _tool_stats_repo_name, _tool_stats_root,
                                            _tool_stats_session_cwds, _tool_stats_slot,
                                            _tool_stats_tool_label, _tool_stats_top_words,
                                            _tool_stats_words)
@@ -95,7 +98,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 21  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 22  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -166,6 +169,19 @@ TOOL_STATS_MODEL_VERSION = 21  # 5: the All tools table declares value `tabs` (o
                               # 21: the Time category set grows 10 → 13 (`poll`, `vcs`, `tools` —
                               #    the "Other shell" slice split): `profile` rows are 13 columns and
                               #    the day buckets carry three more additive `hr_<category>` keys
+                              # 22: ONE project rule (owner 19.12: the selector listed garbage). Every
+                              #    project label of the report now comes from
+                              #    `tool_stats_base._tool_stats_event_project`: a cwd climbs to its
+                              #    repository's MAIN checkout, and that checkout is judged by what of
+                              #    the layer stands in it — the layer and its plugins (their checkouts,
+                              #    their install dirs under `~/.claude/plugins`, the version folders
+                              #    inside them) report as `Clacoto (layer & plugins)`, a project
+                              #    carrying only the pinned old core reports as `Legacy (old core)`,
+                              #    and what resolves to no project at all reports as `Other`.
+                              #    `meta.projects` is the selector's OFFERED list (the machine's
+                              #    installed-layer registry plus the two buckets, never `Other`),
+                              #    `meta.project_keys` every bucket the window holds; the old
+                              #    `(unknown)` label is gone
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -359,7 +375,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     recipe_show_keys = set()
     for r in recipes:
         cwd = str(r.get('cwd') or '')
-        if (_tool_stats_project_for_cwd(cwd, root) if cwd else '(unknown)') is not None:
+        if (_tool_stats_project_for_cwd(cwd, root) if cwd else TOOL_STATS_OTHER_BUCKET) is not None:
             recipe_show_keys.add((float(r.get('t') or 0), str(r.get('session') or ''),
                                   str(r.get('query') or '')))
     tokens = tool_stats_tokens_collect(since=since_ts, cache_path=tokens_cache_path)
@@ -498,6 +514,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             widget['id'] = f"ext_{ext['id']}_{first.get('id', 'kpi')}"
             widget['label'] = f"{ext['title']}: {first.get('label', first.get('id', 'KPI'))}"
             overview['widgets'].append(widget)
+    project_keys = sorted({p for section in sections for day in section['data'].values() for p in day})
     start = (datetime.fromtimestamp(since_ts).date() if days
            else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens,
                                        time_sessions))
@@ -524,8 +541,12 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'interval': interval or TOOL_STATS_DEFAULT_INTERVAL,
             'custom_since': since, 'custom_until': until,
             'show_queries': bool(show_queries),
-            'projects': sorted({p for section in sections for day in section['data'].values()
-                                for p in day}),
+            # The selector's options come from the project rule and the machine's registry — not from
+            # the labels the journals happened to carry (owner 19.12): the connected projects, the one
+            # layer/plugins entry and the one legacy entry. `project_keys` stays every bucket the
+            # collection produced, so a page that lists what the window held still tells the truth.
+            'projects': _tool_stats_projects_offered(root, project_keys),
+            'project_keys': project_keys,
             'catalog': len(funcs), 'catalog_used': used,
             'catalog_used_pct': round(100 * used / len(funcs), 1) if funcs else 0.0,
             'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
@@ -1456,13 +1477,24 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Search cards shown', 'key': 'recipes_shown'},
                          {'label': 'Not found', 'key': 'miss_events'}]},
             {'type': 'list', 'id': 'proj_note', 'title': 'Attribution', 'lines': [
-                'Projects are attributed by cwd resolved to the git MAIN repository: a linked '
-                'worktree (.claude/worktrees/*, an integrate checkout) counts under its project, '
-                'a repo subfolder under the repo top-level. Old records without cwd fall back to '
-                'the session map and the journal label.',
-                'Synthetic temp folders (/tmp, pytest trees) are dropped; a project with neither '
-                'runs nor searches in the interval is hidden.',
-                'Search labels may be module names — the cwd and the session map win over them.']},
+                'One rule names the project of an event: its cwd climbs to the MAIN checkout of its '
+                'repository (a linked worktree — .claude/worktrees/*, an integrate checkout — counts '
+                'under its project, a repo subfolder under the repo top-level), and that checkout is '
+                'judged by what of the layer stands in it. Old records without a cwd fall back to the '
+                'session map, then to the journal label.',
+                f'The layer and its plugins report as one entry — the layer\'s checkout, an '
+                f'installed plugin\'s checkout, and anything under ~/.claude/plugins (the installs, '
+                f'the marketplace clones, the version-named cache dirs): a run logged from '
+                f'…/clacoto-dashboard/0.1.14 is the machinery\'s work, not a project called "0.1.14".',
+                f'Projects carrying only the pinned old core (.clacoto/core, no .clacoto/tools) '
+                f'group under one entry: their work is real and stays inside "All projects", but they '
+                f'are not first-class until they move. A folder that is nobody\'s repository — a '
+                f'scratch tree, a bare label the journals left behind — is the leftover bucket: '
+                f'counted inside "All projects", never offered as a project.',
+                'The selector lists what the machine installs the CURRENT layer in, read from the '
+                'disk around the repositories the stats knows — not from the labels the journals '
+                'happened to carry. Synthetic temp folders (/tmp, pytest trees) are dropped; a '
+                'project with neither runs nor searches in the interval is hidden.']},
         ]},
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
          'description': 'Tool runs, failures, timings, changes and the full list',
@@ -2189,8 +2221,7 @@ def _tool_stats_find_noise(event: dict, recipes_path: str, root: str,
             return False               # resolved to a real project
     if (aliases or {}).get(str(event.get('session') or '')):
         return False                   # the learned session alias resolves it
-    label = str(event.get('project') or '') or '(unknown)'
-    return label not in real_projects
+    return _tool_stats_bucket_for_label(str(event.get('project') or ''), root) not in real_projects
 
 
 def _tool_stats_flags_of(source) -> tuple:
@@ -2264,10 +2295,9 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         t = float(rec.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         cwd = str(rec.get('cwd') or '')
-        proj = _tool_stats_project_for_cwd(cwd, root) if cwd else '(unknown)'
+        proj = _tool_stats_event_project(rec, recipes_path, root, aliases)
         if proj is None:
-            continue
-        proj = proj or '(unknown)'
+            continue                     # a synthetic temp folder: not a project's work
         ov = _tool_stats_slot(data['overview'], day, proj)
         ov['recipes_shown'] = ov.get('recipes_shown', 0) + 1
         sb = _tool_stats_slot(data['search'], day, proj)
@@ -2396,11 +2426,9 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         t = float(rec.get('t') or 0)
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         cwd = str(rec.get('cwd') or '')
-        proj = _tool_stats_project_for_cwd(cwd, root) if cwd else ''
+        proj = _tool_stats_event_project(rec, recipes_path, root, aliases)
         if proj is None:
             continue
-        proj = (proj or (aliases or {}).get(str(rec.get('session') or ''))
-                or str(rec.get('project') or '') or '(unknown)')
         ov = _tool_stats_slot(data['overview'], day, proj)
         ov['miss_events'] = ov.get('miss_events', 0) + 1
         sb = _tool_stats_slot(data['search'], day, proj)
@@ -2446,7 +2474,8 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     `gate.stray_file` gives the stray facts; `deploy.integrate` groups into runs per repo (consecutive
     steps within the gap) with per-step pass/fail and the land count. Funnel metrics bucket by the
     deny's day; deploy runs by the run's first step day, steps by their own day. A journal event
-    from a synthetic temp cwd stays under '(unknown)' (real machine work, no project folder); a
+    from a synthetic temp cwd stays under `TOOL_STATS_OTHER_BUCKET` (real machine work, no project
+    folder); a
     skipped step carries no measured duration.
 
     `recipe_show_keys` are the `(t, session, query)` find.show keys the recipes pass already counted
@@ -2468,7 +2497,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         proj = _tool_stats_event_project(event, recipes_path, root, aliases)
         if proj is None:
-            proj = '(unknown)'           # real machine work from a temp cwd — no project folder
+            proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
         payload = event.get('payload') or {}
         bucket = _tool_stats_slot(hooks, day, proj)
         bucket['hook_fires'] = bucket.get('hook_fires', 0) + 1
@@ -2501,7 +2530,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         proj = _tool_stats_event_project(event, recipes_path, root, aliases)
         if proj is None:
-            proj = '(unknown)'           # real machine work from a temp cwd — no project folder
+            proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
         payload = event.get('payload') or {}
         gate = str(payload.get('gate') or '') or '(unknown)'
         verdict = str(payload.get('verdict') or '')
@@ -2536,7 +2565,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
         proj = _tool_stats_event_project(event, recipes_path, root, aliases)
         if proj is None:
-            proj = '(unknown)'           # real machine work from a temp cwd — no project folder
+            proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
         payload = event.get('payload') or {}
         bucket = _tool_stats_slot(hooks, day, proj)
         bucket['stray_events'] = bucket.get('stray_events', 0) + 1
@@ -2571,12 +2600,12 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             sday = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
             sproj = _tool_stats_event_project(event, recipes_path, root, aliases)
             if sproj is None:
-                sproj = '(unknown)'      # real machine work from a temp cwd — no project folder
+                sproj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
             sb = _tool_stats_slot(data['search'], sday, sproj)
             # The recipes pass already counted this show for "shown" when it resolved to a project
             # there (the dual-write lands the same search in both sources); count it here only when
             # the recipes pass did not — a journal-only show, or one the recipes pass dropped as a
-            # synthetic temp cwd (kept here under '(unknown)'). Never count the same show twice.
+            # synthetic temp cwd (kept under the 'Other' bucket). Never count the same show twice.
             skey = (t, session, str((event.get('payload') or {}).get('query') or ''))
             if skey not in recipe_show_keys:
                 sb['shown'] = sb.get('shown', 0) + 1
@@ -2654,7 +2683,8 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     # Deploy/integrate: group step events per repo into runs, bucket steps and runs.
     by_repo: dict = {}
     for event in integrates:
-        repo = str((event.get('payload') or {}).get('repo') or '') or '(unknown)'
+        repo = _tool_stats_repo_name(str(event.get('cwd') or ''),
+                                     str((event.get('payload') or {}).get('repo') or ''))
         by_repo.setdefault(repo, []).append(event)
     for repo, evs in by_repo.items():
         evs.sort(key=lambda e: float(e.get('t') or 0))

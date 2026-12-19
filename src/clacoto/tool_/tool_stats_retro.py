@@ -26,7 +26,8 @@ renderer's (`docs/ecosystem.md`).
 """
 from datetime import datetime
 
-from clacoto.tool_.tool_stats_base import (_tool_stats_event_project, _tool_stats_norm,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_bucket_for_label,
+                                           _tool_stats_event_project, _tool_stats_norm,
                                            _tool_stats_root, _tool_stats_slot,
                                            _tool_stats_top_words)
 
@@ -118,7 +119,8 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         solved_without = str(outcome.get('kind') or '') in _retro_solved_kinds()
         if not weak and not solved_without:
             continue
-        proj = _tool_stats_event_project(event, recipes_path, root, aliases) or '(unknown)'
+        proj = _tool_stats_event_project(event, recipes_path, root, aliases) \
+            or TOOL_STATS_OTHER_BUCKET
         bucket = _tool_stats_slot(data, _retro_day(t), proj)
         if weak:
             bucket['weak_searches'] = bucket.get('weak_searches', 0) + 1
@@ -140,8 +142,8 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             continue
         t = float(src.get('t') or 0)
         session = str(src.get('session') or '')
-        proj = (_tool_stats_event_project(src, recipes_path, root, aliases)
-                or str(src.get('project') or '') or '(unknown)')
+        proj = _tool_stats_event_project(src, recipes_path, root, aliases) \
+            or TOOL_STATS_OTHER_BUCKET          # a temp cwd: machine work, no project folder
         bucket = _tool_stats_slot(data, _retro_day(t), proj)
         bucket['misses'] = bucket.get('misses', 0) + 1     # the registry metric counts every row
         twin = seen_find.get((session, norm))
@@ -165,7 +167,8 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             what = f'{gate}: {key}'[:160]
         else:
             what = gate
-        proj = _tool_stats_event_project(event, recipes_path, root, aliases) or '(unknown)'
+        proj = _tool_stats_event_project(event, recipes_path, root, aliases) \
+            or TOOL_STATS_OTHER_BUCKET
         bucket = _tool_stats_slot(data, _retro_day(t), proj)
         bucket['denies'] = bucket.get('denies', 0) + 1
         mark(friction, _tool_stats_norm(what), what, t, 'session', proj)
@@ -175,7 +178,8 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         ts = float(rec.get('ts') or 0)
         if ts <= 0 or (since and ts < since) or (until and ts > until):
             continue
-        proj = str(rec.get('project') or '').rstrip('/').rsplit('/', 1)[-1] or '(unknown)'
+        # An extension's record names its own project: the same rule decides, never the basename.
+        proj = _tool_stats_bucket_for_label(str(rec.get('project') or ''), root)
         bucket = _tool_stats_slot(data, _retro_day(ts), proj)
         bucket['records'] = bucket.get('records', 0) + 1
         items = rec.get('items') or {}

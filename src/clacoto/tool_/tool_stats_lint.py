@@ -21,6 +21,8 @@ interval (a snapshot total per day, not a sum of snapshots across days).
 """
 from datetime import datetime
 
+from clacoto.tool_.tool_stats_base import _tool_stats_repo_name
+
 
 def tool_stats_lint_collect(journal: list, data: dict, items: dict) -> None:
     """Fill the Code lint section's lint-debt buckets from `lint.debt` events; `data`/`items`
@@ -48,7 +50,7 @@ def _lint_debt_bucket(event: dict, data: dict, items: dict) -> None:
     count — the bucket holds the day's last snapshot, not a sum of snapshots.
     """
     payload = event.get('payload') or {}
-    repo = str(payload.get('repo') or '') or '(unknown)'
+    repo = _tool_stats_repo_name(str(event.get('cwd') or ''), str(payload.get('repo') or ''))
     t = float(event.get('t') or 0)
     day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
     bucket = data.setdefault(day, {}).setdefault(repo, {})
