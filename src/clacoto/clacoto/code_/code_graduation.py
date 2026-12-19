@@ -15,12 +15,18 @@ co-locate. The verdict names no extension plugin — the base names no extension
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_graduation .
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --domains   # report + boundary
 """
+import json
 import sys
 from collections import Counter
 from pathlib import Path
 
 from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
-from clacoto.clacoto.code_.code_deps import code_deps_graph, code_deps_is_test
+# The report reads the graph modules directly, not through the `code_deps` facade: the facade
+# delegates `--domains` back here, and a report that also imported the facade would join it
+# in one strongly connected group (`code_deps_domains` takes the same seam — same stance).
+from clacoto.clacoto.code_.code_deps_domains import code_deps_domains, code_deps_domains_format
+from clacoto.clacoto.code_.code_deps_graph import code_deps_graph, _is_test
+from clacoto.clacoto.code_.code_deps_layers import CODE_DEPS_STOP
 from clacoto.clacoto.code_.code_domain import (CODE_DOMAINS,
                                                 CODE_DOMAIN_GRADUATION_MIN_FUNCTIONS,
                                                 CODE_DOMAIN_GRADUATION_MIN_RUNS,
@@ -46,8 +52,15 @@ def code_graduation_report(root='.', events=None, inventory=None) -> list:
         `ready` is True only with zero base → domain sites and both thresholds met.
     """
     from clacoto.tool_.tool_catalog import tool_catalog, tool_catalog_module_name
-    from clacoto.tool_.tool_usage import (tool_usage_load, tool_usage_event_live,
-                                          tool_usage_name_key, tool_usage_short_map)
+    # The journal readers come from the `tool_usage_journal` leaf (load + key normalizers + live
+    # filter), not the `tool_usage` hub: the hub's decisions report reads this module's candidates,
+    # and a report that read the hub back would close the ring (the leaf stands on the core
+    # journal alone, so both directions stay one-way).
+    from clacoto.tool_.tool_usage_journal import (
+        tool_usage_journal_event_live as tool_usage_event_live,
+        tool_usage_journal_load as tool_usage_load,
+        tool_usage_journal_name_key as tool_usage_name_key,
+        tool_usage_journal_short_map as tool_usage_short_map)
 
     root = Path(root)
     keep = code_domain_keep()
@@ -132,6 +145,34 @@ def code_graduation_format(report) -> str:
     return '\n'.join(out).rstrip()
 
 
+def code_graduation_domains(root='.', as_json: bool = False) -> int:
+    """The graduation report plus the base → domain boundary — the `code_deps --domains` answer.
+
+    Search: graduation report plus boundary, domains view assembly, report with the base -> domain gate.
+
+    The assembly stands on the graduation side: the report is this module's, the boundary rows
+    are taken from `code_deps_domains` (the module, not the facade), so the `code_deps --domains`
+    branch can delegate here while this module never imports the facade back — the seam that
+    once tied `code_deps` and `code_graduation` into one strongly connected group.
+
+    Args:
+        root: the layer root for both halves.
+        as_json: True — one machine-readable `{'domains': …, 'boundary': …}` line instead.
+
+    Returns:
+        int: how many boundary rows are stops (`CODE_DEPS_STOP`) — the CLI's exit code, unchanged.
+    """
+    report = code_graduation_report(root)
+    found = code_deps_domains(root)
+    if as_json:
+        print(json.dumps({'domains': report, 'boundary': found}, ensure_ascii=False))
+    else:
+        print(code_graduation_format(report))
+        print()
+        print(code_deps_domains_format(found))
+    return sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
+
+
 def code_graduation_candidates(root='.') -> list:
     """One line per READY domain — the cheap candidate note for the tool-decisions report.
 
@@ -158,7 +199,7 @@ def _prod_edges(edges) -> list:
     """
     out = []
     for edge in edges:
-        sites = [site for site in edge['sites'] if not code_deps_is_test(site['file'])]
+        sites = [site for site in edge['sites'] if not _is_test(site['file'])]
         if sites:
             out.append({**edge, 'sites': sites})
     return out

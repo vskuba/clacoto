@@ -218,17 +218,11 @@ def _main(argv) -> int:
         return sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
 
     if ns.domains:
-        from clacoto.clacoto.code_.code_graduation import (code_graduation_report,
-                                                           code_graduation_format)
-        report = code_graduation_report(ns.root)
-        found = code_deps_domains(ns.root)
-        if ns.json:
-            print(json.dumps({'domains': report, 'boundary': found}, ensure_ascii=False))
-        else:
-            print(code_graduation_format(report))
-            print()
-            print(code_deps_domains_format(found))
-        return sum(1 for one in found if one['level'] == CODE_DEPS_STOP)
+        # The graduation report is assembled on the `code_graduation` side (the report's owner);
+        # the facade delegates so `code_graduation` never imports the facade back — the seam that
+        # once tied them into one strongly connected group.
+        from clacoto.clacoto.code_.code_graduation import code_graduation_domains
+        return code_graduation_domains(ns.root, as_json=ns.json)
 
     if ns.floors:
         found = code_deps_floors(ns.root)

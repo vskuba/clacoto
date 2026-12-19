@@ -76,9 +76,18 @@ from clacoto.clacoto.clacoto_journal import clacoto_journal_session_id as tool_u
 from clacoto.clacoto.clacoto_journal import clacoto_journal_synthetic_origin as tool_usage_synthetic_origin
 from clacoto.clacoto.clacoto_journal import _clacoto_journal_synthetic_origin_env as _synthetic_origin_env
 
-# The default journal path — part of the frozen plugin-facing surface (docs/ecosystem.md §4.1):
-# an extension reads the journal through `tool_usage_session_counts`, the format is documented there.
-TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
+# The journal READER half — the path constant, the live filter and the key normalizers — lives in the
+# `tool_usage_journal` leaf, which stands above the journal only and below everything that reads
+# events (the graduation report among them). Re-imported here under the frozen names (the same
+# stance as the journal re-exports above) so every existing `tool_usage.<name>` importer keeps the
+# very same objects; the hub keeps the writer half (`tool_usage_log`) and the reports.
+from clacoto.tool_.tool_usage_journal import (TOOL_USAGE_FILE, TOOL_USAGE_LAYER_PREFIX)
+from clacoto.tool_.tool_usage_journal import _usage_merge_key
+from clacoto.tool_.tool_usage_journal import tool_usage_journal_event_live as tool_usage_event_live
+from clacoto.tool_.tool_usage_journal import tool_usage_journal_load as tool_usage_load
+from clacoto.tool_.tool_usage_journal import tool_usage_journal_name_key as tool_usage_name_key
+from clacoto.tool_.tool_usage_journal import tool_usage_journal_short_map as tool_usage_short_map
+
 # A run within this window after a search counts as its outcome: the search "worked".
 TOOL_USAGE_WINDOW_MIN = 10
 # How many first search findings to remember: a human reads the top of the output.
@@ -145,26 +154,6 @@ def tool_usage_is_crash(rc, crash_codes=()) -> bool:
     if rc == 0:
         return False
     return rc == TOOL_USAGE_CRASH_RC or rc < 0 or rc >= TOOL_USAGE_SIGNAL_RC_MIN or rc in crash_codes
-
-
-def tool_usage_event_live(event: dict) -> bool:
-    """Whether a journal event is live work (counts toward decisions and the weak-query stats).
-
-    A synthetic event — a bench / A-B probe / measurement run / DSH card verification marked
-    `synthetic: true` at the source — is not live work. Old records written before the marking
-    are judged by the same rules where the record alone decides (`tool_usage_synthetic_origin`):
-    a `continuous-…` board session id or a `cwd` inside a `.claude/worktrees/dsh-*` card worktree.
-    Absence of a session alone is NOT taken as synthetic: the live journal shows real project
-    intents recorded without a session id (8 of 12 session-less weak clusters of a consumer project are genuine
-    intents), so a blanket no-session rule would drop real decisions. The probe-like session-less
-    events are removed instead by the topic gate and the junk filter in `tool_usage_decisions`
-    (they carry no project affinity / no content word).
-
-    Search: is a journal event live, does a search count toward decisions, exclude synthetic events.
-    """
-    if event.get('synthetic'):
-        return False
-    return not tool_usage_synthetic_origin(str(event.get('session') or ''), str(event.get('cwd') or ''))
 
 
 def tool_usage_is_probe() -> bool:
@@ -236,47 +225,6 @@ def tool_usage_func_key(hit: dict) -> str:
     """
     module = tool_usage_key(hit)
     return f'{module}:{hit.get("name")}' if module and hit.get('name') else ''
-
-
-# The layer prefix the Bash hook writes for layer modules (`clacoto.mysql_.mysql_remote`); the
-# dispatcher writes the bare module (`mysql_.mysql_remote`). One journal key per tool: both forms
-# count as the same tool.
-TOOL_USAGE_LAYER_PREFIX = 'clacoto.'
-
-
-def tool_usage_short_map(inventory) -> dict:
-    """`stem -> full module name` from an inventory of `{'module': 'pkg.stem'}` records.
-
-    Search: stem to full module name map, expand short module names, the short name inventory map
-
-    The journal carries short keys too (`db_query` for `db_.db_query`); the map resolves a short
-    key to the same tool the full forms count. First record wins when two packages share a stem
-    (the inventory is ordered: `.clacoto/` overrides the inherited layer).
-    """
-    short: dict = {}
-    for tool in inventory or []:
-        module = str((tool or {}).get('module') or '')
-        stem = module.rsplit('.', 1)[-1] if '.' in module else module
-        if stem:
-            short.setdefault(stem, module)
-    return short
-
-
-def tool_usage_name_key(name, short_map: dict | None = None) -> str:
-    """One journal key per tool: strip the `clacoto.` layer prefix and expand a short key.
-
-    Search: one journal key per tool, strip layer prefix and expand short key, normalize a tool key
-
-    `clacoto.mysql_.mysql_remote` → `mysql_.mysql_remote`; `db_query` → `db_.db_query` through
-    the inventory map. A name without a dot and without a map entry stays as it is — there is
-    nothing better to resolve it to.
-    """
-    name = str(name or '').strip()
-    if name.startswith(TOOL_USAGE_LAYER_PREFIX):
-        name = name[len(TOOL_USAGE_LAYER_PREFIX):]
-    if short_map and '.' not in name:
-        return short_map.get(name, name)
-    return name
 
 
 def tool_usage_catalog_probe(root=None, limit: int = TOOL_USAGE_PROBE_LIMIT) -> dict:
@@ -377,29 +325,6 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
         return True
     except (OSError, TypeError, ValueError):
         return False
-
-
-def tool_usage_load(path: str = '', days: int = 0, project: str = '') -> list:
-    """Journal events in order; broken lines are skipped, `days`/`project` are filters.
-
-    The unified event journal is the stream read (`tool.*` events projected into the legacy
-    record shape); the legacy file is the compat fallback merged in — it goes back further
-    than the journal, and a writer without the dual-write still lands there. A dual-written
-    pair is deduped by `(kind, t, name/session)` and the legacy copy wins the tie (the frozen
-    byte-format). An explicit `path` names the legacy file as the only source;
-    `CLACOTO_JOURNAL_READ=0` turns the journal half off entirely.
-
-    Search: journal events in order with filters, read the usage journal by days and project, load tool usage events
-    """
-    target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
-    events = _usage_legacy_load(target, days, project)
-    if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
-        return events
-    from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_load,
-                                                 clacoto_journal_merge)
-    envelopes = clacoto_journal_load(days=days, project=project, prefix='tool.')
-    rows = [row for row in (clacoto_journal_legacy(e) for e in envelopes) if row is not None]
-    return clacoto_journal_merge(rows, events, _usage_merge_key, slack=1)
 
 
 def tool_usage_probe(inventory: list, search, limit: int = TOOL_USAGE_PROBE_LIMIT, key=None) -> dict:
@@ -569,30 +494,6 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
 def _tool_usage_unique(keys) -> list:
     """Keys without repeats and empties, in first-occurrence order: a module can have several function hits."""
     return list(dict.fromkeys(key for key in keys if key))
-
-
-def _usage_legacy_load(target: Path, days: int, project: str) -> list:
-    """The legacy usage file's events in order; broken lines skipped, `days`/`project` filters."""
-    if not target.is_file():
-        return []
-    since = time.time() - days * 86400 if days else 0
-    events = []
-    for line in target.read_text(encoding='utf-8', errors='replace').splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if (isinstance(event, dict) and event.get('t', 0) >= since
-                and (not project or event.get('project') == project)):
-            events.append(event)
-    return sorted(events, key=lambda e: e.get('t', 0))
-
-
-def _usage_merge_key(event: dict) -> tuple:
-    """The usage dedupe key: kind, whole second, the tool/query/recipe name, the session."""
-    return (event.get('kind'), int(event.get('t') or 0),
-            str(event.get('name') or event.get('query') or event.get('recipe') or ''),
-            str(event.get('session') or ''))
 
 
 def _usage_journal_note(kind: str, project: str, fields: dict, session: str) -> None:
