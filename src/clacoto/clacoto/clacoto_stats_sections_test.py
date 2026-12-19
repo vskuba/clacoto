@@ -33,6 +33,7 @@ def test_discovery_normalizes_a_registration(monkeypatch):
     assert found[0]['order'] == 9
     assert callable(found[0]['collect'])
     assert found[0]['widgets'][0]['type'] == 'kpi'
+    assert found[0]['description'] == ''      # not declared — normalization still fills the key
 
 
 def test_callable_registration_is_called(monkeypatch):
@@ -49,6 +50,18 @@ def test_defaults_fill_group_order_and_title(monkeypatch):
     assert one['group'] == cs.CLACOTO_STATS_SECTIONS_GROUP_DEFAULT
     assert one['order'] == cs.CLACOTO_STATS_SECTIONS_ORDER_DEFAULT
     assert one['title'] == 'bare'
+    assert one['description'] == ''           # an optional summary: absent — the title stands alone
+
+
+def test_description_rides_the_seam(monkeypatch):
+    """Model 17 (owner 19.12): a declared one-line description passes discovery into the collected
+    report-model section — the page reads it next to the title (the dropped `Reset layout` place)."""
+    reg = _registration(description='  Cards the robot agents ran  ')
+    _points(monkeypatch, [_Point('subagents', reg)])
+    found = cs.clacoto_stats_sections()
+    assert found[0]['description'] == 'Cards the robot agents ran'      # normalized: trimmed
+    sec = cs.clacoto_stats_sections_collect({'now': time.time()}, [found[0]])[0]
+    assert sec['description'] == 'Cards the robot agents ran'
 
 
 def test_bad_registrations_are_dropped(monkeypatch):

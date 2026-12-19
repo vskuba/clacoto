@@ -23,11 +23,15 @@ resolving to a registration dict (contract 1), or a callable returning one:
         "contract": 1,
         "id": "subagents",                 # unique section id (the menu anchor)
         "title": "Subagents",              # the menu / heading caption
+        "description": "Cards the robot agents ran",  # one-line page summary (optional)
         "group": "Extensions",             # the menu group heading
         "order": 9,                        # sort order within the report (base sections are 1..12)
         "collect": collect,                # callable(window) -> {"data": {...}, "items": {...}}
         "widgets": [ ... ],                # render specs in the report's fixed widget vocabulary
     }
+
+`description` is optional: the dashboard shows it, muted, next to the page title (the line the
+`Reset layout` button left, owner 19.12). A registration that names none renders the title alone.
 
 `collect(window)` reads the extension's own stores and returns the section's per-day buckets in the
 report model's shapes: `data[day][project]` holds the day's numeric metrics (`day` is `YYYY-MM-DD`),
@@ -116,8 +120,9 @@ def clacoto_stats_sections() -> list:
     plugin sidecar sections.
 
     Returns:
-        list: one dict per usable section — `{id, title, group, order, plugin, contract, collect,
-        widgets}`. `plugin` is the distribution name the registration was discovered under (the
+        list: one dict per usable section — `{id, title, description, group, order, plugin,
+        contract, collect, widgets}`. `plugin` is the distribution name the registration was
+        discovered under (the
         entry point's dist, the sidecar's plugin registry name; empty when metadata cannot answer)
         — the report menu folds a plugin's sections under its real name. A broken entry point, an
         unknown contract, a non-callable `collect`, an empty widget list or a duplicate id drops
@@ -183,7 +188,8 @@ def clacoto_stats_sections_collect(window: dict, registrations: list | None = No
         registrations: ready normalized registrations (tests); empty — discovered via entry points.
 
     Returns:
-        list: one `{id, title, group, order, plugin, data, items, widgets}` per section, in
+        list: one `{id, title, description, group, order, plugin, data, items, widgets}` per
+        section, in
         discovery order, deduplicated by id (first wins). A section whose collect raises, returns
         a wrong shape or overruns the timeout becomes ONE "unavailable" line naming the error
         class — never a crash, never a broken report.
@@ -385,6 +391,7 @@ def _sidecar_section(install: str, row, plugin: str = '') -> dict | None:
 def _collect_section(reg: dict, window: dict) -> dict:
     """One registration → a report-model section; a failed collect degrades to 'unavailable'."""
     head = {'id': reg['id'], 'title': reg['title'], 'group': reg['group'], 'order': reg['order'],
+            'description': str(reg.get('description') or ''),
             'plugin': str(reg.get('plugin') or '')}
     result, error = _collect_timeboxed(reg['collect'], window, CLACOTO_STATS_SECTION_TIMEOUT_S)
     if error is not None:
@@ -477,6 +484,7 @@ def _normalize(registration, fallback_name: str, plugin: str = '') -> dict | Non
         order = CLACOTO_STATS_SECTIONS_ORDER_DEFAULT
     return {'id': sid,
             'title': str(registration.get('title') or sid),
+            'description': str(registration.get('description') or '').strip(),
             'group': str(registration.get('group') or CLACOTO_STATS_SECTIONS_GROUP_DEFAULT),
             'order': order,
             'plugin': str(plugin or registration.get('plugin') or ''),

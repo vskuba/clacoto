@@ -293,6 +293,7 @@ subagents_section = {
     "contract": 1,                       # registration-schema version
     "id": "subagents",                   # unique section id (the menu anchor)
     "title": "Subagents",
+    "description": "Cards the robot agents ran",  # optional one-line page summary (§ below)
     "group": "Extensions",               # menu group heading (default "Extensions")
     "order": 9,                          # sort order (base sections are 1..12; default 100)
     "collect": collect,                  # callable(window) -> {"data", "items"}
@@ -302,6 +303,14 @@ subagents_section = {
     ],
 }
 ```
+
+**`description` — the one-line page summary (optional, model 17).** Every base section spec carries
+a `description`: one line saying what the page shows, which the dashboard renders, muted, on the
+same line as the page title (it took the place of the dropped `Reset layout` button, owner 19.12;
+≤ 60 characters, no trailing period). A plugin section gets the same line through this seam —
+declare `description` in the registration and discovery folds it into the model section unchanged.
+The field is optional and additive, so the registration contract stays version 1: a registration
+that names no description renders the title alone.
 
 The folded section carries one more field the extension does **not** declare: `plugin` — the
 distribution name discovery found (the entry point's dist, the sidecar's plugin registry name).
@@ -318,7 +327,7 @@ names any plugin.
   id present in both sources resolves to the **entry point** (the pip install is canonical).
 * `clacoto_stats_sections_collect(window)` runs each `collect(window)` in a daemon thread joined
   with a `CLACOTO_STATS_SECTION_TIMEOUT_S` (3 s) timeout and folds the result into a report-model
-  section `{id, title, group, order, plugin, data, items, widgets}`. A collect that **raises, returns a
+  section `{id, title, description, group, order, plugin, data, items, widgets}`. A collect that **raises, returns a
   wrong shape, or overruns the timeout** degrades to ONE "unavailable" line naming the error class
   — it never breaks the report. The timed-out thread is abandoned (daemon).
 * `tool_stats_model` appends these sections after the base ones; their days extend the "all"

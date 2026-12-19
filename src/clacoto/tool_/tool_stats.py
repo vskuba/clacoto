@@ -93,7 +93,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 16  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 17  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -135,6 +135,11 @@ TOOL_STATS_MODEL_VERSION = 16  # 5: the All tools table declares value `tabs` (o
                               #    legend, newest change first, and a declared table behind "Show all
                               #    N rows"; the tool item meta carries the dates, one git pass per repo
                               #    cached by HEAD feeds them
+                              # 17: every section spec carries `description` — the one-line page summary
+                              #    the dashboard shows next to the title in place of the dropped
+                              #    `Reset layout` button (owner 19.12); an extension section ships it
+                              #    through the same seam (docs/ecosystem.md §3.5), and `meta` carries
+                              #    `about_description` — the About page is a document, not a section
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -145,6 +150,11 @@ TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) em
 # table tabs (`tabs.labels`), the table's Origin column (a column's `labels` map, drawn by the
 # renderer) and the Overview activity series.
 TOOL_STATS_ORIGIN_LABELS = {'layer': 'Universal', 'project': 'Project', 'extension': 'Extension'}
+
+# The one-line page description the dashboard shows next to the About page title (owner 19.12).
+# The About page is a document, not a section, so its description rides the model meta beside the
+# embedded `about_html` — the section pages take theirs from their own spec (model 17).
+TOOL_STATS_ABOUT_DESCRIPTION = 'A self-contained tour of the layer, its seams and patterns'
 
 # The search-log row: [count, <one count per outcome kind>, last_t]. The outcome counts sit between
 # the count and the timestamp so the client's mergeLog sums them and keeps the newest timestamp.
@@ -255,8 +265,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
 
     Search: collect the stats report model, per-day buckets per section, build the 90-day stats model
 
-    The shape is `{version, meta, days, sections}`; a section is `{id, title, group, order,
-    data, items, widgets}` — `data[day][project]` holds the day's numeric metrics (and the
+    The shape is `{version, meta, days, sections}`; a section is `{id, title, description, group,
+    order, data, items, widgets}` — `data[day][project]` holds the day's numeric metrics (and the
     per-item tuples), `items` the static item metadata, `widgets` the render specs. The HTML
     switches intervals, the previous-interval comparison and the project filter client-side
     over these buckets; a new section is data + a widget spec, never template code.
@@ -1015,7 +1025,8 @@ def _tool_stats_cache_write(model: dict) -> dict:
     renderer extension — written here only when one is discovered. Without a renderer the
     cache still holds the model and the About page, and `cct stats` says how to get one. The
     about page is copied beside the report when the installed layer carries it; the model's
-    `meta.about` flag tells the page whether to show the menu item. Each file is written to a
+    `meta.about` flag tells the page whether to show the menu item, `meta.about_description`
+    carries the one-line summary the page reads next to the About title (model 17). Each file is written to a
     temporary sibling and renamed, so a reader (the browser's meta refresh) never sees a half file.
     The returned model carries the `about` flag — the same one embedded in `stats.json`.
     """
@@ -1024,7 +1035,8 @@ def _tool_stats_cache_write(model: dict) -> dict:
     os.makedirs(folder, exist_ok=True)
     about = _tool_stats_about_copy(folder)
     model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about,
-                               'about_html': docs_about_html(folder)}}
+                               'about_html': docs_about_html(folder),
+                               'about_description': TOOL_STATS_ABOUT_DESCRIPTION}}
     renderer = tool_stats_renderer()
     if renderer is not None:
         renderer(model, html_path)
@@ -1277,7 +1289,8 @@ def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> l
 
 
 def _tool_stats_sections(show_queries: bool = True) -> list:
-    """The section registry: id, title, group, order and the widget specs — data only, no template code.
+    """The section registry: id, title, description, group, order and the widget specs — data only,
+    no template code.
 
     A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `eventbars`, `bar`, `table`,
     `list`, `funnel`, `searchlog`, `console`, `recipelog`, `chainlog`, `execlog`, `candidates`,
@@ -1292,6 +1305,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     `{kind: 'chart-left-stack-right', left, left_below?, right, below}` draws one compact chart
     left, a stack right and full-width widgets below on wide content, one column in DOM order on
     narrow content; `left_below` cards stack under the left chart in both flows.
+    Every section carries a one-line `description` — what the page shows, read next to its title by
+    the dashboard (≤ 60 characters, no trailing period; the shape guard is in `tool_stats_test`).
     A timeseries series may name `num`/`den` instead of `metric` — a per-day RATIO pooled over the
     projects of the day before dividing (summing percents across projects would lie); a
     timeseries may carry `refs` — horizontal reference lines at the interval max of a named
@@ -1316,6 +1331,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     """
     return [
         {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1,
+         'description': 'Headline numbers, daily activity and runs per project',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'activity', 'right': ['kpi_list'],
                     'below': ['proj_runs', 'proj_table', 'proj_note']},
          'widgets': [
@@ -1389,6 +1405,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'Search labels may be module names — the cwd and the session map win over them.']},
         ]},
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
+         'description': 'Tool runs, failures, timings, changes and the full list',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day', 'left_below': ['origin_split'],
                     'right': ['tools_changes', 'top_failures'], 'below': ['tools_table']},
          'widgets': [
@@ -1445,6 +1462,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'}]},
         ]},
         {'id': 'search', 'title': 'Search', 'group': 'Usage', 'order': 3,
+         'description': 'Search phrases and the tools they found',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'finds_day',
                     'right': ['funnel', 'memory_kpis'], 'below': ['searchlog']},
          'widgets': [
@@ -1565,7 +1583,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'machine’s own probes and card work.',
             ]},
         ]},
-        {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4, 'widgets': [
+        {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4,
+         'description': 'Saved recipes, executed chains and save candidates', 'widgets': [
             {'type': 'kpi', 'id': 'assembled', 'label': 'Chains assembled by search',
              'metric': 'assembled'},
             {'type': 'kpi', 'id': 'exec_distinct', 'label': 'Executed chains (distinct)',
@@ -1622,6 +1641,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         # existing tool answers it (the search's own top hit, else the shared scorer). It rides the
         # Usage group right after Recipes: this is the feedback loop for search/tools/recipes.
         {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 5,
+         'description': 'Ranked candidates to create or improve tools',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'retro_day',
                     'left_below': ['suggestions'], 'right': ['friction', 'sinks'],
                     'below': ['gaps_list', 'retro_note']},
@@ -1664,6 +1684,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'tool" when nothing does. Gate friction, time sinks and suggestions ride below.']},
         ]},
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
+         'description': 'Suite runs, pass rate, coverage, memory and slow tests',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'mem_day',
                     'left_below': ['runs_day'],
                     'right': ['runs_trigger', 'coverage_day'],
@@ -1780,6 +1801,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         # The lint-debt trail lives in its own "Core" group: the per-rule last-value table
         # (moved out of the Tests section) plus the total-debt trend over the interval.
         {'id': 'code_lint', 'title': 'Code lint', 'group': 'Core', 'order': 7,
+         'description': 'Lint debt over time, per rule and per repo',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'debt_day',
                     'right': ['debt_kpis'], 'below': ['lint_debt']},
          'widgets': [
@@ -1799,6 +1821,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Change', 'delta': True}]},
         ]},
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
+         'description': 'Hook fires, gate denies, valves and event timings',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'hooks_day', 'left_below': ['gate_funnel'],
                     'right': ['events_bar', 'valves_bar'],
                     'below': ['events_table', 'checks_table', 'gates_table', 'stray_table', 'hooks_note']},
@@ -1855,6 +1878,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'find.show, tool.run); live events only.']},
         ]},
         {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8,
+         'description': 'Deploy and integrate runs, steps and timings per repo',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'deploy_day',
                     'right': ['repos_bar'], 'below': ['repos_table', 'steps_table', 'deploy_note']},
          'widgets': [

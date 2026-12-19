@@ -315,7 +315,9 @@ One layout serves two data shapes:
 * **The report model** `{version, meta, days, sections}` (`report_model_html`). `meta` carries
   the title/project/root/stamp, `mode` (`live` — per-day buckets with the interval switcher;
   `static` — stacked cards), the initial `interval` and the `projects` filter options; `days` are the
-  ordered day labels; a section is `{id, title, group, order, data, items, widgets}`, optionally with a
+  ordered day labels; a section is `{id, title, description, group, order, data, items, widgets}`
+  (`description` — the one-line page summary the dashboard shows next to the title, model 17;
+  plugins bring it through the §3.5 seam), optionally with a
   `layout` naming widget ids per slot — `{kind: 'chart-left-stack-right', left, left_below?, right?,
   below?}` puts one compact chart left (cards named in `left_below` stack under it in both flows), a
   card stack right and full-width widgets below; the dashboard balances the two columns on wide

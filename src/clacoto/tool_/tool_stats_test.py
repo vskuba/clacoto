@@ -13,7 +13,8 @@ import time
 import types
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
-from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION, TOOL_STATS_ORIGIN_LABELS, _main,
+from clacoto.tool_.tool_stats import (TOOL_STATS_ABOUT_DESCRIPTION, TOOL_STATS_MODEL_VERSION,
+                               TOOL_STATS_ORIGIN_LABELS, _main,
                                _tool_stats_aggregate, _tool_stats_anon_key,
                                _tool_stats_delta, _tool_stats_interval_days,
                                _tool_stats_previous_days, _tool_stats_project_for_cwd,
@@ -191,6 +192,9 @@ def test_main_default_writes_the_stable_cache(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     report = home / '.cache' / 'clacoto' / 'report'
     assert (report / 'stats.html').is_file() and (report / 'stats.json').is_file()
+    # model 17: the cached meta carries the About page's one-line summary beside its content
+    assert json.loads((report / 'stats.json').read_text())['meta']['about_description'] \
+        == TOOL_STATS_ABOUT_DESCRIPTION
     assert f'HTML: {report / "stats.html"}' in out
     assert tool_stats_report_path() == str(report / 'stats.html')
     assert len(calls) == 1                                   # collected once
@@ -371,7 +375,10 @@ def test_recipes_chain_marks(tmp_path):
 
 
 def test_model_shape_and_sections(tmp_path):
-    """The model carries version, live meta, ordered days and the nine sections with widget specs."""
+    """The model carries version, live meta, ordered days and the nine sections with widget specs.
+
+    Search: stats model shape, section specs, one-line page descriptions
+    """
     model = _model(tmp_path)
     assert model['version'] == TOOL_STATS_MODEL_VERSION and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto dashboard'
@@ -383,8 +390,14 @@ def test_model_shape_and_sections(tmp_path):
     assert {'data', 'items'} <= set(model['feeds']['tokens'])
     assert model['days'] and model['days'] == sorted(model['days'])
     for section in model['sections']:
-        assert {'id', 'title', 'group', 'order', 'data', 'items', 'widgets'} <= set(section)
+        assert ({'id', 'title', 'description', 'group', 'order', 'data', 'items',
+                 'widgets'} <= set(section))
         assert all('type' in w for w in section['widgets'])
+        # model 17 (owner 19.12): every page ships the one-line description the dashboard reads
+        # next to the title — one short sentence fragment, no trailing period
+        desc = section['description']
+        assert desc and desc[0].isupper(), section['id']
+        assert len(desc) <= 60 and not desc.endswith('.'), (section['id'], len(desc))
 
 
 def test_model_section_layout_slots_reference_real_widgets(tmp_path):
