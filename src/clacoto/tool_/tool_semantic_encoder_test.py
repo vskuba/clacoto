@@ -6,10 +6,14 @@ The real model never loads in these tests: a fake thread server speaks the line-
 with fixed vectors, and under `CLACOTO_TESTS_NO_REAL_MODEL=1` the client must answer with the
 guard's fake encoder instead of spawning a daemon. The serve loop itself is exercised with a
 monkeypatched encoder slot — same protocol, no model. Public definitions stand above the
-private helpers below, as the pattern asks.
+private helpers below, as the pattern asks. The sockets bind at short paths under the temp
+root, not in `tmp_path`: sun_path carries 107 bytes and the pytest per-test directory, under
+the sandbox run root, overflows them with the longest test names.
 """
 import json
+import shutil
 import socket
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -21,9 +25,9 @@ from clacoto.tests_ import tests_model_guard as guard
 
 
 @pytest.fixture
-def server(tmp_path):
+def server(request):
     """A fake daemon on a temporary socket; shut down after the test whatever happened."""
-    fake = _FakeServer(tmp_path / 'service.sock')
+    fake = _FakeServer(_short_sock(request) / 'service.sock')
     fake.start()
     assert _wait_socket(fake.sock_path)
     yield fake
@@ -81,10 +85,10 @@ def test_available_needs_socket_or_deps(monkeypatch, tmp_path):
     assert svc.tool_semantic_encoder_available() is True     # the in-process fallback is enough
 
 
-def test_serve_loop_serves_pings_texts_and_stop(tmp_path, monkeypatch):
+def test_serve_loop_serves_pings_texts_and_stop(request, monkeypatch):
     """The daemon loop: bind, ping, texts through the encoder slot, a polite stop, the socket removed."""
     monkeypatch.setattr(svc, '_SERVER_MODEL', lambda texts: [[0.5, 0.5] for _ in texts])
-    sock_path = tmp_path / 'service.sock'
+    sock_path = _short_sock(request) / 'service.sock'
     daemon = threading.Thread(target=svc.tool_semantic_encoder_serve, args=(str(sock_path), 5.0), daemon=True)
     daemon.start()
     assert _wait_socket(sock_path)
@@ -99,9 +103,9 @@ def test_serve_loop_serves_pings_texts_and_stop(tmp_path, monkeypatch):
     assert not sock_path.exists()         # and the socket went with it
 
 
-def test_serve_loop_exits_when_idle(tmp_path, monkeypatch):
+def test_serve_loop_exits_when_idle(request, monkeypatch):
     """An idle daemon leaves on its own: the socket is gone shortly after the idle minutes pass."""
-    sock_path = tmp_path / 'idle.sock'
+    sock_path = _short_sock(request) / 'idle.sock'
     daemon = threading.Thread(target=svc.tool_semantic_encoder_serve, args=(str(sock_path), 0.002), daemon=True)
     daemon.start()
     assert _wait_socket(sock_path)
@@ -149,6 +153,16 @@ def _guard_on(monkeypatch):
     monkeypatch.setenv(guard.CLACOTO_TESTS_NO_REAL_MODEL_ENV, '1')
     monkeypatch.setattr(svc, '_SERVICE_PY', None)
     monkeypatch.setattr(svc, '_SERVER_MODEL', None)
+
+
+def _short_sock(request) -> Path:
+    """A holder directory for a bound socket, inside the AF_UNIX budget: `sun_path` carries
+    107 bytes, and the pytest per-test directory — the sandbox run root, a basetemp segment, a
+    pid, the 30-char test name — overflows them at the longest names. A short directory
+    straight under the temp root keeps the length following TMPDIR, not the test depth."""
+    holder = Path(tempfile.mkdtemp(prefix='sock-'))
+    request.addfinalizer(lambda: shutil.rmtree(holder, ignore_errors=True))
+    return holder
 
 
 def _wait_socket(sock_path: Path, timeout: float = 5.0) -> bool:

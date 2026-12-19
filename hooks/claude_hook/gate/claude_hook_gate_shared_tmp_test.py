@@ -33,6 +33,9 @@ SHARED = {'PATH': '/usr/bin'}
 # The environment of a card that was given a private scratch: temp files land under it.
 SCRATCH = {'PATH': '/usr/bin', 'TMPDIR': '/home/vasyl/.dsh/tmp/card-a/tmp'}
 CARD_TMP = '/home/vasyl/.dsh/tmp/card-a/tmp'
+# The short scratch shape: the card's private dir lives under `/tmp` itself.
+CARD_SHORT = '/tmp/c-72fb158a'
+SHORT = {'PATH': '/usr/bin', 'TMPDIR': CARD_SHORT}
 
 
 class TestWhatCountsAsASharedDelete:
@@ -126,6 +129,38 @@ class TestTheScratch:
                 'card-b', env={'PATH': '/usr/bin'}) == [str(tmp_path / 'scratch-card-b')]
         finally:
             sys.modules.pop('claude_hook_ext_seamtest', None)
+
+
+class TestScratchUnderASharedRoot:
+    """The card's scratch may itself live under `/tmp` (`/tmp/c-<id>/`) — the own check wins first.
+
+    What is under the card's own scratch is the card's, at any depth and under any family name;
+    a glob that reaches a *sibling's* scratch is still a sweep of the shared root.
+    """
+
+    @pytest.mark.parametrize('command', [
+        f'rm -rf {CARD_SHORT}',
+        f'rm -rf {CARD_SHORT}/*',
+        f'rm -rf {CARD_SHORT}/clacoto-tests-sandbox-ab1',
+        f'rm -rf {CARD_SHORT}/clacoto-tests-sandbox-*',
+        f'rm -rf {CARD_SHORT}/pytest-of-vasyl/pytest-0/test_x0',
+        f'find {CARD_SHORT} -depth -name "pytest-of-*" -delete',
+    ])
+    def test_deleting_inside_the_scratch_is_free_wherever_it_lives(self, command):
+        assert not claude_hook_gate_shared_tmp_deletes(command, own=[CARD_SHORT], env=SHORT), command
+
+    @pytest.mark.parametrize('command', [
+        'rm -rf /tmp/c-*',                                # every sibling card's scratch at once
+        'rm -rf /tmp/c-72fb158a /var/tmp/clacoto-tests-sandbox-*',   # one's own plus someone else's
+    ])
+    def test_a_glob_beyond_the_scratch_is_refused(self, command):
+        assert claude_hook_gate_shared_tmp_deletes(command, own=[CARD_SHORT], env=SHORT), command
+
+    def test_the_incident_command_is_refused_with_a_scratch_under_tmp(self):
+        got = claude_hook_gate_shared_tmp_check(INCIDENT, own=[CARD_SHORT], env=SHORT)
+
+        assert got['block'] is True
+        assert got['paths'] == ['/tmp/clacoto-tests-sandbox-*', '/var/tmp/clacoto-tests-sandbox-*']
 
 
 class TestTheCheck:

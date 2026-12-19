@@ -47,7 +47,10 @@ deleting the scratchpad root itself sweeps every session's scratchpads and is re
 `TMPDIR`, `TEMP`, `TMP` of the hook environment, plus what the `temp_scratch` extension point of
 the `claude_hook_ext_*` modules contributes for the `session_id` of the hook payload. A harness
 that gives every card a private temp directory names it through that seam; the gate itself
-stays universal and knows no harness paths.
+stays universal and knows no harness paths. The scratch may itself live under a shared root —
+a harness may name it `/tmp/c-72fb158a/` to keep sandboxed paths short — and the own check runs
+first, so cleaning one's own scratch, down to its family-named run dirs, is that card's business,
+while `/tmp/c-*` sweeps every sibling's and stays refused.
 
 ⚠ `$TMPDIR`, `${TMPDIR}`, `$HOME` and `~` are expanded in a target before matching, so
 `rm -rf "$TMPDIR"/*` is a delete inside the scratch, not a sweep of `/tmp`.
