@@ -564,7 +564,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **11**.
+API level: **12**.
 
 | Name | Address |
 |---|---|
@@ -599,6 +599,7 @@ API level: **11**.
 | `clacoto_report_sections_contract` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_sections_group_default` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_sections_order_default` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_slots_set` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_summary` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_usage_apply` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_dir` | `clacoto.clacoto.clacoto_stats_cache` |
@@ -732,8 +733,8 @@ The dashboard page and the base meet at exactly two public places, both frozen a
   machine-wide shape answers from the stable cache), `clacoto_report_reports_dir()`,
   `clacoto_report_schema_version()`, the section contract, and the **fixed action API** —
   named functions (`clacoto_report_recipe_save/recipe_dismiss/usage_apply/memory_forget/
-  memory_edit`) plus `clacoto_report_action(name, …)` dispatching through an explicit table,
-  never a composed-name lookup. Every action answers `{ok, message, path}`, failure-soft.
+  memory_edit/slots_set`) plus `clacoto_report_action(name, …)` dispatching through an explicit
+  table, never a composed-name lookup. Every action answers `{ok, message, path}`, failure-soft.
   A dashboard declares `CLACOTO_DASHBOARD_MIN_API_LEVEL = 3`; on an older base every page and
   action degrades to the one `clacoto_api_check` line instead of importing internals.
 

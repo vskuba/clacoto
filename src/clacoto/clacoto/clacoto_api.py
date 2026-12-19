@@ -68,7 +68,10 @@ import sys
 # (`CLACOTO_ALIAS_KINDS`) — so an extension registers its own deprecated names in its own repo
 # through the base's one shape (docs/ecosystem.md §3.7): the row type is core, and a plugin row
 # is only honest when the shape is a frozen face.
-CLACOTO_API_LEVEL = 11
+# Level 12 added the report page's slots action (`clacoto_report_slots_set`, also dispatched as
+# `slots.set`): the Tests page shows the machine-wide full-suite cap and changes it through the
+# facade, the write, bounds and journal event staying the base's (`tests_.tests_budget`).
+CLACOTO_API_LEVEL = 12
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -106,6 +109,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_contract',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_group_default',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_order_default',
+    'clacoto.clacoto.clacoto_report:clacoto_report_slots_set',
     'clacoto.clacoto.clacoto_report:clacoto_report_summary',
     'clacoto.clacoto.clacoto_report:clacoto_report_usage_apply',
     'clacoto.clacoto.clacoto_stats_cache:clacoto_report_dir',

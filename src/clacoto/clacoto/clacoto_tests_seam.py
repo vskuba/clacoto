@@ -89,19 +89,22 @@ def clacoto_tests_seam_configure(context) -> None:
 
 
 def clacoto_tests_seam_record(kind, payload, context) -> None:
-    """Write one suite event to the captured journal target, attributed to the MAIN checkout.
+    """Write one `tests.*` event to the journal target, attributed to the MAIN checkout.
 
-    Search: core tests seam record, write tests run tests memory to the journal.
+    Search: core tests seam record, write tests run tests memory to the journal, slots set event.
 
-    The controller calls this (the universal side gates out xdist workers and synthetic temp-home
-    children). The envelope cwd is the repo's MAIN root — the subject the stats resolver counts a
-    linked worktree under — never the executing worktree or a temp dir. The journal's off switch is
-    honored; any failure is swallowed so the suite report is never broken by the journal.
+    The controller calls this for the suite events (the universal side gates out xdist workers and
+    synthetic temp-home children); the budget setter calls it for the machine setting
+    (`tests.slots.set`) — the universal `tests_` names no core module, the write is this side's.
+    The envelope cwd is the repo's MAIN root — the subject the stats resolver counts a linked
+    worktree under — never the executing worktree or a temp dir. The journal's off switch is
+    honored; any failure is swallowed so the caller is never broken by the journal.
 
     Args:
-        kind: the event kind (`tests.run`, `tests.memory`).
-        payload: the event payload dict.
-        context: ``{'home': str, 'cwd': str}`` — the launch home and directory.
+        kind: the event kind (`tests.run`, `tests.memory`, `tests.slots.set`).
+        payload: the event payload dict; `repo` doubles as the project attribution.
+        context: ``{'home': str, 'cwd': str, 'journal': str}`` — the launch home and directory;
+            `journal` (when set) is the explicit target, overriding the captured one.
     """
     if payload is None:
         return
@@ -109,7 +112,7 @@ def clacoto_tests_seam_record(kind, payload, context) -> None:
                                                  clacoto_journal_append)
     if os.environ.get(CLACOTO_JOURNAL_OFF_ENV) == '1':
         return
-    journal = _CLACOTO_TESTS_SEAM_JOURNAL
+    journal = str((context or {}).get('journal') or '') or _CLACOTO_TESTS_SEAM_JOURNAL
     if journal is None:                      # configure not run: best-effort from the launch home
         home = (context or {}).get('home') or os.environ.get('HOME') or str(Path.home())
         journal = _clacoto_tests_seam_target(home)

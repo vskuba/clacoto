@@ -30,7 +30,7 @@ page click can never crash the caller's server.
 # The action names `clacoto_report_action` dispatches; the table below maps each to one
 # named function. Adding an action means adding both — no composed-name lookup exists.
 CLACOTO_REPORT_ACTIONS = ('recipe.save', 'recipe.dismiss', 'usage.apply',
-                          'memory.forget', 'memory.edit')
+                          'memory.forget', 'memory.edit', 'slots.set')
 
 
 def clacoto_report_model(refresh: bool = False, interval: str = '', since: str = '',
@@ -282,6 +282,26 @@ def clacoto_report_memory_edit(intent: str, outcome: str = '', root=None) -> dic
     return _report_dict(tool_usage_memory_edit(intent, outcome, root=root))
 
 
+def clacoto_report_slots_set(n, who: str = 'dashboard') -> dict:
+    """Persist the machine-wide cap on concurrent full-suite runs (the Tests page control).
+
+    Search: public slots cap api, dashboard slots button to base setter, set full-suite slots,
+    machine-wide slot number facade.
+
+    The write, the bounds (1..cores), the atomic store next to the slot locks and the
+    `tests.slots.set` journal event are the budget module's own (`tests_budget_slots_set`); this
+    facade fixes `who` and keeps the answer shape — `{ok, message, path}` plus the `old`/`new`
+    effective caps, the `stored` number and `shadowed` (an env override still in force), like the
+    usage apply's flags.
+    """
+    from clacoto.tests_.tests_budget import tests_budget_slots_set  # noqa: PLC0415 — at call time
+    result = tests_budget_slots_set(n, who=who)
+    out = _report_dict(result)
+    for key in ('old', 'new', 'stored', 'shadowed'):
+        out[key] = result.get(key)
+    return out
+
+
 def clacoto_report_actions() -> tuple:
     """The action names `clacoto_report_action` knows.
 
@@ -297,7 +317,8 @@ def clacoto_report_action(name: str, cid: str = '', text: str = '') -> dict:
 
     Args:
         name: one of `CLACOTO_REPORT_ACTIONS`.
-        cid: the id the button carries (candidate / decision / memory-record, per action).
+        cid: the id the button carries (candidate / decision / memory-record; for `slots.set`,
+            the requested number of slots).
         text: the new Outcome phrase for `memory.edit`; ignored elsewhere.
 
     Returns:
@@ -319,6 +340,7 @@ _ACTIONS = {
     'usage.apply': lambda cid, text='': clacoto_report_usage_apply(cid),
     'memory.forget': lambda cid, text='': clacoto_report_memory_forget(cid),
     'memory.edit': lambda cid, text='': clacoto_report_memory_edit(cid, text),
+    'slots.set': lambda cid, text='': clacoto_report_slots_set(cid or text),
 }
 
 

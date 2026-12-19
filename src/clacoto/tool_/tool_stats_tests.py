@@ -3,10 +3,11 @@
 Search: tests page section, clacoto suite stats, tests run section, suite runs per day,
 fast runs per day, full suite duration, slowest tests, failing runs, test count over time,
 backfill suite history from integrate, suite memory peak per day, worker peak per day,
-memory cap line, tests memory event trend, module test coverage percent.
+memory cap line, tests memory event trend, module test coverage percent, full-suite slots widget,
+machine slot cap source, slot wait seconds sum p95, who holds a full-suite slot now.
 
 One source is the `tests.run` journal event the isolation plugin writes per pytest session
-(counts, seconds, workers, trigger, the fast marker, the slowest ids). Before that event existed
+(counts, seconds, workers, trigger, the fast marker, the slot wait, the slowest ids). Before that event existed
 the integration loop already ran the suite: its `deploy.integrate` test step carries pytest's
 machine summary line ('8204 passed … in 112 s'), parsed here as a backfill — marked `backfill`,
 never mixed with a live run of the same era. A repo's integrate test steps are backfilled only
@@ -35,6 +36,13 @@ The buckets are per day×repo (the repo name the plugin resolved to the git main
 report's project filter narrows them like every other section. `tests_collected` and the per-day
 median duration are latest-value facts (overwritten, not summed); the run counts and the duration
 lists are additive. The console-style failing-run log and the slowest-test table read item maps.
+
+The fourth source is the machine itself: the `slots` widget of the Tests page shows the machine-wide
+cap on concurrent full-suite runs (`CLACOTO_TESTS_SLOTS` env > the setting stored next to the slot
+locks > the default), who holds a slot right now (the live lock files: repo, branch/card, start,
+pid) and, over the interval, the slot-wait the `tests.run` events recorded (`slot_wait_s` — sum,
+p95, the waited runs). The live part is a read of the pool at collection time (`tool_stats_tests_-
+slots_state`), the history part rides the day×repo buckets like every other metric.
 """
 import re
 from datetime import datetime
@@ -100,6 +108,38 @@ def tool_stats_tests_summary_line(line: str) -> str:
     if any(re.search(r'\d+\s+' + word + r'\b', line) for _field, word in _SUMMARY_WORDS):
         return line
     return ''
+
+
+def tool_stats_tests_slots_state() -> dict:
+    """The live machine picture of the full-suite pool: cap, source, and who holds a slot now.
+
+    Search: full-suite slots widget state, slot cap env setting default source, busy slots live,
+    which runs hold a suite slot now.
+
+    A read of the pool at collection time (the same files `tests_budget` contends on), joined
+    with where the cap comes from (`CLACOTO_TESTS_SLOTS` env / the stored setting / the default).
+    The waited-seconds history is not here — it rides the day×repo buckets (the `slot_wait_s` of
+    the `tests.run` events). Failure-soft: a base whose budget module cannot answer returns {},
+    the widget degrades to its own honest empty line.
+    """
+    try:
+        from clacoto.tests_ import tests_budget                     # noqa: PLC0415 — the live pool
+        state = tests_budget.tests_budget_slots_state()
+        holders = tests_budget.tests_budget_holders()
+    except Exception:                          # noqa: BLE001 — a machine fact must not break the page
+        return {}
+    rows = []
+    for one in holders:
+        rec = one.get('record') or {}
+        pid = int(rec.get('pid') or 0)
+        rows.append({'index': one.get('index'), 'repo': str(rec.get('repo') or '?'),
+                     'branch': str(rec.get('branch') or ''), 'cwd': str(rec.get('cwd') or ''),
+                     'pid': pid, 'alive': pid > 0,
+                     'started': round(float(rec.get('started') or 0), 3),
+                     'age_s': round(float(one.get('age') or 0), 1)})
+    state['holders'] = rows
+    state['busy'] = len(rows)
+    return state
 
 
 # ── test coverage of the functionality (the honest definition lives here, stated on the page) ──
@@ -202,6 +242,7 @@ def _tests_run_record(event: dict) -> dict:
         'seconds': float(p.get('seconds') or 0),
         'trigger': str(p.get('trigger') or 'manual'),
         'fast': bool(p.get('fast')),
+        'slot_wait_s': float(p.get('slot_wait_s') or 0),
         'slowest': list(p.get('slowest') or []),
         'backfill': False,
         'ok': failed == 0 and errors == 0 and int(p.get('exitstatus') or 0) == 0,
@@ -230,6 +271,7 @@ def _integrate_backfill_record(event: dict) -> dict:
         'seconds': round(seconds, 2),
         'trigger': 'integrate', 'slowest': [], 'backfill': True, 'ok': ok,
         'fast': bool(p.get('fast')),
+        'slot_wait_s': 0.0,
     }
 
 
@@ -279,6 +321,13 @@ def _tests_bucket(rec: dict, data: dict, items: dict) -> None:
         # `--fast` is not a fourth trigger — it is HOW the run was narrowed: the same day's
         # total `runs` line paired with this subset is what the runs-per-day chart draws.
         bucket['runs_fast'] = bucket.get('runs_fast', 0) + 1
+    wait = float(rec.get('slot_wait_s') or 0)
+    if wait > 0:
+        # The slot-wait trail of the `slots` widget: a run that stood in the full-suite queue
+        # counts once, its seconds sum, and the duration list carries the spread for the p95.
+        bucket['wait_runs'] = bucket.get('wait_runs', 0) + 1
+        bucket['wait_sum'] = round(float(bucket.get('wait_sum') or 0) + wait, 1)
+        bucket.setdefault('tool_durs', {}).setdefault('slot_wait', []).append(round(wait, 1))
     durs = bucket.setdefault('tool_durs', {})
     if full:
         bucket['full_pass' if rec['ok'] else 'full_fail'] = \

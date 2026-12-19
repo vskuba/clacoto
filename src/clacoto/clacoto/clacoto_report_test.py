@@ -227,6 +227,29 @@ def test_memory_actions_delegate_through_the_table(monkeypatch):
     assert seen == {'forget': 'a' * 16, 'edit': ('b' * 16, 'Use rg.')}
 
 
+def test_slots_set_delegates_and_keeps_the_cap_flags(monkeypatch, tmp_path):
+    """`slots.set` reaches the budget setter through the table; the answer carries old/new/shadowed.
+
+    Search: report slots set facade action, machine cap store through the table.
+    """
+    import clacoto.tests_.tests_budget as tb
+
+    seen = {}
+
+    def _set(n, who='', journal_path=''):
+        seen['call'] = (n, who)
+        return {'ok': True, 'message': 'stored', 'path': '/slots.json', 'old': 2, 'new': 3,
+                'stored': 3, 'shadowed': False}
+
+    monkeypatch.setattr(tb, 'tests_budget_slots_set', _set)
+    out = clacoto_report.clacoto_report_slots_set(3)
+    assert out == {'ok': True, 'message': 'stored', 'path': '/slots.json', 'old': 2, 'new': 3,
+                   'stored': 3, 'shadowed': False}
+    assert seen['call'] == (3, 'dashboard')            # the page always says who it is
+    via = clacoto_report.clacoto_report_action('slots.set', '4')
+    assert via['ok'] is True and seen['call'] == ('4', 'dashboard')
+
+
 def test_action_dispatch_reaches_the_named_functions(monkeypatch):
     """Dispatch by name hits the same named functions the table freezes."""
     calls = []

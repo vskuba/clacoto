@@ -76,7 +76,8 @@ from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATS, TOOL_STATS_TIME
                                           tool_stats_time_buckets, tool_stats_time_collect)
 from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
-                                            tool_stats_tests_collect)
+                                            tool_stats_tests_collect,
+                                            tool_stats_tests_slots_state)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
                                            TOOL_STATS_SEARCH_CONFIDENT_SCORE,
@@ -98,7 +99,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 24  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 25  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -198,6 +199,14 @@ TOOL_STATS_MODEL_VERSION = 24  # 5: the All tools table declares value `tabs` (o
                               #    words ('derived'), never a folder that merely ranked high;
                               #    when nothing speaks, by 'ask' and the row says `name?`; a
                               #    valid proposed scope from the source wins the chip (owner 19.12)
+                              # 25: the Tests page grows `slots` — a `slots` widget for the
+                              #    machine-wide full-suite cap (owner 19.12): the widget spec
+                              #    carries the live pool snapshot in `state` (cap, where it comes
+                              #    from, the busy slots with repo/branch/pid/age), the day×repo
+                              #    buckets gain the slot-wait trail (`wait_runs`, `wait_sum`, the
+                              #    `slot_wait` duration list behind the p95) from the `slot_wait_s`
+                              #    field of the `tests.run` events, and the setter is a base action
+                              #    (`clacoto_report_slots_set`) the page forwards its −/+ control to
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -221,6 +230,12 @@ TOOL_STATS_DEPLOY_RUN_GAP = 600
 # selected runs; commit 28bfb914). A window whose integrate runs all precede it could not have held
 # a fast run at all — the tile says so with '—', never with a bare 0.
 TOOL_STATS_FAST_BORN = '2026-12-18'
+
+# The day the `CLACOTO_TESTS_SLOT_WAIT` marker was born: the budget wrapper started handing the
+# waited seconds to the child, and the isolation plugin records them as `slot_wait_s` on the
+# `tests.run` event (owner's ask 19.12 — the Tests page slots card). Runs before it waited
+# unknowingly; the card states the day, a window without a waited run reads its honest zero.
+TOOL_STATS_SLOT_WAIT_BORN = '2026-12-19'
 
 # Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
 TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
@@ -482,6 +497,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     tool_stats_time_buckets(time_sessions, data['time'], items['time'], show_queries=show_queries)
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
+    # The Tests page's slots card reads the live pool once: the cap with its source and the busy
+    # slots. A read of the pool files at collection time — no write, no project scoping (the cap is
+    # machine-wide); a budget module that cannot answer leaves the widget state `{}`, honest.
+    slots_live = tool_stats_tests_slots_state()
     # Code lint: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
     tool_stats_lint_collect(journal, data['code_lint'], items['code_lint'])
     # The roots the stats knows: repos whose tool files the Tests page counts coverage over.
@@ -507,6 +526,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     for section in sections:
         section['data'] = data[section['id']]
         section['items'] = items[section['id']]
+        if section['id'] == 'clacoto':
+            for w in section['widgets']:
+                if w.get('id') == 'slots':
+                    w['state'] = slots_live      # the live pool, read once above
     # Extension sections (base ← extensions): discovered via the `clacoto.stats_sections` entry-point
     # group AND the installed plugins' sidecars (the plugin mode the hourly refresh runs in),
     # collected time-boxed and failure-soft — a broken/slow section degrades to one "unavailable"
@@ -1879,10 +1902,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'Gate friction, time sinks and suggestions ride below.']},
         ]},
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
-         'description': 'Suite runs, pass rate, coverage, memory and slow tests',
+         'description': 'Suite runs, pass rate, coverage, memory, slots, slow tests',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'mem_day',
                     'left_below': ['runs_day'],
-                    'right': ['runs_trigger', 'coverage_day'],
+                    'right': ['slots', 'runs_trigger', 'coverage_day'],
                     'below': ['mem_runs', 'tests_note', 'faillog', 'slowest']},
          'widgets': [
             {'type': 'kpi', 'id': 'tests_now', 'label': 'Tests in layer now',
@@ -1908,6 +1931,13 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'agg': 'max', 'metric': 'mem_peak_mib', 'invert': True},
             {'type': 'kpi', 'id': 'mem_worker', 'label': 'Worker peak RSS, MiB (max in window)',
              'agg': 'max', 'metric': 'mem_worker_peak_mib', 'invert': True},
+            # The machine-wide full-suite pool (owner's ask 19.12): the cap, where it comes from
+            # (env / setting / default), who holds a slot now, and the slot-wait of the window
+            # (sum, p95, the waited runs). `state` is filled at collection time from the live
+            # pool files (`tool_stats_tests_slots_state`); the −/+ control goes through the
+            # base's `clacoto_report_slots_set` action. Shared by EVERY project — machine-wide.
+            {'type': 'slots', 'id': 'slots', 'title': 'Full-suite slots', 'state': {},
+             'wait_born': TOOL_STATS_SLOT_WAIT_BORN},
             # MAIN chart: one BAR per full-suite run (`eventbars` — the generic per-event bar
             # timeseries), the summed worker peaks against the run's own cgroup ceiling. `value`
             # and `marker` name the row slots of the `mem_runs` item map (the run total and the top
@@ -1985,6 +2015,15 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'claim about which lines any test executes. One snapshot per repo per day lands in '
                 'the journal (`tests.coverage`), so the per-day bars are the recorded history, and the '
                 'KPI\'s hover shows the actual `tested of total` counts.',
+                'Slots: the full-suite pool is MACHINE-WIDE — every project that runs through the '
+                'base sandbox contends for the same slots. The card shows the cap and where it '
+                'comes from (`CLACOTO_TESTS_SLOTS` env > the setting stored next to the slot locks '
+                'in the base run dir > the default 2), the runs holding a slot right now (repo, '
+                'branch/card, how long, pid), and the wait of the window — `waited` sums the '
+                '`slot_wait_s` the `tests.run` events recorded and p95 reads their spread. −/+ '
+                'saves a new cap through the dashboard action (bounds 1..cores); while the env '
+                'variable stands it outranks the setting and the control is disabled with the '
+                'reason.',
             ]},
             {'type': 'console', 'id': 'faillog', 'title': 'Last failing runs',
              'items': 'faillog', 'top': 20},

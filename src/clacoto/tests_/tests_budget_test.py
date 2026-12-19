@@ -357,6 +357,120 @@ def test_execute_full_narrows_the_profile_number_under_contention(monkeypatch, t
     assert seen['argv'][-1] == '4'                            # 8 cores / 2 runs = 4
 
 
+# ————— the machine setting of the cap (persisted, bounded, journaled) —————
+
+def test_slots_setting_precedence_env_over_stored_over_default(monkeypatch, tmp_path):
+    """`CLACOTO_TESTS_SLOTS` > the file beside the locks > the default 2 — and the env release
+    falls back to the stored setting, not to the default."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
+    assert tb.tests_budget_slot_count() == tb.TESTS_BUDGET_SLOTS
+    assert tb.tests_budget_slots_state()['source'] == 'default'
+    tb.tests_budget_slots_set(3, who='cli')
+    assert tb.tests_budget_slot_count() == 3 and tb.tests_budget_slots_state()['source'] == 'setting'
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOTS_ENV, '5')
+    state = tb.tests_budget_slots_state()
+    assert state['source'] == 'env' and state['count'] == 5 and state['stored'] == 3
+    monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV)
+    assert tb.tests_budget_slot_count() == 3
+
+
+def test_slots_set_bounds_reject_junk_and_write_atomically(monkeypatch, tmp_path):
+    """Bounds 1..cores (a value outside is clamped, the answer says so); a non-number is refused;
+    the file is one whole JSON record and no temp sibling survives the write."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 8)
+    assert tb.tests_budget_slots_set(0)['new'] == 1
+    assert tb.tests_budget_slots_set(99)['new'] == 8
+    bad = tb.tests_budget_slots_set('two')
+    assert bad['ok'] is False and tb.tests_budget_slot_count() == 8
+    assert tb.tests_budget_slots_set('2')['new'] == 2      # the string spelling is the page's form
+    raw = json.loads(Path(tb.tests_budget_slots_path()).read_text(encoding='utf-8'))
+    assert raw['slots'] == 2 and raw['who'] == 'cli'
+    assert [one.name for one in (tmp_path / 'slots').iterdir()] == ['slots.json']
+
+
+def test_slots_set_journals_old_new_who(monkeypatch, tmp_path):
+    """Every stored cap lands a `tests.slots.set` event: old→new effective, requested, who."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
+    jot = tmp_path / 'journal.jsonl'
+    tb.tests_budget_slots_set(4, who='dashboard', journal_path=str(jot))
+    tb.tests_budget_slots_set(2, who='dashboard', journal_path=str(jot))
+    events = [json.loads(one) for one in jot.read_text(encoding='utf-8').splitlines()]
+    assert [e['kind'] for e in events] == ['tests.slots.set'] * 2
+    first, second = events[0]['payload'], events[1]['payload']
+    assert (first['old'], first['new'], first['who']) == (2, 4, 'dashboard')
+    assert (second['old'], second['new'], second['stored']) == (4, 2, 2)
+
+
+def test_slots_set_under_an_env_override_stands_shadowed(monkeypatch, tmp_path):
+    """The write lands even while the env shadows it — the answer says the env is in force."""
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOTS_ENV, '6')
+    answer = tb.tests_budget_slots_set(1, who='dashboard')
+    assert answer['ok'] and answer['shadowed'] and answer['new'] == 6
+    assert 'outranks' in answer['message']
+    assert json.loads(Path(tb.tests_budget_slots_path()).read_text(encoding='utf-8'))['slots'] == 1
+
+
+def test_acquire_records_branch_and_reports_the_wait(monkeypatch, tmp_path):
+    """The lock names the holder's branch; an immediate take reports waited 0."""
+    _slot_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(tb, 'git_ref_branch', lambda repo: 'dsh/card-7')
+    slot = tb.tests_budget_acquire(cwd='/repo/card')
+    raw = json.loads(Path(slot['path']).read_text(encoding='utf-8'))
+    assert raw['branch'] == 'dsh/card-7' and raw['repo'] == 'card'
+    assert float(slot['waited']) < 5
+    tb.tests_budget_release(slot)
+
+
+def test_holders_include_locks_beyond_a_shrunk_cap(monkeypatch, tmp_path):
+    """The cap went down while a bigger pool ran — the extra holder still shows as busy."""
+    _slot_env(monkeypatch, tmp_path, slots='1')
+    folder = tmp_path / 'slots'
+    folder.mkdir(parents=True)
+    for idx in (1, 2):
+        (folder / f'full-{idx}.json').write_text(json.dumps(
+            {'pid': os.getpid(), 'repo': f'r{idx}', 'cwd': '/x', 'branch': 'b',
+             'started': time.time()}), encoding='utf-8')
+    assert sorted(one['index'] for one in tb.tests_budget_holders()) == [1, 2]
+
+
+def test_execute_marks_the_child_with_the_slot_wait(monkeypatch, tmp_path):
+    """A FULL run that waited hands `CLACOTO_TESTS_SLOT_WAIT` to the child and says so."""
+    _slot_env(monkeypatch, tmp_path)
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: _dec(full=True, reasons=['hub module']))
+    monkeypatch.setattr(tb, 'tests_budget_acquire', lambda **kw: {
+        'path': str(tmp_path / 'slots' / 'full-1.json'), 'index': 1, 'count': 2, 'active': 1,
+        'waited': 42.3})
+    seen = {}
+
+    def run(argv, env):
+        seen['env'] = env
+        return 0
+
+    out = io.StringIO()
+    tb.tests_budget_execute(FULL_CMD, run, cwd='/repo', out=out)
+    assert seen['env']['CLACOTO_TESTS_SLOT_WAIT'] == '42.3'
+    assert 'waited 42 s' in out.getvalue()
+
+
+def test_slots_cli_reads_stores_and_refuses_junk(monkeypatch, tmp_path, capsys):
+    """`slots` prints the cap with its source; `slots N` stores; a junk N answers exit 1."""
+    monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
+    assert tb._main(['slots', '3']) == 0
+    assert tb.tests_budget_slot_count() == 3
+    assert tb._main(['slots']) == 0
+    assert 'from setting' in capsys.readouterr().out
+    assert tb._main(['slots', 'nope']) == 1
+
+
 def _pid_exists(pid: int) -> bool:
     """Whether this machine runs the pid — the test's own liveness probe for the ghost owner."""
     try:

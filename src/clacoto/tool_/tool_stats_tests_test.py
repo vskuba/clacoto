@@ -1,6 +1,9 @@
 """Tests for the Tests section collector: the suite-run records (with the `fast` subset), the
 integrate backfill and its dedupe against live runs, the per-day buckets, the memory fold (peaks,
-worker peak, cap lines, per-run rows), the module coverage snapshot, and the KPI mirror."""
+worker peak, cap lines, per-run rows), the module coverage snapshot, the slot-wait trail and the
+live `slots` widget state, and the KPI mirror."""
+import json
+import os
 import time
 
 from clacoto.tool_ import tool_stats_tests as tst
@@ -267,6 +270,71 @@ def test_coverage_records_once_per_day(tmp_path):
     pending2 = tst.tool_stats_tests_coverage_collect([repo], events, data2, now=NOW)
     assert pending2 == []
     assert data2[sorted(data2)[-1]]['demo']['cov_total'] == 2
+
+
+def test_slot_waits_bucket_from_the_run_events():
+    """The slot-wait trail of the `slots` card: waited runs count, seconds sum, the list carries
+    the spread; a run without the field (the marker is younger than the journal) is no wait.
+
+    Search: slot wait bucket sum, waited runs count, slot_wait duration list.
+    """
+    data, items = {}, {}
+    journal = [_run(NOW - 7200, slot_wait_s=15.4),
+               _run(NOW - 3600, slot_wait_s=62.0),
+               _run(NOW - 1800)]
+    tst.tool_stats_tests_collect(journal, data, items)
+    totals = {'wait_runs': 0, 'wait_sum': 0.0, 'durs': []}
+    for day in data.values():
+        one = day['clacoto']
+        totals['wait_runs'] += one.get('wait_runs') or 0
+        totals['wait_sum'] += one.get('wait_sum') or 0.0
+        totals['durs'] += (one.get('tool_durs') or {}).get('slot_wait') or []
+    assert totals['wait_runs'] == 2 and round(totals['wait_sum'], 1) == 77.4
+    assert sorted(totals['durs']) == [15.4, 62.0]
+
+
+def test_slots_widget_spec_and_live_pool_state(tmp_path, monkeypatch):
+    """The Tests section carries the `slots` widget; its `state` is the live pool: the cap with
+    its source, the busy holders (repo, branch, pid, age) — read at collection, machine-wide.
+
+    Search: slots widget model state, busy slot holder row, cap source in model.
+    """
+    from clacoto.tests_ import tests_budget as tb
+    from clacoto.tool_.tool_stats import TOOL_STATS_SLOT_WAIT_BORN
+    monkeypatch.delenv('CLACOTO_TESTS_SLOTS', raising=False)
+    monkeypatch.setenv('CLACOTO_TESTS_SLOT_DIR', str(tmp_path / 'pool'))
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
+    tb.tests_budget_slots_set(4, who='dashboard')
+    (tmp_path / 'pool' / 'full-1.json').write_text(json.dumps(
+        {'pid': os.getpid(), 'repo': 'clacoto', 'cwd': '/x/clacoto', 'branch': 'dsh/card-7',
+         'started': time.time() - 60}), encoding='utf-8')
+    model = _model_with([_run(NOW - 3600, slot_wait_s=30.5)], tmp_path)
+    section = next(s for s in model['sections'] if s['id'] == 'clacoto')
+    widget = next(w for w in section['widgets'] if w['id'] == 'slots')
+    assert widget['type'] == 'slots' and widget['wait_born'] == TOOL_STATS_SLOT_WAIT_BORN
+    state = widget['state']
+    assert state['count'] == 4 and state['source'] == 'setting' and state['busy'] == 1
+    holder = state['holders'][0]
+    assert (holder['repo'], holder['branch'], holder['pid']) == ('clacoto', 'dsh/card-7',
+                                                                 os.getpid())
+    assert holder['alive'] and 50 <= holder['age_s'] <= 130
+    runs = sum((b.get('wait_runs') or 0) for day in section['data'].values() for b in day.values())
+    sums = round(sum((b.get('wait_sum') or 0.0) for day in section['data'].values()
+                     for b in day.values()), 1)
+    assert runs == 1 and sums == 30.5            # the waited run rides the day×repo buckets
+
+
+def test_slots_widget_state_default_pool(tmp_path, monkeypatch):
+    """Nothing stored, no env, no holders: the state answers the default cap and a quiet pool —
+    the card renders the number with its source, never an empty object.
+
+    Search: slots state default quiet pool.
+    """
+    monkeypatch.delenv('CLACOTO_TESTS_SLOTS', raising=False)
+    monkeypatch.setenv('CLACOTO_TESTS_SLOT_DIR', str(tmp_path / 'nothing-here'))
+    state = tst.tool_stats_tests_slots_state()
+    assert state['source'] == 'default' and state['count'] >= 1
+    assert state['holders'] == [] and state['busy'] == 0
 
 
 def test_tests_page_spec_and_title():

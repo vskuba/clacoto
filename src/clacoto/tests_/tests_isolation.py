@@ -131,6 +131,10 @@ TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
 # `code_deps_tests` selection actually reached the command (paths appended); a FULL decision
 # falls back to the whole suite and carries no mark. Read at configure, before the env drop.
 TESTS_FAST_ENV = 'CLACOTO_TESTS_FAST'
+# The wrapper marks how long a FULL run stood in the slot queue: `tests_budget` measures the wait
+# and hands it to the child before spawning. Read at configure, before the env drop; a run that
+# took its slot at once, a selected run and a run outside the wrapper carry nothing (0.0).
+TESTS_SLOT_WAIT_ENV = 'CLACOTO_TESTS_SLOT_WAIT'
 # How many of the slowest test ids one suite-run event carries.
 TESTS_RUN_SLOWEST = 5
 # How many of the biggest RSS-growth tests one worker keeps and the session reports.
@@ -295,6 +299,7 @@ def tests_isolation_configure(config):
     trigger = os.environ.get(TESTS_RUN_TRIGGER_ENV, '').strip()
     config._clacoto_tests_trigger = trigger if trigger in TESTS_RUN_TRIGGERS else 'manual'
     config._clacoto_tests_fast = os.environ.get(TESTS_FAST_ENV, '').strip() == '1'
+    config._clacoto_tests_slot_wait = _clacoto_tests_env_seconds(TESTS_SLOT_WAIT_ENV)
     config._clacoto_tests_bench = os.environ.get(TESTS_BENCH_ENV, '').strip() == '1'
     tests_seam.tests_seam_configure({'home': str(config._clacoto_tests_home),
                                      'cwd': config._clacoto_tests_cwd})
@@ -827,6 +832,20 @@ def _clacoto_tests_slowest(stats) -> list:
     return [{'id': nid, 'sec': round(sec, 3)} for nid, sec in top if sec > 0]
 
 
+def _clacoto_tests_env_seconds(name: str) -> float:
+    """A seconds-value from an environment marker read at configure; 0.0 when absent or junk.
+
+    Search: parse env seconds marker, slot wait env float fallback.
+
+    The wrapper writes its child markers in plain decimal seconds; a test environment with a
+    stray value must not bend the event — the honest zero reads "no wait recorded".
+    """
+    try:
+        return max(0.0, float(os.environ.get(name, '').strip() or 0))
+    except ValueError:
+        return 0.0
+
+
 def _clacoto_tests_run_payload(session, exitstatus):
     """The session's machine facts: counts, seconds, workers, trigger, the fast marker, the
     slowest ids; None when nothing ran (a collection-only or empty session is not a suite run).
@@ -846,7 +865,8 @@ def _clacoto_tests_run_payload(session, exitstatus):
     cwd = getattr(config, '_clacoto_tests_cwd', '') or str(config.rootpath)
     main = _clacoto_tests_main_root(cwd)
     start = getattr(config, '_clacoto_tests_start', 0)
-    return {
+    slot_wait = float(getattr(config, '_clacoto_tests_slot_wait', 0) or 0)
+    out = {
         'repo': main.name if main else Path(cwd).name,
         'suite': _clacoto_tests_suite_kind(config),
         'collected': collected, 'passed': passed, 'failed': failed,
@@ -858,6 +878,11 @@ def _clacoto_tests_run_payload(session, exitstatus):
         'fast': bool(getattr(config, '_clacoto_tests_fast', False)),
         'slowest': _clacoto_tests_slowest(stats),
     }
+    if slot_wait > 0:
+        # Only a run that actually stood in the slot queue reports a wait; a run that took its
+        # slot at once reports none — the Tests page counts the waited runs, not the quiet pool.
+        out['slot_wait_s'] = round(slot_wait, 1)
+    return out
 
 
 def _clacoto_tests_emit(session, kind, payload) -> None:
