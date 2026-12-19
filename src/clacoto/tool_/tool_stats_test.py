@@ -385,8 +385,8 @@ def test_model_shape_and_sections(tmp_path):
     assert model['version'] == TOOL_STATS_MODEL_VERSION and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
-    assert ids == ['overview', 'tools', 'search', 'recipes', 'retro', 'clacoto',
-                   'code_lint', 'hooks', 'deploy']   # owner 19.12: tokens/dev/projects pages are gone
+    assert ids == ['overview', 'tools', 'search', 'recipes', 'time', 'retro', 'clacoto',
+                   'code_lint', 'hooks', 'deploy']   # owner 19.12: Time between Recipes and Retro
     # the transcript-token feed rides outside the sections: no page draws it, the summary reads it
     assert set(model['feeds']) == {'tokens'}
     assert {'data', 'items'} <= set(model['feeds']['tokens'])
@@ -402,7 +402,75 @@ def test_model_shape_and_sections(tmp_path):
         assert len(desc) <= 60 and not desc.endswith('.'), (section['id'], len(desc))
 
 
-def test_model_section_layout_slots_reference_real_widgets(tmp_path):
+def test_model_time_section_ships_the_category_split(tmp_path):
+    """Owner 19.12: the Time page is generated from the category table, not written per chart.
+
+    The donut answers the whole category set, the day chart stacks the same rows, the hour profile
+    reads the item map the collector fills, and the ops table is the longest single operations."""
+    section = next(s for s in _tool_stats_sections() if s['id'] == 'time')
+    widgets = {w['id']: w for w in section['widgets']}
+    assert section['group'] == 'Usage' and section['order'] == 5
+    donut = widgets['time_share']
+    assert donut['type'] == 'donut'
+    from clacoto.tool_.tool_stats_time import TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_SERIES
+    assert [m['metric'] for m in donut['metrics']] == ['hr_' + c for c in TOOL_STATS_TIME_ORDER]
+    assert len({m['kind'] for m in donut['metrics']}) == len(TOOL_STATS_TIME_ORDER)
+    day = widgets['time_day']
+    assert day['style'] == 'stack' and [s['metric'] for s in day['series']] == [
+        m['metric'] for m in TOOL_STATS_TIME_SERIES]
+    assert widgets['time_hour']['type'] == 'hourbars' and widgets['time_hour']['items'] == 'profile'
+    # the unit rides the FORMAT ('hour' prints "11 h"): a spec that also names `unit` would read
+    # "11 h h" in the tooltip — the tile says the unit once
+    assert not any(w.get('unit') for w in section['widgets'] if w['type'] == 'donut')
+    assert len(widgets['time_hour']['cats']) == len(TOOL_STATS_TIME_ORDER)
+    tiles = {w['id']: w for w in section['widgets'] if w['type'] == 'kpi'}
+    assert tiles['in_tests']['num'] == 'hr_tests' and tiles['human_wait']['format'] == 'pct'
+    assert tiles['median_land']['dur_key'] == 'land'      # the duration quantile seam
+    # Retro moved behind Time
+    retro = next(s for s in _tool_stats_sections() if s['id'] == 'retro')
+    assert retro['order'] == 6
+
+
+def test_model_time_buckets_from_a_transcript(tmp_path, monkeypatch):
+    """The model carries the Time section end to end: day buckets, the hour profile, the ops rows."""
+    from clacoto.tool_ import tool_stats_time as TT
+    _iso = lambda moment: time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(moment)) + '.000Z'
+    moment = NOW - 7200
+    rows = [
+        {'type': 'user', 'timestamp': _iso(moment), 'turnOrigin': 'human', 'promptSource': 'typed',
+         'cwd': str(tmp_path / 'proj'), 'message': {'content': 'go on'}},
+        {'type': 'assistant', 'timestamp': _iso(moment + 60), 'cwd': str(tmp_path / 'proj'),
+         'message': {'content': [{'type': 'tool_use', 'id': 'c1', 'name': 'Bash',
+                                  'input': {'command': 'pytest -q'}}]}},
+        {'type': 'user', 'timestamp': _iso(moment + 660), 'cwd': str(tmp_path / 'proj'),
+         'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'c1'}]}},
+    ]
+    folder = tmp_path / 'transcripts' / '-tmp-proj'
+    folder.mkdir(parents=True)
+    (folder / 's1.jsonl').write_text('\n'.join(json.dumps(r) for r in rows) + '\n',
+                                     encoding='utf-8')
+    monkeypatch.setattr('clacoto.claude_.session.claude_session_transcript'
+                        '.CLAUDE_SESSION_TRANSCRIPT_ROOT', str(tmp_path / 'transcripts'))
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=str(tmp_path / 'usage.jsonl'),
+                             recipes_path=str(tmp_path / 'recipes.jsonl'),
+                             missing_path=str(tmp_path / 'missing.jsonl'),
+                             journal_path=str(tmp_path / 'journal.jsonl'),
+                             tokens_cache_path=str(tmp_path / 'tok.json'),
+                             outcome_cache_path=str(tmp_path / 'out.json'),
+                             time_cache_path=str(tmp_path / 'time.json'))
+    section = next(s for s in model['sections'] if s['id'] == 'time')
+    day = time.strftime('%Y-%m-%d', time.localtime(moment))
+    bucket = section['data'][day]['proj']
+    assert abs(bucket['hr_tests'] - 600.0 / 3600.0) < 0.01
+    assert bucket['profile'] and len(next(iter(bucket['profile'].values()))) == len(TT.TOOL_STATS_TIME_ORDER)
+    assert list(section['items']['ops'].values())[0]['cat'] == 'Tests'
+    assert section['data'][day]['proj']['tool_durs']['tests'] == [600.0]
+    # the model embeds no conversation
+    assert 'go on' not in json.dumps(section)
+
+
+
     """A section layout names widget ids per slot; every slot resolves to a real widget of that section."""
     model = _model(tmp_path)
     laid = {s['id'] for s in model['sections'] if s.get('layout')}

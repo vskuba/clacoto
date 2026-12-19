@@ -1,0 +1,346 @@
+"""Tests for the Time section: the rule table, the segment timeline, the overlaps, the buckets.
+
+The classifier is a DATA table, so most of what is pinned here is the table read on fixtures: a
+pytest command is `tests`, `dsh-board wait` is `subagent`, a bare `ls` is `shell`, an unknown tool is
+`other` — never dropped. The timeline is what makes the numbers honest: every second between two
+rows lands in ONE category (the parallel-call and background-job tests sum the buckets against the
+wall span), a session left open past the cap stops the clock, and a subagent's own rows are skipped.
+"""
+import json
+import os
+import time
+
+from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
+from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CACHE_V, TOOL_STATS_TIME_CATS,
+                                          TOOL_STATS_TIME_COLS, TOOL_STATS_TIME_IDLE,
+                                          TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_RULES,
+                                          TOOL_STATS_TIME_SERIES, TOOL_STATS_TIME_SPAN,
+                                          TOOL_STATS_TIME_WAIT_CAP, tool_stats_time_buckets,
+                                          tool_stats_time_classify, tool_stats_time_collect,
+                                          tool_stats_time_head)
+
+NOW = tool_stable_test_clock_now()
+DAY = '2026-12-10'
+
+
+# ── the classifier table ─────────────────────────────────────────────────────────────────────────
+
+def test_classify_the_named_shapes():
+    """Every row of the table answers on its own fixture; unknown tools fall to `other`."""
+    cases = [
+        ('Read', '/home/u/proj/src/a.py', 'files'),
+        ('Grep', 'pattern', 'files'),
+        ('Edit', '/x', 'files'),
+        ('WebFetch', 'https://x.dev', 'web'),
+        ('WebSearch', 'query', 'web'),
+        ('Agent', 'do the thing', 'subagent'),
+        ('Task', 'subagent work', 'subagent'),
+        ('AskUserQuestion', 'which one?', 'human'),
+        ('Bash', 'pytest -q src/clacoto/tool_', 'tests'),
+        ('Bash', '.venv/bin/python -m pytest -q', 'tests'),
+        ('Bash', 'python -m clacoto.tests_.tests_sandbox -- "pytest -q"', 'tests'),
+        ('Bash', 'vendor/bin/phpunit --filter X', 'tests'),
+        ('Bash', 'go test ./...', 'tests'),
+        ('Bash', 'npm run test:unit', 'tests'),
+        ('Bash', 'PYTHONPATH=. python -m clacoto.deploy_.deploy_integrate .', 'land'),
+        ('Bash', 'cd ~/proj && git push origin master', 'land'),
+        ('Bash', 'gh pr merge 41 --squash', 'land'),
+        ('Bash', 'gh run watch 454212 --exit-status', 'land'),
+        ('Bash', 'dsh-board wait card-7 --timeout 600', 'subagent'),
+        ('Bash', 'PYTHONPATH=. python -m clacoto.tool_.job_output job-3', 'subagent'),
+        ('Bash', 'pip install -r requirements.txt', 'build'),
+        ('Bash', 'uv pip install pytest', 'build'),
+        ('Bash', 'docker build -t img .', 'build'),
+        ('Bash', 'cd web && npm ci', 'build'),
+        ('Bash', 'make && make install', 'build'),
+        ('Bash', 'curl -s https://api.x/v1/health', 'web'),
+        ('Bash', 'ls -la; grep -c TODO src/*.py', 'shell'),
+        ('Bash', 'git status', 'shell'),
+        ('mcp__server__anything', 'x', 'other'),
+        ('NothingSuchTool', '', 'other'),
+    ]
+    bad = [(t, a, want, tool_stats_time_classify(t, a)) for t, a, want in cases
+           if tool_stats_time_classify(t, a) != want]
+    assert not bad, bad
+
+
+def test_classify_table_is_data_and_first_match_wins():
+    """The table is a plain tuple of rows over the fixed category set; the order is the priority."""
+    assert all(len(row) == 3 for row in TOOL_STATS_TIME_RULES)
+    assert {row[2] for row in TOOL_STATS_TIME_RULES} <= set(TOOL_STATS_TIME_ORDER)
+    assert TOOL_STATS_TIME_RULES[-1] == ('', '', 'other')      # the catch-all stands last
+    # a backgrounded pytest is TEST work, not a subagent wait: the tests row precedes the wait rows
+    assert (TOOL_STATS_TIME_ORDER.index('tests')
+            < TOOL_STATS_TIME_ORDER.index('subagent'))
+    assert tool_stats_time_classify('Bash', 'pytest -q') == 'tests'
+
+
+def test_generated_series_follow_the_table():
+    """The widget rows are generated from the category table — one entry per category, in order."""
+    assert [row['metric'] for row in TOOL_STATS_TIME_SERIES] == ['hr_' + c for c in TOOL_STATS_TIME_ORDER]
+    assert [row['label'] for row in TOOL_STATS_TIME_CATS] == [
+        TOOL_STATS_TIME_CATS[i]['label'] for i in range(len(TOOL_STATS_TIME_ORDER))]
+    assert len({row['kind'] for row in TOOL_STATS_TIME_SERIES}) == len(TOOL_STATS_TIME_ORDER)
+
+
+def test_head_reads_the_arguments_not_a_body():
+    """The head is one line of the command/path, cut short — never a whole body."""
+    assert tool_stats_time_head({'command': 'pytest -q\nmore\nlines'}) == 'pytest -q more lines'
+    assert tool_stats_time_head({'file_path': '/a/b.py'}) == '/a/b.py'
+    assert tool_stats_time_head({'content': 'x' * 300, 'command': 'ls'}) == 'ls'
+    assert len(tool_stats_time_head({'command': 'x' * 400})) == 72
+
+
+# ── the timeline ─────────────────────────────────────────────────────────────────────────────────
+
+def test_tool_call_counts_its_own_gap(tmp_path):
+    """A pytest run counts as tests for exactly its wall time; the rows around it count as model."""
+    records, _ = _collect(tmp_path, [
+        _prompt('run the suite', NOW),
+        _assistant('Bash', {'command': 'pytest -q'}, NOW + 30, 'c1'),
+        _result('c1', NOW + 130),
+        _assistant('Bash', {'command': 'ls'}, NOW + 135, 'c2'),
+        _result('c2', NOW + 140),
+    ], sid='sess-call')
+    tot = _totals(records)
+    assert tot[TOOL_STATS_TIME_ORDER.index('tests')] == 100.0
+    assert tot[TOOL_STATS_TIME_ORDER.index('shell')] == 5.0
+    # the prompt → the first tool call, and the result → the next call: the model's clock
+    assert tot[TOOL_STATS_TIME_ORDER.index('model')] == 35.0
+    assert tot[TOOL_STATS_TIME_SPAN] == 140.0 - 0.0
+    assert tot[TOOL_STATS_TIME_IDLE] == 0.0
+
+
+def test_human_wait_is_capped_and_the_rest_is_idle(tmp_path):
+    """A turn that ends and is answered the next day counts 30 minutes of wait, not a day."""
+    records, _ = _collect(tmp_path, [
+        _prompt('go', NOW),
+        _assistant(None, None, NOW + 10, name='PushNotification'),      # a text-only turn end
+        _prompt('and now?', NOW + 40000),
+    ], sid='sess-wait')
+    tot = _totals(records)
+    assert tot[TOOL_STATS_TIME_ORDER.index('human')] == TOOL_STATS_TIME_WAIT_CAP
+    assert tot[TOOL_STATS_TIME_IDLE] == 40000 - TOOL_STATS_TIME_WAIT_CAP - 10
+    assert tot[TOOL_STATS_TIME_SPAN] + tot[TOOL_STATS_TIME_IDLE] == 40000.0
+
+
+def test_parallel_calls_split_the_gap(tmp_path):
+    """Two calls open at once share one gap: the sum is the wall time, never twice of it."""
+    rows = [{'type': 'assistant', 'timestamp': _ts(NOW + 10), 'isSidechain': False,
+             'message': {'content': [
+                 {'type': 'tool_use', 'id': 'a', 'name': 'Read', 'input': {'file_path': '/x'}},
+                 {'type': 'tool_use', 'id': 'b', 'name': 'Read', 'input': {'file_path': '/y'}}]}},
+            _result('a', NOW + 30), _result('b', NOW + 30)]
+    records, _ = _collect(tmp_path, rows, sid='sess-parallel')
+    tot = _totals(records)
+    assert tot[TOOL_STATS_TIME_ORDER.index('files')] == 20.0      # 10 s each, not 20 s each twice
+    assert tot[TOOL_STATS_TIME_SPAN] == 20.0
+
+
+def test_background_job_counts_only_the_wait_it_closes(tmp_path):
+    """A backgrounded run is credited at its notification, under ITS OWN category."""
+    rows = [_prompt('go', NOW),
+            _assistant('Bash', {'command': 'pytest -q'}, NOW + 10, 'bg1', background=True),
+            _result('bg1', NOW + 11),                                   # the launch answers at once
+            _text(NOW + 12),                              # the model answers, then goes quiet
+            {'type': 'user', 'timestamp': _ts(NOW + 312), 'isSidechain': False,
+             'turnOrigin': 'task_notification', 'promptSource': 'system',
+             'message': {'content': '<task-notification>\n<task-id>bg1</task-id>\n'
+                                    '<tool-use-id>bg1</tool-use-id>\n</task-notification>'}},
+            ]
+    records, _ = _collect(tmp_path, rows, sid='sess-bg')
+    tot = _totals(records)
+    assert tot[TOOL_STATS_TIME_ORDER.index('tests')] == 300.0 + 1        # the notification's wait
+    assert tot[TOOL_STATS_TIME_ORDER.index('model')] >= 1.0
+    # the job was alive for 302 s and the session was NOT waiting for it for 302 s of model work:
+    # the total never exceeds the wall span of the transcript
+    assert tot[TOOL_STATS_TIME_SPAN] <= 312.0 + 1e-6
+
+
+def test_sidechain_rows_are_skipped(tmp_path):
+    """A subagent's own rows inside the parent file do not add a second clock."""
+    rows = [_prompt('go', NOW),
+            _assistant('Agent', {'prompt': 'sub'}, NOW + 10, 'ag'),
+            {'type': 'assistant', 'timestamp': _ts(NOW + 40), 'isSidechain': True,
+             'message': {'content': [{'type': 'tool_use', 'id': 'x', 'name': 'Bash',
+                                      'input': {'command': 'sleep 60'}}]}},
+            {'type': 'user', 'timestamp': _ts(NOW + 100), 'isSidechain': True,
+             'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'x'}]}},
+            _result('ag', NOW + 110)]
+    records, _ = _collect(tmp_path, rows, sid='sess-side')
+    tot = _totals(records)
+    assert tot[TOOL_STATS_TIME_ORDER.index('subagent')] == 100.0
+    assert tot[TOOL_STATS_TIME_ORDER.index('shell')] == 0.0
+
+
+def test_cache_skips_an_unchanged_file_and_follows_a_grown_one(tmp_path):
+    """An unchanged transcript is not parsed again; appended rows continue from the offset."""
+    rows = [_prompt('go', NOW), _assistant('Bash', {'command': 'ls'}, NOW + 10, 'c1'),
+            _result('c1', NOW + 20)]
+    records, cache_path = _collect(tmp_path, rows, sid='sess-cache')
+    path = next(iter(json.loads(open(cache_path, encoding='utf-8').read())))
+    state = json.loads(open(cache_path, encoding='utf-8').read())[path]
+    assert state['v'] == TOOL_STATS_TIME_CACHE_V and state['offset'] > 0
+    stamp = (state['mtime'], state['size'])
+    # append: the new call counts, the old seconds do not double
+    with open(path, 'a', encoding='utf-8') as out:
+        out.write(json.dumps(_assistant('Bash', {'command': 'pytest -q'}, NOW + 30, 'c2')) + '\n')
+        out.write(json.dumps(_result('c2', NOW + 90)) + '\n')
+    os.utime(path, stamp)      # same mtime on purpose: size moved, the cache must re-stat it
+    records = tool_stats_time_collect(since=0.0, cache_path=cache_path,
+                                      index={'sess-cache': path})
+    tot = _totals(records)
+    assert tot[TOOL_STATS_TIME_ORDER.index('tests')] == 60.0
+    assert tot[TOOL_STATS_TIME_ORDER.index('shell')] == 10.0
+
+
+def test_buckets_per_day_project_and_hour(tmp_path):
+    """The section buckets: additive hours per category, the hour profile, the ops item map."""
+    rows = [_prompt('go', NOW),
+            _assistant('Bash', {'command': 'pytest -q src/x_test.py'}, NOW + 60, 'c1'),
+            _result('c1', NOW + 4260),
+            _assistant('Bash', {'command': 'git push'}, NOW + 4300, 'c2'),
+            _result('c2', NOW + 4420)]
+    records, _ = _collect(tmp_path, rows, sid='sess-bucket')
+    data, items = {}, {}
+    tool_stats_time_buckets(records, data, items)
+    day = time.strftime('%Y-%m-%d', time.localtime(NOW))
+    bucket = data[day]['(unknown)'] if '(unknown)' in data.get(day, {}) else None
+    assert bucket, data.keys()
+    assert abs(bucket['hr_tests'] - 4200.0 / 3600.0) < 0.01
+    assert abs(bucket['hr_land'] - 120.0 / 3600.0) < 0.01
+    assert abs(bucket['hr_total'] - 4420.0 / 3600.0) < 0.02
+    assert 'hr_human' not in bucket      # a zero category is not embedded at all
+    assert abs(bucket['hr_active'] - bucket['hr_total']) < 0.002
+    assert bucket['sessions'] == ['sess-bucket']
+    # the hour profile is keyed by the hour of the gap's START, its columns by the category order
+    assert set(bucket['profile']) <= {f'{h:02d}' for h in range(24)}
+    row = bucket['profile'][time.strftime('%H', time.localtime(NOW))]
+    assert len(row) == len(TOOL_STATS_TIME_ORDER)
+    # the ops table: one row per operation with its seconds and readable meta
+    assert len(items['ops']) == 2
+    land = next(meta for meta in items['ops'].values() if meta['cat_id'] == 'land')
+    assert land['project'] == '(unknown)' and land['head'] == 'git push'
+    assert 'when' in land and 'head' in land
+    assert sorted(row[0] for row in data[day]['(unknown)']['ops'].values()) == [120.0, 4200.0]
+    # the duration lists feed the median tiles
+    assert sorted(bucket['tool_durs']) == ['land', 'tests']
+
+
+def test_project_resolves_from_the_transcript_cwd(tmp_path):
+    """The session's project is the cwd resolved to its main repo, like every other section."""
+    root = tmp_path / 'proj'
+    root.mkdir()
+    (root / '.git').mkdir()
+    rows = [_prompt('go', NOW), _assistant('Bash', {'command': 'ls'}, NOW + 5, 'c1'),
+            _result('c1', NOW + 15)]
+    for row in rows:
+        row['cwd'] = str(root)
+    records, _ = _collect(tmp_path, rows, sid='sess-proj', project_root=str(tmp_path))
+    assert records['sess-proj']['project'] == 'proj'
+    data, items = {}, {}
+    tool_stats_time_buckets(records, data, items)
+    assert 'proj' in {p for day in data.values() for p in day}
+
+
+def test_show_queries_hides_the_command_head(tmp_path):
+    """The shareable page: a command head reduces to its top words."""
+    rows = [_prompt('go', NOW),
+            _assistant('Bash', {'command': 'pytest tests/test_rendering_pipeline.py'}, NOW + 5, 'c1'),
+            _result('c1', NOW + 405)]
+    records, _ = _collect(tmp_path, rows, sid='sess-privacy')
+    data, items = {}, {}
+    tool_stats_time_buckets(records, data, items, show_queries=False)
+    head = next(iter(items['ops'].values()))['head']
+    assert 'test_rendering_pipeline' not in head and 'pytest' in head
+
+
+def test_no_prompt_or_answer_text_leaves_the_collector(tmp_path):
+    """Privacy: the model carries categories, seconds and heads — never a conversation."""
+    rows = [_prompt('the plan is to leak this sentence', NOW),
+            _assistant('Bash', {'command': 'ls'}, NOW + 5, 'c1'),
+            _result('c1', NOW + 15, text='the file listing body'),
+            {'type': 'assistant', 'timestamp': _ts(NOW + 20), 'isSidechain': False,
+             'message': {'content': [{'type': 'text', 'text': 'a secret answer'}]}}]
+    records, _ = _collect(tmp_path, rows, sid='sess-quiet')
+    blob = json.dumps(records)
+    for leak in ('the plan is to leak', 'a secret answer', 'the file listing body'):
+        assert leak not in blob
+    data, items = {}, {}
+    tool_stats_time_buckets(records, data, items)
+    assert 'the plan is to leak' not in json.dumps({'d': data, 'i': items})
+
+
+def test_collect_is_failure_soft(tmp_path):
+    """A transcript that vanishes mid-read and a broken line never raise."""
+    root = tmp_path / 'projects' / '-gone'
+    root.mkdir(parents=True)
+    path = root / 'gone.jsonl'
+    path.write_text('{broken json\n' + json.dumps(_prompt('go', NOW)) + '\n', encoding='utf-8')
+    records = tool_stats_time_collect(since=0.0, cache_path=str(tmp_path / 'c.json'),
+                                      index={'gone': str(path)})
+    assert records == {} or 'gone' in records          # either way: no exception
+
+
+# ── the fixtures below, so every public test stands above the private helpers ────────────────
+
+def _ts(moment):
+    """An epoch as the transcript writes it (ISO in UTC, milliseconds)."""
+    return time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(moment)) + '.000Z'
+
+
+def _assistant(tool, args=None, moment=0.0, call_id='c1', background=False, name=None):
+    """One assistant row with a single tool_use block."""
+    tool = name or tool
+    args = dict(args or {})
+    if background:
+        args['run_in_background'] = True
+    return {'type': 'assistant', 'timestamp': _ts(moment), 'isSidechain': False,
+            'message': {'content': [{'type': 'tool_use', 'id': call_id, 'name': tool,
+                                     'input': args}]}}
+
+
+def _result(call_id='c1', moment=0.0, text='ok'):
+    """One user row carrying the tool_result that closes `call_id`."""
+    return {'type': 'user', 'timestamp': _ts(moment), 'isSidechain': False,
+            'message': {'content': [{'type': 'tool_result', 'tool_use_id': call_id,
+                                     'content': text}]}}
+
+
+def _text(moment=0.0):
+    """An assistant row with no tool call: the turn ends here."""
+    return {'type': 'assistant', 'timestamp': _ts(moment), 'isSidechain': False,
+            'message': {'content': [{'type': 'text', 'text': 'done for now'}]}}
+
+
+def _prompt(text, moment=0.0, origin='human', source='typed'):
+    """A real human prompt row."""
+    row = {'type': 'user', 'timestamp': _ts(moment), 'isSidechain': False,
+           'message': {'content': text}}
+    if origin:
+        row['turnOrigin'] = origin
+    if source:
+        row['promptSource'] = source
+    return row
+
+def _collect(tmp_path, rows, sid='sess-a', cache='cache.json', project_root=''):
+    """Run the collector over one synthetic transcript; returns (records, cache path)."""
+    root = tmp_path / 'projects' / ('-' + sid)
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / f'{sid}.jsonl'
+    with open(path, 'w', encoding='utf-8') as out:
+        for row in rows:
+            out.write(json.dumps(row) + '\n')
+    cache_path = str(tmp_path / cache)
+    records = tool_stats_time_collect(since=0.0, cache_path=cache_path, root=project_root,
+                                      index={sid: str(path)})
+    return records, cache_path
+
+
+def _totals(records):
+    tot = [0.0] * TOOL_STATS_TIME_COLS
+    for info in records.values():
+        for row in info['rows'].values():
+            for i, value in enumerate(row):
+                tot[i] += float(value or 0)
+    return tot

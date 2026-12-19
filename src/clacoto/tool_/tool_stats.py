@@ -72,6 +72,8 @@ from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
 from clacoto.tool_.tool_stats_retro import tool_stats_retro_collect
+from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATS, TOOL_STATS_TIME_SERIES,
+                                          tool_stats_time_buckets, tool_stats_time_collect)
 from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
                                             tool_stats_tests_collect)
@@ -93,7 +95,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 19  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 20  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -152,6 +154,15 @@ TOOL_STATS_MODEL_VERSION = 19  # 5: the All tools table declares value `tabs` (o
                               #    serves `/about.html` and its sidebar links there. The `about`
                               #    flag stays (it gates that item), and the copy beside the report
                               #    stays — the written page's link lands on it from `file://` too
+                              # 20: the base-owned Time section (Usage, between Recipes and Retro) —
+                              #    where the time of the Claude Code sessions goes. Day buckets carry
+                              #    `hr_<category>` additive hours (the fixed set of
+                              #    `tool_stats_time.TOOL_STATS_TIME_ORDER`) plus `hr_total`/
+                              #    `hr_active`/`hr_wait`; the item map `profile` (hour of day → the
+                              #    same category columns) and `ops` (the longest single operations,
+                              #    rows [seconds], meta when/project/cat/head) feed the new `donut`
+                              #    and `hourbars` widgets; `tool_durs` keeps the land and test op
+                              #    seconds for the median tiles; the `Retro` section moves to order 6
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -266,7 +277,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      interval: str = '', since: str = '', until: str = '',
                      show_queries: bool = True, journal_path: str = '',
                      tokens_cache_path: str = '', outcome_cache_path: str = '',
-                     record_coverage: bool = False) -> dict:
+                     time_cache_path: str = '', record_coverage: bool = False) -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -297,6 +308,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         tokens_cache_path: the transcript token cache file for tests; empty — the default layout.
         outcome_cache_path: the transcript outcome parse cache file for tests; empty — the default
             layout (`~/.cache/clacoto/stats-outcomes.json`, categories and timestamps only).
+        time_cache_path: the transcript time parse cache for tests; empty — the default layout
+            (`~/.cache/clacoto/stats-time.json`, categories, seconds and command heads only).
         record_coverage: True lets this read append the Tests page's fresh coverage snapshots it
             just counted (one `tests.coverage` event per repo per day) so the trend has history;
             default False — the model is a pure read. Only the machine-wide refresh (`cct stats
@@ -423,6 +436,15 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # reads them through `_tool_stats_aggregate`, the page never sees them.
     tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
                               tokens_data, tokens_items)
+    # Time (owner 19.12): where the wall clock of the Claude Code sessions goes. The SAME
+    # transcripts the token feed reads, read once more for their timestamps: every tool_use closes
+    # at its tool_result (one operation, one category), a gap after a turn ends is a wait, anything
+    # else is the model writing. The categories are `tool_stats_time`'s data table, never a branch
+    # of code; a background job counts only for the stretch the session waited on it, so no second
+    # is ever credited twice (docs/tool_report.md §2, Time).
+    time_sessions = tool_stats_time_collect(since=since_ts, cache_path=time_cache_path,
+                                            project=short if project else '', root=root)
+    tool_stats_time_buckets(time_sessions, data['time'], items['time'], show_queries=show_queries)
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
     # Code lint: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
@@ -474,7 +496,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             widget['label'] = f"{ext['title']}: {first.get('label', first.get('id', 'KPI'))}"
             overview['widgets'].append(widget)
     start = (datetime.fromtimestamp(since_ts).date() if days
-           else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens))
+           else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens,
+                                       time_sessions))
     if not days:
         # "all": an extension may carry older history than the base sources — cover its days too.
         for section in sections:
@@ -1318,7 +1341,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
 
     A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `eventbars`, `bar`, `table`,
     `list`, `funnel`, `searchlog`, `console`, `recipelog`, `chainlog`, `execlog`, `candidates`,
-    `gaps`); `metric`/`num`/`den`
+    `gaps`, `donut`, `hourbars`); `metric`/`num`/`den`
     name per-day bucket metrics, `items` a per-day item
     map, `source` another section's buckets (the Projects rollup), `stat` a duration quantile
     (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
@@ -1331,6 +1354,12 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     narrow content; `left_below` cards stack under the left chart in both flows.
     Every section carries a one-line `description` — what the page shows, read next to its title by
     the dashboard (≤ 60 characters, no trailing period; the shape guard is in `tool_stats_test`).
+    A `donut` is the round share of one fixed taxonomy: it names its slices either as `metrics`
+    (`[{label, metric, kind}]` — the Time page's categories over the day buckets) or as `items`
+    with a `value` metric (the per-project share); the renderer draws the ring, the legend of
+    values and percents, and the hover. An `hourbars` widget is the stacked profile of an item map
+    whose rows are tuples aligned to a fixed list (`cats: [{label, kind}]`), plotted per key of the
+    map — the Time page's hour-of-day reading. Both are data, never template code.
     A timeseries series may name `num`/`den` instead of `metric` — a per-day RATIO pooled over the
     projects of the day before dividing (summing percents across projects would lie); a
     timeseries may carry `refs` — horizontal reference lines at the interval max of a named
@@ -1389,6 +1418,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             # folded in at collect time like an extension's first KPI).
             {'type': 'kpi', 'id': 'retro_gaps', 'label': 'Tool-gap candidates',
              'items': 'gaps', 'agg': 'keys', 'source': 'retro', 'invert': True},
+            # The Time page's key number on the Overview (a base section — declared here, not folded
+            # in at collect time like an extension's first KPI).
+            {'type': 'kpi', 'id': 'time_human', 'label': 'Human wait', 'num': 'hr_human',
+             'den': 'hr_total', 'format': 'pct', 'source': 'time', 'invert': True},
             {'type': 'kpi', 'id': 'active_projects', 'label': 'Active projects',
              'agg': 'active_projects'},
             # Owner 18.12: the plain "Runs" line splits into WHAT kind of work the day held —
@@ -1674,7 +1707,76 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         # improve tools — same intent, one row, counts per source, "improve <tool>" when a near
         # existing tool answers it (the search's own top hit, else the shared scorer). It rides the
         # Usage group right after Recipes: this is the feedback loop for search/tools/recipes.
-        {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 5,
+        # The Time page (owner 19.12): where the wall clock of the Claude Code sessions goes. The
+        # categories are `tool_stats_time`'s DATA TABLE, so the chart rows below are generated from it
+        # — a new category is a new row there and lands in the donut, the day chart and the hour
+        # profile without a line of page code. Day buckets carry additive HOURS (`hr_<category>`,
+        # `hr_total`, `hr_active`, `hr_wait`); the item map `profile` is hour-of-day → the same
+        # category columns; `ops` is the longest single operations with their seconds.
+        {'id': 'time', 'title': 'Time', 'group': 'Usage', 'order': 5,
+         'description': 'Where session time goes: tools, tests, waits, thinking',
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'time_share',
+                    'left_below': ['time_projects'], 'right': ['time_hour'],
+                    'below': ['time_day', 'time_ops', 'time_note']},
+         'widgets': [
+            {'type': 'kpi', 'id': 'session_hours', 'label': 'Session hours',
+             'metric': 'hr_total', 'format': 'hour'},
+            {'type': 'kpi', 'id': 'active_hours', 'label': 'Active hours',
+             'metric': 'hr_active', 'format': 'hour'},
+            {'type': 'kpi', 'id': 'in_tests', 'label': 'In tests', 'num': 'hr_tests',
+             'den': 'hr_total', 'format': 'pct'},
+            {'type': 'kpi', 'id': 'human_wait', 'label': 'Human wait', 'num': 'hr_human',
+             'den': 'hr_total', 'format': 'pct', 'invert': True},
+            {'type': 'kpi', 'id': 'median_land', 'label': 'Median land time', 'stat': 'median',
+             'dur_key': 'land', 'format': 'dur', 'invert': True},
+            # the time nobody spent: sessions that stayed open past the wait cap
+            {'type': 'kpi', 'id': 'left_open', 'label': 'Left open', 'metric': 'hr_wait',
+             'format': 'hour', 'invert': True},
+            # (1) the round chart: the biggest slice IS the answer to "what eats the time".
+            {'type': 'donut', 'id': 'time_share', 'title': 'Where the time goes',
+             'metrics': TOOL_STATS_TIME_SERIES, 'format': 'hour', 'center': 'counted'},
+            # (2) the same split over the window: one stacked bar per day, categories stacked.
+            {'type': 'timeseries', 'id': 'time_day', 'title': 'Time per day by category',
+             'style': 'stack', 'format': 'hour', 'series': [
+                 {'label': s['label'], 'metric': s['metric'], 'kind': s['kind']}
+                 for s in TOOL_STATS_TIME_SERIES]},
+            # (2b) the same split by hour of day — the reading a 24h window asks for.
+            {'type': 'hourbars', 'id': 'time_hour', 'title': 'Time by hour of day',
+             'items': 'profile', 'cats': TOOL_STATS_TIME_CATS, 'format': 'hour'},
+            # (4) which project the time went to.
+            {'type': 'donut', 'id': 'time_projects', 'title': 'Share per project',
+             'items': 'projects', 'value': 'hr_total', 'format': 'hour',
+             'center': 'all projects'},
+            # (3) the longest single operations the window held.
+            {'type': 'table', 'id': 'time_ops', 'title': 'The longest single operations',
+             'items': 'ops', 'cap': 10,
+             'columns': [{'label': 'When', 'key': 'when'}, {'label': 'Project', 'key': 'project'},
+                         {'label': 'Category', 'key': 'cat'}, {'label': 'Operation', 'key': 'head'},
+                         {'label': 'Duration', 'key': 0, 'format': 'dur'}]},
+            {'type': 'list', 'id': 'time_note', 'title': 'How to read this', 'lines': [
+                'One timeline per session: every second between two transcript rows is credited to '
+                'exactly one category, so nothing is counted twice. A tool call owns the gap until '
+                'its result lands (parallel calls split it); a gap that ends at a human prompt is '
+                'the human wait; a gap that ends at a task notification is the session waiting on '
+                'the background job it names; anything else is the model thinking and writing.',
+                'A background task, a subagent and a `dsh-board wait` count ONLY for the stretch the '
+                'session blocked on them — never for the whole time they were alive. A subagent\u2019s '
+                'own rows are skipped: the parent\u2019s wait on the Agent tool is the one segment that '
+                'covers them.',
+                'A session left open stops the clock: a human wait counts up to 30 minutes per gap, a '
+                'model gap up to an hour, and the rest is nobody\u2019s work (`hr_wait`, the "Left '
+                'open" tile) — so `Session hours` is the time the session SPENT, not the time its '
+                'window stayed open. Two sessions running at once each count their own clock: the '
+                'tile reads SESSION hours.',
+                'The categories come from one data table in the base (`tool_stats_time.'
+                'TOOL_STATS_TIME_RULES`: pattern \u2192 category, first match wins, unknown \u2192 other). '
+                'Move a shape of work by editing a row there; the page follows.',
+                'Source: the Claude Code transcripts (~/.claude/projects/*/*.jsonl) \u2014 timestamps, '
+                'tool names and a 72-character command head, nothing else. No prompt text, no '
+                'command body, no file content; `--hide-queries` reduces the heads to top words.'],
+            },
+        ]},
+        {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 6,
          'description': 'Ranked candidates to create or improve tools',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'retro_day',
                     'left_below': ['suggestions'], 'right': ['friction', 'sinks'],
@@ -2636,11 +2738,15 @@ def _tool_stats_cap_items(data: dict, items: dict) -> None:
 
 
 def _tool_stats_first_date(events: list, recipes: list, miss_rows: list, now: float,
-                           journal: list | None = None, tokens: dict | None = None):
+                           journal: list | None = None, tokens: dict | None = None,
+                           time_sessions: dict | None = None):
     """The earliest day with data — the start of the day list for an "all" collection."""
     stamps = [float(r.get('t') or 0) for r in (*events, *recipes, *miss_rows, *(journal or []))
               if r.get('t')]
     stamps += [float(info.get('first_t') or 0) for info in (tokens or {}).values()
+               if info.get('first_t')]
+    # the Time section's own transcripts: an old session the journals forgot still has a clock
+    stamps += [float(info.get('first_t') or 0) for info in (time_sessions or {}).values()
                if info.get('first_t')]
     return datetime.fromtimestamp(min(stamps) if stamps else now).date()
 

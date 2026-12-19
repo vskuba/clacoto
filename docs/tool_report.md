@@ -60,12 +60,17 @@ keeps the legacy markdown/HTML/PDF path (`tool_stats_collect` → `tool_stats_re
 The live HTML report is a set of sections, each a list of widgets over per-day buckets. A section is
 data plus a widget spec — never template code; a new section adds a collector and a spec, not a
 renderer. The widget vocabulary is fixed: `kpi` (value + delta), `timeseries`, `bar` (top-N),
-`table` (sortable), `list`, `funnel`, `searchlog` (console-style search lines), `recipelog`
+`table` (sortable), `list`, `funnel`, `donut` (the round share of one fixed taxonomy, with the
+legend of values and percents), `hourbars` (one stacked bar per key of an item map whose rows are
+tuples — the hour-of-day profile), `searchlog` (console-style search lines), `recipelog`
 (console-style saved recipe chains), `chainlog` (console-style chains the search assembled),
 `execlog` (console-style chains actually executed), `candidates` (executed chains worth saving,
 each with a copyable `tool_recipe_save` command) — one renderer each in the layout. Every series and bar names a
 semantic **`kind`** — the volume tiers `neutral`/`volume` (blue), `neutral2` (pale blue),
-`neutral3` (petrol), `neutral4` (violet) for plain counts, and the verdicts `failure`/`miss`/`deny`
+`neutral3` (petrol), `neutral4` (violet) for plain counts, the verdicts `failure`/`miss`/`deny`
+(pale pink) and — for a taxonomy wider than the seven semantic hues — the categorical slots
+`cat7`…`cat10` (`--cat-7`…`--cat-10`, one colour per category, so the Time page's ten categories
+never share a fill),
 (pale pink), `success` (green), `warning` (amber) — and the renderer picks the palette token by
 meaning, never by series index, so a new section inherits the one colour scheme (the `--neutral`,
 `--neutral2`, `--neutral3`, `--neutral4`, `--failure`, `--success`, `--warning` theme tokens, light
@@ -152,6 +157,7 @@ chain never widens the page.
 | Recipes | chains-assembled-by-search / executed-chains (distinct + total) / saved-recipes / candidates KPIs, a console-style list of chains the search assembled (per-step verdict, "saved ✓", ×N, newest first), a console-style list of chains actually executed (count, projects, "after search ✓", most frequent first), the save candidates with the search phrases behind each chain (distinct queries most frequent first, ×N per phrase, top 5 with "+N more"; "no search before this chain" when none preceded it) and copyable `tool_recipe_save` commands (refs resolved to an existing file:function, else "needs manual refs"), the saved `.recipe` chains (honest empty state at zero) and a "how to read this" note | the find show journal (`recipes.jsonl`, 2+ steps — assembled chains) + the usage runs (the Tools source, deduped with the unified journal's `tool.run`; a new find cuts a chain) + the real `.recipe/*.jsonl` stores of every known project root (read-only) |
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
 | Deploy / integrate | runs / ok-runs / failed-runs / lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns (a step that only ever skipped is hidden) | the unified journal `deploy.integrate` |
+| Time (Usage, between Recipes and Retro) | the **donut** of where the counted time went (one slice per category, the legend carries the value and the percent, the hole the total), a **stacked per-day** chart of the same categories, an **hour-of-day profile** (`hourbars`, one stacked bar per hour of the day summed over the window — the reading a 24h window asks for), a **donut per project**, the **ten longest single operations** table (when, project, category, command head, duration) and the KPIs session hours / active hours / % in tests / % human wait / median land time / left open | the Claude Code transcripts (`~/.claude/projects/*/*.jsonl`), read through `claude_session_transcript_index` and cached by device/inode/mtime/size + offset (`~/.cache/clacoto/stats-time.json`): every `tool_use` closes at its `tool_result`, every gap between two rows belongs to one owner — see § 2.5 |
 | Tests (Quality group) | tests-now / suite-runs / fast-runs / pass-rate / coverage / median / p95 / failing / run-peak / worker-peak KPIs, a **memory** timeseries (the summed worker peaks and the top worker per full-suite run, with dashed `refs` reference lines for the run's `MemoryMax` cap and its 85 % look share), a runs-per-day chart plotting the total against the `fast`-started subset, a runs-by-trigger stacked chart, a **coverage** timeseries (a `num`/`den` ratio — tool modules with a co-located `*_test.py` over all of them, pooled per day), a duration and a test-count chart, a heaviest-runs table (per run: summed total + worker), a "how to read this" note, plus the kept failing-run console and slowest-test tables | the unified journal `tests.run` / `tests.memory` / `tests.coverage` events (+ the `deploy.integrate` test-step backfill); coverage is counted from the repo's own `.py` tree |
 
 The terminal summary (`tool_stats_summary`) prints twelve KPI lines with deltas against the previous
@@ -196,7 +202,66 @@ only, the same discipline as the token cache, so an unchanged transcript is not 
 command is inspected only to tell cct/clacoto and dsh-board from ordinary shell work; the command text
 is never stored. Only the sessions that have a find are read.
 
-**Deploy.** A run is a batch of `deploy.integrate` step events of one repo (consecutive steps within
+### 2.5 Time — where the session clock goes
+
+The Time section is the one page that reads the transcripts for their **timestamps**, not their
+tokens (`tool_stats_time`, on the same reader and the same cache discipline as the token feed).
+Every tool call is measured `tool_use` → its `tool_result`; every gap between two consecutive rows
+has an owner too. The result is one fixed, small set of categories (`TOOL_STATS_TIME_ORDER`):
+`model` (thinking and writing between results), `human` (a turn's end → the next prompt, and an
+`AskUserQuestion`), `tests` (pytest, `tests_.tests_sandbox`, `clacoto.tests_`, phpunit/artisan test,
+jest, `go test`, `npm test`), `land` (`deploy_integrate`, `git push`/`merge`/`rebase`/`worktree`/
+`cherry-pick`/`tag`, `gh pr merge`, `gh run watch`, CircleCI), `subagent` (`Agent`/`Task`,
+`dsh-board`, `job_output`/`job_kill`), `build` (pip/uv/npm/composer install, docker build, make,
+cargo, tsc), `files` (Read/Write/Edit/Glob/Grep), `web` (WebFetch/WebSearch, an http curl),
+`shell` (every other Bash) and `other` (a tool the table says nothing about — the unknown, never
+dropped).
+
+**The classifier is a data table.** `TOOL_STATS_TIME_RULES` holds rows
+`(tool pattern, argument pattern, category)`, checked in order, FIRST MATCH WINS, over the tool name
+and the head of its arguments (the command, the path, the query — never a body); nothing matched,
+`other`. A new shape of work is a new row, and the widgets follow: the donut's slices, the day
+chart's series and the hour profile's columns are generated from that table
+(`TOOL_STATS_TIME_SERIES`/`TOOL_STATS_TIME_CATS`), so no page code names a category. The table is
+pinned on fixtures in `tool_stats_time_test.py`; a rule change raises `TOOL_STATS_TIME_CACHE_V` so
+the parse cache recomputes instead of serving half-old numbers.
+
+**No second count of the same second.** One timeline is summed per session, so the categories are a
+partition of the session's counted span, never a sum of overlapping intervals:
+
+* parallel `tool_use` blocks in one assistant row **split** the gap to their results evenly;
+* a **background task** (`run_in_background`, a `dsh-board wait`, a subagent) is credited only for
+  the stretch the session actually blocked on it — the gap that closes at its `tool_result`, or the
+  `<task-notification>` row that names its `tool-use-id` (which is how the wait finds the job's own
+  category). Whatever the session did while the job ran is credited to that work instead;
+* a subagent's own rows (`isSidechain`) are **skipped** — the parent's wait on the `Agent` tool is
+  the one segment that counts them;
+* a **session left open stops the clock**: a human wait counts up to `TOOL_STATS_TIME_WAIT_CAP`
+  (30 min) per gap and the rest lands in `hr_wait` (nobody's work), so `hr_total` is the time the
+  session spent and the "Left open" tile is the honest remainder. Two sessions open at once each
+  count their own clock — the tile reads SESSION hours.
+
+**The buckets** are per day×project, additive: `hr_<category>` hours, plus `hr_total`, `hr_active`
+(the counted time without the human wait) and `hr_wait`. `tool_durs` carries the measured `land`
+and `tests` op seconds, so the median land tile is a duration quantile exactly like the Tools page's
+median run time. The item maps keep their column meaning across days: `profile` is hour-of-day
+(`'00'`…`'23'`) → the tuple of `TOOL_STATS_TIME_ORDER` in hours — **the shape a 24h window reads**
+(the window card reuses it rather than inventing a second one) — and `ops` is one operation →
+its seconds, with the static meta (when, project, category, command head, session) in `items`. Ops
+are capped to the `TOOL_STATS_TIME_OPS_KEEP` longest of the window; each transcript keeps
+`TOOL_STATS_TIME_OPS_PER_SESSION`.
+
+**Privacy.** Timestamps, tool names, category seconds and a 72-character command head — no prompt
+text, no answer text, no command body, no file content; `--hide-queries` reduces the heads to top
+words like every other text widget.
+
+**Two widget kinds arrived with the page** (`donut`, `hourbars`): a closed taxonomy is coloured by
+TAXONOMY SLOT, not by verdict, so the layout carries a categorical ramp (`--cat-7`…`--cat-10`,
+theme-aware like the rest) and one category keeps its colour in the ring, the day stack and the
+profile. The donut's legend states the value and the percent of every slice; the hole states the
+counted total.
+
+ (consecutive steps within
 `TOOL_STATS_DEPLOY_RUN_GAP`, 600 s); it is OK when no step failed. The **Lands** KPI counts successful
 `land` steps. The integration loop never pushes by design, but the payload carries no commit or branch,
 so pushed-vs-held cannot be derived from the journal — the report does not claim it (the former
