@@ -319,9 +319,10 @@ def outcome_from_retro(project, retro_dict: dict, session: str = '') -> list:
     A dsh answer carries a ```retro {searched_not_found, hand_written, ...}``` block (design §7.3):
     `searched_not_found` entries ({query, what_i_did_instead}) become own-code drafts (answer-only
     when nothing was done instead), `hand_written` entries ({what, where}) become own-code drafts
-    with the helper's place as a Look reference. These are explicit drafts (source `retro`) — they
-    still earn trust by repetition or `--note`, never a green check on an inference. Wiring the
-    retro reader into dsh is a later card; this is the function it will call.
+    with the helper's place as a Look reference. These are explicit drafts (source `retro`) — a
+    stated outcome is trusted at its first finalization (the lint gates the write, a restatement,
+    `--note`, drift or the dashboard forget heal it); an inference still earns trust by repetition
+    only. Wiring the retro reader into dsh is a later card; this is the function it will call.
 
     Args:
         project: the project root (a path); a worktree resolves to the main checkout.

@@ -3,8 +3,10 @@ turn once with the exact `--note` commands and the confirm/skip instruction, so 
 (a Stop `systemMessage` would reach the human only). Silent on stop_hook_active, in a DSH subagent/card
 session, outside a .clacoto/ project, under TOOL_USAGE_OFF and under its valve; failure-soft.
 
-The draft is put into the store by hand (a retro statement) — the gate is responsible for the block
-shape and the silence conditions, not for the capture (that is `outcome_draft_refresh`'s test).
+The draft is put into the store by hand (a retro statement that breaks the lint — a clean statement
+is trusted at once and never reaches the gate, the stated bar of fix 4): the gate is responsible for
+the block shape and the silence conditions, not for the capture (that is `outcome_draft_refresh`'s
+test).
 """
 import pytest
 
@@ -13,6 +15,9 @@ from clacoto.tool_.outcome.outcome import outcome_from_retro
 from clacoto.tool_.outcome.outcome_draft import outcome_draft_note
 
 QUERY = 'capture a screen'
+# A words-only own-code Do must not carry a command body: this statement breaks the `do_body` STOP,
+# so the draft stays unconfirmed — the population the gate asks about.
+INSTEAD = 'ran cct clacoto.demo_.demo_tool by hand'
 
 
 @pytest.fixture
@@ -22,7 +27,7 @@ def project(tmp_path):
     so the fixture states the draft under the same session the Stop event carries."""
     (tmp_path / '.clacoto').mkdir()
     outcome_from_retro(tmp_path, {'searched_not_found': [
-        {'query': QUERY, 'what_i_did_instead': 'wrote a helper by hand'}]}, session='s1')
+        {'query': QUERY, 'what_i_did_instead': INSTEAD}]}, session='s1')
     return tmp_path
 
 
@@ -67,7 +72,7 @@ def test_sessionless_retro_draft_never_blocks(tmp_path):
     must not reach the orchestrator as an 'unconfirmed outcome draft'."""
     (tmp_path / '.clacoto').mkdir()
     outcome_from_retro(tmp_path, {'searched_not_found': [
-        {'query': QUERY, 'what_i_did_instead': 'wrote a helper by hand'}]})   # no session
+        {'query': QUERY, 'what_i_did_instead': INSTEAD}]})   # no session
     assert gate.claude_hook_gate_outcome(_event(tmp_path)) == {}
     assert gate.claude_hook_gate_outcome(_event(tmp_path, session_id='orchestrator-uuid')) == {}
 

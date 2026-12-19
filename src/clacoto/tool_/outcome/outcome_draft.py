@@ -1,7 +1,8 @@
 """The outcome draft lifecycle: auto-capture after a find, promotion, demotion, confirmation.
 
 Search: outcome draft after a find, build a draft from the classifier, promote a draft to trusted,
-demote on drift, confirm with --note, the Stop-hook record check, the Stop confirmation gate block.
+promote a stated retro outcome at once, demote on drift, confirm with --note, the Stop-hook record
+check, the Stop confirmation gate block.
 
 After each find the window closes at the next find of the session, a new user prompt, or 15
 minutes (design §8, the classifier's own window). The cheap Stop-hook record check
@@ -12,10 +13,14 @@ worked (rc 0, no re-search) — and writes it to the project's local store. Heav
 parsing happens only for the finds the watermark has not closed yet.
 
 Trust (design P2): a draft becomes a trusted record when the solver confirms it
-(`outcome_draft_note`, `cct find --note`) or when two identical successful drafts repeat for one
-intent (`OUTCOME_DRAFT_PROMOTE`); a trusted record is demoted when the last three finalized
-drafts all differ from it (drift, design P3). Promotion lints first — a STOP never writes.
-Journal events: `memory.draft` / `memory.trusted` / `memory.demoted` (stats later).
+(`outcome_draft_note`, `cct find --note`), when two identical successful drafts repeat for one
+intent (`OUTCOME_DRAFT_PROMOTE`), or when a STATED outcome — a retro statement, the solver's own
+words (`OUTCOME_DRAFT_PROMOTE_STATED`) — finalizes once: card-driven work produces no LIVE repeats,
+so an inference-only bar would pin its memory empty forever; the statement is trusted as said,
+and a restated correction, a `--note`, drift or the dashboard forget all heal it. A trusted record
+is demoted when the last three finalized drafts all differ from it (drift, design P3). Promotion
+lints first — a STOP never writes. Journal events: `memory.draft` / `memory.trusted` /
+`memory.demoted` (stats later).
 
 The Stop confirmation gate (`hooks/claude_hook/gate/claude_hook_gate_outcome.py`) blocks the turn
 once with `outcome_draft_block` — the unconfirmed-draft lines plus the exact `--note` commands — so
@@ -53,6 +58,19 @@ OUTCOME_DRAFT_KIND_MAP = {'used': 'tool', 'other': 'other-tool', 'own_code': 'ow
                           'answer': 'answer-only'}
 # Identical successful drafts that earn trust without a confirmation (design P2).
 OUTCOME_DRAFT_PROMOTE = 2
+# A STATED outcome — the solver's own words, not an inference — earns trust at once. The card-driven
+# half of this machine's work (DSH board sessions, probe and worktree searches) is synthetic by the
+# live rule and never repeats as a LIVE draft, so an inference-only bar pins every such project's
+# trusted store empty by construction. The alternative — letting card searches count repeats — was
+# rejected as the less safe rule: a card's scratch queries would fabricate repetition evidence in a
+# store that recon showed already misplaced. Here the trust is one person's assertion: a wrong stated
+# outcome can mislead until it is healed, rather than nothing ever being trusted. The healing paths
+# all stay: the promotion lints (a STOP never writes), a restated correction replaces the record, a
+# `--note` confirms over it, drift demotes after three differing finalized drafts, and the dashboard
+# forgets it by id (`tool_usage_memory` forget).
+OUTCOME_DRAFT_PROMOTE_STATED = 1
+# Draft sources whose outcome is a statement, not an inference (see OUTCOME_DRAFT_PROMOTE_STATED).
+OUTCOME_DRAFT_STATED_SOURCES = ('retro',)
 # The finalized drafts kept for the drift test (the last three, design P3).
 OUTCOME_DRAFT_LAST = 3
 # The show check's ceiling: never more than this many lines per Stop (one per new search).
@@ -131,12 +149,18 @@ def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=
                 state = outcome_store_local_load(root, intent) or {}
                 created = not state
                 queries = list(dict.fromkeys((state.get('queries') or []) + [query]))
+                sig = _outcome_draft_sig(record)
                 if float(state.get('find_t') or 0) != moment:
                     state.update({'intent': intent, 'query': query, 'find_t': moment,
                                   'session': sid, 'final': False, 'shown': False})
-                state.update({'record': record, 'sig': _outcome_draft_sig(record),
+                # the source is the record's provenance, not the file's: an auto-captured draft that
+                # replaced a stated one is an inference again, so the stated promotion bar cannot be
+                # reached by the classifier's words alone (only the solver's own statement is stated)
+                same_record = sig == (state.get('sig') or '')
+                state.update({'record': record, 'sig': sig,
                               'worked': worked, 'queries': queries[:OUTCOME_QUERIES_MAX],
-                              'source': state.get('source') or 'auto', 't': now})
+                              'source': (state.get('source') if same_record else '') or 'auto',
+                              't': now})
                 if created:
                     event_kind = 'memory.draft'
                 if closed and not state.get('final'):
@@ -309,10 +333,14 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
 def outcome_draft_explicit(root, query: str, record, source='retro', session='') -> str:
     """Record an explicit draft (a retro statement, a solver's own words) — finalized at once.
 
-    Search: record an explicit outcome draft, retro draft, solver stated outcome.
+    Search: record an explicit outcome draft, retro draft, solver stated outcome, stated retro
+    trusted at once.
 
-    The draft is successful and final by construction (the solver said it); it still earns trust
-    by repetition (`OUTCOME_DRAFT_PROMOTE`) or `--note`, never a green check on an inference.
+    The draft is successful and final by construction (the solver said it): a statement is trusted
+    at its first finalization (`OUTCOME_DRAFT_PROMOTE_STATED`, the lint still gates the write) — an
+    inference built by `outcome_draft_refresh` is not, it must repeat (`OUTCOME_DRAFT_PROMOTE`).
+    A restated correction of the same intent replaces the trusted record; drift, a `--note` edit over
+    it and the dashboard forget remain the ways back.
     `session` — the owning session the statement belongs to (a card's id when the retro feed
     hands a card's answer): the draft is shown only under that session, so a card-born statement
     never blocks the orchestrator's Stop gate (item 3). Empty — keep the stored session, or none.
@@ -368,10 +396,15 @@ def _outcome_draft_record(find: dict, info: dict, actions: list, events: list,
 
 
 def _outcome_draft_settle(root, intent: str, state: dict) -> str:
-    """Finalize a draft: count repeats, promote identical successful drafts, demote on drift.
+    """Finalize a draft: count repeats, promote it once proven, demote on drift.
+
+    Proof depends on the source: a STATED draft (`OUTCOME_DRAFT_STATED_SOURCES` — the solver's own
+    words, final and worked by construction) is trusted at its first finalization, and a restated
+    correction replaces the trusted record directly; an inferred draft must repeat identically
+    (`OUTCOME_DRAFT_PROMOTE`). All three paths lint first — a STOP keeps the draft, never writes.
 
     Returns the journal kind to emit ('memory.trusted' / 'memory.demoted') or '' — the caller
-    journals once. Promotion lints first: a STOP keeps the draft, never writes a trusted record.
+    journals once.
     """
     sig = state.get('sig') or ''
     if state.get('last_sig') == sig:
@@ -380,6 +413,7 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
         state['repeats'] = 1
     state['last_sig'] = sig
     state['last'] = ((state.get('last') or []) + [sig])[-OUTCOME_DRAFT_LAST:]
+    stated = state.get('source') in OUTCOME_DRAFT_STATED_SOURCES
     trusted = outcome_store_trusted_one(root, intent)
     if trusted is not None:
         tsig = _outcome_draft_sig(trusted)
@@ -387,12 +421,22 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
         if len(last) >= OUTCOME_DRAFT_LAST and all(s != tsig for s in last):
             outcome_store_trusted_drop(root, intent)
             state['repeats'] = 1
+            state.pop('trust', None)
             return 'memory.demoted'
+        if stated and sig and sig != tsig and state.get('worked'):
+            record = state.get('record') or {}                  # the solver corrected their statement
+            stops = [f for f in outcome_lint(record, root=root) if f['level'] == 'stop']
+            if not stops and outcome_store_trusted_save(root, intent, record):
+                state['trust'] = 'stated'
+                return 'memory.trusted'
+            return ''
         return ''
-    if state.get('worked') and int(state.get('repeats') or 0) >= OUTCOME_DRAFT_PROMOTE:
+    need = OUTCOME_DRAFT_PROMOTE_STATED if stated else OUTCOME_DRAFT_PROMOTE
+    if state.get('worked') and int(state.get('repeats') or 0) >= need:
         record = state.get('record') or {}
         stops = [f for f in outcome_lint(record, root=root) if f['level'] == 'stop']
         if not stops and outcome_store_trusted_save(root, intent, record):
+            state['trust'] = 'stated' if stated else 'repeats'  # the page tells an assertion from an inference
             return 'memory.trusted'
     return ''
 
