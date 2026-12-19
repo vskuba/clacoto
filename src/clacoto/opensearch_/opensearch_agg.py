@@ -5,7 +5,7 @@ Search: opensearch terms and date histogram aggregation, breakdown of logs by fi
 
 The entry point is shared, `python -m opensearch_.opensearch_ agg …`; here only the query
 body builder and the bucket flattener. Transport, cookie rotation and session death —
-in `opensearch_.py`, do not duplicate.
+in `opensearch_transport.py`, do not duplicate.
 
 ## Grub (verified on a live application index, OSD 3.9)
 
@@ -38,7 +38,12 @@ from __future__ import annotations
 
 import re
 
-from clacoto.opensearch_.opensearch_ import opensearch_filters, opensearch_search
+# The transport comes from the leaf `opensearch_transport`, not from `opensearch_`: its CLI
+# imports THIS module late, so reaching for it back would close the ring.
+from clacoto.opensearch_.opensearch_transport import (opensearch_transport_filters
+                                                      as opensearch_filters,
+                                                      opensearch_transport_search
+                                                      as opensearch_search)
 
 KEYWORD_RETRY_MARK = "not optimised"
 FIXED_INTERVAL_RE = re.compile(r"^\d+[smhdw]$")

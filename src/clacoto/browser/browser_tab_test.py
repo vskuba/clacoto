@@ -9,20 +9,21 @@ import urllib.request
 import pytest
 
 import clacoto.browser.browser_tab as tab
+import clacoto.browser.browser_tab_cdp as cdp
 
 
 def test_tab_is_found_by_a_piece_of_address(monkeypatch):
-    monkeypatch.setattr(tab, 'browser_tab_list', _tabs)
+    monkeypatch.setattr(cdp, 'browser_tab_cdp_list', _tabs)
     assert tab.browser_tab_find('PAYONEER')['id'] == 'B'
 
 
 def test_tab_is_found_by_title(monkeypatch):
-    monkeypatch.setattr(tab, 'browser_tab_list', _tabs)
+    monkeypatch.setattr(cdp, 'browser_tab_cdp_list', _tabs)
     assert tab.browser_tab_find('inbox')['id'] == 'A'
 
 
 def test_missing_tab_lists_what_is_open(monkeypatch):
-    monkeypatch.setattr(tab, 'browser_tab_list', _tabs)
+    monkeypatch.setattr(cdp, 'browser_tab_cdp_list', _tabs)
     with pytest.raises(LookupError, match='mail.example'):
         tab.browser_tab_find('bank')
 
@@ -38,7 +39,7 @@ def test_reading_text_and_frame(monkeypatch, tmp_path):
             return {'cssContentSize': {'width': 100, 'height': 200}}
         return {'data': base64.b64encode(b'PNG').decode()}
 
-    monkeypatch.setattr(tab, 'browser_tab_list', _tabs)
+    monkeypatch.setattr(cdp, 'browser_tab_cdp_list', _tabs)
     monkeypatch.setattr(tab, 'adb_ws_open', lambda url, timeout: _Sock())
     monkeypatch.setattr(tab, '_call', fake_call)
     shot = tmp_path / 's.png'
@@ -51,9 +52,9 @@ def test_reading_text_and_frame(monkeypatch, tmp_path):
 
 def test_call_skips_foreign_messages(monkeypatch):
     answers = iter(['{"method": "Page.loadEventFired"}', '{"id": 7, "result": {"ok": 1}}'])
-    monkeypatch.setattr(tab, 'adb_ws_send', lambda sock, payload: None)
-    monkeypatch.setattr(tab, 'adb_ws_recv', lambda sock: next(answers))
-    assert tab._call(None, 7, 'X', {}) == {'ok': 1}
+    monkeypatch.setattr(cdp, 'adb_ws_send', lambda sock, payload: None)
+    monkeypatch.setattr(cdp, 'adb_ws_recv', lambda sock: next(answers))
+    assert cdp._call(None, 7, 'X', {}) == {'ok': 1}
 
 
 def test_opening_reads_and_closes_its_own_tab(monkeypatch):
