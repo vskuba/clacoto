@@ -434,9 +434,10 @@ def _tool_stats_cwd_bucket(cwd: str, root: str = '') -> str | None:
       writes into with no pinned submodule), and a repository the layer never entered — the
       project's own name: real work in somebody's tree, and the offered list decides which of them
       the report calls a project;
-    * a folder that stands but is nobody's repository (`/home/dev`, `/var/www`,
-      `…/py-modules-trial/bs2`) — `TOOL_STATS_OTHER_BUCKET`;
-    * a folder that no longer stands — its basename, the documented limitation for old records.
+    * a folder that stands but is neither a repository nor a project by its own content (`/home/dev`,
+      `/var/www`, a scratch tree) — `TOOL_STATS_OTHER_BUCKET`;
+    * a folder that no longer stands — '' : the folder answers nothing, so the caller's turn is the
+      record's label, and a label the registry does not confirm is `TOOL_STATS_OTHER_BUCKET` too.
 
     A linked worktree reaches its MAIN repository through `_tool_stats_main_root`, so its runs count
     under the project, not under the card folder, and a subfolder of a repo resolves to the repo
