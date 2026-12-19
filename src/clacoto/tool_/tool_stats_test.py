@@ -1147,6 +1147,71 @@ def test_search_counts_real_finds_and_shows_each_once(tmp_path):
     assert any('subagent' in line for line in note['lines'])
 
 
+def test_memory_flags_bucket_from_the_merged_show_stream(tmp_path):
+    """Recon 19.12 fix 2 (model 18): the memory/cache denominators ride the merged show stream —
+    a flag-carrying show whose journal trail rotated away still joins the count from the never-
+    rotating legacy file, and a dual-written pair (one `(t, session, query)` in both streams)
+    enters exactly once."""
+    cwd = str(tmp_path / 'proj')
+    step = [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'confident'}]
+
+    def rec(t, query, memory, cache):
+        return {'t': t, 'session': 's1', 'cwd': cwd, 'kind': 'flat', 'query': query,
+                'steps': [dict(step)], 'cache': cache, 'memory': memory}
+
+    rotated = rec(NOW - 86400 * 20, 'old learned', 'trusted', 'hit')   # only the legacy file knows it
+    kept = rec(NOW - 3600, 'fresh learned', 'similar', 'miss')         # dual-written: both streams
+    recipes = _write(tmp_path, 'recipes_merged.jsonl', [rotated, kept])
+    journal = _write(tmp_path, 'journal_merged.jsonl', [
+        {'v': 1, 't': kept['t'], 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+         'cwd': cwd, 'payload': {'kind': 'flat', 'query': kept['query'], 'steps': [dict(step)],
+                                 'cache': 'miss', 'memory': 'similar'}}])
+    model = _model(tmp_path, days=30, recipes_path=recipes, journal_path=journal)
+    sea = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
+    assert sea['memory_total'] == 2 and sea['memory_trusted'] == 1 and sea['memory_similar'] == 1
+    assert sea['cache_total'] == 2 and sea['cache_hits'] == 1          # one per stream, neither doubled
+    assert sea['shown'] == 2                                          # and still one shown per show
+
+
+def test_memory_tiles_are_honest_over_their_denominator(tmp_path):
+    """Recon 19.12 fix 1 (model 18): the three Search memory rates declare `since` (the first flag-
+    carrying day), `tip` (the raw "N of M") and `na` (the dash). A counted denominator whose numerator
+    is empty is a real, honest zero — the tile shows 0.0 % beside its counts. An EMPTY denominator is
+    silence, not a measurement: `tool_stats_kpi_value` answers None (the page renders the dash), and
+    the terminal summary prints '—' instead of a fabricated 0.0 %."""
+    cwd = str(tmp_path / 'proj')
+    step = [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'weak'}]
+
+    def rec(t, query, memory, cache):
+        return {'t': t, 'session': 's1', 'cwd': cwd, 'kind': 'flat', 'query': query,
+                'steps': [dict(step)], 'cache': cache, 'memory': memory}
+
+    recipes = _write(tmp_path, 'recipes_honest.jsonl',
+                     [rec(NOW - 3500, 'q none', 'none', 'miss'),
+                      rec(NOW - 3400, 'q similar', 'similar', 'miss')])
+    journal = _write(tmp_path, 'journal_honest.jsonl', [])
+    model = _model(tmp_path, recipes_path=recipes, journal_path=journal)
+    search = next(s for s in model['sections'] if s['id'] == 'search')
+    kpis = {w['id']: w for w in search['widgets'] if w.get('type') == 'kpi'}
+    for kid, den in (('memory_hit_rate_exact', 'memory_total'),
+                     ('memory_hit_rate_similar', 'memory_total'),
+                     ('cache_hit_rate', 'cache_total')):
+        w = kpis[kid]
+        assert w['since'] == den and w['tip']['den'] == den and w['tip']['num'] and w['na'] == '—'
+    days = model['days']
+    assert tool_stats_kpi_value(model, 'search', kpis['memory_hit_rate_exact'], days) == 0.0
+    assert tool_stats_kpi_value(model, 'search', kpis['memory_hit_rate_similar'], days) == 50.0
+    assert 'Memory hit rate (exact): 0.0%' in tool_stats_summary(model, 'all')
+    # The same shows WITHOUT the flags (a pre-M3 history): no denominator at all → None, never 0.
+    quiet = _model(tmp_path, recipes_path=_write(tmp_path, 'r_quiet.jsonl', [
+        {k: v for k, v in rec(NOW - 3500, 'old show', '', '').items()
+         if k not in ('cache', 'memory')}]), journal_path=journal)
+    for kid in ('memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate'):
+        assert tool_stats_kpi_value(quiet, 'search', kpis[kid], quiet['days']) is None
+    quiet_text = tool_stats_summary(quiet, 'all')
+    assert 'Memory hit rate (exact): —' in quiet_text and 'Result cache hit rate: —' in quiet_text
+
+
 def test_search_row_drops_not_found_events_tile(tmp_path):
     """The "Not found events" KPI tile left the Search row — the Overview owns the "Not found" KPI
     and the Misses series. Only the Search tile is gone: the miss_events metric is still bucketed

@@ -93,7 +93,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 17  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 18  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -140,6 +140,12 @@ TOOL_STATS_MODEL_VERSION = 17  # 5: the All tools table declares value `tabs` (o
                               #    `Reset layout` button (owner 19.12); an extension section ships it
                               #    through the same seam (docs/ecosystem.md §3.5), and `meta` carries
                               #    `about_description` — the About page is a document, not a section
+                              # 18: honest memory tiles (recon 19.12): a ratio KPI with a zero
+                              #    denominator reads as no data (the `na` glyph), never a bare 0.0 %
+                              #    — silence is not a measurement; the three Search memory KPIs carry
+                              #    `since` (the first day the flag field appears) and `tip` (the raw
+                              #    "N of M"); their cache/memory denominators bucket from the merged
+                              #    show stream, so journal rotation no longer truncates them
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -372,8 +378,21 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
               or not _tool_stats_find_noise(e, recipes_path, root, aliases, real_projects)]
     # The outcome of each surviving find (read-only): what solved the task next in the session.
     outcome_map = tool_find_outcome_collect(events, since=since_ts, cache_path=outcome_cache_path)
+    # The merged show stream (model 18): the flag-carrying `find.show` keys the journal pass will
+    # count below. The recipes pass buckets flags only for the shows missing from this set — the
+    # trail the unified journal has already rotated away (or delivered truncated) — so every live
+    # show enters the memory/cache denominators exactly once, and the rotation stops truncating.
+    journal_flag_keys = set()
+    for _e in journal:
+        if _e.get('kind') != 'find.show':
+            continue
+        _pay = _e.get('payload') or {}
+        if any(_tool_stats_flags_of(_pay)):
+            journal_flag_keys.add((float(_e.get('t') or 0), str(_e.get('session') or ''),
+                                   str(_pay.get('query') or '')))
     _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries,
-                        root=root, origin=origin, aliases=aliases, outcome_map=outcome_map)
+                        root=root, origin=origin, aliases=aliases, outcome_map=outcome_map,
+                        journal_flag_keys=journal_flag_keys)
     # New and updated tools (owner 19.12): where the tool's file lives and when git last touched
     # it. The INTERVAL verdict is the page's (it classifies these dates per selection); the model
     # ships dates. Failure-soft: a repo git will not answer leaves its tools without provenance.
@@ -557,7 +576,9 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
         lines.append(f'{name}: {text}' + (f' ({delta})' if delta else ''))
 
     def rate(src, num, den):
-        return 100 * src.get(num, 0) / src[den] if src and src.get(den) else (0.0 if src else None)
+        # a zero denominator is silence, not a measurement: no data in the window has no rate —
+        # the summary prints '—' for None (model 18, the tiles' `na` rule mirrored).
+        return 100 * src.get(num, 0) / src[den] if src and src.get(den) else None
 
     add('Runs', m.get('runs', 0), o.get('runs', 0) if o else None, empty_prev=ov_empty)
     add('Failures (rc!=0)', m.get('failures', 0), o.get('failures', 0) if o else None, invert=True,
@@ -844,7 +865,7 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     The DOM-vs-JSON acceptance reads the page's `data-value` and compares it to this: the terminal
     model and the rendered page must not drift. `source` reads another section's buckets (the
     Overview's per-section KPIs); a duration stat returns None when nothing was measured (the page
-    shows 'n/a'); a ratio with a zero denominator is 0.
+    shows 'n/a'); a ratio with a zero denominator is None too — silence is not a zero (model 18).
 
     Args:
         model: a `tool_stats_model` dictionary.
@@ -854,7 +875,8 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
         project: a project label to narrow the buckets; empty — all.
 
     Returns:
-        float|int|None: the value; None — an unmeasured duration stat.
+        float|int|None: the value; None — an unmeasured duration stat or a ratio with no
+        denominator in the window.
     """
     w = widget
     if w.get('value') is not None:
@@ -925,7 +947,8 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     if w.get('num') is not None:
         den = agg['metrics'].get(w.get('den'), 0) or 0
         if not den:
-            return 0
+            return None       # a zero denominator is silence, not a measurement: the tile shows
+                              # its `na` glyph, never a bare 0.0 % (model 18; the JS kpiCompute mirrors)
         ratio = (agg['metrics'].get(w['num'], 0) or 0) / den
         return ratio if w.get('format') == 'dec' else 100 * ratio
     value = agg['metrics'].get(w.get('metric'), 0) or 0
@@ -1481,12 +1504,22 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             # the same data-kpi/data-value as a tile. The "Not found events" tile left the Search
             # row (the Overview owns the "Not found" KPI and the Misses series); the miss_events
             # metric is still bucketed for the summary and the Overview.
+            # Honest tiles (recon 19.12, model 18): the flag-carrying denominator rides with each
+            # rate — `since` marks the first day the field appears, `tip` carries the raw "N of M"
+            # — and a zero denominator reads as the `na` dash, never a bare 0.0 %: an unmeasured
+            # window says nothing, and silence must not be drawn as a zero of a PRIORITY mechanism.
             {'type': 'kpi', 'id': 'memory_hit_rate_exact', 'label': 'Memory hit rate (exact)',
-             'num': 'memory_trusted', 'den': 'memory_total', 'format': 'pct'},
+             'num': 'memory_trusted', 'den': 'memory_total', 'format': 'pct',
+             'since': 'memory_total', 'tip': {'num': 'memory_trusted', 'den': 'memory_total'},
+             'na': '—'},
             {'type': 'kpi', 'id': 'memory_hit_rate_similar', 'label': 'Memory hit rate (similar)',
-             'num': 'memory_similar', 'den': 'memory_total', 'format': 'pct'},
+             'num': 'memory_similar', 'den': 'memory_total', 'format': 'pct',
+             'since': 'memory_total', 'tip': {'num': 'memory_similar', 'den': 'memory_total'},
+             'na': '—'},
             {'type': 'kpi', 'id': 'cache_hit_rate', 'label': 'Result cache hit rate',
-             'num': 'cache_hits', 'den': 'cache_total', 'format': 'pct'},
+             'num': 'cache_hits', 'den': 'cache_total', 'format': 'pct',
+             'since': 'cache_total', 'tip': {'num': 'cache_hits', 'den': 'cache_total'},
+             'na': '—'},
             {'type': 'kpi', 'id': 'followed_rate', 'label': 'Followed by a run', 'num': 'followed',
              'den': 'finds', 'format': 'pct'},
             {'type': 'kpi', 'id': 'outcome_used_rate', 'label': 'Found tool used',
@@ -2054,10 +2087,47 @@ def _tool_stats_find_noise(event: dict, recipes_path: str, root: str,
     return label not in real_projects
 
 
+def _tool_stats_flags_of(source) -> tuple:
+    """One show record's memory/cache flags, validated: `(cache, memory)`, '' for absent or junk.
+
+    Search memory M3/M4: the record-level fields carry what the chain's steps aggregated. Only a
+    record that carries a valid value enters that metric's denominator — the honest line starts
+    where the field starts. This is the one owner of the validation, shared by the recipes pass
+    and the journal pass of the merged show stream.
+
+    Args:
+        source: the record dict (the legacy record or a journal `find.show` payload).
+
+    Returns:
+        tuple: `(cache, memory)` — each the valid flag value or ''.
+    """
+    cache = str(source.get('cache') or '')
+    memory = str(source.get('memory') or '')
+    return (cache if cache in ('hit', 'miss') else '',
+            memory if memory in ('trusted', 'similar', 'draft', 'none') else '')
+
+
+def _tool_stats_bucket_flags(bucket: dict, cache: str, memory: str) -> None:
+    """Add one show's validated flags (`_tool_stats_flags_of`) to its day×project bucket.
+
+    The four numbers behind the Search memory tiles: cache_total/cache_hits and
+    memory_total/memory_trusted/memory_similar.
+    """
+    if cache:
+        bucket['cache_total'] = bucket.get('cache_total', 0) + 1
+        bucket['cache_hits'] = bucket.get('cache_hits', 0) + (1 if cache == 'hit' else 0)
+    if memory:
+        bucket['memory_total'] = bucket.get('memory_total', 0) + 1
+        bucket['memory_trusted'] = bucket.get('memory_trusted', 0) + (1 if memory == 'trusted' else 0)
+        # Search memory M4: a wording variant that reached a trusted record counts apart —
+        # the exact and the similar rates answer different questions and must not mix.
+        bucket['memory_similar'] = bucket.get('memory_similar', 0) + (1 if memory == 'similar' else 0)
+
+
 def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict, items: dict,
                         modules: set, recipes_path: str, show_queries: bool = False,
                         root: str = '', origin=None, aliases: dict | None = None,
-                        outcome_map: dict | None = None) -> None:
+                        outcome_map: dict | None = None, journal_flag_keys: set | None = None) -> None:
     """Fill the per-day×project buckets and the static item metadata of every section in one pass.
 
     All metrics are additive per day (sums, counts, session-id lists, per-item tuples, per-tool
@@ -2070,8 +2140,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     a synthetic temp cwd drops the record. `origin` classifies a run as layer/project/extension;
     only measured run durations (sec > 0) enter the per-tool duration lists — an unmeasured run
     stored as 0 must not drag the medians to zero.
+
+    `journal_flag_keys` are the `(t, session, query)` keys of the flag-carrying `find.show` events
+    the journal pass still sees (the unified journal rotates; the legacy show file does not). The
+    memory/cache flags ride the merged show stream (model 18): this pass buckets a record's flags
+    only when its key is NOT among them — every live show enters the memory/cache denominators
+    exactly once, whatever half of the stream its trail survived in.
     """
     classify = origin if origin is not None else (lambda raw, key: 'layer')
+    journal_flag_keys = journal_flag_keys or set()
     # recipe impressions first: the per-recipe run attribution below reads their item metadata
     # Search-card impressions (the find show journal — search cards shown to the agent; the file name
     # is historical). These belong to the Search section as "Search cards shown", NOT to Recipes:
@@ -2089,6 +2166,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         ov['recipes_shown'] = ov.get('recipes_shown', 0) + 1
         sb = _tool_stats_slot(data['search'], day, proj)
         sb['shown'] = sb.get('shown', 0) + 1
+        # Search memory flags from the merged show stream (recon fix 2, model 18): a show whose
+        # flagged trail still stands in the unified journal is bucketed by the journal pass —
+        # this half takes the shows the rotation already dropped (or delivered truncated): the
+        # never-rotated legacy file is why the memory/cache denominators no longer stop at the
+        # rotation horizon. The record-level fields are the chain's aggregate; a record without
+        # steps carries no measured flags here — the same gate the journal pass applies.
+        if rec.get('steps') and (t, str(rec.get('session') or ''),
+                                 str(rec.get('query') or '')) not in journal_flag_keys:
+            _tool_stats_bucket_flags(sb, *_tool_stats_flags_of(rec))
     runs_at = sorted((float(e.get('t') or 0), tool_usage_name_key(str(e.get('name') or '')))
                      for e in events if e.get('kind') == 'run')
     run_times = [t for t, _n in runs_at]
@@ -2399,19 +2485,10 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 sb['shown_confident'] = sb.get('shown_confident', 0) + 1
             # Search memory M3: the cache and memory flags ride on the record (a chain aggregates
             # its steps). Only records that carry a flag enter its denominator — the honest line
-            # starts where the field starts, exactly like the verdicts above.
+            # starts where the field starts, exactly like the verdicts above. The recipes pass of
+            # the merged stream skips exactly the keys collected in `journal_flag_keys` (model 18).
             pay = event.get('payload') or {}
-            cache = str(pay.get('cache') or '')
-            if cache in ('hit', 'miss'):
-                sb['cache_total'] = sb.get('cache_total', 0) + 1
-                sb['cache_hits'] = sb.get('cache_hits', 0) + (1 if cache == 'hit' else 0)
-            memory = str(pay.get('memory') or '')
-            if memory in ('trusted', 'similar', 'draft', 'none'):
-                sb['memory_total'] = sb.get('memory_total', 0) + 1
-                sb['memory_trusted'] = sb.get('memory_trusted', 0) + (1 if memory == 'trusted' else 0)
-                # Search memory M4: a wording variant that reached a trusted record counts apart —
-                # the exact and the similar rates answer different questions and must not mix.
-                sb['memory_similar'] = sb.get('memory_similar', 0) + (1 if memory == 'similar' else 0)
+            _tool_stats_bucket_flags(sb, *_tool_stats_flags_of(pay))
     runs_by_session: dict = {}
     for event in runs:
         session = str(event.get('session') or '')

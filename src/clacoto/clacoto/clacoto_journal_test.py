@@ -148,6 +148,20 @@ def test_load_filters_and_skips_broken_lines(tmp_path, monkeypatch):
     assert len(clacoto_journal_load(path=str(path), project='app')) == 2
 
 
+def test_default_retention_covers_the_report_window():
+    """Recon 19.12 fix 7: the segment-count cap, not just the age cap, must hold the stats page's
+    window. At the machine-measured ~3.3 MiB/day, the kept raw trail (CLACOTO_JOURNAL_KEEP segments
+    of CLACOTO_JOURNAL_MAX_BYTES) spans >= CLACOTO_JOURNAL_DAYS days — so the unified journal's own
+    find.show / verdict history does not rotate away inside `TOOL_STATS_WINDOW_DAYS` (90)."""
+    measured_bytes_per_day = 3.3 * 1024 * 1024
+    horizon_bytes = clacoto_journal.CLACOTO_JOURNAL_DAYS * measured_bytes_per_day
+    kept_bytes = clacoto_journal.CLACOTO_JOURNAL_KEEP * clacoto_journal.CLACOTO_JOURNAL_MAX_BYTES
+    assert kept_bytes >= horizon_bytes
+    assert clacoto_journal.CLACOTO_JOURNAL_DAYS >= 90        # the report window the page draws
+    # the live segment stays above the session reader's 4 MiB tail (the documented layout invariant)
+    assert clacoto_journal.CLACOTO_JOURNAL_MAX_BYTES > clacoto_journal.CLACOTO_JOURNAL_TAIL_BYTES
+
+
 def test_rotate_size_trigger_keep_and_age(tmp_path, monkeypatch):
     """Rotation renames the over-cap live segment; keep caps the count; the age cap drops old ones."""
     _live(monkeypatch)

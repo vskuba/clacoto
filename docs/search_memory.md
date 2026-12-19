@@ -149,10 +149,15 @@ whole read side off.
 step, and record-level (a chain's cache is `hit` only when every step hit; its memory is the strongest any
 step read, where `similar` (M4) outranks `draft`: a real learned record reached by other words beats an
 unproven draft). The Search section shows the rates — memory hit rate by exact intent and by similar wording,
-and the result cache hit rate — over the records that carry the flags (`tool_stats`). They ride in the
+and the result cache hit rate — over the records that carry the flags (`tool_stats`). The denominators ride
+the **merged** show stream — the never-rotating legacy `recipes.jsonl` plus the unified journal's `find.show`,
+deduped by `(t, session, query)` — so journal rotation does not truncate them (model 17; the journal's own
+count cap is sized so its raw trail covers the page's 90-day window as well). They ride in the
 right-column stack as a compact `memory_kpis` kpilist beside the search funnel, not as extra top tiles: a
 kpilist row carries the same `data-kpi`/`data-value` as a tile, so the DOM-vs-JSON acceptance reads them
-identically and the eleven-tile row is unchanged.
+identically and the eleven-tile row is unchanged. An empty denominator reads as the dash, never a bare
+`0.0 %` — silence is not a measurement of a priority mechanism — and each rate names what it covers: the
+`since` marker of the first flag-carrying day, the raw "N of M" in the tooltip.
 
 ## 8. Wording variants (M4)
 

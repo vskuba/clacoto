@@ -130,7 +130,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLACOTO_STATS_REFRESH` | the stats report self-refresh spawn: 0 — off (the age check stays readable); unset — on, a stale report refreshes itself in a detached low-priority child on the next prompt | `(empty)` | no | clacoto/clacoto_stats_cache.py | no | — |
 | `CLACOTO_JOURNAL_DIR` | the event journal directory | `~/.cache/clacoto/journal` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_FILE` | the live event journal segment file | `(empty)` | no | clacoto/clacoto_journal.py | no | — |
-| `CLACOTO_JOURNAL_KEEP` | rotated event journal segments to keep | `8` | no | clacoto/clacoto_journal.py | no | — |
+| `CLACOTO_JOURNAL_KEEP` | rotated event journal segments to keep | `40` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_MAX_BYTES` | the live segment size that triggers rotation | `8388608` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_DAYS` | the age cap in days for rotated event journal segments | `90` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_READ` | the cut-over readers read the unified journal; 0 — legacy files only | `1` | no | clacoto/clacoto_journal.py | no | — |

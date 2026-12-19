@@ -46,10 +46,12 @@ replaced by a truncation marker. The journal stores facts about work, not the wo
 
 Rotation: when the live segment exceeds `CLACOTO_JOURNAL_MAX_BYTES` (default 8 MiB — above
 the session reader's 4 MiB tail), the next appender renames it under the flock and starts a
-fresh one; the same lock keeps the newest `CLACOTO_JOURNAL_KEEP` rotated segments (default 8)
-and drops segments older than `CLACOTO_JOURNAL_DAYS` (default 90). Append itself needs no
-lock — a single bounded O_APPEND write. Readers glob the segments oldest→newest and tolerate
-a segment disappearing mid-read.
+fresh one; the same lock keeps the newest `CLACOTO_JOURNAL_KEEP` rotated segments (default 40,
+sized from the measured ~3.3 MiB/day so the count cap does not silently cut the age cap's
+horizon short: 90 d ≈ 297 MiB ≈ 37 segments — the stats page reads a 90-day window and its
+find.show trail must outlive it, recon 19.12 fix 7) and drops segments older than
+`CLACOTO_JOURNAL_DAYS` (default 90). Append itself needs no lock — a single bounded O_APPEND
+write. Readers glob the segments oldest→newest and tolerate a segment disappearing mid-read.
 
 The dependency direction (`code_deps`, `docs/ecosystem.md`): this is core — it builds on the
 universal libraries (`logging_`, `config_`) only; it owns the session/synthetic envelope rules
@@ -79,9 +81,15 @@ CLACOTO_JOURNAL_VERSION = 1
 CLACOTO_JOURNAL_DIR = Path.home() / '.cache' / 'clacoto' / 'journal'
 CLACOTO_JOURNAL_FILE = CLACOTO_JOURNAL_DIR / 'events.jsonl'
 # Rotation defaults: 8 MiB live segment (above the session reader's 4 MiB tail, so live
-# sessions never lose their records), 8 rotated segments kept (≈64 MiB), a 90-day age cap.
+# sessions never lose their records), a 90-day age cap, and a count cap that does not cut that
+# horizon short: the machine measures ~3.3 MiB/day, so 90 d ≈ 297 MiB ≈ 37 rotated segments —
+# 40 kept (≈320 MiB) with the age cap as the real trimmer (recon 19.12 fix 7: at the old 8,
+# ≈64 MiB ≈ 20 days, the unified journal rotated its find.show trail away inside the stats
+# page's own window; a compact per-day rollup was weighed and rejected — the journal pass needs
+# per-record events for the gate funnel and the verdict rates, and the flags now ride the never-
+# rotating merged show stream, so the raw horizon is the whole price of an honest 90-day page).
 CLACOTO_JOURNAL_MAX_BYTES = 8 * 1024 * 1024
-CLACOTO_JOURNAL_KEEP = 8
+CLACOTO_JOURNAL_KEEP = 40
 CLACOTO_JOURNAL_DAYS = 90
 # One event line is bounded: a bigger payload is replaced by a truncation marker, so an
 # O_APPEND write stays atomic-ish and one event cannot bloat the file.
@@ -401,7 +409,7 @@ def clacoto_journal_rotate(path: str = '', keep: int | None = None,
 
     Args:
         path: the live segment file; empty — environment or default.
-        keep: rotated segments to keep; empty — `CLACOTO_JOURNAL_KEEP` or 8; 0 — keep none.
+        keep: rotated segments to keep; empty — `CLACOTO_JOURNAL_KEEP` or 40; 0 — keep none.
         max_bytes: the live size that triggers rotation; empty — `CLACOTO_JOURNAL_MAX_BYTES`
             or 8 MiB; 0 — rotate whatever is there.
         days: the age cap; empty — `CLACOTO_JOURNAL_DAYS` or 90; 0 — no age cap.
