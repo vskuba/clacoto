@@ -97,7 +97,6 @@ _PLUGIN_CONFIG_DIR_NAME = '.claude'
 # since-deleted submodule still says so by its path shape.
 _LAYER_DIR_NAME = '.clacoto'
 _LAYER_CORE_NAME = 'core'
-_LAYER_TOOLS_NAME = 'tools'
 _LAYER_CORE_SEG = os.sep + _LAYER_DIR_NAME + os.sep + _LAYER_CORE_NAME + os.sep
 
 # The layout marker of a plugin's own checkout: a repository declaring a Claude Code plugin is
@@ -268,6 +267,37 @@ def _tool_stats_is_repo(path: str) -> bool:
                            or os.path.isfile(os.path.join(path, '.git')))
 
 
+_PROJECT_SIGNS = ('pyproject.toml', 'setup.py', 'setup.cfg', 'package.json', 'composer.json',
+                  'requirements.txt', 'Makefile', 'Cargo.toml', 'go.mod', 'pom.xml',
+                  'src', 'app', 'project_ai', '.recipe')
+
+
+def _tool_stats_looks_like_project(path: str) -> bool:
+    """Whether a folder git does not claim still reads as a project rather than a shelf of trees.
+
+    Search: is this folder a project without git, workspace marker files, home dir is not a project.
+
+    A repository is the usual answer (`_tool_stats_is_repo`). The report also runs over folders that
+    hold a project without git: a `.clacoto/` of the layer's own files, a directory of sources
+    (`src/`, `app/`), a declared Python/JS/PHP/Rust/Go/Java project, a `.recipe` store. A home directory, a filesystem
+    root and a plain parent of checkouts carry none of these signs, so events logged there fall to the
+    leftover bucket instead of inventing projects named `vasyl`, `www` or `dsh-worktrees`.
+    """
+    from clacoto.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
+    base = str(path or '').rstrip(os.sep)
+    if not base or base == os.sep:
+        return False
+    try:
+        home = os.path.expanduser('~')
+    except OSError:
+        return False
+    if base in (home, os.path.dirname(home) or os.sep):
+        return False                       # the home itself and /home are nobody's project
+    if os.path.isdir(os.path.join(base, CLACOTO_DIR)):
+        return True                        # the layer keeps its folder here
+    return any(os.path.exists(os.path.join(base, one)) for one in _PROJECT_SIGNS)
+
+
 def _tool_stats_holds_layer(path: str) -> bool:
     """Whether a folder holds a checkout of the layer itself (the submodule, not a homonym)."""
     try:
@@ -428,8 +458,9 @@ def _tool_stats_cwd_bucket(cwd: str, root: str = '') -> str | None:
     inside_root = bool(root) and (cwd == root or cwd.startswith(root + os.sep))
     if not inside_root and _tool_stats_cwd_synthetic(cwd):
         return None
-    if cwd in _tool_stats_cwd_project_cache:
-        return _tool_stats_cwd_project_cache[cwd]
+    key = (cwd, root)      # the answer depends on the collection root: a cwd inside it is the subject
+    if key in _tool_stats_cwd_project_cache:
+        return _tool_stats_cwd_project_cache[key]
     if _tool_stats_under_plugin_dir(cwd):
         name = TOOL_STATS_LAYER_BUCKET       # an install, a clone, a version dir: the machinery
     elif _LAYER_CORE_SEG in os.path.realpath(os.path.expanduser(cwd)) + os.sep:
@@ -445,8 +476,9 @@ def _tool_stats_cwd_bucket(cwd: str, root: str = '') -> str | None:
                 name = TOOL_STATS_LAYER_BUCKET
             elif state == 'legacy':
                 name = TOOL_STATS_LEGACY_BUCKET
-            elif state == 'current' or _tool_stats_is_repo(main):
-                name = base                  # connected, or a repository the layer never entered
+            elif state == 'current' or _tool_stats_is_repo(main) \
+                    or _tool_stats_looks_like_project(main):
+                name = base      # connected, a repository, or a project folder that has no git here
             else:
                 name = TOOL_STATS_OTHER_BUCKET
     if not name and cwd == root:
@@ -458,7 +490,7 @@ def _tool_stats_cwd_bucket(cwd: str, root: str = '') -> str | None:
         # A collection rooted in a folder that is no repository (a test's tmp tree, a workspace dir):
         # a folder that stands inside it is the project its own name says.
         name = os.path.basename(os.path.realpath(os.path.expanduser(cwd)).rstrip(os.sep))
-    _tool_stats_cwd_project_cache[cwd] = name
+    _tool_stats_cwd_project_cache[key] = name
     return name
 
 
@@ -560,9 +592,9 @@ def _tool_stats_not_a_project_name(name: str) -> bool:
     Search: version dir is not a project name, sentinel project label, module label not a project.
 
     The plugin cache names its installs by version (`0.1.14`), an extension marks host-wide data with
-    a parenthesised sentinel (`(host)`, `(sessions)`), the search machinery logs itself under a module
-    address (`tool_find_steps`): none of those is ever a project folder, so an unmatched label of one
-    of these shapes goes to 'Other' instead of growing an entry of its own.
+    a parenthesised sentinel (`(host)`, `(sessions)`), a tool logs itself under a module address
+    (`clacoto.tool_`): none of those is ever a project folder, so a label of one of these shapes goes
+    to 'Other' on sight instead of growing an entry of its own.
     """
     text = str(name or '').strip()
     if not text:
@@ -641,11 +673,12 @@ def _tool_stats_repo_name(cwd: str = '', repo: str = '', root: str = '') -> str:
             # command ran in, a scratch tree. The label gets its turn, then 'Other'.
             return (os.path.basename(main.rstrip(os.sep)) if _tool_stats_is_repo(main)
                     else _tool_stats_other_or_label(text, main))
-        if os.sep in text:
-            # A folder that no longer stands: the name it carried is the only answer left, and it is
-            # the same documented fallback the project rule uses.
+        if '/' in text:
+            # The folder no longer stands (a transcript of a checkout since deleted): the path still
+            # names the repository the record was written in — the last answer available.
             tail = os.path.basename(os.path.realpath(os.path.expanduser(text)).rstrip(os.sep))
-            if tail and not _tool_stats_not_a_project_name(tail):
+            if tail and not _tool_stats_not_a_project_name(tail) \
+                    and tail not in (_LAYER_DIR_NAME, _LAYER_CORE_NAME):
                 return tail
         if '/' not in text and not _tool_stats_not_a_project_name(text):
             return text
@@ -699,9 +732,11 @@ def _tool_stats_bucket_for_label(label: str, root: str = '') -> str:
         return TOOL_STATS_OTHER_BUCKET
     path, state = found
     if state == 'foreign':
-        # A real repository the layer never entered keeps its own name; a folder that is no
-        # repository at all is not a project.
-        return name if _tool_stats_is_repo(path) else TOOL_STATS_OTHER_BUCKET
+        # A repository the layer never entered is still the project its work happened in — as is a
+        # folder that reads as a project without git. A home directory and a shelf of checkouts are
+        # neither, and name no project.
+        return name if (_tool_stats_is_repo(path) or _tool_stats_looks_like_project(path)) \
+            else TOOL_STATS_OTHER_BUCKET
     return _tool_stats_bucket_of_state(name, state)
 
 
@@ -740,8 +775,9 @@ def _tool_stats_projects_offered(root: str = '', names=(), index: dict | None = 
         found = index.get(one)
         if not found or found[1] in ('machinery', 'legacy'):
             continue                      # unknown to the registry, or it speaks as a bucket
-        if found[1] == 'foreign' and not _tool_stats_is_repo(found[0]):
-            continue                      # a scratch folder the events happened to name
+        if found[1] == 'foreign' and not (_tool_stats_is_repo(found[0])
+                                          or _tool_stats_looks_like_project(found[0])):
+            continue                      # a home folder or a shelf of checkouts names no project
         out.add(one)                      # a folder the machine knows, with work of its own in it
     for name, (path, state) in index.items():
         if state == 'current':

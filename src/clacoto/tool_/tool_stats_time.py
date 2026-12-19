@@ -86,8 +86,8 @@ from datetime import datetime
 from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_index
-from clacoto.tool_.tool_stats_base import _tool_stats_project_for_cwd, _tool_stats_slot, \
-    _tool_stats_top_words
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_project_for_cwd,
+                                           _tool_stats_slot, _tool_stats_top_words)
 
 # The fixed category set. EVERY tuple the model carries is aligned to these positions: the day
 # buckets, the hour buckets and the collector's cache all read `TOOL_STATS_TIME_ORDER.index(cat)`.
@@ -229,7 +229,9 @@ TOOL_STATS_TIME_CACHE = '~/.cache/clacoto/stats-time.json'
 # the cache remembers, so an edited table must force a re-parse — not a half-old model).
 # 8: the "Other shell" slice split — the `poll`/`vcs`/`tools` categories joined the set, the Bash
 #    rows are searched over the classify head (prefixes cut), and the land/board rows widened.
-TOOL_STATS_TIME_CACHE_V = 8
+# 9: the project rule (model 22) — the cached `project` of a session is now the bucket the selector
+#    lists: the layer and its plugins, the old-core projects, and 'Other' read as themselves before.
+TOOL_STATS_TIME_CACHE_V = 9
 
 # The fields a call's head is read from, in the order that reads best.
 _HEAD_FIELDS = ('command', 'description', 'file_path', 'path', 'pattern', 'query', 'url',
@@ -375,7 +377,7 @@ def tool_stats_time_collect(since: float = 0.0, cache_path: str = '', project: s
         hours = {hour: row for hour, row in (state.get('hours') or {}).items()
                  if not since_day or hour[:10] >= since_day}
         ops = [op for op in (state.get('ops') or []) if not since or float(op[0]) >= since]
-        proj = state.get('project') or '(unknown)'
+        proj = state.get('project') or TOOL_STATS_OTHER_BUCKET
         if project and proj != project:
             continue
         out[sid] = {'project': proj, 'rows': rows, 'hours': hours, 'ops': ops,
@@ -575,7 +577,7 @@ def _time_state(info, offset: int, rows: dict, hours: dict, ops: list, open_call
             'mtime': info.st_mtime, 'size': info.st_size,
             'offset': offset, 'rows': rows, 'hours': hours, 'ops': ops, 'open': open_calls,
             'background': background, 'last_t': last_t, 'mode': mode, 'first_t': first_t,
-            'project': project or '(unknown)', 'cwd': cwd_seen}
+            'project': project or TOOL_STATS_OTHER_BUCKET, 'cwd': cwd_seen}
 
 
 def _time_segment(rows: dict, hours: dict, open_calls: dict, background: dict, mode: str,

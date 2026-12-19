@@ -31,6 +31,9 @@ from clacoto.tool_.tool_stats_base import _tool_stats_repo_name
 
 # The on-disk cache: {transcript path: {dev, ino, mtime, size, offset, days, ids_tail, first_t, project}}.
 TOOL_STATS_TOKENS_CACHE = '~/.cache/clacoto/stats-tokens.json'
+# The cache's own version: the project label a record carries is the OUTCOME OF THE PROJECT RULE, so
+# a change of that rule invalidates every record — the same discipline `tool_stats_time` follows.
+TOOL_STATS_TOKENS_CACHE_V = 2
 # How many recent reply ids to remember so a reply tail is not counted twice across incremental reads.
 TOOL_STATS_TOKENS_IDS = 64
 # The head probe budget: the first timestamp and cwd usually sit in the first few records.
@@ -225,7 +228,8 @@ def _tool_stats_tokens_read(path: str, state: dict, info) -> dict:
         row[1] += int(usage.get('output_tokens') or 0)
         row[2] += int(usage.get('cache_read_input_tokens') or 0)
         row[3] += int(usage.get('cache_creation_input_tokens') or 0)
-    return {'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime, 'size': info.st_size,
+    return {'v': TOOL_STATS_TOKENS_CACHE_V,
+            'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime, 'size': info.st_size,
             'offset': offset + end, 'days': days, 'ids_tail': ids_tail, 'first_t': first_t,
             'cwd': cwd, 'project': _tool_stats_repo_name(cwd, project)}
 
@@ -268,12 +272,21 @@ def _tool_stats_tokens_cache_file(cache_path: str = '') -> Path:
 
 
 def _tool_stats_tokens_cache_load(cache_path: str = '') -> dict:
-    """The cache dict; a missing or broken file — an empty cache (a full recount, never a crash)."""
+    """The cache dict of the current version; a missing, broken or stale file — an empty cache.
+
+    Search: tokens cache load, tokens cache invalidation, project rule version.
+
+    Records written by an older rule carry a project label the report no longer uses, so they are
+    dropped rather than trusted: a full recount is correct and cheap, a half-old model is not.
+    """
     try:
         data = json.loads(_tool_stats_tokens_cache_file(cache_path).read_text(encoding='utf-8'))
-        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+    if not isinstance(data, dict):
+        return {}
+    return {path: state for path, state in data.items()
+            if isinstance(state, dict) and state.get('v') == TOOL_STATS_TOKENS_CACHE_V}
 
 
 def _tool_stats_tokens_cache_save(cache: dict, cache_path: str = '') -> None:

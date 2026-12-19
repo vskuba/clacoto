@@ -22,7 +22,9 @@ def test_empty_state_when_no_recipes(tmp_path):
     proj = tmp_path / 'proj'
     proj.mkdir()
     data, items = tool_stats_recipes_collect([], [], str(proj), NOW)
-    assert data[TODAY]['(unknown)']['total'] == 0
+    # An empty store at a folder that names no project still writes its zero snapshot — under the
+    # leftover bucket, which is counted inside "All projects" and never offered as a project.
+    assert data[TODAY]['Other']['total'] == 0
     assert items['recipes'] == {}
     model = _model(proj, tmp_path)
     rec = next(s for s in model['sections'] if s['id'] == 'recipes')

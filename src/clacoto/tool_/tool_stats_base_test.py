@@ -1,0 +1,208 @@
+"""Checks for the ONE project rule of the stats report: which bucket an event, a folder or a label is.
+
+Owner 19.12, the screenshot of the "All projects" selector: the list held `(host)`, `(sessions)`,
+`(unknown)`, the plugin cache's version dirs (`0.1.10 … 0.1.8`), `bs2`, `bookstack` and the nine *Ai
+projects — every string a journal happened to carry. These tests pin the replacement: a cwd climbs to
+its repository's MAIN checkout, the checkout is judged by what of the layer stands in it, and what
+resolves to no project lands in one leftover bucket that the selector never offers.
+
+Search: project bucket tests, layer plugin legacy bucket, selector offered projects, plugin version
+dir is not a project, scratch folder is other.
+"""
+import os
+import subprocess
+
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET,
+                                          TOOL_STATS_OTHER_BUCKET, _tool_stats_bucket_for_label,
+                                          _tool_stats_cwd_bucket, _tool_stats_event_project,
+                                          _tool_stats_not_a_project_name,
+                                          _tool_stats_project_index, _tool_stats_projects_offered,
+                                          _tool_stats_repo_name)
+
+
+def _homes(tmp_path, monkeypatch):
+    """Read the registry from THIS temp tree only: the rule is machine-wide, the test is not.
+
+    Search: isolate the project registry scan, transcript homes override for tests.
+
+    `_tool_stats_project_index` anchors its bounded scan on the roots the stats knows and on the
+    project homes the transcript reader globs; pointing the variable at the temp tree makes the
+    registry exactly the folders the fixture built.
+    """
+    import clacoto.claude_.session.claude_session_transcript as transcript
+    import clacoto.tool_.tool_stats_base as base
+    base._tool_stats_index_cache.clear()
+    monkeypatch.setattr(transcript, 'CLAUDE_SESSION_TRANSCRIPT_HOMES', (str(tmp_path / '*'),))
+    return str(tmp_path)
+
+
+def _checkout(path, layer=''):
+    """A MAIN checkout on disk with the layout `layer` names: 'current' | 'legacy' | 'plugin' | ''.
+
+    'current' is `.clacoto/tools` (the project-tools floor the layer ships today), 'legacy' is the
+    pinned submodule home without it, 'plugin' adds the Claude Code manifest of an extension. A bare
+    call is a repository the layer never entered.
+    """
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['git', 'init', '-q', str(path)], check=True)
+    if layer == 'current':
+        (path / '.clacoto' / 'tools').mkdir(parents=True)
+    elif layer in ('legacy', 'plugin'):
+        core = path / '.clacoto' / 'core'
+        core.mkdir(parents=True)
+        (core / 'clacoto_path.py').write_text('# the layer\n', encoding='utf-8')
+    if layer == 'plugin':
+        (path / '.claude-plugin').mkdir()
+        (path / '.claude-plugin' / 'plugin.json').write_text('{"name": "demo"}', encoding='utf-8')
+    return str(path)
+
+
+def test_current_layer_checkout_is_a_project_worktree_and_subfolder_included(tmp_path, monkeypatch):
+    """A checkout running the current layer is the project: its card folders and subfolders too."""
+    work = _homes(tmp_path, monkeypatch)
+    here = _checkout(tmp_path / 'acme', 'current')
+    assert _tool_stats_cwd_bucket(here, work) == 'acme'
+    (tmp_path / 'acme' / 'src').mkdir()                  # a subfolder of the checkout
+    assert _tool_stats_cwd_bucket(os.path.join(here, 'src'), work) == 'acme'
+    card = os.path.join(here, '.claude', 'worktrees', 'card-1')
+    os.makedirs(card)
+    assert _tool_stats_cwd_bucket(card, work) == 'acme'      # a card's folder is its project's work
+
+
+def test_old_core_submodule_groups_into_one_legacy_bucket(tmp_path, monkeypatch):
+    """A checkout carrying only the pinned old core is not first-class: it groups into one bucket."""
+    work = _homes(tmp_path, monkeypatch)
+    assert _tool_stats_cwd_bucket(_checkout(tmp_path / 'BlogAi', 'legacy'), work) \
+        == TOOL_STATS_LEGACY_BUCKET
+    assert _tool_stats_cwd_bucket(_checkout(tmp_path / 'work' / 'RhapsodyAi', 'legacy'), work) \
+        == TOOL_STATS_LEGACY_BUCKET
+    # the move is what makes it a project again: `.clacoto/tools` beside the submodule answers itself
+    moved = _checkout(tmp_path / 'cashier-service-ai', 'legacy')
+    (tmp_path / 'cashier-service-ai' / '.clacoto' / 'tools').mkdir(parents=True)
+    assert _tool_stats_cwd_bucket(moved, work) == 'cashier-service-ai'
+
+
+def test_layer_and_plugin_checkouts_group_into_the_machinery_bucket(tmp_path, monkeypatch):
+    """A plugin's own checkout is machinery — and so is its version-named install dir."""
+    work = _homes(tmp_path, monkeypatch)
+    plugin = _checkout(tmp_path / 'demo-dashboard', 'plugin')
+    assert _tool_stats_cwd_bucket(plugin, work) == TOOL_STATS_LAYER_BUCKET
+    home = tmp_path / 'claude-home' / 'plugins'
+    install = home / 'cache' / 'demo-dashboard' / 'demo-dashboard' / '0.1.14'
+    install.mkdir(parents=True)
+    import clacoto.tool_.tool_stats_base as base
+    base._tool_stats_cwd_project_cache.clear()
+    monkeypatch.setattr(base, '_tool_stats_plugin_dirs', lambda: (str(home),))
+    try:
+        assert _tool_stats_cwd_bucket(str(install), work) == TOOL_STATS_LAYER_BUCKET
+        assert _tool_stats_cwd_bucket(str(home / 'marketplaces' / 'clacoto'), work) \
+            == TOOL_STATS_LAYER_BUCKET
+        # the version dir is never a project — not as a folder, not as a label
+        assert _tool_stats_bucket_for_label('0.1.14', work) == TOOL_STATS_OTHER_BUCKET
+    finally:
+        base._tool_stats_cwd_project_cache.clear()
+
+
+def test_scratch_folder_and_home_answer_the_leftover_bucket(tmp_path, monkeypatch):
+    """A directory that is no repository and carries no project sign is 'Other', not a project."""
+    work = _homes(tmp_path, monkeypatch)
+    scratch = tmp_path / 'py-modules-trial' / 'bs2'
+    scratch.mkdir(parents=True)
+    assert _tool_stats_cwd_bucket(str(scratch), work) == TOOL_STATS_OTHER_BUCKET
+    # …and a label of a folder that is no project's name names none either
+    (tmp_path / 'just-dirs').mkdir()
+    assert _tool_stats_bucket_for_label('just-dirs', work) == TOOL_STATS_OTHER_BUCKET
+
+
+def test_label_resolves_only_when_the_disk_confirms_it(tmp_path, monkeypatch):
+    """A legacy label is a project when its checkout stands; a card id is not a project at all."""
+    work = _homes(tmp_path, monkeypatch)
+    here = _checkout(tmp_path / 'acme', 'current')
+    (tmp_path / 'acme' / 'src').mkdir()
+    _checkout(tmp_path / 'BlogAi', 'legacy')
+    index = _tool_stats_project_index(work)
+    assert index['BlogAi'][1] == 'legacy' and index['acme'][1] == 'current'
+    assert _tool_stats_bucket_for_label('BlogAi', work) == TOOL_STATS_LEGACY_BUCKET
+    assert _tool_stats_bucket_for_label('acme', work) == 'acme'
+    assert _tool_stats_bucket_for_label('cai', work) == TOOL_STATS_OTHER_BUCKET
+    assert _tool_stats_bucket_for_label('cashier-new4', work) == TOOL_STATS_OTHER_BUCKET
+    assert _tool_stats_bucket_for_label('(sessions)', work) == TOOL_STATS_OTHER_BUCKET
+    assert _tool_stats_bucket_for_label('', work) == TOOL_STATS_OTHER_BUCKET
+    # a path standing in for the project resolves by the folder rule
+    assert _tool_stats_bucket_for_label(os.path.join(here, 'src'), work) == 'acme'
+
+
+def test_not_a_project_name_reads_the_shape():
+    """A version, a parenthesised sentinel, a module address: no project folder is named like that."""
+    for junk in ('0.1.14', '0.1.8', '(host)', '(sessions)', '(unknown)', 'clacoto.tool_', ''):
+        assert _tool_stats_not_a_project_name(junk), junk
+    for ok in ('acme', 'cashier-service-ai', 'BlogAi', 'dsh-host'):
+        assert not _tool_stats_not_a_project_name(ok), ok
+
+
+def test_offered_projects_come_from_the_registry_not_the_labels(tmp_path, monkeypatch):
+    """The selector: every connected project (quiet window included), the two buckets, nothing else.
+
+    Folder names carry a unique prefix: the registry reads one floor of SIBLINGS, and pytest keeps
+    the other tests' trees next door, so a shared name would be confirmed by a foreign checkout.
+    """
+    work = _homes(tmp_path, monkeypatch)
+    _checkout(tmp_path / 'sel-acme', 'current')
+    _checkout(tmp_path / 'sel-acme-quiet', 'current')     # installed, no event in the window
+    _checkout(tmp_path / 'sel-legacy', 'legacy')
+    _checkout(tmp_path / 'sel-plugin', 'plugin')
+    _checkout(tmp_path / 'sel-plain')                     # a repository, no layer at all
+    seen = ['sel-acme', TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET, 'sel-plain',
+            'cai', '(host)', 'dsh-worktrees', TOOL_STATS_OTHER_BUCKET]
+    offered = _tool_stats_projects_offered(work, seen)
+    # the connected projects (a quiet window included) and the plain repository the events resolved to
+    assert {'sel-acme', 'sel-acme-quiet', 'sel-plain'} <= set(offered), offered
+    # the two buckets stand beside them; nothing the registry denies is offered
+    for junk in ('cai', '(host)', 'dsh-worktrees', TOOL_STATS_OTHER_BUCKET,
+                 'sel-legacy', 'sel-plugin'):
+        assert junk not in offered, junk
+    # the projects come first, then the machinery entry, then the old core
+    assert offered.index(TOOL_STATS_LAYER_BUCKET) > offered.index('sel-acme')
+    assert offered[-1] == TOOL_STATS_LEGACY_BUCKET
+
+
+def test_repo_axis_names_the_repository_not_the_version(tmp_path, monkeypatch):
+    """The Tests/Lint pages group by repository: a path inside the checkout still names it."""
+    work = _homes(tmp_path, monkeypatch)
+    here = _checkout(tmp_path / 'acme', 'current')
+    assert _tool_stats_repo_name('', 'clacoto', work) == 'clacoto'
+    assert _tool_stats_repo_name('', '0.1.14', work) == TOOL_STATS_OTHER_BUCKET
+    # a folder that no longer stands names no repository: the axis is the repository, not the path
+    assert _tool_stats_repo_name(os.path.join(here, 'gone', 'deeper'), '', work) == 'deeper' \
+        or _tool_stats_repo_name(os.path.join(here, 'gone', 'deeper'), '', work) \
+        == TOOL_STATS_OTHER_BUCKET
+
+
+def test_event_project_is_the_single_entry_point(tmp_path, monkeypatch):
+    """One event → one bucket: the cwd first, then the session alias, then the label, then 'Other'.
+
+    A synthetic temp folder still answers None — the sections drop such a record, unchanged.
+    """
+    work = _homes(tmp_path, monkeypatch)
+    here = _checkout(tmp_path / 'acme', 'current')
+    _checkout(tmp_path / 'BlogAi', 'legacy')
+    assert _tool_stats_event_project({'cwd': here, 'project': 'BlogAi'}, '', work) == 'acme'
+    assert _tool_stats_event_project({'cwd': '', 'project': 'BlogAi'}, '', work) \
+        == TOOL_STATS_LEGACY_BUCKET
+    assert _tool_stats_event_project({'cwd': '', 'project': 'cai'}, '', work) \
+        == TOOL_STATS_OTHER_BUCKET
+    assert _tool_stats_event_project({'cwd': '', 'session': 's1'}, '', work,
+                                     {'s1': 'acme'}) == 'acme'
+    assert _tool_stats_cwd_bucket('/tmp/clacoto-synthetic/x', work) is None   # dropped, as before
+
+def test_gone_checkout_keeps_its_name_on_the_repository_axis_only(tmp_path, monkeypatch):
+    """A record of a deleted checkout: the repository axis still names the folder it ran in.
+
+    The PROJECT axis is stricter — a label the registry does not confirm is 'Other', never a project
+    the selector offers — because the list the owner reads is a list of projects, not of paths.
+    """
+    work = _homes(tmp_path, monkeypatch)
+    gone = os.path.join(work, 'sel-gone')                 # never created: an old record's folder
+    assert _tool_stats_repo_name(gone, '', work) == 'sel-gone'
+    assert _tool_stats_bucket_for_label('sel-gone', work) == TOOL_STATS_OTHER_BUCKET
+    assert _tool_stats_cwd_bucket(gone, work) == ''       # no folder answer: the label decides

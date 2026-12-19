@@ -286,7 +286,9 @@ def test_buckets_per_day_project_and_hour(tmp_path):
     data, items = {}, {}
     tool_stats_time_buckets(records, data, items)
     day = time.strftime('%Y-%m-%d', time.localtime(NOW))
-    bucket = data[day]['(unknown)'] if '(unknown)' in data.get(day, {}) else None
+    # A transcript that names no folder at all is nobody's project: the one leftover bucket (20.12,
+    # the project rule of the selector card) — its hours still count inside "All projects".
+    bucket = data[day]['Other'] if 'Other' in data.get(day, {}) else None
     assert bucket, data.keys()
     assert abs(bucket['hr_tests'] - 4200.0 / 3600.0) < 0.01
     assert abs(bucket['hr_land'] - 120.0 / 3600.0) < 0.01
@@ -301,9 +303,9 @@ def test_buckets_per_day_project_and_hour(tmp_path):
     # the ops table: one row per operation with its seconds and readable meta
     assert len(items['ops']) == 2
     land = next(meta for meta in items['ops'].values() if meta['cat_id'] == 'land')
-    assert land['project'] == '(unknown)' and land['head'] == 'git push'
+    assert land['project'] == 'Other' and land['head'] == 'git push'
     assert 'when' in land and 'head' in land
-    assert sorted(row[0] for row in data[day]['(unknown)']['ops'].values()) == [120.0, 4200.0]
+    assert sorted(row[0] for row in data[day]['Other']['ops'].values()) == [120.0, 4200.0]
     # the duration lists feed the median tiles
     assert sorted(bucket['tool_durs']) == ['land', 'tests']
 

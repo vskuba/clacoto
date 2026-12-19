@@ -3,6 +3,7 @@
 Search: searchlog verdict tests, confident weak none unknown, semantic kind failure palette.
 """
 import json
+import subprocess
 from datetime import datetime
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
@@ -202,9 +203,18 @@ def test_synthetic_search_rows_dropped(tmp_path):
 
 
 def _model(tmp_path, events, **kw):
+    # The stand-in project of these fixtures is the folder '/home/x/proj' — a path that stands on no
+    # machine, so the project rule would (correctly) call it unattributable. Here it is a checkout on
+    # THIS one: the same records, rooted where the collection runs, because the selector's list and
+    # the per-project buckets come from what the disk answers (20.12, the project rule).
+    proj = tmp_path / 'proj'
+    proj.mkdir(exist_ok=True)
+    subprocess.run(['git', 'init', '-q', str(proj)], check=True)
+    events = [dict(one, cwd=str(proj) if one.get('cwd') == '/home/x/proj' else one.get('cwd'))
+              for one in events]
     usage = tmp_path / 'u.jsonl'
     usage.write_text('\n'.join(json.dumps(e) for e in events) + '\n', encoding='utf-8')
-    return tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=[],
+    return tool_stats_model(days=7, root=str(proj), now=NOW, catalog=[],
                             usage_path=str(usage), recipes_path=str(tmp_path / 'r.jsonl'),
                             missing_path=str(tmp_path / 'm.jsonl'),
                             journal_path=str(tmp_path / 'j.jsonl'),

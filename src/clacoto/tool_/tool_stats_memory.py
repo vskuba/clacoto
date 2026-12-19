@@ -25,7 +25,8 @@ evidence a search recorded, not this collector's guess about the catalog.
 import os
 from datetime import datetime
 
-from clacoto.tool_.tool_stats_base import _tool_stats_top_words
+from clacoto.tool_.tool_stats_base import (_tool_stats_bucket_for_label, _tool_stats_cwd_bucket,
+                                           _tool_stats_top_words)
 
 # A row's `queries` are cut to this many wordings — the list is a hint at what reached the record,
 # not a transcript; the store itself keeps at most OUTCOME_QUERIES_MAX.
@@ -90,7 +91,10 @@ def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = 
             found = tool_usage_memory_records(owner)
         except Exception:  # noqa: BLE001 — one unreadable store must not empty the page
             continue
-        project = os.path.basename(owner.rstrip(os.sep)) or '(unknown)'
+        # The store lives in a project root: the selector's rule decides which bucket it reports as,
+        # so a plugin's store and a legacy checkout do not grow entries of their own.
+        project = _tool_stats_cwd_bucket(owner, owner) or _tool_stats_bucket_for_label(
+            os.path.basename(owner.rstrip(os.sep)), root)
         for one in found:
             record, state = one.get('record'), one.get('state') or {}
             intent = str(one.get('intent') or '')

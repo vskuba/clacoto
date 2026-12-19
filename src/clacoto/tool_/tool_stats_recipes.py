@@ -52,7 +52,8 @@ from clacoto.tool_.recipe.tool_recipe_store import (TOOL_RECIPE_FOLDER, tool_rec
                                                     tool_recipe_store_root_of)
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET,
                                            TOOL_STATS_SEARCH_CONFIDENT_SCORE,
-                                           _tool_stats_anon_key, _tool_stats_norm,
+                                           _tool_stats_anon_key, _tool_stats_bucket_for_label,
+                                           _tool_stats_cwd_bucket, _tool_stats_norm,
                                            _tool_stats_project_for_cwd, _tool_stats_tool_label,
                                            _tool_stats_top_words)
 from clacoto.tool_.tool_usage import tool_usage_name_key
@@ -191,7 +192,8 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     for key, group in exec_groups.items():
         tools = group['tools']
         assembled = any(_contains_subseq(chain, tuple(tools)) for chain in assembled_seqs)
-        project = group['projects'].most_common(1)[0][0] if group['projects'] else '(unknown)'
+        project = group['projects'].most_common(1)[0][0] if group['projects'] \
+            else TOOL_STATS_OTHER_BUCKET
         task_query = group['tasks'].most_common(1)[0][0] if group['tasks'] else ''
         task = label_of(task_query) if task_query else tool_recipe_candidates_task(tools)
         searches, searches_more = _searches_meta(group['searches'], label_of)
@@ -231,7 +233,11 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
 
     total = steps_sum = 0
     for owner in sorted(roots):
-        proj = os.path.basename(owner.rstrip(os.sep)) or '(unknown)'
+        # The store's owner folder IS a project root (the resolver climbed to it): the one rule says
+        # which bucket it is, asked with that root in hand — a store under a tmp tree is the report's
+        # own subject, not a synthetic folder to drop.
+        proj = _tool_stats_cwd_bucket(owner, owner) or _tool_stats_bucket_for_label(
+            os.path.basename(owner.rstrip(os.sep)), root)
         folder = os.path.join(owner, TOOL_RECIPE_FOLDER)
         for rec in tool_recipe_store_saved(owner):
             steps = rec.get('steps') or []
@@ -273,14 +279,15 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
             continue
         t = float(event.get('t') or 0)
         cwd = str(event.get('cwd') or '')
-        proj = os.path.basename(cwd.rstrip(os.sep)) if cwd else '(unknown)'
+        proj = (_tool_stats_cwd_bucket(cwd, root) if cwd else TOOL_STATS_OTHER_BUCKET) \
+            or TOOL_STATS_OTHER_BUCKET
         run_slot = slot(day_of(t), proj)
         run_slot['run'] = run_slot.get('run', 0) + 1
 
     # With nothing at all, emit a zero snapshot so the section still renders its KPIs and the
     # honest empty states instead of a blank card.
     if total == 0 and assembled_count == 0 and exec_count == 0:
-        snap = slot(now_day, '(unknown)')
+        snap = slot(now_day, TOOL_STATS_OTHER_BUCKET)
         snap.setdefault('total', 0)
         snap.setdefault('assembled', 0)
         snap.setdefault('exec_total', 0)
