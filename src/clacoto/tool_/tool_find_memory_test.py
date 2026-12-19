@@ -472,7 +472,7 @@ def test_similar_outranks_draft_in_the_record(proj):
     assert journal._record_memory([{'memory': 'none'}, {'memory': 'draft'}]) == 'draft'
 
 
-# ── M6: the read counters the Search memory page shows ──
+# ── M6: the read counters the learned-outcome card shows ──
 
 
 def test_exact_read_counts_the_record_and_the_pattern_stays_clean(proj, monkeypatch):

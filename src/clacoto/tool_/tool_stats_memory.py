@@ -5,8 +5,9 @@ list learned outcomes of every project
 
 A trusted record is not a per-day flow: it says what the project learned and keeps saying until a
 person edits it or forgets it. So it is listed as it stands (`tool_usage_memory_records`) instead of
-being bucketed by day — the rows land in `items['memory']` of the `search_memory` section, and the
-dashboard's Search memory page shows them. Its Fix and Forget buttons go through the base's memory
+being bucketed by day — the rows land in `items['memory']` of the `search` section (the learned
+outcomes moved onto the Search page, owner 19.12), and the dashboard's memory card shows them.
+Its Fix and Forget buttons go through the base's memory
 actions, which take the record's own `root` — a record of another project is edited in ITS store,
 never in the one the page's server happens to sit in.
 

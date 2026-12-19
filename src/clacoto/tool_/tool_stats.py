@@ -91,7 +91,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 13  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 14  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -117,6 +117,11 @@ TOOL_STATS_MODEL_VERSION = 13  # 5: the All tools table declares value `tabs` (o
                               #    records, read by the `gaps` widget; extension sections carry the
                               #    `plugin` name discovery found — the menu's Plugins levels fold
                               #    their pages under it
+                              # 14: the learned outcomes move onto the Search page — the `memory`
+                              #    widget (rows in `items['search']['memory']`) rides in the `search`
+                              #    section after the miss widgets and carries its `help` lines (the
+                              #    old "How to read this" note) on the card; the `search_memory`
+                              #    section is gone (owner 19.12)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -349,10 +354,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # find show impressions alone.
     data['recipes'], items['recipes'] = tool_stats_recipes_collect(
         events, recipes, root, now, show_queries, journal=journal, catalog=catalog, origin=origin)
-    # Search memory M6: the learned outcomes as they stand — the Search memory page lists them, and
-    # its Fix/Forget buttons go through the base's memory actions. A snapshot of the stores the
-    # report knows (not a per-day flow): what the projects learned, with this machine's read counts.
-    tool_stats_memory_collect(events, root, items['search_memory'], show_queries=show_queries)
+    # Search memory M6, moved onto the Search page (owner 19.12): the learned outcomes as they
+    # stand — the Search page's memory card lists them, and its Fix/Forget buttons go through the
+    # base's memory actions. A snapshot of the stores the report knows (not a per-day flow): what
+    # the projects learned, with this machine's read counts, in `items['search']['memory']`.
+    tool_stats_memory_collect(events, root, items['search'], show_queries=show_queries)
     _tool_stats_journal_buckets(journal, data, items, recipes_path, root=root, aliases=aliases,
                                 recipe_show_keys=recipe_show_keys)
     tool_stats_tokens_buckets(tokens, [e for e in journal if e.get('kind') == 'hook.timing'],
@@ -1486,6 +1492,40 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'items': 'ranking', 'cap': 40, 'filter': True,
              'columns': [{'label': 'Query', 'key': 'query'}, {'label': 'Found', 'key': 'found'},
                          {'label': 'Used', 'key': 'used'}, {'label': 'Count', 'key': 0}]},
+            # Search memory M6, moved onto the Search page (owner 19.12): the learned outcomes
+            # themselves, listed after the not-found/weak-query widgets. A record is not a per-day
+            # flow — it says what the project learned and keeps saying until a person fixes it or
+            # forgets it — so the section carries a snapshot in `items['memory']` next to its flow
+            # buckets. The `memory` widget declares `map`, the layout's standing permission to
+            # render a snapshot widget over its own honest empty state instead of the generic
+            # "no data" note, and `help` — the old page's "How to read this", now a collapsible
+            # note on the card.
+            {'type': 'memory', 'id': 'memory_list', 'title': 'Learned outcomes', 'map': 'memory',
+             'filter': True, 'help': [
+                  'One row is one learned outcome: a trusted record in a project\'s '
+                  '.clacoto/memory/<id>.json — the OUTCOME a search learned and '
+                  'shows first whenever the same intent (or a wording that ranks to it) comes up '
+                  'again. The id is the intent id, the project names the store the record lives in. '
+                  'The list is the store AS IT STANDS, not the window\'s flow: a record learned last '
+                  'year is here, and the day interval changes only the reads, not the rows.',
+                  'Reads: how many searches this machine answered from the record, split by how they '
+                  'reached it — exact (the record\'s own intent), similar (a different wording that '
+                  'ranked to it through the corpus), draft (the grey unconfirmed line shown instead, '
+                  'which means the record was demoted). "Last" is the day of the newest read. The '
+                  'counters are machine-local (.clacoto/memory/local/, gitignored): a '
+                  'record pulled from a teammate\'s commit starts at zero reads here.',
+                  'Fix rewrites the Outcome phrase in place: the base lints the result and refuses an '
+                  'edit that does not lint, and the id stays, so the record keeps its reads. Forget '
+                  'drops the pattern and its local state — the search stops showing it first and '
+                  're-learns the outcome if it proves itself again. Both go through the dashboard '
+                  'server into the record\'s OWN project store (a linked worktree writes its main '
+                  'checkout); with the server offline nothing changes and the button says so.',
+                  'The marks are the store\'s own evidence, not this page\'s guess: redundant — a '
+                  'search found that the record\'s tool now ranks confident on its own, so the fresh '
+                  'ranking speaks and the record is no longer shown first; re-learn — a search found '
+                  'the record\'s Do tool gone from the catalog. An unconfirmed draft is not a record '
+                  'yet, so it is not listed here.',
+            ]},
             {'type': 'list', 'id': 'search_note', 'title': 'How to read this', 'lines': [
                 'The search log has two columns. Left: the search line — Search: "query" → the tool '
                 'the ranking offered, with its verdict mark (green ✓ confident, yellow ? weak or '
@@ -1512,41 +1552,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 '(.claude/worktrees/dsh-…). Only a person’s live searches in a real project count, '
                 'so these tiles read lower than a raw journal line count, which also holds the '
                 'machine’s own probes and card work.',
-            ]},
-        ]},
-        # Search memory M6: the learned outcomes themselves, listed. A record is not a per-day flow —
-        # it says what the project learned and keeps saying until a person fixes it or forgets it — so
-        # the section carries a snapshot in `items['memory']` and no buckets of its own. The `memory`
-        # widget declares `map`, which is the layout's standing permission to render a snapshot widget
-        # over its own honest empty state instead of the generic "no data" note. `order: 3` plus the
-        # id tiebreak of the menu sort lands it right after Search; no other section renumbers.
-        {'id': 'search_memory', 'title': 'Search memory', 'group': 'Usage', 'order': 3, 'widgets': [
-            {'type': 'memory', 'id': 'memory_list', 'title': 'Learned outcomes', 'map': 'memory',
-             'filter': True},
-            {'type': 'list', 'id': 'search_memory_note', 'title': 'How to read this', 'lines': [
-                'One row is one learned outcome: a trusted record in a project\'s '
-                '.clacoto/memory/<id>.json — the OUTCOME a search learned and '
-                'shows first whenever the same intent (or a wording that ranks to it) comes up '
-                'again. The id is the intent id, the project names the store the record lives in. '
-                'The list is the store AS IT STANDS, not the window\'s flow: a record learned last '
-                'year is here, and the day interval changes only the reads, not the rows.',
-                'Reads: how many searches this machine answered from the record, split by how they '
-                'reached it — exact (the record\'s own intent), similar (a different wording that '
-                'ranked to it through the corpus), draft (the grey unconfirmed line shown instead, '
-                'which means the record was demoted). "Last" is the day of the newest read. The '
-                'counters are machine-local (.clacoto/memory/local/, gitignored): a '
-                'record pulled from a teammate\'s commit starts at zero reads here.',
-                'Fix rewrites the Outcome phrase in place: the base lints the result and refuses an '
-                'edit that does not lint, and the id stays, so the record keeps its reads. Forget '
-                'drops the pattern and its local state — the search stops showing it first and '
-                're-learns the outcome if it proves itself again. Both go through the dashboard '
-                'server into the record\'s OWN project store (a linked worktree writes its main '
-                'checkout); with the server offline nothing changes and the button says so.',
-                'The marks are the store\'s own evidence, not this page\'s guess: redundant — a '
-                'search found that the record\'s tool now ranks confident on its own, so the fresh '
-                'ranking speaks and the record is no longer shown first; re-learn — a search found '
-                'the record\'s Do tool gone from the catalog. An unconfirmed draft is not a record '
-                'yet, so it is not listed here.',
             ]},
         ]},
         {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4, 'widgets': [

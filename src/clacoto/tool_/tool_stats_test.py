@@ -370,12 +370,12 @@ def test_recipes_chain_marks(tmp_path):
 
 
 def test_model_shape_and_sections(tmp_path):
-    """The model carries version, live meta, ordered days and the thirteen sections with widget specs."""
+    """The model carries version, live meta, ordered days and the twelve sections with widget specs."""
     model = _model(tmp_path)
     assert model['version'] == TOOL_STATS_MODEL_VERSION and model['meta']['mode'] == 'live'
     assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
-    assert ids == ['overview', 'tools', 'search', 'search_memory', 'recipes', 'retro', 'clacoto',
+    assert ids == ['overview', 'tools', 'search', 'recipes', 'retro', 'clacoto',
                    'code_lint', 'hooks', 'tokens', 'deploy', 'development', 'projects']
     assert model['days'] and model['days'] == sorted(model['days'])
     for section in model['sections']:

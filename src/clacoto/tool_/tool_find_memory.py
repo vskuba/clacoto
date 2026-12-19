@@ -432,7 +432,7 @@ def tool_find_memory_read(query, bases=None) -> dict:
     fingerprint stored at learning (baselined on the first read when absent).
 
     Every answer counts one read of the record that spoke (M6): `_mark_read` writes the counters into
-    that intent's `local/` state, so the report's Search memory page can say how often a record is
+    that intent's `local/` state, so the report's learned-outcome card can say how often a record is
     read, when last, and by what — the record's own intent or a wording variant. A demoted record
     (gone tools, redundant) speaks, so it is not counted.
     """
@@ -823,7 +823,7 @@ def _mark_read(root, intent: str, level: str) -> None:
     Search: count learned record reads, last read time of a memory record, exact similar read split
 
     The counters ride the intent's `local/` state (machine-local, never the committed pattern), so
-    the report's Search memory page answers "is this record earning its place, and how is it
+    the report's learned-outcome card answers "is this record earning its place, and how is it
     reached" without a second store. `reads` counts every read; `reads_exact` / `reads_similar` /
     `reads_draft` split them by the level that spoke (`TOOL_FIND_MEMORY_READ_LEVELS`). A probe
     (`cct find --probe`, `CLACOTO_USAGE_PROBE=1`) counts nothing: a search run to CHECK the ranking

@@ -206,17 +206,19 @@ unchanged without memory (no store / `TOOL_FIND_MEMORY=0` → no entries, no pen
 (`tool_find_memory_bench`) adds two rows proving the penalty demotes but never removes, and a redundant
 record stops being shown first.
 
-## 10. The memory page (M6)
+## 10. The learned-outcome card (M6)
 
-The dashboard shows what the machine learned as its own page: the `search_memory` section (right after
-Search, `order: 3`), one row per trusted record of every project the report knows. The base ships no
-renderer — it hands the model out (report model version **12**, what `clacoto_report_schema_version`
-answers), and the plugin's layout draws it.
+The dashboard shows what the machine learned on the Search page: the `memory` widget rides in the
+`search` section (owner 19.12 — the separate `search_memory` page was removed, its "How to read this"
+moved onto the card as `help`), one row per trusted record of every project the report knows. The base
+ships no renderer — it hands the model out (report model version **14**, what
+`clacoto_report_schema_version` answers), and the plugin's layout draws it. The old `#search_memory`
+link lands on `#search`, scrolled to the card.
 
 - **The rows are a snapshot, not a flow.** A record says what the project learned and keeps saying
   until a person fixes it or forgets it, so it is listed as it stands instead of bucketed by day:
   `tool_stats_memory_collect` walks `tool_usage_memory_records` of each store and fills
-  `items['search_memory']['items']['memory']`. Which stores: the same discovery the Recipes section
+  `items['search']['memory']`. Which stores: the same discovery the Recipes section
   uses (the window's search cwds and the collection root) plus the development roots — the collection
   root's main checkout, the layer checkout and the extensions — each resolved by
   `tool_recipe_store_root_of`, so ten worktrees of one repository give one store. A project without a
@@ -238,7 +240,7 @@ answers), and the plugin's layout draws it.
   a record of another project is edited in ITS store, never in the one the page's server sits in. The
   dashboard's `/action/memory` route is gated (Origin + token) and is the only way the page acts — a
   downloaded HTML file changes nothing.
-- **Empty is said, not faked.** No store anywhere → zero rows → the page's own note: what a record is
+- **Empty is said, not faked.** No store anywhere → zero rows → the card's own note: what a record is
   and how one gets learned. The widget declares `map`, which is the layout's standing permission to
   render a snapshot widget over its own empty state instead of the generic "no data" line.
 - **The marks are the store's, not the page's guess.** `redundant` and `relearn` are read from

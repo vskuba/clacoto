@@ -1,4 +1,4 @@
-"""Search memory M6 tests: the collector behind the Search memory page — rows, projects, privacy.
+"""Search memory M6 tests: the collector behind the learned-outcome card — rows, projects, privacy.
 
 Every test stands in temp projects (a temp `.clacoto/`), never the real stores: the ones that count
 rows pin the machine's own roots out (`only_temp_roots`), because a machine-wide report legitimately
@@ -108,8 +108,12 @@ def test_wordings_are_reduced_when_queries_are_hidden(tmp_path, only_temp_roots)
     assert all(q != query for q in row['queries'])                   # the wording itself is not shown
 
 
-def test_section_sits_after_search_and_carries_the_map(tmp_path, only_temp_roots):
-    """The menu neighbour rule: `search_memory` follows `search` by order + id, and its widget declares `map`."""
+def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
+    """The move (owner 19.12): the `memory` widget rides in the `search` section, the page is gone.
+
+    `search_memory` no longer exists as a section; the widget declares `map` (the empty-state
+    permission) and carries `help` — the "How to read this" text moved onto the card.
+    """
     proj = tmp_path / 'proj'
     proj.mkdir()
     model = tool_stats_model(days=7, root=str(proj), catalog=[],
@@ -118,12 +122,13 @@ def test_section_sits_after_search_and_carries_the_map(tmp_path, only_temp_roots
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 13
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 14
     sections = [section['id'] for section in model['sections']]
-    assert sections.index('search_memory') == sections.index('search') + 1
-    section = next(one for one in model['sections'] if one['id'] == 'search_memory')
+    assert 'search_memory' not in sections
+    section = next(one for one in model['sections'] if one['id'] == 'search')
     widget = next(w for w in section['widgets'] if w['type'] == 'memory')
     assert widget['map'] == 'memory' and widget['filter'] is True   # the empty state rides on `map`
+    assert len(widget['help']) == 4 and any('learned outcome' in one for one in widget['help'])
     assert section['items']['memory'] == {}                        # an empty snapshot is still a map
 
 
