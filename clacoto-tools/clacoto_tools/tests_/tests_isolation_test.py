@@ -336,6 +336,48 @@ def test_xdist_workers_live_under_the_run_basetemp(tmp_path):
     assert any(base.rglob('clacoto-home*'))      # each worker's per-test home too
 
 
+# ── the module cache ──
+
+_MODULE_CACHE_CHILD_TEST = '''
+import sys
+
+import clacoto.config_.config_root as cr
+
+
+def test_a_fakes_the_installed_layout_on_the_layer_module(tmp_path, monkeypatch):
+    # the suite's own trick: report the module file as living in a temp site-packages
+    monkeypatch.setattr(cr, '__file__', str(tmp_path / 'site-packages' / 'clacoto' / 'x.py'))
+
+
+def test_b_the_layer_module_is_still_the_one_the_suite_imported():
+    assert sys.modules.get('clacoto.config_.config_root') is cr
+'''
+
+
+def test_a_patched_module_file_does_not_evict_the_layer_module(tmp_path):
+    """The cache sweep keys on where a module was really loaded from, not on its `__file__`:
+    a test faking an installed layout on a layer module leaves that module in `sys.modules`
+    for the tests that come after it in the same process.
+
+    Search: module cache sweep keeps layer module, monkeypatched __file__ must not evict entry.
+    """
+    foreign = tmp_path / 'cache-service'
+    foreign.mkdir()
+    home = tmp_path / 'home'
+    home.mkdir()
+    (foreign / 'conftest.py').write_text(
+        "pytest_plugins = ['clacoto.tests_.tests_isolation']\n", encoding='utf-8')
+    (foreign / 'test_cache.py').write_text(_MODULE_CACHE_CHILD_TEST, encoding='utf-8')
+    env = {key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
+                                            'CLACOTO_TESTS_SANDBOX_REAL_HOME',
+                                            'CLACOTO_TESTS_SANDBOX_OFF') if key in os.environ}
+    env.update(HOME=str(home), PYTHONPATH=str(SRC), PYTHONDONTWRITEBYTECODE='1')
+    run = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                          str(foreign / 'test_cache.py')],
+                         cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
+    assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]
+
+
 # ── the bench level ──
 
 _BENCH_CHILD_TEST = '''
