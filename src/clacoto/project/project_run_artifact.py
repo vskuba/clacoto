@@ -12,7 +12,7 @@ the same-named runs, and `O_EXCL` does not let you hit an existing file even whe
 The rights are 0600 for the file, 0700 for the directory: a run holds the answers of a live
 environment with tokens and patient fields, such files are not carried outward.
 
-    from project_.project_run_artifact import project_run_save
+    from clacoto.project.project_run_artifact import project_run_save
     project_run_save({'status': 200, 'sent': {...}}, cmd='deposit')
 """
 import json

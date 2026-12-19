@@ -11,7 +11,7 @@ expands any of its names back — so `cct db "orders_db"` and `db "orders"` land
 
 The project declares the registry in `.clacoto/clacoto_/clacoto_services.py`:
 
-    from project_.project_services import project_service, project_service_field
+    from clacoto.project.project_services import project_service, project_service_field
 
     project_service(SHOP_SERVICES, 'cash_register')['repo']   # 'shop-service-orders'
     project_service_field(SHOP_SERVICES, 'kassa', 'kind')     # 'php'

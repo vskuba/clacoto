@@ -10,7 +10,7 @@ service, the key prefix. The project declares them once in `.clacoto/clacoto_/cl
 tools only ask:
 
     from clacoto_.clacoto_env import SHOP_ENV
-    from project_.project_env import project_env_host, project_env_key
+    from clacoto.project.project_env import project_env_host, project_env_key
 
     project_env_host(SHOP_ENV, 'stage', 'api', scheme=True)   # https://stage-api.shop.example
     project_env_key(SHOP_ENV, 'stage', 'mysql_password')      # from .env: SHOP_STAGE_MYSQL_PASSWORD

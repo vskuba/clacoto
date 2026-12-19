@@ -25,7 +25,7 @@ runs; `CLACOTO_JOURNAL_READ=0` reads legacy only), the hook's cursor semantics a
 single candidate for (`reranker_none`) is also appended to the miss registry (`tool_missing`,
 `docs/tool_find.md` §6.7).
 
-    from tool_.tool_find_journal import tool_find_journal_flat
+    from clacoto.tool_.tool_find_journal import tool_find_journal_flat
     tool_find_journal_flat('capture a page screenshot', hits, rerank=choice, saved_recipe=top)
 """
 import json

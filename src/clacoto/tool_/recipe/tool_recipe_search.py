@@ -46,8 +46,8 @@ from clacoto.tool_.tool_find import _expand, _kinship, _roots, _tokens
 from clacoto.tool_.recipe.tool_recipe_live import tool_recipe_live
 from clacoto.tool_.recipe.tool_recipe_store import (
     TOOL_RECIPE_FILE_EXT,
-    tool_recipe_dir,
-    tool_recipe_load,
+    tool_recipe_store_dir,
+    tool_recipe_store_load,
 )
 
 TOOL_RECIPE_ENV = 'TOOL_RECIPE'              # recipe block switch: `TOOL_RECIPE=0` — silence
@@ -104,7 +104,7 @@ def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
         return []  # the project has no recipes — exit right away: nothing read, no model loaded
     bases, _ = _roots(roots)
     recipes = [tool_recipe_live(recipe, roots=[base['base'] for base in bases])
-               for recipe in tool_recipe_load()]
+               for recipe in tool_recipe_store_load()]
     if not recipes:
         return []
 
@@ -134,7 +134,7 @@ def _tool_recipe_has_data() -> bool:
     to show.
     """
     from clacoto.tool_.outcome.outcome_store import outcome_store_dirs  # noqa: PLC0415
-    folder = tool_recipe_dir()
+    folder = tool_recipe_store_dir()
     if folder.is_dir() and any(folder.glob('*' + TOOL_RECIPE_FILE_EXT)):
         return True
     dirs = outcome_store_dirs()

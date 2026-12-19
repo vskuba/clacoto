@@ -17,7 +17,7 @@ render: key names are compared case-insensitively (the settings' `API_TOKEN` is 
 same `api_token`; because of the neglect a test key leaked), values are fixed in the
 body, in the headers and in the address line (`signature=` inside
 `continue_request.uri` is a signature too). The card number — the last 4 characters.
-Insurance — `data_.data_mask.data_mask_sweep`: over a list of forbidden values
+Insurance — `clacoto.data_.data_mask.data_mask_sweep`: over a list of forbidden values
 (`--forbid`) the assembled HTML is checked before writing the file; a leak raises an
 exception, the file is not written.
 
@@ -85,7 +85,7 @@ def http_card_render(spec: dict, out: str, width: int = HTTP_CARD_WIDTH,
     The secrets are masked before the render; with `forbid` (a list of real values) the
     assembled HTML goes through `data_mask_sweep_text` — a leak raises RuntimeError, the
     file is not written. The marks are looked for by `data-m` anchors, not by DOM order;
-    the frame, the arrow and the plate are drawn by `image_.image_arrow.image_arrows`. The
+    the frame, the arrow and the plate are drawn by `clacoto.image_.image_arrow.image_arrows`. The
     frame height is measured by Playwright (`full_page`), you do not need to set it.
 
     Args:

@@ -9,7 +9,7 @@ the last human remark before the search; `tool_missing_report` collapses the lin
 repetition table — what is searched again and again is the candidate for a tool
 (`docs/retrospective.md`, §3.2–3.3).
 
-    python3 -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]
+    python3 -m clacoto.tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]
 
 It writes the impressions journal itself (`tool_find_journal_add` calls `tool_missing_add` only
 when the record has a miss): without a miss the transcript is not read at all. `--backfill`
@@ -18,7 +18,7 @@ Every written line is also dual-written to the unified event journal (`find.miss
 `tool_missing_load` is cut over to that stream with the legacy registry as the compat fallback
 (the legacy copy wins a dedupe tie while dual-write runs; `CLACOTO_JOURNAL_READ=0` reads legacy only).
 
-    from tool_.tool_missing import tool_missing_add, tool_missing_report
+    from clacoto.tool_.tool_missing import tool_missing_add, tool_missing_report
     n = tool_missing_add(record)                       # from the impressions journal
     rows = tool_missing_report(days=7)                 # repetition table
 
@@ -454,9 +454,9 @@ def _when(stamp) -> str:
 
 
 def _main(argv=None) -> int:
-    """CLI: `python3 -m tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]`."""
+    """CLI: `python3 -m clacoto.tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]`."""
     ap = argparse.ArgumentParser(
-        prog='python3 -m tool_.tool_missing',
+        prog='python3 -m clacoto.tool_.tool_missing',
         description='Search miss registry: what was searched and not found, by project and context.')
     ap.add_argument('--days', type=int, default=0, help='registry window in days; 0 — the whole registry')
     ap.add_argument('--project', default='', help='only this project')
