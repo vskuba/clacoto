@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 167 exact variables and 14 open families.
+The layer declares 168 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -104,6 +104,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLACOTO_TESTS_SLOT_DIR` | where the full-suite slot locks live — one machine-wide pool the base sandbox contends for, under the base run dir; the slots setting file lives beside them | `~/.cache/clacoto/runs/full-suite` | no | tests_/tests_budget.py | no | — |
 | `CLACOTO_TESTS_SLOT_WAIT` | the seconds a full-suite run spent waiting for a slot — the budget wrapper marks the child, the isolation plugin reads it into the tests.run event | `(empty)` | no | tests_/tests_budget.py, tests_/tests_isolation.py | no | — |
 | `CLAUDE_GATE_TEST_SANDBOX_PASS` | release valve: skip the test-sandbox gate once (env or a command prefix) | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
+| `CLAUDE_GATE_SHARED_TMP_PASS` | release valve: skip the shared-temp-delete gate once (env or a command prefix) | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `TOOL_USAGE_FILE` | the usage journal file the tools append to | `(empty)` | no | tool_/tool_usage.py | no | — |
 | `TOOL_USAGE_OFF` | switch the usage journal off | `(empty)` | no | tool_/tool_usage.py | no | — |
 | `TOOL_USAGE_SYNTHETIC` | mark a run as synthetic so it is not attributed to a person | `(empty)` | no | tool_/tool_usage.py | no | — |

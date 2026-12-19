@@ -144,6 +144,14 @@ CLACOTO_HOOK_CHECKS = {
                    'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'},
                    # not `cancel_once`: this gate holds until the search happens, the second
                    # attempt does not pass — its deny is a plain deny, every time
+    # The incident of 19.12: one card's `rm -rf /tmp/clacoto-tests-sandbox-*` killed the live
+    # test roots of three others. The gate speaks first in the Bash row — before a command with
+    # a destructive target reaches any other check, the refusal is the cheapest answer there is.
+    'shared_tmp': {'file': 'hooks/claude_hook/gate/claude_hook_gate_shared_tmp.py',
+                   'module': 'claude_hook.gate.claude_hook_gate_shared_tmp',
+                   'func': 'claude_hook_gate_shared_tmp',
+                   'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
+                   'valve': 'CLAUDE_GATE_SHARED_TMP_PASS'},
     'test_sandbox': {'file': 'hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py',
                      'module': 'claude_hook.gate.claude_hook_gate_test_sandbox',
                      'func': 'claude_hook_gate_test_sandbox',
@@ -206,7 +214,7 @@ CLACOTO_HOOK_CHECKS = {
 CLACOTO_HOOK_EVENTS = {
     ('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit'): ('find_first', 'tool_exists',
                                                           'tool_shadow'),
-    ('PreToolUse', 'Bash'): ('find_first', 'test_sandbox', 'deploy', 'stray_file'),
+    ('PreToolUse', 'Bash'): ('shared_tmp', 'find_first', 'test_sandbox', 'deploy', 'stray_file'),
     ('PostToolUse', 'Bash'): ('recipe_show', 'tool_usage'),
     ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
     ('UserPromptSubmit', ''): ('stray_file', 'tool_stats', 'stats_refresh', 'outcome_draft'),

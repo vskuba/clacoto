@@ -66,7 +66,6 @@ together with its use.
 
 Search: test sandbox gate pytest command, hold a pytest run outside the sandbox, show the wrapper command
 """
-import re
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 100,
         'valve': 'CLAUDE_GATE_TEST_SANDBOX_PASS'}
@@ -84,26 +83,8 @@ CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF = 'CLACOTO_TESTS_SANDBOX_OFF'
 # them. A run is pytest standing as the program of a command segment (see `_tests_sandbox_program`).
 _TESTS_SANDBOX_PYTEST_WORDS = frozenset({'pytest', 'py.test'})
 
-# Translucent launchers: the program they run stands after them, with its own options and settings
-# between — `systemd-run -q -p MemoryMax=3G python -m pytest` has `python` as its program.
-_TESTS_SANDBOX_LAUNCHERS = frozenset({
-    'command', 'doas', 'env', 'exec', 'nohup', 'nice', 'pkexec', 'sudo', 'stdbuf', 'systemd-run',
-    'time', 'timeout', 'watch', 'xargs'})
-
-# Shells that take a command text with `-c` (or a short cluster ending in `c`: `-lc`, `-ec`): the
-# text inside is analyzed like the command itself.
-_TESTS_SANDBOX_SHELLS = frozenset({'bash', 'csh', 'dash', 'fish', 'ksh', 'sh', 'tcsh', 'zsh'})
-
-# An interpreter program that can carry `-m pytest`: `python`, `python3.12`, `pypy3`, …
-_TESTS_SANDBOX_INTERPRETER_RE = re.compile(r'^(?:python|pypy)[\d.]*$', re.IGNORECASE)
-
-# A leading assignment (`FOO=1`, the gate's own valve, a systemd-run `-p` property): a setting,
-# never a program.
-_TESTS_SANDBOX_ASSIGN_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
-
-# A heredoc — `<<TAG`, `<<'TAG'`, `<<"TAG"`, `<<-TAG`: the body up to the terminator line is data,
-# not a command, and is cut out before the segments are read.
-_TESTS_SANDBOX_HEREDOC_RE = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[\s\S]*?\n[ \t]*\1(?![\w-])")
+# The argv reading — segments, words, the program word, shells and interpreters — is shared with
+# the sibling gates in `claude_hook.claude_hook_argv`; this module keeps only what is pytest's own.
 
 
 def claude_hook_gate_test_sandbox(event: dict) -> dict:
@@ -181,9 +162,9 @@ def claude_hook_gate_test_sandbox_runs(command) -> bool:
 
     Search: test sandbox runs pytest detection, is this command a pytest run
     """
-    text = _TESTS_SANDBOX_HEREDOC_RE.sub(' ', str(command or ''))
+    from claude_hook.claude_hook_argv import claude_hook_argv_split    # shared argv reading: at call time
 
-    return any(_tests_sandbox_segment_runs(segment) for segment in re.split(r'[;|&\n]+', text))
+    return any(_tests_sandbox_segment_runs(segment) for segment in claude_hook_argv_split(command))
 
 
 def claude_hook_gate_test_sandbox_format(verdict) -> str:
@@ -222,6 +203,9 @@ def _tests_sandbox_segment_runs(segment) -> bool:
 
 def _tests_sandbox_words_run(words) -> bool:
     """Whether these words carry pytest as the program word — or an interpreter with `-m pytest`, or a shell with `-c`."""
+    from claude_hook.claude_hook_argv import (  # shared argv reading: at call time
+        claude_hook_argv_c_texts, claude_hook_argv_is_interpreter, claude_hook_argv_is_shell)
+
     program = _tests_sandbox_program(words)
 
     if not program:
@@ -230,65 +214,27 @@ def _tests_sandbox_words_run(words) -> bool:
 
     if base in _TESTS_SANDBOX_PYTEST_WORDS:
         return True
-    if _TESTS_SANDBOX_INTERPRETER_RE.match(base):
+    if claude_hook_argv_is_interpreter(base):
         return any(one == '-m' and i + 1 < len(words)
                    and words[i + 1].rsplit('/', 1)[-1] in _TESTS_SANDBOX_PYTEST_WORDS
                    for i, one in enumerate(words))
-    if base in _TESTS_SANDBOX_SHELLS:
-        return any((one == '-c' or (one.startswith('-') and one.endswith('c') and len(one) > 2))
-                   and i + 1 < len(words) and _tests_sandbox_segment_runs(words[i + 1])
-                   for i, one in enumerate(words))
+    if claude_hook_argv_is_shell(base):
+        return any(_tests_sandbox_segment_runs(text) for text in claude_hook_argv_c_texts(words))
     return False
 
 
 def _tests_sandbox_program(words) -> str:
     """The program word of a segment: the first word that is not an option, an assignment, a redirection, or a launcher."""
-    for word in words:
-        if not word:
-            continue
-        if word.startswith('-') or word[0] in '<>' or word[0].isdigit():
-            continue
-        if _TESTS_SANDBOX_ASSIGN_RE.match(word):
-            continue
-        if word.rsplit('/', 1)[-1] in _TESTS_SANDBOX_LAUNCHERS:
-            continue
-        return word
-    return ''
+    from claude_hook.claude_hook_argv import claude_hook_argv_program    # shared argv reading: at call time
+
+    return claude_hook_argv_program(words)
 
 
 def _tests_sandbox_words(segment) -> list:
     """The words of a segment with quotes honoured: `'a b'` is one word `a b`, `\"pytest\"` is one word `pytest`."""
-    words = []
-    buf = []
-    quote = ''
-    i = 0
+    from claude_hook.claude_hook_argv import claude_hook_argv_words    # shared argv reading: at call time
 
-    while i < len(segment):
-        char = segment[i]
-        if quote:
-            if char == quote:
-                quote = ''
-            elif quote == '"' and char == '\\' and i + 1 < len(segment):
-                buf.append(segment[i + 1])
-                i += 1
-            else:
-                buf.append(char)
-        elif char in ('"', "'"):
-            quote = char
-        elif char == '\\' and i + 1 < len(segment):
-            buf.append(segment[i + 1])
-            i += 1
-        elif char.isspace():
-            if buf:
-                words.append(''.join(buf))
-                buf = []
-        else:
-            buf.append(char)
-        i += 1
-
-    if buf:
-        words.append(''.join(buf))
-    return words
+    return claude_hook_argv_words(segment)
 
 
 if __name__ == '__main__':

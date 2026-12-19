@@ -336,6 +336,9 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLAUDE_GATE_TEST_SANDBOX_PASS',
                  'release valve: skip the test-sandbox gate once (env or a command prefix)',
                  owner='hooks/claude_hook/gate/'),
+    ConfigEnvVar('CLAUDE_GATE_SHARED_TMP_PASS',
+                 'release valve: skip the shared-temp-delete gate once (env or a command prefix)',
+                 owner='hooks/claude_hook/gate/'),
 
     # --- tool search / usage / catalog ---
     ConfigEnvVar('TOOL_USAGE_FILE', 'the usage journal file the tools append to', owner='tool_/tool_usage.py'),
@@ -529,7 +532,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'CLAUDE_GATE_SPOT_DIR', 'CLAUDE_GATE_CODE_REVIEW_PASS', 'CLAUDE_GATE_DEPLOY_PASS',
     'CLAUDE_GATE_FIND_FIRST_PASS', 'CLAUDE_GATE_STRAY_FILE_PASS',
     'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS', 'CLAUDE_GATE_TOOL_SHADOW_PASS',
-    'CLAUDE_GATE_TEST_SANDBOX_PASS',
+    'CLAUDE_GATE_TEST_SANDBOX_PASS', 'CLAUDE_GATE_SHARED_TMP_PASS',
     'CLACOTO_TESTS_SANDBOX', 'CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_SANDBOX_REAL_HOME',
     'CLACOTO_TESTS_FULL', 'CLACOTO_TESTS_BUDGET_OFF', 'CLACOTO_TESTS_SLOTS',
     'CLACOTO_TESTS_SLOT_DIR',
