@@ -56,7 +56,8 @@ def test_classify_the_named_shapes():
         ('Bash', 'bin/project_ai release_prod ship cashier-service-apm 1968', 'land'),
         ('Bash', '.venv/bin/cct release_.release_ land --branch b --watch', 'land'),
         ('Bash', 'sed -n 1,30p py_modules/deploy_/deploy_wait.py', 'shell'),
-        ('Bash', 'bin/cai find "дождаться выкладки пайплайн CircleCI" | sed -n 3,1p', 'tools'),
+        ('Bash', 'bin/cai find "дождаться выкладки пайплайн CircleCI" | sed -n 3,1p',  # cyrillic-key: Russian search query as classifier data (stats_time)
+         'tools'),
         ('Bash', 'dsh-board wait card-7 --timeout 600', 'subagent'),
         ('Bash', 'PYTHONPATH=. python -m clacoto.tool_.job_output job-3', 'subagent'),
         ('Bash', 'python3 -m claude_.session.claude_session_goal round 80503a4e', 'subagent'),
