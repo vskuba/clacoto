@@ -127,3 +127,31 @@ def test_a_broken_entry_point_is_skipped(seam_state):
                                         group=tests_seam.TESTS_SEAM_GROUP)
     seam_state.setattr(tests_seam, '_tests_seam_entry_points', lambda: [bad])
     assert tests_seam.tests_seam_discover() == []
+
+
+def test_select_hands_the_tree_to_the_subscriber_and_returns_its_dict(seam_state):
+    """`select` passes root/base as context and answers with the first subscriber's dict.
+
+    Search: tests seam select decision dict, first subscriber wins.
+    """
+    seam_state.setattr(tests_seam, '_TESTS_SEAM_SUBSCRIPTIONS', [
+        {'select': lambda ctx: None},                       # no answer: the next one is asked
+        {'select': lambda ctx: {'full': False, 'tests': [ctx['base'] + '_test.py']}},
+        {'select': lambda ctx: {'full': True}},             # never reached: the first dict won
+    ])
+    got = tests_seam.tests_seam_select('/repo', 'master')
+    assert got == {'full': False, 'tests': ['master_test.py']}
+
+
+def test_select_is_failure_soft(seam_state):
+    """A raising subscriber, a non-dict answer and no subscriber at all all mean: no answer.
+
+    Search: tests seam select failure soft, no answer keeps the run.
+    """
+    def boom(ctx):
+        raise RuntimeError('the selector broke')
+    seam_state.setattr(tests_seam, '_TESTS_SEAM_SUBSCRIPTIONS',
+                       [{'select': boom}, {'select': lambda ctx: 'not a dict'}])
+    assert tests_seam.tests_seam_select('/repo', 'master') == {}
+    seam_state.setattr(tests_seam, '_TESTS_SEAM_SUBSCRIPTIONS', [])
+    assert tests_seam.tests_seam_select('/repo', 'master') == {}

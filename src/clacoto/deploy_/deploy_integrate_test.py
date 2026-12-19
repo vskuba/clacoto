@@ -30,8 +30,8 @@ def test_branch_expands_to_commits_ahead_in_order(tmp_path):
     """A branch ref becomes its commits ahead of the default, oldest first; master stays put."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'first')
-    _commit(repo, 'b.txt', 'two\n', 'second')
+    _commit(repo, 'a.py', 'one\n', 'first')
+    _commit(repo, 'b.py', 'two\n', 'second')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
     tip = config_root_git(repo, 'rev-parse', 'master')
@@ -54,7 +54,7 @@ def test_single_commit_sha_is_picked(tmp_path):
     """A bare sha ref picks exactly that commit."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'only')
+    _commit(repo, 'a.py', 'one\n', 'only')
     sha = config_root_git(repo, 'rev-parse', 'HEAD')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
@@ -102,7 +102,7 @@ def test_leftover_picks_are_replayed_when_the_default_moved(tmp_path):
     the moved default — not picked again, not reset away."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'picked once')
+    _commit(repo, 'a.py', 'one\n', 'picked once')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo, test='false')
     failed = _run(repo, ['feature'], tmp_path)
@@ -382,7 +382,7 @@ def test_already_picked_commit_says_where_it_really_is(tmp_path):
     """A leftover pick is 'already on' the integration branch; after a landing, 'already in' master."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'leftover')
+    _commit(repo, 'a.py', 'one\n', 'leftover')
     _git(repo, 'checkout', '-q', 'master')
     gate = tmp_path / 'gate'
     _profile(repo, test=f'test -f {gate}')
@@ -521,7 +521,7 @@ def test_identity_match_passes_and_sets_the_committer(tmp_path):
     """With identity_email set the picked commits carry it as author and committer."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'authored')
+    _commit(repo, 'a.py', 'one\n', 'authored')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo, identity_email='author@example.com')
 
@@ -536,7 +536,7 @@ def test_identity_mismatch_fails_the_run(tmp_path):
     """A commit whose author e-mail differs from the profile is reported, not landed."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'authored')
+    _commit(repo, 'a.py', 'one\n', 'authored')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo, identity_email='other@example.com')
 
@@ -553,7 +553,7 @@ def test_land_fast_forwards_the_clean_main_checkout(tmp_path):
     """With --land the default branch of the main checkout fast-forwards to the result."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _commit(repo, 'a.py', 'one\n', 'to land')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
 
@@ -569,7 +569,7 @@ def test_rerun_after_land_is_a_green_noop(tmp_path):
     """The same command after a landing picks nothing new and stays green."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'landed once')
+    _commit(repo, 'a.py', 'one\n', 'landed once')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
     first = _run(repo, ['feature'], tmp_path, land=True)
@@ -587,7 +587,7 @@ def test_land_bumps_the_patch_and_tags_locally(tmp_path):
     repo = _repo(tmp_path)
     _version_declarations(repo)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _commit(repo, 'a.py', 'one\n', 'to land')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo, identity_email='author@example.com')
 
@@ -608,7 +608,7 @@ def test_no_bump_skips_the_release(tmp_path):
     repo = _repo(tmp_path)
     _version_declarations(repo)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _commit(repo, 'a.py', 'one\n', 'to land')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
 
@@ -626,7 +626,7 @@ def test_green_rerun_does_not_bump_again(tmp_path):
     repo = _repo(tmp_path)
     _version_declarations(repo)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'landed once')
+    _commit(repo, 'a.py', 'one\n', 'landed once')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
     first = _run(repo, ['feature'], tmp_path, land=True)
@@ -644,7 +644,7 @@ def test_repo_without_a_version_skips_the_bump(tmp_path):
     """A repo that declares no version lands cleanly and skips the bump with its reason."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _commit(repo, 'a.py', 'one\n', 'to land')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
 
@@ -665,8 +665,8 @@ def test_leftover_picks_are_shown_ahead_and_landed(tmp_path):
     """
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'leftover one')
-    _commit(repo, 'b.txt', 'two\n', 'leftover two')
+    _commit(repo, 'a.py', 'one\n', 'leftover one')
+    _commit(repo, 'b.py', 'two\n', 'leftover two')
     _git(repo, 'checkout', '-q', 'master')
     gate = tmp_path / 'gate'
     _profile(repo, test=f'test -f {gate}')
@@ -698,7 +698,7 @@ def test_rerun_with_the_same_refs_keeps_the_picks_and_lands(tmp_path):
     """A rerun recognises its own picks by patch-id: nothing is picked again, no conflict."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'feature work')
+    _commit(repo, 'a.py', 'one\n', 'feature work')
     _git(repo, 'checkout', '-q', 'master')
     gate = tmp_path / 'gate'
     _profile(repo, test=f'test -f {gate}')
@@ -747,13 +747,13 @@ def test_unrelated_leftover_resets_the_branch_with_a_note(tmp_path):
     and it stays alive in its own source branch."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'gone')
-    _commit(repo, 'gone.txt', 'old\n', 'older run work')
+    _commit(repo, 'gone.py', 'old = 1\n', 'older run work')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo, test='false')
     failed = _run(repo, ['gone'], tmp_path)           # its pick stays on the scratch branch
     assert not failed['ok']
     _git(repo, 'checkout', '-qb', 'fresh')
-    _commit(repo, 'fresh.txt', 'new\n', 'this run work')
+    _commit(repo, 'fresh.py', 'new = 1\n', 'this run work')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)                                    # the checks are fixed
 
@@ -764,8 +764,8 @@ def test_unrelated_leftover_resets_the_branch_with_a_note(tmp_path):
     row = next(one for one in res['steps'] if one['step'] == 'worktree')
     assert 'reset to master' in row['detail'] and 'older run work' in row['detail']
     assert 'still live in their source branches' in row['detail']
-    assert 'gone.txt' not in _git(repo, 'show', '--name-only', '--format=', 'master')
-    assert _git(repo, 'show', 'gone:gone.txt') == 'old'
+    assert 'gone.py' not in _git(repo, 'show', '--name-only', '--format=', 'master')
+    assert _git(repo, 'show', 'gone:gone.py') == 'old = 1'
 
 
 def test_land_refuses_a_dirty_main_checkout(tmp_path):
@@ -786,7 +786,7 @@ def test_land_ignores_untracked_files_in_the_main_checkout(tmp_path):
     """Untracked notes (another session's files) do not block the landing and survive it."""
     repo = _repo(tmp_path)
     _git(repo, 'checkout', '-qb', 'feature')
-    _commit(repo, 'a.txt', 'one\n', 'to land')
+    _commit(repo, 'a.py', 'one\n', 'to land')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
     (repo / 'stray.txt').write_text('notes\n', encoding='utf-8')
@@ -882,6 +882,36 @@ def test_main_returns_zero_on_success_and_one_on_failure(tmp_path, capsys, monke
         assert 'FAILED:' in capsys.readouterr().out
     finally:
         shutil.rmtree(Path('/tmp') / user, ignore_errors=True)
+
+
+def test_main_flags_default_to_fast_and_full_forces_the_suite(tmp_path, monkeypatch):
+    """A single-branch land passes fast=True without flags; `--full` flips it; both is a usage error.
+
+    Search: deploy_integrate cli full flag, default fast single branch land.
+    """
+    seen = {}
+    shape = {'ok': True, 'repo': 'demo', 'picked': [], 'steps': [], 'ahead': [], 'error': '',
+             'head': 'x' * 12, 'log': '', 'worktree': '/w', 'branch': 'b', 'default': 'master',
+             'batch': False, 'skipped': [], 'culprits': [], 'runs': 1, 'bisect': []}
+
+    def fake(repo, refs, **kwargs):
+        seen.update(kwargs)
+        return dict(shape)
+
+    monkeypatch.setattr(di, 'deploy_integrate', fake)
+    assert di._main([str(tmp_path), 'HEAD']) == 0 and seen['fast'] is True
+    assert di._main([str(tmp_path), 'HEAD', '--fast']) == 0 and seen['fast'] is True
+    assert di._main([str(tmp_path), 'HEAD', '--full']) == 0 and seen['fast'] is False
+
+
+def test_main_rejects_fast_and_full_together(tmp_path, monkeypatch, capsys):
+    """`--fast` with `--full` contradicts: argparse answers the usage, nothing runs."""
+    monkeypatch.setattr(di, 'deploy_integrate',
+                        lambda *a, **kw: pytest.fail('the run must not start'))
+    with pytest.raises(SystemExit) as bad:
+        di._main([str(tmp_path), 'HEAD', '--fast', '--full'])
+    assert bad.value.code == 2
+    assert 'contradict' in capsys.readouterr().err
 
 
 # ————— --fast: the selected tests —————
@@ -1019,18 +1049,78 @@ def test_fast_without_the_selector_in_the_worktree_falls_back_to_full(tmp_path, 
     assert step['result'] == 'ok' and 'selector unavailable' in step['detail']
 
 
-def test_without_fast_the_test_step_is_untouched(tmp_path):
-    """The default stays the full suite: no selector call, no note on the row."""
+def test_default_single_land_runs_the_fast_lane(tmp_path, monkeypatch):
+    """A single-branch land is fast by default: the selection reaches the test step unasked."""
     repo = _repo(tmp_path)
     log = tmp_path / 'args.txt'
-    _profile(repo, test=f'echo plain "$@" > {shlex.quote(str(log))}')
+    _profile(repo, test=f'echo pytest "$@" > {shlex.quote(str(log))}')
+    monkeypatch.setattr(di, '_fast_select',
+                        lambda wt, default, python: {'full': False, 'reasons': [],
+                                                     'tests': ['t_one_test.py']})
 
     res = _run(repo, ['HEAD'], tmp_path)
 
     assert res['ok'], res['error']
+    assert log.read_text(encoding='utf-8').split() == ['pytest', 't_one_test.py']
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert step.get('fast') is True
+
+
+def test_full_flag_keeps_the_suite_and_marks_the_budget_intent(tmp_path, monkeypatch):
+    """`fast=False` (--full): no selector call, the command runs whole, the full intent is marked."""
+    repo = _repo(tmp_path)
+    log = tmp_path / 'args.txt'
+    envs = tmp_path / 'env.txt'
+    _profile(repo, test=f'echo plain "$@" > {shlex.quote(str(log))}; '
+                        f'printf "[%s]" "$CLACOTO_TESTS_FULL" > {shlex.quote(str(envs))}')
+
+    def refuse(*args):
+        raise AssertionError('the suite-intent land must not consult the selector')
+
+    monkeypatch.setattr(di, '_fast_select', refuse)
+
+    res = _run(repo, ['HEAD'], tmp_path, fast=False)
+
+    assert res['ok'], res['error']
     assert log.read_text(encoding='utf-8').strip() == 'plain'
+    assert envs.read_text(encoding='utf-8').strip() == '[1]'
     step = next(one for one in res['steps'] if one['step'] == 'test')
     assert 'fast:' not in step['detail']
+
+
+def test_fast_selected_run_carries_no_full_intent(tmp_path, monkeypatch):
+    """A selected run is not a full run: the sandbox plan must stay out — no CLACOTO_TESTS_FULL."""
+    repo = _repo(tmp_path)
+    envs = tmp_path / 'env.txt'
+    # the `pytest` word is what makes the profile command path-capable; it only echoes here
+    _profile(repo, test=f'printf "[%s]" "$CLACOTO_TESTS_FULL" > {shlex.quote(str(envs))}; '
+                        f'echo pytest "$@" > /dev/null')
+    monkeypatch.setattr(di, '_fast_select',
+                        lambda wt, default, python: {'full': False, 'reasons': [],
+                                                     'tests': ['t_one_test.py']})
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert envs.read_text(encoding='utf-8').strip() == '[]'
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert 'fast: 1 selected test file(s)' in step['detail']
+
+
+def test_full_fallback_marks_the_budget_intent_too(tmp_path, monkeypatch):
+    """A FULL decision of the selector runs the whole command — and says so to the sandbox plan."""
+    repo = _repo(tmp_path)
+    envs = tmp_path / 'env.txt'
+    _profile(repo, test=f'printf "[%s]" "$CLACOTO_TESTS_FULL" > {shlex.quote(str(envs))}; '
+                        f'echo pytest "$@" > /dev/null')
+    monkeypatch.setattr(di, '_fast_select',
+                        lambda wt, default, python: {'full': True, 'tests': [],
+                                                     'reasons': ['conftest.py changed']})
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert envs.read_text(encoding='utf-8').strip() == '[1]'
 
 
 # ————— gc: the loop's own temp outputs —————
@@ -1128,7 +1218,7 @@ def test_batch_lands_all_branches_with_one_check_cycle(tmp_path):
     repo = _repo(tmp_path)
     runs = tmp_path / 'runs.txt'
     _profile(repo, test=f'echo x >> {runs}')
-    for name, file in (('one', 'a.txt'), ('two', 'b.txt'), ('three', 'c.txt')):
+    for name, file in (('one', 'a.py'), ('two', 'b.py'), ('three', 'c.py')):
         _git(repo, 'checkout', '-qb', name)
         _commit(repo, file, f'{name}\n', name)
         _git(repo, 'checkout', '-q', 'master')

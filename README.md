@@ -108,4 +108,7 @@ just a pointer line.
 
 An edit here is an edit of all projects at once: public function signatures must not break,
 knowledge of any specific project does not come here. Rules — `CLAUDE.md` and `docs/`;
-the suite: `pytest -q -n 8` (in a project — via `clacoto.project.project_worktree test`).
+the suite: `pytest -q -n 8` — a bare suite run lands in the test sandbox and is planned by
+`tests_budget`: the change's own tests by default, the whole suite under a machine-wide slot
+(`CLACOTO_TESTS_FULL=1` forces it; `--full` on the wrapper CLI, see `docs/tests_sandbox.md`);
+in a project — via `clacoto.project.project_worktree test`.

@@ -38,8 +38,10 @@ suite stands on:
 
 The changed files come from `git diff --name-only <base>...HEAD` plus the working tree
 (unstaged, staged, untracked); `changed=` passes an explicit list instead (a measurement
-over historical commits). Nothing here runs the tests — the answer is the list, and
-`deploy_integrate --fast` is the runner.
+over historical commits). Nothing here runs the tests — the answer is the list. The runners
+are `deploy_integrate` (its test step is fast by default) and the test-sandbox plan
+(`clacoto.tests_.tests_budget`, reached through the `clacoto.tests_seam` subscription of
+`clacoto/clacoto_tests_seam.py`).
 """
 import argparse
 import ast
@@ -150,8 +152,10 @@ def code_deps_tests_select(root='.', base='', changed=None,
     Returns:
         dict: {'mode': 'full'|'selected'|'none', 'full': bool, 'reasons': [str],
         'tests': [relative paths], 'why': {test: reason}, 'chains': {test: [addresses]},
-        'changed': [paths], 'modules': int, 'affected': int} — `chains` is the shortest
-        dependency path from a changed file to the test, for `--explain`.
+        'changed': [paths], 'modules': int, 'test_files': int, 'base': str,
+        'affected': int} — `chains` is the shortest dependency path from a changed file
+        to the test, for `--explain`; `test_files` is the whole test-file count of the
+        tree (a runner says `N of M test files` with it), `base` echoes the ref judged.
     """
     base_dir = Path(root).resolve()
     graph = code_deps_tests_graph(base_dir)
@@ -193,6 +197,7 @@ def code_deps_tests_select(root='.', base='', changed=None,
                 reasons.append(f'{rel}: maps to no module — not proven safe, full run')
 
     modules = sum(1 for one in files.values() if not one['test'])
+    test_files = sum(1 for one in files.values() if one['test'])
     for path, label in list(seeds.items()):
         if files.get(path, {}).get('test'):
             continue
@@ -205,7 +210,7 @@ def code_deps_tests_select(root='.', base='', changed=None,
     if reasons:
         return {'mode': CODE_DEPS_TESTS_FULL, 'full': True, 'reasons': reasons,
                 'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
-                'modules': modules, 'affected': 0}
+                'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0}
 
     for path in _walk_back(graph, seeds, hard_only=True):
         if Path(path).name == 'conftest.py':
@@ -214,7 +219,7 @@ def code_deps_tests_select(root='.', base='', changed=None,
     if reasons:
         return {'mode': CODE_DEPS_TESTS_FULL, 'full': True, 'reasons': reasons,
                 'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
-                'modules': modules, 'affected': 0}
+                'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0}
 
     visited = _walk_back(graph, seeds)
 
@@ -241,7 +246,7 @@ def code_deps_tests_select(root='.', base='', changed=None,
     return {'mode': CODE_DEPS_TESTS_SELECTED if out else CODE_DEPS_TESTS_NONE,
             'full': False, 'reasons': [], 'tests': [_relative(one, base_dir) for one in out],
             'why': why, 'chains': chains, 'changed': changed, 'modules': modules,
-            'affected': len(visited)}
+            'test_files': test_files, 'base': base, 'affected': len(visited)}
 
 
 def code_deps_tests_format(res: dict, explain=False) -> str:

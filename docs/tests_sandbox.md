@@ -19,10 +19,10 @@ conftest dropped the plugin or wrapped it into a `try:`/`if:` branch.
 
 ## 2. The two ways in
 
-* **the wrapper CLI** — `python -m clacoto.tests_.tests_sandbox [--no-sandbox] -- <command...>` — runs
-  any test command in the sandbox. The profile test commands of the ecosystem repos use it; the gate
-  `claude_hook_gate_test_sandbox` holds a plain `pytest` command that does not go through the wrapper
-  and prints this command.
+* **the wrapper CLI** — `python -m clacoto.tests_.tests_sandbox [--no-sandbox] [--full] -- <command...>` —
+  runs any test command in the sandbox. The profile test commands of the ecosystem repos use it; the
+  gate `claude_hook_gate_test_sandbox` holds a plain `pytest` command that does not go through the
+  wrapper and prints this command.
 * **the automatic re-exec** — a plain `pytest` / `python -m pytest` also lands in the sandbox: the
   isolation plugin's `pytest_cmdline_main` hook sees the sandbox marker absent and re-runs the same
   arguments through `tests_sandbox_run` before the session starts. An xdist worker inherits the
@@ -92,9 +92,43 @@ tiny pytest file through plain `python -m pytest` against a **fake** real-home d
 `$REAL_HOME/x` and asserts the write is refused, and a pre-seeded `~/.claude/settings.json` is left
 unchanged.
 
+## 8. The price of a run: selection, slots, workers
+
+Before the sandbox wraps a command, both entrances hand it to `tests_budget` — the plan is what
+makes a card's run cost what the change touches, not what the suite weighs (measured 19.12: four
+cards ran the whole clacoto suite at once, 32 xdist workers on 32 cores, load 71):
+
+* **the selection instead of the suite** — a pytest command with no explicit paths and no filters
+  (`-k`, `-m`, `--lf`) is the profile's whole-suite command: the wrapper asks the seam
+  (`tests_seam_select`) for the `code_deps_tests` decision against the repo's default branch and
+  appends the selected test files. The decision line prints before the run starts:
+  `tests-budget: 12 of 512 test files selected vs master (4 changed file(s)) — no full-suite slot taken`.
+* **the FULL case** — the selector forces a full run (a conftest, pytest config, dependencies,
+  the isolation plugin, a hub module, an unmappable change) or the caller chooses it with `--full`
+  / `CLACOTO_TESTS_FULL=1` — the run takes one of the machine's **full-suite slots**:
+  `CLACOTO_TESTS_SLOTS` (default 2) lock files under the base run dir
+  (`~/.cache/clacoto/runs/full-suite`, override `CLACOTO_TESTS_SLOT_DIR`). One pool for the whole
+  machine: clacoto, plugins and every repo running through the base sandbox contend for the same
+  slots. A waiting run prints that it waits and for whom (`waiting for a full-suite slot — 2 of 2
+  held: clacoto (pid 4242, 41 min), cashier (pid 871, 12 min)`); a slot of a dead pid is taken
+  over, as is one older than four hours. A selected run takes no slot.
+* **the workers** — a full run's `-n`/`--numprocesses` is bounded by cores over active full runs,
+  so two concurrent suites never ask for 64 workers on 32 cores. The plan cuts, it never widens:
+  a profile number already smaller (the suite's own memory-tuned `-n 8` — 2.5 GiB inside the
+  3G systemd scope) stands; `auto` takes the derived width; a run without xdist stays serial.
+* **untouched** — commands with explicit paths, filtered runs, non-pytest commands, runs already
+  inside a sandbox (the outer run owns the budget) and trees with no git or no seam subscriber
+  pass byte for byte; `CLACOTO_TESTS_BUDGET_OFF=1` switches the plan off entirely.
+* **the honest mark** — a selected run sets `CLACOTO_TESTS_FAST=1` in the child, so its
+  `tests.run` event lands on the Tests page as a fast run, like under `deploy_integrate --fast`.
+
+Who holds the slots now: `PYTHONPATH=src:. python -m clacoto.tests_.tests_budget`.
+
 ## See also
 
 * [`testing_rules.md`](testing_rules.md) § 5.2 — the shared pytest isolation plugin (the second line).
 * `src/clacoto/tests_/tests_sandbox.py` — the sandbox module.
+* `src/clacoto/tests_/tests_budget.py` — the run plan: selection, the full-suite slots, the workers.
+* `src/clacoto/clacoto/code_/code_deps_tests.py` — the selector behind the seam answer.
 * `src/clacoto/tests_/tests_isolation_adopt.py` — the adoption check behind the `isolation` precheck line.
 * `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.

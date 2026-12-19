@@ -5,7 +5,7 @@
 > the landing. The first failure stops the run with a clear report; the default branch is
 > never touched before `--land`, and nothing is ever pushed.
 
-    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast] [--no-bump]
+    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--full|--fast] [--no-bump]
     cct deploy_.deploy_integrate <repo> <branch1> <branch2> ... [--batch|--no-batch] [--land] [--no-bump]
     cct deploy_.deploy_integrate <repo> --gc
 
@@ -18,7 +18,7 @@
 | `counters` | after the picks, the drift rules over the merged tree (§9): the level follows the names union, `TOOL_STATS_MODEL_VERSION` takes max when the tree sits below the default branch, the generated docs (alias page, About + packaged copy, the api-names/env/about blocks) regenerate, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
-| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); with `--fast` only the selected tests (§3) | the same |
+| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§3); `--full` forces the suite, a batch always runs it | the same |
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run |
@@ -69,15 +69,23 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
   A repo that is neither a layer checkout nor carries a profile stops with a clear report:
   there is nothing to verify.
 
-## 3. `--fast` — only the tests the change touches
+## 3. The fast test step — only the tests the change touches (the default)
 
-The default stays the full suite. With `--fast` the test step runs the selection of
-`clacoto.clacoto.code_.code_deps_tests` instead: the tests of every module the picked
-commits touch, plus the tests of every transitive dependent, plus the tests of the
-modules that read a changed data file. The selector runs **in the integration worktree,
-on the worktree's own code**, against the default branch (`--base <default>`), and the
+A single-branch land runs the test step **fast by default**: it runs the selection of
+`clacoto.clacoto.code_.code_deps_tests` instead of the whole suite — the tests of every module
+the picked commits touch, plus the tests of every transitive dependent, plus the tests of the
+modules that read a changed data file. `--full` forces the suite (it contradicts `--fast`;
+`--fast` is accepted as the default made explicit). The selector runs **in the integration
+worktree, on the worktree's own code**, against the default branch (`--base <default>`), and the
 selected paths are appended to the profile's `test` command (quoted for a shell string,
 as they stand for an argv list) — the command must end with its `pytest` invocation.
+
+Whatever the loop runs as the whole suite — a `--full` land, a FULL decision, a command that
+cannot take paths — carries `CLACOTO_TESTS_FULL=1` in the check environment, and the sandbox
+budget plan (`tests_budget`, `docs/tests_sandbox.md` § 8) schedules it: a full-suite slot from
+the machine's pool, a wait that names its holders, and `-n` bounded by cores over the active
+runs (the plan cuts the profile's number under contention, it never widens it). A selected run
+takes no slot.
 
 The step row always says what happened:
 
@@ -89,13 +97,14 @@ The step row always says what happened:
 * `fast: selector unavailable in the worktree — full suite` — the worktree's code has no
   `code_deps_tests` module or it failed;
 * `fast: no affected tests — step skipped` — the change touches no test (a docs-only pick);
-* `fast: docs/assets-only change — the suite adds nothing` — the optional fast lane's end:
+* `fast: docs/assets-only change — the suite adds nothing` — the fast lane's end:
   every touched path is documentation or a non-code asset (`deploy_.deploy_batch.deploy_batch_docs_only`:
   no source, test, config or lock file moved), so the step skips without consulting the
   selector; the docs that matter are held by the precheck's `docs`/`env`/`alias` gates and,
   where declared, by the `counters` step's golden diff (§9).
 
-A BATCH (§8) never runs `--fast`: the full suite over the combined tree is the batch's point.
+A BATCH (§8) never takes the fast lane: the full suite over the combined tree is the batch's
+point, and it pays the full-suite slot for it.
 
 ## 4. ⚠⚠ The integration branch is scratch — and a rerun recognises itself
 
@@ -198,8 +207,8 @@ re-runs of the same branches after a counter conflict — a batch pays the suite
   are named in the report and in `culprits`. Every extra cycle is a `bisect-run` row; the
   header line counts them (`batch: N run(s), S skipped, C culprit(s)`), `runs` carries the
   number for the journal.
-* **The batch never runs `--fast`**: the full suite over the combined tree is exactly what
-  the batch is for (§3).
+* **The batch never takes the fast lane** (§3): the full suite over the combined tree is
+  exactly what the batch is for, and it runs marked for the sandbox full-suite slots.
 
 ## 9. Shared counters: the merge rules and the drift pass
 

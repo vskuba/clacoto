@@ -1,4 +1,4 @@
-"""The core's subscription to the universal test-isolation seam: journal recording and core caches.
+"""The core's subscription to the universal test-isolation seam: journal, caches, selection.
 
 Search: core subscription to the tests seam, suite event journal recorder, core cache table for tests,
 tests.run tests.memory written by the core, clacoto.tests_seam entry point.
@@ -29,6 +29,9 @@ What it subscribes:
 * **caches** — the core's process-lifetime caches keyed by paths or names, in the shapes the universal
   reset walks. Declaring them here keeps the knowledge of core caches in the core; the universal
   plugin merges them with its own universal caches and clears only already-imported modules.
+* **select** — answer the sandbox run planner (`tests_budget`) with the `code_deps_tests` test
+  selection for the tree under test, so a bare whole-suite pytest command can run the selection
+  instead of the suite while the universal side still names no core module (rule 8).
 
 Stdlib-only at import: the journal and the root resolver are imported lazily inside the hooks, so
 discovering the subscription costs about a millisecond, not a journal stack.
@@ -45,14 +48,15 @@ _CLACOTO_TESTS_SEAM_JOURNAL = None
 
 
 def clacoto_tests_seam_subscription() -> dict:
-    """The subscription dict the universal seam loads: configure, record and the core cache table.
+    """The subscription dict the universal seam loads: configure, record, relay, select, caches.
 
-    Search: core tests seam subscription dict, configure record caches keys.
+    Search: core tests seam subscription dict, configure record relay select caches keys.
     """
     return {
         'configure': clacoto_tests_seam_configure,
         'record': clacoto_tests_seam_record,
         'relay': clacoto_tests_seam_relay,
+        'select': clacoto_tests_seam_select,
         'caches': clacoto_tests_seam_caches(),
     }
 
@@ -191,6 +195,30 @@ def clacoto_tests_seam_caches() -> tuple:
     return (_CLACOTO_TESTS_SEAM_DICT_CACHES,
             _CLACOTO_TESTS_SEAM_LRU_CACHES,
             _CLACOTO_TESTS_SEAM_SINGLETON_CACHES)
+
+
+def clacoto_tests_seam_select(context) -> dict:
+    """Answer the sandbox run planner with the `code_deps_tests` decision for the tree.
+
+    Search: core tests seam select, code_deps_tests decision for the sandbox run plan.
+
+    The universal wrapper (`tests_budget`) may not name a core module (rule 8), so it asks the
+    seam which tests a change touches; this is the core's half of that answer: the selector runs
+    over `context['root']` against `context['base']` and returns its decision dict as it stands
+    (`mode`, `full`, `reasons`, `tests`, `test_files`, `base`). The import is lazy by design —
+    discovering the subscription must stay cheap, the walk of the tree is paid only when a
+    whole-suite run is actually about to start. An error propagates to the seam, which treats it
+    as no answer; the run then stays the full suite it was asked for.
+
+    Args:
+        context: ``{'root': str, 'base': str}`` — the tree under test and the ref it stands on.
+
+    Returns:
+        dict: the selector's decision dict.
+    """
+    from clacoto.clacoto.code_.code_deps_tests import code_deps_tests_select  # noqa: PLC0415
+    ctx = context or {}
+    return code_deps_tests_select(ctx.get('root') or '.', base=ctx.get('base') or '')
 
 
 def _clacoto_tests_seam_target(home) -> Path:

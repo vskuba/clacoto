@@ -10,7 +10,7 @@ ahead of the default, in order), run the repo's checks, verify the new commits' 
 only then land the result into the main checkout. The first failure stops the run with a clear
 report; the default branch is never touched before `--land`, and never pushed.
 
-    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--fast]
+    cct deploy_.deploy_integrate <repo> <commit|branch> [<commit|branch> ...] [--land] [--no-smoke] [--full]
     cct deploy_.deploy_integrate <repo> <branch1> <branch2> ... [--batch] [--land] [--no-bump]
     cct deploy_.deploy_integrate <repo> --gc
 
@@ -26,7 +26,8 @@ largest green prefix, the remaining branches are tried one by one against it, th
 lands and the culprit branches are named — every extra suite run is reported as its own
 `bisect-run` row. `--fast` never applies to a batch (the full suite is the point); the batch
 is entered automatically when two or more LOCAL BRANCH refs are given, so the plain
-`<repo> <b1> <b2> --land` form bisects too; a single branch keeps the old loop byte for byte.
+`<repo> <b1> <b2> --land` form bisects too; a single branch keeps the flat loop, with the
+fast test step on by default (`--full` forces the suite).
 
 ## The steps
 
@@ -37,7 +38,7 @@ is entered automatically when two or more LOCAL BRANCH refs are given, so the pl
 | counters | after the picks: the drift rules over the merged tree — `CLACOTO_API_LEVEL` follows the names union, `TOOL_STATS_MODEL_VERSION` takes max when the tree sits below the default branch, the generated docs (alias registry, About page + packaged copy, the api-names/env/about blocks) regenerate from the merged tree, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit |
 | precheck   | the profile's `precheck` command (layer default: `deploy_precheck`)             |
 | lint       | the profile's `lint` command, when set                                          |
-| test       | the profile's `test` command (layer default: the suite under a systemd memory scope); `--fast` runs only the tests the change touches (`code_deps_tests`), the default stays the full suite |
+| test       | the profile's `test` command (layer default: the suite under a systemd memory scope); by default a single-branch land runs only the tests the change touches (`code_deps_tests`), `--full` forces the whole suite |
 | smoke      | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips |
 | dependent  | only when the integrated repo is the base (it has `src/clacoto/clacoto`): the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree; no extension declares one — skip |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
@@ -59,19 +60,23 @@ checkout's interpreter, the main checkout, the integration worktree, the directo
 clacoto-layer checkout (the structural signs of `deploy_smoke_applies`); a repo that is neither
 a layer checkout nor carries a profile stops with a clear report: there is nothing to verify.
 
-`--fast` replaces the full suite with the selection of `clacoto.clacoto.code_.code_deps_tests`:
-the tests of every module the picked commits touch, plus their transitive dependents' tests.
+The test step of a single-branch land is FAST by default: it runs the selection of
+`clacoto.clacoto.code_.code_deps_tests` instead of the whole suite — the tests of every module
+the picked commits touch, plus their transitive dependents' tests. `--full` forces the suite.
 The selector runs in the integration worktree against the default branch (`--base`), on the
 worktree's own code; the selected paths are appended to the profile's `test` command. The
 selector's FULL decision (a conftest, pytest config, dependencies, the isolation plugin, a
 hub module) runs the whole suite and the step row says why; a profile command that cannot
 take paths (no `pytest` in it) falls back to the full suite with a note; no affected tests
-skip the step. Without `--fast` nothing changes — the full suite is the default. A change
-that touches ONLY docs and non-code assets (`deploy_.deploy_batch.deploy_batch_docs_only`)
-takes the fast lane to its end: the test step skips with `docs/assets-only change` — the
-docs that matter are held by the precheck's `docs`/`env`/`alias` gates and, where the repo
-declares them, by the `regen_goldens` diff. A BATCH never uses `--fast`: the whole point of
-a batch is the suite over the combined tree.
+skip the step. Whatever test step runs the whole command carries `CLACOTO_TESTS_FULL=1`, so
+the sandbox budget plan (`tests_budget`) schedules the suite instead of re-selecting: the run
+waits for one of the machine's full-suite slots and has its `-n` bounded by the cores over the
+active runs (never widened). A change that touches ONLY docs and non-code assets
+(`deploy_.deploy_batch.deploy_batch_docs_only`) takes the fast lane to its end: the test step
+skips with `docs/assets-only change` — the docs that matter are held by the precheck's
+`docs`/`env`/`alias` gates and, where the repo declares them, by the `regen_goldens` diff. A
+BATCH never uses the fast lane (the whole point of a batch is the suite over the combined
+tree), and its checks run under `CLACOTO_TESTS_FULL=1` for the same reason.
 
 The `dependent` step runs the tests extensions declare against the integrated base: an
 extension fills `dependent_tests` in its own committed `.clacoto/dsh.json` (a shell string or
@@ -173,6 +178,7 @@ from clacoto.git_.git_ref import (git_ref_ahead, git_ref_ahead_shas, git_ref_bra
 from clacoto.git_.git_worktree import (git_worktree_create, git_worktree_list, git_worktree_prune,
                                        git_worktree_reuse)
 from clacoto.project.project_setup import project_setup_python
+from clacoto.tests_.tests_budget import TESTS_BUDGET_FULL_ENV
 
 # The per-repo check profile: commands and the identity the new commits must carry.
 DEPLOY_INTEGRATE_PROFILE = '.clacoto/dsh.json'
@@ -204,7 +210,7 @@ DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
 }
 
 
-def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=False,
+def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=True,
                      no_bump=False, batch=None) -> dict:
     """Run the whole integration loop over `repo`; the first failure stops it with a report.
 
@@ -221,7 +227,8 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         no_smoke: skip the smoke check.
         worktree_root: base directory of the stable worktree path; empty — `/tmp/<user>`.
         fast: run only the tests the change touches (`code_deps_tests` selection appended
-            to the profile's `test` command); a FULL decision or a command that cannot
+            to the profile's `test` command) — the DEFAULT of a single-branch land; False
+            (the CLI `--full`) runs the whole suite. A FULL decision or a command that cannot
             take paths falls back to the full suite, with the reason in the step row.
         no_bump: skip the post-land patch bump and local tag (`deploy_version_release`).
         batch: force (True) or forbid (False) the batch mode; None — auto: two or more LOCAL
@@ -493,9 +500,11 @@ def _main(argv: list) -> int:
     ap.add_argument('--no-bump', action='store_true',
                     help='skip the post-land patch bump and local release tag')
     ap.add_argument('--fast', action='store_true',
-                    help='run only the tests the change touches (code_deps_tests selection); '
-                         'a full-run decision or a command that cannot take paths falls back '
-                         'to the full suite')
+                    help='the default of a single-branch land: run only the tests the change '
+                         'touches (code_deps_tests selection); kept for scripts')
+    ap.add_argument('--full', action='store_true',
+                    help='force the FULL suite for a single-branch land, overriding the default '
+                         'fast selection; a batch runs the full suite anyway')
     ap.add_argument('--gc', action='store_true',
                     help='clean instead of integrating: drop this repo’s check logs beyond the '
                          'newest 5 under /tmp/<user>, prune stale git worktree registrations of '
@@ -515,9 +524,11 @@ def _main(argv: list) -> int:
         return 0 if res['ok'] else 1
     if not ns.refs:
         ap.error('name at least one commit or branch to integrate (or use --gc)')
+    if ns.fast and ns.full:
+        ap.error('--fast and --full contradict: choose one')
     batch = True if ns.batch else (False if ns.no_batch else None)
-    res = deploy_integrate(ns.repo, ns.refs, land=ns.land, no_smoke=ns.no_smoke, fast=ns.fast,
-                           no_bump=ns.no_bump, batch=batch)
+    res = deploy_integrate(ns.repo, ns.refs, land=ns.land, no_smoke=ns.no_smoke,
+                           fast=not ns.full, no_bump=ns.no_bump, batch=batch)
     print(deploy_integrate_format(res))
     return 0 if res['ok'] else 1
 
@@ -930,6 +941,14 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 _row(res, name, started, 'skip', note)
                 continue
         argv = deploy_profile_command(cmd, fill)
+        # The full-suite intent marker: a test step that runs the whole command (no `--fast`
+        # selection applied — a batch, a FULL decision, or the CLI `--full`) tells the sandbox
+        # budget plan (`tests_budget`, reached through the isolation plugin's re-exec) that the
+        # suite is wanted: it takes a full-suite slot and derives `-n` instead of re-selecting.
+        # Set per step and popped right after, like the fast marker below.
+        full_run = name == 'test' and not (fast and fast_run)
+        if full_run:
+            env[TESTS_BUDGET_FULL_ENV] = '1'
         # The selected-run marker: the isolation plugin reads it into the run's `tests.run` /
         # `tests.memory` events (`fast: true`), so the Tests page shows exactly the runs whose
         # `--fast` selection reached the command — a FULL or fallback run stays unmarked. Set per
@@ -937,6 +956,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         if name == 'test' and fast_run:
             env['CLACOTO_TESTS_FAST'] = '1'
         rc, out = _check_run(argv, wt, env)
+        if name == 'test' and full_run:
+            env.pop(TESTS_BUDGET_FULL_ENV, None)
         if name == 'test' and fast_run:
             env.pop('CLACOTO_TESTS_FAST', None)
         last = next((line for line in reversed(out.splitlines()) if line.strip()), '')

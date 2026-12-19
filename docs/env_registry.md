@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 160 exact variables and 14 open families.
+The layer declares 164 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -92,6 +92,10 @@ extension installed (`docs/ecosystem.md`).
 | `CLACOTO_TESTS_SANDBOX` | set inside a sandboxed test run — the marker the isolation plugin reads and does not re-exec again; the value names the shape (bwrap or the opt-out), and the bwrap word also tells a Chrome argv builder to add --no-sandbox | `(empty)` | no | tests_/tests_sandbox.py, web_/web_shot.py | no | — |
 | `CLACOTO_TESTS_SANDBOX_OFF` | run the test command without the OS sandbox — the wrapper opt-out; the sandboxed run fails closed when bubblewrap is missing | `(empty)` | no | tests_/tests_sandbox.py | no | — |
 | `CLACOTO_TESTS_SANDBOX_REAL_HOME` | the real home a sandboxed test run must not write to — a proof test reads it | `(empty)` | no | tests_/tests_sandbox.py | no | — |
+| `CLACOTO_TESTS_FULL` | choose the whole suite over the tests_budget selection — the wrapper's --full as an env switch; a FULL run takes a full-suite slot and derives its -n | `(empty)` | no | tests_/tests_budget.py | no | — |
+| `CLACOTO_TESTS_BUDGET_OFF` | switch the test-run budget plan off entirely (no selection, no slots, no worker rewrite) — the escape hatch for measuring the machine | `(empty)` | no | tests_/tests_budget.py | no | — |
+| `CLACOTO_TESTS_SLOTS` | how many concurrent FULL-suite test runs one machine allows (the slot cap) | `2` | no | tests_/tests_budget.py | no | — |
+| `CLACOTO_TESTS_SLOT_DIR` | where the full-suite slot locks live — one machine-wide pool the base sandbox contends for, under the base run dir | `~/.cache/clacoto/runs/full-suite` | no | tests_/tests_budget.py | no | — |
 | `CLAUDE_GATE_TEST_SANDBOX_PASS` | release valve: skip the test-sandbox gate once (env or a command prefix) | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `TOOL_USAGE_FILE` | the usage journal file the tools append to | `(empty)` | no | tool_/tool_usage.py | no | — |
 | `TOOL_USAGE_OFF` | switch the usage journal off | `(empty)` | no | tool_/tool_usage.py | no | — |
@@ -126,7 +130,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLACOTO_JOURNAL_READ` | the cut-over readers read the unified journal; 0 — legacy files only | `1` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_TESTS_TRIGGER` | who launched the pytest session for the tests.run event: integrate / precheck / manual; unset — manual | `manual` | no | tests_/tests_isolation.py | no | — |
 | `CLACOTO_TESTS_BENCH` | run the bench-level tests inside a full run (1 — on); unset — they skip out of the default run unless `-m clacoto_bench` asks | `(empty)` | no | tests_/tests_isolation.py | no | — |
-| `CLACOTO_TESTS_FAST` | the run is the `--fast` selection of deploy_integrate (1 — on): the tests.run/tests.memory events carry `fast: true`; unset — a plain run. Set only when the selected paths reached the command, not on a FULL fallback | `(empty)` | no | tests_/tests_isolation.py | no | — |
+| `CLACOTO_TESTS_FAST` | the run is a `code_deps_tests` selection — `deploy_integrate` fast test step or the sandbox budget plan (`tests_budget`) sets it (1 — on): the tests.run/tests.memory events carry `fast: true`; unset — a plain run. Set only when the selected paths reached the command, not on a FULL fallback | `(empty)` | no | tests_/tests_isolation.py | no | — |
 | `CODE_OVERENGINEERING_PHP_VENDOR` | the php vendor dir the overengineering check reads | `(empty)` | no | code_/code_overengineering_php.py | no | — |
 | `MYSQL_HOST` | the project database host | `mysql` | no | mysql_/mysql_.py | no | — |
 | `MYSQL_PORT` | the project database port | `3306` | no | mysql_/mysql_.py | no | — |

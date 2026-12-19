@@ -15,6 +15,7 @@ pytest through the sandbox wrapper and reads the relayed events back from the la
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -187,7 +188,49 @@ def test_sandboxed_suite_events_reach_the_launch_journal(tmp_path, monkeypatch):
     assert run['payload']['passed'] == 1
 
 
+# ── the select hook: the sandbox budget plan asks, the core answers ─────────
+
+
+def test_subscription_offers_the_select_hook():
+    """The subscription dict carries `select`: the sandbox budget plan asks, the core answers.
+
+    Search: core tests seam select subscription key, code_deps_tests wiring.
+    """
+    sub = seam.clacoto_tests_seam_subscription()
+    assert callable(sub.get('select'))
+
+
+def test_select_answers_with_the_code_deps_tests_decision(tmp_path):
+    """The select hook runs the selector over the given root: a changed module gets its test back.
+
+    Search: core tests seam select decision, selection over a synthetic tree.
+
+    A synthetic mini-repo keeps the walk cheap: one module and its next-door test; the module
+    is changed in the working tree, so the decision is a selection of exactly `a_test.py`, and
+    the whole-tree count and base travel with it for the wrapper's `N of M` line.
+    """
+    repo = tmp_path / 'proj'
+    repo.mkdir()
+    (repo / 'a.py').write_text('import b  # noqa\n', encoding='utf-8')
+    (repo / 'b.py').write_text('VALUE = 1\n', encoding='utf-8')
+    (repo / 'a_test.py').write_text('def test_a():\n    assert True\n', encoding='utf-8')
+    for n in range(10):                                # neutral modules: `b` stays a leaf, not a hub
+        (repo / f'm{n:02d}.py').write_text('VALUE = 1\n', encoding='utf-8')
+    env = {**os.environ, 'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t',
+           'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@t'}
+    subprocess.run(['git', 'init', '-q', '-b', 'master', str(repo)], env=env, check=True)
+    subprocess.run(['git', '-C', str(repo), 'add', '-A'], env=env, check=True)
+    subprocess.run(['git', '-C', str(repo), 'commit', '-qm', 'base'], env=env, check=True)
+    (repo / 'b.py').write_text('VALUE = 2\n', encoding='utf-8')
+
+    got = seam.clacoto_tests_seam_select({'root': str(repo), 'base': 'master'})
+
+    assert got['full'] is False and got['tests'] == ['a_test.py']
+    assert got['test_files'] == 1 and got['base'] == 'master'
+
+
 # ── implementation details ──────────────────────────────────────────────────
+
 
 def _write_journal(path: Path, events: list) -> None:
     """Raw envelope lines — the child journal as the sandboxed session left it."""

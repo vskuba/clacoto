@@ -287,6 +287,24 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_TESTS_SANDBOX_REAL_HOME',
                  'the real home a sandboxed test run must not write to — a proof test reads it',
                  owner='tests_/tests_sandbox.py'),
+
+    # --- the test run's budget (tests_/tests_budget.py) ---
+    ConfigEnvVar('CLACOTO_TESTS_FULL',
+                 "choose the whole suite over the tests_budget selection — the wrapper's --full "
+                 'as an env switch; a FULL run takes a full-suite slot and derives its -n',
+                 owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_BUDGET_OFF',
+                 'switch the test-run budget plan off entirely (no selection, no slots, no worker '
+                 'rewrite) — the escape hatch for measuring the machine',
+                 owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_SLOTS',
+                 'how many concurrent FULL-suite test runs one machine allows (the slot cap)',
+                 default='2', owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_SLOT_DIR',
+                 'where the full-suite slot locks live — one machine-wide pool the base sandbox '
+                 'contends for, under the base run dir',
+                 default='~/.cache/clacoto/runs/full-suite', owner='tests_/tests_budget.py'),
+
     ConfigEnvVar('CLAUDE_GATE_TEST_SANDBOX_PASS',
                  'release valve: skip the test-sandbox gate once (env or a command prefix)',
                  owner='hooks/claude_hook/gate/'),
@@ -357,9 +375,10 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_TESTS_BENCH', 'run the bench-level tests inside a full run (1 — on); '
                  'unset — they skip out of the default run unless `-m clacoto_bench` asks',
                  owner='tests_/tests_isolation.py'),
-    ConfigEnvVar('CLACOTO_TESTS_FAST', 'the run is the `--fast` selection of deploy_integrate '
-                 '(1 — on): the tests.run/tests.memory events carry `fast: true`; unset — a plain '
-                 'run. Set only when the selected paths reached the command, not on a FULL fallback',
+    ConfigEnvVar('CLACOTO_TESTS_FAST', 'the run is a `code_deps_tests` selection — `deploy_integrate`'
+                 ' fast test step or the sandbox budget plan (`tests_budget`) sets it (1 — on): the '
+                 'tests.run/tests.memory events carry `fast: true`; unset — a plain run. Set only '
+                 'when the selected paths reached the command, not on a FULL fallback',
                  default='', owner='tests_/tests_isolation.py'),
 
     # --- code analysis ---
@@ -480,6 +499,8 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS', 'CLAUDE_GATE_TOOL_SHADOW_PASS',
     'CLAUDE_GATE_TEST_SANDBOX_PASS',
     'CLACOTO_TESTS_SANDBOX', 'CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_SANDBOX_REAL_HOME',
+    'CLACOTO_TESTS_FULL', 'CLACOTO_TESTS_BUDGET_OFF', 'CLACOTO_TESTS_SLOTS',
+    'CLACOTO_TESTS_SLOT_DIR',
     'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',
     'TOOL_FIND_ROOTS', 'TOOL_FIND_RERANK', 'TOOL_FIND_SEMANTIC', 'TOOL_FIND_JOURNAL_FILE',

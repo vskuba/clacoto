@@ -214,11 +214,18 @@ read-only and a fresh temporary home in its place — a write into the real `~` 
 the test does, and the sandbox is inherited by xdist workers and subprocesses. It is a wrapper command
 and a pytest hook, not a test-code convention. See [`tests_sandbox.md`](tests_sandbox.md).
 
-**The plugin is a universal tool (rule 8): it imports no core module.** Two of its jobs are core
-concerns, so they reach the core through a universal seam the core *subscribes* to —
-`tests_/tests_seam.py`, entry-point group `clacoto.tests_seam`. Writing the suite's `tests.run` /
-`tests.memory` events into the unified journal, and clearing the core's process-lifetime caches
-between tests, are done by the core subscriber (`clacoto/clacoto_tests_seam.py`, declared in the
+The same entrances **plan the run's price** (`tests_budget`, `docs/tests_sandbox.md` § 8): a bare
+whole-suite `pytest -q -n 8` runs the `code_deps_tests` selection against the default branch
+instead of the suite; a FULL run — forced by the selector or chosen with `--full` /
+`CLACOTO_TESTS_FULL=1` — waits for one of the machine's full-suite slots (default 2) and gets its
+`-n` from cores over active runs. Runs with explicit paths and filtered runs pass untouched.
+
+**The plugin is a universal tool (rule 8): it imports no core module.** Its core-side jobs —
+writing the suite's `tests.run` / `tests.memory` events into the unified journal, clearing the
+core's process-lifetime caches between tests, and answering the run planner with the test
+selection — reach the core through a universal seam the core *subscribes* to —
+`tests_/tests_seam.py`, entry-point group `clacoto.tests_seam`. They are done by the core
+subscriber (`clacoto/clacoto_tests_seam.py`, declared in the
 layer's `pyproject.toml`); the plugin only decides whether a session emits and hands it the launch
 context. The seam discovers the subscription installed (metadata) or, in a source checkout, straight
 from the layer's `pyproject.toml` — so a suite that never imports the core still records its events.
