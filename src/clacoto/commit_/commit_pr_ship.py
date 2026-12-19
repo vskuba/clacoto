@@ -41,6 +41,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from clacoto.commit_.commit_pr import commit_pr_gh, commit_pr_retry
+
 # protected branches: do not ship from them, do not push into them directly
 _COMMIT_PR_SHIP_PROTECTED = ('master', 'main', 'dev', 'staging')
 _RETRY = 3
@@ -119,7 +121,7 @@ def commit_pr_ship_pr_ensure(root: str, head: str, base: str, title: str, body: 
 
 
 def commit_pr_ship_retry(argv: list, cwd: str, attempts: int = _RETRY) -> str:
-    """gh/git with retry: i/o timeout to api.github.com is a routine occurrence here.
+    """gh/git with retry — the one runner of the package, `commit_pr_retry`, answers here.
 
     Search: gh command with retry on timeouts, github api i o timeout retry, push or gh call that retries itself
 
@@ -127,13 +129,7 @@ def commit_pr_ship_retry(argv: list, cwd: str, attempts: int = _RETRY) -> str:
         RuntimeError: `attempts` in a row the command returned a nonzero code; the text carries
                       the stderr (or stdout) tail of the last miss.
     """
-    for n in range(1, attempts + 1):
-        got = subprocess.run(argv, cwd=cwd, capture_output=True, text=True)
-        if got.returncode == 0:
-            return got.stdout
-        if n < attempts:
-            time.sleep(4 * n)
-    raise RuntimeError(f"{' '.join(argv)} -> {(got.stderr or got.stdout).strip()[-300:]}")
+    return commit_pr_retry(argv, cwd=cwd, attempts=attempts)
 
 
 def _sync_one(root: str, base: str, target: str, dry: bool = False) -> dict:
@@ -181,13 +177,13 @@ def _pr_merged(root: str, pr: int, timeout: int = 60) -> str:
 
 
 def _gh(root: str, *argv: str) -> str:
-    return commit_pr_ship_retry(['gh', *argv], cwd=root)
+    return commit_pr_gh(root, *argv)
 
 
 def _git(root: str, *argv: str) -> str:
     # git ends output with a line break; without rstrip the branch name went into
     # push with a newline inside the refspec — fatal: invalid refspec
-    return commit_pr_ship_retry(['git', *argv], cwd=root).rstrip('\n')
+    return commit_pr_retry(['git', *argv], cwd=root).rstrip('\n')
 
 
 if __name__ == '__main__':

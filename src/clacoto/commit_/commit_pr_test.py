@@ -158,6 +158,71 @@ def test_create_title_is_clean_subject(monkeypatch):
     assert gh[gh.index('--title') + 1] == 'dev_: old fix'
 
 
+def test_retry_gives_stdout_and_grows_the_wait(monkeypatch):
+    """The runner: i/o misses, the third try answers; the wait between tries grows.
+
+    Search: retried gh git runner stdout growing wait attempts
+    """
+    bag = [(1, '', 'dial tcp: i/o timeout'), (1, '', 'dial tcp: i/o timeout'), (0, 'ok-out', '')]
+    waits = []
+    monkeypatch.setattr(m.time, 'sleep', lambda s: waits.append(s))
+
+    def run(argv, cwd=None, capture_output=False, text=False):
+        code, out, err = bag.pop(0)
+        return Done(code, out, err)
+
+    monkeypatch.setattr(m.subprocess, 'run', run)
+    assert m.commit_pr_retry(['git', 'push'], cwd='.') == 'ok-out'
+    assert waits == [4, 8]
+
+
+def test_retry_raises_with_command_and_tail(monkeypatch):
+    """All attempts missed: `RuntimeError` carries the command and the stderr tail."""
+    def run(argv, cwd=None, capture_output=False, text=False):
+        return Done(1, '', 'could not read from remote repository')
+
+    monkeypatch.setattr(m.subprocess, 'run', run)
+    with pytest.raises(RuntimeError) as bad:
+        m.commit_pr_retry(['git', 'push'], cwd='.', attempts=2)
+    assert 'git push' in str(bad.value) and 'remote repository' in str(bad.value)
+
+
+def test_gh_runs_the_cli_in_the_named_repo(monkeypatch):
+    """`commit_pr_gh` — the gh command through the runner, in the repo directory."""
+    seen = {}
+
+    def run(argv, cwd=None, capture_output=False, text=False):
+        seen.update(argv=list(argv), cwd=cwd)
+        return Done(0, 'ok', '')
+
+    monkeypatch.setattr(m.subprocess, 'run', run)
+    assert m.commit_pr_gh('/repo', 'pr', 'view', '7', '--json', 'state') == 'ok'
+    assert seen['argv'] == ['gh', 'pr', 'view', '7', '--json', 'state'] and seen['cwd'] == '/repo'
+
+
+def test_ship_and_env_runners_are_the_one_runner(monkeypatch):
+    """The ship's retry and both modules' `_gh` reach the world through this one runner.
+
+    Search: ship env delegate one gh runner no copies
+    """
+    from clacoto.commit_ import commit_pr_env, commit_pr_ship
+
+    calls = []
+
+    def run(argv, cwd=None, capture_output=False, text=False):
+        calls.append((list(argv), cwd))
+        return Done(0, 'ok', '')
+
+    monkeypatch.setattr(m.subprocess, 'run', run)            # stdlib — every module sees it
+
+    assert commit_pr_ship.commit_pr_ship_retry(['git', 'push'], cwd='r') == 'ok'
+    assert commit_pr_ship._gh('r', 'pr', 'view', '7') == 'ok'
+    assert commit_pr_env._gh('r', 'pr', 'view', '7') == 'ok'
+
+    assert calls == [(['git', 'push'], 'r'), (['gh', 'pr', 'view', '7'], 'r'),
+                     (['gh', 'pr', 'view', '7'], 'r')]
+
+
 def _git(cwd, *argv):
     got = _real_run(['git', *argv], cwd=str(cwd), capture_output=True, text=True)
     assert got.returncode == 0, (argv, got.stderr)

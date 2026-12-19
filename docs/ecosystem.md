@@ -580,6 +580,8 @@ API level: **10**.
 | `clacoto_report_chain_plain` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_step_parts` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_hook_main` | `clacoto.clacoto.clacoto_hook` |
+| `commit_pr_retry` | `clacoto.commit_.commit_pr` |
+| `commit_pr_gh` | `clacoto.commit_.commit_pr` |
 <!-- /generated:api-names -->
 
 The contracts in detail:

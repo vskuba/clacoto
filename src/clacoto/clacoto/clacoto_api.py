@@ -58,7 +58,10 @@ import sys
 # themselves), so a cache or an installer writes a whole file without ever showing a half one,
 # and the seams an extension dispatcher needed: the facade's step chain in plain text
 # (`clacoto_report_chain_plain`, `clacoto_report_step_parts`) and the one CLI entry
-# `clacoto_hook_main` grown to take the target from an env var and cap a row by its wait.
+# `clacoto_hook_main` grown to take the target from an env var and cap a row by its wait;
+# the ship seams close with the one retried gh/git runner of the commit package
+# (`commit_pr_retry`, `commit_pr_gh`), which the ship and the env sync each kept beside
+# their own commands.
 CLACOTO_API_LEVEL = 10
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
@@ -142,6 +145,8 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_chain_plain',
     'clacoto.clacoto.clacoto_report:clacoto_report_step_parts',
     'clacoto.clacoto.clacoto_hook:clacoto_hook_main',
+    'clacoto.commit_.commit_pr:commit_pr_retry',
+    'clacoto.commit_.commit_pr:commit_pr_gh',
 )
 
 

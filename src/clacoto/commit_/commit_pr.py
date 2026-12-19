@@ -1,7 +1,7 @@
 """
 Where the branch commits went: base, PRs, orphaned commits — at a glance.
 
-Search: did my branch commits land in the base, orphaned commits of a branch, where did the branch commits go, commits missing from a pr
+Search: did my branch commits land in the base, orphaned commits of a branch, where did the branch commits go, commits missing from a pr, retried gh git command runner
 
 A commit made into a branch lives in anxiety until it lands in the base. Between
 `git push` and `master` stands a PR, and it may merge **before** the next ones
@@ -23,11 +23,15 @@ already written as `<module>: <what and why>`, see `commit_style`).
 import argparse
 import json
 import subprocess
+import time
 from pathlib import Path
 
 # Bases in trust order: own branch must be compared with the shared branch,
 # not with whatever comes first.
 _COMMIT_PR_BASES = ('origin/master', 'master', 'origin/main', 'main')
+
+# How many tries the retried runner takes before it says the command is dead.
+_ATTEMPTS = 3
 
 # What we take from `gh pr list` in one call: `headRefOid` — the PR head, by it
 # "did the commit enter this PR" is checked.
@@ -123,6 +127,40 @@ def commit_pr_format(view: dict) -> str:
         lines.append('⚠ some commits will go nowhere until a second PR is created '
                      '(`--create`)')
     return '\n'.join(lines)
+
+
+def commit_pr_retry(argv: list, cwd: str, attempts: int = _ATTEMPTS) -> str:
+    """The ONE retried gh/git runner of the package: i/o timeout to api.github.com is routine.
+
+    Search: gh command with retry on timeouts, github api i o timeout retry, push or gh call that retries itself
+
+    Args:
+        argv: the command as a list (`shell=False` — everything is already parsed arguments).
+        cwd: the repo directory the command runs in.
+        attempts: how many times to try before giving up; the wait between tries grows.
+
+    Returns:
+        str: the command's stdout, once it returned zero.
+
+    Raises:
+        RuntimeError: `attempts` in a row the command returned a nonzero code; the text carries
+                      the stderr (or stdout) tail of the last miss.
+    """
+    for n in range(1, attempts + 1):
+        got = subprocess.run(argv, cwd=cwd, capture_output=True, text=True)
+        if got.returncode == 0:
+            return got.stdout
+        if n < attempts:
+            time.sleep(4 * n)
+    raise RuntimeError(f"{' '.join(argv)} -> {(got.stderr or got.stdout).strip()[-300:]}")
+
+
+def commit_pr_gh(root: str, *argv: str) -> str:
+    """`gh` in the repo `root`, through the retried runner; stdout is the answer.
+
+    Search: gh call in the repo retried, github cli runner seam for ships and syncs
+    """
+    return commit_pr_retry(['gh', *argv], cwd=root)
 
 
 def _prs(branch: str, root: str) -> list:

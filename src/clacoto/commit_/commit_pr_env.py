@@ -48,7 +48,8 @@ import sys
 import time
 from pathlib import Path
 
-from clacoto.commit_.commit_pr_ship import commit_pr_ship_pr_ensure, commit_pr_ship_retry
+from clacoto.commit_.commit_pr import commit_pr_gh, commit_pr_retry
+from clacoto.commit_.commit_pr_ship import commit_pr_ship_pr_ensure
 
 # Lock file → the manifest it corresponds to.
 COMMIT_PR_ENV_LOCKS = {
@@ -95,7 +96,7 @@ def commit_pr_env(root: str = '.', envs=('dev', 'staging'), base: str = 'master'
         for env in envs:
             print(f'· {branch} → {env}: PR + merge; conflict → sync {base}→{env}, retry')
         return {env: {'pr': None, 'state': 'dry', 'sync': None} for env in envs}
-    commit_pr_ship_retry(['git', 'push', '-u', 'origin', branch], cwd=root)
+    commit_pr_retry(['git', 'push', '-u', 'origin', branch], cwd=root)
     out = {}
     try:
         for env in envs:
@@ -118,7 +119,7 @@ def commit_pr_env_sync(root: str, base: str, env: str, dry: bool = False) -> dic
                       markers left or lock not JSON — the merge is aborted.
     """
     tmp = f'merge/{base}-into-{env}'
-    commit_pr_ship_retry(['git', 'fetch', 'origin', env, base], cwd=root)
+    commit_pr_retry(['git', 'fetch', 'origin', env, base], cwd=root)
     _git(root, 'checkout', '-B', tmp, f'origin/{env}')
     got = subprocess.run(['git', 'merge', '--no-ff', '--no-commit', f'origin/{base}'],
                          cwd=root, capture_output=True, text=True)
@@ -136,7 +137,7 @@ def commit_pr_env_sync(root: str, base: str, env: str, dry: bool = False) -> dic
         return {'pr': None, 'state': 'dry', 'resolved': resolved}
     note = f'; lock files taken from {base}: {", ".join(resolved)}' if resolved else ''
     _git(root, 'commit', '--no-edit', '-m', f'Merge {base} into {env}{note}')
-    commit_pr_ship_retry(['git', 'push', '-f', 'origin', tmp], cwd=root)
+    commit_pr_retry(['git', 'push', '-f', 'origin', tmp], cwd=root)
     pr = commit_pr_ship_pr_ensure(root, tmp, env, f'Merge {base} into {env}',
                                   f'Sync {base} into {env}.' + (
                                       f' Conflicts only in {", ".join(resolved)}: taken from '
@@ -217,7 +218,7 @@ def _check_clean(root: str, paths: list) -> None:
 
 def _conflict_files(root: str, env: str, branch: str) -> list:
     """Files that will not merge: `git merge-tree` without touching the tree."""
-    commit_pr_ship_retry(['git', 'fetch', 'origin', env], cwd=root)
+    commit_pr_retry(['git', 'fetch', 'origin', env], cwd=root)
     got = subprocess.run(['git', 'merge-tree', '--write-tree', '--name-only',
                           f'origin/{env}', branch], cwd=root, capture_output=True, text=True)
     files = []
@@ -252,7 +253,7 @@ def _merge(root: str, pr: int) -> None:
 
 
 def _gh(root: str, *argv: str) -> str:
-    return commit_pr_ship_retry(['gh', *argv], cwd=root)
+    return commit_pr_gh(root, *argv)
 
 
 def _git(root: str, *argv: str) -> str:
