@@ -102,7 +102,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 26  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 27  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -217,6 +217,17 @@ TOOL_STATS_MODEL_VERSION = 26  # 5: the All tools table declares value `tabs` (o
                               #    the old `today` (calendar day) was: the hour pass runs the SAME
                               #    collectors over the recent rows (tool_stats_base's bucketing
                               #    helpers; `bucket_key` on every collector)
+                              # 27: the data bugs the page designers found (20.12): the text-heavy item maps
+                              #    are capped per day/hour bucket, never per horizon (the selected window's
+                              #    items always stand in the model); a run tool's `origin` re-derives each
+                              #    build from the catalog floor its file stands on now (the inventory's
+                              #    `clacoto.` addresses fold into the journal key space), not from the first
+                              #    event; the Tools item map also lists born/changed tools that never ran
+                              #    (`never_run`, provenance from the git roots); core gates (a `gate` package
+                              #    in the run address) bucket apart — day `gates` rows and the
+                              #    `gate_runs`/`gate_failures` metrics, out of every tool count and rate;
+                              #    the 6–7 Dec bench burst (bare finds under the machinery's own module
+                              #    label) reads synthetic (`origin: bench`), excluded like every other probe
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
