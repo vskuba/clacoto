@@ -13,7 +13,7 @@ import time
 import types
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
-from clacoto.tool_.tool_stats import (TOOL_STATS_ABOUT_DESCRIPTION, TOOL_STATS_MODEL_VERSION,
+from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION,
                                TOOL_STATS_ORIGIN_LABELS, _main,
                                _tool_stats_aggregate, _tool_stats_anon_key,
                                _tool_stats_delta, _tool_stats_interval_days,
@@ -192,9 +192,11 @@ def test_main_default_writes_the_stable_cache(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     report = home / '.cache' / 'clacoto' / 'report'
     assert (report / 'stats.html').is_file() and (report / 'stats.json').is_file()
-    # model 17: the cached meta carries the About page's one-line summary beside its content
-    assert json.loads((report / 'stats.json').read_text())['meta']['about_description'] \
-        == TOOL_STATS_ABOUT_DESCRIPTION
+    # model 19: About no longer rides in the model — the cache meta keeps the `about` flag alone
+    # (it gates the report's sidebar item); the page itself is the sibling copy, never embedded
+    meta = json.loads((report / 'stats.json').read_text())['meta']
+    assert meta['about'] is True and (report / 'about.html').is_file()
+    assert 'about_html' not in meta and 'about_description' not in meta
     assert f'HTML: {report / "stats.html"}' in out
     assert tool_stats_report_path() == str(report / 'stats.html')
     assert len(calls) == 1                                   # collected once
@@ -1363,11 +1365,12 @@ def _cache_home(tmp_path, monkeypatch, calls):
 
 
 def _fake_renderer(monkeypatch):
-    """Stand in for a discovered renderer: a writer laying down a minimal page with the about content.
+    """Stand in for a discovered renderer: a writer laying down a minimal page.
 
     The base discovers the page through the `clacoto.stats_renderer` group; these tests pin the
-    delegation, not the layout. The fake writes a doctype page (with the model's embedded about,
-    if any) and returns the path.
+    delegation, not the layout. The fake writes a doctype page and returns the path. Since model
+    19 the model carries no About content to echo — the About page is the sibling `about.html`
+    copy the cache write lays down, and the dashboard's page server serves it at its own route.
     """
     def write(model, path=''):
         if not path:
@@ -1375,9 +1378,8 @@ def _fake_renderer(monkeypatch):
             path = os.path.join(tool_stats_reports_dir(), f'stats-{stamp}.html')
         path = os.path.abspath(os.path.expanduser(path))
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        about = (model.get('meta') or {}).get('about_html') or ''
         with open(path, 'w', encoding='utf-8') as out:
-            out.write('<!doctype html><html><body>' + about + '</body></html>')
+            out.write('<!doctype html><html><body>page</body></html>')
         return path
     registration = {'contract': 1, 'name': 'fake-renderer', 'page': write, 'legacy': None, 'cli': ''}
     monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer', lambda: registration)

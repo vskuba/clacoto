@@ -59,7 +59,7 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import (clacoto_retro_sources,
                                                     clacoto_stats_sections_collect)
-from clacoto.docs_.docs_about import docs_about_html, docs_about_packaged
+from clacoto.docs_.docs_about import docs_about_packaged
 from clacoto.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
@@ -93,7 +93,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 18  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 19  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -146,6 +146,12 @@ TOOL_STATS_MODEL_VERSION = 18  # 5: the All tools table declares value `tabs` (o
                               #    `since` (the first day the flag field appears) and `tip` (the raw
                               #    "N of M"); their cache/memory denominators bucket from the merged
                               #    show stream, so journal rotation no longer truncates them
+                              # 19: About is its own page (the dashboard card of 19.12): `meta` drops
+                              #    the embedded `about_html` and `about_description` — the page lived
+                              #    in an iframe of the stats report; the dashboard page server now
+                              #    serves `/about.html` and its sidebar links there. The `about`
+                              #    flag stays (it gates that item), and the copy beside the report
+                              #    stays — the written page's link lands on it from `file://` too
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -156,11 +162,6 @@ TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) em
 # table tabs (`tabs.labels`), the table's Origin column (a column's `labels` map, drawn by the
 # renderer) and the Overview activity series.
 TOOL_STATS_ORIGIN_LABELS = {'layer': 'Universal', 'project': 'Project', 'extension': 'Extension'}
-
-# The one-line page description the dashboard shows next to the About page title (owner 19.12).
-# The About page is a document, not a section, so its description rides the model meta beside the
-# embedded `about_html` — the section pages take theirs from their own spec (model 17).
-TOOL_STATS_ABOUT_DESCRIPTION = 'A self-contained tour of the layer, its seams and patterns'
 
 # The search-log row: [count, <one count per outcome kind>, last_t]. The outcome counts sit between
 # the count and the timestamp so the client's mergeLog sums them and keeps the newest timestamp.
@@ -1047,9 +1048,11 @@ def _tool_stats_cache_write(model: dict) -> dict:
     `stats.json` and `about.html` are the base's own; the HTML page (`stats.html`) belongs to the
     renderer extension — written here only when one is discovered. Without a renderer the
     cache still holds the model and the About page, and `cct stats` says how to get one. The
-    about page is copied beside the report when the installed layer carries it; the model's
-    `meta.about` flag tells the page whether to show the menu item, `meta.about_description`
-    carries the one-line summary the page reads next to the About title (model 17). Each file is written to a
+    about page is copied beside the report when the installed layer carries it: the copy is the
+    address the report's sidebar item opens from `file://` (the dashboard's page server answers
+    the same relative link at its own `/about.html` route — model 19); the model's `meta.about`
+    flag tells the page whether that item shows, and no About content rides in the model itself.
+    Each file is written to a
     temporary sibling and renamed, so a reader (the browser's meta refresh) never sees a half file.
     The returned model carries the `about` flag — the same one embedded in `stats.json`.
     """
@@ -1057,9 +1060,7 @@ def _tool_stats_cache_write(model: dict) -> dict:
     folder = os.path.dirname(html_path)
     os.makedirs(folder, exist_ok=True)
     about = _tool_stats_about_copy(folder)
-    model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about,
-                               'about_html': docs_about_html(folder),
-                               'about_description': TOOL_STATS_ABOUT_DESCRIPTION}}
+    model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about}}
     renderer = tool_stats_renderer()
     if renderer is not None:
         renderer(model, html_path)

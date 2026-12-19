@@ -35,7 +35,7 @@ DOCS_ABOUT_PAGE = 'docs/about/clacoto.html'
 # The copy shipped inside the package so a pip/wheel install (which carries no `docs/`) still
 # serves the About page beside the stats report. `docs_about_packaged_sync` mirrors the generated
 # page here on every `--docs` run; a test guards the two byte-for-byte. The package-data glob
-# `**/*.html` ships it; `tool_stats._tool_stats_about_packaged` reads it via importlib.resources.
+# `**/*.html` ships it; `docs_about_packaged` reads it via importlib.resources.
 DOCS_ABOUT_PACKAGED = 'src/clacoto/docs_/about/clacoto.html'
 
 # The module the hook tables live in, relative to the tree root.
@@ -368,18 +368,16 @@ def docs_about_packaged() -> bytes | None:
 
 
 def docs_about_html(folder: str = '') -> str:
-    """The About page HTML to embed in a report so it opens self-contained — no sibling link.
+    """The About page HTML — the content of the standalone About page, freshest source first.
 
-    Search: about page html embed, self contained report about iframe srcdoc, about content inline,
-    read the about clacoto page html
+    Search: about page html source, read the about clacoto page html, dashboard about route content
 
-    A report is often opened where only `stats.html` is exposed (a desktop document portal, an
-    extension's `/stats` endpoint), so a relative `about.html` link is dead there. The About
-    page therefore rides inside the report (rendered in an `iframe srcdoc`). The sources, freshest
-    first: the checkout's `docs/about/clacoto.html`, the package copy
-    `clacoto/docs_/about/clacoto.html`, then a copy already beside the report (`folder`). Empty
-    when none is available — the menu item hides. This is the public seam the base and the
-    dashboard renderers share.
+    The About page is a page of its own (model 19): the dashboard's page server answers it at
+    `/about.html`, and a report written to disk links to the sibling `about.html` copy the base's
+    cache write lays down. The sources, freshest first: the checkout's `docs/about/clacoto.html`,
+    the package copy `clacoto/docs_/about/clacoto.html`, then a copy already beside the report
+    (`folder`). Empty when none is available — the menu item hides. This is the public seam the
+    base and the dashboard share — the About content stays the base's, no renderer re-parses it.
     """
     from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
     checkout = config_root_layer_checkout(__file__)
