@@ -414,6 +414,27 @@ def test_bench_level_sits_out_and_comes_back_on_demand(tmp_path):
     assert '2 passed' in switched.stdout
 
 
+# ── the per-test environment reset ──
+
+def test_a_plain_env_write_is_the_test_s_own_business():
+    """A plain `os.environ` write during a test is the test's own business — it is visible during
+    the test and belongs to the test's run, the way the dispatcher's label belongs to its own run.
+
+    Search: plain env write visible during test, os.environ assignment test business.
+    """
+    os.environ['CLACOTO_NAME'] = 'cai'          # a plain assignment, like the dispatcher's label
+    assert os.environ['CLACOTO_NAME'] == 'cai'
+
+
+def test_the_plain_env_write_is_gone_for_the_next_test():
+    """The suite's env reset drops what the code under test wrote with a plain assignment: the next
+    test must not greet it — a stranger's label would answer its journal.
+
+    Search: env reset between tests, os.environ leak dispatcher label, journal identity leak suite.
+    """
+    assert 'CLACOTO_NAME' not in os.environ
+
+
 # ── the scoped cache reset ──
 
 def test_scoped_dict_cache_purges_only_the_run_tree(monkeypatch):

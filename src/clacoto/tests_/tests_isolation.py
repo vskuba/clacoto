@@ -568,6 +568,27 @@ def _clacoto_project_env_guard(monkeypatch, request):
             monkeypatch.setenv(name, value)
 
 
+@pytest.fixture(autouse=True)
+def _clacoto_tests_env_guard():
+    """A plain `os.environ` write by the code under test must not greet the next test.
+
+    Search: env snapshot restore between tests, os.environ leak dispatcher label, journal identity
+    leak suite, project label persists across tests worker.
+
+    The drop at configure cleans the launcher's environment, but a worker runs many tests in one
+    process: code under test that writes the environment with a plain assignment — the dispatcher's
+    `os.environ[CLACOTO_NAME] = project` — would leave its value standing for the next test, whose
+    journal then answers with a stranger's label. Snapshot the whole mapping before the test and
+    restore it after: cheap (a few dozen entries) and it covers every writer, present and future.
+    `monkeypatch`'s own setenv lands inside the snapshot, so the two never fight — its undo restores
+    the value the snapshot holds, the plain write goes back to what it was before the test.
+    """
+    saved = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
+
+
 @pytest.fixture(autouse=True, scope='session')
 def _clacoto_neutral_cwd(tmp_path_factory):
     """The session stands in a neutral dir: the tree that launched the run is not a fixture.
