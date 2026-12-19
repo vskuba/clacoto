@@ -160,6 +160,7 @@ if __package__ in (None, ''):
     import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path itself
 
 from clacoto.code_.code_change import code_change_map, code_change_stops
+from clacoto.code_.code_dotted import code_dotted_name
 from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW, tool_catalog_search_typos
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
@@ -1893,7 +1894,7 @@ def _hook_quiet_checks(tree, path: Path, change: dict) -> list:
                       CODE_LINT_HINTS[CODE_LINT_HOOK_IMPORT] + f' — `{top}` stands at module top')
 
         for node in ast.walk(one):
-            said = _dotted(node)
+            said = code_dotted_name(node)
 
             if said in CODE_LINT_HOOK_IO_NAMES:
                 place(node, CODE_LINT_HOOK_IO, said, CODE_LINT_HINTS[CODE_LINT_HOOK_IO])
@@ -1901,22 +1902,6 @@ def _hook_quiet_checks(tree, path: Path, change: dict) -> list:
                 place(node, CODE_LINT_HOOK_ROOT, said, CODE_LINT_HINTS[CODE_LINT_HOOK_ROOT])
 
     return out
-
-
-def _dotted(node) -> str:
-    """`sys.exit` for an attribute chain, the bare name for a name, `` for anything else."""
-    parts = []
-
-    while isinstance(node, ast.Attribute):
-        parts.append(node.attr)
-        node = node.value
-
-    if isinstance(node, ast.Name):
-        parts.append(node.id)
-
-        return '.'.join(reversed(parts))
-
-    return ''
 
 
 def _package_checks(root: Path, profile: str, changes) -> list:
