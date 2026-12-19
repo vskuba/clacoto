@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 170 exact variables and 14 open families.
+The layer declares 171 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -133,6 +133,7 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_RECIPE` | the recipe search block | `1` | no | tool_/recipe.py | no | — |
 | `TOOL_RECIPE_DIR` | override the legacy .recipe folder read (tests); saved recipes live in the project outcome store | `(empty)` | no | tool_/recipe.py | no | — |
 | `TOOL_STATS_REPORTS_DIR` | where tool-stats reports are written | `(empty)` | no | tool_/tool_stats.py | no | — |
+| `CLACOTO_REPORT_GOALS` | an explicit Overview health-goals file (tests, another box); unset — <root>/.clacoto/report_goals.json beside the report folder; JSON {tile_id: goal}, layered over the base defaults | `(empty)` | no | tool_/tool_stats.py | no | — |
 | `CLACOTO_STATS_REFRESH` | the stats report self-refresh spawn: 0 — off (the age check stays readable); unset — on, a stale report refreshes itself in a detached low-priority child on the next prompt | `(empty)` | no | clacoto/clacoto_stats_cache.py | no | — |
 | `CLACOTO_JOURNAL_DIR` | the event journal directory | `~/.cache/clacoto/journal` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_FILE` | the live event journal segment file | `(empty)` | no | clacoto/clacoto_journal.py | no | — |

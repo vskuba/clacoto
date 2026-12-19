@@ -93,10 +93,12 @@ def test_clacoto_kpi_mirror(tmp_path, monkeypatch):
     assert val('median_sec') == 100.0        # full durations [90,100,112,130] → median 100
     assert val('p95_sec') == 130.0
     assert val('fail_runs') == 2
-    # the Overview carries the Clacoto suite-run KPI, mirrored from the same buckets
+    # the Overview answers for this page through the health tile: the full-run pass rate mirrors
+    # the same buckets (the redesign replaced the old suite-run KPI with `tests_full_ok`)
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
-    ovw = next(w for w in ov['widgets'] if w.get('id') == 'clacoto_runs')
-    assert tool_stats_kpi_value(model, 'overview', ovw, model['days']) == 4
+    ovw = next(w for w in ov['widgets'] if w.get('id') == 'tests_full_ok')
+    assert ovw['source'] == 'clacoto' and ovw['goal']['good'] == 95
+    assert tool_stats_kpi_value(model, 'overview', ovw, model['days']) == 50.0   # 2 ok of 4
 
 
 def test_clacoto_empty_when_no_runs(tmp_path, monkeypatch):

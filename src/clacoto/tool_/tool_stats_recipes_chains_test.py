@@ -260,13 +260,15 @@ def test_candidate_kpi_mirror_counts_non_assembled_threshold():
 
 
 def test_overview_recipe_kpi_is_executed_chains():
-    """The Overview's recipe KPI reads the executed chains total from the Recipes buckets."""
+    """The redesign (20.12): the Recipes number stays on the Recipes page — the Overview carries
+    six health tiles and no per-section KPI, so `exec_total` reads from the Recipes buckets there."""
     events = [_run('a_.a', NOW - 300), _run('b_.b', NOW - 200)]
     model = _model_from([], events)
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
-    kpi = next(w for w in ov['widgets'] if w.get('id') == 'recipes_exec')
-    assert kpi['source'] == 'recipes' and kpi['metric'] == 'exec_total'
-    assert tool_stats_kpi_value(model, 'overview', kpi, model['days']) == 1
+    assert not [w for w in ov['widgets'] if w.get('id') in ('recipes_exec', 'recipes_run')]
+    rec = next(s for s in model['sections'] if s['id'] == 'recipes')
+    kpi = next(w for w in rec['widgets'] if w.get('id') == 'exec_total')
+    assert tool_stats_kpi_value(model, 'recipes', kpi, model['days']) == 1
 
 
 def test_recipes_section_vocab():

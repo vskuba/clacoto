@@ -389,6 +389,10 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('TOOL_RECIPE_DIR', 'override the legacy .recipe folder read (tests); saved recipes '
                  'live in the project outcome store', owner='tool_/recipe.py'),
     ConfigEnvVar('TOOL_STATS_REPORTS_DIR', 'where tool-stats reports are written', owner='tool_/tool_stats.py'),
+    ConfigEnvVar('CLACOTO_REPORT_GOALS', 'an explicit Overview health-goals file (tests, another box); '
+                 'unset — <root>/.clacoto/report_goals.json beside the report folder; JSON '
+                 '{tile_id: goal}, layered over the base defaults',
+                 owner='tool_/tool_stats.py'),
 
     # --- the cached stats report's self-refresh (clacoto/clacoto_stats_cache.py) ---
     ConfigEnvVar('CLACOTO_STATS_REFRESH', 'the stats report self-refresh spawn: 0 — off '

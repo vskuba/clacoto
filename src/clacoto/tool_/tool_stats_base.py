@@ -706,6 +706,29 @@ def _tool_stats_other_or_label(text: str, main: str) -> str:
     return TOOL_STATS_OTHER_BUCKET
 
 
+def _tool_stats_is_home_label(name: str) -> bool:
+    """Whether a bare label names the account's HOME folder itself — a shelf, not a project.
+
+    Search: home folder is not a project, home label falls to other bucket, account dir label
+
+    The journals write the folder a command stood in: a run launched from the home directory
+    leaves the label that folder's own name carries (`/home/vasyl` → 'vasyl'). That name is the
+    owner's shelf, not a project — the owner's decision of 20.12 sends `vasyl`-style home labels
+    to the leftover bucket. A home that IS a checkout or reads as a project by its content
+    (a dotfiles repository) keeps answering for its work; only the plain shelf denies its name.
+    """
+    text = str(name or '').strip()
+    if not text:
+        return False
+    try:
+        home = os.path.realpath(os.path.expanduser('~')).rstrip(os.sep) or os.sep
+    except OSError:
+        return False
+    if os.path.basename(home) != text:
+        return False
+    return not (_tool_stats_is_repo(home) or _tool_stats_looks_like_project(home))
+
+
 def _tool_stats_repo_name(cwd: str = '', repo: str = '', root: str = '') -> str:
     """The repository a record worked in — the same checkout rule, read on the repository axis.
 
@@ -719,7 +742,8 @@ def _tool_stats_repo_name(cwd: str = '', repo: str = '', root: str = '') -> str:
     rule: the same folder resolution, the same registry, the same 'nobody knows it' answer.
     """
     label = str(repo or '').strip()
-    if label and '/' not in label and not _tool_stats_not_a_project_name(label):
+    if label and '/' not in label and not _tool_stats_not_a_project_name(label) \
+            and not _tool_stats_is_home_label(label):
         # The writer named the repository it ran in: that answer stands — unless the machine says the
         # name is a folder that holds no repository at all (`/home/vasyl` recorded as 'vasyl').
         found = _tool_stats_project_index(root).get(label)
@@ -750,7 +774,8 @@ def _tool_stats_repo_name(cwd: str = '', repo: str = '', root: str = '') -> str:
             if tail and not _tool_stats_not_a_project_name(tail) \
                     and tail not in (_LAYER_DIR_NAME, _LAYER_CORE_NAME):
                 return tail
-        if '/' not in text and not _tool_stats_not_a_project_name(text):
+        if '/' not in text and not _tool_stats_not_a_project_name(text) \
+                and not _tool_stats_is_home_label(text):
             return text
     return TOOL_STATS_OTHER_BUCKET
 
@@ -781,7 +806,8 @@ def _tool_stats_bucket_for_label(label: str, root: str = '') -> str:
         return TOOL_STATS_OTHER_BUCKET
     if name in (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_OTHER_BUCKET):
         return name
-    if root and name == os.path.basename(str(root).rstrip(os.sep)):
+    if root and name == os.path.basename(str(root).rstrip(os.sep)) \
+            and not _tool_stats_is_home_label(name):
         return name
     if '/' in name or name.startswith('~'):
         # A path standing in for a project (an extension's retro record names its own root): the
@@ -855,8 +881,11 @@ def _tool_stats_projects_offered(root: str = '', names=(), index: dict | None = 
     if root:
         short = os.path.basename(str(root).rstrip(os.sep))
         found = index.get(short)
-        if short in seen and (not found or found[1] not in ('machinery', 'legacy')):
-            out.add(short)           # the report's own subject is a project, unless it IS the layer
+        # The report's own subject is a project, unless it IS the layer — or the owner's home
+        # folder (decision 20.12: a machine-wide read rooted in ~ names no project called '~').
+        if short in seen and not _tool_stats_is_home_label(short) \
+                and (not found or found[1] not in ('machinery', 'legacy')):
+            out.add(short)
     out.discard(TOOL_STATS_OTHER_BUCKET)
     projects = sorted(one for one in out if one not in (TOOL_STATS_LAYER_BUCKET,
                                                          TOOL_STATS_LEGACY_BUCKET))

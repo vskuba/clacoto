@@ -495,22 +495,31 @@ def test_model_time_buckets_from_a_transcript(tmp_path, monkeypatch):
 
 
 def test_overview_activity_chart_splits_runs_into_work_kinds():
-    """Owner 18.12: the Overview chart draws WHAT the day held, not one blind "Runs" line.
+    """The redesign (20.12): the load chart answers "is the load changing?" — the day's work split
+    by TOOL ORIGIN, the previous window drawn faded beside the current one.
 
-    Five series — the layer's universal tools, the project's own tools, executed recipe chains,
-    searches and misses — each on its own palette kind so a five-line chart stays readable. The
-    plain runs total leaves the chart but stays a KPI tile (the KPI list is untouched)."""
+    Three stacked series — the project's own tools, the layer's universal tools, plugin tools, in
+    the owner's search order (project first), each on its own palette kind. Recipes/Searches/Misses
+    left the series: recipes always read zero, searches became a total and a tile, the misses a
+    tile and a flag. Six health tiles stand where the old KPI row was.
+    """
     chart = next(w for w in next(s for s in _tool_stats_sections()
                                  if s['id'] == 'overview')['widgets'] if w['id'] == 'activity')
-    assert [s['label'] for s in chart['series']] == ['Universal tools', 'Project tools', 'Recipes',
-                                                     'Searches', 'Misses']
-    assert [s['metric'] for s in chart['series']] == ['layer_runs', 'project_runs', 'recipes_run',
-                                                      'searches', 'miss_events']
+    assert [s['label'] for s in chart['series']] == ['Project tools', 'Universal tools',
+                                                     'Plugin tools']
+    assert [s['metric'] for s in chart['series']] == ['project_runs', 'layer_runs',
+                                                      'extension_runs']
     kinds = [s['kind'] for s in chart['series']]
-    assert len(set(kinds)) == len(kinds), kinds      # five lines — five distinct series kinds
+    assert len(set(kinds)) == len(kinds), kinds      # three lines — three distinct palette steps
+    assert chart.get('compare') is True and chart.get('style') == 'stack'
+    assert chart.get('cap') == 60 and chart.get('tip_extra', {}).get('metric') == 'failures'
+    assert {t['label'] for t in chart['totals']} == {'This window', 'Project tools share',
+                                                     'Searches'}
     tiles = {w['id']: w for w in next(s for s in _tool_stats_sections() if s['id'] == 'overview')
              ['widgets'] if w['type'] == 'kpi'}
-    assert tiles['runs']['metric'] == 'runs' and tiles['recipes_run']['metric'] == 'recipes_run'
+    assert set(tiles) == {'integrate_ok', 'denies_converted', 'tests_full_ok', 'tool_fails',
+                          'not_found', 'human_wait'}
+    assert all(w.get('goal') and w.get('page') for w in tiles.values())
 
 
 def test_overview_activity_series_read_per_day_buckets(tmp_path):
@@ -550,11 +559,14 @@ def test_overview_activity_series_read_per_day_buckets(tmp_path):
     metrics = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']
     assert metrics['layer_runs'] == 2 and metrics['project_runs'] == 1
     assert metrics['recipes_run'] == 1 and metrics['runs'] == 3
-    # the chart names no metric the buckets do not carry
+    # the chart names no metric the Overview cannot write: the origin triple, day by day (an
+    # absent key reads as a quiet day — extension_runs stands only when a plugin ran)
     chart = next(w for w in next(s for s in model['sections'] if s['id'] == 'overview')['widgets']
                  if w['id'] == 'activity')
-    for series in chart['series']:
-        assert series['metric'] in metrics, series['metric']
+    assert {s['metric'] for s in chart['series']} == {'project_runs', 'layer_runs',
+                                                      'extension_runs'}
+    assert metrics['project_runs'] == 1 and metrics['layer_runs'] == 2
+    assert metrics.get('extension_runs', 0) == 0
 
 
 def test_model_tools_changes_widget_and_meta(tmp_path):
@@ -653,7 +665,8 @@ def test_tool_origin_reads_from_one_display_map(tmp_path):
     column = next(c for c in table['columns'] if c.get('key') == 'origin')
     assert column['labels'] == TOOL_STATS_ORIGIN_LABELS
     activity = next(w for w in secs['overview']['widgets'] if w['id'] == 'activity')
-    assert activity['series'][0]['label'] == TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools'
+    assert ([s['label'] for s in activity['series']]
+            == ['Project tools', TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools', 'Plugin tools'])
     # no widget spec spells the origin word for itself any more
     assert 'Layer' not in json.dumps(_tool_stats_sections())
     # and the data half still carries the stored value
@@ -1209,26 +1222,35 @@ def test_project_for_cwd_drops_synthetic_temp_paths(tmp_path):
 
 
 def test_overview_summarizes_every_section_and_mirror(tmp_path):
-    """The Overview carries one key KPI per section; tool_stats_kpi_value mirrors the page exactly."""
+    """The six health tiles read the sections they judge; tool_stats_kpi_value mirrors the page.
+
+    The redesign (20.12) replaced the 19-number list with six goal-carrying tiles: integrate
+    lands, gate denies convert, full tests pass, tools fail, searches miss, the human waits.
+    Every tile states its `goal` (the merged base defaults), links to its `page`, and its value
+    mirrors from the source section's buckets — the terminal, the acceptance and the page agree.
+    """
     model = _model_j(tmp_path)
     days = model['days']
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
     kpis = {w['id']: w for w in ov['widgets'] if w['type'] == 'kpi'}
-    for kid in ('confident_hits', 'recipes_exec', 'gate_denies', 'gate_converted',
-                'deploy_pass', 'clacoto_runs', 'active_projects'):
-        assert kid in kpis, kid
-    val = lambda kid: tool_stats_kpi_value(model, 'overview', kpis[kid], days)
-    assert val('gate_denies') == 3
-    assert val('deploy_pass') == 50.0          # 1 ok run of 2
-    assert val('active_projects') >= 1
-    # the Clacoto suite-run KPI mirrors the Clacoto buckets (the two integrate backfill runs)
-    cl = _tool_stats_aggregate(model, 'clacoto', days)['metrics']
-    assert val('clacoto_runs') == cl.get('runs', 0) == 2
-    sea = _tool_stats_aggregate(model, 'search', days)['metrics']
-    assert val('confident_hits') == sea.get('shown_confident', 0)   # the one journal-verdict count
-    # the Overview recipe KPI is the executed chains total, mirrored from the Recipes buckets
-    rec = _tool_stats_aggregate(model, 'recipes', days)['metrics']
-    assert val('recipes_exec') == rec.get('exec_total', 0)
+    assert set(kpis) == {'integrate_ok', 'denies_converted', 'tests_full_ok', 'tool_fails',
+                          'not_found', 'human_wait'}
+    # the fold is gone: no per-section KPIs ride the Overview any more
+    assert not [w for w in ov['widgets'] if w['type'] == 'kpilist']
+    assert not [w for w in ov['widgets'] if str(w.get('id', '')).startswith('ext_')]
+    # goals ride the tiles: the owner's starting values, dir names which way is healthy
+    assert kpis['integrate_ok']['goal'] == {'good': 90, 'bad': 75, 'dir': 'up', 'drop_red_pp': 10}
+    assert kpis['human_wait']['goal']['dir'] == 'down' and kpis['tool_fails']['invert']
+    # every tile links to a section the model actually carries
+    ids = {s['id'] for s in model['sections']}
+    assert all(kpis[k]['page'] in ids for k in kpis)
+    # the mirror: one integrate run of two lands, as the deploy buckets say
+    dep = _tool_stats_aggregate(model, 'deploy', days)['metrics']
+    assert tool_stats_kpi_value(model, 'overview', kpis['integrate_ok'], days) \
+        == 100 * dep['ok_runs'] / dep['runs'] == 50.0
+    hooks = _tool_stats_aggregate(model, 'hooks', days)['metrics']
+    assert tool_stats_kpi_value(model, 'overview', kpis['denies_converted'], days) \
+        == 100 * (hooks['converted'] / hooks['denies'])          # same float path as the mirror
     # the duration stat mirror: measured → the quantile; nothing measured → None (the page shows n/a)
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
     med = next(w for w in tools['widgets'] if w.get('id') == 'median_sec')
@@ -1325,9 +1347,11 @@ def test_confident_metric_is_the_single_journal_verdict_count(tmp_path):
     search = next(s for s in model['sections'] if s['id'] == 'search')
     ids = [w.get('id') for w in search['widgets']]
     assert 'confident_rate' in ids and 'confident' not in ids
-    ov = next(s for s in model['sections'] if s['id'] == 'overview')
-    kpi = next(w for w in ov['widgets'] if w.get('id') == 'confident_hits')
-    assert tool_stats_kpi_value(model, 'overview', kpi, days) == 1   # same number as the journal
+    # the confident number is the journal's own: the Search page's rate tile reads it from the
+    # same buckets (the redesign left the Overview's "Confident search hits" tile out)
+    kpi = next(w for w in search['widgets'] if w.get('id') == 'confident_rate')
+    assert tool_stats_kpi_value(model, 'search', kpi, days) == 100 * sea['shown_confident'] / \
+        sea['shown_verdict']
 
 
 def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
@@ -1563,14 +1587,15 @@ def test_memory_tiles_are_honest_over_their_denominator(tmp_path):
 
 
 def test_search_row_drops_not_found_events_tile(tmp_path):
-    """The "Not found events" KPI tile left the Search row — the Overview owns the "Not found" KPI
-    and the Misses series. Only the Search tile is gone: the miss_events metric is still bucketed
-    (the summary and the Overview read it)."""
+    """The "Not found events" KPI tile left the Search row — the Overview owns the "Not found" tile
+    and the miss flags. Only the Search tile is gone: the miss_events metric is still bucketed
+    (the summary, the tile and the flags read it from the Search buckets)."""
     model = _model(tmp_path)
     search = next(s for s in model['sections'] if s['id'] == 'search')
     assert not any(w.get('id') == 'miss_events' for w in search['widgets'])
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
-    assert any(w.get('id') == 'miss_events' for w in overview['widgets'])
+    tile = next(w for w in overview['widgets'] if w.get('id') == 'not_found')
+    assert tile['metric'] == 'miss_events' and tile['source'] == 'search'
     sea = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
     assert sea.get('miss_events') == 1              # the default journal's one miss still buckets
 
@@ -1589,6 +1614,104 @@ def test_tool_stats_writer_is_the_public_one(tmp_path, monkeypatch):
     tool_stats._tool_stats_atomic_write(str(target), '{"version": 39}')
     assert calls == [(str(target), '{"version": 39}')]
     assert not target.exists()          # the fake wrote nothing; the real mechanics are file_'s
+
+
+# --- the Overview redesign (20.12): goals, the default window, the spec data ----------------------
+
+def test_overview_goals_are_settings_with_base_defaults(tmp_path, monkeypatch):
+    """The goals ride the tiles as data; the installation file overrides, unreadable JSON keeps the defaults.
+
+    Search: overview goals per installation, report_goals.json override, goals merge model spec
+    """
+    from clacoto.tool_ import tool_stats
+    defaults = tool_stats.tool_stats_overview_goals('')
+    assert defaults['integrate_ok']['good'] == 90 and defaults['not_found']['good'] == 0
+    spot = tmp_path / 'goals.json'
+    spot.write_text('{"integrate_ok": {"good": 92}, "unknown_tile": {"good": 1}, '
+                    '"human_wait": 40}', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_REPORT_GOALS', str(spot))
+    goals = tool_stats.tool_stats_overview_goals(str(tmp_path))
+    assert goals['integrate_ok']['good'] == 92 and goals['integrate_ok']['bad'] == 75  # merged
+    assert goals['human_wait']['good'] == 40       # a plain number answers the `good` threshold
+    assert 'unknown_tile' not in goals             # a name the spec has no tile for is unread
+    spot.write_text('{ not json', encoding='utf-8')
+    assert tool_stats.tool_stats_overview_goals(str(tmp_path))['integrate_ok']['good'] == 90
+
+
+def test_overview_spec_carries_the_redesign_data(tmp_path, monkeypatch):
+    """Tiles, flags, verdict-fed dots, the compare chart and the grouped table are all in the spec.
+
+    Search: overview redesign spec, flags rules data, projects table columns
+
+    The renderer draws what the spec says: six goal tiles linking to their pages, a flags rule
+    list naming its target pages and culprits, the activity chart with the previous window, and
+    the projects table with per-column sources, the spark/status columns and the group/idle flags.
+    """
+    from clacoto.tool_ import tool_stats
+    monkeypatch.setattr(tool_stats, 'tool_stats_overview_goals',
+                        lambda root='': tool_stats.TOOL_STATS_OVERVIEW_GOALS)
+    secs = {s['id']: s for s in _tool_stats_sections()}
+    ov = secs['overview']
+    assert ov.get('no_area_titles') and 'kpi_list' not in json.dumps(ov)
+    widgets = {w['id']: w for w in ov['widgets']}
+    assert set(widgets) == {'integrate_ok', 'denies_converted', 'tests_full_ok', 'tool_fails',
+                            'not_found', 'human_wait', 'flags', 'activity', 'proj_table'}
+    section_ids = set(secs)
+    for kid in ('integrate_ok', 'denies_converted', 'tests_full_ok', 'tool_fails', 'not_found',
+                'human_wait'):
+        tile = widgets[kid]
+        assert tile['page'] in section_ids and tile['page_label']
+        assert {'good', 'bad', 'dir'} <= set(tile['goal']), kid
+    flags = widgets['flags']
+    assert flags['type'] == 'flags' and len(flags['rules']) == 8
+    for rule in flags['rules']:
+        assert rule['page'] in section_ids, rule['id']
+        assert rule.get('text') and rule.get('clear'), rule['id']
+        if 'tile' in rule:
+            assert rule['tile'] in widgets, rule['id']
+        assert rule.get('source') or rule.get('check')
+    chart = widgets['activity']
+    assert chart.get('compare') and chart.get('style') == 'stack' and chart.get('cap') == 60
+    assert {s['metric'] for s in chart['series']} == {'project_runs', 'layer_runs',
+                                                      'extension_runs'}
+    table = widgets['proj_table']
+    cols = {c['label']: c for c in table['columns']}
+    assert cols['Project'].get('status') and cols['Runs per day'].get('spark') == 'runs'
+    used = cols['Tool used after search']
+    assert used['source'] == 'search' and used['key'] == 'outcome_used' and used['per'] == 'finds'
+    assert cols['Failing']['better'] == 'down' and cols['Tool used after search']['better'] == 'up'
+    assert table.get('groups') and table.get('idle_line')
+    assert not any('Hit rate' == c for c in cols), 'hit rate left the page (owner decision 3)'
+
+
+def test_model_default_interval_and_meta_fields(tmp_path, monkeypatch):
+    """A young journal opens the page on 7d; meta names the buckets and the first data day.
+
+    Search: overview default window seven days, data_first meta, meta buckets projects table
+    """
+    from clacoto.tool_ import tool_stats
+    # the time section reads the machine's transcript cache; the interval must answer to the
+    # fixture journals only, so the cache is silenced for this test
+    monkeypatch.setattr(tool_stats, 'tool_stats_time_collect', lambda **kw: {})
+    short = _model(tmp_path)                       # the default fixture lives in the last week
+    assert short['meta']['interval'] == '7d'       # data from <2×30d ago: 30d has no previous window
+    assert short['meta']['data_first'] >= short['days'][0]
+    assert short['meta']['buckets'] == ['Clacoto (layer & plugins)', 'Legacy (old core)', 'Other']
+    # an explicit interval always answers as asked
+    asked = _model(tmp_path, interval='30d')
+    assert asked['meta']['interval'] == '30d'
+    # a journal older than two windows gets the 30d default back
+    (tmp_path / 'old').mkdir(exist_ok=True)
+    usage = _write(tmp_path / 'old', 'usage.jsonl', [
+        {'t': NOW - 86400 * 80, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.0}])
+    old = tool_stats_model(days=90, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                           usage_path=usage, recipes_path=_write(tmp_path / 'old', 'r.jsonl', []),
+                           missing_path=_write(tmp_path / 'old', 'm.jsonl', []),
+                           journal_path=_write(tmp_path / 'old', 'j.jsonl', []),
+                           tokens_cache_path=str(tmp_path / 'old' / 't.json'))
+    assert old['meta']['data_first'] <= time.strftime('%Y-%m-%d', time.localtime(NOW - 86400 * 79))
+    assert old['meta']['interval'] == '30d'
 
 
 def _write(tmp_path, name, rows):

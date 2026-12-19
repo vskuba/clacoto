@@ -347,7 +347,11 @@ def test_plugin_tool_roots_dedup_by_real_path(tmp_path, monkeypatch):
 
 
 def test_model_folds_a_sidecar_section_and_overview_kpi(tmp_path, monkeypatch):
-    """The model discovers the sidecar section and the Overview gains its first KPI (sourced)."""
+    """The model discovers the sidecar section; the Overview stays its six health tiles (20.12).
+
+    The redesign stopped the extension-KPI fold: a plugin's first KPI rides its own page only, the
+    Overview answers with the tiles, the flags and the load. The fold's old ids must not appear.
+    """
     _points(monkeypatch, [])
     _fake_plugin(tmp_path, monkeypatch)
     model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=time.time(), catalog=[],
@@ -359,9 +363,10 @@ def test_model_folds_a_sidecar_section_and_overview_kpi(tmp_path, monkeypatch):
     ids = [s['id'] for s in model['sections']]
     assert 'subagents' in ids
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
-    ext_kpi = next(w for w in overview['widgets'] if w.get('id') == 'ext_subagents_cards')
-    assert ext_kpi['source'] == 'subagents'
-    assert ext_kpi['label'] == 'Subagents: Cards'
+    assert not [w for w in overview['widgets'] if str(w.get('id', '')).startswith('ext_')]
+    tiles = {w['id'] for w in overview['widgets'] if w['type'] == 'kpi'}
+    assert tiles == {'integrate_ok', 'denies_converted', 'tests_full_ok', 'tool_fails',
+                     'not_found', 'human_wait'}
 
 
 # --- the plugin name: the menu folds a plugin's sections under its real name --------------------
@@ -508,8 +513,10 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
     assert len(gid) == 12 and all(c in '0123456789abcdef' for c in gid)
     assert merge_rows[0]['kind'] in ('create', 'improve_description')
     assert 'add a jsonl merger' in {r['text'] for r in retro['items']['suggestions'].values()}
+    # the Overview answers through the flags rule that reads the retro store, not a KPI fold
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
-    assert any(w.get('id') == 'retro_gaps' for w in overview['widgets'])
+    flags = next(w for w in overview['widgets'] if w['type'] == 'flags')
+    assert any(r['id'] == 'retro' for r in flags['rules'])
 
 
 def test_model_extension_section_carries_plugin(tmp_path, monkeypatch):

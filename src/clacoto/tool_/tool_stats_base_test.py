@@ -171,6 +171,43 @@ def test_gone_checkout_keeps_its_name_on_the_repository_axis_only(tmp_path, monk
     assert _tool_stats_cwd_bucket(gone, work) == ''       # no folder answer: the label decides
 
 
+def test_home_folder_label_is_not_a_project(tmp_path, monkeypatch):
+    """Owner 20.12 (decision 4): a `vasyl`-style label — the home directory's own name — names no
+    project; the shelf goes to 'Other' on both axes, while a home that IS a checkout keeps its name.
+
+    Search: home folder label other bucket, report goals per installation
+
+    The journals write the folder a command stood in; a machine-wide read rooted in the home
+    directory used to grow a project called after its owner. The rule denies the shelf its name on
+    the project axis, on the repository axis (the suite run `repo: '<home>'`), and in the offered
+    selector list — and lets a home answer for its own work once it holds a repository.
+    """
+    work = _homes(tmp_path, monkeypatch)
+    home = tmp_path / 'devhome'
+    home.mkdir()
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.setenv('USERPROFILE', str(home))
+    import clacoto.tool_.tool_stats_base as base
+    base._tool_stats_cwd_project_cache.clear()
+    base._tool_stats_index_cache.clear()
+    try:
+        assert _tool_stats_bucket_for_label('devhome', work) == TOOL_STATS_OTHER_BUCKET
+        assert _tool_stats_repo_name('', 'devhome', work) == TOOL_STATS_OTHER_BUCKET
+        assert _tool_stats_repo_name(str(home), '', work) == TOOL_STATS_OTHER_BUCKET
+        assert _tool_stats_cwd_bucket(str(home), str(home)) == TOOL_STATS_OTHER_BUCKET
+        # the offered list of a read rooted in the home names no project after the home folder
+        # (the machine's own connected checkouts may ride along — the home name must not)
+        assert 'devhome' not in _tool_stats_projects_offered(str(home), ['devhome', 'Other'])
+        # the home that IS a repository keeps answering for its work
+        subprocess.run(['git', 'init', '-q', str(home)], check=True)
+        base._tool_stats_cwd_project_cache.clear()
+        base._tool_stats_index_cache.clear()
+        assert _tool_stats_repo_name('', 'devhome', work) == 'devhome'
+    finally:
+        base._tool_stats_cwd_project_cache.clear()
+        base._tool_stats_index_cache.clear()
+
+
 def _homes(tmp_path, monkeypatch):
     """Read the registry from THIS temp tree only: the rule is machine-wide, the test is not.
 

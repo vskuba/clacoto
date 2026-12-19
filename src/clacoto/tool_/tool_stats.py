@@ -79,7 +79,8 @@ from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_slots_state)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_LAYER_BUCKET,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_LEGACY_BUCKET,
+                                           TOOL_STATS_LAYER_BUCKET,
                                            TOOL_STATS_OTHER_BUCKET, TOOL_STATS_SEARCH_CONFIDENT_SCORE,
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_known_roots,
@@ -102,7 +103,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 28  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 29  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -250,9 +251,85 @@ TOOL_STATS_MODEL_VERSION = 28  # 5: the All tools table declares value `tabs` (o
                               #    'tool_find_steps') names no project — the attribution rule
                               #    (`tool_usage_event_project`, one home in the hub) falls to the
                               #    cwd, so a fake second project no longer marks a create universal
+                              # 29: the Overview redesign (dashboard-ux proposal, owner 20.12): the
+                              #    19-KPI list becomes SIX health tiles with per-tile `goal`
+                              #    thresholds (base defaults, overridable per installation through
+                              #    `tool_stats_overview_goals`); a `flags` widget declares the
+                              #    "Needs attention" rule list the renderer evaluates over the
+                              #    window's item maps; `kpi_list`, `proj_runs` and `proj_note` leave
+                              #    the section and the extension-KPI fold stops (About owns the
+                              #    attribution prose now); the activity chart rides three origin
+                              #    series with `compare` (the previous window faded) and a totals
+                              #    row; the projects table gains per-column `source`, a `spark`
+                              #    column, a `status` column, prev sub-values and bucket `groups`;
+                              #    meta gains `buckets` (the not-a-project entries) and `data_first`
+                              #    (the first day any journal carries — the no-baseline note)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
+
+# The Overview health goals (the redesign, owner 20.12): starting thresholds for the six tiles —
+# good until `good`, amber until `bad`, red beyond (with `dir: 'up'` a rate rising is better, with
+# 'down' a falling one is). Optional per-goal modifiers the renderer reads: `drop_red_pp`
+# (red also when the window lost this many points against the previous one), `rise_red_pp`
+# (amber turns red when a lower-is-better rate gained this many points), `min_den`
+# (the rate only judges when its denominator reaches this size; quieter than that is silence),
+# `red_items` (red when ANY row of a named item map of the source section reaches the count).
+# They are per-installation SETTINGS: `report_goals.json` (the coming Settings page will edit
+# them) layers over these base defaults; the page and the terminal read the merged answer.
+TOOL_STATS_OVERVIEW_GOALS = {
+    'integrate_ok': {'good': 90, 'bad': 75, 'dir': 'up', 'drop_red_pp': 10},
+    'denies_converted': {'good': 25, 'bad': 10, 'dir': 'up', 'min_den': 10},
+    'tests_full_ok': {'good': 95, 'bad': 85, 'dir': 'up', 'drop_red_pp': 5},
+    'tool_fails': {'good': 5, 'bad': 10, 'dir': 'down', 'rise_red_pp': 2},
+    'not_found': {'good': 0, 'bad': 4, 'dir': 'down', 'red_items': {'map': 'misses', 'min': 2}},
+    'human_wait': {'good': 30, 'bad': 50, 'dir': 'down'},
+}
+TOOL_STATS_GOALS_FILE = 'report_goals.json'         # inside CLACOTO_DIR, beside the report folder
+TOOL_STATS_GOALS_ENV = 'CLACOTO_REPORT_GOALS'       # explicit path override (tests, another box)
+# The Overview opens on 7d while the oldest journal is younger than two 30d windows: a 30d pick
+# has no previous window to compare against before then (the redesign, owner 20.12).
+TOOL_STATS_SHORT_HISTORY_DAYS = 60
+
+
+def tool_stats_overview_goals(root: str = '') -> dict:
+    """The merged health goals: the base defaults with this installation's file on top.
+
+    Search: overview health goals, per-installation report goals, report_goals.json
+
+    The installation file (`<root>/.clacoto/report_goals.json`, or the `CLACOTO_REPORT_GOALS`
+    path) names tile ids and the fields to replace ({'integrate_ok': {'good': 92}}); unknown ids
+    and fields pass through unread, unreadable JSON keeps the defaults — a goal file is a setting,
+    never a crash. A plain number replaces the whole `goal` shape ({'good': n, 'bad': b}).
+
+    Args:
+        root: the collection root whose `.clacoto` holds the file; empty — defaults only.
+
+    Returns:
+        dict: {tile_id: goal} — a fresh copy, safe to embed in a model.
+    """
+    goals = {k: dict(v) for k, v in TOOL_STATS_OVERVIEW_GOALS.items()}
+    path = str(os.environ.get(TOOL_STATS_GOALS_ENV) or '').strip()
+    if not path and root:
+        path = os.path.join(root, CLACOTO_DIR, TOOL_STATS_GOALS_FILE)
+    if not path or not os.path.isfile(path):
+        return goals
+    try:
+        with open(path, encoding='utf-8') as handle:
+            stored = json.load(handle)
+    except (OSError, ValueError):
+        return goals
+    if not isinstance(stored, dict):
+        return goals
+    for tile_id, one in stored.items():
+        if tile_id not in goals:
+            continue
+        if isinstance(one, dict):
+            goals[tile_id].update(one)
+        elif isinstance(one, (int, float)):
+            goals[tile_id]['good'] = one
+    return goals
+
 
 # The tool origin as the owner reads it (18.12): the base's tools are the UNIVERSAL tools layer, so
 # no page says "layer" where it means a class of tools. The STORED value stays `layer` — the journal
@@ -494,7 +571,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                  if e.get('kind') == 'run'}
     used = sum(1 for f in funcs if any(n == f or n.startswith(f + '.') or f.startswith(n + '.')
                                        for n in run_names))
-    sections = _tool_stats_sections(show_queries)
+    sections = _tool_stats_sections(show_queries, goals=tool_stats_overview_goals(root))
     data = {s['id']: {} for s in sections}
     items = {s['id']: {} for s in sections}
     tokens_data: dict = {}      # the transcript-token feed: no page, the terminal line reads it
@@ -661,19 +738,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # of it under its own menu level. The rule reads ids, never names — the base still names none.
     ext_sections = [one for one in ext_sections if one['id'] not in data]
     sections.extend(ext_sections)
-    # The Overview summarizes EVERY section: each extension contributes its first KPI widget,
-    # sourced from its own buckets and prefixed with the section title (the base names none).
-    overview = next((s for s in sections if s['id'] == 'overview'), None)
-    if overview is not None:
-        for ext in ext_sections:
-            first = next((w for w in ext.get('widgets') or [] if w.get('type') == 'kpi'), None)
-            if first is None:
-                continue
-            widget = dict(first)
-            widget['source'] = ext['id']
-            widget['id'] = f"ext_{ext['id']}_{first.get('id', 'kpi')}"
-            widget['label'] = f"{ext['title']}: {first.get('label', first.get('id', 'KPI'))}"
-            overview['widgets'].append(widget)
+    # The Overview redesign (owner 20.12): the extension KPI fold stopped — the page answers with
+    # six health tiles, not with a number per plugin; every extension's KPI stays on its own page.
     project_keys = sorted({p for section in sections for day in section['data'].values() for p in day})
     start = (datetime.fromtimestamp(since_ts).date() if days
            else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens,
@@ -690,6 +756,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                     start = earlier
     day_list = [(start + timedelta(days=i)).strftime('%Y-%m-%d')
                 for i in range((datetime.fromtimestamp(now).date() - start).days + 1)]
+    # The first day any section's buckets carry a live number (model 29): the tiles state
+    # "no baseline (data from <this day>)" while the previous window is empty, and the model's
+    # default interval answers to the same age (7d until the history reaches 2 × 30d).
+    data_first = _tool_stats_data_first(sections)
     return {
         'version': TOOL_STATS_MODEL_VERSION,
         # The hour slots of the last TOOL_STATS_HOUR_BUCKETS h (model 21): sorted hour keys the
@@ -702,7 +772,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'generated': now,
             'generated_text': datetime.fromtimestamp(now).strftime('%d.%m.%Y %H:%M'),
             'window_days': days or len(day_list), 'since': since_ts, 'until': now,
-            'interval': interval or TOOL_STATS_DEFAULT_INTERVAL,
+            'interval': interval or _tool_stats_default_interval(data_first, day_list),
+            'data_first': data_first,
             'custom_since': since, 'custom_until': until,
             'show_queries': bool(show_queries),
             # The selector's options come from the project rule and the machine's registry — not from
@@ -711,6 +782,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             # collection produced, so a page that lists what the window held still tells the truth.
             'projects': _tool_stats_projects_offered(root, project_keys),
             'project_keys': project_keys,
+            # The not-a-project entries the window may carry (model 29): the Overview's projects
+            # table groups exactly these under its collapsed bucket header (the redesign §b5).
+            'buckets': [TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
+                        TOOL_STATS_OTHER_BUCKET],
             'catalog': len(funcs), 'catalog_used': used,
             'catalog_used_pct': round(100 * used / len(funcs), 1) if funcs else 0.0,
             'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
@@ -1541,13 +1616,46 @@ def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> l
     return list(reversed(out))
 
 
-def _tool_stats_sections(show_queries: bool = True) -> list:
+def _tool_stats_data_first(sections: list) -> str:
+    """The earliest DAY key any section carries live data under; '' when the model is empty.
+
+    Search: first day with data, journal start day, no baseline note date
+
+    The renderer states "no baseline (data from …)" with this date, and the model decides its
+    default interval from it — both read the same first day. Hour keys (`YYYY-MM-DDTHH`) fold to
+    their day; a bucket counts when any of its numbers is non-zero.
+    """
+    first = ''
+    for section in sections:
+        for day, by_proj in (section.get('data') or {}).items():
+            day = str(day)[:10]
+            if first and day >= first:
+                continue
+            if any(any(isinstance(v, (int, float)) and v for v in (bucket or {}).values())
+                   for bucket in by_proj.values()):
+                first = day
+    return first
+
+
+def _tool_stats_default_interval(data_first: str, days: list) -> str:
+    """The interval a fresh reader opens on: 7d while the history is younger than 2 × 30d."""
+    if data_first and days:
+        try:
+            span = (datetime.strptime(days[-1], '%Y-%m-%d')
+                    - datetime.strptime(data_first, '%Y-%m-%d')).days + 1
+        except (ValueError, TypeError):
+            return TOOL_STATS_DEFAULT_INTERVAL
+        if span < TOOL_STATS_SHORT_HISTORY_DAYS:
+            return '7d'
+    return TOOL_STATS_DEFAULT_INTERVAL
+
+def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -> list:
     """The section registry: id, title, description, group, order and the widget specs — data only,
     no template code.
 
     A widget is one of the fixed vocabulary (`kpi`, `timeseries`, `eventbars`, `bar`, `table`,
     `list`, `funnel`, `searchlog`, `console`, `recipelog`, `chainlog`, `execlog`, `candidates`,
-    `gaps`, `donut`, `hourbars`); `metric`/`num`/`den`
+    `gaps`, `donut`, `hourbars`, `flags`); `metric`/`num`/`den`
     name per-day bucket metrics, `items` a per-day item
     map, `source` another section's buckets (the Projects rollup), `stat` a duration quantile
     (`median`/`p95`) over the per-item duration lists (`tool_durs`). A series/bar names a semantic
@@ -1571,6 +1679,26 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     timeseries may carry `refs` — horizontal reference lines at the interval max of a named
     bucket metric (`[{metric, label, kind}]`); a renderer that does not know an option draws the
     plain chart. Both are data, never template code.
+    The Overview redesign (model 29) adds the options the health page is built from: a `kpi` may
+    carry a `goal` ({good, bad, dir} + the optional `drop_red_pp`/`rise_red_pp`/`min_den`/
+    `red_items` modifiers), `page`/`page_label` (the whole tile links to that section), `spark`
+    (a per-day ratio inside the tile) and `sub` (extra metrics for the sub line); a timeseries may
+    carry `compare: true` (the previous window drawn faded behind the current one, one dashed
+    divider), `cap` (at most this many bars), `tip_extra` (one more metric in the day tooltip) and
+    `totals` (a row of {label, metric | num+den, format, delta} sums under the chart — the
+    Searches total gains a note when the leftover bucket dominated the previous window); a `table`
+    of `items: 'projects'` may carry per-column `source` (a cross-section metric), `spark: '<metric>'`
+    (a runs-per-day sparkline column over the model's days), `status: true` on the name column
+    ("active today"/"quiet since <day>"/"searches only"), `delta: true` + `better: 'up'|'down'`
+    (the previous window in parentheses, the delta coloured), `groups: true` (the leftover entries
+    under one collapsed grey header, `meta.buckets` names them), `idle_line: true` (real projects
+    with no runs in one line) and `phone_hide` on a column. A `flags` widget declares the rule
+    list the renderer evaluates over the window's buckets and item maps (`tile` mirrors a health
+    KPI's goal; the checks carry their own thresholds); the same evaluation feeds the verdict
+    line and the sidebar dots, so an older renderer that does not know the type loses no data.
+    A section may set `no_area_titles: true` when its cards already title themselves.
+    `goals` — the merged Overview health goals (`tool_stats_overview_goals`); empty — the base
+    defaults.
     An `eventbars` widget is the per-event bar timeseries: `items` names an item map, `value` and
     `marker` the row slots (the bar height and the tick on it), `value_label`/`marker_label` the
     legend, `kind`/`marker_kind` the palette; the item meta `t` (epoch seconds) orders the bars on
@@ -1588,95 +1716,152 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     A new section adds data + specs here, never template code. With `show_queries` False the text
     widgets show top words instead of full query texts (the shareable `--hide-queries` page).
     """
+    goals = {one: dict(TOOL_STATS_OVERVIEW_GOALS[one], **((goals or {}).get(one) or {}))
+             for one in TOOL_STATS_OVERVIEW_GOALS}
     return [
         {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1,
-         'description': 'Headline numbers, daily activity and runs per project',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'activity', 'right': ['kpi_list'],
-                    'below': ['proj_runs', 'proj_table', 'proj_note']},
+         'description': 'Verdict, health tiles, flags, the daily load, projects',
+         # The redesign (owner 20.12): the page answers four questions in order — anything red?
+         # (the verdict line, built from the flags); healthy vs the previous window? (the six
+         # health tiles, each the link to its page); where must I act? (the flags feed, worst
+         # first); which projects carry the load? (the table). The old 19-KPI list, the runs bar
+         # and the attribution prose are gone (About owns the prose now), and the extension KPI
+         # fold stopped: every other number stays on its own page.
+         'no_area_titles': True,   # the card titles say what the blocks answer (no CHARTS/DETAIL)
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['activity'],
+                    'below': ['proj_table']},
          'widgets': [
-            {'type': 'kpi', 'id': 'runs', 'label': 'Tool runs', 'metric': 'runs'},
-            {'type': 'kpi', 'id': 'failures', 'label': 'Failures (rc!=0)', 'metric': 'failures',
-             'invert': True},
-            {'type': 'kpi', 'id': 'searches', 'label': 'Searches', 'metric': 'searches'},
-            {'type': 'kpi', 'id': 'hit_rate', 'label': 'Hit rate', 'num': 'searches_hits',
-             'den': 'searches', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'sessions', 'label': 'Sessions', 'metric': 'sessions',
-             'agg': 'union'},
-            {'type': 'kpi', 'id': 'recipes_shown', 'label': 'Search cards shown', 'metric': 'recipes_shown'},
-            {'type': 'kpi', 'id': 'recipes_run', 'label': 'Recipe runs', 'metric': 'recipes_run'},
-            {'type': 'kpi', 'id': 'miss_events', 'label': 'Not found', 'metric': 'miss_events',
-             'invert': True},
-            # One key KPI per section — the Overview summarizes EVERY section (each extension
-            # section's first KPI is appended at collect time, after discovery).
-            {'type': 'kpi', 'id': 'confident_hits', 'label': 'Confident search hits',
-             'metric': 'shown_confident', 'source': 'search'},
-            {'type': 'kpi', 'id': 'recipes_exec', 'label': 'Executed chains', 'metric': 'exec_total',
-             'source': 'recipes'},
-            {'type': 'kpi', 'id': 'gate_denies', 'label': 'Gate denies', 'metric': 'denies',
-             'source': 'hooks', 'invert': True},
-            {'type': 'kpi', 'id': 'gate_converted', 'label': 'Gate denies converted',
-             'num': 'converted', 'den': 'denies', 'format': 'pct', 'source': 'hooks'},
-            {'type': 'kpi', 'id': 'deploy_pass', 'label': 'Deploy pass rate', 'num': 'ok_runs',
-             'den': 'runs', 'format': 'pct', 'source': 'deploy'},
-            {'type': 'kpi', 'id': 'clacoto_runs', 'label': 'Suite runs', 'metric': 'runs',
-             'source': 'clacoto'},
-            # The Retro section's key number on the Overview (a base section — declared here, not
-            # folded in at collect time like an extension's first KPI).
-            {'type': 'kpi', 'id': 'retro_gaps', 'label': 'Tool-gap candidates',
-             'items': 'gaps', 'agg': 'keys', 'source': 'retro', 'invert': True},
-            # The Time page's key number on the Overview (a base section — declared here, not folded
-            # in at collect time like an extension's first KPI).
-            {'type': 'kpi', 'id': 'time_human', 'label': 'Human wait', 'num': 'hr_human',
-             'den': 'hr_total', 'format': 'pct', 'source': 'time', 'invert': True},
-            {'type': 'kpi', 'id': 'active_projects', 'label': 'Active projects',
-             'agg': 'active_projects'},
-            # Owner 18.12: the plain "Runs" line splits into WHAT kind of work the day held —
-            # the layer's universal tools, the project's own tools, and executed recipe chains.
-            # All three are the Overview's per-day buckets the KPI tiles already sum (the Tools
-            # origin bar uses the same layer_runs/project_runs), so the chart and the numbers
-            # cannot drift. Searches and Misses stay. Five series ride four volume tiers plus
-            # failure — see the renderer's palette (`neutral3`/`neutral4`).
-            {'type': 'timeseries', 'id': 'activity', 'title': 'Activity per day',
-             'series': [{'label': TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools',
-                         'metric': 'layer_runs', 'kind': 'neutral'},
-                        {'label': 'Project tools', 'metric': 'project_runs', 'kind': 'neutral2'},
-                        {'label': 'Recipes', 'metric': 'recipes_run', 'kind': 'neutral3'},
-                        {'label': 'Searches', 'metric': 'searches', 'kind': 'neutral4'},
-                        {'label': 'Misses', 'metric': 'miss_events', 'kind': 'failure'}]},
-            {'type': 'kpilist', 'id': 'kpi_list', 'title': 'Key numbers'},
-            # Projects, merged into the Overview (owner 19.12): the same three blocks the old
-            # Projects page drew, reading the Overview's own per-day×project buckets. The retired
-            # `#projects` link opens this page scrolled to the block.
-            {'type': 'bar', 'id': 'proj_runs', 'title': 'Runs per project',
-             'items': 'projects', 'value': 'runs', 'top': 15, 'kind': 'neutral'},
-            {'type': 'table', 'id': 'proj_table', 'title': 'Projects',
-             'items': 'projects', 'hide_zero': ['runs', 'searches'],
-             'columns': [{'label': 'Project', 'key': 'key'}, {'label': 'Runs', 'key': 'runs'},
-                         {'label': 'Searches', 'key': 'searches'},
-                         {'label': 'Hit rate', 'key': 'searches_hits', 'per': 'searches',
-                          'format': 'pct'},
-                         {'label': 'Failures', 'key': 'failures'},
-                         {'label': 'Search cards shown', 'key': 'recipes_shown'},
-                         {'label': 'Not found', 'key': 'miss_events'}]},
-            {'type': 'list', 'id': 'proj_note', 'title': 'Attribution', 'lines': [
-                'One rule names the project of an event: its cwd climbs to the MAIN checkout of its '
-                'repository (a linked worktree — .claude/worktrees/*, an integrate checkout — counts '
-                'under its project, a repo subfolder under the repo top-level), and that checkout is '
-                'judged by what of the layer stands in it. Old records without a cwd fall back to the '
-                'session map, then to the journal label.',
-                f'The layer and its plugins report as one entry — the layer\'s checkout, an '
-                f'installed plugin\'s checkout, and anything under ~/.claude/plugins (the installs, '
-                f'the marketplace clones, the version-named cache dirs): a run logged from '
-                f'…/<plugin>/0.1.14 is the machinery\'s work, not a project called "0.1.14".',
-                f'Projects carrying only the pinned old core (.clacoto/core, no .clacoto/tools) '
-                f'group under one entry: their work is real and stays inside "All projects", but they '
-                f'are not first-class until they move. A folder that is nobody\'s repository — a '
-                f'scratch tree, a bare label the journals left behind — is the leftover bucket: '
-                f'counted inside "All projects", never offered as a project.',
-                'The selector lists what the machine installs the CURRENT layer in, read from the '
-                'disk around the repositories the stats knows — not from the labels the journals '
-                'happened to carry. Synthetic temp folders (/tmp, pytest trees) are dropped; a '
-                'project with neither runs nor searches in the interval is hidden.']},
+            # (f)3 — SIX health KPIs (§b block 2). Each tile carries its `goal` (the merged
+            # per-installation thresholds), links to its `page`, and states itself by goal +
+            # trend: the renderer draws the state word + icon, the "x of y · goal" sub line, the
+            # delta vs the previous window, and "no baseline (data from <meta.data_first>)" when
+            # the source journal has no previous window (f)4. `spark` names a per-day ratio
+            # (num/den over the tile's own source) the tile draws as a tiny bar row; `sub` names
+            # extra metrics for the sub line ("of 154 searches · 17 weak").
+            {'type': 'kpi', 'id': 'integrate_ok', 'label': 'Integrate runs OK',
+             'num': 'ok_runs', 'den': 'runs', 'format': 'pct', 'source': 'deploy',
+             'page': 'deploy', 'page_label': 'Deploy / integrate',
+             'goal': goals['integrate_ok']},
+            {'type': 'kpi', 'id': 'denies_converted', 'label': 'Denies → search',
+             'num': 'converted', 'den': 'denies', 'format': 'pct', 'source': 'hooks',
+             'invert': True, 'page': 'hooks', 'page_label': 'Hooks & gates',
+             'goal': goals['denies_converted']},
+            {'type': 'kpi', 'id': 'tests_full_ok', 'label': 'Full test runs OK',
+             'num': 'full_pass', 'den': 'runs_full', 'format': 'pct', 'source': 'clacoto',
+             'page': 'clacoto', 'page_label': 'Tests', 'goal': goals['tests_full_ok']},
+            {'type': 'kpi', 'id': 'tool_fails', 'label': 'Tool runs failing',
+             'num': 'failures', 'den': 'runs', 'format': 'pct', 'invert': True,
+             'spark': {'num': 'failures', 'den': 'runs'},
+             'page': 'tools', 'page_label': 'Tools', 'goal': goals['tool_fails']},
+            {'type': 'kpi', 'id': 'not_found', 'label': 'Not found', 'metric': 'miss_events',
+             'source': 'search', 'invert': True, 'page': 'search', 'page_label': 'Search',
+             'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
+             'goal': goals['not_found']},
+            {'type': 'kpi', 'id': 'human_wait', 'label': 'Human wait',
+             'num': 'hr_human', 'den': 'hr_total', 'format': 'pct', 'invert': True,
+             'sub_format': 'hour', 'page': 'time', 'page_label': 'Time',
+             'goal': goals['human_wait']},
+            # (f)5/6 — the `flags` widget: the rule list declared here, evaluated by the renderer
+            # over the window's buckets and item maps so it re-slices with the interval and the
+            # project filter. Every rule names its target `page` (the button and the sidebar
+            # dot), the data its sentence reads (`source` + `num`/`den`, or a `check` over item
+            # maps), and the severity: `tile` mirrors a health tile's goal (trend rules included)
+            # while the checks carry their own thresholds. `text`/`was`/`clear` are the line
+            # templates the renderer fills: {t} {d} {p} {op} (num, den, the rate, the opposite
+            # rate), {wt} {wd} {wp} (the previous window), {name} (the named culprit), {top}
+            # (the other rows' line), {day} (the window's first data day).
+            {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
+             'info': 'worst first · each line opens its page', 'clear': 'All clear',
+             'rules': [
+                {'id': 'integrate', 'tile': 'integrate_ok', 'page': 'deploy',
+                 'page_label': 'Deploy', 'short': 'integrate',
+                 'source': 'deploy', 'num': 'fail_runs', 'den': 'runs',
+                 'text': '{t} of {d} integrate runs failed ({p} %)',
+                 'clear': 'Integrate: {p} % of {d} runs landed',
+                 'culprits': [{'items': 'repos', 'slot': 2, 'label': 'Most failures'},
+                               {'items': 'steps', 'slot': 1, 'label': 'failing step'}]},
+                {'id': 'failing_tool', 'page': 'tools', 'page_label': 'Tools',
+                 'short': 'a failing tool', 'check': 'failing_tool',
+                 'source': 'tools', 'items': 'tools', 'runs': 0, 'fails': 1,
+                 'red_runs': 20, 'red_share': 20, 'red_mult': 2, 'amber_share': 10,
+                 'text': '{name} failed {t} of {d} runs ({p} %)',
+                 'was': ' — was {wt} of {wd} ({wp} %)',
+                 'clear': 'No tool fails over {amber_share} % of its runs',
+                 'also': {'min_fails': 5, 'top': 2}},
+                {'id': 'denies', 'tile': 'denies_converted', 'page': 'hooks',
+                 'page_label': 'Hooks & gates', 'short': 'gate denies',
+                 'source': 'hooks', 'num': 'converted', 'den': 'denies',
+                 'text': '{d} gate denies, only {t} led to a search',
+                 'clear': 'Gate denies: {t} of {d} led to a search',
+                 'culprits': [{'items': 'gates', 'slot': 0, 'label': 'Top gates',
+                                'extra_slot': 4, 'extra': '({e} released by a valve)'}]},
+                {'id': 'tests', 'tile': 'tests_full_ok', 'page': 'clacoto',
+                 'page_label': 'Tests', 'short': 'test failures',
+                 'source': 'clacoto', 'num': 'full_fail', 'den': 'runs_full',
+                 'text': '{t} of {d} full test runs failed ({op} % pass)',
+                 'clear': 'Tests: {op} % of {d} full runs passed',
+                 'projects': {'num': 'full_fail', 'den': 'runs_full'}},
+                {'id': 'retro', 'page': 'retro', 'page_label': 'Retro', 'short': 'retro signals',
+                 'check': 'retro_new', 'source': 'retro',
+                 'friction': {'items': 'friction'}, 'gaps': {'items': 'gaps', 'red_keys': 10},
+                 'text': '{t} new gate-friction items in the retro store ({d} last window)',
+                 'clear': 'No new retro signals ({op} gap candidates)',
+                 'meta': 'Tool-gap candidates: {p} new ({op} last window)'},
+                {'id': 'misses', 'page': 'search', 'page_label': 'Search', 'short': 'search misses',
+                 'check': 'miss_repeats', 'source': 'search', 'items': 'misses', 'slot': 0,
+                 'amber_any': 2, 'red_distinct': 5,
+                 'text': 'the query “{name}” was missed {t} times ({d} miss queries)',
+                 'clear': '{d} miss queries, {t} not-found events'},
+                {'id': 'lint', 'page': 'code_lint', 'page_label': 'Code lint', 'short': 'lint debt',
+                 'check': 'debt_grew', 'source': 'code_lint', 'metric': 'lint_debt_total',
+                 'text': 'Lint debt grew to {t} (+{d} since {day})',
+                 'clear': 'Lint debt {t}, {d} since {day}'},
+                {'id': 'wait', 'tile': 'human_wait', 'page': 'time', 'page_label': 'Time',
+                 'short': 'human wait',
+                 'source': 'time', 'num': 'hr_human', 'den': 'hr_total',
+                 'text': 'Human wait is {p} % of session time',
+                 'was': ' (was {wp} %)', 'clear': 'Human wait {p} % of session time'}]},
+            # The redesign §b4: the load chart answers "is the load changing?" — the previous
+            # window faded beside the current one (`compare`), stacked by tool origin in the
+            # owner's search order (project first), no value labels, one tooltip per day carrying
+            # the failed count (`tip_extra`), capped at 60 bars. `totals` draws the sums under
+            # the chart: the window's runs with the percent delta, the project-tools share, and
+            # the searches — with a note when the leftover bucket dominated the previous window.
+            {'type': 'timeseries', 'id': 'activity', 'title': 'Tool runs per day',
+             'info': 'previous window faded', 'compare': True, 'style': 'stack', 'cap': 60,
+             'tip_extra': {'metric': 'failures', 'label': 'failed'},
+             'series': [{'label': 'Project tools', 'metric': 'project_runs', 'kind': 'neutral'},
+                         {'label': TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools',
+                          'metric': 'layer_runs', 'kind': 'neutral3'},
+                         {'label': 'Plugin tools', 'metric': 'extension_runs',
+                          'kind': 'neutral4'}],
+             'totals': [{'label': 'This window', 'metric': 'runs', 'delta': 'pct'},
+                         {'label': 'Project tools share', 'num': 'project_runs', 'den': 'runs',
+                          'format': 'pct', 'delta': 'pp'},
+                         {'label': 'Searches', 'metric': 'searches', 'delta': 'pct',
+                          'other_note': True}]},
+            # (f)9/10 — Projects as one table: real projects sorted by the window's runs, the
+            # leftover entries under one grey group header (collapsed), zero-run real projects in
+            # one line. A numeric column carries the previous window in parentheses with the
+            # delta coloured by `better`; `spark` draws the daily runs since the horizon (the
+            # window's days solid, earlier faded); `status` reads "active today" / "quiet since
+            # <day>" / "searches only"; the name click sets the global project filter.
+            # `outcome_used/finds` replaces Hit rate (always ~100 % — owner decision 3), and
+            # Search cards shown went back to the Search page.
+            {'type': 'table', 'id': 'proj_table', 'title': 'Projects', 'items': 'projects',
+             'info': 'this window · (previous) · sparkline = runs per day since {day}',
+             'hide_zero': ['runs', 'searches'], 'groups': True, 'idle_line': True,
+             'columns': [{'label': 'Project', 'key': 'key', 'status': True},
+                          {'label': 'Tool runs', 'key': 'runs', 'delta': True},
+                          {'label': 'Runs per day', 'spark': 'runs'},
+                          {'label': 'Failing', 'key': 'failures', 'per': 'runs',
+                           'format': 'pct', 'delta': True, 'better': 'down'},
+                          {'label': 'Searches', 'key': 'searches', 'phone_hide': True},
+                          {'label': 'Tool used after search', 'source': 'search',
+                           'key': 'outcome_used', 'per': 'finds', 'format': 'pct',
+                           'delta': True, 'better': 'up'},
+                          {'label': 'Not found', 'key': 'miss_events', 'delta': True,
+                           'better': 'down'}]},
         ]},
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
          'description': 'Tool runs, failures, timings, changes and the full list',
