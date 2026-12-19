@@ -1090,6 +1090,8 @@ def test_full_flag_keeps_the_suite_and_marks_the_budget_intent(tmp_path, monkeyp
 
 def test_fast_selected_run_carries_no_full_intent(tmp_path, monkeypatch):
     """A selected run is not a full run: the sandbox plan must stay out — no CLACOTO_TESTS_FULL."""
+    # an outer full run (integrate's own suite) exports the intent; this run must not inherit it
+    monkeypatch.delenv('CLACOTO_TESTS_FULL', raising=False)
     repo = _repo(tmp_path)
     envs = tmp_path / 'env.txt'
     # the `pytest` word is what makes the profile command path-capable; it only echoes here
