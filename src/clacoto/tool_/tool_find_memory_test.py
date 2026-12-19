@@ -260,40 +260,6 @@ The index prose below the table is not a topic row.
 '''
 
 
-def _legacy_inventory_fingerprint(bases) -> str:
-    """The pre-fix digest (0.1.44): fields + a sha1 of the whole docstring + per-file (mtime_ns,
-    size) stamps + the topics index stamp. Kept only so the churn replay has its baseline."""
-    digest = hashlib.sha256()
-    for one in bases:
-        base = Path(one['base'])
-        digest.update(str(base).encode('utf-8'))
-        digest.update(b'\x1f')
-        records = sorted(one['records'], key=lambda r: (r.get('where') or '', r.get('name') or ''))
-        seen = set()
-        for record in records:
-            for field in ('where', 'name', 'summary', 'search'):
-                digest.update(str(record.get(field) or '').encode('utf-8'))
-                digest.update(b'\x1f')
-            digest.update(hashlib.sha1(str(record.get('text') or '').encode('utf-8')).digest())
-            digest.update(b'\x1e')
-            where = record.get('where') or ''
-            if where.endswith('.py') and where not in seen:
-                seen.add(where)
-                try:
-                    stat = (base / where).stat()
-                    digest.update(f'{stat.st_mtime_ns}:{stat.st_size}'.encode('utf-8'))
-                except OSError:
-                    digest.update(b'gone')
-                digest.update(b'\x1e')
-        try:
-            stat = (base / 'docs' / 'readme.md').stat()
-            digest.update(f'{stat.st_mtime_ns}:{stat.st_size}'.encode('utf-8'))
-        except OSError:
-            digest.update(b'gone')
-        digest.update(b'\x1e')
-    return digest.hexdigest()[:32]
-
-
 @pytest.fixture
 def fp_roots(tmp_path, monkeypatch):
     """Two roots of one search: a shared layer (tools + docs/readme.md) and a consumer project."""
@@ -309,11 +275,6 @@ def fp_roots(tmp_path, monkeypatch):
     (project / 'beta_').mkdir(parents=True)
     (project / 'beta_' / 'beta_ledger.py').write_text(_LEDGER_SRC, encoding='utf-8')
     return layer, project
-
-
-def _fp_bases(layer, project):
-    return [{'base': project, 'tag': 'project', 'records': tool_catalog(project)},
-            {'base': layer, 'tag': 'layer', 'records': tool_catalog(layer)}]
 
 
 def test_fingerprint_survives_bodies_touches_and_prose(fp_roots):
@@ -781,3 +742,42 @@ def _m4_env(proj, monkeypatch):
     monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
     monkeypatch.setenv('TOOL_FIND_ROOTS', str(proj / 'src'))
     _bases(proj)
+
+
+def _legacy_inventory_fingerprint(bases) -> str:
+    """The pre-fix digest (0.1.44): fields + a sha1 of the whole docstring + per-file (mtime_ns,
+    size) stamps + the topics index stamp. Kept only so the churn replay has its baseline."""
+    digest = hashlib.sha256()
+    for one in bases:
+        base = Path(one['base'])
+        digest.update(str(base).encode('utf-8'))
+        digest.update(b'\x1f')
+        records = sorted(one['records'], key=lambda r: (r.get('where') or '', r.get('name') or ''))
+        seen = set()
+        for record in records:
+            for field in ('where', 'name', 'summary', 'search'):
+                digest.update(str(record.get(field) or '').encode('utf-8'))
+                digest.update(b'\x1f')
+            digest.update(hashlib.sha1(str(record.get('text') or '').encode('utf-8')).digest())
+            digest.update(b'\x1e')
+            where = record.get('where') or ''
+            if where.endswith('.py') and where not in seen:
+                seen.add(where)
+                try:
+                    stat = (base / where).stat()
+                    digest.update(f'{stat.st_mtime_ns}:{stat.st_size}'.encode('utf-8'))
+                except OSError:
+                    digest.update(b'gone')
+                digest.update(b'\x1e')
+        try:
+            stat = (base / 'docs' / 'readme.md').stat()
+            digest.update(f'{stat.st_mtime_ns}:{stat.st_size}'.encode('utf-8'))
+        except OSError:
+            digest.update(b'gone')
+        digest.update(b'\x1e')
+    return digest.hexdigest()[:32]
+
+
+def _fp_bases(layer, project):
+    return [{'base': project, 'tag': 'project', 'records': tool_catalog(project)},
+            {'base': layer, 'tag': 'layer', 'records': tool_catalog(layer)}]
