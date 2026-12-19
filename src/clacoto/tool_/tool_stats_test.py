@@ -330,9 +330,10 @@ def test_about_html_public_reader_embeds_package_data(tmp_path, monkeypatch):
 
 def test_session_cwds_transcript_fallback(tmp_path, monkeypatch):
     # a session without a recipe-journal record is filled by transcript slugs
-    monkeypatch.setattr('clacoto.tool_.tool_stats.claude_session_transcript_cwd',
+    # (the session map lives in the `tool_stats_base` leaf; the hub keeps the re-export)
+    monkeypatch.setattr('clacoto.tool_.tool_stats_base.claude_session_transcript_cwd',
                         lambda sid: str(tmp_path / 'proj') if sid == 'sX' else '')
-    import clacoto.tool_.tool_stats as mod
+    import clacoto.tool_.tool_stats_base as mod
     mod._tool_stats_session_cache.clear()
     cwds = mod._tool_stats_session_cwds({'session': 'sX', 'kind': 'run'}, str(tmp_path / 'r.jsonl'))
     assert cwds['sX'] == str(tmp_path / 'proj')

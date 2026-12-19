@@ -1,7 +1,7 @@
 """The shared building blocks of the stats report: text helpers, cwd attribution, the verdict threshold.
 
 Search: stats shared helpers, query text normalization, cwd project attribution, quantile helper,
-confident score threshold.
+confident score threshold, day project bucket slot, stats collection root, event project label.
 
 The stats report hub (`tool_stats`) and its section collectors (`tool_stats_recipes`,
 `tool_stats_tests`) share a handful of small private helpers and one threshold constant. They live
@@ -19,7 +19,14 @@ What lives here:
 * `_tool_stats_tool_label` — the readable tool label (consecutive duplicate path segments collapse);
 * `_tool_stats_quantile` — the nearest-rank quantile the Tests section's JS mirror follows;
 * `_tool_stats_known_roots` — the repositories the stats knows (coverage counts over their files);
-* `TOOL_STATS_SEARCH_CONFIDENT_SCORE` — the score at or above which a find is "confident".
+* `TOOL_STATS_SEARCH_CONFIDENT_SCORE` — the score at or above which a find is "confident";
+* `_tool_stats_root` / `_tool_stats_slot` — the collection root of a run, one day×project bucket;
+* `_tool_stats_event_project` / `_tool_stats_session_cwds` — the project label of one event (the
+  resolved cwd wins, the journal label is the fallback) and the session→folder map behind it.
+
+The two journal reads the session map needs (the recipe journal, the transcript slug) stand as
+this leaf's own module-level imports — read-only helpers outside the report family — and
+`tool_stats_memory` and `tool_stats_retro` collect from here at module level too, never the hub.
 
 Every name here is private to the report family (the constant is the documented verdict
 threshold); the public API of the report stays in `tool_stats`.
@@ -31,6 +38,9 @@ import re
 import subprocess
 from collections import Counter
 from pathlib import Path
+
+from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
+from clacoto.tool_.tool_find_journal import tool_find_journal_load
 
 # The search-log verdict marks mirror the PostToolUse show hook: a confident exact match is a green
 # ✓, a found-but-not-confident hit a yellow ?, a miss pale-pink "nothing found". The find.show event
@@ -195,3 +205,84 @@ def _tool_stats_known_roots(root: str = '') -> list:
             seen.add(key)
             out.append(main)
     return out
+def _tool_stats_root(root: str = '', project: str = '') -> str:
+    """Project root: explicit, or the git top of the current folder; a worktree climbs to the main folder."""
+    if root:
+        return os.path.realpath(os.path.expanduser(root))
+    if project and (os.sep in project or os.path.isdir(os.path.expanduser(project))):
+        return os.path.realpath(os.path.expanduser(project))
+    cwd = os.getcwd()
+    try:
+        top = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
+                             capture_output=True, text=True, timeout=5).stdout.strip()
+        if top and os.path.isdir(top):
+            cwd = top
+    except (OSError, subprocess.SubprocessError):
+        pass
+    parts = cwd.split(os.sep)  # worktree: …/<project>/.claude/worktrees/<name> → …/<project>
+    if '.claude' in parts and 'worktrees' in parts:
+        cut = max(i for i, p in enumerate(parts) if p == '.claude')
+        cwd = os.sep.join(parts[:cut]) or os.sep
+    return os.path.realpath(cwd)
+
+
+def _tool_stats_slot(data: dict, day: str, proj: str) -> dict:
+    """One day×project bucket of a section, created on first touch."""
+    return data.setdefault(day, {}).setdefault(proj, {})
+
+
+def _tool_stats_session_cwds(event, recipes_path: str = '') -> dict:
+    """
+    A session→working folder map: the recipe journal (background sessions write their folder there),
+    for the rest — the Claude Code transcript slug. The map for the whole window is built once.
+
+    Args:
+        event: one journal event — missing map entries are filled by its `session`.
+        recipes_path: the recipe journal file; empty — the default from the environment.
+
+    Returns:
+        dict: `{session: cwd}`; sessions without a folder are absent from the map.
+    """
+    global _tool_stats_session_cache
+    key = recipes_path
+    if key not in _tool_stats_session_cache:
+        cwds = {}
+        for rec in tool_find_journal_load(recipes_path):
+            session, cwd = str(rec.get('session') or ''), str(rec.get('cwd') or '')
+            if session and cwd:
+                cwds.setdefault(session, cwd)
+        _tool_stats_session_cache[key] = cwds
+    cwds = _tool_stats_session_cache[key]
+    session = str(event.get('session') or '')
+    if session and session not in cwds:
+        try:
+            cwds[session] = claude_session_transcript_cwd(session)
+        except Exception:  # a slug failure must not drop the statistics: the session just has no folder
+            cwds[session] = ''
+    return cwds
+
+
+_tool_stats_session_cache: dict = {}  # {recipes_path: {session: cwd}} — between collect calls
+
+
+def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '',
+                              aliases: dict | None = None) -> str | None:
+    """The project label of one event: the resolved cwd (git main repo) wins, the label is the fallback.
+
+    None — a synthetic temp cwd: the caller drops the record. A record without any folder answer
+    consults the learned session alias (another record of the same session resolved to a project)
+    before falling back to its journal label — a legacy label like 'cai' is an alias of the project
+    its own session worked in, never a hard-coded name. With no alias it keeps the label.
+    """
+    cwd = str(event.get('cwd') or '')
+    if not cwd:
+        cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
+    if cwd:
+        proj = _tool_stats_project_for_cwd(cwd, root)
+        if proj is None or proj:
+            return proj
+    if aliases:
+        alias = aliases.get(str(event.get('session') or ''))
+        if alias:
+            return alias
+    return str(event.get('project') or '') or '(unknown)'

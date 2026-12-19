@@ -59,7 +59,6 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import (clacoto_retro_sources,
                                                     clacoto_stats_sections_collect)
-from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
 from clacoto.docs_.docs_about import docs_about_html, docs_about_packaged
 from clacoto.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
@@ -77,10 +76,12 @@ from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_collect)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_SEARCH_CONFIDENT_SCORE, _tool_stats_anon_key,
+                                           _tool_stats_event_project, _tool_stats_known_roots,
                                            _tool_stats_norm, _tool_stats_project_for_cwd,
-                                           _tool_stats_quantile, _tool_stats_tool_label,
-                                           _tool_stats_top_words, _tool_stats_words,
-                                          _tool_stats_known_roots)
+                                           _tool_stats_quantile, _tool_stats_root,
+                                           _tool_stats_session_cwds, _tool_stats_slot,
+                                           _tool_stats_tool_label, _tool_stats_top_words,
+                                           _tool_stats_words)
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
@@ -1058,27 +1059,6 @@ def _tool_stats_atomic_write(path: str, text: str) -> None:
     file_write_atomic(path, text)
 
 
-def _tool_stats_root(root: str = '', project: str = '') -> str:
-    """Project root: explicit, or the git top of the current folder; a worktree climbs to the main folder."""
-    if root:
-        return os.path.realpath(os.path.expanduser(root))
-    if project and (os.sep in project or os.path.isdir(os.path.expanduser(project))):
-        return os.path.realpath(os.path.expanduser(project))
-    cwd = os.getcwd()
-    try:
-        top = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
-                             capture_output=True, text=True, timeout=5).stdout.strip()
-        if top and os.path.isdir(top):
-            cwd = top
-    except (OSError, subprocess.SubprocessError):
-        pass
-    parts = cwd.split(os.sep)  # worktree: …/<project>/.claude/worktrees/<name> → …/<project>
-    if '.claude' in parts and 'worktrees' in parts:
-        cut = max(i for i, p in enumerate(parts) if p == '.claude')
-        cwd = os.sep.join(parts[:cut]) or os.sep
-    return os.path.realpath(cwd)
-
-
 def _tool_stats_is_name(value) -> bool:
     """Whether this is a short project name (not a path): the journal label is overridden by name only."""
     text = str(value or '')
@@ -1089,40 +1069,6 @@ def _tool_stats_is_dir(cwd, root: str) -> bool:
     """Whether the event folder lies inside the project root (the root itself counts too)."""
     cwd = str(cwd or '')
     return bool(cwd) and (cwd == root or cwd.startswith(root.rstrip(os.sep) + os.sep))
-
-
-def _tool_stats_session_cwds(event, recipes_path: str = '') -> dict:
-    """
-    A session→working folder map: the recipe journal (background sessions write their folder there),
-    for the rest — the Claude Code transcript slug. The map for the whole window is built once.
-
-    Args:
-        event: one journal event — missing map entries are filled by its `session`.
-        recipes_path: the recipe journal file; empty — the default from the environment.
-
-    Returns:
-        dict: `{session: cwd}`; sessions without a folder are absent from the map.
-    """
-    global _tool_stats_session_cache
-    key = recipes_path
-    if key not in _tool_stats_session_cache:
-        cwds = {}
-        for rec in tool_find_journal_load(recipes_path):
-            session, cwd = str(rec.get('session') or ''), str(rec.get('cwd') or '')
-            if session and cwd:
-                cwds.setdefault(session, cwd)
-        _tool_stats_session_cache[key] = cwds
-    cwds = _tool_stats_session_cache[key]
-    session = str(event.get('session') or '')
-    if session and session not in cwds:
-        try:
-            cwds[session] = claude_session_transcript_cwd(session)
-        except Exception:  # a slug failure must not drop the statistics: the session just has no folder
-            cwds[session] = ''
-    return cwds
-
-
-_tool_stats_session_cache: dict = {}  # {recipes_path: {session: cwd}} — between collect calls
 
 
 def _tool_stats_in_scope(event: dict, root: str, short: str, cwds: dict) -> bool:
@@ -1915,11 +1861,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
     ]
 
 
-def _tool_stats_slot(data: dict, day: str, proj: str) -> dict:
-    """One day×project bucket of a section, created on first touch."""
-    return data.setdefault(day, {}).setdefault(proj, {})
-
-
 # cwd → project resolution cache: many records share a cwd; git is asked once per folder.
 def _tool_stats_origin_resolver(modules: set):
     """A run-name classifier: 'layer' | 'project' | 'extension' — built once per model.
@@ -1980,29 +1921,6 @@ def _tool_stats_origin_resolver(modules: set):
         return 'project'
 
     return classify
-
-
-def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '',
-                              aliases: dict | None = None) -> str | None:
-    """The project label of one event: the resolved cwd (git main repo) wins, the label is the fallback.
-
-    None — a synthetic temp cwd: the caller drops the record. A record without any folder answer
-    consults the learned session alias (another record of the same session resolved to a project)
-    before falling back to its journal label — a legacy label like 'cai' is an alias of the project
-    its own session worked in, never a hard-coded name. With no alias it keeps the label.
-    """
-    cwd = str(event.get('cwd') or '')
-    if not cwd:
-        cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
-    if cwd:
-        proj = _tool_stats_project_for_cwd(cwd, root)
-        if proj is None or proj:
-            return proj
-    if aliases:
-        alias = aliases.get(str(event.get('session') or ''))
-        if alias:
-            return alias
-    return str(event.get('project') or '') or '(unknown)'
 
 
 def _tool_stats_session_aliases(events: list, recipes: list, journal: list, root: str = '') -> dict:

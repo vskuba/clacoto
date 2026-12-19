@@ -26,7 +26,9 @@ renderer's (`docs/ecosystem.md`).
 """
 from datetime import datetime
 
-from clacoto.tool_.tool_stats_base import _tool_stats_norm, _tool_stats_top_words
+from clacoto.tool_.tool_stats_base import (_tool_stats_event_project, _tool_stats_norm,
+                                           _tool_stats_root, _tool_stats_slot,
+                                           _tool_stats_top_words)
 
 # The ranked candidates on the page (the list is centred, not exhaustive).
 TOOL_STATS_RETRO_TOP = 20
@@ -69,10 +71,9 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         `[minutes, 0, minutes, last_t]`); `items` the static metadata the widgets read: `gaps`
         (rank order), `friction`, `sinks`, `suggestions`.
     """
-    # Lazy: avoid a cycle — tool_stats imports this collector at module load. The text helpers
+    # The bucket helpers (`_tool_stats_event_project`, `_tool_stats_slot`) and the text helpers
     # (`_tool_stats_norm`, `_tool_stats_top_words`) are taken from the `tool_stats_base` leaf at
-    # module level, so only the hub's bucket helpers are pulled in here.
-    from clacoto.tool_.tool_stats import _tool_stats_event_project, _tool_stats_slot  # noqa: PLC0415
+    # module level — the hub imports this collector, the collector pulls the hub back in nowhere.
 
     data: dict = {}
     gaps: dict = {}          # intent norm → the merged candidate row
@@ -276,7 +277,6 @@ def _retro_marks(data: dict, row: dict, item_id: str, map_name: str) -> None:
     A mark is `[total, session, subagent, last_t]` — the client's merge sums the count columns
     and keeps the newest stamp, so any interval shows its own counts of the same row.
     """
-    from clacoto.tool_.tool_stats import _tool_stats_slot  # noqa: PLC0415 — same family
     for (day, proj), (n_session, n_sub) in row['days'].items():
         bucket = _tool_stats_slot(data, day, proj)
         bucket.setdefault(map_name, {})[item_id] = [
@@ -337,7 +337,6 @@ def _main(argv) -> int:
     from clacoto.clacoto.clacoto_stats_sections import clacoto_retro_sources  # noqa: PLC0415
     from clacoto.tool_.tool_find_outcome import tool_find_outcome_collect  # noqa: PLC0415
     from clacoto.tool_.tool_missing import tool_missing_load  # noqa: PLC0415
-    from clacoto.tool_.tool_stats import _tool_stats_root  # noqa: PLC0415
     from clacoto.tool_.tool_usage import tool_usage_event_live, tool_usage_load  # noqa: PLC0415
 
     days = int(argv[0]) if argv and argv[0].isdigit() else 30

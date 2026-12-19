@@ -25,6 +25,8 @@ evidence a search recorded, not this collector's guess about the catalog.
 import os
 from datetime import datetime
 
+from clacoto.tool_.tool_stats_base import _tool_stats_top_words
+
 # A row's `queries` are cut to this many wordings — the list is a hint at what reached the record,
 # not a transcript; the store itself keeps at most OUTCOME_QUERIES_MAX.
 TOOL_STATS_MEMORY_QUERIES_MAX = 4
@@ -79,7 +81,6 @@ def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = 
         int: how many rows the store gave (0 — no memory anywhere; the page shows its empty state).
     """
     from clacoto.tool_.tool_usage_memory import tool_usage_memory_records  # noqa: PLC0415
-    from clacoto.tool_.tool_stats import _tool_stats_top_words            # noqa: PLC0415 — the label law
     if items is None:
         return 0
     rows = items.setdefault('memory', {})
