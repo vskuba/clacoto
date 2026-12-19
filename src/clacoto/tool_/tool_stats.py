@@ -1485,7 +1485,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 f'The layer and its plugins report as one entry — the layer\'s checkout, an '
                 f'installed plugin\'s checkout, and anything under ~/.claude/plugins (the installs, '
                 f'the marketplace clones, the version-named cache dirs): a run logged from '
-                f'…/clacoto-dashboard/0.1.14 is the machinery\'s work, not a project called "0.1.14".',
+                f'…/<plugin>/0.1.14 is the machinery\'s work, not a project called "0.1.14".',
                 f'Projects carrying only the pinned old core (.clacoto/core, no .clacoto/tools) '
                 f'group under one entry: their work is real and stays inside "All projects", but they '
                 f'are not first-class until they move. A folder that is nobody\'s repository — a '

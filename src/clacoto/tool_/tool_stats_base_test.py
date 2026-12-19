@@ -20,43 +20,6 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_
                                           _tool_stats_repo_name)
 
 
-def _homes(tmp_path, monkeypatch):
-    """Read the registry from THIS temp tree only: the rule is machine-wide, the test is not.
-
-    Search: isolate the project registry scan, transcript homes override for tests.
-
-    `_tool_stats_project_index` anchors its bounded scan on the roots the stats knows and on the
-    project homes the transcript reader globs; pointing the variable at the temp tree makes the
-    registry exactly the folders the fixture built.
-    """
-    import clacoto.claude_.session.claude_session_transcript as transcript
-    import clacoto.tool_.tool_stats_base as base
-    base._tool_stats_index_cache.clear()
-    monkeypatch.setattr(transcript, 'CLAUDE_SESSION_TRANSCRIPT_HOMES', (str(tmp_path / '*'),))
-    return str(tmp_path)
-
-
-def _checkout(path, layer=''):
-    """A MAIN checkout on disk with the layout `layer` names: 'current' | 'legacy' | 'plugin' | ''.
-
-    'current' is `.clacoto/tools` (the project-tools floor the layer ships today), 'legacy' is the
-    pinned submodule home without it, 'plugin' adds the Claude Code manifest of an extension. A bare
-    call is a repository the layer never entered.
-    """
-    path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['git', 'init', '-q', str(path)], check=True)
-    if layer == 'current':
-        (path / '.clacoto' / 'tools').mkdir(parents=True)
-    elif layer in ('legacy', 'plugin'):
-        core = path / '.clacoto' / 'core'
-        core.mkdir(parents=True)
-        (core / 'clacoto_path.py').write_text('# the layer\n', encoding='utf-8')
-    if layer == 'plugin':
-        (path / '.claude-plugin').mkdir()
-        (path / '.claude-plugin' / 'plugin.json').write_text('{"name": "demo"}', encoding='utf-8')
-    return str(path)
-
-
 def test_current_layer_checkout_is_a_project_worktree_and_subfolder_included(tmp_path, monkeypatch):
     """A checkout running the current layer is the project: its card folders and subfolders too."""
     work = _homes(tmp_path, monkeypatch)
@@ -206,3 +169,40 @@ def test_gone_checkout_keeps_its_name_on_the_repository_axis_only(tmp_path, monk
     assert _tool_stats_repo_name(gone, '', work) == 'sel-gone'
     assert _tool_stats_bucket_for_label('sel-gone', work) == TOOL_STATS_OTHER_BUCKET
     assert _tool_stats_cwd_bucket(gone, work) == ''       # no folder answer: the label decides
+
+
+def _homes(tmp_path, monkeypatch):
+    """Read the registry from THIS temp tree only: the rule is machine-wide, the test is not.
+
+    Search: isolate the project registry scan, transcript homes override for tests.
+
+    `_tool_stats_project_index` anchors its bounded scan on the roots the stats knows and on the
+    project homes the transcript reader globs; pointing the variable at the temp tree makes the
+    registry exactly the folders the fixture built.
+    """
+    import clacoto.claude_.session.claude_session_transcript as transcript
+    import clacoto.tool_.tool_stats_base as base
+    base._tool_stats_index_cache.clear()
+    monkeypatch.setattr(transcript, 'CLAUDE_SESSION_TRANSCRIPT_HOMES', (str(tmp_path / '*'),))
+    return str(tmp_path)
+
+
+def _checkout(path, layer=''):
+    """A MAIN checkout on disk with the layout `layer` names: 'current' | 'legacy' | 'plugin' | ''.
+
+    'current' is `.clacoto/tools` (the project-tools floor the layer ships today), 'legacy' is the
+    pinned submodule home without it, 'plugin' adds the Claude Code manifest of an extension. A bare
+    call is a repository the layer never entered.
+    """
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['git', 'init', '-q', str(path)], check=True)
+    if layer == 'current':
+        (path / '.clacoto' / 'tools').mkdir(parents=True)
+    elif layer in ('legacy', 'plugin'):
+        core = path / '.clacoto' / 'core'
+        core.mkdir(parents=True)
+        (core / 'clacoto_path.py').write_text('# the layer\n', encoding='utf-8')
+    if layer == 'plugin':
+        (path / '.claude-plugin').mkdir()
+        (path / '.claude-plugin' / 'plugin.json').write_text('{"name": "demo"}', encoding='utf-8')
+    return str(path)

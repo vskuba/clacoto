@@ -425,7 +425,7 @@ def _tool_stats_cwd_bucket(cwd: str, root: str = '') -> str | None:
       over a plain folder;
     * anything under a plugin home (`~/.claude/plugins/…`: the installs, the marketplace clones, the
       version-named cache dirs), or the MAIN checkout of the layer or of one of its plugins —
-      `TOOL_STATS_LAYER_BUCKET`, so a run logged from `…/clacoto-dashboard/0.1.14` reports as the
+      `TOOL_STATS_LAYER_BUCKET`, so a run logged from `…/<plugin>/0.1.14` reports as the
       machinery it was and `0.1.14` never reads as a project;
     * a checkout pinned to the former layout (a submodule of the layer, the pre-`.clacoto`
       `project_ai/`) with no current floor — `TOOL_STATS_LEGACY_BUCKET`: real work of a real project
