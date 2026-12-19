@@ -129,6 +129,16 @@ TESTS_BUDGET_SLOT_WAIT_ENV = 'CLACOTO_TESTS_SLOT_WAIT'
 # `tests_/tests_isolation.py`, which reads it into the tests.run event).
 TESTS_BUDGET_FAST_ENV = 'CLACOTO_TESTS_FAST'
 
+# The land quarantine: on a FULL run that carries land's trigger the plan appends this filter,
+# so land's suite is the suite minus the `e2e`-marked tests (the marker is registered in
+# `pyproject.toml`). A command that names its own `-m` never reaches it — the bare-suite gate
+# leaves such a command alone — so this filter never merges with a person's expression.
+TESTS_BUDGET_E2E_ARGS = ['-m', 'not e2e']
+
+# The trigger value `deploy_integrate` exports into its check steps for the integration run;
+# the plan reads the env name from `tests_isolation`, the value is deploy_integrate's word.
+TESTS_BUDGET_TRIGGER_INTEGRATE = 'integrate'
+
 # The command words a bare whole-suite run opens with.
 _TESTS_BUDGET_PYTEST_WORDS = ('pytest', 'py.test')
 _TESTS_BUDGET_INTERPRETER_RE = re.compile(r'(^|[\\/])(python|pypy)[\d.]*$')
@@ -245,6 +255,7 @@ def tests_budget_plan(command, cwd='', env=None, full=False) -> dict:
         why = TESTS_BUDGET_FULL_FLAG if full else f'{TESTS_BUDGET_FULL_ENV}=1'
         out.update(kind=TESTS_BUDGET_FULL, reason=f'full suite chosen ({why})')
         out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL — {out["reason"]}')
+        _tests_budget_e2e_quarantine(out, env)
         return out
     decision = _tests_budget_select(cwd or os.getcwd())
     if not decision:
@@ -254,12 +265,14 @@ def tests_budget_plan(command, cwd='', env=None, full=False) -> dict:
         out.update(kind=TESTS_BUDGET_FULL, reason='; '.join(reasons) or 'the selector forced it')
         out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL ({len(reasons)} reason(s)) — '
                             + '; '.join(reasons))
+        _tests_budget_e2e_quarantine(out, env)
         return out
     tests = [str(one) for one in decision.get('tests') or []]
     if not tests:
         out.update(kind=TESTS_BUDGET_FULL,
                    reason='the selection found no affected test files — the suite runs as asked')
         out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL — {out["reason"]}')
+        _tests_budget_e2e_quarantine(out, env)
         return out
     total = int(decision.get('test_files') or 0)
     changed = len(decision.get('changed') or [])
@@ -833,6 +846,30 @@ def _tests_budget_holders_line(holders) -> str:
         bits.append(f'{rec.get("repo") or "?"} (pid {rec.get("pid") or "?"}, '
                     f'{age // 60} min)')
     return ', '.join(bits) if bits else 'no live holder at the last look'
+
+
+def _tests_budget_e2e_quarantine(out: dict, env: dict) -> None:
+    """Land's FULL plan learns to skip the `e2e` tests; every other plan is untouched.
+
+    Search: land deselects e2e tests, where the -m not e2e comes from, e2e quarantine.
+
+    The gate is the trigger `deploy_integrate` exports into its check steps, so the same
+    `--full` run means two things: land's is the suite minus the end-to-end ones (real
+    packaging, the live smoke, real git subprocesses — minutes of CPU the `smoke` step and
+    the full runs outside land already pay), any other — a card's, a person's, the nightly —
+    is the whole suite, e2e included. The one documented way to run everything stays the
+    suite outside land; nothing extra to remember. A command with its own `-m` never comes
+    here — the bare-suite gate left it plain — so this filter never merges with a person's.
+    """
+    from clacoto.tests_.tests_isolation import TESTS_RUN_TRIGGER_ENV  # noqa: PLC0415 — late: isolation loads the sandbox that loads this module
+    if out['kind'] != TESTS_BUDGET_FULL:
+        return
+    if env.get(TESTS_RUN_TRIGGER_ENV) != TESTS_BUDGET_TRIGGER_INTEGRATE:
+        return
+    out['command'] = out['command'] + TESTS_BUDGET_E2E_ARGS
+    out['lines'].append(f'{TESTS_BUDGET_MARK}: land run — `-m "{TESTS_BUDGET_E2E_ARGS[1]}"` '
+                        'added, the e2e-marked tests are deselected '
+                        '(full runs outside land keep them)')
 
 
 def _main(argv=None) -> int:

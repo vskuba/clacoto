@@ -139,6 +139,7 @@ def test_plan_full_decision_carries_the_reasons_and_takes_the_suite(monkeypatch)
     """The selector's FULL: the command is kept whole, the reasons are on the line."""
     monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
     monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_TRIGGER', raising=False)
     monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec(
         full=True, reasons=['conftest.py: conftest fixtures apply to the whole suite']))
 
@@ -152,6 +153,7 @@ def test_plan_empty_selection_still_runs_the_suite(monkeypatch):
     """No affected tests: a bare suite command is a request for the whole suite, not for nothing."""
     monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
     monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_TRIGGER', raising=False)
     monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec())
 
     plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
@@ -163,6 +165,7 @@ def test_plan_empty_selection_still_runs_the_suite(monkeypatch):
 def test_plan_chosen_full_skips_the_selector(monkeypatch):
     """`--full` (the flag or the env): the suite is chosen, the seam is never asked."""
     monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_TRIGGER', raising=False)
 
     def boom(*args, **kwargs):
         raise AssertionError('a chosen full run has nothing to select')
@@ -173,6 +176,33 @@ def test_plan_chosen_full_skips_the_selector(monkeypatch):
     monkeypatch.setenv(tb.TESTS_BUDGET_FULL_ENV, '1')
     plan = tb.tests_budget_plan(FULL_CMD)
     assert plan['kind'] == tb.TESTS_BUDGET_FULL and 'CLACOTO_TESTS_FULL=1' in plan['lines'][0]
+
+
+def test_plan_land_full_adds_the_e2e_filter(monkeypatch):
+    """Land's trigger on a FULL plan (both ways in): pytest learns `-m "not e2e"`, a line says why."""
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setenv('CLACOTO_TESTS_TRIGGER', 'integrate')
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: _dec(full=True, reasons=['conftest.py changed']))
+
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
+
+    assert plan['kind'] == tb.TESTS_BUDGET_FULL
+    assert plan['command'] == FULL_CMD + ['-m', 'not e2e']
+    assert any('e2e' in one for one in plan['lines'])
+
+    monkeypatch.setenv(tb.TESTS_BUDGET_FULL_ENV, '1')
+    assert tb.tests_budget_plan(FULL_CMD)['command'] == FULL_CMD + ['-m', 'not e2e']
+
+
+def test_plan_full_without_the_land_trigger_keeps_e2e(monkeypatch):
+    """The suite outside land — a card's, a person's, the nightly's — stays whole: no trigger, no filter."""
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_TRIGGER', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec(full=True, reasons=['x']))
+
+    assert tb.tests_budget_plan(FULL_CMD, cwd='/repo')['command'] == FULL_CMD
 
 
 def test_plan_without_a_selector_answer_leaves_the_run_as_asked(monkeypatch):
@@ -486,6 +516,9 @@ def _slot_env(monkeypatch, tmp_path, slots='2'):
     """Point the pool at the test's own temp dir; the real home and run dir stay untouched."""
     monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
     monkeypatch.setenv(tb.TESTS_BUDGET_SLOTS_ENV, slots)
+    # a land run of this very file exports its trigger into every test process — the argv
+    # asserted here is the non-land shape unless a test sets the trigger itself
+    monkeypatch.delenv('CLACOTO_TESTS_TRIGGER', raising=False)
 
 
 def _dec(tests=None, full=False, reasons=()):
