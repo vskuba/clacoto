@@ -604,6 +604,12 @@ def _clacoto_module_cache(request):
     test importing the same name would resolve it against a deleted path. Popping every module
     whose file lives under the session's basetemp keeps each test's imports to itself; the layer
     under the checkout is outside that tree, so it stays cached and the run does not re-import it.
+
+    ⚠ The key is where the module was really loaded from (`__spec__.origin`), not `__file__`:
+    the suite's own tests fake an installed layout by monkeypatching a layer module's `__file__`
+    into their temp tree, and the sweep runs before that patch is undone — popping on the lie
+    would evict a live layer module and every later test holding its import-time reference would
+    patch a stale object while the code under test re-imports a fresh one.
     """
     yield
     factory = getattr(request.config, '_tmp_path_factory', None)
@@ -614,8 +620,9 @@ def _clacoto_module_cache(request):
     except (OSError, AttributeError):
         return
     for name, module in list(sys.modules.items()):
-        path = getattr(module, '__file__', None)
-        if path and Path(path).is_absolute() and str(Path(path)).startswith(root):
+        spec = getattr(module, '__spec__', None)
+        origin = getattr(spec, 'origin', None) or getattr(module, '__file__', None)
+        if origin and Path(origin).is_absolute() and str(Path(origin)).startswith(root):
             del sys.modules[name]
 
 
