@@ -18,7 +18,7 @@ Naive splitting tears a statement in half, and the half leaves into the database
 garbage query.
 
 ```python
-from sql_.sql_split import sql_split_statements
+from clacoto.sql_.sql_split import sql_split_statements
 
 for statement in sql_split_statements(open(path).read()):
     cursor.execute(statement)
@@ -57,11 +57,13 @@ a copy nearby instead of fixing the common one.
 A full parser would cost more than the task and at the same time would break on the first
 dialect extension.
 
-## 4. ⚠ `mysql_seed_split` remained a door
+## 4. ⚠ The old name `mysql_seed_split` is a deprecated door
 
-The former name lives: two projects call it, and renaming a public function of the
-layer breaks the neighbors silently (`.clacoto/core/CLAUDE.md`). Inside — a call of this very
-function.
+The former name of `sql_split_statements` lives on only as a deprecated alias
+(`mysql_/mysql_seed.py`, a row in the alias registry): renaming a public function of the
+layer breaks the neighbors silently (`.clacoto/core/CLAUDE.md`), so the door stays until the
+usage journal shows no callers. A code grep today shows **no** caller outside clacoto; new
+code calls `sql_split_statements` directly. Inside the door — a call of this very function.
 
 The transition cost the seed files nothing, and this was verified, not assumed: 12
 files of two projects, the same number of queries, the same statement body.
@@ -71,7 +73,7 @@ and left into the database together with it.
 ## 5. `sql_split_masked` — where is syntax, where are data
 
 ```python
-from sql_.sql_split import sql_split_masked
+from clacoto.sql_.sql_split import sql_split_masked
 
 for no, line in enumerate(sql_split_masked(text).splitlines(), 1):
     ...  # only names, keywords and numbers remain in the line

@@ -9,7 +9,7 @@ and the search class are arranged, how to set up a tool from scratch and move sc
 > `cct`, one word search, one log. The entry name is common across all projects —
 > the same in Clacoto's self-hosting too, so any hint written in one
 > project works in another. This document is about the second half: how
-> the dispatcher `project_.project_tools` is arranged, what `init` sets up, what `setup` complements it
+> the dispatcher `project.project_tools` is arranged, what `init` sets up, what `setup` complements it
 > with, and by what rules project tools live. Connecting the layer —
 > `docs/getting_started.md`, §1.
 
@@ -84,7 +84,7 @@ pretend to be namespaces. **All layouts work**: while the project still has the 
 reminder line. The move — with one command, kindly, via `git mv`:
 
 ```bash
-cct project_.project_tools migrate           # the plan only, touches nothing
+cct project.project_tools migrate           # the plan only, touches nothing
 python3 -m clacoto.project.project_tools migrate --root . --apply          # move: git mv of src/ and the entry
 ```
 
@@ -113,7 +113,7 @@ cct usage                          # the log: what is launched, what is not foun
 python3 -m clacoto.project.project_tools init [--root .]         # set all this up from scratch (§4)
 ```
 
-The whole mechanics is in `project_.project_tools.py`: name resolution, launching through
+The whole mechanics is in `src/clacoto/project/project_tools.py`: name resolution, launching through
 `tool_.tool_run`, delegating search, the log. There is no reason to keep logic in `bin/`: there
 is only the Python environment, and that is exactly why the script does not distinguish projects — there is neither
 a project name in it nor substitutions.
@@ -273,7 +273,7 @@ in the search: the registries, docs tables of contents, special weights — they
 of the same purpose. If the project
 has its own tool and the common one will not work for it (a different key scheme, its own tunnel, its own
 report ground), —
-list the common one in `shadowed()`: `return ['project_.project_db']`, and its finds will leave the
+list the common one in `shadowed()`: `return ['clacoto.project.project_db']`, and its finds will leave the
 output. Otherwise the agent will take the non-working one first.
 
 Without a search file `find` works with the default class (`roots` = the existing tool
@@ -303,7 +303,7 @@ the project.
 ## 7. Keys, environments and services
 
 The layer's rule (`docs/env_config_rules.md`, getting_started §7): `.env` is committed,
-`.env.local` — a local overlay, it does not get into git; `config.config_get` reads it all.
+`.env.local` — a local overlay, it does not get into git; `config_.config_get` reads it all.
 Your own set of keys is described in `.env.example`. The entry point's own variables:
 
 | Variable | What it does |
@@ -321,12 +321,12 @@ into `.env` is enough, there is nowhere to set it in the bin script and no need.
 The environment tools' keys (databases, search engines, brokers) are named by the convention
 `<PREFIX>_<ENV>_<FIELD>`: `SHOP_STAGE_MYSQL_PASSWORD`, `SHOP_PROD_TOKEN`. One name
 template for all environments — a typo in it falls with the words "the key is missing", not a silent empty
-value. `project_.project_keys` (`project_key('shop', 'stage', 'mysql_user')`) reads them
+value. `project.project_keys` (`project_key('shop', 'stage', 'mysql_user')`) reads them
 from the **main deployment's** `.env`/`.env.local` — from an agent's worktree the keys are asked in the
 same place as in the main checkout, because a second copy of the file would go stale after the first
 rotation. The error names the key and the root, the value is never printed.
 
-Where the facts about the environments themselves are — in `EnvRegistry` from `project_.project_env`: the project declares it
+Where the facts about the environments themselves are — in `EnvRegistry` from `project.project_env`: the project declares it
 once in `.clacoto/tools/clacoto_/clacoto_env.py` (`init` lays a commented example), and the
 tools only ask: `project_env_host` (role + environment → host, `scheme=True` —
 with the protocol), `project_env_database` (service → database), `project_env_key` (a key of the same
@@ -338,7 +338,7 @@ there are these": a wrong environment is more dangerous than a missing one. The 
 the registry — the tools put edits on prod out by it, not by comparing the string with `'prod'`.
 
 A role — where the service lives in this environment; a service — by itself, with its own code, database
-and domain. `ServiceRegistry` from `project_.project_services` describes each service
+and domain. `ServiceRegistry` from `project.project_services` describes each service
 once with one canonical name and fields (`repo`, `database`, `vhost`, `kind`, `log_filter`),
 declared in `.clacoto/tools/clacoto_/clacoto_services.py` (a commented example — from `init`).
 `project_service` unfolds any of its names back — `orders`,
@@ -349,7 +349,7 @@ two lists.
 
 ## 8. One-off queries to the database
 
-`cct project_.project_db "select…" --env stage --service orders` — the address
+`cct project.project_db "select…" --env stage --service orders` — the address
 is assembled from the two registries (§7): the host — the role `db` in the environment, the database — by the service (first
 the environment registry, where it differs per environment, then the service's field), the account — from the keys
 `<PREFIX>_<ENV>_MYSQL_USER/PASSWORD`; port 3306 is overridden by `_MYSQL_PORT`, the tunnel —
@@ -378,8 +378,8 @@ With one command it answers "what died right now" — keys, hosts, the database,
 and before a release:
 
 ```bash
-cct project_.project_doctor                  # everything the project declared
-cct project_.project_doctor --env stage --only db
+cct project.project_doctor                  # everything the project declared
+cct project.project_doctor --env stage --only db
 ```
 
 The project declares its checks in `.clacoto/tools/clacoto_/clacoto_doctor.py` with the function
@@ -389,7 +389,7 @@ A check is `DoctorCheck(name, run, hint, group)`: `run()` with no arguments answ
 line. The key values never appear in the report — only key names, hosts and failure
 reasons. For the typical ones — factories: `project_doctor_key` (a key in `.env`), `project_doctor_host`
 (the host resolves, with `port=` — also accepts connects), `project_doctor_database`
-(`select 1` through `project_.project_db`), `project_doctor_command` (a command in PATH),
+(`select 1` through `project.project_db`), `project_doctor_command` (a command in PATH),
 `project_doctor_file` (a file in place).
 
 No declared checks — the common ones from the environment registry run: the hosts of each role resolve,
@@ -399,8 +399,8 @@ and where there are `databases` — the keys `mysql_user`/`mysql_password` are d
 ## 10. Logs: where to look — the source, the backend — someone else's
 
 ```bash
-cct project_.project_logs "order AND timeout" --env stage --service orders
-cct project_.project_logs "500" --env prod --since 2h --limit 20 --json
+cct project.project_logs "order AND timeout" --env stage --service orders
+cct project.project_logs "500" --env prod --since 2h --limit 20 --json
 ```
 
 Where an environment's logs lie, the project declares once in `.clacoto/tools/clacoto_/clacoto_logs.py`
@@ -499,7 +499,7 @@ There is no project registry on the machine: the journal itself is the source of
 (the `project` labels, the `cwd` for old records without a label). `--roots` is the way to name
 the projects explicitly when the label is not enough; an old record without `cwd` cannot be
 placed and does not pass the `--roots` filter. The same flags exist on the layer CLI
-(`python3 -m tool_.tool_usage`).
+(`python3 -m clacoto.tool_.tool_usage`).
 
 ### 13.2. The weak-cluster contract (`tool_usage_weak_contract`)
 
@@ -797,9 +797,9 @@ A script `scripts/rebuild_cache.py` that is launched by hand is a candidate for 
 ## 17. A task report: spec → check → md/PDF → publication
 
 ```bash
-cct project_.project_report check spec.json
-cct project_.project_report render spec.json --out out/ --formats md,pdf
-cct project_.project_report publish spec.json --out out/ --yes
+cct project.project_report check spec.json
+cct project.project_report render spec.json --out out/ --formats md,pdf
+cct project.project_report publish spec.json --out out/ --yes
 ```
 
 A report's form — `spec.json`: `title`, `task` (the task key — an opaque string), `author`,
@@ -819,10 +819,10 @@ folder, `--folder`) lives in the layer — for practice. Every `publish` leaves 
 ## 18. A task release: the ladder branch → pr → checks → merge → tag → deploy → verify
 
 ```bash
-cct project_.project_release plan SHOP-1
-cct project_.project_release status SHOP-1 --env stage
-cct project_.project_release run SHOP-1 --until merge --apply
-cct project_.project_release run SHOP-1 --until deploy --env stage --apply
+cct project.project_release plan SHOP-1
+cct project.project_release status SHOP-1 --env stage
+cct project.project_release run SHOP-1 --until merge --apply
+cct project.project_release run SHOP-1 --until deploy --env stage --apply
 ```
 
 A release — a task across all the services touched: the touched ones are those having a branch
@@ -865,7 +865,7 @@ head), a rerun skips these rungs. Every executed step leaves a trace in runs (§
   the winner takes the package entirely, and the second half silently disappears from the import;
   `init` stitches in `extend_path` (`created`/`appended` in the report), but the edit of your own
   `__init__.py` after that is worth reviewing.
-- **The layer's tools are called by their full name**: `cct project_.project_db` —
+- **The layer's tools are called by their full name**: `cct project.project_db` —
   there will be no short `db`, the dispatcher looks by file only in the tool directories; code 1 of `project_db`
   — it is a registry refusal (an edit on prod), not a breakage.
 - **`clacoto_doctor_checks` is looked up by name**: a function named otherwise (say,

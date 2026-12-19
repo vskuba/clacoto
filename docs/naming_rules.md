@@ -90,13 +90,17 @@ still falls through to the harness.
 
 ## Kept (73) — bare name owned by a keyword, stdlib, library or PyPI
 
+The table records the naming decisions, not the current package list: `html_`, `css_` and
+`font_` have since graduated to clacoto-patterns (`docs/ecosystem.md`), and `panel_` is a
+tombstone no longer present in the base. The count stays the count of decisions.
+
 | package | bare | reason |
 |---|---|---|
 | `async_` | `async` | Python keyword |
 | `code_` | `code` | stdlib |
 | `datetime_` | `datetime` | stdlib |
 | `email_` | `email` | stdlib |
-| `html_` | `html` | stdlib |
+| `html_` | `html` | stdlib (graduated to clacoto-patterns) |
 | `http_` | `http` | stdlib |
 | `json_` | `json` | stdlib |
 | `logging_` | `logging` | stdlib |
@@ -117,7 +121,7 @@ still falls through to the harness.
 | `jira_` | `jira` | jira |
 | `systemd_` | `systemd` | systemd-python |
 | `slack_` | `slack` | slackclient |
-| `panel_` | `panel` | panel (also a deliberate tombstone) |
+| `panel_` | `panel` | panel (a deliberate tombstone — no longer in the base) |
 | `web_` | `web` | web.py |
 | `x402_` | `x402` | x402 |
 | `cloudflare_` | `cloudflare` | cloudflare |
@@ -134,14 +138,14 @@ still falls through to the harness.
 | `confluence_` | `confluence` | PyPI confluence 0.1 (1) |
 | `cronicle_` | `cronicle` | PyPI cronicle 0.4.0 (1) |
 | `crypto_` | `crypto` | PyPI crypto 1.4.1 (16) |
-| `css_` | `css` | PyPI css 0.1 (1) |
+| `css_` | `css` | PyPI css 0.1 (1) (graduated to clacoto-patterns) |
 | `data_` | `data` | PyPI data 0.4 (3) |
 | `deploy_` | `deploy` | PyPI deploy 1.9.1 (14) |
 | `dictionary_` | `dictionary` | PyPI dictionary 1.0 (1) |
 | `event_` | `event` | PyPI event 0.4.3 (3) |
 | `evm_` | `evm` | PyPI evm 0.1.2 (3) |
 | `file_` | `file` | PyPI file 0.3.0 (4) |
-| `font_` | `font` | PyPI font 1.1.1 (3) |
+| `font_` | `font` | PyPI font 1.1.1 (3) (graduated to clacoto-patterns) |
 | `function_` | `function` | PyPI function 1.2.0 (2) |
 | `geo_` | `geo` | PyPI geo 1.0.1 (3) |
 | `google_drive_` | `google_drive` | PyPI google_drive 0.5.1 (13) |

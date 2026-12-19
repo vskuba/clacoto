@@ -87,8 +87,8 @@ The file `.clacoto/tools/clacoto_/clacoto_find.py` (the path is fixed — the di
 """The project's tool search: the clacoto common layer + our own modules."""
 from pathlib import Path
 
-from project_.project_ import clacoto_tool_dirs
-from tool_.tool_find_project import ToolFindProject, tool_find_project_main
+from clacoto.project.project import clacoto_tool_dirs
+from clacoto.tool_.tool_find_project import ToolFindProject, tool_find_project_main
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -111,8 +111,10 @@ parsing — in the base.
 
 ### 2.2 The entry point
 
-The file `cct` — the same in every project, the project name is irrelevant in it
-(it is in `CLACOTO_NAME`, §7):
+The entry `cct` — the same in every project, the project name is irrelevant in it
+(it is in `CLACOTO_NAME`, §7). Today the plugin places it on PATH (`bin/cct` at the plugin
+root) and calls the dispatcher by its canonical name; the classic project-local body below
+is the form `migrate` knows:
 
 ```bash
 #!/usr/bin/env bash
@@ -130,7 +132,7 @@ PY="${CLACOTO_PYTHON:-}"
 if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
 [ -n "$PY" ] || PY=python3
 export PYTHONPATH="$ROOT/.clacoto:$ROOT/.clacoto/core${PYTHONPATH:+:$PYTHONPATH}"
-exec "$PY" -m project_.project_tools --root "$ROOT" "$@"
+exec "$PY" -m clacoto.project.project_tools --root "$ROOT" "$@"
 ```
 
 `chmod +x cct`, and search lives in the project:
@@ -230,7 +232,7 @@ The model — `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` (download once), the serv
 llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 ```
 
-The address — in the project's `.env` (`src/clacoto/config_/config.py` loads it itself):
+The address — in the project's `.env` (`src/clacoto/config_/config_.py` loads it itself):
 
 ```
 LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
@@ -240,7 +242,7 @@ The code appends `/rerank` to the base; empty — reranking is off, search is le
 that everything arrived:
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -c "from ai.ai_llm_rerank import ai_llm_rerank_enabled; print(ai_llm_rerank_enabled())"
+PYTHONPATH=.clacoto/core/src python3 -c "from clacoto.ai_.ai_llm_rerank import ai_llm_rerank_enabled; print(ai_llm_rerank_enabled())"
 # True — the key was read, the client is alive (the import calls httpx — run after the install above);
 # in the search output the finds above the threshold are marked with reranker scores.
 ```
@@ -280,7 +282,7 @@ investigating "why search got weird").
 
 ## 7. Configuration: `.env` and `.env.local`
 
-The layer's keys are read via `config.config_get` (on top — `.env`, over it the
+The layer's keys are read via `config_.config_get` (on top — `.env`, over it the
 optional `.env.local` of your machine; the overlay beats everything). The files live in the
 **root of the project** clacoto is attached to as a submodule:
 

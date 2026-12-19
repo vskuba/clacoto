@@ -154,8 +154,9 @@ A rule over code your change touched (against `HEAD`, or a `--base` ref) **stops
 The same rule over code you did not touch **looks**: it rides along silently and is listed only
 with `--full` — an old tree is debt, not a wall, and a task of one file must not turn into a task
 of the whole repository. The order rules and the `__main__` rule keep the old always-stop
-behaviour in **tool** files: `code_def_order.py` stayed as a deprecated alias of this module for
-exactly that history. In a **test** file the order rule reads the same but its debt is `look` —
+behaviour in **tool** files: the module was once named `code_def_order.py`, and the old address
+`code_.code_def_order` is kept only as a deprecated alias of `code_.code_lint` (a wrapper shim
+that warns at import) for exactly that history. In a **test** file the order rule reads the same but its debt is `look` —
 321 files grew helpers-first, and `--fix` moves them when someone touches the file. The test
 profile's T1/T2/T3/T4/T8 stop for new/changed code; T5/T7 are advisory; T9 never gates.
 
