@@ -2,7 +2,7 @@
 Merge markers left in the tree: the deploy gate's universal check, owed by any repository.
 
 Search: conflict markers before deploy, unresolved merge in the working tree, a left-over
-<<<<<<< line, finish the merge before pushing, git ls-files unmerged.
+open and close marker pair in a file, finish the merge before pushing, git ls-files unmerged.
 
 A repository can be pushed with a conflict still in it. Git does not forbid it: `git add`
 accepts a file whose lines read `<<<<<<< HEAD`, a commit takes it, and the deploy carries it.
@@ -15,7 +15,7 @@ Two questions, both answered from the repository alone, offline and in milliseco
 | Question | Finding |
 |----------|---------|
 | Does the index still hold an unmerged path? (a merge or a rebase was never finished) | `stop` |
-| Does a file begin a line with a conflict marker? | `stop` |
+| Does a file carry **both sides** of a conflict at column zero — an open `<<<<<<<` and a close `>>>>>>>`? | `stop` |
 
 ## ⚠ Why this check is universal
 
@@ -26,10 +26,19 @@ own** correctness: a marker is not somebody else's style rule, it is a file that
 Secrets, private names, the author's identity, and a half-merged file are what every repository
 owes before it deploys, whoever its conventions belong to.
 
-## ⚠ What the marker set is, and what it deliberately is not
+## ⚠⚠ Both sides, or nothing: why one marker line is not a finding
 
-`<<<<<<<`, `>>>>>>>` and `|||||||` — a line **starting** with one of them at column zero, the way
-git writes it. `=======` is not watched: it is a heading underline in Markdown and in reST, and a
+The marker set is `<<<<<<<`, `>>>>>>>` and `|||||||` — a line **starting** with one of them at
+column zero, the way git writes it — but a file is held only when it carries an **open and a
+close** marker. One side alone is not evidence of a merge, it is evidence of prose: the layer's
+own docs about conflicts, this module's docstring, a patch sample in a guide — they quote the
+shape, and a check that stopped them would be wrong on its own repository. A real half-merge is
+never one-sided: git wrote both ends, and whoever resolved it halfway left both.
+
+The one-sided case that IS broken — a merge left unresolved in the index — is caught by the
+first question, which does not look at file contents at all.
+
+⚠ `=======` is not in the marker set: it is a heading underline in Markdown and in reST, and a
 table rule in prose; the other three are unambiguous. The working tree is what is read, not a
 patch — a diff line of a patch file is not a conflict in the tree.
 
@@ -48,8 +57,11 @@ from pathlib import Path
 DEPLOY_CONFLICT_CHECK = 'conflict'
 DEPLOY_CONFLICT_STOP = 'stop'
 
-# The line-start markers git writes. ⚠ `=======` stays out of the set — see the docstring.
-DEPLOY_CONFLICT_MARKERS = ('<<<<<<<', '>>>>>>>', '|||||||')
+# The line-start markers git writes. ⚠ `=======` stays out of the set — see the docstring; and
+# a file is held only when it shows both ends of the pair, the open and the close.
+DEPLOY_CONFLICT_OPEN = '<<<<<<<'
+DEPLOY_CONFLICT_CLOSE = '>>>>>>>'
+DEPLOY_CONFLICT_MARKERS = (DEPLOY_CONFLICT_OPEN, DEPLOY_CONFLICT_CLOSE, '|||||||')
 _DEPLOY_CONFLICT_RE = re.compile(r'^(' + '|'.join(re.escape(one)
                                                   for one in DEPLOY_CONFLICT_MARKERS) + r')',
                                  re.MULTILINE)
@@ -78,7 +90,8 @@ def deploy_conflict_findings(root='.', files=None) -> list:
             `level` is a message about the check itself (no git here — nothing was read).
             One row per file: the first marker names the line, the rest rides in the text as a
             count — a file caught mid-merge carries many, and a wall of identical rows teaches
-            nothing.
+            nothing. A file quoting only one side of a conflict gets no row: prose names the
+            shape, a half-merge leaves both ends.
     """
     base = Path(root).resolve()
     unmerged = _conflict_unmerged(base)
@@ -126,10 +139,14 @@ def _conflict_tracked(base: Path) -> list:
 
 
 def _conflict_hits(spot: Path) -> list:
-    """The `(line, marker)` pairs of a file, 1-based; empty — clean, unreadable, oversized, binary.
+    """The `(line, marker)` pairs of a file holding **both** sides of a conflict; else empty.
 
-    The bytes are read once and decoded leniently: a file mid-merge is exactly the file whose
-    encoding the reader cannot vouch for, and a replacement character elsewhere must not hide
+    Search: marker lines of one file, an open and close pair of a conflict
+
+    One side alone is prose quoting the shape — the docs of this very check, a patch sample in a
+    guide — so the file is judged only when an open marker and a close marker both stand at column
+    zero. The bytes are read once and decoded leniently: a file caught mid-merge is exactly the
+    file whose encoding nobody vouches for, and a replacement character elsewhere must not hide
     the marker on the line above it.
     """
     try:
@@ -143,9 +160,11 @@ def _conflict_hits(spot: Path) -> list:
         return []                                       # binary: a matching byte run is not a merge
 
     text = raw.decode('utf-8', errors='replace')
+    found = [(text[:one.start()].count('\n') + 1, one.group(1))
+             for one in _DEPLOY_CONFLICT_RE.finditer(text)]
+    sides = {one[1] for one in found}
 
-    return [(text[:one.start()].count('\n') + 1, one.group(1))
-            for one in _DEPLOY_CONFLICT_RE.finditer(text)]
+    return found if DEPLOY_CONFLICT_OPEN in sides and DEPLOY_CONFLICT_CLOSE in sides else []
 
 
 def _conflict_row(where: str, what: str, level: str = DEPLOY_CONFLICT_STOP) -> dict:

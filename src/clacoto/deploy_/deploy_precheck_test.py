@@ -958,8 +958,8 @@ def test_a_standalone_repo_is_still_held_by_a_secret(tmp_path, monkeypatch):
 def test_a_standalone_repo_is_still_held_by_a_conflict_marker(tmp_path, monkeypatch):
     """A half-merged file is not a Clacoto rule: `conflict` stays on the standalone repo too."""
     repo = _scope_repo(tmp_path)
-    (repo / 'src' / 'notes.py').write_text('<<<<<<< HEAD\na = 1\n=======\nb = 1\n',
-                                           encoding='utf-8')
+    (repo / 'src' / 'notes.py').write_text('<<<<<<< HEAD\na = 1\n=======\nb = 1\n'
+                                           '>>>>>>> feature\n', encoding='utf-8')
     _git(repo, 'init', '-q', '-b', 'main')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'markers went in')

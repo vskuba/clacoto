@@ -14,8 +14,8 @@ from clacoto.deploy_.deploy_conflict import (DEPLOY_CONFLICT_CHECK, DEPLOY_CONFL
 def test_a_marker_left_in_a_file_holds_the_deploy(tmp_path):
     """A file beginning a line with `<<<<<<<` is a broken artifact: stop, with its line."""
     repo = _repo(tmp_path)
-    (repo / 'app' / 'note.py').write_text('"""Notes."""\n<<<<<<< HEAD\na = 1\n=======\nb = 1\n',
-                                          encoding='utf-8')
+    (repo / 'app' / 'note.py').write_text('"""Notes."""\n<<<<<<< HEAD\na = 1\n=======\n'
+                                          'b = 1\n>>>>>>> feature\n', encoding='utf-8')
 
     found = deploy_conflict_findings(repo, files=['app/note.py'])
 
@@ -32,6 +32,29 @@ def test_a_marker_must_start_the_line(tmp_path):
                                           encoding='utf-8')
 
     assert deploy_conflict_findings(repo, files=['app/note.py']) == []
+
+
+def test_prose_quoting_one_side_is_not_a_merge(tmp_path):
+    """⚠ One marker line is a quote, not a conflict: the docs of this check, a patch sample in
+    a guide — they name the shape, and a gate that stopped them would be wrong on its own
+    repository. A half-merge always leaves both ends."""
+    repo = _repo(tmp_path)
+    (repo / 'docs').mkdir(parents=True)
+    (repo / 'docs' / 'merge.md').write_text('A conflict opens with the line\n<<<<<<< HEAD\n'
+                                           'and closes with the other one.\n', encoding='utf-8')
+
+    assert deploy_conflict_findings(repo, files=['docs/merge.md']) == []
+
+
+def test_the_marker_pair_of_the_other_shape_counts(tmp_path):
+    """diff3 style with the base section: open, `|||||||`, close — both ends are there."""
+    repo = _repo(tmp_path)
+    (repo / 'app' / 'note.py').write_text('<<<<<<< HEAD\na = 1\n||||||| base\na = 0\n'
+                                          '=======\nb = 1\n>>>>>>> feature\n', encoding='utf-8')
+
+    found = deploy_conflict_findings(repo, files=['app/note.py'])
+
+    assert len(found) == 1 and found[0]['where'] == 'app/note.py:1'
 
 
 def test_a_prose_heading_rule_is_not_a_marker(tmp_path):
@@ -79,7 +102,8 @@ def test_the_index_is_asked_even_without_a_file_list(tmp_path):
 def test_without_a_file_list_the_tracked_tree_is_read(tmp_path):
     """`files=None` — every path the index tracks: a marker committed long ago is still found."""
     repo = _repo(tmp_path)
-    (repo / 'app' / 'old.py').write_text('<<<<<<< HEAD\n', encoding='utf-8')
+    (repo / 'app' / 'old.py').write_text('<<<<<<< HEAD\n=======\n>>>>>>> feature\n',
+                                         encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'the marker went in')
 
@@ -108,7 +132,7 @@ def test_a_binary_file_is_not_read_for_markers(tmp_path):
     """A NUL in the first block means bytes, not text: a matching byte run is not evidence
     of a merge, and a false stop here costs the check its authority everywhere else."""
     repo = _repo(tmp_path)
-    (repo / 'app' / 'blob.bin').write_bytes(b'<<<<<<<\n\x00\x01\x02rest\n')
+    (repo / 'app' / 'blob.bin').write_bytes(b'<<<<<<<\n>>>>>>>\n\x00\x01\x02rest\n')
 
     assert deploy_conflict_findings(repo, files=['app/blob.bin']) == []
 
@@ -117,7 +141,7 @@ def test_a_file_over_the_ceiling_is_left_alone(tmp_path, monkeypatch):
     """The size ceiling is a contract of cheapness: a generated dump is not where a merge
     happened, and reading one would price the whole-tree pass."""
     repo = _repo(tmp_path)
-    (repo / 'app' / 'dump.txt').write_text('<<<<<<<\n' + 'a' * 5000, encoding='utf-8')
+    (repo / 'app' / 'dump.txt').write_text('<<<<<<<\n>>>>>>>\n' + 'a' * 5000, encoding='utf-8')
     monkeypatch.setattr('clacoto.deploy_.deploy_conflict.DEPLOY_CONFLICT_MAX_BYTES', 1000)
 
     assert deploy_conflict_findings(repo, files=['app/dump.txt']) == []

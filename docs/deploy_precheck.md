@@ -36,7 +36,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `instead` | `tool_instead` | watch | your own on top of a ready one |
 | `keys` | dict-registry parsing | watch | a key vanished from a registry — a set value reverts to the default |
 | `smoke` | `deploy_smoke` | stop | a live entry point broken — the suite imports modules one by one and never sees the call site |
-| `conflict` | `deploy_conflict` | stop | a file still carrying `<<<<<<<`, or a path the index still holds unmerged: half a merge deploys as a broken artifact, and git lets you commit it |
+| `conflict` | `deploy_conflict` | stop | a file still carrying both sides of a conflict (`<<<<<<<` with `>>>>>>>`), or a path the index still holds unmerged: half a merge deploys as a broken artifact, and git lets you commit it |
 | `hooks` | `deploy_hooks` | stop (an unregistered file, a missing card — watch) | the hook wiring run: a registered hook that is gone, a card naming another event than the wiring, a hook that dies or overruns on the event it is handed |
 | `private` | `code_private` | stop (internal addresses — watch) | traces of the private machine in a public repo: denylist words, routable IPv4, an e-mail at a real domain |
 | `commits` | `git log` + `code_private` | stop (message shape — watch) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
