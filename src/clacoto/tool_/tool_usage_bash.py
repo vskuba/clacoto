@@ -59,6 +59,13 @@ _CCT_CALL = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))(?:\S*/)?cct(?=\s|$)')         
 _SEGMENT = re.compile(r'(?:^|&&|\|\||[;|(\n])\s*((?:\w+=\S*\s+)*)([\w./~-]+)')
 _SCRIPT_IMPORT = re.compile(r'^from\s+([\w.]+)\s+import\s+main', re.M)
 _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
+# A POSIX console shim inside a venv's `bin`: an `#!/bin/sh` entry that hands the call to a
+# python interpreter (a `python -m` line, or an `exec` of another bin script — the relay shape).
+# The venv `bin` holds installed console entries only, so an exec-launching script there is a
+# console tool, not a shell utility; the relay of 16.12 (`dsh-board` → the installed plugin's
+# bin script) stopped being seen by the python-shebang rule alone and vanished from the journal.
+_VENV_BIN_PATH = re.compile(r'^(.*)/\.?venv/bin/[^/]+$')
+_SHIM_EXEC = re.compile(r'(?m)^\s*(?:env\s+)?exec\s+\S')
 
 
 def tool_usage_bash_runs(command: str, roots: list) -> list:
@@ -318,7 +325,14 @@ def _tool_usage_bash_names(names: str) -> list:
 
 
 def _tool_usage_bash_script(word: str) -> str:
-    """A Python console script from someone's venv: the project — the directory above `.venv`; otherwise empty."""
+    """A Python console script from someone's venv: the project — the directory above `.venv`; otherwise empty.
+
+    Two shapes stand in a venv's `bin`: the python console script pip writes (`#!…/python` +
+    `from … import main`), and — since a plugin's install replaces the entry with a POSIX relay
+    (the `dsh-board` of 16.12, the stats gap of 17.12) — a `#!/bin/sh` shim that launches python
+    or execs another console entry. Both ARE the installed tool; the old python-shebang-only rule
+    saw neither the relay nor what it forwards to, and every call through it left the journal.
+    """
     if '/' in word or word in ('cd', 'python', 'python3', 'bash', 'sh'):
         return ''
     found = shutil.which(word)
@@ -329,7 +343,17 @@ def _tool_usage_bash_script(word: str) -> str:
     except OSError:
         return ''
     first = head.splitlines()[0] if head else ''
-    if not first.startswith('#!') or 'python' not in first or not _SCRIPT_IMPORT.search(head):
+    if not first.startswith('#!'):
         return ''
-    venv = re.search(r'#!\s*(\S+?)/\.?venv/bin/', first)
-    return tool_usage_bash_owner(Path(venv.group(1))) if venv else ''
+    if 'python' in first and _SCRIPT_IMPORT.search(head):
+        # The pip console script: the interpreter path in the shebang names the venv.
+        venv = re.search(r'#!\s*(\S+?)/\.?venv/bin/', first)
+        return tool_usage_bash_owner(Path(venv.group(1))) if venv else ''
+    if 'sh' in first[2:]:
+        # A POSIX shim: the file's own path names the venv (bin entries only), the content —
+        # that it launches a console (python or an exec of another bin).
+        venv = _VENV_BIN_PATH.match(str(Path(found)))
+        if venv is None or 'python' not in head or not _SHIM_EXEC.search(head):
+            return ''
+        return tool_usage_bash_owner(Path(venv.group(1)))
+    return ''

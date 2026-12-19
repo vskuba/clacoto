@@ -979,6 +979,158 @@ def test_model_origin_three_valued(tmp_path, monkeypatch):
     assert m['extension_runs'] == 3 and m['layer_runs'] == 1 and m['project_runs'] == 1
 
 
+def test_model_origin_reads_the_current_floor_for_bare_run_names(tmp_path):
+    """Data bug 2: a bare journal key of a layer module reads Universal, not a frozen Project.
+
+    The dispatcher and the Bash hook write the same tool two ways (`clacoto.tool_.tool_stats`
+    and `tool_.tool_stats`); the inventory folds the src layout WITH the `clacoto.` prefix, the
+    journal key strips it — before the two spaces were folded to one, the bare form resolved to
+    no module at all and froze the layer tool as a project tool at its first run seen."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 7200, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'tool_.tool_stats', 'rc': 0, 'sec': 1.0},
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.0}])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []), roster=[],
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
+    assert meta['tool_.tool_stats']['origin'] == 'layer'
+    assert meta['tool_.tool_stats']['run_first'] == NOW - 7200     # the birth run stays the first
+    m = _tool_stats_aggregate(model, 'tools', model['days'])['metrics']
+    assert m['runs'] == 2 and m['layer_runs'] == 2 and m.get('project_runs', 0) == 0
+
+
+def test_model_core_gates_run_apart_from_tools(tmp_path):
+    """Data bug 5: a module address that runs through a `gate` package is hook machinery.
+
+    The waiter and the shadow processes of the hook chain are not tools a person picks: their
+    runs bucket in a separate `gates` day map and item meta, and stand out of the tool totals,
+    the rates and the roster the change bar and the All-tools table read."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 7200, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'claude_dsh.gate.claude_dsh_gate_waiter',
+         'rc': 0, 'sec': 1.0},
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'claude_hook.gate.claude_hook_gate_tool_shadow',
+         'rc': 1, 'sec': 0.5},
+        {'t': NOW - 1800, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'tool_.tool_stats', 'rc': 0, 'sec': 1.0}])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []), roster=[],
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    tools = next(s for s in model['sections'] if s['id'] == 'tools')
+    agg = _tool_stats_aggregate(model, 'tools', model['days'])
+    assert agg['metrics']['runs'] == 1 and agg['metrics']['failures'] == 0     # the tool count
+    assert agg['metrics']['gate_runs'] == 2 and agg['metrics']['gate_failures'] == 1
+    assert set(agg['items']['tools']) == {'tool_.tool_stats'}                  # the roster
+    shadow = 'claude_hook.gate.claude_hook_gate_tool_shadow'
+    assert agg['items']['gates'][shadow] == [1, 1]
+    assert agg['items']['gates']['claude_dsh.gate.claude_dsh_gate_waiter'] == [1, 0]
+    gmeta = tools['items']['gates']
+    assert set(gmeta) == {shadow, 'claude_dsh.gate.claude_dsh_gate_waiter'}
+    assert all('origin' in one and 'run_first' in one for one in gmeta.values())
+    # the Overview tool counts read the same exclusion
+    ov = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']
+    assert ov['runs'] == 1 and ov['failures'] == 0
+    # the page has a declared place for the collapsed group
+    widget = next(w for w in tools['widgets'] if w['id'] == 'core_gates')
+    assert widget['type'] == 'table' and widget['items'] == 'gates'
+    assert 'core_gates' in tools['layout']['below']
+
+
+def test_model_bench_burst_is_marked_synthetic(tmp_path):
+    """Data bug 6: the 6–7 Dec bench burst — the search machinery's own module label, with no
+    cwd and no session — joins the synthetic family: excluded like the rows the writer has
+    marked since 15.12, so the queries of a week no longer drown under a thousand repeats."""
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 7200, 'kind': 'find', 'project': 'tool_find_steps',
+         'query': 'bench question one', 'hits': ['clacoto.tool_.tool_stats'], 'n': 1,
+         'weak': False},
+        {'t': NOW - 7100, 'kind': 'find', 'project': 'tool_find',
+         'query': 'bench question two', 'hits': [], 'n': 0, 'weak': True},
+        {'t': NOW - 3600, 'kind': 'find', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'query': 'a human question',
+         'hits': ['clacoto.tool_.tool_stats'], 'n': 1, 'weak': False}])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []), roster=[],
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    m = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
+    assert m['finds'] == 1 and m.get('weak', 0) == 0
+    blob = json.dumps(sea['items'].get('searchlog', {}), ensure_ascii=False)
+    assert 'bench question' not in blob and 'a human question' in blob
+    ov = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']
+    assert ov['searches'] == 1
+
+
+def test_model_item_cap_is_per_day_not_per_horizon(tmp_path, monkeypatch):
+    """Data bug 1: the top-N cap trims EACH day bucket — an old burst cannot evict the
+    selected window's items any more (the horizon-wide cap left 4 of 154 week queries)."""
+    monkeypatch.setattr('clacoto.tool_.tool_stats.TOOL_STATS_ITEMS_CAP', 3)
+    old = NOW - 86400 * 6
+    rows = []
+    for n in range(4):                      # the old day: four queries, one of them loud
+        for _ in range(5 if n == 0 else 1):
+            rows.append({'t': old, 'kind': 'find', 'project': 'proj', 'session': 'old',
+                         'cwd': str(tmp_path / 'proj'), 'query': f'old query {n}',
+                         'hits': [], 'n': 0, 'weak': True})
+    for n in range(3):                      # the recent day: three quiet queries — they all stay
+        rows.append({'t': NOW - 3600, 'kind': 'find', 'project': 'proj', 'session': 'new',
+                     'cwd': str(tmp_path / 'proj'), 'query': f'new query {n}',
+                     'hits': [], 'n': 0, 'weak': True})
+    usage = _write(tmp_path, 'usage.jsonl', rows)
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []), roster=[],
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    day_of = lambda t: time.strftime('%Y-%m-%d', time.localtime(t))
+    held = lambda d: {k for b in sea['data'][d].values() for k in (b.get('searchlog') or {})}
+    assert len(held(day_of(old))) == 3          # the loud burst day is trimmed to its own top-3
+    assert len(held(day_of(NOW - 3600))) == 3   # the quiet recent week keeps every query
+    labels = {one['query'] for one in sea['items']['searchlog'].values()}
+    assert all(f'new query {n}' in labels for n in range(3))
+
+
+def test_model_roster_adds_born_but_never_run_tools(tmp_path):
+    """Data bug 3: the roster knows more than the runs — a tool file git born inside the
+    window joins the Tools item meta with provenance and 0 runs; nothing else moves."""
+    repo = tmp_path / 'repo'
+    (repo / 'src' / 'fresh_').mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    fresh = repo / 'src' / 'fresh_' / 'fresh_board.py'
+    fresh.write_text('def fresh_board():\n    pass\n', encoding='utf-8')
+    env = {**os.environ, 'GIT_AUTHOR_DATE': f'@{int(NOW - 2 * 86400)}',
+           'GIT_COMMITTER_DATE': f'@{int(NOW - 2 * 86400)}'}
+    subprocess.run(['git', 'add', '.'], cwd=str(repo), env=env, check=True)
+    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'born'],
+                   cwd=str(repo), env=env, check=True)
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': 'tool_.tool_stats', 'rc': 0, 'sec': 1.0}])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             roster=[('fresh_.fresh_board', str(fresh), 'project')],
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    tools = next(s for s in model['sections'] if s['id'] == 'tools')
+    row = tools['items']['tools']['fresh_.fresh_board']
+    assert row['never_run'] is True and row['git'] is True and row['origin'] == 'project'
+    assert row['added'] == int(NOW - 2 * 86400) and row['commits'] == [int(NOW - 2 * 86400)]
+    agg = _tool_stats_aggregate(model, 'tools', model['days'])
+    assert agg['metrics']['runs'] == 1                  # a roster row measures no run
+    assert set(agg['items']['tools']) == {'tool_.tool_stats'}
+
+
 def test_project_for_cwd_maps_worktree_and_subfolder_to_main_repo(tmp_path):
     """A linked worktree and a repo subfolder both resolve to the main repository's name."""
     main = tmp_path / 'myproj'

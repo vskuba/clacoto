@@ -100,6 +100,64 @@ def test_git_is_read_once_per_head(tmp_path, monkeypatch):
     assert calls.count(('log',)) == 2 and calls.count(('ls-files',)) == 2
 
 
+def test_roster_adds_born_tools_that_never_ran(tmp_path):
+    """Data bug 3: a tool file the journal never saw running but git born inside the window
+    joins the item map — with the floor it stands on, the window dates and `never_run`."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'born', [('w', 'src/pkg_/tool_x.py', 'def tool_x():\n    pass\n')],
+            NOW - 2 * 86400)
+    store = {}
+    tool_stats_changes_collect(store, SINCE, NOW,
+                               roster=[('pkg_.tool_x', repo / 'src/pkg_/tool_x.py', 'layer')])
+    row = store['pkg_.tool_x']
+    assert row['never_run'] is True and row['git'] is True and row['origin'] == 'layer'
+    assert row['added'] == int(NOW - 2 * 86400)
+    assert row['commits'] == [int(NOW - 2 * 86400)] and row['last'] == int(NOW - 2 * 86400)
+
+
+def test_roster_skips_run_tools_and_quiet_files(tmp_path, monkeypatch):
+    """A tool that ran keeps its own row (birth run, recorded origin); a file the window never
+    touched is not news — the roster lists only what git born or changed inside the window."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'seed', [('w', 'src/pkg_/old.py', 'x\n')], NOW - 40 * 86400)
+    _commit(repo, 'born', [('w', 'src/pkg_/new.py', 'y\n')], NOW - 2 * 86400)
+    _fake_paths({'pkg_.new': repo / 'src/pkg_/new.py'}, monkeypatch)
+    store = {'pkg_.new': {'origin': 'project', 'run_first': NOW - 3600}}
+    tool_stats_changes_collect(store, SINCE, NOW,
+                               roster=[('pkg_.new', repo / 'src/pkg_/new.py', 'layer'),
+                                       ('pkg_.old', repo / 'src/pkg_/old.py', 'layer'),
+                                       ('pkg_.gone', repo / 'src/pkg_/gone.py', 'layer')])
+    assert store['pkg_.new'] == {'origin': 'project', 'run_first': NOW - 3600, 'git': True,
+                                 'added': int(NOW - 2 * 86400), 'last': int(NOW - 2 * 86400),
+                                 'commits': [int(NOW - 2 * 86400)]}
+    assert 'pkg_.old' not in store and 'pkg_.gone' not in store
+
+
+def test_roster_reads_the_marketplace_clone_of_a_cache_install(tmp_path):
+    """A version dir of a plugin install is a copy, not a checkout: the roster falls to the
+    marketplace clone beside it, which carries the same tree (the shape, no plugin named)."""
+    version = tmp_path / 'plugins' / 'cache' / 'mkt' / 'plugin' / '0.1.0'
+    floor = version / 'scripts' / 'pk_'
+    floor.mkdir(parents=True)
+    (floor / 'pk_tool.py').write_text('def pk_tool():\n    pass\n', encoding='utf-8')
+    clone = tmp_path / 'plugins' / 'marketplaces' / 'mkt'
+    twin = clone / 'scripts' / 'pk_'
+    twin.mkdir(parents=True)
+    (twin / 'pk_tool.py').write_text('def pk_tool():\n    pass\n', encoding='utf-8')
+    subprocess.run(['git', 'init', '-q', str(clone)], check=True)
+    env = {**os.environ, 'GIT_AUTHOR_DATE': f'@{int(NOW - 2 * 86400)}',
+           'GIT_COMMITTER_DATE': f'@{int(NOW - 2 * 86400)}'}
+    subprocess.run(['git', 'add', '.'], cwd=str(clone), env=env, check=True)
+    subprocess.run(['git', '-c', 'user.name=test', '-c', 'user.email=test@example.com',
+                    'commit', '-qm', 'born'], cwd=str(clone), env=env, check=True)
+    store = {}
+    tool_stats_changes_collect(store, SINCE, NOW,
+                               roster=[('pk_.pk_tool', floor / 'pk_tool.py', 'extension')])
+    row = store['pk_.pk_tool']
+    assert row['never_run'] is True and row['origin'] == 'extension'
+    assert row['added'] == int(NOW - 2 * 86400)
+
+
 def _repo(tmp_path):
     repo = tmp_path / 'repo'
     (repo / 'src').mkdir(parents=True)

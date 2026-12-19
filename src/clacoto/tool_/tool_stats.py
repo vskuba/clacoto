@@ -92,7 +92,8 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_L
                                            tool_stats_base_hour_key, tool_stats_base_hour_slots,
                                            tool_stats_base_is_hour_key, tool_stats_base_recent_rows)
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect
-from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
+from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVICE_PREFIXES,
+                                      TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
 
 # Default number of days and rows in the report tables.
@@ -217,7 +218,8 @@ TOOL_STATS_MODEL_VERSION = 26  # 5: the All tools table declares value `tabs` (o
                               #    collectors over the recent rows (tool_stats_base's bucketing
                               #    helpers; `bucket_key` on every collector)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
-TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
+TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
+                           # bucket, never per horizon — the selected window's items stay present
 
 # The tool origin as the owner reads it (18.12): the base's tools are the UNIVERSAL tools layer, so
 # no page says "layer" where it means a class of tools. The STORED value stays `layer` — the journal
@@ -336,7 +338,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      interval: str = '', since: str = '', until: str = '',
                      show_queries: bool = True, journal_path: str = '',
                      tokens_cache_path: str = '', outcome_cache_path: str = '',
-                     time_cache_path: str = '', record_coverage: bool = False) -> dict:
+                     time_cache_path: str = '', record_coverage: bool = False,
+                     roster: list | None = None) -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -374,6 +377,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             just counted (one `tests.coverage` event per repo per day) so the trend has history;
             default False — the model is a pure read. Only the machine-wide refresh (`cct stats
             --refresh`, the hourly self-refresh) turns it on; a filtered read never writes.
+        roster: [(key, absolute file, origin)] — the tool files the born/changed roster pass
+            trims by the git window (data bug 3: born-but-never-run tools join the Tools item map
+            with 0 runs). Empty — no roster; a test passes its own pairs. Default None — built
+            from the real catalogs when the model built its own (the machine-mode act); an
+            injected catalog keeps the roster off, so a stand-in inventory never reads the disk.
 
     Returns:
         dict: the model. Probe/synthetic events are excluded (`tool_usage_event_live`);
@@ -389,7 +397,12 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     short = project if project and _tool_stats_is_name(project) else os.path.basename(root)
     days = int(days)
     since_ts = now - days * 86400 if days else 0.0
-    events = [e for e in tool_usage_load(usage_path, days=days) if tool_usage_event_live(e)]
+    # The bench burst of 6–7 Dec was written before `tool_find_bench` marked its own journal
+    # rows synthetic — label the legacy records now (data bug 6), then read the stream live-only.
+    usage_events = tool_usage_load(usage_path, days=days)
+    for _one in usage_events:
+        _tool_stats_mark_bench(_one)
+    events = [e for e in usage_events if tool_usage_event_live(e)]
     recipes = tool_find_journal_load(recipes_path, since=since_ts)
     miss_rows = tool_missing_load(days=days, path=missing_path)
     if project:
@@ -430,6 +443,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                    or str(e.get('cwd', '')).rstrip(os.sep).rsplit(os.sep, 1)[-1] == short
                    or str(e.get('project') or '') == short]
         tokens = {sid: info for sid, info in tokens.items() if info.get('project') == short}
+    machine_catalog = catalog is None
     catalog = tool_catalog(TOOL_CATALOG_ROOT) if catalog is None else catalog
     funcs = _tool_stats_funcs(catalog)
     modules = {tool_catalog_module_name(str(r.get('where') or '')) for r in catalog or []
@@ -480,7 +494,17 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             k = tool_usage_name_key(str(e.get('name') or ''))
             if k and k not in run_cwds and e.get('cwd'):
                 run_cwds[k] = str(e['cwd'])
-    tool_stats_changes_collect(items['tools'].get('tools') or {}, since_ts, now, run_cwds)
+    if roster is None:
+        # The born/changed roster reads the git roots the stats knows — a machine-mode act (the
+        # catalog the caller injected may be a stand-in); a test passes [] or its own pairs.
+        roster = _tool_stats_roster_files(catalog) if machine_catalog else []
+    tools_store = items['tools'].setdefault('tools', {})
+    tool_stats_changes_collect(tools_store, since_ts, now, run_cwds, roster=roster)
+    for key, meta in tools_store.items():
+        if meta.get('never_run'):          # a roster row labels like a run row, minus the run
+            label = _tool_stats_tool_label(key)
+            if label != key:
+                meta['short'] = label
     # The Recipes section shows the chains that really happen: chains the search assembled (the
     # find show journal), chains actually executed (the same usage runs the Tools section counts)
     # and the saved recipes (the project outcome stores) plus save candidates — read-only, not the
@@ -1614,7 +1638,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
          'description': 'Tool runs, failures, timings, changes and the full list',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day', 'left_below': ['origin_split'],
-                    'right': ['tools_changes', 'top_failures'], 'below': ['tools_table']},
+                    'right': ['tools_changes', 'top_failures'],
+                    'below': ['tools_table', 'core_gates']},
          'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'unique', 'label': 'Unique tools', 'items': 'tools', 'agg': 'keys'},
@@ -1667,6 +1692,17 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Origin', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
                          {'label': 'Median sec', 'stat': 'median', 'format': 'sec'}]},
+            # Owner 20.12 (data bug 5): the core gates — the verdict processes of the hook chain
+            # (`claude_hook.gate.…`, `claude_dsh.gate.…`, `claude_.hook.gate.…`) — are machinery,
+            # not tools. They bucket in their own day map (`gates`) and item meta (`gates`), the
+            # page shows them collapsed UNDER the roster, and they stand out of the tool counts,
+            # the origin split, the change bar and every rate on this page.
+            {'type': 'table', 'id': 'core_gates', 'title': 'Core gates', 'items': 'gates',
+             'cap': 10, 'collapsed': True,
+             'note': 'Hook machinery: runs apart, never counted among the tools.',
+             'columns': [{'label': 'Module', 'key': 'key'},
+                         {'label': 'Origin', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
+                         {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1}]},
         ]},
         {'id': 'search', 'title': 'Search', 'group': 'Usage', 'order': 3,
          'description': 'Search phrases and the tools they found',
@@ -2242,11 +2278,19 @@ def _tool_stats_origin_resolver(modules: set):
     plugins' sidecar roots, the plugin mode the hourly refresh runs in).
     A historical prefix is peeled segment by segment: `claude_.session.X` graduated into the
     session plugin whose root declares the `session` namespace, so `session.X` matches there.
+    The journal key of a layer tool carries NO `clacoto.` prefix (`tool_usage_name_key` strips
+    it) while the inventory folds the src layout WITH it — the two spaces are folded to one
+    (data bug 2): a bare `jira_.jira_api` answers as a layer module, not as a project tool.
     A dotless console name (`dsh-board`) matches an executable shim in an installed extension
     plugin's `bin/` (or the base checkout's `bin/`). Everything else is a project tool. The
     base names no extension: the namespaces come from the discovered registrations only.
     Failure-soft: a discovery problem degrades to the layer/project split.
     """
+    layer_modules = set()
+    for one in modules:
+        layer_modules.add(one)
+        if one.startswith(TOOL_USAGE_LAYER_PREFIX):
+            layer_modules.add(one[len(TOOL_USAGE_LAYER_PREFIX):])
     ext_modules, ext_bins, base_bins = set(), set(), set()
     try:
         from clacoto.clacoto.clacoto_stats_sections import _plugin_sidecars  # noqa: PLC0415
@@ -2272,12 +2316,12 @@ def _tool_stats_origin_resolver(modules: set):
         pass
 
     def classify(raw: str, key: str) -> str:
-        if raw.startswith('clacoto.'):
+        if raw.startswith(TOOL_USAGE_LAYER_PREFIX):
             return 'layer'
         parts = key.split('.')
         for i in range(len(parts)):
             cand = '.'.join(parts[i:])
-            if cand in modules:
+            if cand in layer_modules:
                 return 'layer'
             if cand in ext_modules:
                 return 'extension'
@@ -2289,6 +2333,90 @@ def _tool_stats_origin_resolver(modules: set):
         return 'project'
 
     return classify
+
+
+# The stems of the search machinery's own modules (`clacoto.tool_.tool_find` → 'tool_find'): the
+# writer half of the journal names a bench/probe line after itself when the record has no project
+# to bind to — the Dec 6–7 burst carries the labels 'tool_find' and 'tool_find_steps' this way.
+TOOL_STATS_MACHINERY_STEMS = tuple(dict.fromkeys(
+    one.rstrip('.').rsplit('.', 1)[-1] for one in TOOL_USAGE_SERVICE_PREFIXES))
+
+
+def _tool_stats_mark_bench(event: dict) -> None:
+    """Data bug 6: the bench burst of 6–7 Dec, labelled synthetic after the fact.
+
+    Search: mark legacy bench searches synthetic, bench burst excluded, probe bench origin label.
+
+    `tool_find_bench` wraps its runs in `tool_usage_synthetic_scope` since 15.12 — the 6–7 Dec
+    burst was written before that and stands in the journal unmarked: 1,175 repeats of the bench
+    queries under the machinery's own module label, with no cwd and no session to attribute.
+    Mark such a record `synthetic` with the `bench` origin label — the live filter then drops it
+    exactly as it drops every other probe, and the Search page's previous window reads the real
+    401, not 1,576. A record WITH a cwd or a session is a person's search whatever its label
+    claims: intent is never guessed from the text, only from the writer's own signature.
+    """
+    if event.get('kind') != 'find' or event.get('synthetic') or event.get('origin'):
+        return
+    if event.get('cwd') or event.get('session'):
+        return
+    tail = str(event.get('project') or '').strip().rsplit('.', 1)[-1]
+    if tail and any(tail == stem or tail.startswith(stem + '_')
+                    for stem in TOOL_STATS_MACHINERY_STEMS):
+        event['synthetic'] = True
+        event['origin'] = 'bench'
+
+
+def _tool_stats_is_gate(key: str) -> bool:
+    """Data bug 5: a core gate is hook machinery, not a tool.
+
+    Search: gate not a tool, core gates separated, hook machinery module shape.
+
+    The shape names it, no module list is hard-coded: the run address runs THROUGH a `gate`
+    package — `claude_dsh.gate.…`, `claude_hook.gate.…`, `claude_.hook.gate.…` are the verdict
+    processes of the hook chain, launched on the event path, never picked by a person. They ride
+    the Tools page as the separate 'Core gates' group, out of the tool counts and rates.
+    """
+    parts = str(key or '').split('.')
+    return len(parts) > 1 and 'gate' in parts[:-1]
+
+
+def _tool_stats_roster_files(catalog: list) -> list:
+    """(key, absolute file, origin) for every tool the floors know — the roster git trims (bug 3).
+
+    Search: tool roster files from catalogs, born changed never-run tools list.
+
+    The layer's catalog (the one this model was given) answers as 'layer'; the installed
+    extensions' floors — the same discovery the origin resolver uses — answer as 'extension'.
+    A record folds to the SAME key space the journal writes (`clacoto.` stripped); `*_test.py`,
+    package inits and core gates are not roster tools. Failure-soft: a floor whose catalog will
+    not answer contributes no rows; the roster shrinks to what is known, the report never breaks.
+    """
+    out, seen = [], set()
+
+    def _rows(base: str, side: str, rows: list) -> None:
+        for one in rows or []:
+            if one.get('kind') != 'func':
+                continue
+            where = str(one.get('where') or '')
+            if not where.endswith('.py') or where.endswith('_test.py'):
+                continue
+            key = tool_usage_name_key(tool_catalog_module_name(where))
+            if not key or '.' not in key or key in seen or _tool_stats_is_gate(key):
+                continue
+            seen.add(key)
+            out.append((key, os.path.join(base, where), side))
+
+    _rows(str(TOOL_CATALOG_ROOT), 'layer', catalog)
+    try:
+        from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows  # noqa: PLC0415
+        for ext_root, _name in tool_find_roots_extension_rows():
+            try:
+                _rows(str(ext_root), 'extension', tool_catalog(ext_root))
+            except Exception:  # noqa: BLE001 — a broken floor adds no rows
+                pass
+    except Exception:  # noqa: BLE001 — no discovery means no extension floors
+        pass
+    return out
 
 
 def _tool_stats_session_aliases(events: list, recipes: list, journal: list, root: str = '') -> dict:
@@ -2477,6 +2605,24 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             fail = 1 if (event.get('rc', 0) or 0) else 0
             sec = float(event.get('sec') or 0)
             side = classify(raw, key)
+            if _tool_stats_is_gate(key):
+                # Data bug 5: a core gate is hook machinery, not a tool — it runs apart, in its
+                # own item map and day metrics, out of the tool counts, rates and the roster.
+                gmeta = items['tools'].setdefault('gates', {})
+                grow = gmeta.get(key)
+                if grow is None:
+                    gmeta[key] = {'origin': side, 'run_first': t}
+                else:
+                    if t < grow.get('run_first', t):
+                        grow['run_first'] = t
+                    grow['origin'] = side      # the current floor, like every other origin here
+                gtb = _tool_stats_slot(data['tools'], day, proj)
+                gtb['gate_runs'] = gtb.get('gate_runs', 0) + 1
+                gtb['gate_failures'] = gtb.get('gate_failures', 0) + fail
+                gk = gtb.setdefault('gates', {}).setdefault(key, [0, 0])
+                gk[0] += 1
+                gk[1] += fail
+                continue
             store = items['tools'].setdefault('tools', {})
             first = store.get(key)
             if first is None:
@@ -2485,8 +2631,14 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 if label != key:
                     meta['short'] = label
                 store[key] = meta
+                first = meta
             elif t < first.get('run_first', t):
                 first['run_first'] = t
+            # Data bug 2: the origin is re-derived on every build from where the tool file
+            # stands NOW (the catalog roots of this collection), not frozen by the first run
+            # the journal happened to see: a tool that graduated to the layer or a plugin
+            # reads Universal/Extension today, not Project as at its first event.
+            first['origin'] = side
             tb = _tool_stats_slot(data['tools'], day, proj)
             for bucket in (ov, tb):
                 bucket['runs'] = bucket.get('runs', 0) + 1
@@ -2883,41 +3035,54 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
-    """Keep only the top-N text-heavy item maps (search log, misses, ranking, recipe chains, the suite logs) — the embedded file stays small. Count maps keep the most frequent keys; a
-    console log of one-off events (failing runs) keeps the newest by timestamp instead."""
+    """Cap the text-heavy item maps PER BUCKET KEY (per day, per hour) — the embedded file stays
+    small, and the selected window's items are always present.
+
+    Search: item maps top-N cap per day, window items evicted by old burst, cap items model.
+
+    The cap used to be one top-N set over the WHOLE horizon: the 6–7 Dec bench burst (thousands
+    of repeated queries under few keys) filled it and evicted the recent week — 4 of the 154
+    queries of the selected window survived the model (data bug 1). A page switches intervals
+    client-side over buckets it cannot refill, so the cap is applied inside every bucket key:
+    each day keeps its own top-N by count, and every hour of the rolling 24 h keeps its own;
+    the static item meta keeps the union of the keys any bucket kept. Count maps cap by the most
+    frequent keys; a console log of one-off events (failing runs) caps by the newest timestamp.
+    Synthetic rows never reach the cap — the live filter drops them before bucketing (bug 6).
+    """
     for sid, names in (('search', ('misses', 'searchlog', 'ranking')),
                        ('recipes', ('recipes', 'chains', 'executed')),
                        ('clacoto', ('slowest', 'mem_runs')),
                        ('code_lint', ('lint_debt',))):
         for name in names:
-            totals = Counter()
-            for day in data[sid].values():
-                for bucket in day.values():
+            for key_map in data[sid].values():          # one day (or one hour): the cap is local
+                totals = Counter()
+                for bucket in key_map.values():
                     for key, row in (bucket.get(name) or {}).items():
                         totals[key] += row[0] if isinstance(row, list) else row
-            keep = {k for k, _n in totals.most_common(TOOL_STATS_ITEMS_CAP)}
-            for day in data[sid].values():
-                for bucket in day.values():
+                keep = {k for k, _n in totals.most_common(TOOL_STATS_ITEMS_CAP)}
+                for bucket in key_map.values():
                     if name in bucket:
                         bucket[name] = {k: v for k, v in bucket[name].items() if k in keep}
             if name in items[sid]:
-                items[sid][name] = {k: v for k, v in items[sid][name].items() if k in keep}
-    for sid, names in (('clacoto', ('faillog',)),):
-        for name in names:
+                alive = {k for key_map in data[sid].values() for bucket in key_map.values()
+                         for k in (bucket.get(name) or {})}
+                items[sid][name] = {k: v for k, v in items[sid][name].items() if k in alive}
+    for name in ('faillog',):
+        for key_map in data['clacoto'].values():
             newest: dict = {}
-            for day in data[sid].values():
-                for bucket in day.values():
-                    for key, row in (bucket.get(name) or {}).items():
-                        stamp = row[-1] if isinstance(row, list) else 0
-                        newest[key] = max(newest.get(key, 0), stamp)
+            for bucket in key_map.values():
+                for key, row in (bucket.get(name) or {}).items():
+                    stamp = row[-1] if isinstance(row, list) else 0
+                    newest[key] = max(newest.get(key, 0), stamp)
             keep = {k for k, _t in sorted(newest.items(), key=lambda kv: kv[1],
                                          reverse=True)[:TOOL_STATS_ITEMS_CAP]}
-            for day in data[sid].values():
-                for bucket in day.values():
-                    if name in bucket:
-                        bucket[name] = {k: v for k, v in bucket[name].items() if k in keep}
-            if name in items[sid]:
-                items[sid][name] = {k: v for k, v in items[sid][name].items() if k in keep}
+            for bucket in key_map.values():
+                if name in bucket:
+                    bucket[name] = {k: v for k, v in bucket[name].items() if k in keep}
+        if name in items['clacoto']:
+            alive = {k for key_map in data['clacoto'].values() for bucket in key_map.values()
+                     for k in (bucket.get(name) or {})}
+            items['clacoto'][name] = {k: v for k, v in items['clacoto'][name].items() if k in alive}
 
 
 def _tool_stats_first_date(events: list, recipes: list, miss_rows: list, now: float,

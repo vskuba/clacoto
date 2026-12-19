@@ -24,6 +24,14 @@ fallback is `run_first` — the tool's first run, which the hub records from the
 
 Nothing is written anywhere: the log is read-only, and the per-repo answer is cached in-process by
 (repo, HEAD, window), so a refresh landing on the same HEAD reads git once per repo, not per file.
+
+The roster half (data bug 3, owner 20.12): the page must also see the tools born or changed this
+week that the journal never saw running. The caller hands `tool_stats_changes_collect` the tool
+files its catalogs know (the layer's floors, the installed extensions' floors); the same cached
+window log answers for them — a file with a commit inside the window joins the item map with
+`never_run` and 0 runs, a file git never touched this week does not. The origin of such a row is
+the floor the file stands on, which is exactly what the bug asked to read: where the tool lives
+now, not what the first event happened to look like.
 """
 import os
 from pathlib import Path
@@ -36,19 +44,25 @@ TOOL_STATS_CHANGES_COMMITS = 50
 
 
 def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
-                               cwds: dict | None = None) -> None:
+                               cwds: dict | None = None, roster: list | None = None) -> None:
     """Fill the per-tool provenance (`added`/`commits`/`last`/`git`) into the Tools item meta.
 
-    Search: collect tool provenance dates, fill added commits last git into item meta.
+    Search: collect tool provenance dates, fill added commits last git into item meta,
+    born and changed tools never run.
 
     Args:
         meta_map: the section's `items['tools']` meta map, keyed by the run key.
         since/until: the collection window's epoch bounds.
         cwds: {run key: a folder the tool ran in} — a project tool's file is resolved under its
             own repository, the layer's and an extension's need no hint (the floors answer).
+        roster: [(key, absolute file, origin)] — the tool files the catalogs know, the layer's
+            floors and the installed extensions'. A tool file git BORN or CHANGED inside the
+            window but the journal never saw running gets its meta row here (0 runs,
+            `never_run`, the floor as `origin`): data bug 3 — the roster was built from runs,
+            so fresh tools stayed invisible until their first event.
     Failure-soft: a repo git cannot answer just leaves its tools without provenance.
     """
-    if not meta_map:
+    if not meta_map and not roster:
         return
     cwds = cwds or {}
     by_repo: dict = {}          # repo folder -> [(key, path relative to the repo)]
@@ -56,10 +70,10 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
         found = _changes_module_file(key, cwds.get(key) or '')
         if found is None:
             continue            # a console shim, a wheel name, an unresolvable address
-        repo = _changes_repo_root(found.parent)
-        if repo is None:
+        answer = _changes_git_file(found)
+        if answer is None:
             continue            # a file no git repository owns — the run-first fallback decides
-        rel = os.path.relpath(str(found), str(repo)).replace(os.sep, '/')
+        repo, rel = answer
         by_repo.setdefault(repo, []).append((key, rel))
     for repo, pairs in by_repo.items():
         answer = _changes_repo_log(repo, since, until)
@@ -77,6 +91,57 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
                 stamps = sorted((ts for ts, _s in events), reverse=True)
                 meta['commits'] = sorted(stamps[:TOOL_STATS_CHANGES_COMMITS])
                 meta['last'] = stamps[0]
+    for key, file, side in (roster or []):
+        if key in meta_map:
+            continue            # a tool that ran keeps its row, its birth run and its meta
+        answer = _changes_git_file(Path(str(file)))
+        if answer is None:
+            continue
+        repo, rel = answer
+        log = _changes_repo_log(repo, since, until)
+        if log is None:
+            continue
+        events = log[0].get(rel) or []
+        if not events:
+            continue            # born or changed inside the window only — what the roster asks
+        meta = {'origin': side, 'git': True, 'never_run': True}
+        added = sorted(ts for ts, status in events if status[:1] == 'A')
+        if added:
+            meta['added'] = added[0]
+        stamps = sorted((ts for ts, _s in events), reverse=True)
+        meta['commits'] = sorted(stamps[:TOOL_STATS_CHANGES_COMMITS])
+        meta['last'] = stamps[0]
+        meta_map[key] = meta
+
+
+def _changes_git_file(path: Path):
+    """(repo root, path relative to it) for a tool file; None when no git checkout owns it.
+
+    Search: tool file to its repository, plugin install cache dir to marketplace clone.
+
+    The file's own checkout answers first. A version dir of a plugin install
+    (`…/plugins/cache/<market>/<plugin>/<version>/…`) is a copy, not a repository — the clone
+    the install came from is: `…/plugins/marketplaces/<market>/…` carries the same tree (a
+    single-plugin marketplace holds the floors at its root, a multi-plugin one under the
+    plugin's folder). The shape names the layout; no plugin is hard-coded.
+    """
+    repo = _changes_repo_root(path.parent)
+    if repo is not None:
+        return repo, os.path.relpath(str(path), str(repo)).replace(os.sep, '/')
+    parts = list(path.parts)
+    if 'plugins' not in parts or 'cache' not in parts:
+        return None
+    i, j = parts.index('cache'), parts.index('plugins')
+    if i <= j or len(parts) <= i + 4:
+        return None
+    market, plugin, tail = parts[i + 1], parts[i + 2], parts[i + 4:]
+    base = Path(*parts[:j + 1]) / 'marketplaces' / market
+    if _changes_repo_root(base) is None:
+        return None
+    for rel in ('/'.join([plugin, *tail]), '/'.join(tail)):
+        if (base / rel).is_file():
+            return base, rel
+    return None
 
 
 def _changes_module_file(key: str, cwd: str = ''):

@@ -66,6 +66,32 @@ def test_console_script_from_a_venv_names_its_project(tmp_path, monkeypatch):
     assert [(run['name'], run['project'], run['via']) for run in runs] == [('board-cli', 'board-tools', 'script')]
 
 
+def test_posix_sh_console_relay_in_a_venv_is_recorded_too(tmp_path, monkeypatch):
+    """Data bug 4: a plugin install that replaces its venv console script with a `#!/bin/sh`
+    relay (the 16.12 `dsh-board` → the installed plugin's bin) is still the same tool: the
+    python-shebang-only rule stopped seeing it and the board runs left the journal silently."""
+    venv_bin = tmp_path / 'claude-shell' / '.venv' / 'bin'
+    venv_bin.mkdir(parents=True)
+    script = venv_bin / 'dsh-board'
+    script.write_text('#!/bin/sh\nP=$(python3 -c "import json")\nexec "$P/bin/dsh-board" "$@"\n')
+    monkeypatch.setattr(tool_usage_bash.shutil, 'which',
+                        lambda word: str(script) if word == 'dsh-board' else None)
+    runs = tool_usage_bash_runs('dsh-board wait card-7 --timeout 600', [ROOT])
+    assert [(run['name'], run['project'], run['via']) for run in runs] == [
+        ('dsh-board', 'claude-shell', 'script')]
+
+
+def test_venv_bin_sh_that_launches_nothing_is_not_a_run(tmp_path, monkeypatch):
+    """An ordinary shell helper in a venv bin (no python, no exec) names no console tool."""
+    venv_bin = tmp_path / 'tools' / '.venv' / 'bin'
+    venv_bin.mkdir(parents=True)
+    script = venv_bin / 'echoer'
+    script.write_text('#!/bin/sh\necho hi\n')
+    monkeypatch.setattr(tool_usage_bash.shutil, 'which',
+                        lambda word: str(script) if word == 'echoer' else None)
+    assert tool_usage_bash_runs('echoer x', [ROOT]) == []
+
+
 def test_heredoc_written_to_a_file_is_not_a_run():
     """`cat > x.py <<EOF … from code_.code_import import …` — writing a file, not a run."""
     command = "cat > t_test.py <<'EOF'\nfrom code_.code_import import code_import\nEOF\npython -m pytest -q"
