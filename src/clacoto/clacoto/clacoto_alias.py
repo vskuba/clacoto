@@ -89,7 +89,7 @@ _CLACOTO_ALIAS_ENV_SINCE = {
 # The reader seam where each old env name still supplies a value (the `where` of the derived row).
 # The declaring entry's owner is the place to ask; this is the place the fallback actually runs.
 _CLACOTO_ALIAS_ENV_WHERE = {
-    'PROJECT_AI_NAME': 'project/project_tools.py:2996',
+    'PROJECT_AI_NAME': 'project/project_files.py:770',
     'PROJECT_AI_*': 'project/project.py:112',
     'PROJECT_AI_PYTHON': 'scripts/claude_plugin/claude_plugin_launcher.py:79',
     'CLACOTO_PLUGIN_PYTHON': 'scripts/claude_plugin/claude_plugin_launcher.py:79',
@@ -152,10 +152,10 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('project_layer_checkout', 'config_root_layer_checkout', 'function',
                     'project/project.py:76', '2026-12-16', '', ''),
     DeprecatedAlias('project_tools_find_local', 'tool_find_project_local_find', 'function',
-                    'project/project_tools.py:3029', '2026-12-15', '2027-01-15',
+                    'project/project_tools.py:2422', '2026-12-15', '2027-01-15',
                     'no callers in repo; kept for older pinned consumer copies'),
     DeprecatedAlias('project_tools_local_find', 'tool_find_project_local_find', 'function',
-                    'project/project_tools.py:3029', '2026-12-18', '',
+                    'project/project_tools.py:2422', '2026-12-18', '',
                     'the local scorer moved to the tool_ floor (project < tool_); cashier-service-ai '
                     'clacoto_find.py imports the old name — a lazy door answers it'),
     # — doors: a public function under the old name whose body moved to a tool package —
@@ -221,7 +221,7 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('PROJECT_AI_ARTIFACT_DIRS', 'CLACOTO_ARTIFACT_DIRS', 'constant',
                     'config_/config_root.py:172', '2026-12-10', '', ''),
     DeprecatedAlias('PROJECT_TOOLS_ENTRY', 'CLACOTO_ENTRY', 'constant',
-                    'project/project_tools.py:98', '2026-12-10', '2027-01-15',
+                    'project/project_tools.py:96', '2026-12-10', '2027-01-15',
                     'zero callers — nothing reads it; immediate removal candidate'),
     DeprecatedAlias('AI_FRAMEWORK_QUEUE_TTL', 'AI_FRAMEWORK_DISPATCH_QUEUE_TTL', 'constant',
                     'ai_/framework/ai_framework_dispatch.py:174', '2026-12-17', '',
@@ -277,22 +277,22 @@ CLACOTO_ALIASES = (
                     'former floor folded out of module addresses (old-year statistics)'),
     # — the migrate codemod pairs (a third copy of the rename knowledge; drift-checked) —
     DeprecatedAlias('project_ai_', 'clacoto_', 'layout',
-                    'project/project_tools.py:1136', '2026-12-10', '',
+                    'project/project_tools.py:728', '2026-12-10', '',
                     'migrate codemod: namespaces and symbols'),
     DeprecatedAlias('PROJECT_AI_', 'CLACOTO_', 'layout',
-                    'project/project_tools.py:1137', '2026-12-10', '',
+                    'project/project_tools.py:729', '2026-12-10', '',
                     'migrate codemod: env keys and constants'),
     DeprecatedAlias('ProjectAi', 'Clacoto', 'layout',
-                    'project/project_tools.py:1138', '2026-12-10', '',
+                    'project/project_tools.py:730', '2026-12-10', '',
                     'migrate codemod: class names'),
     DeprecatedAlias('project_ai:begin/end', 'clacoto:begin/end', 'layout',
-                    'project/project_tools.py:1135', '2026-12-10', '',
+                    'project/project_tools.py:727', '2026-12-10', '',
                     'migrate codemod: the CLAUDE.md section markers'),
     DeprecatedAlias('py_modules', 'clacoto', 'layout',
-                    'project/project_tools.py:1096', '2026-12-10', '',
+                    'project/project_tools.py:688', '2026-12-10', '',
                     'migrate codemod: the submodule home'),
     DeprecatedAlias('clacoto', '.clacoto/core', 'layout',
-                    'project/project_tools.py:1107', '2026-12-11', '',
+                    'project/project_tools.py:699', '2026-12-11', '',
                     'migrate codemod: the layer folder into the layout container'),
 )
 

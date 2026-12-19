@@ -30,7 +30,7 @@ src/clacoto/code_/code_cyrillic_test.py:*  # Cyrillic-detection fixtures
 src/clacoto/commit_/commit_style.py:*правка*  # Russian commit-subject stop-words (_STOP set)
 src/clacoto/commit_/commit_style.py:*рефакторинг*  # Russian commit-subject stop-words (_STOP set)
 src/clacoto/deploy_/deploy_precheck.py:*  # comments and docstring quoting the deliberate Russian migration labels
-src/clacoto/project/project_tools.py:*Инструменты*  # the legacy CLAUDE.md section heading — data matched literally
+src/clacoto/project/project_files.py:*Инструменты*  # the legacy CLAUDE.md section heading — data matched literally
 src/clacoto/project/project_tools_test.py:*  # project-tool fixtures: RU queries and names
 src/clacoto/tests_/e2e/tests_e2e_rule.py:*  # docstring quoting the retired Russian rule names (history)
 src/clacoto/tool_/recipe/tool_recipe_save.py:*ё*  # the slug regex а-яё and the ё→е fold

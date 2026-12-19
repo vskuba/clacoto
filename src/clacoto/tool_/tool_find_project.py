@@ -65,6 +65,7 @@ if __package__ in (None, ''):
 # too: a root with zero records does not get into the header). Printing is taken from the public
 # `tool_find_text`/`tool_find_map_text` — there is no second format implementation here.
 from clacoto.project.project import clacoto_env_value
+from clacoto.project.project_files import project_files_index
 from clacoto.tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_CYRILLIC, TOOL_FIND_ENTRY,
                              TOOL_FIND_LIMIT, TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
                              tool_find_card, tool_find_map, tool_find_map_text, tool_find_query_groups,
@@ -786,7 +787,7 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
     Args:
         query: what needs doing, in plain words.
         root: the project root; the inventory comes from its tool directories.
-        records: a ready inventory (`project_tools_index`); empty — the inventory of `root`.
+        records: a ready inventory (`project_files_index`); empty — the inventory of `root`.
         limit: how many candidates to return; 0 — the shared layer's ceiling.
 
     Returns:
@@ -797,10 +798,10 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
     """
     groups = tool_find_query_groups(query)
     if records is None:
-        # The project inventory, at call time: the project package keeps its module top free of
-        # the search backend, and this floor reads the inventory only when asked to build it.
-        from clacoto.project.project_tools import project_tools_index
-        records = project_tools_index(root)
+        # The project inventory, at call time: the file leaf keeps its top free of the search
+        # floor and this floor reads the inventory only when asked to build it (the hub of the
+        # dispatcher is never touched — `project` < `tool_`, docs/ecosystem.md §1.1).
+        records = project_files_index(root)
     # The generic concepts of this query: a hit resting on these alone carries no signal and
     # does not surface (the content gate below). Judged once per query, not per record.
     generic = {group for group in groups if _local_group_generic(group)}

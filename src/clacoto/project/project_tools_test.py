@@ -1487,10 +1487,11 @@ def test_migrate_testpaths_without_tests_token_is_untouched(tmp_path):
 def test_init_namespace_without_a_checkout_raises(tmp_path, monkeypatch):
     """A wheel install has no layer tree to stitch: the operation says so instead of climbing
     into `lib/pythonX`."""
+    from clacoto.project import project_files as files
     from clacoto.project import project_tools as pt
-    monkeypatch.setattr(pt, 'config_root_layer_checkout', lambda path=None: None)
+    monkeypatch.setattr(files, 'config_root_layer_checkout', lambda path=None: None)
     with pytest.raises(ImportError, match='checkout'):
-        pt.project_tools_init_namespace(tmp_path, 'db_')
+        pt.project_tools_init_namespace(tmp_path, 'db_')   # the door answers, the leaf works
 
 
 def test_setup_cmd_missing_dependency_in_a_wheel_names_the_extra(tmp_path, monkeypatch, capsys):

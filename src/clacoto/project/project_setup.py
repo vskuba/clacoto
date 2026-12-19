@@ -51,17 +51,27 @@ from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_ENTRY,         
                               PROJECT_LEGACY_ENTRY, clacoto_env_value,
                               clacoto_submodule_dirs, clacoto_tool_dirs)
 from clacoto.project.project_venv import project_venv_ensure
-from clacoto.project.project_tools import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
+# The file facts live in the leaf `project_files`: setup lays out and checks the same files the
+# dispatcher runs, and importing the hub for them closed the ring the hub opens late for
+# `setup`. The historical `project_tools_*` names answer through these binds, so the checklist
+# below reads the same as before; the search-class resolver comes from the leaf too — its
+# default is the hub's, registered at load, so setup never pulls the dispatcher back in.
+from clacoto.project.project_files import (PROJECT_TOOLS_CLAUDE_MARK, PROJECT_TOOLS_DOCTOR_FILE,
                                     PROJECT_TOOLS_ENV_FILE,
                                     PROJECT_TOOLS_FIND_FILE, PROJECT_TOOLS_GITIGNORE,
                                     PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NAME_ENV,
                                     PROJECT_TOOLS_NS, PROJECT_TOOLS_RELEASE_FILE,
                                     PROJECT_TOOLS_REPORT_FILE, PROJECT_TOOLS_RESOLVE_FILE,
-                                    PROJECT_TOOLS_SERVICES_FILE, project_tools_claude_state,
-                                    project_tools_declaration,
-                                    project_tools_index, project_tools_init,
-                                    project_tools_init_text, project_tools_legacy_notice,
-                                    project_tools_load, project_tools_project)
+                                    PROJECT_TOOLS_SERVICES_FILE,
+                                    project_files_claude_state as project_tools_claude_state,
+                                    project_files_declaration as project_tools_declaration,
+                                    project_files_class_find,
+                                    project_files_index as project_tools_index,
+                                    project_files_init as project_tools_init,
+                                    project_files_init_text as project_tools_init_text,
+                                    project_files_legacy_notice as project_tools_legacy_notice,
+                                    project_files_load as project_tools_load,
+                                    project_files_project as project_tools_project)
 
 # The Clacoto checkout this module runs from: its paths are what hooks merge against
 # (hooks/, bin/, requirements*.txt live only in a checkout). A wheel install ships none
@@ -921,8 +931,7 @@ def _project_setup_declaration_hint(decl) -> str:
 
 def _project_setup_search(root: Path):
     """Search by words in action: the project class run on a probe taken from the example or the project name."""
-    from clacoto.project.project_tools import project_tools_find_class
-    finder = project_tools_find_class(root)
+    finder = project_files_class_find(root)
     roots = [str(r) for r in finder.roots()]
     if not roots:
         X

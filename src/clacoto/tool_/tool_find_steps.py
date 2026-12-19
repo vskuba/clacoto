@@ -617,18 +617,24 @@ def _project_probe():
     project search (`chain_probe`, without a journal: the chain journal is kept by `_main`). No
     project — None, the probes stay shared.
 
-    ⚠ Import inside the function: `project_` imports this module, a reverse import at the top level
-    would be a cycle. A failure is not a search failure: the probes stay shared.
+    ⚠ The resolver is read from the file leaf (`project_files_class_find`), not from the
+    dispatcher: `project_tools` sits above this floor's chain and its hub imports the search
+    backend — through it the ring `project_tools` → `tool_find_project` → this module would
+    close again. The leaf takes a declared class without importing the floor; the default the
+    dispatcher builds (a project without its own search file) stays the dispatcher's, and here
+    its absence is a miss, not an error: the probes stay shared. A failure is not a search
+    failure either way.
     """
     try:
         from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                        PROJECT_LEGACY_TOOLS_DIR)
-        from clacoto.project.project_tools import project_tools_find_class
+        from clacoto.project.project_files import project_files_class_find
         from clacoto.tool_.tool_find import _auto_roots
 
         for src in _auto_roots():
             if Path(src).name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR):
-                return project_tools_find_class(Path(src).parent).chain_probe()
+                finder = project_files_class_find(Path(src).parent)
+                return finder.chain_probe() if finder is not None else None
     except Exception:
         return None
     return None

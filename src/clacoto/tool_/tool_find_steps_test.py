@@ -665,7 +665,7 @@ def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsy
     """Inside a project the steps are probed by the project search: its own module joins the step's
     list by its scored weight, under the layer's top — the pick is by weight, the same pick as
     outside the project: one scorer law for both views."""
-    import clacoto.project.project_tools as tools_module
+    import clacoto.project.project_files as files_module
     import clacoto.tool_.tool_find as find_module
     import clacoto.tool_.tool_find_project as project_module
     import clacoto.tool_.tool_find_steps as steps_module
@@ -698,7 +698,7 @@ def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(project_module, 'tool_find', fake)
     monkeypatch.setattr(steps_module, 'tool_find', fake)
     monkeypatch.setattr(find_module, '_auto_roots', lambda: [src])
-    monkeypatch.setattr(tools_module, 'project_tools_find_class', lambda root: Local())
+    monkeypatch.setattr(files_module, 'project_files_class_find', lambda root: Local())
 
     argv = ['take', 'a', 'shot', 'of', 'the', 'home', 'page', 'then', 'send', 'it', 'to', 'chat']
     monkeypatch.setattr(sys, 'argv', ['tool_find_steps', *argv])
