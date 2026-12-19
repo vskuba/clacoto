@@ -15,6 +15,10 @@ package now (no `clacoto.pth`, no `sitecustomize`, no path bootstrap), so it lay
 floors and reads no registry — but its modules still import their declared third-party
 dependencies (pymysql and friends), which come from the environment, not the wheel.
 Skips cleanly when the build tooling (setuptools, wheel) is not reachable.
+
+The whole file is end-to-end by nature — real sdist, real wheel, real venvs — so it carries the
+`e2e` marker: land's runs deselect it (the budget plan adds `-m "not e2e"` — see `tests_budget`);
+every other full run builds the package and checks it.
 """
 import json
 import os
@@ -26,6 +30,9 @@ import zipfile
 from pathlib import Path
 
 import pytest
+
+# Every test here pays for a real build and two real venvs — the file-level mark, not per test.
+pytestmark = pytest.mark.e2e
 
 # The tree under test: this repository — the test file lives in `tests/`, one floor under it.
 PACK_REPO = Path(__file__).resolve().parents[1]

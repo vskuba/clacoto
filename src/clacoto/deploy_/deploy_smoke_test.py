@@ -4,8 +4,9 @@ The unit part feeds the probe runner fake commands (a success, a failure with st
 and checks the shapes; no layer call is involved. The `bin/cct` probes are tested against the
 live entry point: the synthetic projects and the synthetic layer are built here, the dispatch is
 the real one. The end-to-end part runs the whole smoke over the current checkout and expects zero
-`stop` findings — the slow one (a dozen seconds), so it is named `e2e` and can be deselected with
-`-k "not e2e"`.
+`stop` findings. The five tests that pay for a real entry point carry the `e2e` marker: land's
+runs deselect them (the budget plan adds `-m "not e2e"` — see `tests_budget`), and land's own
+`smoke` step runs the same probes; every other full run keeps them.
 """
 import os
 import shutil
@@ -14,6 +15,8 @@ import sys
 import time
 
 from pathlib import Path
+
+import pytest
 
 from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_probe_cct_no_project,
                                           _deploy_smoke_probe_cct_pip_entry,
@@ -253,28 +256,34 @@ def test_entry_without_project_and_without_layer_hints_and_exits_two(tmp_path):
     assert 'No module named' not in done.stderr
 
 
+@pytest.mark.e2e
 def test_probe_cct_pip_entry_is_green_on_the_live_entry_point(tmp_path):
     """The smoke probe itself, run against this checkout's `bin/cct`: no findings."""
     assert _deploy_smoke_probe_cct_pip_entry(REPO, tmp_path, 20) == []
 
 
+@pytest.mark.e2e
 def test_probe_cct_pip_nested_is_green_on_the_live_entry_point(tmp_path):
     """The nested probe itself, run against this checkout's `bin/cct`: no findings."""
     assert _deploy_smoke_probe_cct_pip_nested(REPO, tmp_path, 20) == []
 
 
+@pytest.mark.e2e
 def test_probe_cct_no_project_is_green_on_the_live_entry_point(tmp_path):
     """The no-project probe itself: straight from the checkout and through a link — no findings."""
     assert _deploy_smoke_probe_cct_no_project(REPO, tmp_path, 30) == []
 
 
+@pytest.mark.e2e
 def test_probe_cct_status_is_green_on_the_live_entry_point(tmp_path):
     """The status probe itself, run against this checkout's `bin/cct`: no findings."""
     assert _deploy_smoke_probe_cct_status(REPO, tmp_path, 30) == []
 
 
+@pytest.mark.e2e
 def test_e2e_smoke_on_the_current_checkout():
-    """The whole smoke over this checkout: zero `stop` findings. Slow-ish — `-k "not e2e"` deselects."""
+    """The whole smoke over this checkout: zero `stop` findings. Slow — the `e2e` marker keeps
+    it out of land's runs, where the `smoke` step itself covers the same contract."""
     root = Path(__file__).resolve().parents[3]
     found = deploy_smoke(str(root))
     stops = [one for one in found if one['level'] == DEPLOY_SMOKE_STOP]

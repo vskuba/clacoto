@@ -43,6 +43,15 @@ clacoto = "clacoto.clacoto.clacoto_tests_seam:clacoto_tests_seam_subscription"
 # to keep the duplicated collection floor small. Production keeps its logfire integration.
 [tool.pytest.ini_options]
 addopts = "-p no:logfire -p no:pytest_logfire"
+# The `e2e` marker: tests end-to-end by nature — real sdist/wheel/venv packaging, the live
+# smoke of this checkout, real git + setup subprocesses. Land's full-suite run deselects them:
+# the budget plan appends `-m "not e2e"` when — and only when — the run carries land's trigger
+# (`CLACOTO_TESTS_TRIGGER=integrate`, see `clacoto/tests_/tests_budget.py`); land's `smoke`
+# step covers the smoke contract. Every other full run — a card's, a person's, the nightly —
+# runs them: the one documented way to run the whole suite with e2e is the suite outside land.
+markers = [
+    "e2e: end-to-end by nature; deselected from land runs only (see tests_budget)",
+]
 
 # Standard src layout: the 92 packages sit flat under src/clacoto and ship as the single
 # importable package `clacoto`. No path bootstrap, no floors — a plain installed package.

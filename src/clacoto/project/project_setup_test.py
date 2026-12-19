@@ -4,7 +4,10 @@ The project is a stand-in, as in `project_tools_test`: a temporary root with `.c
 symlink `clacoto` to this repository; the bash entry point is checked by a separate subprocess on
 a real git-submodule (file://) — only there does `project_/bin/cct_setup` see the project root the
 way a bare project sees it. The run journal is off: checks must not print searches into the
-machine's home directory.
+machine's home directory. The git repositories the cases need come from session-scoped templates
+prepared once per worker — a case copies a prepared repo instead of running `git init`. The two
+real-submodule entries carry the `e2e` marker: land's runs deselect them (the budget plan adds
+`-m "not e2e"` — see `tests_budget`); every other full run pays for them.
 """
 import json
 import os
@@ -29,6 +32,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 # The argument of the write gates since M3 — the target that replaced the `pre-write` group.
 PRE_WRITE = 'PreToolUse:Write|Edit|MultiEdit|NotebookEdit'
+
 
 def test_setup_on_bare_project_builds_and_reports(tmp_path, monkeypatch):
     """What a first `setup` on a bare project catches: the scaffold it deploys, the hooks it did
@@ -392,18 +396,15 @@ def test_search_probe_finds_the_example(tmp_path):
     assert row['ok'] is True and 'Greet' in row['detail']
 
 
-def test_entry_from_bare_submodule_project(tmp_path):
+@pytest.mark.e2e
+def test_entry_from_bare_submodule_project(tmp_path, submodule_shop):
     """A bare checkout needs one command: superproject + git-submodule (file://) + bash."""
     if shutil.which('git') is None:
         pytest.skip('no git')
+    # the prepared superproject, copied: the shallow file:// submodule clone is a per-session
+    # cost (see `submodule_shop`), not a per-case one; the copy answers git from its own place.
+    shutil.copytree(submodule_shop('clacoto'), tmp_path / 'shop', symlinks=True)
     root = tmp_path / 'shop'
-    root.mkdir()
-    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-    # A shallow file:// clone: cct_setup reads the working tree at HEAD, not the history. A full
-    # local clone copies ~50 MiB of packs into tmpfs, charged to the suite's memory cgroup; the
-    # file:// transport is what makes --depth take effect (a plain local path ignores it).
-    subprocess.run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
-                    '--depth', '1', f'file://{REPO}', 'clacoto'], cwd=root, check=True)
     env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
            'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
     env.pop('PYTHONPATH', None)
@@ -427,16 +428,14 @@ def test_entry_from_bare_submodule_project(tmp_path):
     assert check.returncode == 0 and 'hello' in check.stdout.lower()
 
 
-def test_entry_from_bare_nested_submodule(tmp_path):
+@pytest.mark.e2e
+def test_entry_from_bare_nested_submodule(tmp_path, submodule_shop):
     """The new layout: a submodule in `.clacoto/core` — setup from it deploys the project root."""
     if shutil.which('git') is None:
         pytest.skip('no git')
+    # the prepared superproject of the new layout, copied — see `submodule_shop` for the cost.
+    shutil.copytree(submodule_shop('.clacoto/core'), tmp_path / 'shop', symlinks=True)
     root = tmp_path / 'shop'
-    root.mkdir()
-    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-    # Shallow file:// clone — the working tree at HEAD is all setup reads; see the sibling test.
-    subprocess.run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
-                    '--depth', '1', f'file://{REPO}', '.clacoto/core'], cwd=root, check=True)
     env = {**os.environ, 'HOME': str(tmp_path / 'home'), 'PATH': '/usr/bin:/bin',
            'CLACOTO_PYTHON': sys.executable, 'TOOL_USAGE_OFF': '1'}
     env.pop('PYTHONPATH', None)
@@ -784,6 +783,54 @@ def test_name_from_the_machine_file_is_reported(tmp_path):
     assert '"renamed-bot" — from .clacoto/.env' in rows['CLACOTO_NAME']['detail']
 
 
+@pytest.fixture(scope='session')
+def submodule_shop(tmp_path_factory):
+    """Superprojects with a shallow clacoto submodule: `shop(layout)` answers the prepared one.
+
+    Search: git submodule fixture, bare submodule project, setup subprocess test.
+
+    `git init` + `submodule add --depth 1 file://` is real git work (the shallow file:// clone
+    is what keeps it out of the memory cgroup — a full local clone copies ~50 MiB of packs);
+    the two submodule cases copy the prepared root instead of repeating it. The copy answers
+    git commands from its own place: the submodule gitfile and the module's worktree pointer
+    are relative, and `.git/modules/<name>` travels inside the copied root.
+    """
+    if not shutil.which('git'):
+        return lambda layout: pytest.skip('no git')
+
+    def shop(layout):
+        if layout not in _GIT_TEMPLATES:
+            root = tmp_path_factory.mktemp(f'submodule-{layout.replace("/", "_")}') / 'shop'
+            root.mkdir()
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            subprocess.run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q',
+                            '--depth', '1', f'file://{REPO}', layout], cwd=root, check=True)
+            _GIT_TEMPLATES[layout] = root
+        return _GIT_TEMPLATES[layout]
+
+    return shop
+
+
+# The git repositories the cases here need, prepared once per worker session and copied per
+# case: the run never repeats a `git init` or a shallow file:// clone case after case.
+_GIT_TEMPLATES: dict = {}
+
+
+@pytest.fixture(scope='session', autouse=True)
+def _project_git_template(tmp_path_factory):
+    """The `_project` template: one empty git repository per worker session; a case copies it.
+
+    Thirty-three cases ask for a bare project root, and each `git init` re-created the same
+    empty object store. With git absent the template stays unprepared and `_project` runs
+    `git init` itself — the same hard error as before this fixture.
+    """
+    if shutil.which('git'):
+        root = tmp_path_factory.mktemp('project-git') / 'repo'
+        root.mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+        _GIT_TEMPLATES['project'] = root
+
+
 @pytest.fixture(autouse=True)
 def _off_journal(tmp_path, monkeypatch):
     """The journal is off and the home directory is a stand-in: someone else's `~/.claude` does not green the checklist.
@@ -814,10 +861,19 @@ def _venv_stub(monkeypatch):
 
 
 def _project(tmp_path, name='acme'):
-    """A bare project root: an empty git repository with a symlink `clacoto` to the repository."""
+    """A bare project root: an empty git repository with a symlink `clacoto` to the repository.
+
+    The repository is a copy of the session's prepared template (`_project_git_template`) —
+    a case does not run git init; without the template (no git in the fixture environment)
+    the direct init stands.
+    """
     root = tmp_path / name
-    (root / '.clacoto').mkdir(parents=True)
-    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    if 'project' in _GIT_TEMPLATES:
+        shutil.copytree(_GIT_TEMPLATES['project'], root)
+    else:
+        (root / '.clacoto').mkdir(parents=True)
+        subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+    (root / '.clacoto').mkdir(exist_ok=True)
     (root / 'clacoto').symlink_to(REPO)
     return root
 
