@@ -1135,6 +1135,17 @@ def _package_bases(core: str) -> list:
 
 def _plugin_install_entries(home: str) -> list:
     """`(name, installPath)` pairs from the installations registry: key `<name>@<marketplace>`, value — a list of records or a single record."""
+    return [(name, install) for name, install, *_ in _plugin_install_records(home)]
+
+
+def _plugin_install_records(home: str) -> list:
+    """`(name, installPath, version, lastUpdated, installedAt)` per registry record, in registry order.
+
+    The rich sibling of `_plugin_install_entries`: the fields that mark WHICH installation is the
+    newest. A cache holds several versions of a plugin and the registry can list more than one
+    record per name; a reader that wants the installed truth takes the newest record by name.
+    Absent or non-string fields read as ''.
+    """
     base = os.environ.get(CLAUDE_SETTINGS_DIR_ENV) or os.path.join(home, '.claude')
     try:
         import json    # lazily: the layer startup does not need json until plugins are installed
@@ -1151,7 +1162,9 @@ def _plugin_install_entries(home: str) -> list:
             continue
         for entry in (value if isinstance(value, list) else [value]):
             if isinstance(entry, dict) and isinstance(entry.get('installPath'), str) and entry['installPath']:
-                out.append((key.split('@', 1)[0], entry['installPath']))
+                extra = [entry.get(field) if isinstance(entry.get(field), str) else ''
+                         for field in ('version', 'lastUpdated', 'installedAt')]
+                out.append((key.split('@', 1)[0], entry['installPath'], *extra))
     return out
 
 
