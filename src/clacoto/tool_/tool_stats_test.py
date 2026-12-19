@@ -471,6 +471,22 @@ def test_overview_activity_series_read_per_day_buckets(tmp_path):
         assert series['metric'] in metrics, series['metric']
 
 
+def test_model_tools_changes_widget_and_meta(tmp_path):
+    """Tools page (owner 19.12): the runs bar is replaced, and every tool meta knows its birth run."""
+    model = _model(tmp_path)
+    tools = next(s for s in model['sections'] if s['id'] == 'tools')
+    ids = [w['id'] for w in tools['widgets']]
+    assert 'top_tools' not in ids and 'tools_changes' in ids
+    assert tools['layout']['right'][0] == 'tools_changes'
+    widget = next(w for w in tools['widgets'] if w['id'] == 'tools_changes')
+    assert widget['classify'] == 'change' and widget['items'] == 'tools'
+    assert [L['key'] for L in widget['legend']] == ['new', 'updated']
+    assert [c['label'] for c in widget['table']['columns']] == [
+        'Tool', 'Where', 'Kind', 'Added', 'Last change', 'Commits', 'Runs', 'Failures']
+    meta = tools['items']['tools']
+    assert meta and all('run_first' in row for row in meta.values())
+
+
 def test_model_buckets_per_day_and_project(tmp_path):
     """Runs and searches bucket per day under their own project labels, in-scope and foreign alike."""
     model = _model(tmp_path)

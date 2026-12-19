@@ -68,6 +68,7 @@ from clacoto.tool_.tool_find_outcome import (TOOL_FIND_OUTCOME_KINDS, TOOL_FIND_
                                              tool_find_outcome_collect)
 from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
+from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
 from clacoto.tool_.tool_stats_retro import tool_stats_retro_collect
@@ -92,7 +93,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 15  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 16  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -127,6 +128,13 @@ TOOL_STATS_MODEL_VERSION = 15  # 5: the All tools table declares value `tabs` (o
                               #    into the Overview's `below` (owner 19.12). The model gains `feeds`:
                               #    data no page draws — the transcript tokens ride there for the terminal
                               #    `Tokens in/out` line (the collector stays, its page does not)
+                              # 16: the Tools `top_tools` bar becomes `tools_changes` (owner 19.12) —
+                              #    a `classify: 'change'` bar: rows are the tools born (git `added`,
+                              #    the run-first fallback) or changed (commits in the interval) in the
+                              #    selected interval, coloured by kind with the two counts in the
+                              #    legend, newest change first, and a declared table behind "Show all
+                              #    N rows"; the tool item meta carries the dates, one git pass per repo
+                              #    cached by HEAD feeds them
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes) embedded top-N only
 
@@ -356,6 +364,16 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     outcome_map = tool_find_outcome_collect(events, since=since_ts, cache_path=outcome_cache_path)
     _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries,
                         root=root, origin=origin, aliases=aliases, outcome_map=outcome_map)
+    # New and updated tools (owner 19.12): where the tool's file lives and when git last touched
+    # it. The INTERVAL verdict is the page's (it classifies these dates per selection); the model
+    # ships dates. Failure-soft: a repo git will not answer leaves its tools without provenance.
+    run_cwds: dict = {}
+    for e in events:
+        if e.get('kind') == 'run':
+            k = tool_usage_name_key(str(e.get('name') or ''))
+            if k and k not in run_cwds and e.get('cwd'):
+                run_cwds[k] = str(e['cwd'])
+    tool_stats_changes_collect(items['tools'].get('tools') or {}, since_ts, now, run_cwds)
     # The Recipes section shows the chains that really happen: chains the search assembled (the
     # find show journal), chains actually executed (the same usage runs the Tools section counts)
     # and the saved recipes (the project outcome stores) plus save candidates — read-only, not the
@@ -1372,7 +1390,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         ]},
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day', 'left_below': ['origin_split'],
-                    'right': ['top_tools', 'top_failures'], 'below': ['tools_table']},
+                    'right': ['tools_changes', 'top_failures'], 'below': ['tools_table']},
          'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'unique', 'label': 'Unique tools', 'items': 'tools', 'agg': 'keys'},
@@ -1390,8 +1408,25 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day',
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
                         {'label': 'Failures', 'metric': 'failures', 'kind': 'failure'}]},
-            {'type': 'bar', 'id': 'top_tools', 'title': 'Top tools by runs', 'items': 'tools',
-             'value': 0, 'top': 10, 'show_median': True, 'kind': 'neutral'},
+            # Owner 19.12: "Top tools by runs" gives its place to "New and updated tools" — one
+            # chart, one bar per tool (runs in the interval), the row coloured by the tool's kind.
+            # The provenance rides on the same `tools` item meta (`added`/`commits`/`git`/
+            # `run_first`); the layout classifies per interval, caps the plot at ten bars newest
+            # first, and reads the whole roster as a table ("Show all N rows").
+            {'type': 'bar', 'id': 'tools_changes', 'title': 'New and updated tools',
+             'items': 'tools', 'value': 0, 'cap': 10, 'classify': 'change', 'style': 'hbars',
+             'legend': [{'label': 'New', 'key': 'new', 'kind': 'success'},
+                        {'label': 'Updated', 'key': 'updated', 'kind': 'neutral2'}],
+             'empty': 'no new or updated tools in this interval',
+             'table': {'columns': [
+                 {'label': 'Tool', 'key': 'tool'},
+                 {'label': 'Where', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
+                 {'label': 'Kind', 'key': 'kind'},
+                 {'label': 'Added', 'key': 'added', 'format': 'date'},
+                 {'label': 'Last change', 'key': 'last', 'format': 'date'},
+                 {'label': 'Commits', 'key': 'nc'},
+                 {'label': 'Runs', 'key': 'value'},
+                 {'label': 'Failures', 'key': 'fails'}]}},
             {'type': 'bar', 'id': 'top_failures', 'title': 'Top failures (rc!=0)', 'items': 'tools',
              'value': 1, 'top': 10, 'kind': 'failure'},
             {'type': 'table', 'id': 'tools_table', 'title': 'All tools', 'items': 'tools',
@@ -2052,11 +2087,16 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             fail = 1 if (event.get('rc', 0) or 0) else 0
             sec = float(event.get('sec') or 0)
             side = classify(raw, key)
-            meta = {'origin': side}
-            label = _tool_stats_tool_label(key)
-            if label != key:
-                meta['short'] = label
-            items['tools'].setdefault('tools', {})[key] = meta
+            store = items['tools'].setdefault('tools', {})
+            first = store.get(key)
+            if first is None:
+                meta = {'origin': side, 'run_first': t}   # the fallback birth: the first run seen
+                label = _tool_stats_tool_label(key)
+                if label != key:
+                    meta['short'] = label
+                store[key] = meta
+            elif t < first.get('run_first', t):
+                first['run_first'] = t
             tb = _tool_stats_slot(data['tools'], day, proj)
             for bucket in (ov, tb):
                 bucket['runs'] = bucket.get('runs', 0) + 1

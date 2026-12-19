@@ -1,0 +1,166 @@
+"""The git provenance behind the Tools page's "New and updated tools" chart (owner 19.12).
+
+Search: tool file first commit, tool last change commits in window, new updated tools provenance,
+git log cached per repo head, run-first fallback for a file with no history.
+
+Every run in the usage journal names a tool by its module address; a module lives in a file, a file
+lives in a repository. For each tool the report saw running this collector resolves the file
+(`clacoto_path_module_path` — the layer checkout, the plugin floors, then the tool's own project
+root) and reads the owning repo with two read-only commands: `git log --since --until --name-status`
+(one pass over the window, every touched file keeps its commit dates and statuses) and `git ls-files`
+(what the repo tracks today). From that the per-tool item meta gains:
+
+* `added` — the epoch of the file's first commit inside the collection window; a file added BEFORE
+  the window (or a rename, which carries status R, not A) has no `added`;
+* `commits` — the epochs of the window's commits that touched the file (newest `TOOL_STATS_CHANGES_
+  COMMITS` kept — a file with more is loud enough already); `last` — the newest of them;
+* `git` — whether the repo knows the file at all (tracked, or touched in the window).
+
+The NEW/UPDATED verdict itself is per-INTERVAL — the page switches intervals and the project filter
+client-side — so the model ships dates, not verdicts, and the layout classifies: a file whose
+`added` falls inside the interval is New; an older tracked file with commits inside the interval is
+Updated. Where git has nothing to say (a console shim, a wheel, a file outside any repo) the
+fallback is `run_first` — the tool's first run, which the hub records from the usage journal.
+
+Nothing is written anywhere: the log is read-only, and the per-repo answer is cached in-process by
+(repo, HEAD, window), so a refresh landing on the same HEAD reads git once per repo, not per file.
+"""
+import os
+from pathlib import Path
+
+# (repo, head, since, until) -> ({path: [(epoch, status)]}, {tracked paths}); a new HEAD or window
+# invalidates the slot, a repeated refresh on the same HEAD costs nothing.
+_changes_log_cache: dict = {}
+# One file's commit list ships capped: the newest dates matter for "newest change first".
+TOOL_STATS_CHANGES_COMMITS = 50
+
+
+def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
+                               cwds: dict | None = None) -> None:
+    """Fill the per-tool provenance (`added`/`commits`/`last`/`git`) into the Tools item meta.
+
+    Search: collect tool provenance dates, fill added commits last git into item meta.
+
+    Args:
+        meta_map: the section's `items['tools']` meta map, keyed by the run key.
+        since/until: the collection window's epoch bounds.
+        cwds: {run key: a folder the tool ran in} — a project tool's file is resolved under its
+            own repository, the layer's and an extension's need no hint (the floors answer).
+    Failure-soft: a repo git cannot answer just leaves its tools without provenance.
+    """
+    if not meta_map:
+        return
+    cwds = cwds or {}
+    by_repo: dict = {}          # repo folder -> [(key, path relative to the repo)]
+    for key, meta in meta_map.items():
+        found = _changes_module_file(key, cwds.get(key) or '')
+        if found is None:
+            continue            # a console shim, a wheel name, an unresolvable address
+        repo = _changes_repo_root(found.parent)
+        if repo is None:
+            continue            # a file no git repository owns — the run-first fallback decides
+        rel = os.path.relpath(str(found), str(repo)).replace(os.sep, '/')
+        by_repo.setdefault(repo, []).append((key, rel))
+    for repo, pairs in by_repo.items():
+        answer = _changes_repo_log(repo, since, until)
+        if answer is None:
+            continue
+        rows, tracked = answer
+        for key, rel in pairs:
+            meta = meta_map[key]
+            events = rows.get(rel) or []
+            meta['git'] = rel in tracked or bool(events)
+            added = sorted(ts for ts, status in events if status[:1] == 'A')
+            if added:
+                meta['added'] = added[0]
+            if events:
+                stamps = sorted((ts for ts, _s in events), reverse=True)
+                meta['commits'] = sorted(stamps[:TOOL_STATS_CHANGES_COMMITS])
+                meta['last'] = stamps[0]
+
+
+def _changes_module_file(key: str, cwd: str = ''):
+    """The file a run key names: the layer/plugin floors answer first, then the tool's own project.
+
+    Search: resolve run key to module file, project tool file lookup.
+
+    A key is a module address (`tool_.tool_find`) or a function address (`tool_find.tool_find`):
+    the last segment is tried as the function too. None — no file answers (the caller skips it).
+    """
+    try:
+        from clacoto_path import clacoto_path_module_path  # noqa: PLC0415 — the layout seam
+    except ImportError:
+        return None
+    roots: list = []
+    if cwd:
+        top = _changes_repo_root(Path(cwd))
+        if top is not None:
+            roots.append(str(top))     # a project tool lives in its own repository first
+    roots.append(None)                 # then the layer checkout and the plugin floors
+    for core in roots:
+        for cand in ([key, key.rsplit('.', 1)[0]] if '.' in key else [key]):
+            try:
+                hit = clacoto_path_module_path(cand, core)
+            except Exception:                    # noqa: BLE001 — resolution is context, never fatal
+                hit = None
+            if hit is not None:
+                return Path(str(hit))
+    return None
+
+
+def _changes_repo_root(folder: Path):
+    """Walk up to the folder that owns the git repository of this file (a worktree dir counts).
+
+    Search: file to its git repo, nearest checkout directory.
+    """
+    folder = Path(folder)
+    for base in [folder, *folder.parents]:
+        if (base / '.git').exists():
+            return base
+    return None
+
+
+def _changes_repo_log(repo: Path, since: float, until: float):
+    """({path: [(epoch, status)]} over the window, {tracked paths}); None when git will not answer.
+
+    The answer is cached per (repo, HEAD, window): the hourly refresh reads git ONCE per repository.
+    """
+    from clacoto.git_.git_command import git_command_ask  # noqa: PLC0415 — the git seam, lazily
+    head = git_command_ask(repo, 'rev-parse', 'HEAD')
+    if not head:
+        return None                        # not a repository (or git refused) — nothing to read
+    key = (str(repo), head, int(since), int(until))
+    if key in _changes_log_cache:
+        return _changes_log_cache[key]
+    out = git_command_ask(repo, 'log', '--no-merges', f'--since=@{int(since)}',
+                          f'--until=@{int(until)}', '--pretty=format:%H%x09%at', '--name-status')
+    rows: dict = {}
+    stamp = None
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        head_parts = line.split('\t')
+        if len(head_parts) == 2 and len(head_parts[0]) == 40:
+            try:
+                stamp = int(head_parts[1])
+            except ValueError:
+                stamp = None
+            continue
+        if stamp is None:
+            continue
+        parts = line.split('\t')
+        status = parts[0]
+        if len(parts) >= 3 and status[:1] in ('R', 'C'):
+            # a rename/edit of the NEW path: the file's history follows it (not a fresh birth)
+            rows.setdefault(parts[2], []).append((stamp, status))
+        elif len(parts) >= 2 and status[:1] in ('A', 'M'):
+            rows.setdefault(parts[1], []).append((stamp, status))
+    listing = git_command_ask(repo, 'ls-files', '-z', '--full-name')
+    tracked = {p for p in listing.split('\0') if p}
+    answer = (rows, tracked)
+    _changes_log_cache[key] = answer
+    if len(_changes_log_cache) > 16:       # the refresh touches few repos; the cache must not roam
+        _changes_log_cache.clear()
+        _changes_log_cache[key] = answer
+    return answer
+
