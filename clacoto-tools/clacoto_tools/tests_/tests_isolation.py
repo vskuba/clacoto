@@ -55,6 +55,12 @@ What every session gets by default:
    into the temporary home, so no real weights are read. A test that ranks by meaning takes the
    `fake_encoder` fixture; the opt-in marker `clacoto_real_encoder` lifts the switch for an
    explicit real-model quality bench.
+ 8. a strict tmp_path discipline: one session kept, and only the failed tests' dirs
+   (`tmp_path_retention_count = 1`, `tmp_path_retention_policy = "failed"` — registered defaults
+   a suite's own ini may override), and under the sandbox the run's whole tmp tree (per-test
+   homes, xdist worker dirs, the neutral cwd stand) lives in one basetemp inside the wrapper's
+   run home: a passed run leaves nothing behind, a failed one keeps exactly the dirs worth
+   inspecting and prints where they are.
 
 The opt-out marker `clacoto_real_env`: the test runs with the machine's real environment — no
 temporary home, no console drops, and the dropped project names handed back. For the few tests
@@ -83,7 +89,8 @@ drop caller project env before collection, neutral cwd for the test session,
 plain pytest auto sandbox re-exec, per-worker memory watch peak rss,
 ecosystem cache reset between tests, tests memory journal record,
 bench level clacoto_bench skipped by default, run bench on demand,
-no real model in tests, fake encoder fixture, clacoto_real_encoder opt-in marker.
+no real model in tests, fake encoder fixture, clacoto_real_encoder opt-in marker,
+strict tmp_path retention one session failed dirs, run basetemp under the sandbox home.
 """
 import hashlib
 import os
@@ -230,9 +237,11 @@ def tests_isolation_cache_reset() -> list:
 
 
 def tests_isolation_configure(config):
-    """Drop the launching project's environment, register the opt-out marker and the notes slot.
+    """Drop the launching project's environment, register the opt-out marker and the notes slot,
+    and set the strict tmp_path retention the shared isolation applies to every suite.
 
-    Search: pytest configure isolation, marker registration, drop caller project env.
+    Search: pytest configure isolation, marker registration, drop caller project env,
+    strict tmp_path retention defaults, run basetemp under the sandbox home.
 
     The drop happens here, before collection: a module that reads the environment at import
     must not bake the launcher's values into itself — an import-time capture cannot be
@@ -245,9 +254,16 @@ def tests_isolation_configure(config):
     itself is a core concern: the seam's subscribers capture it from the live launch environment
     here, before the drop removes the journal env overrides (`tests_seam_configure`), so the
     universal plugin names no journal path and no core module.
+
+    The tmp tree of the run gets its discipline here too: the strict retention defaults
+    (`_tests_isolation_retention_defaults`) and the run's basetemp under the sandbox home
+    (`_tests_isolation_basetemp_under_home`) — both before the built-in tmpdir plugin creates the
+    factory, which happens at its own `pytest_configure`, after this one.
     """
     config._clacoto_tests_cwd = os.getcwd()
     config._clacoto_tests_home = Path(os.environ.get('HOME') or Path.home()).expanduser()
+    _tests_isolation_retention_defaults(config)
+    _tests_isolation_basetemp_under_home(config)
     trigger = os.environ.get(TESTS_RUN_TRIGGER_ENV, '').strip()
     config._clacoto_tests_trigger = trigger if trigger in TESTS_RUN_TRIGGERS else 'manual'
     config._clacoto_tests_fast = os.environ.get(TESTS_FAST_ENV, '').strip() == '1'
@@ -396,6 +412,63 @@ pytest_testnodedown = tests_isolation_testnodedown
 pytest_terminal_summary = tests_isolation_terminal_summary
 pytest_cmdline_main = tests_isolation_cmdline_main
 
+
+def _tests_isolation_retention_defaults(config) -> None:
+    """The strict tmp_path retention every suite carrying the plugin inherits: one session kept,
+    and only the failed tests' dirs.
+
+    Search: strict tmp_path retention defaults, pytest basetemp cleanup policy from a plugin.
+
+    Replaces the registered defaults of `tmp_path_retention_count` (3 → 1) and
+    `tmp_path_retention_policy` ("all" → "failed") before the built-in tmpdir plugin reads them —
+    the plugin's `pytest_configure` runs before the factory is created, so the registered defaults
+    are still replaceable here; the description and the type stand as registered, only the default
+    changes, so a value a suite sets itself parses exactly as before. A suite that sets either
+    value in its own ini (or `--override-ini`) keeps its own: the ini beats the registered
+    default, and the plugin never writes the ini.
+    """
+    inidict = getattr(getattr(config, '_parser', None), '_inidict', None)
+    if not inidict:
+        return
+    for name, default in (('tmp_path_retention_count', 1),
+                          ('tmp_path_retention_policy', 'failed')):
+        entry = inidict.get(name)
+        if entry is not None:
+            inidict[name] = (entry[0], entry[1], default)
+
+
+def _tests_isolation_basetemp_under_home(config) -> None:
+    """The wrapper's run home holds the run's pytest basetemp: one tree the wrapper cleans up.
+
+    Search: sandbox basetemp under run home, pytest worker dirs one tree cleanup.
+
+    Under the sandbox marker the session home is the wrapper's fresh temp dir; pointing
+    `config.option.basetemp` inside it puts everything pytest makes — the per-test homes, the
+    xdist worker dirs, the neutral cwd stand — under the one directory the wrapper removes when
+    the run passes, and keeps (minus the rest of the home) when it fails. An xdist worker
+    inherits the controller's basetemp and gets its own dir inside it, so no worker dir is left
+    outside the run tree. A run with its own `--basetemp` keeps it: the option was given, not
+    defaulted, and pytest never touches a user-named basetemp. A bare pytest run (no marker) is
+    left to pytest's own defaults — the numbered basetemp under the temp dir, which pytest itself
+    removes when the session passes under the strict policy.
+
+    Each pytest process gets its own dir under the run home's `basetemp`: pytest removes a given
+    basetemp on first use, so two processes sharing one home — a test launching a nested pytest
+    that keeps the run's HOME — must not share one dir, or the nested run removes the parent's
+    live tree. The process id makes the dir unique; the stable parent is the one the wrapper keeps
+    on a failed run and prints.
+    """
+    marker = os.environ.get(tests_sandbox.TESTS_SANDBOX_MARKER_ENV)
+    if marker != tests_sandbox.TESTS_SANDBOX_MARKER_BWRAP:
+        return
+    if getattr(config.option, 'basetemp', None):
+        return
+    basetemp = (config._clacoto_tests_home / tests_sandbox.TESTS_SANDBOX_BASETEMP_NAME
+                / str(os.getpid()))
+    config.option.basetemp = str(basetemp)
+    basetemp.mkdir(parents=True, exist_ok=True)
+
+
 # The home the pytest process started with — read at import, before any fixture has had a
 # chance to patch the environment. The session report compares the end state against it.
 _REAL_HOME = Path(os.environ.get('HOME') or Path.home()).expanduser()
@@ -521,6 +594,32 @@ def _clacoto_tmp_home(tmp_path_factory, monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def _clacoto_module_cache(request):
+    """A test's imports from its own temp tree do not outlive it.
+
+    Search: stale sys.modules after a temp dir is removed, per-test module cache isolation.
+
+    Strict retention removes a passed test's `tmp_path` dir at teardown, but the modules that test
+    imported from it (a generated project, a stand-in package) stay in `sys.modules` — the next
+    test importing the same name would resolve it against a deleted path. Popping every module
+    whose file lives under the session's basetemp keeps each test's imports to itself; the layer
+    under the checkout is outside that tree, so it stays cached and the run does not re-import it.
+    """
+    yield
+    factory = getattr(request.config, '_tmp_path_factory', None)
+    if factory is None:
+        return
+    try:
+        root = str(Path(factory.getbasetemp())) + os.sep
+    except (OSError, AttributeError):
+        return
+    for name, module in list(sys.modules.items()):
+        path = getattr(module, '__file__', None)
+        if path and Path(path).is_absolute() and str(Path(path)).startswith(root):
+            del sys.modules[name]
+
+
+@pytest.fixture(autouse=True)
 def _clacoto_console_env_guard(monkeypatch, request):
     """The launching console's markers are dropped: a suite run is a probe, not a person's session.
 
@@ -586,10 +685,12 @@ def _clacoto_tests_synthetic_home(home) -> bool:
 
     Inside the OS sandbox (the `bwrap` marker) the session's own home is a fresh temp tree by
     design, so the tempdir clause would silence every sandboxed run: there only a `pytest-of-`
-    fixture home marks a child run. Outside the sandbox the answer is the plain one.
+    fixture home — or a home under the run's `pytest-basetemp` — marks a child run. Outside the
+    sandbox the answer is the plain one.
     """
     parts = Path(home).parts
-    if any(one.startswith('pytest-of-') for one in parts):
+    if any(one.startswith('pytest-of-') or one == tests_sandbox.TESTS_SANDBOX_BASETEMP_NAME
+           for one in parts):
         return True
     if os.environ.get(tests_sandbox.TESTS_SANDBOX_MARKER_ENV) == tests_sandbox.TESTS_SANDBOX_MARKER_BWRAP:
         return False

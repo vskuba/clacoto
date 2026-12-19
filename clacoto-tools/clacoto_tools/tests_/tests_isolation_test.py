@@ -1,6 +1,7 @@
 """The proof that a suite launched from inside a foreign project is isolated: a real child pytest.
 
-Search: proof of session isolation, pytest launched from foreign project dir, caller env leak child.
+Search: proof of session isolation, pytest launched from foreign project dir, caller env leak
+child, strict tmp_path retention proof, basetemp under the run home.
 
 The isolation the plugin promises is checked the way a person would break it: a child `pytest`
 starts with `cwd` inside a stranger's project dir, its environment carrying what a project
@@ -266,6 +267,75 @@ def test_mem_cap_reads_the_run_cgroup(tmp_path):
                                             str(tmp_path / 'cg')) == 0.0
 
 
+# ── the tmp_path discipline ──
+
+_RETENTION_CHILD_TEST = '''
+def test_retention_and_basetemp(pytestconfig, tmp_path, tmp_path_factory):
+    base = tmp_path_factory.getbasetemp()
+    print('RETENTION', pytestconfig.getini('tmp_path_retention_count'),
+          pytestconfig.getini('tmp_path_retention_policy'))
+    print('BASETEMP', base)
+    print('TMPPATH', tmp_path)
+'''
+
+
+def test_retention_defaults_are_strict_and_the_basetemp_sits_under_the_run_home(tmp_path):
+    """The plugin's defaults reach a real pytest: one session kept, only the failed tests' dirs,
+    and under the sandbox the whole tmp tree lives in one basetemp inside the run home.
+
+    Search: strict retention defaults child proof, basetemp under the run home, one tree cleanup.
+    """
+    run = _retention_child(tmp_path)
+    assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]
+    printed = _retention_printed(run)
+    assert printed['RETENTION'] == '1 failed'                  # count 1, policy failed
+    # The basetemp sits under the run home's one basetemp dir (a per-process dir inside
+    # it): everything the run makes — homes, worker dirs, the test's own dir — is inside it.
+    run_tree = tmp_path / 'home' / 'basetemp'
+    assert Path(printed['BASETEMP']).is_relative_to(run_tree)
+    assert Path(printed['TMPPATH']).is_relative_to(printed['BASETEMP'])  # the test's dir inside it
+
+
+def test_a_suite_ini_overrides_still_win(tmp_path):
+    """A suite that names its own retention keeps it: the ini beats the plugin's registered
+    default — the plugin never writes the ini.
+
+    Search: ini override beats plugin default retention, suite own retention policy wins.
+    """
+    run = _retention_child(tmp_path, args=('-o', 'tmp_path_retention_policy=all',
+                                           '-o', 'tmp_path_retention_count=3'))
+    assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]
+    printed = _retention_printed(run)
+    assert printed['RETENTION'] == '3 all'                     # the suite's own values stand
+
+
+def test_xdist_workers_live_under_the_run_basetemp(tmp_path):
+    """An xdist run leaves its worker dirs — and each worker's per-test home — inside the run's
+    basetemp, so the one tree the wrapper cleans up holds the whole parallel run.
+
+    Search: xdist worker dirs under the run basetemp, parallel run one tree proof.
+    """
+    foreign = tmp_path / 'xdist-service'
+    foreign.mkdir()
+    home = tmp_path / 'home'
+    home.mkdir()
+    (foreign / 'conftest.py').write_text(
+        "pytest_plugins = ['clacoto.tests_.tests_isolation']\n", encoding='utf-8')
+    (foreign / 'test_w.py').write_text('def test_w0():\n    assert True\n'
+                                       'def test_w1():\n    assert True\n', encoding='utf-8')
+    env = {key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
+                                            'CLACOTO_TESTS_SANDBOX_REAL_HOME',
+                                            'CLACOTO_TESTS_SANDBOX_OFF') if key in os.environ}
+    env.update(HOME=str(home), PYTHONPATH=str(SRC), PYTHONDONTWRITEBYTECODE='1')
+    run = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                          '-n', '2', str(foreign / 'test_w.py')],
+                         cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
+    assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]
+    base = home / 'basetemp'
+    assert any(base.rglob('popen-gw*'))          # the xdist worker dirs are inside the tree
+    assert any(base.rglob('clacoto-home*'))      # each worker's per-test home too
+
+
 # ── the bench level ──
 
 _BENCH_CHILD_TEST = '''
@@ -348,3 +418,34 @@ def _bench_child(tmp_path, args=(), env_extra=None):
     return subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', *args,
                            str(foreign / 'test_bench_level.py')],
                           cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
+
+
+def _retention_child(tmp_path, args=()):
+    """A child pytest that prints its retention values and basetemp; the run is the answer.
+
+    Search: child pytest retention proof, basetemp under the run home child run.
+    """
+    foreign = tmp_path / 'retention-service'
+    foreign.mkdir()
+    home = tmp_path / 'home'
+    home.mkdir()
+    (foreign / 'conftest.py').write_text(
+        "pytest_plugins = ['clacoto.tests_.tests_isolation']\n", encoding='utf-8')
+    (foreign / 'test_retention.py').write_text(_RETENTION_CHILD_TEST, encoding='utf-8')
+    env = {key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
+                                            'CLACOTO_TESTS_SANDBOX_REAL_HOME',
+                                            'CLACOTO_TESTS_SANDBOX_OFF') if key in os.environ}
+    env.update(HOME=str(home), PYTHONPATH=str(SRC), PYTHONDONTWRITEBYTECODE='1')
+    return subprocess.run([sys.executable, '-m', 'pytest', '-q', '-s', '-p', 'no:cacheprovider',
+                           *args, str(foreign / 'test_retention.py')],
+                          cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
+
+
+def _retention_printed(run):
+    """The child's printed values as a dict: RETENTION, BASETEMP, TMPPATH.
+
+    Search: parse child pytest printed proof values.
+    """
+    return {word: rest for word, _, rest in
+            (line.partition(' ') for line in run.stdout.splitlines())
+            if word in ('RETENTION', 'BASETEMP', 'TMPPATH')}

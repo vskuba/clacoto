@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
 from pathlib import Path
 
@@ -396,3 +397,127 @@ def test_synthetic_home_rule_inside_the_sandbox(monkeypatch):
     assert iso._clacoto_tests_synthetic_home(child_home)
     monkeypatch.delenv(sandbox.TESTS_SANDBOX_MARKER_ENV, raising=False)
     assert iso._clacoto_tests_synthetic_home(sandbox_home)
+
+
+# ── cleanup and the orphan sweep ──
+
+@pytest.fixture(autouse=True)
+def sweep_on_a_temp_root(monkeypatch, tmp_path):
+    """The run tests never sweep the real temp dir: the sweep is proven on its own root below.
+
+    Search: hermetic sweep in run tests, temp root for the orphan sweep fixture.
+    """
+    real = sandbox.tests_sandbox_sweep_orphans
+
+    def sweep(root=None, hours=None):
+        return real(root or tmp_path / 'sweep-root', hours)
+
+    monkeypatch.setattr(sandbox, 'tests_sandbox_sweep_orphans', sweep)
+
+
+def test_write_pid_records_the_wrapper_pid(tmp_path):
+    """Every run root names its owner: the pid file carries the wrapper's process id.
+
+    Search: run root owner pid file, wrapper pid recorded for the sweep.
+    """
+    fresh = tmp_path / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'owner')
+    fresh.mkdir()
+    sandbox._tests_sandbox_write_pid(str(fresh))
+    assert (fresh / sandbox.TESTS_SANDBOX_PID_NAME).read_text().strip() == str(os.getpid())
+
+
+def test_sweep_removes_an_old_orphan_with_a_dead_pid(tmp_path):
+    """An old run root whose owner pid is dead is a wrapper that died before its cleanup: the
+    sweep removes it, and only it.
+
+    Search: orphan sweep removes dead pid run root, stale sandbox dir cleanup proof.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    dead = subprocess.Popen([sys.executable, '-c', 'pass'])
+    dead.wait()                                          # its pid is dead by the time we name it
+    orphan = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'dead-owner')
+    orphan.mkdir()
+    (orphan / sandbox.TESTS_SANDBOX_PID_NAME).write_text(f'{dead.pid}\n')
+    old = time.time() - (sandbox.TESTS_SANDBOX_ORPHAN_HOURS + 1) * 3600
+    os.utime(orphan, (old, old))
+    assert sandbox.tests_sandbox_sweep_orphans(root=root) == [str(orphan)]
+    assert not orphan.exists()
+
+
+def test_sweep_spares_a_live_runs_dir(tmp_path):
+    """The sweep never removes what a live run owns: a live pid holds its dir however old it is,
+    a fresh root is not an orphan yet, and a dir without the prefix is not the wrapper's.
+
+    Search: sweep spares live pid dir, young run root not an orphan, foreign dir untouched.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    live = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'live-owner')
+    live.mkdir()
+    (live / sandbox.TESTS_SANDBOX_PID_NAME).write_text(f'{os.getpid()}\n')  # this process lives
+    old = time.time() - (sandbox.TESTS_SANDBOX_ORPHAN_HOURS + 1) * 3600
+    os.utime(live, (old, old))                                 # old, but its owner is alive
+    young = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'young-owner')
+    young.mkdir()                                              # fresh: not an orphan yet
+    foreign = root / 'someone-elses-dir'
+    foreign.mkdir()                                            # no prefix: not the wrapper's
+    assert sandbox.tests_sandbox_sweep_orphans(root=root) == []
+    assert live.is_dir() and young.is_dir() and foreign.is_dir()
+
+
+def test_cleanup_keeps_only_the_basetemp_of_a_failed_run(tmp_path):
+    """A passed run leaves nothing; a failed run keeps only its basetemp — the failed tests'
+    dirs — and prints where they are; a crash before the child started removes the whole tree.
+
+    Search: cleanup pass removes whole tree, failed run keeps basetemp only, crash removes tree.
+    """
+    passed = tmp_path / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'passed')
+    passed.mkdir()
+    (passed / sandbox.TESTS_SANDBOX_BASETEMP_NAME / 'test_a').mkdir(parents=True)
+    sandbox._tests_sandbox_cleanup(str(passed), 0)
+    assert not passed.exists()                                # a passed run leaves nothing
+
+    failed = tmp_path / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'failed')
+    failed.mkdir()
+    (failed / sandbox.TESTS_SANDBOX_PID_NAME).write_text('1\n')
+    (failed / '.cache').mkdir()
+    kept = failed / sandbox.TESTS_SANDBOX_BASETEMP_NAME / 'test_failed'
+    kept.mkdir(parents=True)
+    sandbox._tests_sandbox_cleanup(str(failed), 1)
+    assert kept.is_dir()                                      # the failed tests' dir stays
+    assert [p.name for p in failed.iterdir()] == [sandbox.TESTS_SANDBOX_BASETEMP_NAME]
+
+    crashed = tmp_path / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'crashed')
+    crashed.mkdir()
+    (crashed / sandbox.TESTS_SANDBOX_BASETEMP_NAME / 'test_a').mkdir(parents=True)
+    sandbox._tests_sandbox_cleanup(str(crashed), sandbox.TESTS_SANDBOX_CRASH)
+    assert not crashed.exists()                               # a crash before the run removes all
+
+
+def test_run_failing_child_keeps_its_basetemp_and_prints_it(monkeypatch, tmp_path, capsys):
+    """A failing sandboxed run keeps the failed tests' dirs and prints where they are: the run
+    tree survives with only the basetemp inside, the rest of the home is removed.
+
+    Search: failing run keeps tmp_path dirs and prints location, sandbox run cleanup end to end.
+    """
+    monkeypatch.setenv(sandbox.TESTS_SANDBOX_MARKER_ENV, sandbox.TESTS_SANDBOX_MARKER_BWRAP)
+    proof = tmp_path / 'where.txt'
+    env = {**os.environ, 'CLACOTO_KEEP_PROOF': str(proof)}
+    code = sandbox.tests_sandbox_run(
+        [sys.executable, '-c',
+         'import os, pathlib\n'
+         'home = pathlib.Path(os.environ["HOME"])\n'
+         f'(home / "{sandbox.TESTS_SANDBOX_BASETEMP_NAME}" / "test_failed").mkdir(parents=True)\n'
+         '(home / ".cache").mkdir()\n'
+         'pathlib.Path(os.environ["CLACOTO_KEEP_PROOF"]).write_text(str(home))\n'
+         'raise SystemExit(1)'],
+        env=env)
+    assert code == 1
+    home = Path(proof.read_text())
+    keep = home / sandbox.TESTS_SANDBOX_BASETEMP_NAME
+    assert (keep / 'test_failed').is_dir()                    # the failed tests' dir stayed
+    assert [p.name for p in home.iterdir()] == [sandbox.TESTS_SANDBOX_BASETEMP_NAME]
+    err = capsys.readouterr().err
+    assert f'the run failed (exit 1)' in err
+    assert str(keep) in err                                   # where they are, printed
