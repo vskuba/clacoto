@@ -72,7 +72,7 @@ from clacoto.tool_.tool_find_journal import tool_find_journal_chain
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
 from clacoto.tool_.tool_find_rerank import tool_find_rerank_choices, tool_find_rerank_text
-from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_show
+from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
 
 TOOL_FIND_STEPS_PER_STEP = 4        # findings per step in the output: 2→4 gave +5 pp of visibility on dev for one line (07.12.2026);
                                     # a step moved by affinity prints one more — the move does not crowd out its own findings
@@ -323,16 +323,16 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
         result: what `tool_find_steps()` returned. Along the way of printing it is enriched with
             data for the search journal: every step gains `rerank` — the reranker's choice for
             this step (`tool_find_rerank_choice` or empty when the reranker did not work), and at
-            the chain level — `saved_recipe` — the top recipe finding (`tool_recipe_show` or empty).
+            the chain level — `saved_recipe` — the top recipe finding (`tool_recipe_block_show` or empty).
         roots: extra project roots — for the semantic top-up "by meaning:" block
             (`tool_find_semantic_hits`); empty — the top-up takes only the shared layer.
         query: the original query as a whole — for the stored-recipes block on top
-            (`tool_recipe_show`); empty — the recipes are searched by the glued step texts.
+            (`tool_recipe_block_show`); empty — the recipes are searched by the glued step texts.
         sem: an explicit call of the top-up on every step (`--sem`, like `--all`); by default the
             top-up is called lazily (`tool_find_semantic_needed`) — weak steps only.
 
     Returns:
-        str: the recipes block (`tool_recipe_show`, if any found) and under it the header
+        str: the recipes block (`tool_recipe_block_show`, if any found) and under it the header
         "Chain of N steps:" with `TOOL_FIND_STEPS_CAVEAT` — an honest warning that the chain is a
         sketch, not a plan; per step — a line with the chosen finding (weight, CLI mark, "in K/N
         wordings"), below — a run line when the finding has a `run` field (project roots), and
@@ -366,7 +366,7 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
     # The recipes block — above the chain: a ready chain for the whole task is worth more
     # than a sketch of steps. An empty string (no recipes or the switch off) — nothing is printed.
     whole = query or ' '.join(step['text'] for step in steps)
-    block, saved = tool_recipe_show(whole, roots=roots)
+    block, saved = tool_recipe_block_show(whole, roots=roots)
     if block:
         lines.append(block)
     result['saved_recipe'] = saved  # the best recipe — data for the journal, the print does not show it

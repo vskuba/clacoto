@@ -77,7 +77,7 @@ from clacoto.tool_.tool_find_affinity import tool_find_wraps
 # its own search into `search` (so local-module findings take part in the steps) and to give
 # its own findings the fields the chain reads — by the shared scorer (`_halves`), not a patch.
 from clacoto.tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
-from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_show
+from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
 
 # The semantic top-up ("by meaning:") is a shared addition to the chain and flat-list output;
 # its roots are its own and the shared layer (`_roots_all`), a vendored copy of the layer is not
@@ -292,7 +292,7 @@ class ToolFindProject(ABC):
 
         Returns:
             str: the header `Search roots: …` (local roots first, the shared layer last), below —
-            the stored-recipes block (if any were found, `tool_recipe_show`), below — the reason
+            the stored-recipes block (if any were found, `tool_recipe_block_show`), below — the reason
             the shared layer kept silent (when there was one), below — the ranked list, all rows
             by one weight. A weak query, like in the shared layer, ends with an honest warning
             and a map of namespaces and topics. On the way it remembers the top recipe in
@@ -321,7 +321,7 @@ class ToolFindProject(ABC):
         # Recipes above the ranked list: roots both local and shared, so the project chain is found
         # before the shared-layer chain at an equal measure. The top finding stays in `_saved_recipe`
         # — the shows journal (`main`) takes it from there.
-        recipe_block, self._saved_recipe = tool_recipe_show(query, roots=self._roots_all())
+        recipe_block, self._saved_recipe = tool_recipe_block_show(query, roots=self._roots_all())
         if recipe_block:
             blocks.append(recipe_block)
 

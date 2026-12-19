@@ -111,7 +111,7 @@ def test_failure_swallowed_with_one_warning(monkeypatch, tree, capsys):
 
     def boom(*args, **kwargs):
         raise RuntimeError('recipe search crashed')
-    monkeypatch.setattr(block, 'tool_recipe_hits', boom)
+    monkeypatch.setattr(block, 'tool_recipe_search_hits', boom)
 
     assert block.tool_recipe_block('screenshot', roots=[tree]) == ''
     captured = capsys.readouterr()

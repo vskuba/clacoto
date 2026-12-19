@@ -43,7 +43,7 @@ def test_kill_switch(monkeypatch, tree):
     """`TOOL_RECIPE=0` — the search is off: no hits, the block is an empty line."""
     monkeypatch.setenv(search.TOOL_RECIPE_ENV, '0')
     assert search.tool_recipe_enabled() is False
-    assert search.tool_recipe_hits('screenshot', roots=[tree], encoder=_fake_encoder) == []
+    assert search.tool_recipe_search_hits('screenshot', roots=[tree], encoder=_fake_encoder) == []
 
 
 def test_hits_rerank_path(tree):
@@ -51,8 +51,8 @@ def test_hits_rerank_path(tree):
     def rerank(query, texts):  # scores by content: the file loading order does not matter
         return [(i, 0.9 if 'screenshot' in text else 0.05) for i, text in enumerate(texts)]
 
-    hits = search.tool_recipe_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
-                                   rerank=rerank, use_rerank=True)
+    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
+                                          rerank=rerank, use_rerank=True)
     assert hits[0]['id'] == 'screenshot-to-telegram' and hits[0]['via'] == 'rerank'
     assert hits[0]['score'] == 0.9
     assert [hit['id'] for hit in hits] == ['screenshot-to-telegram']  # 0.05 < the threshold — cut off
@@ -60,30 +60,30 @@ def test_hits_rerank_path(tree):
 
 def test_hits_rerank_disabled_falls_to_rrf(tree):
     """`use_rerank=False` — RRF fusion: `via == 'rrf'`, a positive score, the lists are attached."""
-    hits = search.tool_recipe_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
-                                   use_rerank=False)
+    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
+                                          use_rerank=False)
     assert hits and hits[0]['via'] == 'rrf' and hits[0]['score'] > 0
     assert set(hits[0]['lists']) == {'lexical', 'semantic'}  # both lists gave the recipe
 
 
 def test_hits_rerank_none_falls_to_rrf(tree):
     """The reranker returned `None` (off or unavailable) — the RRF fallback without a crash."""
-    hits = search.tool_recipe_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
-                                   rerank=lambda q, texts: None, use_rerank=True)
+    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
+                                          rerank=lambda q, texts: None, use_rerank=True)
     assert hits and hits[0]['via'] == 'rrf'
 
 
 def test_hits_semantic_encoder_orders(tree):
     """The fake encoder Ordering: the recipe for the "screenshot and telegram" query ranks higher."""
-    hits = search.tool_recipe_hits('screen snapshot telegram', roots=[tree], encoder=_fake_encoder,
-                                   use_rerank=False)
+    hits = search.tool_recipe_search_hits('screen snapshot telegram', roots=[tree], encoder=_fake_encoder,
+                                          use_rerank=False)
     assert hits[0]['id'] == 'screenshot-to-telegram'  # the meaning matched, not only the lexicon
 
 
 def test_hits_no_recipes(tree):
     """No recipes folder at all — no hits, no exception: the ordinary state of a project."""
     shutil.rmtree(tree / '.recipe')
-    assert search.tool_recipe_hits('anything', roots=[tree], encoder=_fake_encoder) == []
+    assert search.tool_recipe_search_hits('anything', roots=[tree], encoder=_fake_encoder) == []
 
 
 def test_empty_folder_loads_no_model(tree):
@@ -97,7 +97,7 @@ def test_empty_folder_loads_no_model(tree):
         calls.append(len(texts))
         return [[1.0, 0.0] for _ in texts]
 
-    assert search.tool_recipe_hits('anything', roots=[tree], encoder=counting_encoder) == []
+    assert search.tool_recipe_search_hits('anything', roots=[tree], encoder=counting_encoder) == []
     assert not calls  # the fast path: the semantic branch and the model were never reached
 
 
@@ -107,8 +107,8 @@ def test_reads_only_the_project_folder(tree):
         'id': 'from-old-root', 'task': 'page screenshot page screenshot', 'phrases': [],
         'steps': [{'text': 'step', 'fn': 'web_/web_shot.py:web_shot_capture'}],
         'why': 'order', 'why_text': 'order matters'}, ensure_ascii=False) + '\n')
-    hits = search.tool_recipe_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
-                                   use_rerank=False)
+    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
+                                          use_rerank=False)
     assert hits and 'from-old-root' not in [hit['id'] for hit in hits]
 
 

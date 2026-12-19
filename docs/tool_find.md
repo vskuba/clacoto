@@ -722,7 +722,7 @@ there is no parsing of someone else's output by regularities at all; the hook re
   journal. The session table that shows the recipes graduated with the session machinery —
   `docs/ecosystem.md`.
 
-⚠ Records are written only by the points that print the result to the human: the `tool_recipe_show`
+⚠ Records are written only by the points that print the result to the human: the `tool_recipe_block_show`
 library (it is called from the library and from the CLI) and the `--map` branch — the journal does
 not write, otherwise the journal would be full of measurement runs and tests.
 

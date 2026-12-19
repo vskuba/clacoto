@@ -979,8 +979,8 @@ def _tool_find_search(ns) -> None:
     # inside `tool_find_steps_text` — here it is printed only for the flat output. The top
     # find goes into the search journal as a "saved recipe" — a recipe search would cost a
     # second trip to the reranker if it were called twice.
-    from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_show
-    block, saved = tool_recipe_show(query, roots=ns.root)
+    from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
+    block, saved = tool_recipe_block_show(query, roots=ns.root)
     if block:
         print()
         print(block)

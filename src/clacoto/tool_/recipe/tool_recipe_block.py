@@ -25,7 +25,7 @@ is counted (`tool_usage_log('recipe', …)`), and a counting failure does not br
 recipes are shown regardless of whether the journal write succeeded.
 
 The search takes not only the block text but also the top hit (the journal records it as a
-"saved recipe"): `tool_recipe_show` returns `(text, hit)` in one call — a repeated recipe search
+"saved recipe"): `tool_recipe_block_show` returns `(text, hit)` in one call — a repeated recipe search
 would cost a second trip to the reranker.
 
     print(tool_recipe_block('take a screenshot of a page and send it to telegram'))
@@ -44,7 +44,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path
 
-from clacoto.tool_.recipe.tool_recipe_search import TOOL_RECIPE_TOP, tool_recipe_enabled, tool_recipe_hits
+from clacoto.tool_.recipe.tool_recipe_search import TOOL_RECIPE_TOP, tool_recipe_enabled, tool_recipe_search_hits
 
 TOOL_RECIPE_HEADER_RERANK = 'recipes (reranker):'         # the ordering came from the reranker
 TOOL_RECIPE_HEADER_RRF = 'recipes (without a reranker):'  # RRF fallback: no reranker
@@ -55,8 +55,8 @@ TOOL_RECIPE_DEAD_MARK = '⚠ step is outdated'              # the step function 
 _BLOCK_WARNED = False
 
 
-def tool_recipe_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
-                     encoder=None, rerank=None, use_rerank=None) -> tuple:
+def tool_recipe_block_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
+                           encoder=None, rerank=None, use_rerank=None) -> tuple:
     """The recipes of a task — both the block text and the top hit: printing and the journal take the same thing.
 
     Search: recipes of a task for printing and journal, show the recipe block and top hit, what recipes match this run
@@ -72,7 +72,7 @@ def tool_recipe_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
     Returns:
         tuple[str, dict]: `(block, hit)` — the block for printing (the header and the recipes
         with steps; on the `TOOL_RECIPE=0` switch, on an empty list and on any failure — an empty
-        line, the failure — one line in stderr) and the top hit of `tool_recipe_hits` whole (its
+        line, the failure — one line in stderr) and the top hit of `tool_recipe_search_hits` whole (its
         header and similarity go into the search journal as a "saved recipe"); on the same switch,
         empty list and failure — `None` instead of the hit.
 
@@ -83,8 +83,8 @@ def tool_recipe_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
     if not tool_recipe_enabled():
         return '', None
     try:
-        hits = tool_recipe_hits(query, roots=roots, limit=limit, encoder=encoder,
-                                rerank=rerank, use_rerank=use_rerank)
+        hits = tool_recipe_search_hits(query, roots=roots, limit=limit, encoder=encoder,
+                                       rerank=rerank, use_rerank=use_rerank)
         if not hits:
             return '', None
         _tool_recipe_log_shown(hits)
@@ -111,10 +111,10 @@ def tool_recipe_block(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
     Returns:
         str: the header and the recipes with steps; on the `TOOL_RECIPE=0` switch, on an empty
         list and on any failure — an empty line (the failure — one line in stderr).
-        The text and the hit — `tool_recipe_show`; the block — only its text.
+        The text and the hit — `tool_recipe_block_show`; the block — only its text.
     """
-    return tool_recipe_show(query, roots=roots, limit=limit, encoder=encoder,
-                            rerank=rerank, use_rerank=use_rerank)[0]
+    return tool_recipe_block_show(query, roots=roots, limit=limit, encoder=encoder,
+                                  rerank=rerank, use_rerank=use_rerank)[0]
 
 
 # ── implementation details ──

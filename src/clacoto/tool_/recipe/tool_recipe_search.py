@@ -24,7 +24,7 @@ A failure of any branch does not sink the search: the lexical branch works witho
 numpy, the semantic one without an encoder, the reranker without a network; the recipe
 block prints empty when everything is silent.
 
-    hits = tool_recipe_hits('take a screenshot of a page and send it to telegram')
+    hits = tool_recipe_search_hits('take a screenshot of a page and send it to telegram')
 
 Search: recipe search; find a tool chain; recipe ranking; lexical and semantic recipes.
 """
@@ -71,8 +71,8 @@ def tool_recipe_enabled() -> bool:
     return os.environ.get(TOOL_RECIPE_ENV, '1').strip() != '0'
 
 
-def tool_recipe_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
-                     encoder=None, rerank=None, use_rerank=None) -> list[dict]:
+def tool_recipe_search_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
+                            encoder=None, rerank=None, use_rerank=None) -> list[dict]:
     """Recipes for a query: a list of `{…recipe, score, via, lists}`, the best first.
 
     Search: recipes matching a query ranked best first, find recipes for a task, recipe search hits with score
