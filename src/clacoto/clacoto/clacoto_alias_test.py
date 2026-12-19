@@ -7,6 +7,7 @@ record shape, the lookup folding, the warn-once valve, the docs drift, and the s
 """
 import datetime
 import re
+import types
 from pathlib import Path
 
 import clacoto_path
@@ -268,6 +269,66 @@ def test_expired_reports_only_past_dates():
         ca.CLACOTO_ALIASES = saved
 
 
+def test_every_row_carries_a_removal_date():
+    """No base row is undated: an alias without a deadline is a bridge with no end.
+
+    Wave 3 of the temporary-code sweep dated the whole registry — 2027-01-15 the no-consumer set,
+    2027-02-15 the project_ai* brand surface with SQLLITE3_DIR and `/tool-stats`, 2027-03-15 the
+    unmigrated-tree reads and the statistics folds, 2027-06-15 the address folds. A row that fits
+    none of them states its own event rather than joining the undated set, so the count of undated
+    rows stays zero.
+    """
+    rows = clacoto_alias_rows()
+    assert rows
+    undated = [row.old for row in rows if not row.remove_after]
+    assert not undated, f'rows without a remove_after: {undated}'
+    assert all(_ISO.match(row.remove_after) for row in rows)
+    assert clacoto_alias_expired() == []              # a date already past would hold the deploy
+
+
+def test_env_rows_take_their_dates_from_the_env_registry():
+    """An env row's dates are declared with its rename, in `config_env` — never copied here.
+
+    `ConfigEnvVar.replaces` says which name is a fallback of which, `renamed_on` and `remove_after`
+    date it; the derived row carries the same pair. The map of env dates this replaced had already
+    drifted into a second place where the same fact lived.
+    """
+    from clacoto.config_.config_env import CONFIG_ENV_VARS
+
+    dated = {var.name: var for var in CONFIG_ENV_VARS if var.replaces}
+    assert dated, 'the env registry declares no fallback'
+    for name, var in dated.items():
+        assert var.renamed_on and var.remove_after, name
+        assert var.renamed_on < var.remove_after, name
+    env = {row.old: row for row in clacoto_alias_rows(kind='env-var')}
+    for var in dated.values():
+        row = env.get(var.name) or env.get(var.replaces)       # a shape family names the pattern
+        assert row is not None, var.name
+        assert row.since == var.renamed_on, var.name
+        assert row.remove_after == var.remove_after, var.name
+    assert not hasattr(ca, '_CLACOTO_ALIAS_ENV_SINCE')
+
+
+def test_the_wall_fires_on_a_fake_clock(monkeypatch):
+    """One day past the earliest date the wall speaks, and it speaks of that bucket only.
+
+    A fake clock rather than an edited row: which row carries which date is the registry's
+    business, this seam only answers to it. `clacoto_alias_expired` is what the precheck `alias`
+    check and the `code_lint` `alias_use` wall read, so the test is the wall being armed.
+    """
+    class _ClockDate:
+        @classmethod
+        def today(cls):
+            return datetime.date(2027, 1, 16)
+
+    earliest = min(row.remove_after for row in clacoto_alias_rows())
+    assert ca.clacoto_alias_expired() == []                    # nothing is due today
+    monkeypatch.setattr(ca, 'datetime', types.SimpleNamespace(date=_ClockDate))
+    expired = ca.clacoto_alias_expired()
+    assert expired, 'the dated registry gives no wall at all'
+    assert {row.remove_after for row in expired} == {earliest}
+
+
 def test_cli_of_lookup(capsys):
     """--of prints the row for a known name (exit 0) and says so for an unknown one (exit 1)."""
     assert ca._main(['--of', 'project_root']) == 0
@@ -295,7 +356,9 @@ def test_env_reader_warns_when_the_old_name_supplies_the_value(monkeypatch, caps
     monkeypatch.setenv('PROJECT_AI_NAME', 'demo')
     ca._clacoto_alias_warn_reset()
     assert clacoto_env_value('CLACOTO_NAME') == 'demo'
-    assert 'deprecated: PROJECT_AI_NAME -> CLACOTO_NAME (env-var)' in capsys.readouterr().err
+    # the line shape, not the date: every row is dated now, and which date is the registry's
+    err = capsys.readouterr().err
+    assert 'deprecated: PROJECT_AI_NAME -> CLACOTO_NAME (env-var' in err
 
 
 def test_env_reader_is_silent_when_the_new_name_supplies_the_value(monkeypatch, capsys):

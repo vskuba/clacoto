@@ -9,6 +9,12 @@ A `*` in a name is a family: an open set derived at run time, matched with `fnma
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
 
+A `Replaces` entry is a deprecated name kept as a fallback, or a family that answers for an
+old shape; its dates ride on the same entry (`renamed_on`, `remove_after`) and the dated
+view of them is `docs/alias_registry.md`, the page of every deprecated name the layer
+still answers to. A passed date is a wall: the precheck `alias` stop, the `code_lint`
+`alias_use` stop.
+
 An extension declares its own variables through the `clacoto_env` entry-point group
 or, when it plugs in by path and has no package metadata, through a committed
 `.clacoto/env.json` at its repo root; the lint knows them at run time, but they are

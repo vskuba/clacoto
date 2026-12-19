@@ -16,8 +16,9 @@ from it, a generated docs page (`docs/alias_registry.md`), and gates that hold t
 * **Here, as data:** function/object aliases, re-export shim modules, constant rebinds, door
   functions, entry-point shims and markers, layout directories, hook renames, codemod pairs.
 * **Env rows — derived, never copied:** an env rename is registered in `config_.config_env` itself
-  (the `ConfigEnvVar.replaces` field); `clacoto_alias_rows` imports the registry and derives the
-  env rows at call time. The env docs page gets a `Replaces` column from the same field.
+  (the `ConfigEnvVar.replaces` field) and dated there too (`renamed_on`, `remove_after`);
+  `clacoto_alias_rows` imports the registry and derives the env rows at call time. The env docs
+  page gets a `Replaces` column from the same field.
 * **`clacoto_path` rows — derived by reference:** the package renames (`CLACOTO_PATH_RENAMED`),
   the former-address folds (`_LEGACY_MODULE_PREFIXES`) and the gate-stats fold live in the
   bootstrap `clacoto_path.py`; the rows are derived from those tables through a **lazy import**
@@ -32,6 +33,18 @@ from it, a generated docs page (`docs/alias_registry.md`), and gates that hold t
   `where` against its own tree, so a folded foreign path would stop the base over another
   repository's debt. This is the documented way a plugin-side bridge stops being invisible
   **without a plugin name in the base** (rules 5/6, `docs/ecosystem.md` §3.7).
+
+## Every row carries a date
+
+Every row of the base registry has a `remove_after`: an undated row is a bridge with no end, and
+nothing on the tree ever has to say why an old name still answers. Wave 3 of the temporary-code
+sweep dated the whole registry, and a date names the event its removal waits for — a consumer copy
+bumping its pinned `.clacoto/core`, a layout sweep, one quiet window of the usage journal — so the
+wall that fires when the date passes (`clacoto_alias_expired`, the precheck `alias` stop, the
+`code_lint` `alias_use` stop) says what to check, not merely that time went by. A row whose date
+passes is either removed or pushed with a reason written into its note; the date is never emptied
+to make a finding go away. A plugin's own rows are held to the same by that plugin's suite
+(`docs/ecosystem.md` §3.7).
 
 ## The readers
 
@@ -73,21 +86,10 @@ from clacoto.config_.config_env import CONFIG_ENV_VARS
 CLACOTO_ALIAS_KINDS = ('function', 'module', 'cct-command', 'env-var', 'hook',
                        'entry-point', 'layout', 'constant')
 
-# The env fallback dates: the commit the rename landed (git log -S). The env rows themselves are
-# derived from config_env.replaces; only their `since` metadata lives here, so config_env stays
-# a plain declaration with one extra field.
-_CLACOTO_ALIAS_ENV_SINCE = {
-    'PROJECT_AI_NAME': '2026-12-10',
-    'PROJECT_AI_*': '2026-12-10',
-    'PROJECT_AI_PYTHON': '2026-12-12',
-    'CLACOTO_PLUGIN_PYTHON': '2026-12-12',
-    'CLACOTO_PLUGIN_EVERYWHERE': '2026-12-12',
-    'LLM_*_API_URL': '2026-12-15',
-    'SQLLITE3_DIR': '2026-12-17',
-}
-
 # The reader seam where each old env name still supplies a value (the `where` of the derived row).
 # The declaring entry's owner is the place to ask; this is the place the fallback actually runs.
+# The env DATES are not here: `ConfigEnvVar.renamed_on` and `.remove_after` carry them, so an env
+# rename is declared and dated in one file and this registry only derives the row from it.
 _CLACOTO_ALIAS_ENV_WHERE = {
     'PROJECT_AI_NAME': 'project/project_files.py:770',
     'PROJECT_AI_*': 'project/project.py:112',
@@ -117,6 +119,25 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'web_.web_rpc': '2026-12-18',
                                    'clacoto.clacoto_model_guard': '2026-12-18'}
 
+# The removal dates of the derived `clacoto_path` rows, one per fold family.
+#
+# `_CLACOTO_ALIAS_PATH_UNTIL` — the address folds (`CLACOTO_PATH_RENAMED`, its namesake module, and
+# with them `clacoto_path_alias_install`). The date is an anchor, not the reason: the folds go when
+# (a) the last short-name import is gone — `claude-shell/src/cli.py` and this layer's own files —
+# and (b) one release passes with no alias line in the usage journal of `clacoto` and of the four
+# consumer repos. Those repos pin `.clacoto/core` behind the release that renamed the addresses,
+# so a cut before their bump is invisible until it is fatal — hence a date a quarter out, with the
+# event written into the note rather than a calendar alone.
+#
+# `_CLACOTO_ALIAS_STATS_UNTIL` — the folds of former *statistics* addresses
+# (`_LEGACY_MODULE_PREFIXES`, the gate-stats fold). They answer for records the journal wrote under
+# an old address; the journal keeps `CLACOTO_JOURNAL_DAYS` (90) of segments, so every pre-2026-12-13
+# record is out of the window by 2027-03-13. Nothing else reads them either: the word-boundary scan
+# of the six checkouts and the sibling projects (2026-12-19) found no code reference to
+# `claude_.hook`, `claude_.plugin` or `claude_.claude_ext`.
+_CLACOTO_ALIAS_PATH_UNTIL = '2027-06-15'
+_CLACOTO_ALIAS_STATS_UNTIL = '2027-03-15'
+
 
 class DeprecatedAlias(NamedTuple):
     """One deprecated alias: the old name, its replacement, where it lives, and its dates.
@@ -125,8 +146,13 @@ class DeprecatedAlias(NamedTuple):
     hook stem, a directory); `new` the canonical replacement. `where` is `package/module.py:line`
     relative to `src/clacoto` (or a root-relative path for `clacoto_path.py`, `hooks/`, `scripts/`,
     `bin/`). `since` is the YYYY-MM-DD the rename landed; `remove_after` the YYYY-MM-DD past which
-    the alias may be removed ('' — no date set, the alias stays until a consumer is found).
-    `note` carries the callers / the removal precondition.
+    the alias may be removed. `note` carries the callers / the removal precondition — the event the
+    date stands for, so a wall that fires names what to check, not merely that time passed.
+
+    A date is expected of every row: `clacoto_alias_test` holds the base rows to one, and a plugin
+    row is held to the same by its own suite (rules 5/6, `docs/ecosystem.md` §3.7). `''` survives in
+    the shape only as the allowance for a row whose deadline is genuinely not settled yet; a row of
+    this file never uses it.
     """
 
     old: str
@@ -143,157 +169,209 @@ class DeprecatedAlias(NamedTuple):
 CLACOTO_ALIASES = (
     # — functions / objects: the moved layout resolver (project.py, the core/tools split) —
     DeprecatedAlias('project_root', 'config_root_project_root', 'function',
-                    'project/project.py:73', '2026-12-16', '',
-                    'still the layer\'s own primary name; 17 files import it from project.project'),
+                    'project/project.py:73', '2026-12-16', '2027-06-15',
+                    'the layer\'s own primary name today: 13 files import it from project.project, and eight '
+                    'consumer repos name it; the rebind goes with the address folds, once the layer and the '
+                    'pinned copies import config_root_project_root'),
     DeprecatedAlias('project_main_root', 'config_root_main_root', 'function',
-                    'project/project.py:74', '2026-12-16', '', ''),
+                    'project/project.py:74', '2026-12-16', '2027-01-15',
+                    'no code reader — only three docs name it (clacoto.md, project_runtime.md, '
+                    'uvicorn_dev.md); re-point them with the cut'),
     DeprecatedAlias('project_layer_up', 'config_root_layer_up', 'function',
-                    'project/project.py:75', '2026-12-16', '', ''),
+                    'project/project.py:75', '2026-12-16', '2027-01-15',
+                    'no reader anywhere (scan of the six repos and the siblings, 2026-12-19)'),
     DeprecatedAlias('project_layer_checkout', 'config_root_layer_checkout', 'function',
-                    'project/project.py:76', '2026-12-16', '', ''),
+                    'project/project.py:76', '2026-12-16', '2027-01-15',
+                    'no reader anywhere (scan of the six repos and the siblings, 2026-12-19)'),
     DeprecatedAlias('project_tools_find_local', 'tool_find_project_local_find', 'function',
                     'project/project_tools.py:2422', '2026-12-15', '2027-01-15',
                     'no callers in repo; kept for older pinned consumer copies'),
     DeprecatedAlias('project_tools_local_find', 'tool_find_project_local_find', 'function',
-                    'project/project_tools.py:2422', '2026-12-18', '',
+                    'project/project_tools.py:2422', '2026-12-18', '2027-06-15',
                     'the local scorer moved to the tool_ floor (project < tool_); cashier-service-ai '
-                    'clacoto_find.py imports the old name — a lazy door answers it'),
+                    'clacoto_find.py imports the old name — the lazy door answers it until that project '
+                    're-points'),
     # — doors: a public function under the old name whose body moved to a tool package —
     DeprecatedAlias('mysql_seed_split', 'sql_split_statements', 'function',
-                    'mysql_/mysql_seed.py:96', '2026-10-05', '',
-                    'a door: two projects call it — find them via the usage journal before removal'),
+                    'mysql_/mysql_seed.py:96', '2026-10-05', '2027-03-15',
+                    'a door: no code caller outside clacoto and no hit for the name in the usage journal '
+                    '(checked 2026-12-19); the removal day re-runs `cct stats` for a quiet window'),
     DeprecatedAlias('tool_typo_prose', 'text_prose_lines', 'function',
-                    'tool_/tool_typo.py:117', '2026-12-16', '',
-                    'a door with root-aiming of its own, not a pure alias; docs and tests call it'),
+                    'tool_/tool_typo.py:117', '2026-12-16', '2027-01-15',
+                    'a door with root-aiming of its own, not a pure alias; docs/tool_typo.md already '
+                    're-points to text_prose_lines, so only the test twin is left'),
     # — the recipe store reader/writer (the file-prefix rule: tool_recipe_store_*) —
     DeprecatedAlias('tool_recipe_load', 'tool_recipe_store_load', 'function',
-                    'tool_/recipe/tool_recipe_store.py:313', '2026-12-17', '',
-                    'the store reader; internal callers migrated, external consumers may still import it'),
+                    'tool_/recipe/tool_recipe_store.py:313', '2026-12-17', '2027-03-15',
+                    'the store reader; the in-tree callers are migrated, external code may still import it '
+                    '— the cut waits for one journal window (90 days) with no hit for the old name'),
     DeprecatedAlias('tool_recipe_save', 'tool_recipe_store_save', 'function',
-                    'tool_/recipe/tool_recipe_store.py:314', '2026-12-17', '',
-                    'the store writer; external consumers may still import it'),
+                    'tool_/recipe/tool_recipe_store.py:314', '2026-12-17', '2027-03-15',
+                    'the store writer; external consumers may still import it — one journal window (90 '
+                    'days) with no hit for the old name is the precondition'),
     DeprecatedAlias('tool_recipe_dir', 'tool_recipe_store_dir', 'function',
-                    'tool_/recipe/tool_recipe_store.py:315', '2026-12-17', '',
-                    'the legacy recipes folder resolver; external consumers may still import it'),
+                    'tool_/recipe/tool_recipe_store.py:315', '2026-12-17', '2027-03-15',
+                    'the legacy recipes folder resolver; no code reader is left in the six repos or the '
+                    'siblings (2026-12-19), external code may still import it'),
     # — the placement-audit renames: ai_.ai_thread moved to ai_/framework —
     DeprecatedAlias('ai_thread_framework_run', 'ai_framework_dispatch_run', 'function',
-                    'ai_/framework/ai_framework_dispatch.py:173', '2026-12-17', '',
-                    'consumer workers and main_* import it via ai.ai_thread; the module fold answers'),
+                    'ai_/framework/ai_framework_dispatch.py:173', '2026-12-17', '2027-06-15',
+                    'consumer workers and main_* import it via ai.ai_thread; the name goes with that fold, '
+                    'when the consumer copies bump past the rename'),
     DeprecatedAlias('backup_engine_dump', 'mysql_backup_dump', 'function',
-                    'mysql_/mysql_backup.py:73', '2026-12-17', '',
-                    'consumer panel_backup_api modules import it via mysql_.backup_engine'),
+                    'mysql_/mysql_backup.py:73', '2026-12-17', '2027-06-15',
+                    'consumer panel_backup_api modules import it via mysql_.backup_engine; it goes with '
+                    'that fold'),
     DeprecatedAlias('backup_engine_restore', 'mysql_backup_restore', 'function',
-                    'mysql_/mysql_backup.py:74', '2026-12-17', '',
-                    'consumer panel_backup_api modules import it via mysql_.backup_engine'),
+                    'mysql_/mysql_backup.py:74', '2026-12-17', '2027-06-15',
+                    'consumer panel_backup_api modules import it via mysql_.backup_engine; it goes with '
+                    'that fold'),
     DeprecatedAlias('sql_export_value', 'mysql_export_value', 'function',
-                    'mysql_/mysql_export.py:66', '2026-12-17', '',
-                    'consumer panel_seed_api and mysql_carry import it via mysql_.sql_export'),
+                    'mysql_/mysql_export.py:66', '2026-12-17', '2027-06-15',
+                    'consumer panel_seed_api and mysql_carry import it via mysql_.sql_export; it goes with '
+                    'that fold'),
     DeprecatedAlias('sql_export_tables', 'mysql_export_tables', 'function',
-                    'mysql_/mysql_export.py:67', '2026-12-17', '',
-                    'the pymysql dump fallback calls it; external callers via mysql_.sql_export'),
+                    'mysql_/mysql_export.py:67', '2026-12-17', '2027-06-15',
+                    'the pymysql dump fallback calls it; external callers via mysql_.sql_export, so it goes '
+                    'with that fold'),
     DeprecatedAlias('AbstractRepository', 'MysqlRepository', 'function',
-                    'mysql_/mysql_repository.py:221', '2026-12-17', '',
-                    'consumer repositories subclass it via mysql_.repository.abstract_repository'),
+                    'mysql_/mysql_repository.py:221', '2026-12-17', '2027-06-15',
+                    'consumer repositories subclass it via mysql_.repository.abstract_repository; it goes '
+                    'with that fold'),
     DeprecatedAlias('sqllite3_llm_short_memory_init', 'ai_memory_short_init', 'function',
-                    'ai_/ai_memory_short.py:117', '2026-12-17', '',
-                    'the short memory moved to ai_; old callers via sqllite3.sqllite3_llm_short_memory'),
+                    'ai_/ai_memory_short.py:117', '2026-12-17', '2027-01-15',
+                    'the short memory moved to ai_; no reader of the old name is left in the six repos, the '
+                    'siblings or the journal (2026-12-19)'),
     DeprecatedAlias('sqllite3_llm_short_memory_message_add', 'ai_memory_short_message_add', 'function',
-                    'ai_/ai_memory_short.py:118', '2026-12-17', '', ''),
+                    'ai_/ai_memory_short.py:118', '2026-12-17', '2027-01-15',
+                    'no reader of the old name anywhere (2026-12-19)'),
     DeprecatedAlias('sqllite3_llm_short_memory_messages', 'ai_memory_short_messages', 'function',
-                    'ai_/ai_memory_short.py:119', '2026-12-17', '', ''),
+                    'ai_/ai_memory_short.py:119', '2026-12-17', '2027-01-15',
+                    'no reader of the old name anywhere (2026-12-19)'),
     DeprecatedAlias('email_make', 'email_address_from_name', 'function',
-                    'email_/email_address.py:194', '2026-12-17', '',
-                    'consumers import email_make/email_local via email_.email_'),
+                    'email_/email_address.py:194', '2026-12-17', '2027-06-15',
+                    'CyberAi imports it via email_.email_; the name goes with that fold'),
     DeprecatedAlias('email_local', 'email_address_local', 'function',
-                    'email_/email_address.py:195', '2026-12-17', '', ''),
+                    'email_/email_address.py:195', '2026-12-17', '2027-06-15',
+                    'CyberAi imports it via email_.email_; the name goes with that fold'),
     DeprecatedAlias('email_latin', 'email_address_latin', 'function',
-                    'email_/email_address.py:196', '2026-12-17', '', ''),
+                    'email_/email_address.py:196', '2026-12-17', '2027-01-15',
+                    'no reader of the old name anywhere (2026-12-19); the twins stay with the fold'),
     # — cct command short names —
     DeprecatedAlias('/tool-stats', 'cct stats', 'cct-command',
-                    'hooks/claude_hook/claude_hook_tool_stats.py:41', '2026-12-17', '',
-                    'the hook slash command stays live; cct stats is the canonical short entry'),
+                    'hooks/claude_hook/claude_hook_tool_stats.py:41', '2026-12-17', '2027-02-15',
+                    'the hook slash command stays live; cct stats is the canonical short entry. The cut: '
+                    'the /tool-stats hook command goes, and with it the dashboard legacy render path'),
     # — constants re-exported under the old name —
     DeprecatedAlias('PROJECT_AI_DIR', 'CLACOTO_DIR', 'constant',
-                    'config_/config_root.py:170', '2026-12-10', '',
-                    're-exported through project.project; project_compat_test asserts the identity'),
+                    'config_/config_root.py:170', '2026-12-10', '2027-02-15',
+                    're-exported through project.project; project_compat_test asserts the identity and goes '
+                    'with the row — the brand-era name, cut with the rest of project_ai*'),
     DeprecatedAlias('PROJECT_AI_ENTRY', 'CLACOTO_ENTRY', 'constant',
-                    'config_/config_root.py:171', '2026-12-10', '', ''),
+                    'config_/config_root.py:171', '2026-12-10', '2027-02-15',
+                    'project_compat_test pins it; cut with the rest of the project_ai* surface'),
     DeprecatedAlias('PROJECT_AI_ARTIFACT_DIRS', 'CLACOTO_ARTIFACT_DIRS', 'constant',
-                    'config_/config_root.py:172', '2026-12-10', '', ''),
+                    'config_/config_root.py:172', '2026-12-10', '2027-02-15',
+                    'project_compat_test pins it; cut with the rest of the project_ai* surface'),
     DeprecatedAlias('PROJECT_TOOLS_ENTRY', 'CLACOTO_ENTRY', 'constant',
                     'project/project_tools.py:96', '2026-12-10', '2027-01-15',
                     'zero callers — nothing reads it; immediate removal candidate'),
     DeprecatedAlias('AI_FRAMEWORK_QUEUE_TTL', 'AI_FRAMEWORK_DISPATCH_QUEUE_TTL', 'constant',
-                    'ai_/framework/ai_framework_dispatch.py:174', '2026-12-17', '',
-                    'a consumer test imports it via ai.ai_thread'),
+                    'ai_/framework/ai_framework_dispatch.py:174', '2026-12-17', '2027-06-15',
+                    'a consumer test imports it via ai.ai_thread, and consumer code names it; it goes with '
+                    'that fold, when the consumer copies bump'),
     DeprecatedAlias('BACKUP_ENGINE_DUMP_TIMEOUT', 'MYSQL_BACKUP_DUMP_TIMEOUT', 'constant',
-                    'mysql_/mysql_backup.py:75', '2026-12-17', '', ''),
+                    'mysql_/mysql_backup.py:75', '2026-12-17', '2027-06-15',
+                    'consumer code names it via mysql_.backup_engine; it goes with that fold'),
     DeprecatedAlias('BACKUP_ENGINE_RESTORE_TIMEOUT', 'MYSQL_BACKUP_RESTORE_TIMEOUT', 'constant',
-                    'mysql_/mysql_backup.py:76', '2026-12-17', '', ''),
+                    'mysql_/mysql_backup.py:76', '2026-12-17', '2027-06-15',
+                    'consumer code names it via mysql_.backup_engine; it goes with that fold'),
     # — hook renames —
     DeprecatedAlias('claude_gate_*_seen.json', 'claude_hook_gate_*_seen.json', 'hook',
-                    'hooks/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '',
-                    'one release read-old-write-new (_seen_legacy)'),
+                    'hooks/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '2027-02-15',
+                    'one release read-old-write-new (_seen_legacy). Old-name `*_seen.json` files are still '
+                    'under the hook cache today, so the lift goes once a release has rewritten them — the '
+                    'cost is one re-ask per project'),
     # — entry points: the bash shim and the migration markers —
     DeprecatedAlias('project_ai_setup', 'cct_setup', 'entry-point',
-                    'project/bin/project_ai_setup:1', '2026-12-14', '',
-                    'one-line bash exec shim; kept for unmigrated settings.json hook paths'),
+                    'project/bin/project_ai_setup:1', '2026-12-14', '2027-02-15',
+                    'one-line bash exec shim; kept for unmigrated settings.json hook paths — no '
+                    'settings.json on this machine names it (2026-12-19), the owner\'s other hosts must be '
+                    'swept before the cut'),
     DeprecatedAlias('bin/project_ai', 'cct', 'entry-point',
-                    'config_/config_root.py:166', '2026-12-10', '',
-                    'migration marker (PROJECT_LEGACY_ENTRY); migrate removes it'),
+                    'config_/config_root.py:166', '2026-12-10', '2027-02-15',
+                    'migration marker (PROJECT_LEGACY_ENTRY); migrate removes it, and no checkout on this '
+                    'machine still carries the file (2026-12-19)'),
     DeprecatedAlias('project_ai/bin/project_ai', 'cct', 'entry-point',
-                    'config_/config_root.py:165', '2026-12-10', '',
-                    'migration marker (CLACOTO_LEGACY_ENTRY)'),
+                    'config_/config_root.py:165', '2026-12-10', '2027-02-15',
+                    'migration marker (CLACOTO_LEGACY_ENTRY); no checkout on this machine carries it '
+                    '(2026-12-19)'),
     DeprecatedAlias('.clacoto/bin/cct', 'cct', 'entry-point',
-                    'config_/config_root.py:164', '2026-12-12', '',
-                    'survives only as a non-migrated-layout marker (CLACOTO_ENTRY)'),
+                    'config_/config_root.py:164', '2026-12-12', '2027-03-15',
+                    'survives only as a non-migrated-layout marker (CLACOTO_ENTRY); the date is the layout '
+                    'sweep of the last unmigrated tree, with py_modules and _MARKER_OLD'),
     # — layout directories —
     DeprecatedAlias('project_ai/', '.clacoto/', 'layout',
-                    'config_/config_root.py:135', '2026-12-10', '',
-                    'CLACOTO_LEGACY_DIR; read until migrate --layout'),
+                    'config_/config_root.py:135', '2026-12-10', '2027-02-15',
+                    'CLACOTO_LEGACY_DIR; the folder is absent in every checkout on this machine '
+                    '(2026-12-19), so the read goes with the rest of the project_ai* surface'),
     DeprecatedAlias('src/', '.clacoto/tools/', 'layout',
-                    'config_/config_root.py:146', '2026-12-10', '',
-                    'PROJECT_LEGACY_TOOLS_DIR; the former project tools floor'),
+                    'config_/config_root.py:146', '2026-12-10', '2027-02-15',
+                    'PROJECT_LEGACY_TOOLS_DIR; the former project tools floor, read until `cct migrate '
+                    '--layout` moves a project\'s topics into .clacoto/tools/'),
     DeprecatedAlias('.clacoto/src/', '.clacoto/tools/', 'layout',
-                    'config_/config_root.py:130', '2026-12-12', '',
-                    'CLACOTO_SRC_LEGACY_DIR, the intermediate layout'),
+                    'config_/config_root.py:130', '2026-12-12', '2027-02-15',
+                    'CLACOTO_SRC_LEGACY_DIR, the intermediate layout; absent in every checkout on this '
+                    'machine (2026-12-19), the gates keep the read only for an unmigrated tree'),
     DeprecatedAlias('py_modules/', 'clacoto/', 'layout',
-                    'config_/config_root.py:158', '2026-12-10', '',
-                    'PROJECT_LEGACY_SUBMODULE_DIR; the submodule home before the rename'),
+                    'config_/config_root.py:158', '2026-12-10', '2027-03-15',
+                    'PROJECT_LEGACY_SUBMODULE_DIR; FreeFolder still has it (2026-12-19) — the cut is the '
+                    'day that tree is migrated or archived, not the calendar'),
     DeprecatedAlias('clacoto/', '.clacoto/core/', 'layout',
-                    'config_/config_root.py:157', '2026-12-11', '',
-                    'CLACOTO_SUBMODULE_DIR; the rename-era submodule home'),
+                    'config_/config_root.py:157', '2026-12-11', '2027-03-15',
+                    'CLACOTO_SUBMODULE_DIR; the rename-era submodule home, still the address of a pinned '
+                    'copy in the sibling repos — it goes with the same layout sweep as py_modules'),
     DeprecatedAlias('tools/', 'src/clacoto/', 'layout',
-                    'clacoto_path.py:72', '2026-12-11', '',
-                    'the former flat layout floor; old checkouts keep it (_MARKER_OLD)'),
+                    'clacoto_path.py:72', '2026-12-11', '2027-03-15',
+                    'the former flat layout floor; an old checkout is still found by _MARKER_OLD '
+                    '(requirements.txt + project_/project_.py), so the floor reads stay with that tree'),
     DeprecatedAlias('harness/', 'hooks/ + scripts/', 'layout',
-                    'clacoto_path.py:79', '2026-12-12', '',
-                    'former plugin floor, one more release as a fallback'),
+                    'clacoto_path.py:79', '2026-12-12', '2027-03-15',
+                    'former plugin floor, one more release as a fallback; no enabled install carries it '
+                    'here (2026-12-19), but the sibling repos\' hook.sh still probe it — they stop with '
+                    'their bump'),
     DeprecatedAlias('plugins/', 'hooks/ + scripts/', 'layout',
-                    'clacoto_path.py:81', '2026-12-11', '',
-                    'former floor folded out of module addresses (old-year statistics)'),
+                    'clacoto_path.py:81', '2026-12-11', '2027-06-15',
+                    'former floor folded out of module addresses (old-year statistics); the fold goes with '
+                    'the address folds it feeds'),
     DeprecatedAlias('plugin/', 'hooks/ + scripts/', 'layout',
-                    'clacoto_path.py:739', '2026-12-11', '',
-                    'former floor folded out of module addresses (old-year statistics)'),
+                    'clacoto_path.py:739', '2026-12-11', '2027-06-15',
+                    'former floor folded out of module addresses (old-year statistics); the fold goes with '
+                    'the address folds it feeds'),
     # — the migrate codemod pairs (a third copy of the rename knowledge; drift-checked) —
     DeprecatedAlias('project_ai_', 'clacoto_', 'layout',
-                    'project/project_tools.py:728', '2026-12-10', '',
-                    'migrate codemod: namespaces and symbols'),
+                    'project/project_tools.py:728', '2026-12-10', '2027-03-15',
+                    'migrate codemod: namespaces and symbols — the migrator\'s own rule, so it outlives '
+                    'every unmigrated tree (the same event as py_modules), and is not a deletable alias '
+                    'before that'),
     DeprecatedAlias('PROJECT_AI_', 'CLACOTO_', 'layout',
-                    'project/project_tools.py:729', '2026-12-10', '',
-                    'migrate codemod: env keys and constants'),
+                    'project/project_tools.py:729', '2026-12-10', '2027-03-15',
+                    'migrate codemod: env keys and constants — the migrator\'s rule, it outlives the last '
+                    'unmigrated tree'),
     DeprecatedAlias('ProjectAi', 'Clacoto', 'layout',
-                    'project/project_tools.py:730', '2026-12-10', '',
-                    'migrate codemod: class names'),
+                    'project/project_tools.py:730', '2026-12-10', '2027-03-15',
+                    'migrate codemod: class names — the migrator\'s rule, it outlives the last unmigrated '
+                    'tree'),
     DeprecatedAlias('project_ai:begin/end', 'clacoto:begin/end', 'layout',
-                    'project/project_tools.py:727', '2026-12-10', '',
-                    'migrate codemod: the CLAUDE.md section markers'),
+                    'project/project_tools.py:727', '2026-12-10', '2027-03-15',
+                    'migrate codemod: the CLAUDE.md section markers — the migrator\'s rule, it outlives the '
+                    'last unmigrated tree'),
     DeprecatedAlias('py_modules', 'clacoto', 'layout',
-                    'project/project_tools.py:688', '2026-12-10', '',
-                    'migrate codemod: the submodule home'),
+                    'project/project_tools.py:688', '2026-12-10', '2027-03-15',
+                    'migrate codemod: the submodule home — the FreeFolder migration is the event'),
     DeprecatedAlias('clacoto', '.clacoto/core', 'layout',
-                    'project/project_tools.py:699', '2026-12-11', '',
-                    'migrate codemod: the layer folder into the layout container'),
+                    'project/project_tools.py:699', '2026-12-11', '2027-03-15',
+                    'migrate codemod: the layer folder into the layout container — the same layout sweep'),
 )
 
 CLACOTO_ALIAS_BY_OLD = {a.old: a for a in CLACOTO_ALIASES}
@@ -438,7 +516,11 @@ def clacoto_alias_page() -> str:
         '',
         f'The layer answers to {len(rows)} deprecated aliases. A row records the old name, its',
         'canonical replacement, where the old name still lives, the date the rename landed',
-        '(`since`), and the date past which it may be removed (`remove_after`, empty — no date).',
+        '(`since`), and the date past which it may be removed (`remove_after`). Every row carries a',
+        'date, and a past date is a wall: the precheck `alias` check and `code_lint` `alias_use`',
+        'stop, so the removal wave either cuts the row or pushes its date with a reason. The note',
+        'names the event the date stands for — a consumer copy bumping its pinned core, a layout',
+        'sweep, one quiet window of the usage journal — never a calendar alone.',
         '',
         'Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames',
         'and former-address folds derive from the bootstrap `clacoto_path.py` by reference (a',
@@ -592,8 +674,9 @@ def _clacoto_alias_env_rows() -> list:
 
     A `replaces` of the env-name shape means the entry is the deprecated old name (old = the
     entry name, new = replaces); any other value is a machine-shape pattern the new family
-    answers for (old = the pattern, new = the entry name). The `since` metadata lives in
-    `_CLACOTO_ALIAS_ENV_SINCE`; the `where` is the declaring entry's owner.
+    answers for (old = the pattern, new = the entry name). Both dates come from the declaring entry
+    (`ConfigEnvVar.renamed_on`, `.remove_after`), so an env rename is registered *and dated* in
+    `config_env` alone; only the reader seam — the row's `where` — is registry-side here.
     """
     out = []
     for var in CONFIG_ENV_VARS:
@@ -601,15 +684,36 @@ def _clacoto_alias_env_rows() -> list:
             continue
         if _CLACOTO_ALIAS_ENV_SHAPE.match(var.replaces):
             old, new = var.name, var.replaces
-            note = 'env fallback: the new name is read first, the old second'
+            note = ('env fallback: the new name is read first, the old second; '
+                    + _clacoto_alias_env_event(var))
         else:
             old, new = var.replaces, var.name
-            note = ('machine-shape family fallback (ai_local_env), not a fixed rename; '
-                    'covers every LLM_* suffix, registered on the primary family')
+            note = ('machine-shape family fallback (ai_local_env), not a fixed rename; covers every '
+                    'LLM_* suffix, registered on the primary family; it ends when the machine files '
+                    '(~/.claude/gx10.env) are folded into this registry')
         out.append(DeprecatedAlias(old, new, 'env-var',
                                    _CLACOTO_ALIAS_ENV_WHERE.get(var.name, var.owner),
-                                   _CLACOTO_ALIAS_ENV_SINCE.get(var.name, ''), '', note))
+                                   var.renamed_on, var.remove_after, note))
     return out
+
+
+def _clacoto_alias_env_event(var) -> str:
+    """What the date of one env row stands for — the removal precondition, in the row's own note.
+
+    The consumer state was measured on this machine on 2026-12-19: which `.env*`, `settings.json`
+    and `.clacoto/env.json` still set the name, and which sibling `hook.sh` still reads it.
+    """
+    events = {
+        'PROJECT_AI_NAME': 'set nowhere in any .env*, settings.json or .clacoto/env.json',
+        'PROJECT_AI_*': 'set nowhere in any .env*, settings.json or .clacoto/env.json',
+        'PROJECT_AI_PYTHON': 'set nowhere; the launcher chain already answers with the current name',
+        'CLACOTO_PLUGIN_PYTHON': 'set nowhere; the sibling repos\' hook.sh fallback lines go with '
+                                 'their core bump',
+        'CLACOTO_PLUGIN_EVERYWHERE': 'set nowhere; the plugin manifest line goes with the same sweep',
+        'SQLLITE3_DIR': 'still set in three machine files (RhapsodyAi/.env, RhapsodyAi/.env.local, '
+                        'Reserve/.env.local) — renaming those lines is the event',
+    }
+    return events.get(var.name, 'the fallback answers for no reader left in the tree')
 
 
 def _clacoto_alias_path_rows() -> list:
@@ -629,18 +733,25 @@ def _clacoto_alias_path_rows() -> list:
         since = _CLACOTO_ALIAS_PATH_SINCE_EXTRA.get(old, _CLACOTO_ALIAS_PATH_SINCE)
         note = ('module move; the alias finder and cct dispatch fold it' if '.' in old
                 else 'package rename; the alias finder and cct dispatch fold it')
-        out.append(DeprecatedAlias(old, new, 'module', 'clacoto_path.py:92', since, '', note))
+        out.append(DeprecatedAlias(old, new, 'module', 'clacoto_path.py:92', since,
+                                   _CLACOTO_ALIAS_PATH_UNTIL,
+                                   note + '; the fold table goes with the finder, once the consumer '
+                                          'copies bump past the rename and one release logs no '
+                                          'alias line'))
         if old == 'project_':
             out.append(DeprecatedAlias('project_.project_', 'project.project', 'module',
-                                       'clacoto_path.py:92', since, '',
+                                       'clacoto_path.py:92', since, _CLACOTO_ALIAS_PATH_UNTIL,
                                        'the namesake module folds with its package'))
     for old_parts, new_parts in clacoto_path._LEGACY_MODULE_PREFIXES.items():
         out.append(DeprecatedAlias('.'.join(old_parts), '.'.join(new_parts), 'module',
-                                   'clacoto_path.py:825', '2026-12-12', '',
-                                   'former address folded for statistics keys (clacoto_path_module_alias)'))
+                                   'clacoto_path.py:825', '2026-12-12', _CLACOTO_ALIAS_STATS_UNTIL,
+                                   'former address folded for statistics keys (clacoto_path_module_alias); '
+                                   'the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the '
+                                   'last record written under the old address by 2027-03-13'))
     out.append(DeprecatedAlias('claude_hook.gate.claude_gate_*', 'claude_hook.gate.claude_hook_gate_*',
-                               'hook', 'clacoto_path.py:845', '2026-12-13', '',
-                               'the gates moved once; folded to saturation in statistics'))
+                               'hook', 'clacoto_path.py:845', '2026-12-13', _CLACOTO_ALIAS_STATS_UNTIL,
+                               'the gates moved once; folded to saturation in statistics — the same '
+                               'journal window retires the fold'))
     return out
 
 
