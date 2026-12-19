@@ -54,7 +54,8 @@ The nine rules:
    with one owner.
 
 `code_deps --layers` enforces the inward boundary (a universal tool reaching into the core
-is `stop` when new, `look` when existing debt); the ecosystem guard
+is `stop` when new, `look` when existing debt; a consumer crossing only frozen public names
+of §5 stands on the face and is silent); the ecosystem guard
 (`tests/clacoto_ecosystem_test.py`) enforces the reverse rule that the base never names a
 graduated extension; the channel guard (`code_channel`, the precheck `channels` line) enforces
 rule 9 on literals — a path or port of another owner, an env read the registry does not know

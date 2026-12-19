@@ -91,7 +91,12 @@ restates them for a reader of the layer alone.
    of rule 9 have their own ledger — `clacoto.config_.config_channel` (§3.6).
 
 `code_deps` (`--layers`) enforces rules 1–4/6 on imports today: a universal tool reaching
-into the core is a finding (`stop` on a new/changed line, `look` on existing debt). The
+into the core is a finding (`stop` on a new/changed line, `look` on existing debt). Rules 3
+and 4 have their own half of that line: a plugin or a project tool that crosses into the core
+only at frozen `module:name` pairs of §4.1 stands on the **public face**, not inside the core,
+so it is not a finding — the same list `code_surface` guards by name (`clacoto_api.CLACOTO_API_NAMES`,
+read live). Inside the base's own `src/clacoto/` floor the face never applies: rule 2 forbids a
+universal tool to reach the core at all, frozen name included. The
 reverse-leak source guard (`tests/clacoto_ecosystem_test.py`) enforces rule 6 on names. The
 channel guard (`clacoto.clacoto.code_.code_channel`, the precheck `channels` line) enforces
 rule 9 on the literals: a path or port another owner declared, hard-coded in code, and env

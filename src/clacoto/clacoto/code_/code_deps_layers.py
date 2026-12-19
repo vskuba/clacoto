@@ -3,7 +3,7 @@ The inward boundary of `code_deps`: every reference from outside the core into i
 
 Search: layer boundary check, tool to core references, stop or look findings, seam
 allowlist reading, diff-aware finding level, which line is new in the diff, findings of
-the core/tools split.
+the core/tools split, the frozen public face a consumer may cross.
 
 The boundary rule of the split (`docs/clacoto.md`, `docs/ecosystem.md`): a tool must not
 reach into the core — `code_deps_layers` walks the graph of `code_deps_graph.py` and
@@ -12,17 +12,24 @@ from the graph module, one list with the docs). A finding is `stop` when its lin
 or changed in the diff, `look` when it is existing debt — the same split `code_lint`
 uses. The seam allowlist (`code_deps_allow.txt`, next to these modules) covers only the
 designed extension seams; in a consumer project the adapter `clacoto_` stands on the
-core side too. The stop/look machinery (`_level_of`, `_diff_lines`, `_parse_diff`) is
-shared with the outward companions `code_deps_domains.py` and `code_deps_floors.py`,
-which ask the same diff question about a different edge.
+core side too. Rules 3 and 4 of `docs/ecosystem.md` §2 add the exception a namespace
+alone cannot show: a **consumer** — a plugin or a project tool — may reach the core
+through its public API, so a site naming only frozen `module:name` pairs of
+`clacoto_api.CLACOTO_API_NAMES` stands on the face and is not a finding (the same list
+`code_surface` guards by name). Inside the base's own `src/clacoto/` floor the face does
+not apply: rule 2 forbids a universal tool to reach the core at all, frozen name
+included. The stop/look machinery (`_level_of`, `_diff_lines`, `_parse_diff`) is shared
+with the outward companions `code_deps_domains.py` and `code_deps_floors.py`, which ask
+the same diff question about a different edge.
 """
 import re
 import subprocess
 from pathlib import Path
 
+from clacoto.clacoto.clacoto_api import CLACOTO_API_NAMES
 from clacoto.clacoto.code_.code_deps_graph import (CODE_DEPS_CORE,
                                                    CODE_DEPS_PROJECT_ADAPTER,
-                                                   code_deps_graph, _shown)
+                                                   code_deps_graph, _file_refs, _shown)
 
 # A finding level: `stop` blocks the deploy, `look` is existing debt the report names.
 CODE_DEPS_STOP = 'stop'
@@ -35,11 +42,20 @@ CODE_DEPS_DIFF_ADDED = re.compile(r'@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
 # extension seams — `path:line: reason`, the `code_private_allow.txt` form.
 CODE_DEPS_ALLOW_DEFAULT = 'code_deps_allow.txt'
 
+# The public face of the core: the `module:name` pairs a consumer may import, read live from its
+# declaration — one list with `code_surface`, never a copied snapshot of it.
+CODE_DEPS_FACE = frozenset(CLACOTO_API_NAMES)
+
+# The floor of the base's own package: a site under it is the layer speaking, not a consumer,
+# and rules 1-2 hold there without the face exception.
+CODE_DEPS_LAYER_FLOOR = ('src', 'clacoto')
+
 
 def code_deps_layers(root='.', base='') -> list:
     """The boundary rule in force: every reference from outside the core into the core.
 
-    Search: layer boundary check, tool imports core, core split findings.
+    Search: layer boundary check, tool imports core, core split findings, a frozen core
+    name imported by a project tool.
 
     Args:
         root: anything `code_deps_graph` walks — a root or a single `.py` file (the
@@ -49,8 +65,9 @@ def code_deps_layers(root='.', base='') -> list:
 
     A finding is `{'file', 'line', 'level', 'kind', 'from', 'to', 'what'}`: `stop` on
     a line that is new or changed in the diff, `look` on existing debt — the
-    `code_lint` model, no exemption for tests. Covered by `code_deps_allow.txt`
-    does not become a finding.
+    `code_lint` model, no exemption for tests. Covered by `code_deps_allow.txt`, or
+    standing on the core's frozen public face from a consumer file (`_on_face`), does not
+    become a finding.
 
     In a consumer project the adapter `clacoto_` stands on the core side
     (`CODE_DEPS_PROJECT_ADAPTER`): it may read the core, and a tool reading it is a
@@ -58,7 +75,7 @@ def code_deps_layers(root='.', base='') -> list:
     privilege — there is no such package there.
     """
     allow = _allow_list()
-    diffs = {}
+    diffs, refs = {}, {}
     out = []
     adapter = _project_adapter_core(root)
 
@@ -66,8 +83,8 @@ def code_deps_layers(root='.', base='') -> list:
         if not _is_core(edge['to'], adapter) or _is_core(edge['from'], adapter):
             continue
         for site in edge['sites']:
-            if _allowed(site['file'], site['line'], allow):
-                continue
+            if _allowed(site['file'], site['line'], allow) or _on_face(refs, site):
+                continue        # the seam allowlist, or a crossing at the public face
             out.append({'file': site['file'], 'line': site['line'],
                         'level': _level_of(diffs, base, site['file'], site['line']),
                         'kind': site['kind'], 'from': edge['from'], 'to': edge['to'],
@@ -109,6 +126,39 @@ def _allow_list(path=None) -> list:
         if len(parts) >= 2:
             out.append((parts[0], parts[1], parts[2].strip() if len(parts) > 2 else ''))
     return out
+
+
+def _on_face(refs: dict, site) -> bool:
+    """Whether a consumer site crosses into the core only at its frozen public names.
+
+    Rules 3 and 4 of `docs/ecosystem.md` §2 let a plugin and a project tool use the core
+    through its public API, and that API is exactly `CODE_DEPS_FACE` — such a line stands on
+    the face of the core, not inside it, so the boundary has nothing to report. Two things
+    keep the exception honest: a site under the base's own `src/clacoto/` floor is the layer
+    speaking, where rule 2 forbids a universal tool to reach the core at all, frozen name
+    included; and a site that names nothing behind the module — `import clacoto.x.y`, an
+    `import_module` string — crosses a module rather than the face, and stays a finding for
+    `code_surface` to judge by name.
+
+    `refs` caches each file's references (the same `_file_refs` the graph walked); a site
+    matches a reference by line, the line the graph reported it on.
+    """
+    parts = str(site['file']).replace('\\', '/').split('/')
+    if any(tuple(parts[i:i + 2]) == CODE_DEPS_LAYER_FLOOR for i in range(len(parts) - 1)):
+        return False
+    for ref in _refs_of(refs, site['file']):
+        if ref['line'] != site['line'] or not ref['names']:
+            continue
+        if all(f"{ref['module']}:{one}" in CODE_DEPS_FACE for one in ref['names']):
+            return True
+    return False
+
+
+def _refs_of(refs: dict, file) -> list:
+    """The module references of a site's file, parsed once per run; `refs` is that cache."""
+    if file not in refs:
+        refs[file] = _file_refs(Path(file))
+    return refs[file]
 
 
 def _project_adapter_core(root) -> bool:

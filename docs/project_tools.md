@@ -144,7 +144,10 @@ layer's core (`clacoto.clacoto.*` and, during the transition, `tool_`, `project`
 `code_`, `deploy_`, `cct`). Every other project package is a tool: a reference into
 the core is a finding — `stop` on a new/changed line, `look` on old debt — and that
 includes a reference into the adapter itself (`db_` → `clacoto_` is a tool → core
-edge, reported like any other). The adapter is core-side only in a project; the layer
+edge, reported like any other). Rule 4 draws the one exception the namespace cannot show:
+a tool importing only **frozen public names** of the core (`clacoto_api.CLACOTO_API_NAMES`,
+the list `code_surface` guards) crosses its public face and is not a finding; a bare module
+import, an unfrozen name, or a line mixing the two stays one. The adapter is core-side only in a project; the layer
 has no `clacoto_` package and its own boundary is unchanged.
 
 If a package name coincides with clacoto's (in the project `.clacoto/tools/db_/`, in the layer `db_/`) — `init` stitches into

@@ -4,10 +4,13 @@ The boundary half of the `code_deps` family builds a throwaway git repository: a
 committed reference is existing debt (`look`), the same reference written now stops,
 and the seam allowlist mutes exactly the line it names. The consumer-project tests
 pin the adapter rule: `clacoto_` reads the core free, everything else that reaches in
-is a finding — per tree and per single file alike.
+is a finding — per tree and per single file alike. The face tests pin the exception of
+rules 3-4: a consumer crossing only frozen `module:name` pairs of `clacoto_api.CLACOTO_API_NAMES`
+stands on the public face and is silent, while that same name inside the base's own floor,
+a bare module import and a mixed line stay findings.
 
 Search: code_deps layers tests, layer boundary stop look tests, seam allowlist tests,
-project adapter boundary tests.
+project adapter boundary tests, frozen public face tests.
 """
 import subprocess
 import textwrap
@@ -125,6 +128,49 @@ def test_project_adapter_file_alone_is_clean_a_tool_file_alone_is_a_finding(tmp_
     assert cd.code_deps_layers(tmp_path / '.clacoto/tools/clacoto_/clacoto_find.py') == []
     tool = cd.code_deps_layers(tmp_path / '.clacoto/tools/db_/db_query.py')
     assert [(one['from'], one['to']) for one in tool] == [('db_', 'project')]
+
+
+def test_consumer_at_a_frozen_name_is_on_the_face_unfrozen_still_stops(tmp_path):
+    """Rules 3 and 4 of the split: a project tool importing frozen core names crosses the
+    public face, not the inside — no finding, which is what lets a consumer repo use the
+    layer's seam. The same tool reaching a core name the list does not hold stays a boundary
+    finding (`project_root` has no line in `CLACOTO_API_NAMES`)."""
+    _file(tmp_path, '.clacoto/tools/release_/release_.py',
+          'from clacoto.commit_.commit_pr import commit_pr_gh, commit_pr_retry\n')
+    _file(tmp_path, '.clacoto/tools/db_/db_query.py',
+          'from clacoto.project.project import project_root\n')
+
+    found = cd.code_deps_layers(tmp_path)
+
+    assert [(one['from'], one['to']) for one in found] == [('db_', 'project')]
+
+
+def test_the_face_does_not_open_the_core_inside_the_base(tmp_path):
+    """Inside the base the exception does not run: rule 2 forbids a universal tool to reach
+    into the core at all, frozen name included — the floor the site stands in decides who
+    speaks, not the name it imports."""
+    _file(tmp_path, 'src/clacoto/browser/browser_mod.py',
+          'from clacoto.commit_.commit_pr import commit_pr_retry\n')
+
+    found = cd.code_deps_layers(tmp_path)
+
+    assert [(one['from'], one['to'], one['level']) for one in found] == [
+        ('browser', 'commit_', cd.CODE_DEPS_STOP)]
+
+
+def test_a_module_import_and_a_mixed_line_are_not_the_face(tmp_path):
+    """The face is the exact pair list: importing a core module names no frozen member, and
+    one line that takes a frozen name beside an unfrozen one crosses the inside too. A line
+    of a frozen pair passes — the nested core included."""
+    _file(tmp_path, '.clacoto/tools/ship_/ship_mod.py', '''
+        import clacoto.commit_.commit_pr
+        from clacoto.commit_.commit_pr import commit_pr_retry, commit_pr_view
+        from clacoto.clacoto.clacoto_api import clacoto_api_check
+    ''')
+
+    found = cd.code_deps_layers(tmp_path)
+
+    assert [one['line'] for one in found] == [1, 2]
 
 
 def _file(root, name: str, code: str) -> None:
