@@ -116,7 +116,7 @@ def test_surface_committed_import_is_look_a_fresh_one_stops(tmp_path):
     """The stop/look split against git: a committed site is debt, a site written now stops."""
     _surface_git_init(tmp_path)
     _surface_file(tmp_path, 'src/app.py',
-                  'from clacoto.clacoto.clacoto_hook import clacoto_hook_main\n')
+                  'from clacoto.clacoto.clacoto_hook import clacoto_hook_run\n')
     _surface_git(tmp_path, 'add', '-A')
     _surface_git(tmp_path, 'commit', '-q', '-m', 'base')
     spot = tmp_path / 'src' / 'app.py'
@@ -125,7 +125,7 @@ def test_surface_committed_import_is_look_a_fresh_one_stops(tmp_path):
     found = code_surface.code_surface_findings(tmp_path)
     assert {one['level'] for one in found} == {'look', 'stop'}
     assert {one['name'] for one in found} == \
-        {'clacoto.clacoto.clacoto_hook:clacoto_hook_main',
+        {'clacoto.clacoto.clacoto_hook:clacoto_hook_run',
          'clacoto.file_.file_walk:_walk_junk_inside'}
 
 
