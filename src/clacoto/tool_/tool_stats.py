@@ -246,6 +246,12 @@ TOOL_STATS_SEARCHLOG_ROW_LEN = 1 + len(TOOL_FIND_OUTCOME_KINDS) + 1
 
 # The effectiveness window: a deny converted by a search (and then a pass) within these minutes.
 TOOL_STATS_GATE_WINDOW_MIN = 10
+# The stems of the search machinery's own modules (`clacoto.tool_.tool_find` → 'tool_find'): the
+# writer half of the journal names a bench/probe line after itself when the record has no project
+# to bind to — the Dec 6–7 burst carries the labels 'tool_find' and 'tool_find_steps' this way
+# (data bug 6: the bench only started marking its rows synthetic on 15.12).
+TOOL_STATS_MACHINERY_STEMS = tuple(dict.fromkeys(
+    one.rstrip('.').rsplit('.', 1)[-1] for one in TOOL_USAGE_SERVICE_PREFIXES))
 # A deploy run: consecutive `deploy.integrate` step events of one repo within this gap are one run.
 TOOL_STATS_DEPLOY_RUN_GAP = 600
 # The day the `CLACOTO_TESTS_FAST` marker was born (`deploy_integrate --fast` started marking the
@@ -2344,13 +2350,6 @@ def _tool_stats_origin_resolver(modules: set):
         return 'project'
 
     return classify
-
-
-# The stems of the search machinery's own modules (`clacoto.tool_.tool_find` → 'tool_find'): the
-# writer half of the journal names a bench/probe line after itself when the record has no project
-# to bind to — the Dec 6–7 burst carries the labels 'tool_find' and 'tool_find_steps' this way.
-TOOL_STATS_MACHINERY_STEMS = tuple(dict.fromkeys(
-    one.rstrip('.').rsplit('.', 1)[-1] for one in TOOL_USAGE_SERVICE_PREFIXES))
 
 
 def _tool_stats_mark_bench(event: dict) -> None:
