@@ -10,6 +10,8 @@ import os
 import time
 from pathlib import Path
 
+import pytest
+
 import clacoto.tests_.tests_budget as tb
 
 # The profile-shape command of the clacoto layer: the thing cards run bare.
@@ -427,6 +429,9 @@ def test_slots_set_bounds_reject_junk_and_write_atomically(monkeypatch, tmp_path
 
 def test_slots_set_journals_old_new_who(monkeypatch, tmp_path):
     """Every stored cap lands ONE `tests.slots.set` event: old→new effective, requested, who."""
+    from clacoto.tests_ import tests_seam
+    if not tests_seam.tests_seam_discover():
+        pytest.skip('the journal subscriber is core-side; a tools-only run has none')
     monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
     monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
     jot = tmp_path / 'journal.jsonl'

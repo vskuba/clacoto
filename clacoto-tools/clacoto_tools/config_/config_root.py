@@ -191,7 +191,8 @@ def config_root_layer_checkout(path=None) -> Path | None:
     knows). A wheel install has no repository: `site-packages/clacoto` is the package
     itself, and the checkout-only files (requirements*.txt, docs/, hooks/, the repo
     bin/) do not ship. Callers that need those files must degrade on None — never
-    point into `lib/pythonX`.
+    point into `lib/pythonX`. An installed `config_root` reads the base checkout named
+    by `CLACOTO_PATH_ROOT`; a checkout keeps answering by its own place.
 
     Args:
         path: a layer module file; empty — this module's own place.
@@ -199,12 +200,15 @@ def config_root_layer_checkout(path=None) -> Path | None:
     Returns:
         Path | None: the checkout root, or None when the layer runs installed.
     """
+    env = _config_root_env_preferred()
+    if env is not None:
+        return env
     file = Path(__file__ if path is None else path).resolve()
-    root = file.parents[config_root_layer_up(file)]
-    if any((root / marker).exists() for marker in
-           ('src/clacoto', 'clacoto_path.py', 'project_/project_.py',
-            'tools/dev/project_/project_.py')):
+    root = _config_root_checkout_at(file)
+    if root is not None:
         return root
+    if _CONFIG_ROOT_SELF_CHECKOUT is None:
+        return _config_root_env_checkout()
     return None
 
 
@@ -236,6 +240,12 @@ def config_root_project_root() -> Path:
     override = os.environ.get('CLACOTO_PROJECT_ROOT', '').strip()
     if override and Path(override).is_absolute():
         return Path(override)
+    env_checkout = _config_root_env_preferred()
+    if env_checkout is not None:
+        if (env_checkout.name == CLACOTO_CORE_NAME
+                and env_checkout.parent.name == CLACOTO_DIR):
+            return env_checkout.parent.parent
+        return config_root_of_checkout(env_checkout)
     layer = Path(__file__).resolve().parents[config_root_layer_up(__file__)]
     if layer.name == CLACOTO_CORE_NAME and layer.parent.name == CLACOTO_DIR:
         return layer.parent.parent                      # `<root>/.clacoto/core/`
@@ -376,6 +386,62 @@ def config_root_git(cwd, *args: str) -> str:
     except (OSError, subprocess.SubprocessError):
         return ''
     return done.stdout.strip() if done.returncode == 0 else ''
+
+
+def _config_root_is_checkout(root) -> bool:
+    """Whether `root` is a checkout root rather than an installed wheel's site-packages."""
+    root = Path(root)
+    if (root / 'src' / 'clacoto').is_dir():
+        return True
+    if (root / 'project_' / 'project_.py').exists():
+        return True
+    if (root / 'tools' / 'dev' / 'project_' / 'project_.py').exists():
+        return True
+    return (root / 'clacoto_path.py').is_file() and not (root / 'clacoto').is_dir()
+
+
+def _config_root_env_checkout() -> Path | None:
+    """The base checkout named by `CLACOTO_PATH_ROOT`, when it holds a layer checkout."""
+    raw = os.environ.get('CLACOTO_PATH_ROOT', '').strip()
+    if not raw:
+        return None
+    root = Path(raw).resolve()
+    return root if _config_root_is_checkout(root) else None
+
+
+def _config_root_checkout_at(file) -> Path | None:
+    """The checkout root around one module file, or None when it is an installed wheel file."""
+    file = Path(file).resolve()
+    root = file.parents[config_root_layer_up(file)]
+    return root if _config_root_is_checkout(root) else None
+
+
+def _config_root_is_base_checkout(root) -> bool:
+    """Whether `root` is the base checkout (it holds the core), not a tools checkout or wheel."""
+    root = Path(root)
+    return ((root / 'src' / 'clacoto' / 'clacoto').is_dir()
+            or (root / 'project_' / 'project_.py').exists()
+            or (root / 'tools' / 'dev' / 'project_' / 'project_.py').exists())
+
+
+# Whether this module itself runs from a checkout: False in an installed tools wheel. An
+# editable tools install is a checkout too, but not the base checkout; `CLACOTO_PATH_ROOT`
+# names the base around it.
+_CONFIG_ROOT_SELF_CHECKOUT = _config_root_checkout_at(__file__)
+_CONFIG_ROOT_SELF_IS_BASE = bool(
+    _CONFIG_ROOT_SELF_CHECKOUT and _config_root_is_base_checkout(_CONFIG_ROOT_SELF_CHECKOUT))
+
+
+def _config_root_env_preferred():
+    """The `CLACOTO_PATH_ROOT` checkout when it is the base around this installed tools layer."""
+    env = _config_root_env_checkout()
+    if env is None:
+        return None
+    if not _CONFIG_ROOT_SELF_IS_BASE:
+        return env
+    if _CONFIG_ROOT_SELF_CHECKOUT is not None and env != _CONFIG_ROOT_SELF_CHECKOUT:
+        return env
+    return None
 
 
 def _site_packages_dirs() -> list:

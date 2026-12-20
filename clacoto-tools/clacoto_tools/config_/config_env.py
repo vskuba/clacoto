@@ -162,6 +162,8 @@ CONFIG_ENV_VARS = (
     # --- config / project layout ---
     ConfigEnvVar('CLACOTO_PROJECT_ROOT', 'explicit claim of the project root the machine file and '
                  'app layers resolve against', owner='config_/config_root.py'),
+    ConfigEnvVar('CLACOTO_PATH_ROOT', 'explicit base checkout root the tools path layout and '
+                 'installed tools use to find the base layer', owner='config_/config_root.py'),
     ConfigEnvVar('CLACOTO_LOCAL_ENV', 'explicit path override of the machine file itself',
                  owner='config_/config_local.py'),
     ConfigEnvVar('CLACOTO_PYTHON', 'the interpreter the project tools run on', owner='project/project_venv.py'),
