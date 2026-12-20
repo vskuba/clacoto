@@ -290,7 +290,9 @@ A failed step journals its machine reason code (`DEPLOY_INTEGRATE_REASONS`: `ref
 `pick_conflict`, `check_failed`, `timeout`, …) and one capped error tail line; the whole output
 stays in the log file. A run is OK when no step failed. The **Lands** KPI counts successful
 `land` steps. The payload carries the raw source `branch`/`branches`; old rows without them
-still read, with an empty branch and no branch row.
+still read, with an empty branch and no branch row. An extension land that ran its test step
+against a base snapshot also carries `base_sha`, `base_branch` and `base_repo` on every step
+event, so the report can say which base master the extension was tested against.
 The integration loop never pushes by design and the payload carries no commit or pushed flag,
 so pushed-vs-held cannot be derived from the journal — the report does not claim it (the former
 "lands held (not pushed)" KPI was dropped as unfounded). A step that only ever `skip`ped (e.g. `lint`

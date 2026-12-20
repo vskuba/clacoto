@@ -286,6 +286,68 @@ def test_check_command_sets_the_dropped_variables_itself(tmp_path, monkeypatch):
     assert 'PYTHONPATH=explicit' in out.read_text(encoding='utf-8').splitlines()
 
 
+# ————— extension tests against the base at its current master —————
+
+def test_extension_test_step_sees_current_base_master_and_journals_its_sha(tmp_path, monkeypatch):
+    """The extension's test interpreter sees base master now; moving master moves the next run."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    base = _foreign_base(tmp_path, 'one')
+    ext = _extension_with_base(tmp_path, base)
+    first_sha = config_root_git(base, 'rev-parse', 'master')
+
+    res = _run(ext, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert (tmp_path / 'ext-demo-seen.txt').read_text(encoding='utf-8') == 'one'
+    row = next(one for one in res['steps'] if one['step'] == 'test')
+    assert row['result'] == 'ok'
+    assert f'base otherbase @ {first_sha}' in row['detail']
+    assert res['base_sha'] == first_sha and res['base_branch'] == 'master'
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    assert events and all(one['payload']['base_sha'] == first_sha
+                          and one['payload']['base_repo'] == str(base)
+                          and one['payload']['base_branch'] == 'master' for one in events)
+
+    _commit(base, 'src/clacoto/__init__.py', "MARK = 'two'\n", 'move base master')
+    second_sha = config_root_git(base, 'rev-parse', 'master')
+    res2 = _run(ext, ['feature'], tmp_path)
+
+    assert res2['ok'], res2['error']
+    assert (tmp_path / 'ext-demo-seen.txt').read_text(encoding='utf-8') == 'two'
+    row2 = next(one for one in res2['steps'] if one['step'] == 'test')
+    assert f'base otherbase @ {second_sha}' in row2['detail']
+    assert res2['base_sha'] == second_sha != first_sha
+
+
+def test_base_dependency_is_detected_from_pyproject_dependencies(tmp_path):
+    """No `depends_on_base` key: the pyproject's clacoto dependency asks for the overlay."""
+    base = _foreign_base(tmp_path, 'project')
+    ext = _extension_with_base(tmp_path, base, declare=False)
+
+    res = _run(ext, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert (tmp_path / 'ext-demo-seen.txt').read_text(encoding='utf-8') == 'project'
+    assert res['base_sha'] == config_root_git(base, 'rev-parse', 'master')
+    row = next(one for one in res['steps'] if one['step'] == 'test')
+    assert res['base_sha'] in row['detail']
+
+
+def test_depends_on_base_false_opts_out_of_the_overlay(tmp_path):
+    """An explicit false keeps the profile's own interpreter: no base sha is resolved or logged."""
+    base = _foreign_base(tmp_path, 'ignored')
+    ext = _extension_with_base(tmp_path, base, declare=False, profile_extra={
+        'depends_on_base': False, 'test': 'true'})
+
+    res = _run(ext, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    assert 'base_sha' not in res
+    row = next(one for one in res['steps'] if one['step'] == 'test')
+    assert 'base ' not in row['detail']
+
+
 # ————— conflicts and failures —————
 
 def test_conflict_aborts_and_reports_files_and_hunks(tmp_path):
@@ -1675,6 +1737,38 @@ def _repo(tmp_path, name='demo') -> Path:
     repo.mkdir(parents=True)
     _git(repo, 'init', '-q', '-b', 'master')
     _commit(repo, 'file.txt', 'base\n', 'base')
+    return repo
+
+
+def _foreign_base(tmp_path, marker='one') -> Path:
+    """A separate repo on master whose src/clacoto package exposes a marker."""
+    repo = tmp_path / 'otherbase'
+    repo.mkdir(parents=True)
+    _git(repo, 'init', '-q', '-b', 'master')
+    (repo / 'src' / 'clacoto').mkdir(parents=True)
+    _commit(repo, 'src/clacoto/__init__.py', f"MARK = {marker!r}\n", 'base marker')
+    return repo
+
+
+def _extension_with_base(tmp_path, base, name='ext-demo', declare=True, profile_extra=None) -> Path:
+    """A fake extension on master with a probe importing the base and a `feature` branch."""
+    repo = _repo(tmp_path, name=name)
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "ext-demo"\ndependencies = ["clacoto>=0.1.0"]\n', encoding='utf-8')
+    (repo / 'probe.py').write_text(
+        'import sys\nfrom pathlib import Path\nimport clacoto\n'
+        'Path(sys.argv[1]).write_text(clacoto.MARK)\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'probe and dependency')
+    seen = tmp_path / f'{name}-seen.txt'
+    extra = {'base_repo': str(base), 'test': f'{{python}} probe.py {seen}'}
+    if declare:
+        extra['depends_on_base'] = True
+    extra.update(profile_extra or {})
+    _profile(repo, **extra)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'note.txt', 'feature change\n', 'feature change')
+    _git(repo, 'checkout', '-q', 'master')
     return repo
 
 

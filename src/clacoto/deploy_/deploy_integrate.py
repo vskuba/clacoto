@@ -171,6 +171,9 @@ from clacoto.deploy_.deploy_batch import (deploy_batch_bisect, deploy_batch_docs
                                           deploy_batch_groups)
 from clacoto.deploy_.deploy_counters import (DEPLOY_COUNTERS_COMMIT_MARK, deploy_counters_merge,
                                             deploy_counters_repair)
+from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_PYTHON_TOKEN,
+                                               deploy_baseland_depends, deploy_baseland_prepare,
+                                               deploy_baseland_repo, deploy_baseland_sha)
 from clacoto.deploy_.deploy_dependent import (DEPLOY_DEPENDENT_PYTHON_KEY,
                                               deploy_dependent_plans)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
@@ -205,8 +208,8 @@ DEPLOY_INTEGRATE_TAIL = 20
 # One of these per fail row, plus the error tail: the first line the check spoke, capped —
 # where the whole output lies stays `log`, what it said reaches the journal in this short form.
 DEPLOY_INTEGRATE_REASONS = ('ref_expand', 'pick_conflict', 'bisect_red', 'rebuild_red',
-                            'counters', 'no_profile', 'check_failed', 'timeout', 'dependent',
-                            'bump', 'gc', 'error')
+                            'counters', 'no_profile', 'base_dependency', 'check_failed',
+                            'timeout', 'dependent', 'bump', 'gc', 'error')
 # The error tail cap: long enough to name the failure, short enough to never carry a report.
 DEPLOY_INTEGRATE_ERROR_CHARS = 200
 
@@ -951,6 +954,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     # running `clacoto` package (see `_deploy_integrate_layer_src`).
     fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
             'layer_src': _deploy_integrate_layer_src()}
+    base_dep = deploy_baseland_depends(main, profile)
     for name in DEPLOY_INTEGRATE_CHECKS:
         started = time.monotonic()
         if name == 'smoke' and no_smoke:
@@ -974,7 +978,33 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             if cmd is None:
                 _row(res, name, started, 'skip', note)
                 continue
-        argv = deploy_profile_command(cmd, fill)
+        step_fill = fill
+        base_note = ''
+        prepared = None
+        if name == 'test' and base_dep and cmd:
+            try:
+                base_repo = deploy_baseland_repo(main, profile)
+                if base_repo is None:
+                    raise RuntimeError(
+                        f'{main.name} depends on the base but no base checkout is available — '
+                        f'set `base_repo` in {DEPLOY_INTEGRATE_PROFILE}')
+                base_branch, base_sha = deploy_baseland_sha(base_repo)
+                res['base_sha'] = base_sha
+                res['base_branch'] = base_branch
+                res['base_repo'] = str(base_repo)
+                land_root = Path(res['worktree']).parent / f'{res["repo"]}-land'
+                prepared = deploy_baseland_prepare(wt, base_repo, base_sha, land_root,
+                                                   fallback_python=python, profile=profile)
+                base_note = f'base {base_repo.name} @ {base_sha}'
+                step_fill = {**fill, 'python': prepared['python'],
+                             DEPLOY_BASELAND_PYTHON_TOKEN: prepared['python'],
+                             'base': prepared['base_root']}
+            except (RuntimeError, OSError) as err:
+                message = str(err)
+                _row(res, name, started, 'fail', message, reason='base_dependency',
+                     error=_first_line(message))
+                raise RuntimeError(f'base overlay for the test step failed: {message}') from err
+        argv = deploy_profile_command(cmd, step_fill)
         # The full-suite intent marker: a test step that runs the whole command (no `--fast`
         # selection applied — a batch, a FULL decision, or the CLI `--full`) tells the sandbox
         # budget plan (`tests_budget`, reached through the isolation plugin's re-exec) that the
@@ -989,7 +1019,18 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         # step and popped right after: the marker belongs to the suite, never to the smoke.
         if name == 'test' and fast_run:
             env['CLACOTO_TESTS_FAST'] = '1'
-        rc, out = _check_run(argv, wt, env)
+        step_env = env
+        if prepared:
+            step_env = dict(env)
+            paths = [prepared['base_src'], prepared['base_root']]
+            if env.get('PYTHONPATH'):
+                paths.append(env['PYTHONPATH'])
+            step_env['PYTHONPATH'] = os.pathsep.join(paths)
+            if prepared['mode'] == 'venv':
+                bin_dir = Path(prepared['python']).parent
+                step_env['PATH'] = str(bin_dir) + os.pathsep + env.get('PATH', '')
+                step_env['VIRTUAL_ENV'] = str(bin_dir.parent)
+        rc, out = _check_run(argv, wt, step_env)
         if name == 'test' and full_run:
             env.pop(TESTS_BUDGET_FULL_ENV, None)
         if name == 'test' and fast_run:
@@ -1008,7 +1049,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             log.write_text(out, encoding='utf-8')
             res['log'] = str(log)
             tail = '\n'.join(out.splitlines()[-DEPLOY_INTEGRATE_TAIL:])
-            _row(res, name, started, 'fail', f'rc {rc}; full output: {log}',
+            _row(res, name, started, 'fail',
+                 (base_note + '; ' if base_note else '') + f'rc {rc}; full output: {log}',
                  reason='timeout' if rc is None else 'check_failed',
                  error=last or _first_line(tail))
             if summary:
@@ -1017,7 +1059,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 res['steps'][-1]['fast'] = True
             raise RuntimeError(f'{name} failed (rc {rc if rc is not None else "timeout"}), '
                                f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
-        _row(res, name, started, 'ok', (note + '; ' if note else '') + last[:120])
+        _row(res, name, started, 'ok', (note + '; ' if note else '') +
+             (base_note + '; ' if base_note else '') + last[:120])
         if summary:
             res['steps'][-1]['summary'] = summary
         if name == 'test' and fast_run:
@@ -1385,6 +1428,9 @@ def _journal_run(res: dict) -> None:
                  'culprits': ','.join(res.get('culprits') or [])[:200],
                  'skipped': ','.join(one['ref'] for one in res.get('skipped') or [])[:200]}
         source = {'branch': ','.join(branches), 'branches': branches}
+        base = {'base_sha': res.get('base_sha', ''),
+                'base_branch': res.get('base_branch', ''),
+                'base_repo': res.get('base_repo', '')}
         for row in res['steps']:
             clacoto_journal_append('deploy.integrate',
                                    {'repo': res['repo'], 'run': str(res.get('run') or ''),
@@ -1394,7 +1440,8 @@ def _journal_run(res: dict) -> None:
                                     'fast': bool(row.get('fast')),
                                     'reason': row.get('reason', ''),
                                     'error': row.get('error', ''),
-                                    'summary': row.get('summary', ''), **source, **batch})
+                                    'summary': row.get('summary', ''), **source, **base,
+                                    **batch})
     except Exception:                                       # noqa: BLE001 — the journal must not break the report
         pass
 

@@ -18,7 +18,7 @@
 | `counters` | after the picks, the drift rules over the merged tree (§9): the level follows the names union, `TOOL_STATS_MODEL_VERSION` takes max when the tree sits below the default branch, the generated docs (alias page, About + packaged copy, the api-names/env/about blocks) regenerate, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
-| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§3); `--full` forces the suite, a batch always runs it | the same |
+| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§3); `--full` forces the suite, a batch always runs it. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§2) | the same |
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
 | `dependent` | only when the integrated repo is the base: the `dependent_tests` commands of the discovered extensions (plugin mode + entry points, `deploy_.deploy_dependent`), run against the integration worktree on an interpreter resolved **against the extension** — its `dependent_python` profile key (a path or an env-var name), its `.venv`, or the `.venv` of the checkout behind a worktree copy, each probed to carry the extension's declared deps | the first red command stops the run like any check, with its log saved; an extension whose deps no found interpreter carries is a `skip` row with that reason, never a false failure |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
@@ -51,7 +51,27 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
 * A value is a shell string (runs through `bash -c`, so env assignments work) or an argv list.
 * `{python}`, `{repo}`, `{worktree}` are substituted: the main checkout's interpreter
   (`project_setup_python`), the main checkout, the integration worktree. Other braces stay
-  as they are — an `awk '{print $1}'` in a command survives.
+  as they are — an `awk '{print $1}'` in a command survives. The check profile also knows
+  `{layer_src}` (the directory holding the running `clacoto` package).
+* **An extension's test step sees the base at its current master.** An extension repository
+  declares its base dependency with `depends_on_base` in the profile (`false` opts out even
+  when a manifest names the base), or the dependency is read from `pyproject.toml`
+  (`dependencies`, optional dependencies, dependency groups) and the plugin manifest's
+  `dependencies`. `base_repo` (also `base_path`/`base_checkout`/`base_root`/`base`) names
+  the base checkout; without it the main checkout behind the running base layer is used.
+  Before the test step the loop reads the base's CURRENT local default-branch sha, archives
+  that commit into the integrate directory (`<worktree-root>/<repo>-land/<sha>/base`) and
+  creates or reuses a **land-owned** overlay venv beside it (`.../<sha>/venv`) — `uv venv`
+  when available, else `python -m venv --without-pip`. The venv's `.pth` puts the snapshot's
+  `src/` and root first on the path, followed by the site-packages of the extension's
+  previous interpreter and the running base, so the extension's own deps remain importable
+  and no shared venv is ever written. For that step `{python}` and `{land_python}` resolve
+  to the land venv, `{base}` to the snapshot root, and the test environment also starts with
+  `PYTHONPATH=<snapshot>/src:<snapshot>`; the other checks keep the main interpreter. The
+  test step detail starts `base <repo> @ <sha>`, and every `deploy.integrate` journal event
+  carries `base_sha`, `base_branch` and `base_repo`. A dependency with no resolvable base
+  checkout fails the test step with reason `base_dependency` instead of testing an old
+  snapshot.
 * The checks run **in the integration worktree**, under the main checkout's interpreter,
   with a **sanitized environment**: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*`
   are dropped from the inherited environment — an inherited `PYTHONPATH` pointing at
