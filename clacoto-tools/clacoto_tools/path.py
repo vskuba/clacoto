@@ -49,15 +49,10 @@ The layout itself:
     <layer>/hooks/              Claude Code hooks: the `claude_hook` package (+ the `hook.sh` launcher)
     <layer>/scripts/            plugin code: the `claude_plugin` package
 
-⚠ Plugins live outside the layer — each in its own marketplace. The plugin's floors are its `hooks/` and `scripts/`
-directories: a search through the installations registry (`~/.claude/plugins/installed_plugins.json`)
-among the enabled plugins that depend on clacoto (`clacoto_path_plugin_floors`). The former
-`harness/` floor is supported for one more release as a fallback — so that old plugin installations
-do not lose their extension points on the day of the layer's move.
-A plugin without such a dependency gives no floor, a disabled one is not put on the path:
-the repository arrives whole with each installation, and an extension noticed silently
-would run in processes where nobody asked for it. The address with a floor is composed independently
-of whether it is enabled (`clacoto_path_module_name`): a floor directory is not part of the address.
+⚠ Plugins live outside the layer — each in its own marketplace. Their registry, enablement and
+floor helpers live in the core (`clacoto.clacoto.clacoto_extensions`); this universal module
+lays out the layer's own floors and knows no plugins. The path-to-module fold still accepts the
+former relative plugin-floor spellings for old-year statistics lines.
 """
 import os
 import sys
@@ -155,74 +150,11 @@ _SETUP_DONE = '_clacoto_path_done'
 # reassigned by the `CLAUDE_CONFIG_DIR` variable), then the project files — in increasing
 # priority. A key of the form `<name>@<anything>` in the `enabledPlugins` dictionary.
 CLAUDE_SETTINGS_DIR_ENV = 'CLAUDE_CONFIG_DIR'
-CLAUDE_SETTINGS_PROJECT = ('.claude/settings.json', '.claude/settings.local.json')
-_CLAUDE_SETTINGS_TRUE = ('1', 'true', 'yes', 'on')
-_PLUGIN_ENABLED = {}          # decision cache: settings do not change during a run
-
 # Claude Code plugin installations registry: `<settings dir>/plugins/installed_plugins.json`;
-# keys — `<name>@<marketplace>`, values — a list of records by scopes or a single record;
-# a record has `installPath`. Plugin floors — `<installPath>/hooks` and `<installPath>/scripts`
-# (the former `<installPath>/harness` — fallback for one more release), if the manifest
-# `.claude-plugin/plugin.json` lists a dependency on clacoto. Only `os`/`json` — startup is cheap.
+# the bootstrap locates the base card here. Plugin-mode registry helpers (enablement,
+# installation records, floors) live in the core `clacoto.clacoto.clacoto_extensions`.
 _PLUGIN_INSTALLS_DIR = 'plugins'
 _PLUGIN_INSTALLED_FILE = 'installed_plugins.json'
-_PLUGIN_MANIFEST = '.claude-plugin/plugin.json'
-_DEPENDS_ON = 'clacoto'       # the dependency name that makes the plugin an extension of this layer
-_PLUGIN_FLOORS = {}           # floor-search cache: home -> [(name, floor)] — do not change during a run
-
-
-def clacoto_path_plugin_enabled(name, cwd=None, home=None) -> bool:
-    """Whether the plugin `name` is enabled in the Claude Code settings — by the directory name, without plugin names.
-
-    Search: is the plugin enabled in settings, which plugins are enabled in settings.json, plugin enabled by directory name
-
-    Places, in increasing priority: the user's `~/.claude/settings.json` (the directory can be
-    reassigned via `CLAUDE_CONFIG_DIR`), then the project's `.claude/settings.json` and
-    `.claude/settings.local.json` — the project overrides the user. The key —
-    `enabledPlugins`, a name of the form `<name>@<anything>`; a value from a later place
-    overrides an earlier one, an explicit false turns it off. The key is not found anywhere — disabled: «enabled
-    by default» is exactly the breakage that made a foreign extension land in foreign
-    processes.
-
-    Args:
-        name: plugin name — the part of the registry key before `@` (for example, `clacoto-extension`).
-        cwd: project whose settings to inspect; empty — the current directory.
-        home: home whose settings to inspect; empty — `$HOME`.
-
-    Returns:
-        bool: whether the plugin is enabled by the settings.
-    """
-    try:
-        here = str(cwd) if cwd else os.getcwd()
-    except OSError:                       # directory is gone — the home decision remains
-        here = ''
-    key = (str(name), here, str(home) if home else '')
-    if key in _PLUGIN_ENABLED:
-        return _PLUGIN_ENABLED[key]
-    config = os.environ.get(CLAUDE_SETTINGS_DIR_ENV, '').strip()
-    files = [os.path.join(config or os.path.join(str(home) if home else
-                                                 os.path.expanduser('~'), '.claude'),
-                          'settings.json')]
-    if here:
-        files.extend(os.path.join(here, *rel.split('/')) for rel in CLAUDE_SETTINGS_PROJECT)
-    import json                           # lazily: the settings are read by processes with plugin floors
-    state = False
-    for setting in files:
-        try:
-            with open(setting, encoding='utf-8', errors='replace') as fh:
-                plugins = json.load(fh).get('enabledPlugins')
-        except (OSError, ValueError, AttributeError):     # no file / not JSON / not a dictionary
-            continue
-        if not isinstance(plugins, dict):
-            continue
-        prefix = f'{name}@'
-        for one, value in plugins.items():
-            if str(one).startswith(prefix):
-                state = (value is True or
-                         (isinstance(value, str) and value.strip().lower()
-                          in _CLAUDE_SETTINGS_TRUE))
-    _PLUGIN_ENABLED[key] = state
-    return state
 
 
 def clacoto_path_expand(core=None) -> list:
@@ -440,6 +372,26 @@ def clacoto_path_shadowing(file, roots=None) -> list:
             if row['winner'] == where or row['hidden'] == where]
 
 
+def clacoto_path_ancestors(here: str) -> list:
+    """The directory and all its parents up to the filesystem root.
+
+    Search: ancestor directories, parent chain of a path, walk up to the filesystem root.
+
+    Args:
+        here: starting directory path.
+
+    Returns:
+        list: `here`, then each parent up to and including the filesystem root.
+    """
+    out = [here]
+    while True:
+        parent = os.path.dirname(here)
+        if parent == here:
+            return out
+        out.append(parent)
+        here = parent
+
+
 def clacoto_path_layer_root(start=None):
     """Layer root by a file or directory inside it; the old flat checkout too.
 
@@ -462,7 +414,7 @@ def clacoto_path_layer_root(start=None):
     here = os.path.abspath(str(start))
     if os.path.isfile(here):
         here = os.path.dirname(here)
-    for base in _ancestors(here):
+    for base in clacoto_path_ancestors(here):
         if os.path.isfile(os.path.join(base, _MARKER_NEW)):
             return Path(base)
         if all(os.path.exists(os.path.join(base, part)) for part in _MARKER_OLD):
@@ -504,15 +456,6 @@ def clacoto_path_topic_dirs(core=None) -> list:
                     if entry.is_dir() and not entry.name.startswith(('__', '.'))))
         except OSError:
             pass
-    # Floors of installed plugins: `hooks/` and `scripts/` (plus the former `harness/` — one release)
-    # of plugins that depend on clacoto.
-    # Only an enabled plugin's floor (`clacoto_path_plugin_enabled`) is put on the path: the
-    # repository arrives whole with each installation, and without this rule the extension points
-    # of foreign plugins would silently land in layer processes where nobody enabled them. The
-    # plugin's own launcher puts the floor via PYTHONPATH itself — there the layout does not duplicate it.
-    for name, floor in clacoto_path_plugin_floors():
-        if clacoto_path_plugin_enabled(name):
-            dirs.append(floor)
     return dirs
 
 
@@ -560,8 +503,7 @@ def clacoto_path_module_name(where, core=None) -> str:
     Returns:
         str: a dot-name; without `.py` at the end.
     """
-    text = _strip_plugin_floor(str(where))     # a plugin floor from the registry — not part of the address
-    text = text.replace(os.sep, '/')
+    text = str(where).replace(os.sep, '/')
     if text.endswith('.py'):
         text = text[:-3]
     parts = [p for p in text.split('/') if p not in ('', '.')]
@@ -606,10 +548,7 @@ def clacoto_path_module_path(module: str, core=None):
     if not parts or parts == ['']:
         return None
     core = str(core) if core else CLACOTO_PATH_CORE
-    # Plugin floors are composed into addresses regardless of whether they are enabled: an address by a
-    # known name must be found, even when the floor is not on the path — the layout here is not for imports.
     floors = clacoto_path_topic_dirs(core)
-    floors += [one for _, one in clacoto_path_plugin_floors() if one not in floors]
     bases = [core, os.path.join(core, CLACOTO_PATH_SRC),
              os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE), *floors]
     for base in bases:
@@ -634,12 +573,7 @@ def clacoto_path_owner(base, path) -> str:
     former floors are folded the same way (old-year statistics lines).
     """
     text = str(path).replace(os.sep, '/')
-    stripped = _strip_plugin_floor(text)
-    if stripped == text:                      # no floor in the path: rel by base, as before
-        rel = os.path.relpath(text, str(base)).replace(os.sep, '/')
-    else:
-        parts = [p for p in stripped.split('/') if p not in ('', '.')]
-        return parts[0] if len(parts) > 1 else ''
+    rel = os.path.relpath(text, str(base)).replace(os.sep, '/')
     parts = [p for p in rel.split('/') if p not in ('', '.')]
     if parts and parts[0] == CLACOTO_PATH_PLUGINS and parts[2:3] == [CLACOTO_PATH_PLUGIN]:
         # The former plugin floor — not part of the address: the area is the package under it.
@@ -663,12 +597,6 @@ def clacoto_path_owner(base, path) -> str:
 # The `hooks/` and `scripts/` floors — generic words, checked against the package name so as not to
 # fold a foreign project path; `harness/` and `plugin/` are folded as former floors.
 _FLOOR_PACKAGES = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
-
-# Former module names — the former address of the same file (old-year statistics lines).
-_LEGACY_MODULE_PREFIXES = {('claude_', 'hook'): ('claude_hook',),
-                           ('claude_', 'plugin'): ('claude_plugin',),
-                           ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext')}
-
 
 def clacoto_path_module_alias(module) -> str:
     """The current module name by its former address: old-year statistics lines.
@@ -735,7 +663,7 @@ def _plugin_clacoto_card(settings_dir=None):
     Search: read the clacoto card from the plugin install registry, first clacoto installation record
 
     The card is the full record — `installPath` (required, a clacoto root), `gitCommitSha` and
-    `version` — the pairs `_plugin_install_entries` hands out for floors drop the last two. The
+    `version`. The
     settings dir: the argument, else `CLAUDE_CONFIG_DIR`, else `$HOME/.claude`. A value of a list
     of records by scopes or a single record; a flat dictionary of keys is also accepted.
     """
@@ -802,37 +730,6 @@ def clacoto_path_bootstrap(settings_dir=None, root=None):
         sha = card.get('gitCommitSha', '') or ''
         version = card.get('version', '') or ''
     return ClacotoBootstrap(install_path=root, git_commit_sha=sha, version=version)
-
-
-def clacoto_path_plugin_floors(home=None) -> list:
-    """All floors of installed plugins: `(name, floor)` for those that depend on clacoto.
-
-    Search: floors of installed plugins, clacoto-dependent plugin hooks scripts directories, plugin floors from the installations registry
-
-    The installations registry — `<settings dir>/plugins/installed_plugins.json` (the directory is configurable
-    via `CLAUDE_CONFIG_DIR`); key `<name>@<marketplace>`, value — a list of records by scopes or a
-    single record. The installation directories `hooks/` and `scripts/` count as floors — the ones that exist in it,
-    if the `.claude-plugin/plugin.json` manifest lists a dependency on clacoto (`clacoto`,
-    `clacoto@<marketplace>`, or an object with a `name` field). One plugin gives several pairs — one per
-    floor directory. The former `harness/` is accepted for one more release as a fallback floor: the layer's move
-    must not, on release day, cut off extension points from former installations.
-
-    Whether it is enabled does not enter here: the address with a floor is composed even for a disabled plugin, and
-    `clacoto_path_topic_dirs` puts the floor on the path only for an enabled one. The search is cached per process: the registry
-    and manifests do not change during a run, and the startup cost is two or three `os`/`json` files.
-    """
-    key = home if home is not None else os.path.expanduser('~')
-    if key not in _PLUGIN_FLOORS:
-        floors = []
-        for name, install in _plugin_install_entries(key):
-            if not _plugin_depends_on_clacoto(install):
-                continue
-            for label in (*CLACOTO_PATH_FLOORS, CLACOTO_PATH_PLUGIN):
-                floor = os.path.join(install, label)
-                if os.path.isdir(floor):
-                    floors.append((name, os.path.abspath(floor)))
-        _PLUGIN_FLOORS[key] = floors
-    return _PLUGIN_FLOORS[key]
 
 
 def clacoto_path_demote(near_file, script_dir: str = ''):
@@ -1093,11 +990,14 @@ def _legacy_module_parts(parts: list) -> list:
     `claude_hook.gate.claude_gate_*` → `claude_hook.gate.claude_hook_gate_*`
     (and in the former layout `claude_.hook.gate.claude_gate_*` — first the floor, then the name).
     """
+    legacy = {('claude_', 'hook'): ('claude_hook',),
+              ('claude_', 'plugin'): ('claude_plugin',),
+              ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext')}
     parts = list(parts)
     changed = True
     while changed:
         changed = False
-        for old, new in _LEGACY_MODULE_PREFIXES.items():
+        for old, new in legacy.items():
             if tuple(parts[:len(old)]) == old:
                 parts = list(new) + parts[len(old):]
                 changed = True
@@ -1129,83 +1029,7 @@ def _package_bases(core: str) -> list:
                                     if entry.is_dir() and not entry.name.startswith(('__', '.'))))
         except OSError:
             pass
-    bases.extend(floor for _, floor in clacoto_path_plugin_floors())
     return bases
-
-
-def _plugin_install_entries(home: str) -> list:
-    """`(name, installPath)` pairs from the installations registry: key `<name>@<marketplace>`, value — a list of records or a single record."""
-    return [(name, install) for name, install, *_ in _plugin_install_records(home)]
-
-
-def _plugin_install_records(home: str) -> list:
-    """`(name, installPath, version, lastUpdated, installedAt)` per registry record, in registry order.
-
-    The rich sibling of `_plugin_install_entries`: the fields that mark WHICH installation is the
-    newest. A cache holds several versions of a plugin and the registry can list more than one
-    record per name; a reader that wants the installed truth takes the newest record by name.
-    Absent or non-string fields read as ''.
-    """
-    base = os.environ.get(CLAUDE_SETTINGS_DIR_ENV) or os.path.join(home, '.claude')
-    try:
-        import json    # lazily: the layer startup does not need json until plugins are installed
-        with open(os.path.join(base, _PLUGIN_INSTALLS_DIR, _PLUGIN_INSTALLED_FILE), encoding='utf-8') as fh:
-            data = json.load(fh)
-    except (OSError, ValueError):
-        return []
-    rows = data.get('plugins') if isinstance(data, dict) else None
-    if not isinstance(rows, dict):
-        rows = data if isinstance(data, dict) else {}   # a flat dictionary of keys is also accepted
-    out = []
-    for key, value in rows.items():
-        if not isinstance(key, str) or '@' not in key:
-            continue
-        for entry in (value if isinstance(value, list) else [value]):
-            if isinstance(entry, dict) and isinstance(entry.get('installPath'), str) and entry['installPath']:
-                extra = [entry.get(field) if isinstance(entry.get(field), str) else ''
-                         for field in ('version', 'lastUpdated', 'installedAt')]
-                out.append((key.split('@', 1)[0], entry['installPath'], *extra))
-    return out
-
-
-def _plugin_depends_on_clacoto(install_path: str) -> bool:
-    """Whether the plugin manifest `.claude-plugin/plugin.json` lists a dependency on clacoto.
-
-    The dependency — a string (`clacoto` or `clacoto@<marketplace>`) or an object with a `name`
-    field of the same kind; a dictionary of dependencies is accepted by its keys.
-    """
-    try:
-        import json    # the same lazy import as in the installations registry
-        with open(os.path.join(install_path, _PLUGIN_MANIFEST), encoding='utf-8') as fh:
-            data = json.load(fh)
-    except (OSError, ValueError):
-        return False
-    deps = data.get('dependencies') if isinstance(data, dict) else None
-    if isinstance(deps, dict):
-        deps = list(deps)
-    if not isinstance(deps, (list, tuple)):
-        return False
-    for dep in deps:
-        name = dep if isinstance(dep, str) else (dep.get('name') if isinstance(dep, dict) else None)
-        if isinstance(name, str) and (name == _DEPENDS_ON or name.startswith(_DEPENDS_ON + '@')):
-            return True
-    return False
-
-
-def _strip_plugin_floor(where) -> str:
-    """Path without the prefix of the found plugin floor: the floor directory is not part of the module address.
-
-    An absolute installation path (`<installPath>/hooks/<package>/…`, `<installPath>/scripts/…`,
-    and for former installations `<installPath>/harness/<package>/…`) loses everything up to and including the floor;
-    the former relative form (`plugins/<name>/harness/…`) is cut higher up,
-    in `module_name` and `owner`. No prefix — the string as is.
-    """
-    text = str(where).replace(os.sep, '/')
-    for _, floor in clacoto_path_plugin_floors():
-        prefix = floor.replace(os.sep, '/') + '/'
-        if text.startswith(prefix):
-            return text[len(prefix):]
-    return text
 
 
 def _real_paths() -> set:
@@ -1242,17 +1066,6 @@ def _insert_after(anchor: str, entry: str):
         sys.path.append(entry)
         return
     sys.path.insert(index + 1, entry)
-
-
-def _ancestors(here: str) -> list:
-    """The directory and all its parents up to the filesystem root."""
-    out = [here]
-    while True:
-        parent = os.path.dirname(here)
-        if parent == here:
-            return out
-        out.append(parent)
-        here = parent
 
 
 def _child_dirs(base):

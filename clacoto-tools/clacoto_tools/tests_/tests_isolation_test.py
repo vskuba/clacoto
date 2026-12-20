@@ -553,7 +553,7 @@ def test_the_module_sweep_and_the_reset_share_the_basetemp(request, tmp_path):
     Search: run basetemp helper trailing separator, module sweep and cache purge one root.
     """
     from clacoto.tests_ import tests_isolation
-    root = tests_isolation._tests_isolation_basetemp(request)
+    root = tests_isolation.tests_isolation_basetemp(request)
     assert root and root.endswith(os.sep)
     assert str(tmp_path).startswith(root)          # the test's own tree lives under it
 
