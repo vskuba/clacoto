@@ -90,19 +90,24 @@ def test_emit_and_configure_are_failure_soft(seam_state):
 
 
 def test_caches_merge_the_subscriber_tables(seam_state):
-    """The merged cache triple concatenates every subscriber's dict/lru/singleton tables.
+    """The merged cache tables concatenate every subscriber's dict/lru/singleton/contextvar tables.
+
+    The old triple shape stays accepted — a subscriber that has not grown a contextvar table
+    contributes nothing there; a fourth table concatenates like the others.
 
     Search: tests seam caches merge subscriber tables.
     """
     seam_state.setattr(tests_seam, '_TESTS_SEAM_SUBSCRIPTIONS', [
-        {'caches': ((('m.a', '_D'),), (('m.b', ('_l',)),), (('m.c', '_S'),))},
-        {'caches': ((('m.d', '_D2'),), (), ())},
+        {'caches': ((('m.a', '_D'),), (('m.b', ('_l',)),), (('m.c', '_S'),),
+                    (('m.e', '_VAR'),))},
+        {'caches': ((('m.d', '_D2'),), (), ())},          # the triple: still a valid declaration
         {'record': lambda *a: None},                      # no caches: contributes nothing
     ])
-    dict_t, lru_t, singleton_t = tests_seam.tests_seam_caches()
+    dict_t, lru_t, singleton_t, ctx_t = tests_seam.tests_seam_caches()
     assert dict_t == (('m.a', '_D'), ('m.d', '_D2'))
     assert lru_t == (('m.b', ('_l',)),)
     assert singleton_t == (('m.c', '_S'),)
+    assert ctx_t == (('m.e', '_VAR'),)
 
 
 def test_absent_subscriber_degrades_softly(seam_state):
@@ -114,7 +119,7 @@ def test_absent_subscriber_degrades_softly(seam_state):
     tests_seam.tests_seam_configure({'home': '/h', 'cwd': '/c'})   # no-op, no raise
     tests_seam.tests_seam_emit('tests.run', {}, {'home': '/h', 'cwd': '/c'})   # no-op, no raise
     tests_seam.tests_seam_relay('/tmp/fresh', {'home': '/h', 'cwd': '/c'})   # no-op, no raise
-    assert tests_seam.tests_seam_caches() == ((), (), ())
+    assert tests_seam.tests_seam_caches() == ((), (), (), ())
 
 
 def test_a_broken_entry_point_is_skipped(seam_state):

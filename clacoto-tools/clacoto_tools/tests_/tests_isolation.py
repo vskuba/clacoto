@@ -97,6 +97,7 @@ bench level clacoto_bench skipped by default, run bench on demand,
 no real model in tests, fake encoder fixture, clacoto_real_encoder opt-in marker,
 strict tmp_path retention one session failed dirs, run basetemp under the sandbox home.
 """
+import contextvars
 import hashlib
 import os
 import resource
@@ -214,7 +215,11 @@ def tests_isolation_cache_reset(basetemp=None) -> list:
     ecosystem-wide reset every suite carrying the plugin runs after each test.
 
     The tables are the universal caches plus the core's, the latter declared through the seam
-    (`tests_seam.tests_seam_caches`) — the universal plugin names no core module itself. Merging
+    (`tests_seam.tests_seam_caches`) — the universal plugin names no core module itself: dicts,
+    lru functions, assignment singletons, and the process-wide ContextVars a subscriber declares
+    (`(module, attr[, value])` — the var is set back to the value the entry names, None when the
+    entry omits it; a test's search context must not ride into the next test, the worker thread
+    keeps ONE context across the suite). Merging
     never imports a cache's module: only `sys.modules` entries already present are touched.
 
     Args:
@@ -228,10 +233,13 @@ def tests_isolation_cache_reset(basetemp=None) -> list:
     Returns:
         list: the `module.attr` names the reset actually dropped.
     """
-    core_dict, core_lru, core_singleton = tests_seam.tests_seam_caches()
+    tables = tests_seam.tests_seam_caches()       # a subscriber set may answer with the old triple
+    core_dict, core_lru, core_singleton = tables[0], tables[1], tables[2]
+    core_ctx = tables[3] if len(tables) > 3 else ()
     dict_caches = _CLACOTO_TEST_DICT_CACHES + core_dict
     lru_caches = _CLACOTO_TEST_LRU_CACHES + core_lru
     singleton_caches = _CLACOTO_TEST_SINGLETON_CACHES + core_singleton
+    contextvar_caches = core_ctx
     cleared = []
     for entry in dict_caches:
         name, attr = entry[0], entry[1]
@@ -264,6 +272,18 @@ def tests_isolation_cache_reset(basetemp=None) -> list:
         module = sys.modules.get(name)
         if module is not None and getattr(module, attr, None) is not None:
             setattr(module, attr, None)
+            cleared.append(f'{name}.{attr}')
+    for entry in contextvar_caches:
+        name, attr = entry[0], entry[1]
+        reset = entry[2] if len(entry) > 2 else None     # an entry names its own start value
+        module = sys.modules.get(name)
+        var = getattr(module, attr, None) if module is not None else None
+        if isinstance(var, contextvars.ContextVar):
+            # a context var outlives the test that set it — the worker thread runs the whole
+            # suite in ONE context: the next test must not read a previous search's merged
+            # ranking or cache status through it (the land failure of 20.12: an M4 test's
+            # `learned:` row rode into another worker-test's faked CLI card)
+            var.set(reset)
             cleared.append(f'{name}.{attr}')
     return cleared
 

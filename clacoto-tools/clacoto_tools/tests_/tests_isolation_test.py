@@ -519,6 +519,31 @@ def test_scoped_dict_cache_clears_whole_without_basetemp(monkeypatch):
     assert cleared == ['fake.scoped.caches.scoped']
 
 
+def test_contextvar_caches_reset_to_the_declared_value(monkeypatch):
+    """A process-wide ContextVar is the suite's invisible shared state: the worker thread keeps
+    ONE context, so the per-test reset must put the declared value back — an entry without a
+    value resets to None, one with a value (a var whose default is not None) to its default.
+
+    Search: contextvar reset between tests, process-wide search rank leak, reset declared value.
+    """
+    import contextvars
+    from clacoto.tests_ import tests_isolation
+    from clacoto.tests_ import tests_seam
+    rank = contextvars.ContextVar('fake_last_rank')
+    status = contextvars.ContextVar('fake_cache_status', default='miss')
+    monkeypatch.setattr(_CacheHost, '_LAST', rank, raising=False)
+    monkeypatch.setattr(_CacheHost, '_STATUS', status, raising=False)
+    monkeypatch.setitem(sys.modules, 'fake.ctx.caches', _CacheHost)
+    rank.set(['stale merged ranking of the previous test'])
+    status.set('hit')
+    monkeypatch.setattr(tests_seam, 'tests_seam_caches',
+                        lambda: ((), (), (), (('fake.ctx.caches', '_LAST'),
+                                              ('fake.ctx.caches', '_STATUS', 'miss'))))
+
+    cleared = tests_isolation.tests_isolation_cache_reset()
+
+    assert rank.get() is None and status.get() == 'miss'
+    assert cleared == ['fake.ctx.caches._LAST', 'fake.ctx.caches._STATUS']
 def test_the_module_sweep_and_the_reset_share_the_basetemp(request, tmp_path):
     """One owner of "what the run owns on disk": the helper answers the basetemp with a separator.
 
