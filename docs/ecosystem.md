@@ -622,7 +622,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **18**.
+API level: **19**.
 
 | Name | Address |
 |---|---|
@@ -643,6 +643,7 @@ API level: **18**.
 | `clacoto_report_action` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_actions` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_default_interval` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_live_example` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_memory_edit` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_memory_forget` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_model` | `clacoto.clacoto.clacoto_report` |
@@ -652,6 +653,7 @@ API level: **18**.
 | `clacoto_report_recipe_save` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_refresh` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_schema_version` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_result_cases` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_sections` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_sections_collect` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_sections_contract` | `clacoto.clacoto.clacoto_report` |

@@ -216,6 +216,42 @@ def clacoto_report_sections_collect(window: dict, registrations: list | None = N
 
 # ── the fixed action API: one named function per page button, a table for dispatch ────────────
 
+def clacoto_report_live_example(days: int = 30, now: float | None = None,
+                                journal: list | None = None) -> dict:
+    """The real project-tool loop as a live-example chain (About section 1).
+
+    Search: live example chain facade, real tool loop for about, terminal frames chain.
+
+    Args:
+        days: the window to load when no journal is passed.
+        now: the captured-at epoch; omitted — current time.
+        journal: journal envelopes; omitted — the base loader.
+
+    Returns:
+        The live-example model (`ok`, `captured`, `query`, `steps`, `reconstructed`, …).
+    """
+    from clacoto.tool_.tool_live_example import tool_live_example_chain  # noqa: PLC0415 — the facade reads the core
+    return tool_live_example_chain(journal=journal, now=now, days=days)
+
+
+def clacoto_report_result_cases(days: int = 30, now: float | None = None,
+                                  journal: list | None = None) -> dict:
+    """Every search-result display as terminal-frame cases (About reference).
+
+    Search: search results facade, search terminal reference cases, every search display.
+
+    Args:
+        days: the window to load when no journal is passed.
+        now: the captured-at epoch; omitted — current time.
+        journal: journal envelopes; omitted — the base loader.
+
+    Returns:
+        The search-results model (`ok`, `captured`, `cases`).
+    """
+    from clacoto.tool_.tool_search_results import tool_search_results_cases  # noqa: PLC0415 — the facade reads the core
+    return tool_search_results_cases(journal=journal, now=now, days=days)
+
+
 def clacoto_report_recipe_save(cid: str, project: str = '') -> dict:
     """Save a recipe candidate by id — the base saver's `--candidate` path, in-process.
 

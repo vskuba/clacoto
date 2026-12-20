@@ -1,0 +1,67 @@
+"""The search-results reference cases: real records, exact marks and no local reranker.
+
+Search: search results cases tests, search terminal formats, reference frames structure.
+"""
+
+from clacoto.tool_.tool_search_results import tool_search_results_cases
+
+
+def test_cases_cover_every_search_display_and_the_agent_rerank():
+    """Every requested display is one case, with the live-looking marks and the planned rerank."""
+    cases = {case['id']: case for case in _cases()['cases']}
+    assert list(cases) == ['found', 'weak', 'not-found', 'memory', 'chain', 'source-tags',
+                           'more', 'by-meaning', 'hook-points', 'gate', 'rerank', 'none-fits']
+    assert _rows(cases['found']) == ['Search: "demo query" → demo_tool ✓ (w 30)']
+    assert _rows(cases['weak']) == ['Search: "legacy query" → legacy_tool ?']
+    assert '→ not found ⚠ (w 10)' in _rows(cases['chain'])[2]
+    assert _rows(cases['more']) == ['  9 more — `--all`']
+    assert 'Settings → Search & memory' in cases['not-found']['note']
+    assert cases['rerank']['state'] == 'planned'
+    assert cases['none-fits']['state'] == 'planned'
+    assert 'UserPromptSubmit' in cases['hook-points']['title']
+    assert 'PostToolUse:Bash' in cases['hook-points']['title']
+    # The agent-as-reranker wording is here; the removed local llama.cpp reranker is not.
+    blob = str(cases).lower()
+    assert 'llama' not in blob and 'local reranker' not in blob
+    assert 'rerank' in blob
+
+
+def test_an_empty_journal_still_answers_the_reference_shape():
+    """With no records the cases keep their documented shapes and never claim a live capture."""
+    data = tool_search_results_cases(journal=[], now=1797768000)
+    cases = {case['id']: case for case in data['cases']}
+    assert data['ok'] is True and len(cases) == 12
+    assert _rows(cases['found'])
+    assert cases['rerank']['state'] == 'planned'
+    assert any('1. deploy_precheck_main' in row for row in _rows(cases['rerank']))
+    assert any('Outcome: chosen' in row for row in _rows(cases['rerank']))
+
+
+def _cases():
+    return tool_search_results_cases(journal=_journal(), now=1797768000)
+
+
+def _rows(case):
+    return [row.get('text') for row in case['rows']]
+
+
+def _journal():
+    return [
+        {'t': 999.0, 'kind': 'tool.find', 'session': 'card-a',
+         'payload': {'query': 'demo query', 'hits': ['pkg.demo_tool'], 'n': 12,
+                     'best': 1.0, 'weak': False}},
+        {'t': 1000.0, 'kind': 'find.show', 'session': 'card-a', 'origin': 'dsh-subagent',
+         'payload': {'kind': 'flat', 'query': 'demo query', 'memory': 'none',
+                     'steps': [{'text': 'demo query', 'lexical': 'demo_tool',
+                                'lexical_score': 30.0, 'verdict': 'confident'}]}},
+        {'t': 1100.0, 'kind': 'find.show', 'session': 'card-a', 'origin': 'dsh-subagent',
+         'payload': {'kind': 'flat', 'query': 'legacy query', 'memory': 'none',
+                     'steps': [{'text': 'legacy query', 'lexical': 'legacy_tool',
+                                'weak': True}]}},
+        {'t': 1200.0, 'kind': 'find.show', 'session': 'card-a', 'origin': 'dsh-subagent',
+         'payload': {'kind': 'chain', 'query': 'do a then do b', 'memory': 'none',
+                     'steps': [{'text': 'do a', 'lexical': 'demo_tool',
+                                'lexical_score': 30.0, 'verdict': 'confident'},
+                               {'text': 'do b', 'lexical': 'other_tool',
+                                'lexical_score': 10.0, 'verdict': 'confident'}]}},
+    ]

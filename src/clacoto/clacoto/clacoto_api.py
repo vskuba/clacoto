@@ -93,7 +93,10 @@ import sys
 # module behind it. Level 18 adds the `decision.decide` action to the report facade's fixed action
 # table: the Retro page settles a usage decision through the frozen public face, never by
 # importing the decisions engine itself.
-CLACOTO_API_LEVEL = 18
+# Level 19 added the About live-example readers (`clacoto_report_live_example`,
+# `clacoto_report_result_cases`): the dashboard renders real tool-loop terminal frames and the
+# search-result reference through the frozen public face, never through the core modules behind it.
+CLACOTO_API_LEVEL = 19
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -117,6 +120,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_action',
     'clacoto.clacoto.clacoto_report:clacoto_report_actions',
     'clacoto.clacoto.clacoto_report:clacoto_report_default_interval',
+    'clacoto.clacoto.clacoto_report:clacoto_report_live_example',
     'clacoto.clacoto.clacoto_report:clacoto_report_memory_edit',
     'clacoto.clacoto.clacoto_report:clacoto_report_memory_forget',
     'clacoto.clacoto.clacoto_report:clacoto_report_model',
@@ -126,6 +130,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_recipe_save',
     'clacoto.clacoto.clacoto_report:clacoto_report_refresh',
     'clacoto.clacoto.clacoto_report:clacoto_report_schema_version',
+    'clacoto.clacoto.clacoto_report:clacoto_report_result_cases',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_collect',
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_contract',

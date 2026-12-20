@@ -1,0 +1,622 @@
+"""The live example chain: one real tool loop read from the machine's own stores.
+
+The model reads the public journal, outcome-memory and retro seams — never a second store — and
+picks the most complete recent chain: a search the card saw, the Stop-hook retro that followed,
+the outcome record it left, and the later search the memory answered. The old prompt and the
+task's command body are not journaled (the journal refuses prompts and run arguments), so those
+steps are marked `reconstructed`; every other field is copied from a real record and scrubbed
+before it leaves this module.
+
+Search: live example chain, real tool loop, about live example, terminal cycle from journal.
+"""
+import re
+import time
+from datetime import datetime
+from pathlib import Path
+
+from clacoto.clacoto.clacoto_journal import clacoto_journal_load
+from clacoto.clacoto.clacoto_stats_sections import clacoto_retro_sources
+from clacoto.data_.data_mask import data_mask_text
+from clacoto.logging_.logging_secret import logging_secret_clean
+from clacoto.tool_.outcome.outcome_base import (outcome_base_intent_id, outcome_base_query_norm,
+                                                outcome_base_store_local_load,
+                                                outcome_base_store_root,
+                                                outcome_base_store_trusted_one)
+
+
+def tool_live_example_chain(journal: list | None = None, retro: list | None = None,
+                             now: float | None = None, days: int = 30) -> dict:
+    """One real tool-loop chain, most complete and most recent, scrubbed for display.
+
+    Search: about live example chain, real tool loop terminal frames, example tool cycle.
+
+    Args:
+        journal: journal envelopes; omitted — `clacoto_journal_load(days=days)`.
+        retro: normalized retro records; omitted — `clacoto_retro_sources(window)`.
+        now: the captured-at epoch; omitted — current time.
+        days: the window for the live loads.
+
+    Returns:
+        `{'ok', 'captured', 'query', 'project', 'steps', 'reconstructed'}`; no chain — `ok` false
+        and an empty `steps`. Each step has `id` (`prompt`, `search`, `rerank`, `task`,
+        `outcome`, `retro`, `memory`, `hit`), `t`, its real fields, and `reconstructed` — the
+        prompt is never in the journal, the task is rebuilt unless a matching tool.run was
+        journaled, and the Rerank choices/outcome are planned until the search hook journals
+        them (`state` `planned`), then read from the capture (`state` `works`).
+    """
+    now = float(now if now is not None else time.time())
+    captured = datetime.fromtimestamp(now).strftime('%d.%m.%Y')
+    journal = list(journal if journal is not None else clacoto_journal_load(days=days))
+    if retro is None:
+        retro = clacoto_retro_sources({'since': now - days * 86400, 'until': now,
+                                       'days': days, 'now': now})
+    journal = [e for e in journal if isinstance(e, dict) and _tool_live_example_real(e)]
+    find_shows = [e for e in journal if e.get('kind') == 'find.show']
+    find_tools = [e for e in journal if e.get('kind') == 'tool.find']
+    candidates = []
+    for record in retro or []:
+        if not isinstance(record, dict):
+            continue
+        items = ((record.get('items') or {}).get('searched_not_found') or [])
+        for item in items:
+            if not isinstance(item, dict) or not item.get('query'):
+                continue
+            candidate = _tool_live_example_candidate(record, item, journal, find_shows, find_tools)
+            if candidate is not None:
+                candidates.append(candidate)
+    if not candidates:
+        return {'ok': False, 'captured': captured, 'query': '', 'project': '',
+                'steps': [], 'reconstructed': []}
+    best = max(candidates, key=lambda c: (c['score'], c['ts']))
+    steps = best['steps']
+    return {'ok': True, 'captured': captured, 'query': _tool_live_example_clean(best['query']),
+            'project': _tool_live_example_clean(best['project'], best['project']),
+            'steps': steps,
+            'reconstructed': [s['id'] for s in steps if s.get('reconstructed')]}
+
+
+# Paths and URLs are private in a report; the core maskers cover secrets and tokens, this
+# small display pass covers the two shapes the About page must not print at all.
+_URL = re.compile(r'https?://[^\s<>"\']+')
+_PATH = re.compile(r'(?<![\w.])(?:~|/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+/?)(?![\w])')
+_LAYER_SKIP_PROJECT = frozenset(('clacoto',))
+
+
+def _tool_live_example_clean(text, project: str = '') -> str:
+    """Scrub one displayed string: core secrets/tokens, then URLs, paths and the project name."""
+    if text is None:
+        return ''
+    value = logging_secret_clean(str(text))
+    masked, _ = data_mask_text(value)
+    value = masked or ''
+    value = _URL.sub('<url>', value)
+    value = _PATH.sub('<path>', value)
+    name = str(project or '')
+    if name and name.lower() not in _LAYER_SKIP_PROJECT:
+        value = re.sub(r'(?<![A-Za-z0-9_-])' + re.escape(name) + r'(?![A-Za-z0-9_-])',
+                       '<project>', value, flags=re.I)
+    return value
+
+
+def _tool_live_example_root(cwd):
+    """The main project root for an event cwd, even when its card worktree is already gone."""
+    if not cwd:
+        return None
+    path = Path(str(cwd))
+    if path.exists():
+        root = outcome_base_store_root(path)
+        return root if (root / '.clacoto').is_dir() else None
+    parts = path.parts
+    for index in range(len(parts) - 2, 0, -1):
+        if parts[index] == '.claude' and parts[index + 1] == 'worktrees':
+            owner = Path(*parts[:index])
+            if (owner / '.clacoto').is_dir():
+                return owner
+    return None
+
+
+def _tool_live_example_norm(value) -> str:
+    return outcome_base_query_norm(str(value or ''))
+
+
+def _tool_live_example_t(event) -> float:
+    try:
+        return float(event.get('t') or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _tool_live_example_real(event) -> bool:
+    """A real event, not the repeated probe row the journal also carries."""
+    return event.get('origin') != 'probe'
+
+
+def _tool_live_example_query(event):
+    payload = event.get('payload') or {}
+    return str(payload.get('query') or '')
+
+
+def _tool_live_example_same_session(record, event) -> bool:
+    card = str(record.get('card') or '')
+    session = str(event.get('session') or '')
+    return not card or not session or card == session
+
+
+def _tool_live_example_hits(event):
+    payload = event.get('payload') or {}
+    return payload.get('hits') if isinstance(payload.get('hits'), list) else []
+
+
+def _tool_live_example_top_hit(event) -> str:
+    hits = _tool_live_example_hits(event)
+    if not hits:
+        return ''
+    first = hits[0]
+    if isinstance(first, dict):
+        return str(first.get('name') or first.get('tool') or '')
+    return str(first or '')
+
+
+def _tool_live_example_tool_row(search, find_tools, query):
+    """The tool.find row that printed this find.show, nearest in the same session."""
+    qnorm = _tool_live_example_norm(query)
+    session = str(search.get('session') or '')
+    t = _tool_live_example_t(search)
+    near = []
+    for event in find_tools:
+        if session and str(event.get('session') or '') != session:
+            continue
+        if _tool_live_example_norm(_tool_live_example_query(event)) != qnorm:
+            continue
+        if abs(_tool_live_example_t(event) - t) <= 300:
+            near.append(event)
+    if not near:
+        return None
+    near.sort(key=lambda e: abs(_tool_live_example_t(e) - t))
+    return near[0]
+
+
+def _tool_live_example_tool_for(search, find_tools, query):
+    """The full tool name of a find.show from the tool.find row that printed it."""
+    row = _tool_live_example_tool_row(search, find_tools, query)
+    if row is not None:
+        name = _tool_live_example_top_hit(row)
+        if name:
+            return name
+    steps = (search.get('payload') or {}).get('steps') or []
+    top = next((s for s in steps if isinstance(s, dict) and s.get('verdict')), None)
+    if top is None and steps and isinstance(steps[0], dict):
+        top = steps[0]
+    return str((top or {}).get('lexical') or (top or {}).get('text') or '')
+
+
+def _tool_live_example_floor_verdict(weight, verdict: str = '') -> str:
+    """Clamp a stored verdict to the weight floor the search itself uses.
+
+    The search's own function is the source of truth when the base carries it (the setting
+    `search.found_min_weight`); before that seam lands the documented default holds here,
+    so the About frame does not promise a tool the current floor no longer calls found.
+    """
+    try:
+        from clacoto.tool_.tool_find_score import tool_find_score_floor_verdict
+        return tool_find_score_floor_verdict(weight, verdict)
+    except Exception:                                       # noqa: BLE001 — an older base keeps the old word
+        stored = verdict if verdict in ('confident', 'weak', 'none') else ''
+        try:
+            from clacoto.config_.config_setting import config_setting_get
+            found = float(config_setting_get('search.found_min_weight', 25.0))
+            weak = float(config_setting_get('search.weak_min_weight', 0.0))
+        except Exception:                                   # noqa: BLE001 — an absent store means the default
+            found, weak = 25.0, 0.0
+        if weak <= 0.0 or weak >= found:
+            weak = found
+        try:
+            w = float(weight)
+        except (TypeError, ValueError):
+            return stored or 'weak'
+        if w < weak:
+            return 'none'
+        if w < found:
+            return 'weak'
+        return stored if stored in ('confident', 'weak') else 'confident'
+
+
+def _tool_live_example_step(search, tool_row=None):
+    payload = search.get('payload') or {}
+    steps = [s for s in (payload.get('steps') or []) if isinstance(s, dict)]
+    top = next((s for s in steps if s.get('verdict')), None)
+    if top is None and steps:
+        top = steps[0]
+    top = top or {}
+    row_payload = (tool_row or {}).get('payload') or {}
+    weight = top.get('lexical_score')
+    try:
+        weight = float(weight) if weight is not None else None
+    except (TypeError, ValueError):
+        weight = None
+    verdict = _tool_live_example_floor_verdict(weight, str(top.get('verdict') or ''))
+    return {'weight': weight,
+            'verdict': verdict,
+            'memory': str(payload.get('memory') or 'none'),
+            'n': row_payload.get('n', payload.get('n')),
+            'best': row_payload.get('best', payload.get('best')),
+            'weak': row_payload.get('weak', payload.get('weak')),
+            'lexical': str(top.get('lexical') or ''),
+            'steps': steps}
+
+
+def _tool_live_example_hit_names(tool_row):
+    names = []
+    for item in _tool_live_example_hits(tool_row or {}):
+        name = str(item.get('name') or item.get('tool') or '') if isinstance(item, dict) else str(item or '')
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _tool_live_example_choice_records(root, names):
+    """The real catalog rows of the top findings, once per live chain."""
+    if not names or root is None or not any(n.startswith('clacoto.') for n in names):
+        return {}
+    try:
+        from clacoto.project.project import clacoto_tool_dirs
+        from clacoto.tool_.tool_catalog import tool_catalog_module_name
+        from clacoto.tool_.tool_find_roots import tool_find_roots
+    except Exception:                                       # noqa: BLE001 — the catalog is an enrichment, not a need
+        return {}
+    try:
+        bases, _skipped = tool_find_roots(extra=clacoto_tool_dirs(root))
+    except Exception:                                       # noqa: BLE001 — a broken catalog must not break the chain
+        return {}
+    wanted = set(names)
+    found = {}
+    for base in bases:
+        for record in base.get('records') or []:
+            if record.get('kind') != 'func':
+                continue
+            try:
+                module = tool_catalog_module_name(record.get('where', ''))
+            except Exception:                               # noqa: BLE001 — a record without a module name is skipped
+                continue
+            if module in wanted:
+                found.setdefault(module, []).append((base, record))
+    return found
+
+
+def _tool_live_example_choices(tool_row, search_step, root, project):
+    """The numbered choices of a weak search, built from the real findings and catalog."""
+    names = _tool_live_example_hit_names(tool_row)[:3]
+    if not names:
+        lexical = str((search_step or {}).get('lexical') or '')
+        names = [lexical] if lexical else []
+    records = _tool_live_example_choice_records(root, names)
+    choices = []
+    for index, name in enumerate(names, 1):
+        rows = records.get(name) or []
+        lexical = str((search_step or {}).get('lexical') or '')
+        pair = next((row for row in rows if row[1].get('name') == lexical), None)
+        if pair is None and rows:
+            pair = rows[0]
+        base = pair[0] if pair else None
+        record = pair[1] if pair else {}
+        label = str(record.get('name') or name.rsplit('.', 1)[-1])
+        run = ''
+        if pair:
+            try:
+                from clacoto.tool_.tool_find import _bin_runner, _run
+                run = _run(base['base'], record.get('where', ''),
+                           runner=_bin_runner(base['base']))
+            except Exception:                               # noqa: BLE001 — no run line is better than a broken one
+                run = ''
+        choices.append({'n': index,
+                        'tool': _tool_live_example_clean(name, project),
+                        'label': _tool_live_example_clean(label, project),
+                        'summary': _tool_live_example_clean(
+                            str(record.get('summary') or '').strip()[:160], project),
+                        'run': _tool_live_example_clean(run, project)})
+    return choices
+
+
+def _tool_live_example_choice_payload(payload):
+    """Normalize a captured choices frame: the hook's list and the agent's choice."""
+    if not isinstance(payload, dict):
+        return None
+    choices = payload.get('choices') or payload.get('candidates')
+    chosen = payload.get('chosen') or payload.get('pick') or payload.get('tool') or ''
+    none_fit = bool(payload.get('none_fit')) or str(payload.get('outcome') or '') == 'none_fit' \
+        or str(payload.get('choice') or '') in ('none', 'none_fit')
+    if not choices and not chosen and not none_fit:
+        return None
+    rows = []
+    for index, item in enumerate(choices or [], 1):
+        if isinstance(item, dict):
+            label = item.get('label') or item.get('name') or item.get('tool') or ''
+            rows.append({'n': index,
+                         'tool': str(item.get('tool') or item.get('module') or label),
+                         'label': str(label),
+                         'summary': str(item.get('summary') or item.get('description') or ''),
+                         'run': str(item.get('run') or item.get('command') or '')})
+        else:
+            rows.append({'n': index, 'tool': str(item), 'label': str(item),
+                         'summary': '', 'run': ''})
+    return {'choices': rows, 'chosen': str(chosen or ''), 'none_fit': none_fit}
+
+
+def _tool_live_example_choice_capture(journal, record, search, tool_row, query, project):
+    """The captured choices/outcome when the search hook journals it; None before that seam."""
+    payloads = [((search or {}).get('payload') or {}), ((tool_row or {}).get('payload') or {})]
+    for payload in payloads:
+        captured = _tool_live_example_choice_payload(payload)
+        if captured is not None:
+            return captured
+    qnorm = _tool_live_example_norm(query)
+    session = str(record.get('session') or '')
+    start = _tool_live_example_t(search)
+    end = float(record.get('ts') or 0)
+    for event in journal:
+        if event.get('kind') not in ('find.choice', 'search.choice'):
+            continue
+        payload = event.get('payload') or {}
+        if qnorm and _tool_live_example_norm(payload.get('query')) != qnorm:
+            continue
+        t = _tool_live_example_t(event)
+        if t and (t < start or t > end + 60):
+            continue
+        if session and str(event.get('session') or '') not in ('', session):
+            continue
+        captured = _tool_live_example_choice_payload(payload)
+        if captured is not None:
+            captured['t'] = t or None
+            captured['choices'] = [
+                {**row, 'tool': _tool_live_example_clean(row.get('tool'), project),
+                 'label': _tool_live_example_clean(row.get('label'), project),
+                 'summary': _tool_live_example_clean(row.get('summary'), project),
+                 'run': _tool_live_example_clean(row.get('run'), project)}
+                for row in captured.get('choices') or []
+            ]
+            captured['chosen'] = _tool_live_example_clean(captured.get('chosen'), project)
+            captured['captured'] = True
+            return captured
+    return None
+
+
+def _tool_live_example_rerank(search_step, task, captured, root, project, query, journal,
+                              record, search, tool_row):
+    """The Rerank step and the agent's outcome; the hook capture when present, else a planned frame."""
+    if captured is None and str((search_step or {}).get('verdict') or '') == 'confident':
+        return None, None
+    if captured is None:
+        choices = _tool_live_example_choices(tool_row, search_step, root, project)
+        if not choices:
+            return None, None
+        chosen = str(task.get('tool') or '')
+        picked = next((c for c in choices
+                       if chosen and (c.get('tool') == chosen or c.get('label') == chosen
+                                      or chosen.rsplit('.', 1)[-1] == c.get('label'))), None)
+        label = picked.get('label') if picked else (chosen.rsplit('.', 1)[-1] if chosen else '')
+        captured = {'choices': choices, 'chosen': _tool_live_example_clean(label, project),
+                    'chosen_tool': _tool_live_example_clean(
+                        (picked.get('tool') if picked else chosen) or '', project),
+                    'none_fit': not bool(chosen), 't': None, 'captured': False}
+    state = 'works' if captured.get('captured', True) else 'planned'
+    t = captured.get('t')
+    rerank = {'id': 'rerank', 'kind': 'rerank', 't': t or _tool_live_example_t(search),
+              'query': _tool_live_example_clean(query, project),
+              'choices': captured.get('choices') or [], 'state': state,
+              'reconstructed': state != 'works'}
+    outcome = {'id': 'outcome', 'kind': 'outcome', 't': t or task.get('t'),
+               'query': _tool_live_example_clean(query, project),
+               'tool': _tool_live_example_clean(
+                   captured.get('chosen_tool') or captured.get('chosen') or task.get('tool') or '',
+                   project),
+               'outcome': 'none_fit' if captured.get('none_fit') else 'chosen',
+               'source': 'next_tool_call', 'state': state,
+               'reconstructed': state != 'works'}
+    return rerank, outcome
+
+
+def _tool_live_example_stop(record, journal):
+    """The Stop hook timing of the round, when the journal carries one."""
+    session = str(record.get('session') or '')
+    since = float(record.get('ts') or 0)
+    candidates = []
+    for event in journal:
+        if event.get('kind') != 'hook.timing':
+            continue
+        payload = event.get('payload') or {}
+        if payload.get('event') != 'Stop':
+            continue
+        if session and str(event.get('session') or '') != session:
+            continue
+        t = _tool_live_example_t(event)
+        if since <= t <= since + 1800:
+            candidates.append(event)
+    if not candidates:
+        return None
+    outcome = [e for e in candidates
+               if {'outcome_draft', 'outcome'} & set(((e.get('payload') or {}).get('timings') or {}))]
+    event = min(outcome or candidates, key=_tool_live_example_t)
+    payload = event.get('payload') or {}
+    return {'event': 'Stop', 't': _tool_live_example_t(event),
+            'total_ms': payload.get('total_ms'),
+            'timings': payload.get('timings') if isinstance(payload.get('timings'), dict) else {}}
+
+
+def _tool_live_example_task(record, item, search, tool, journal):
+    """The task step: a matching tool.run is real; otherwise it is rebuilt from the retro text."""
+    qnorm = _tool_live_example_norm(item.get('query'))
+    session = str(record.get('session') or '')
+    start, end = _tool_live_example_t(search), float(record.get('ts') or 0)
+    matches = []
+    for event in journal:
+        if event.get('kind') != 'tool.run':
+            continue
+        if session and str(event.get('session') or '') != session:
+            continue
+        t = _tool_live_example_t(event)
+        if not (start <= t <= end):
+            continue
+        payload = event.get('payload') or {}
+        name = str(payload.get('name') or '')
+        if not name:
+            continue
+        if tool and (name == tool or name.rsplit('.', 1)[-1] == tool.rsplit('.', 1)[-1]):
+            matches.append(event)
+    if not matches:
+        # No matching run in this window: the command body was never journaled. The retro text
+        # is the only real description of the work, so the step says so.
+        return {'id': 'task', 'kind': 'task', 't': None, 'tool': _tool_live_example_clean(tool),
+                'via': '', 'text': _tool_live_example_clean(item.get('what_i_did_instead') or ''),
+                'reconstructed': True}
+    event = min(matches, key=_tool_live_example_t)
+    payload = event.get('payload') or {}
+    return {'id': 'task', 'kind': 'task', 't': _tool_live_example_t(event),
+            'tool': _tool_live_example_clean(payload.get('name') or tool),
+            'via': str(payload.get('via') or payload.get('src') or ''),
+            'text': _tool_live_example_clean(item.get('what_i_did_instead') or ''),
+            'reconstructed': False}
+
+
+def _tool_live_example_memory(root, record, item, query):
+    """The outcome record the retro left, from the trusted store or the local draft state."""
+    intent = outcome_base_intent_id(query)
+    local = outcome_base_store_local_load(root, intent)
+    trusted = outcome_base_store_trusted_one(root, intent)
+    if local is None and trusted is None:
+        return None, None, None
+    data = trusted if isinstance(trusted, dict) else ((local or {}).get('record') or {})
+    if not isinstance(data, dict) or not data:
+        return None, None, None
+    local = local if isinstance(local, dict) else {}
+    source = str(local.get('source') or '')
+    find_t = local.get('find_t')
+    try:
+        find_t = float(find_t) if find_t is not None else None
+    except (TypeError, ValueError):
+        find_t = None
+    # A retro-made draft carries `source: retro`; a trusted record saved beside it may not. A
+    # local state written near this retro is the other honest link.
+    near = find_t is not None and abs(find_t - float(record.get('ts') or 0)) <= 600
+    if local and source != 'retro' and not near:
+        return None, None, None
+    produced = local if local else {'record': data, 'find_t': float(record.get('ts') or 0)}
+    return produced, data, trusted
+
+
+def _tool_live_example_later_hit(record, item, local, data, root, find_shows, find_tools):
+    queries = []
+    for source in (item.get('query'), data.get('outcome'), local.get('query')):
+        if source:
+            queries.append(_tool_live_example_norm(source))
+    for source in (data.get('queries') or []) + (local.get('queries') or []):
+        if source:
+            queries.append(_tool_live_example_norm(source))
+    queries = {q for q in queries if q}
+    if not queries:
+        return None
+    try:
+        after = float(local.get('find_t') or record.get('ts') or 0)
+    except (TypeError, ValueError):
+        after = float(record.get('ts') or 0)
+    candidates = []
+    for event in find_shows:
+        if _tool_live_example_t(event) <= after:
+            continue
+        payload = event.get('payload') or {}
+        if str(payload.get('memory') or 'none') == 'none':
+            continue
+        if _tool_live_example_norm(payload.get('query')) not in queries:
+            continue
+        hit_root = _tool_live_example_root(event.get('cwd'))
+        if root is not None and hit_root is not None and hit_root != root:
+            continue
+        candidates.append(event)
+    if not candidates:
+        return None
+    event = min(candidates, key=_tool_live_example_t)
+    query = _tool_live_example_query(event)
+    tool_row = _tool_live_example_tool_row(event, find_tools, query)
+    tool = _tool_live_example_tool_for(event, find_tools, query)
+    step = _tool_live_example_step(event, tool_row)
+    return {'id': 'hit', 'kind': 'hit', 't': _tool_live_example_t(event),
+            'query': _tool_live_example_clean(query),
+            'tool': _tool_live_example_clean(tool),
+            'lexical': _tool_live_example_clean(step['lexical']),
+            'weight': step['weight'], 'verdict': step['verdict'], 'memory': step['memory'],
+            'same_query': _tool_live_example_norm(query) == _tool_live_example_norm(item.get('query')),
+            'reconstructed': False}
+
+
+def _tool_live_example_candidate(record, item, journal, find_shows, find_tools):
+    query = str(item.get('query') or '')
+    qnorm = _tool_live_example_norm(query)
+    if not qnorm:
+        return None
+    search = [e for e in find_shows
+              if _tool_live_example_t(e) < float(record.get('ts') or 0)
+              and _tool_live_example_norm(_tool_live_example_query(e)) == qnorm
+              and _tool_live_example_same_session(record, e)]
+    if not search:
+        return None
+    search = max(search, key=_tool_live_example_t)
+    root = _tool_live_example_root(search.get('cwd'))
+    if root is None:
+        return None
+    local, data, trusted = _tool_live_example_memory(root, record, item, query)
+    if data is None:
+        return None
+    project = root.name
+    tool_row = _tool_live_example_tool_row(search, find_tools, query)
+    tool = _tool_live_example_tool_for(search, find_tools, query)
+    search_step = _tool_live_example_step(search, tool_row)
+    what = _tool_live_example_clean(item.get('what_i_did_instead') or '', project)
+    task = _tool_live_example_task(record, item, search, tool, journal)
+    task['text'] = _tool_live_example_clean(task.get('text') or what, project)
+    captured = _tool_live_example_choice_capture(journal, record, search, tool_row, query,
+                                                 project)
+    rerank, outcome = _tool_live_example_rerank(search_step, task, captured, root, project,
+                                                query, journal, record, search, tool_row)
+    hit = _tool_live_example_later_hit(record, item, local, data, root, find_shows, find_tools)
+    steps = [
+        {'id': 'prompt', 'kind': 'prompt', 't': None,
+         'text': _tool_live_example_clean(query, project), 'reconstructed': True},
+        {'id': 'search', 'kind': 'search', 't': _tool_live_example_t(search),
+         'query': _tool_live_example_clean(query, project),
+         'tool': _tool_live_example_clean(tool, project),
+         'lexical': _tool_live_example_clean(search_step['lexical'], project),
+         'weight': search_step['weight'], 'verdict': search_step['verdict'],
+         'memory': search_step['memory'], 'n': search_step['n'], 'best': search_step['best'],
+         'weak': search_step['weak'], 'reconstructed': False},
+    ]
+    if rerank is not None:
+        steps.append(rerank)
+    steps.append(task)
+    if outcome is not None:
+        steps.append(outcome)
+    steps += [
+        {'id': 'retro', 'kind': 'retro', 't': float(record.get('ts') or 0),
+         'hook': 'Stop', 'stop': _tool_live_example_stop(record, journal),
+         'query': _tool_live_example_clean(query, project), 'what': what,
+         'reconstructed': False},
+        {'id': 'memory', 'kind': 'memory',
+         't': float(local.get('find_t') or record.get('ts') or 0),
+         'outcome': _tool_live_example_clean(data.get('outcome') or '', project),
+         'outcome_kind': str(data.get('kind') or ''),
+         'do': [_tool_live_example_clean(x, project) for x in (data.get('do') or [])],
+         'look': [_tool_live_example_clean(x, project) for x in (data.get('look') or [])],
+         'avoid': _tool_live_example_clean(data.get('avoid') or '', project),
+         'guard': _tool_live_example_clean(data.get('guard') or '', project),
+         'draft': not bool(trusted), 'trusted': bool(trusted),
+         'source': str(local.get('source') or ''), 'reads': int(local.get('reads') or 0),
+         'reconstructed': False},
+    ]
+    if hit is not None:
+        steps.append(hit)
+    score = 3 + 3 + (1 if task.get('reconstructed') is False else 0) + (1 if what else 0)
+    if hit is not None:
+        score += 4 + (1 if not hit.get('same_query') else 0)
+    if trusted:
+        score += 1
+    return {'score': score, 'ts': float(record.get('ts') or 0), 'query': query,
+            'project': project, 'steps': steps}
+
