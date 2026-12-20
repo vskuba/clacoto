@@ -6,6 +6,7 @@ from raw `rc` buckets, and prove the contract is read from project module docstr
 import json
 import subprocess
 
+import clacoto_path  # noqa: F401 — lays out the layers from this checkout
 from clacoto.tool_.tool_catalog import tool_catalog_exit_contract
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import _tool_stats_aggregate, tool_stats_model

@@ -2,6 +2,7 @@
 import json
 import time
 
+import clacoto_path  # noqa: F401 — lays out the layers from this checkout
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import _tool_stats_aggregate, _tool_stats_sections, tool_stats_model
 from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_COLS, TOOL_STATS_TIME_IDLE,
