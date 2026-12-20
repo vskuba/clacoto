@@ -11,13 +11,15 @@ def test_cases_cover_every_search_display_and_the_agent_rerank():
     cases = {case['id']: case for case in _cases()['cases']}
     assert list(cases) == ['found', 'weak', 'not-found', 'memory', 'chain', 'source-tags',
                            'more', 'by-meaning', 'hook-points', 'gate', 'rerank', 'none-fits']
-    assert _rows(cases['found']) == ['Search: "demo query" → demo_tool ✓ (w 30)']
-    assert _rows(cases['weak']) == ['Search: "legacy query" → legacy_tool ?']
-    assert '→ not found ⚠ (w 10)' in _rows(cases['chain'])[2]
+    assert _rows(cases['found']) == ['Search: "demo query" → demo_tool ✓ (100%)']
+    assert _rows(cases['weak']) == ['Search: "legacy query" → legacy_tool ? (67%)']
+    assert '→ not found ⚠ (closest: other_tool 10%)' in _rows(cases['chain'])[2]
     assert _rows(cases['more']) == ['  9 more — `--all`']
     assert 'Settings → Search & memory' in cases['not-found']['note']
-    assert cases['rerank']['state'] == 'planned'
-    assert cases['none-fits']['state'] == 'planned'
+    assert cases['rerank']['state'] == 'works'
+    assert any('1. demo_tool' in row for row in _rows(cases['rerank']))
+    assert not any('Outcome: chosen' in row for row in _rows(cases['rerank']))
+    assert cases['none-fits']['state'] == 'works'
     assert 'UserPromptSubmit' in cases['hook-points']['title']
     assert 'PostToolUse:Bash' in cases['hook-points']['title']
     # The agent-as-reranker wording is here; the removed local llama.cpp reranker is not.
@@ -52,16 +54,26 @@ def _journal():
                      'best': 1.0, 'weak': False}},
         {'t': 1000.0, 'kind': 'find.show', 'session': 'card-a', 'origin': 'dsh-subagent',
          'payload': {'kind': 'flat', 'query': 'demo query', 'memory': 'none',
+                     'search_id': 's1', 'choices': [
+                         {'tool': 'pkg.demo_tool', 'label': 'demo_tool',
+                          'summary': 'Demo tool.', 'run': 'cct pkg.demo_tool'},
+                         {'tool': 'pkg.other', 'label': 'other_tool',
+                          'summary': 'Other.', 'run': 'cct pkg.other'}],
                      'steps': [{'text': 'demo query', 'lexical': 'demo_tool',
-                                'lexical_score': 30.0, 'verdict': 'confident'}]}},
+                                'lexical_score': 30.0, 'confidence': 100.0,
+                                'verdict': 'confident'}]}},
         {'t': 1100.0, 'kind': 'find.show', 'session': 'card-a', 'origin': 'dsh-subagent',
          'payload': {'kind': 'flat', 'query': 'legacy query', 'memory': 'none',
                      'steps': [{'text': 'legacy query', 'lexical': 'legacy_tool',
-                                'weak': True}]}},
+                                'confidence': 67.0, 'weak': True, 'verdict': 'weak'}]}},
+        {'t': 1150.0, 'kind': 'find.choice', 'session': 'card-a', 'origin': 'dsh-subagent',
+         'payload': {'search_id': 's1', 'query': 'demo query', 'outcome': 'none_fit'}},
         {'t': 1200.0, 'kind': 'find.show', 'session': 'card-a', 'origin': 'dsh-subagent',
          'payload': {'kind': 'chain', 'query': 'do a then do b', 'memory': 'none',
                      'steps': [{'text': 'do a', 'lexical': 'demo_tool',
-                                'lexical_score': 30.0, 'verdict': 'confident'},
+                                'lexical_score': 30.0, 'confidence': 91.0,
+                                'verdict': 'confident'},
                                {'text': 'do b', 'lexical': 'other_tool',
-                                'lexical_score': 10.0, 'verdict': 'confident'}]}},
+                                'lexical_score': 10.0, 'confidence': 10.0,
+                                'verdict': 'confident'}]}},
     ]

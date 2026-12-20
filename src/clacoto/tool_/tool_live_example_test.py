@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 
 from clacoto.tool_.outcome.outcome_base import outcome_base_intent_id
 
-from clacoto.tool_.tool_live_example import tool_live_example_chain
+from clacoto.tool_.tool_live_example import (_tool_live_example_step,
+                                             tool_live_example_chain)
 
 
 def test_chain_reads_search_retro_memory_and_the_later_hit(tmp_path):
@@ -80,6 +81,34 @@ def test_a_missing_matching_tool_run_marks_the_task_step_reconstructed(tmp_path)
     assert chain['reconstructed'] == ['prompt', 'rerank', 'task', 'outcome']
 
 
+def test_a_different_wording_finds_the_same_tool_without_memory(tmp_path):
+    """A later query with another wording finds the chosen tool; memory is not the answer."""
+    project = tmp_path / 'secretproj'
+    project.mkdir()
+    query = 'precheck stops before merge'
+    _local(project, query, {
+        'find_t': 1100.1, 'source': 'retro', 'reads': 0, 'queries': [query],
+        'record': {'outcome': 'Precheck stops before merge', 'kind': 'own-code',
+                   'do': ['found pkg.deploy_precheck by grepping src/'],
+                   'queries': [query]}})
+    chain = tool_live_example_chain(journal=_paraphrase_journal(project),
+                                     retro=_paraphrase_retro(query))
+    steps = {s['id']: s for s in chain['steps']}
+    # The first search was weak; its top finding is not the tool the retro names.
+    assert steps['search']['tool'] == 'pkg.gate_tool'
+    assert steps['search']['verdict'] == 'weak'
+    # The task is rebuilt from the retro text, which names the chosen tool explicitly.
+    assert steps['task']['tool'] == 'pkg.deploy_precheck'
+    assert steps['task']['reconstructed'] is True
+    assert 'pkg.deploy_precheck' in steps['task']['text']
+    # The later search is a different wording, no memory flag, and the same tool.
+    assert steps['hit']['query'] == 'precheck' and steps['hit']['t'] == 2000.0
+    assert steps['hit']['tool'] == 'pkg.deploy_precheck'
+    assert steps['hit']['verdict'] == 'confident'
+    assert steps['hit']['memory'] == 'none' and steps['hit']['same_query'] is False
+    assert steps['memory']['draft'] is True
+
+
 def test_a_trusted_record_answers_the_later_hit_and_marks_the_step_trusted(tmp_path):
     """A trusted record answers the later hit and the memory step says trusted."""
     project = tmp_path / 'secretproj'
@@ -99,6 +128,73 @@ def test_no_chain_is_an_honest_empty_model(tmp_path):
     assert chain['ok'] is False
     assert chain['steps'] == []
     assert chain['reconstructed'] == []
+
+
+def test_the_landed_confidence_floor_decides_the_verdict():
+    """A numeric confidence is clamped by the landed floors; no confidence keeps the stored word."""
+    def step(payload):
+        return _tool_live_example_step({'payload': payload})
+
+    assert step({'steps': [{'lexical': 'a', 'confidence': 45.59, 'verdict': 'confident'}]})['verdict'] == 'none'
+    assert step({'steps': [{'lexical': 'a', 'confidence': 67.0, 'verdict': 'confident'}]})['verdict'] == 'weak'
+    assert step({'steps': [{'lexical': 'a', 'confidence': 90.0, 'verdict': 'confident'}]})['verdict'] == 'confident'
+    assert step({'steps': [{'lexical': 'a', 'verdict': 'confident'}]})['verdict'] == 'confident'
+    assert step({'steps': [{'lexical': 'a', 'weak': True}]})['verdict'] == 'weak'
+
+
+def test_a_later_search_below_the_confidence_floor_is_not_found(tmp_path):
+    """A stored confident hit with confidence below the weak floor is not this chain's hit."""
+    project = tmp_path / 'secretproj'
+    project.mkdir()
+    query = 'precheck stops before merge'
+    _local(project, query, {
+        'find_t': 1100.1, 'source': 'retro', 'reads': 0, 'queries': [query],
+        'record': {'outcome': 'Precheck stops before merge', 'kind': 'own-code',
+                   'do': ['found pkg.deploy_precheck by grepping src/'],
+                   'queries': [query]}})
+    journal = _paraphrase_journal(project)
+    for event in journal:
+        if event.get('kind') == 'find.show' and event.get('t') == 2000.0:
+            event['payload']['steps'][0]['confidence'] = 45.59
+    chain = tool_live_example_chain(journal=journal, retro=_paraphrase_retro(query))
+    steps = {s['id']: s for s in chain['steps']}
+    assert 'hit' not in steps
+
+
+def test_captured_choices_and_the_chosen_outcome_come_from_the_journal(tmp_path):
+    """The landed search hook captures choices and the agent's pick; the model reads both."""
+    project = tmp_path / 'secretproj'
+    project.mkdir()
+    query = 'precheck stops before merge'
+    _local(project, query, {
+        'find_t': 1100.1, 'source': 'retro', 'reads': 0, 'queries': [query],
+        'record': {'outcome': 'Precheck stops before merge', 'kind': 'own-code',
+                   'do': ['found pkg.deploy_precheck by grepping src/'],
+                   'queries': [query]}})
+    journal = _paraphrase_journal(project)
+    first = next(event for event in journal
+                 if event.get('kind') == 'find.show' and event.get('t') == 1000.0)
+    first['payload']['search_id'] = 's1'
+    first['payload']['choices'] = [
+        {'tool': 'pkg.gate_tool', 'label': 'gate_tool', 'summary': 'Gate.', 'run': 'cct pkg.gate_tool'},
+        {'tool': 'pkg.deploy_precheck', 'label': 'deploy_precheck',
+         'summary': 'Precheck.', 'run': 'cct pkg.deploy_precheck'},
+    ]
+    journal.append({
+        't': 1080.0, 'kind': 'find.choice', 'session': 'worker',
+        'payload': {'search_id': 's1', 'query': query,
+                    'outcome': 'chosen:pkg.deploy_precheck',
+                    'tool': 'pkg.deploy_precheck', 'name': 'deploy_precheck',
+                    'run': 'cct pkg.deploy_precheck'}})
+    chain = tool_live_example_chain(journal=journal, retro=_paraphrase_retro(query))
+    steps = {s['id']: s for s in chain['steps']}
+    assert steps['rerank']['state'] == 'works'
+    assert steps['rerank']['reconstructed'] is False
+    assert steps['rerank']['choices'][0]['tool'] == 'pkg.gate_tool'
+    assert steps['outcome']['state'] == 'works'
+    assert steps['outcome']['outcome'] == 'chosen'
+    assert steps['outcome']['tool'] == 'pkg.deploy_precheck'
+    assert steps['outcome']['reconstructed'] is False
 
 
 def _local(project, query, state):
@@ -124,7 +220,8 @@ def _journal(project, *, with_tool_run=True, with_hit=True):
          'synthetic': True, 'origin': 'dsh-subagent',
          'payload': {'query': 'demo need', 'memory': 'none',
                      'steps': [{'text': 'demo need', 'lexical': 'demo_tool',
-                                'lexical_score': 12.5, 'verdict': 'confident'}]}},
+                                'lexical_score': 12.5, 'confidence': 60.0,
+                                'verdict': 'weak'}]}},
         # A probe row with the same query sits later and must be ignored.
         {'t': 1002.0, 'kind': 'find.show', 'session': 'card-a', 'cwd': cwd,
          'synthetic': True, 'origin': 'probe',
@@ -149,6 +246,58 @@ def _journal(project, *, with_tool_run=True, with_hit=True):
                                     'lexical_score': 10.2, 'verdict': 'confident'}]}},
         ]
     return events
+
+
+def _paraphrase_journal(project):
+    cwd = str(project / '.claude' / 'worktrees' / 'card-gone')
+    return [
+        {'t': 999.9, 'kind': 'tool.find', 'session': 'card-a', 'cwd': cwd,
+         'payload': {'query': 'precheck stops before merge',
+                     'hits': ['pkg.gate_tool', 'pkg.deploy_precheck'], 'n': 4,
+                     'best': 1.0, 'weak': False}},
+        {'t': 1000.0, 'kind': 'find.show', 'session': 'card-a', 'cwd': cwd,
+         'origin': 'dsh-subagent',
+         'payload': {'query': 'precheck stops before merge', 'memory': 'similar',
+                     'steps': [{'text': 'precheck stops before merge',
+                                'lexical': 'gate_tool', 'lexical_score': 7.43,
+                                'verdict': 'weak'}]}},
+        {'t': 1100.0, 'kind': 'hook.timing', 'session': 'worker',
+         'payload': {'event': 'Stop', 'total_ms': 6.0,
+                     'timings': {'outcome_draft': 5.0, 'outcome': 1.0}}},
+        # An unrelated later query also lands on the same tool; it must not be the hit.
+        {'t': 1499.9, 'kind': 'tool.find', 'session': 'card-x', 'cwd': cwd,
+         'payload': {'query': 'release checklist', 'hits': ['pkg.deploy_precheck'], 'n': 4,
+                     'best': 1.0, 'weak': False}},
+        {'t': 1500.0, 'kind': 'find.show', 'session': 'card-x', 'cwd': cwd,
+         'payload': {'query': 'release checklist', 'memory': 'none',
+                     'steps': [{'text': 'release checklist', 'lexical': 'deploy_precheck',
+                                'lexical_score': 24.0, 'verdict': 'confident'}]}},
+        # A search under an unattributed cwd is not this project's hit either.
+        {'t': 1199.9, 'kind': 'tool.find', 'session': 'card-z',
+         'cwd': str(project.parent / 'other-card'),
+         'payload': {'query': 'precheck', 'hits': ['pkg.deploy_precheck'], 'n': 4,
+                     'best': 1.0, 'weak': False}},
+        {'t': 1200.0, 'kind': 'find.show', 'session': 'card-z',
+         'cwd': str(project.parent / 'other-card'),
+         'payload': {'query': 'precheck', 'memory': 'none',
+                     'steps': [{'text': 'precheck', 'lexical': 'deploy_precheck',
+                                'lexical_score': 24.0, 'verdict': 'confident'}]}},
+        {'t': 1999.9, 'kind': 'tool.find', 'session': 'card-b', 'cwd': cwd,
+         'payload': {'query': 'precheck', 'hits': ['pkg.deploy_precheck'], 'n': 4,
+                     'best': 1.0, 'weak': False}},
+        {'t': 2000.0, 'kind': 'find.show', 'session': 'card-b', 'cwd': cwd,
+         'payload': {'query': 'precheck', 'memory': 'none',
+                     'steps': [{'text': 'precheck', 'lexical': 'deploy_precheck',
+                                'lexical_score': 24.0, 'verdict': 'confident'}]}},
+    ]
+
+
+def _paraphrase_retro(query):
+    return [{'ts': 1100.0, 'card': 'card-a', 'session': 'worker', 'source': 'card',
+             'project': '/home/secret/project',
+             'items': {'searched_not_found': [{
+                 'query': query,
+                 'what_i_did_instead': 'found pkg.deploy_precheck by grepping src/'}]}}]
 
 
 def _retro():

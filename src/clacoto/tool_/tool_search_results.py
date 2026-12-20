@@ -15,9 +15,9 @@ from datetime import datetime
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.tool_.tool_live_example import (_tool_live_example_clean,
-                                             _tool_live_example_floor_verdict,
                                              _tool_live_example_real,
                                              _tool_live_example_t,
+                                             _tool_live_example_verdict,
                                              tool_live_example_chain)
 
 _RERANK_FALLBACK = [
@@ -68,8 +68,8 @@ def tool_search_results_cases(journal: list | None = None, now: float | None = N
         _case_semantic(),
         _case_hook_points(live_steps.get('search') or {}),
         _case_gate(),
-        _case_rerank(live_steps.get('rerank') or {}, live_steps.get('outcome') or {}),
-        _case_none_fits(live_steps.get('rerank') or {}),
+        _case_rerank(live_steps.get('rerank') or {}, live_steps.get('outcome') or {}, shows),
+        _case_none_fits(live_steps.get('rerank') or {}, journal),
     ]
     return {'ok': True, 'captured': captured, 'cases': cases}
 
@@ -80,25 +80,31 @@ def _case_found(shows):
     candidates = []
     for event in shows:
         payload = event.get('payload') or {}
+        if payload.get('kind') == 'chain':
+            continue
         for item in payload.get('steps') or []:
-            weight = item.get('lexical_score')
-            verdict = _tool_live_example_floor_verdict(weight, str(item.get('verdict') or ''))
-            if verdict == 'confident' and item.get('lexical') and weight is not None:
+            confidence = item.get('confidence')
+            stored = str(item.get('verdict') or '')
+            if stored not in ('confident', 'weak', 'none'):
+                stored = 'weak' if item.get('weak') else 'confident'
+            verdict = _tool_live_example_verdict(confidence, stored)
+            if verdict == 'confident' and item.get('lexical'):
                 query = str(payload.get('query') or '')
-                candidates.append((query, item))
+                candidates.append((query, item, confidence, _tool_live_example_t(event)))
     if candidates:
-        query, step = min(
-            candidates,
-            key=lambda pair: (0 if 'database' in pair[0].lower() else 1,
-                              len(pair[0]), -float(pair[1].get('lexical_score') or 0)))
+        query, step, _confidence, _t = max(
+            candidates, key=lambda row: (row[2] is not None, row[3]))
     else:
         query = 'capture a page screenshot'
         step = {'text': query, 'lexical': 'browser_capture_shot',
-                'lexical_score': 30.0, 'verdict': 'confident'}
+                'confidence': 100.0, 'verdict': 'confident'}
     line = _search_line(query, step)
-    return _case('found', 'Found ✓ — the top finding is above the weight floor', 'PostToolUse:Bash',
-                 'works', 'One line with the chosen tool, a green check and the top weight.',
-                 [{'kind': 'out', 'text': line, 'tone': 'good'}])
+    return _case('found', 'Found ✓ — the top finding clears the confidence floor',
+                 'PostToolUse:Bash', 'works',
+                 'One line with the chosen tool, a green check and its percent confidence.',
+                 [{'kind': 'out', 'text': line, 'tone': 'good'}],
+                 note='The found floor is Settings → Search & memory '
+                      '(`search.found_min_percent`, default 80).')
 
 
 def _case_weak(shows):
@@ -106,52 +112,75 @@ def _case_weak(shows):
     query = ''
     for event in shows:
         payload = event.get('payload') or {}
+        if payload.get('kind') == 'chain':
+            continue
         for item in payload.get('steps') or []:
-            weight = item.get('lexical_score')
+            confidence = item.get('confidence')
             stored = str(item.get('verdict') or '')
-            weak = stored == 'weak' or bool(item.get('weak'))
+            if stored not in ('confident', 'weak', 'none'):
+                stored = 'weak' if item.get('weak') else 'confident'
+            verdict = _tool_live_example_verdict(confidence, stored)
             text = str(payload.get('query') or '')
-            if weak and weight is None and item.get('lexical') and len(text) <= 40:
+            if verdict == 'weak' and confidence is not None and item.get('lexical') and len(text) <= 60:
                 step, query = item, text
     if step is None:
         step = {'text': 'resolve git merge conflict markers', 'lexical': 'confluence_apm',
-                'reranker': 'confluence_apm', 'reranker_score': 0.31, 'weak': True}
+                'confidence': 67.0, 'weak': True, 'verdict': 'weak'}
         query = 'resolve git merge conflict markers'
     line = _search_line(query, step)
     return _case('weak', 'Weak ? — a candidate, not an answer', 'PostToolUse:Bash', 'works',
-                 'The question mark replaces the check when the top is not trusted; a legacy '
-                 'record without a weight has no figure, the weak band adds one when set.',
-                 [{'kind': 'out', 'text': line, 'tone': 'warn'}])
+                 'The question mark replaces the check below the found floor; the percent '
+                 'confidence says how close the candidate came.',
+                 [{'kind': 'out', 'text': line, 'tone': 'warn'}],
+                 note='The weak floor is Settings → Search & memory '
+                      '(`search.weak_min_percent`, default 50).')
 
 
 def _case_not_found():
-    line = 'Search: "headless chrome screenshot of a page with console errors" ' \
-           '→ not found ⚠ (w 24.65; 0.90)'
-    return _case('not-found', 'Not found ⚠ — below the found floor', 'PostToolUse:Bash', 'works',
-                 'The weight is under the found floor: the line names no tool and shows the '
-                 'weight and the score, so the miss is measurable.',
+    step = {'text': 'headless chrome screenshot of a page with console errors',
+            'lexical': 'browser_capture_shot', 'confidence': 35.0, 'verdict': 'none'}
+    line = _search_line(step['text'], step)
+    return _case('not-found', 'Not found ⚠ — below the weak floor', 'PostToolUse:Bash', 'works',
+                 'Below the weak floor the line names no tool, only the closest finding and its '
+                 'percent confidence, so the miss is measurable.',
                  [{'kind': 'out', 'text': line, 'tone': 'bad'}],
-                 note='The floor is set at Settings → Search & memory '
-                      '(`search.found_min_weight`, default 25.0).')
+                 note='The floors are set at Settings → Search & memory '
+                      '(`search.found_min_percent`, default 80; `search.weak_min_percent`, '
+                      'default 50).')
 
 
 def _case_memory(memory, hit):
     rows = []
-    note = 'A trusted record answers first; a draft alone shows only a grey line.'
-    rows += [{'kind': 'out', 'text': '✓ learned (search memory):', 'tone': 'good'},
-             {'kind': 'out', 'text': 'Outcome: Dashboard about page route serve'},
-             {'kind': 'out', 'text': 'Kind:    answer-only'}]
-    if memory.get('draft') and memory.get('outcome'):
-        rows.append({'kind': 'out',
-                     'text': f"last time (unconfirmed): {memory.get('outcome')} "
-                             f"({memory.get('outcome_kind') or 'own-code'})",
-                     'tone': 'muted'})
-    if hit.get('memory'):
+    note = 'A trusted record answers first; a draft alone shows only a dim prior-attempt line.'
+    kind = str(memory.get('outcome_kind') or '')
+    outcome = str(memory.get('outcome') or '')
+    if memory.get('draft') and outcome:
+        rows.append({'kind': 'out', 'tone': 'muted',
+                     'text': f'prior attempt (draft): {outcome} ({kind or "own-code"})'})
+        rows.append({'kind': 'out', 'text': f'Outcome: {outcome}'})
+        rows.append({'kind': 'out', 'text': f'Kind:    {kind or "own-code"}'})
+        note = 'A draft never counts as answered; the landed memory loop keeps it as prior attempt.'
+    elif outcome:
+        if kind in ('own-code', 'shell'):
+            do = (memory.get('do') or [outcome])[0]
+            rows.append({'kind': 'out', 'tone': 'good',
+                         'text': f'solved by hand before: {do}'})
+        else:
+            tool = (memory.get('tool') or memory.get('do') or [outcome])[0]
+            rows.append({'kind': 'out', 'tone': 'good',
+                         'text': f'from memory: {tool} ✓'})
+        rows.append({'kind': 'out', 'text': f'Outcome: {outcome}'})
+        rows.append({'kind': 'out', 'text': f'Kind:    {kind or "own-code"}'})
+    if hit.get('memory') and str(hit.get('memory')) not in ('', 'none'):
         wording = 'The same wording' if hit.get('same_query') else 'A later wording'
         note = (f"{wording} reaches the same intent with memory `{hit.get('memory')}`; "
                 f"the learned block prints above the normal ranking.")
-    return _case('memory', 'Answered from outcome memory', 'PostToolUse:Bash', 'works',
-                 'A trusted outcome block prints first, before the normal ranking.', rows, note)
+    elif hit.get('verdict') == 'confident':
+        note = ('The later search in this chain was found by tool ranking, not answered from '
+                'memory; its memory flag is `none`.')
+    return _case('memory', 'Memory — trusted answer or prior attempt', 'PostToolUse:Bash', 'works',
+                 'A trusted outcome answers first; a draft stays a prior attempt and never counts.',
+                 rows, note)
 
 
 def _case_chain(shows):
@@ -165,9 +194,9 @@ def _case_chain(shows):
                                              'pull requests',
                    'steps': [
                        {'text': 'ship a feature branch to dev', 'lexical': 'release_land',
-                        'lexical_score': 38.33, 'verdict': 'confident'},
+                        'confidence': 91.0, 'verdict': 'confident'},
                        {'text': 'staging via pull requests', 'lexical': 'jira_api_issue_branches',
-                        'lexical_score': 11.5, 'verdict': 'weak'}]}
+                        'confidence': 61.0, 'verdict': 'weak'}]}
     query = str(payload.get('query') or '')
     rows = [{'kind': 'out', 'text': f'Recipe: "{_tool_live_example_clean(query)}"'}]
     for number, step in enumerate(payload.get('steps') or [], 1):
@@ -228,8 +257,7 @@ def _case_semantic():
 def _case_hook_points(search):
     line = _search_line(str(search.get('query') or 'precheck'), {
         'lexical': str(search.get('tool') or 'deploy_precheck_main').rsplit('.', 1)[-1],
-        'lexical_score': search.get('weight'), 'verdict': search.get('verdict') or 'none',
-        'reranker_score': None})
+        'confidence': search.get('confidence'), 'verdict': search.get('verdict') or 'none'})
     rows = [
         {'kind': 'meta', 'text': 'UserPromptSubmit — the prompt is searched before the agent starts'},
         {'kind': 'out', 'text': line, 'tone': _tone(search.get('verdict'))},
@@ -263,11 +291,37 @@ def _case_gate():
                  rows)
 
 
-def _case_rerank(rerank, outcome):
-    rows = [{'kind': 'meta', 'text': 'The search is weak — the hook prints the top candidates '
-                                      'as numbered choices.'}]
+def _real_captured_choices(shows):
+    """The newest real search frame carrying captured choices, if the hook journals them."""
+    for event in reversed(shows):
+        payload = event.get('payload') or {}
+        steps = [step for step in (payload.get('steps') or []) if isinstance(step, dict)]
+        choices = payload.get('choices') or (steps[0].get('choices') if steps else None) or []
+        if choices:
+            return str(payload.get('query') or ''), choices
+    return '', []
+
+
+def _case_rerank(rerank, outcome, shows):
     live_choices = rerank.get('choices') or []
-    choices = live_choices or _RERANK_FALLBACK
+    live_state = rerank.get('state')
+    query, real_choices = _real_captured_choices(shows)
+    captured = bool(real_choices)
+    if live_state == 'works' and live_choices:
+        choices = live_choices
+        state = 'works'
+        query = str(rerank.get('query') or '')
+    elif captured:
+        choices = real_choices
+        state = 'works'
+    else:
+        choices = live_choices or _RERANK_FALLBACK
+        state = 'planned'
+    intro = ('The search is weak or ambiguous — the hook prints the top candidates as '
+             'numbered choices.')
+    rows = [{'kind': 'meta', 'text': intro}]
+    if query:
+        rows.append({'kind': 'meta', 'text': f'Search: "{_tool_live_example_clean(query)}"'})
     for index, choice in enumerate(choices, 1):
         label = choice.get('label') or choice.get('tool') or ''
         summary = choice.get('summary') or ''
@@ -277,26 +331,61 @@ def _case_rerank(rerank, outcome):
             rows.append({'kind': 'out', 'text': f'   run: {choice.get("run")}', 'indent': 1,
                          'tone': 'muted'})
     rows.append({'kind': 'out', 'text': 'Pick one, or say none fits.'})
-    chosen = outcome.get('tool') or (
-        (choices[0].get('tool') or choices[0].get('label')) if not live_choices else '')
-    if chosen:
-        rows.append({'kind': 'prompt', 'text': str(chosen)})
-        rows.append({'kind': 'out',
-                     'text': 'Outcome: chosen — captured from the agent’s next tool call',
-                     'tone': 'good'})
-    state = 'works' if rerank.get('state') == 'works' else 'planned'
+    if state == 'works' and live_state == 'works':
+        chosen = outcome.get('tool') or (
+            (choices[0].get('tool') or choices[0].get('label')) if not live_choices else '')
+        if chosen:
+            rows.append({'kind': 'prompt', 'text': str(chosen)})
+            if outcome.get('state') == 'works':
+                rows.append({'kind': 'out',
+                             'text': 'Outcome: chosen — captured from the agent’s next tool call',
+                             'tone': 'good'})
+            else:
+                rows.append({'kind': 'out',
+                             'text': 'Outcome: chosen — planned until the agent’s next tool call',
+                             'tone': 'muted'})
+    elif state == 'planned':
+        chosen = outcome.get('tool') or (
+            (choices[0].get('tool') or choices[0].get('label')) if choices else '')
+        if chosen:
+            rows.append({'kind': 'prompt', 'text': str(chosen)})
+            rows.append({'kind': 'out',
+                         'text': 'Outcome: chosen — planned until the agent’s next tool call',
+                         'tone': 'muted'})
+    note = ('The agent’s pick is its next tool call; the hook captures it as `chosen`.')
+    if state == 'works' and live_state != 'works':
+        note = ('Real captured choices from the newest search frame; the agent’s pick comes from '
+                'its next tool call.')
     return _case('rerank', 'Rerank — choices for the agent', 'Rerank', state,
                  'The hook prints the top candidates as numbered choices; the agent picks one '
-                 'in its next step, with no extra model call.', rows,
-                 note='The agent’s pick is its next tool call; the hook captures it as `chosen`.')
+                 'in its next step, with no extra model call.', rows, note)
 
 
-def _case_none_fits(rerank):
+def _case_none_fits(rerank, journal):
+    real = None
+    for event in journal:
+        if event.get('kind') != 'find.choice':
+            continue
+        payload = event.get('payload') or {}
+        if str(payload.get('outcome') or '') == 'none_fit':
+            real = payload
+            break
+    if real is not None:
+        rows = [{'kind': 'meta', 'text': 'No candidate fits the task.'},
+                {'kind': 'out', 'text': 'Pick one, or say none fits.'},
+                {'kind': 'prompt', 'text': 'none fits'},
+                {'kind': 'out',
+                 'text': 'Outcome: none_fit — captured from the agent’s next tool call',
+                 'tone': 'warn'}]
+        return _case('none-fits', 'Rerank — none fits', 'Rerank', 'works',
+                     'The agent says none fits instead of forcing a candidate; the outcome is '
+                     'captured as `none_fit` and goes to outcome memory.', rows)
     rows = [{'kind': 'meta', 'text': 'No candidate fits the task.'},
             {'kind': 'out', 'text': 'Pick one, or say none fits.'},
             {'kind': 'prompt', 'text': 'none fits'},
             {'kind': 'out',
-             'text': 'Outcome: none_fit — captured from the agent’s next tool call', 'tone': 'warn'}]
+             'text': 'Outcome: none_fit — planned until the agent’s next tool call',
+             'tone': 'muted'}]
     state = 'works' if rerank.get('state') == 'works' else 'planned'
     return _case('none-fits', 'Rerank — none fits', 'Rerank', state,
                  'The agent says none fits instead of forcing a candidate; the outcome is '
@@ -316,10 +405,10 @@ def _tone(verdict):
 
 def _clamped(step):
     copy = dict(step)
-    weight = copy.get('lexical_score')
-    if weight is not None:
-        copy['verdict'] = _tool_live_example_floor_verdict(weight,
-                                                           str(copy.get('verdict') or ''))
+    stored = str(copy.get('verdict') or '')
+    if stored not in ('confident', 'weak', 'none'):
+        stored = 'weak' if copy.get('weak') else 'confident'
+    copy['verdict'] = _tool_live_example_verdict(copy.get('confidence'), stored)
     return copy
 
 
@@ -337,34 +426,23 @@ def _step_parts(step):
 
 def _step_parts_fallback(step):
     lexical = str(step.get('lexical') or '')
-    chosen = str(step.get('reranker') or '')
     verdict = str(step.get('verdict') or ('weak' if step.get('weak') else 'confident'))
-    weight = step.get('lexical_score')
-    score = step.get('reranker_score')
-    tail = ''
+    confidence = step.get('confidence')
     try:
-        if weight is not None and score is not None:
-            tail = f' (w {float(weight):g}; {float(score):.2f})'
-        elif weight is not None:
-            tail = f' (w {float(weight):g})'
-        elif score is not None:
-            tail = f' ({float(score):.2f})'
+        percent = f' {float(confidence):.0f}%' if confidence is not None else ''
     except (TypeError, ValueError):
-        tail = ''
+        percent = ''
     if verdict == 'none':
-        if not lexical and not chosen:
+        if not lexical:
             return '— nothing found'
-        return f'→ not found ⚠{tail}'
-    if not lexical and not chosen:
+        return f'→ not found ⚠ (closest: {lexical}{percent})'
+    if not lexical:
         return '— nothing found'
     final = '✓' if verdict == 'confident' else '?'
-    changed = bool(lexical) and bool(chosen) and chosen != lexical
     parts = f'→ {lexical}'
     if step.get('affinity_moved'):
         parts += ' ↺'
-    if changed:
-        parts += f' ✓ → {chosen}'
-    return parts + f' {final}{tail}'
+    return parts + f' {final}{percent}'
 
 
 def _search_line(query, step):
