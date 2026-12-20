@@ -70,7 +70,7 @@ def test_posix_sh_console_relay_in_a_venv_is_recorded_too(tmp_path, monkeypatch)
     """Data bug 4: a plugin install that replaces its venv console script with a `#!/bin/sh`
     relay (the 16.12 `dsh-board` → the installed plugin's bin) is still the same tool: the
     python-shebang-only rule stopped seeing it and the board runs left the journal silently."""
-    venv_bin = tmp_path / 'claude-shell' / '.venv' / 'bin'
+    venv_bin = tmp_path / 'shell-entry' / '.venv' / 'bin'
     venv_bin.mkdir(parents=True)
     script = venv_bin / 'dsh-board'
     script.write_text('#!/bin/sh\nP=$(python3 -c "import json")\nexec "$P/bin/dsh-board" "$@"\n')
@@ -78,7 +78,7 @@ def test_posix_sh_console_relay_in_a_venv_is_recorded_too(tmp_path, monkeypatch)
                         lambda word: str(script) if word == 'dsh-board' else None)
     runs = tool_usage_bash_runs('dsh-board wait card-7 --timeout 600', [ROOT])
     assert [(run['name'], run['project'], run['via']) for run in runs] == [
-        ('dsh-board', 'claude-shell', 'script')]
+        ('dsh-board', 'shell-entry', 'script')]
 
 
 def test_venv_bin_sh_that_launches_nothing_is_not_a_run(tmp_path, monkeypatch):
