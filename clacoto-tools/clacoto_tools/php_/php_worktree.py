@@ -55,7 +55,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     import clacoto_path  # noqa: F401,E402  — it puts hooks/, scripts/ and src/ on the path itself
 
-from clacoto.commit_.commit_diff_master import commit_diff_master
+from clacoto.git_.git_commit_diff_master import git_commit_diff_master
 from clacoto.config_.config_root import config_root_git, config_root_main_root
 
 # The suites and their binaries relative to the code root (the first existing one is taken).
@@ -376,7 +376,7 @@ def _php_changed(wt: Path) -> tuple:
     stand on any commit of its own — the base has to be archived from the same base as the list.
     """
     try:
-        merge_base = commit_diff_master(root=str(wt))['merge_base']
+        merge_base = git_commit_diff_master(root=str(wt))['merge_base']
     except RuntimeError as err:
         raise ValueError(f'the branch base was not found ({err}); phpcs/psalm count their delta from merge-base') from err
     changed, base = [], []
@@ -535,7 +535,7 @@ def _php_base(root: Path, files: list, merge_base: str = ''):
     it — the base of the main checkout (the objects are shared, the copy commit is visible from here too).
     """
     if not merge_base:
-        merge_base = commit_diff_master(root=str(root))['merge_base']
+        merge_base = git_commit_diff_master(root=str(root))['merge_base']
     archive = subprocess.run(['git', 'archive', merge_base, '--', *files], cwd=str(root),
                              capture_output=True, timeout=120)
     if archive.returncode != 0:

@@ -275,7 +275,7 @@ def test_gh_jobs_maps_only_circleci_contexts(monkeypatch):
                            'ci/circleci: odd': {'state': 'weird', 'target_url': ''},
                            'setup-app/check': {'state': 'success', 'target_url': ''}}}
 
-    monkeypatch.setattr(board, 'commit_status_checks', fake)
+    monkeypatch.setattr(board, 'git_commit_status_checks', fake)
     assert board.circleci_board_gh_jobs('gh/AcmeCorp/app', 'a1b2c3d4e5f6') == {
         'build': 'success', 'tests': 'running', 'deploy': 'failed', 'odd': 'running'}
     assert seen['call'] == ('a1b2c3d4e5f6', 'AcmeCorp/app')
@@ -291,7 +291,7 @@ def test_lag_row_falls_back_to_github_statuses(monkeypatch):
     """The CircleCI API is silent (404 workflow), gh statuses are alive: the target line
     follows them, not `pending (CircleCI API lag)` in vain; the pipeline is named by number."""
     monkeypatch.setattr(board, 'circleci_api_latest_jobs', _raises([_wf404()]))
-    monkeypatch.setattr(board, 'commit_status_checks', lambda *a, **kw:
+    monkeypatch.setattr(board, 'git_commit_status_checks', lambda *a, **kw:
                         _gh_states(build='pending', tests='pending', deploy='pending'))
     rows = circleci_board_snapshot([('gh/AcmeCorp/app', 'dev')])
     assert rows[0]['workflows'] == {'build': 'running', 'tests': 'running',
@@ -304,7 +304,7 @@ def test_lag_row_falls_back_to_github_statuses(monkeypatch):
 def test_gh_status_failure_is_target_failure(monkeypatch):
     """gh reported a job failure — the target is `failed`, exit code 4, not lag until timeout."""
     monkeypatch.setattr(board, 'circleci_api_latest_jobs', _raises([_wf404()]))
-    monkeypatch.setattr(board, 'commit_status_checks', lambda *a, **kw:
+    monkeypatch.setattr(board, 'git_commit_status_checks', lambda *a, **kw:
                         _gh_states(build='failure', tests='success', deploy='success'))
     rows = circleci_board_snapshot([('gh/AcmeCorp/app', 'dev')])
     assert rows[0]['state'] == 'failed' and circleci_board_exit(rows) == 4
@@ -313,7 +313,7 @@ def test_gh_status_failure_is_target_failure(monkeypatch):
 def test_snapshot_empty_workflow_list_also_asks_github(monkeypatch):
     """In the race without 404 (an empty workflow list) the fallback source is the same."""
     monkeypatch.setattr(board, 'circleci_api_latest_jobs', lambda slug, branch: _got())
-    monkeypatch.setattr(board, 'commit_status_checks', lambda *a, **kw:
+    monkeypatch.setattr(board, 'git_commit_status_checks', lambda *a, **kw:
                         _gh_states(build='success'))
     rows = circleci_board_snapshot([('gh/AcmeCorp/app', 'dev')])
     assert rows[0]['workflows'] == {'build': 'success'} and rows[0]['state'] == 'success'
@@ -330,7 +330,7 @@ def test_wait_finishes_on_github_statuses_without_circleci_recovery(monkeypatch)
         return _gh_states(build='success', tests='success',
                           **{'deploy': 'success' if done else 'pending'})
 
-    monkeypatch.setattr(board, 'commit_status_checks', fake)
+    monkeypatch.setattr(board, 'git_commit_status_checks', fake)
     monkeypatch.setattr(time, 'sleep', lambda s: None)
     emitted = []
     rows, timed_out = circleci_board_wait([('gh/AcmeCorp/app', 'dev')],
@@ -384,7 +384,7 @@ def test_incident_cli_waits_and_exits_zero_via_github_statuses(monkeypatch, caps
                           tests='success' if done else 'pending',
                           deploy='success' if done else 'pending')
 
-    monkeypatch.setattr(board, 'commit_status_checks', fake_gh)
+    monkeypatch.setattr(board, 'git_commit_status_checks', fake_gh)
     monkeypatch.setattr(time, 'sleep', lambda s: None)
     with pytest.raises(SystemExit) as stop:
         board._cli(['gh/AcmeCorp/acme-service-deposit:dev',
@@ -457,7 +457,7 @@ def _gh_unavailable(monkeypatch):
     def boom(sha, repo='', repo_dir='.'):
         raise RuntimeError('gh is not called in a test')
 
-    monkeypatch.setattr(board, 'commit_status_checks', boom)
+    monkeypatch.setattr(board, 'git_commit_status_checks', boom)
 
 
 def _got(number: int = 687, sha: str = 'a1b2c3d4e5f6', **workflows) -> dict:
@@ -480,7 +480,7 @@ def _wf404(url: str = 'https://circleci.com/api/v2/pipeline/p-1/workflow',
 
 
 def _gh_states(**jobs) -> dict:
-    """The `commit_status_checks` answer: jobs under the `ci/circleci: <job>` context."""
+    """The `git_commit_status_checks` answer: jobs under the `ci/circleci: <job>` context."""
     return {'sha': 'a1b2c3d4e5f6', 'state': 'pending', 'branch_head': '',
             'checks': {f'ci/circleci: {n}': {'state': s, 'target_url': ''}
                        for n, s in jobs.items()}}
