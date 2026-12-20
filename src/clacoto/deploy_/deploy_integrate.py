@@ -178,6 +178,9 @@ from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_PYTHON_TOKEN,
                                                deploy_baseland_repo, deploy_baseland_sha)
 from clacoto.deploy_.deploy_dependent import (DEPLOY_DEPENDENT_PYTHON_KEY,
                                               deploy_dependent_plans)
+from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_deps_run,
+                                             deploy_matrix_downstream,
+                                             deploy_matrix_downstream_run)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.deploy_.deploy_version import deploy_version_release
@@ -211,7 +214,8 @@ DEPLOY_INTEGRATE_TAIL = 20
 # where the whole output lies stays `log`, what it said reaches the journal in this short form.
 DEPLOY_INTEGRATE_REASONS = ('ref_expand', 'pick_conflict', 'bisect_red', 'rebuild_red',
                             'counters', 'no_profile', 'base_dependency', 'check_failed',
-                            'timeout', 'dependent', 'bump', 'gc', 'error')
+                            'timeout', 'dependent', 'matrix', 'downstream', 'bump',
+                            'gc', 'error')
 # The error tail cap: long enough to name the failure, short enough to never carry a report.
 DEPLOY_INTEGRATE_ERROR_CHARS = 200
 
@@ -319,6 +323,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
         _checks(res, main, profile, no_smoke, base, fast)
         _phase(res, 'dependent', _dependent, res, main, base)
+        _phase(res, 'downstream', _downstream, res, main, profile, base)
         _phase(res, 'identity', _identity, res, profile)
         if land:
             _phase(res, 'land', _land, res, main, base_tip)
@@ -803,6 +808,7 @@ def _batch_cycle(res: dict, main: Path, groups: list, notes: list, profile: dict
     try:
         _checks(res, main, profile, no_smoke, base, fast=False)
         _dependent(res, main, base)
+        _downstream(res, main, profile, base)
     except RuntimeError as err:
         return str(err)
     res['green_tip'] = _git(wt, 'rev-parse', 'HEAD')
@@ -983,7 +989,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         step_fill = fill
         base_note = ''
         prepared = None
-        if name == 'test' and base_dep and cmd:
+        matrix = name == 'test' and bool(deploy_matrix_deps(main, profile))
+        if name == 'test' and base_dep and cmd and not matrix:
             try:
                 base_repo = deploy_baseland_repo(main, profile)
                 if base_repo is None:
@@ -1024,18 +1031,39 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         # step and popped right after: the marker belongs to the suite, never to the smoke.
         if name == 'test' and fast_run:
             env['CLACOTO_TESTS_FAST'] = '1'
-        step_env = env
-        if prepared:
-            step_env = dict(env)
-            paths = [prepared['base_src'], prepared['base_root']]
-            if env.get('PYTHONPATH'):
-                paths.append(env['PYTHONPATH'])
-            step_env['PYTHONPATH'] = os.pathsep.join(paths)
-            if prepared['mode'] == 'venv':
-                bin_dir = Path(prepared['python']).parent
-                step_env['PATH'] = str(bin_dir) + os.pathsep + env.get('PATH', '')
-                step_env['VIRTUAL_ENV'] = str(bin_dir.parent)
-        rc, out = _check_run(argv, wt, step_env)
+        matrix_result = None
+        if matrix and cmd:
+            try:
+                matrix_result = deploy_matrix_deps_run(
+                    wt, profile, cmd, fill=fill, env=env,
+                    base_sha=(res.get('base_sha')
+                              or _git(main, 'rev-parse', res['default'])),
+                    land_root=Path(wt).parent / f'{res["repo"]}-land',
+                    fallback_python=python, timeout=DEPLOY_INTEGRATE_CHECK_TIMEOUT)
+            except (RuntimeError, OSError) as err:
+                if name == 'test' and full_run:
+                    env.pop(TESTS_BUDGET_FULL_ENV, None)
+                if name == 'test' and fast_run:
+                    env.pop('CLACOTO_TESTS_FAST', None)
+                message = str(err)
+                _row(res, name, started, 'fail', message, reason='matrix',
+                     error=_first_line(message))
+                raise RuntimeError(f'dependency matrix failed: {message}') from err
+            rc = 0 if matrix_result['ok'] else 1
+            out = matrix_result.get('log') or ''
+        else:
+            step_env = env
+            if prepared:
+                step_env = dict(env)
+                paths = [prepared['base_src'], prepared['base_root']]
+                if env.get('PYTHONPATH'):
+                    paths.append(env['PYTHONPATH'])
+                step_env['PYTHONPATH'] = os.pathsep.join(paths)
+                if prepared['mode'] == 'venv':
+                    bin_dir = Path(prepared['python']).parent
+                    step_env['PATH'] = str(bin_dir) + os.pathsep + env.get('PATH', '')
+                    step_env['VIRTUAL_ENV'] = str(bin_dir.parent)
+            rc, out = _check_run(argv, wt, step_env)
         if name == 'test' and full_run:
             env.pop(TESTS_BUDGET_FULL_ENV, None)
         if name == 'test' and fast_run:
@@ -1054,18 +1082,29 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             log.write_text(out, encoding='utf-8')
             res['log'] = str(log)
             tail = '\n'.join(out.splitlines()[-DEPLOY_INTEGRATE_TAIL:])
+            matrix_detail = (matrix_result.get('detail', '') + '; '
+                             if matrix_result else '')
             _row(res, name, started, 'fail',
-                 (base_note + '; ' if base_note else '') + f'rc {rc}; full output: {log}',
-                 reason='timeout' if rc is None else 'check_failed',
-                 error=last or _first_line(tail))
+                 matrix_detail + (base_note + '; ' if base_note else '')
+                 + f'rc {rc}; full output: {log}',
+                 reason=('timeout' if rc is None else
+                         'matrix' if matrix_result else 'check_failed'),
+                 error=(matrix_result.get('error') if matrix_result else '')
+                 or last or _first_line(tail))
             if summary:
                 res['steps'][-1]['summary'] = summary
             if name == 'test' and fast_run:
                 res['steps'][-1]['fast'] = True
+            matrix_error = (matrix_result.get('error', '') + '; ' if matrix_result else '')
             raise RuntimeError(f'{name} failed (rc {rc if rc is not None else "timeout"}), '
-                               f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
-        _row(res, name, started, 'ok', (note + '; ' if note else '') +
-             (base_note + '; ' if base_note else '') + last[:120])
+                               f'{matrix_error}command: {" ".join(argv)}\ntail:\n{tail}\n'
+                               f'full output: {log}')
+        if matrix_result:
+            _row(res, name, started, 'ok',
+                 (note + '; ' if note else '') + matrix_result.get('detail', ''))
+        else:
+            _row(res, name, started, 'ok', (note + '; ' if note else '') +
+                 (base_note + '; ' if base_note else '') + last[:120])
         if summary:
             res['steps'][-1]['summary'] = summary
         if name == 'test' and fast_run:
@@ -1169,6 +1208,65 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
         # either way; the step says so instead of pretending a silent green.
         _row(res, 'dependent', time.monotonic(), 'skip',
              'no extension provided an interpreter with its deps')
+
+
+def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
+    """Run the profile's downstream suites against the candidate build (the reverse matrix).
+
+    Search: downstream suite step, run downstream suite against candidate tools, reverse
+    compatibility check on a tools land, downstream profile key.
+
+    The `downstream` profile key lists `{repo, suite}` entries; each suite runs in a clean
+    land-owned venv carrying the candidate tree at the integrated HEAD, with the downstream
+    checkout's own code and interpreter bridge on the path. The first red downstream stops the
+    run like any check, with its log saved and the downstream named. No `downstream` key — the
+    step skips with a note.
+    """
+    started = time.monotonic()
+    try:
+        specs = deploy_matrix_downstream(main, profile)
+    except RuntimeError as err:
+        message = str(err)
+        _row(res, 'downstream', started, 'fail', message, reason='downstream',
+             error=_first_line(message))
+        raise RuntimeError(f'downstream matrix failed: {message}') from err
+    if not specs:
+        _row(res, 'downstream', started, 'skip', 'not in the profile')
+        return
+    wt = Path(res['worktree'])
+    env = deploy_profile_env()
+    bus = Path(f'/run/user/{os.getuid()}/bus')
+    if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
+        env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
+    env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
+    fill = {'repo': str(main), 'worktree': str(wt), 'base': str(wt),
+            'layer_src': _deploy_integrate_layer_src()}
+    try:
+        got = deploy_matrix_downstream_run(
+            wt, specs, fill=fill, env=env,
+            base_sha=(res.get('base_sha')
+                      or _git(main, 'rev-parse', res['default'])),
+            candidate_ref=_git(wt, 'rev-parse', 'HEAD'),
+            land_root=Path(wt).parent / f'{res["repo"]}-land',
+            fallback_python=project_setup_python(str(main)),
+            timeout=DEPLOY_INTEGRATE_CHECK_TIMEOUT)
+    except (RuntimeError, OSError) as err:
+        message = str(err)
+        _row(res, 'downstream', started, 'fail', message, reason='downstream',
+             error=_first_line(message))
+        raise RuntimeError(f'downstream matrix failed: {message}') from err
+    if not got['ok']:
+        log = base / f'{res["repo"]}-integrate-downstream-{time.strftime("%Y%m%d-%H%M%S")}.log'
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(got.get('log') or '', encoding='utf-8')
+        res['log'] = str(log)
+        tail = '\n'.join((got.get('log') or '').splitlines()[-DEPLOY_INTEGRATE_TAIL:])
+        _row(res, 'downstream', started, 'fail',
+             (got.get('detail') or '') + f'; full output: {log}',
+             reason='downstream', error=got.get('error') or _first_line(tail))
+        raise RuntimeError(f'downstream failed: {got.get("error", "")}\n'
+                           f'tail:\n{tail}\nfull output: {log}')
+    _row(res, 'downstream', started, 'ok', got.get('detail', ''))
 
 
 def _deploy_integrate_layer_src() -> str:
