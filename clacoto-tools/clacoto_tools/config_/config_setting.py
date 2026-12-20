@@ -159,7 +159,7 @@ class ConfigSetting:
 # answer from the registry. These three carry the seams that already existed (proposal §5).
 CLACOTO_SETTINGS_BASE: tuple = (
     ConfigSetting(key='memory.similarity', label='Memory match by meaning', kind='float',
-                  default=0.80,
+                  default=0.70,
                   help='How close a new wording must be, by meaning, for the memory to answer '
                        'it; lower answers more but admits noise.',
                   bounds=(0.50, 0.95), step=0.01, tab='memory', order=10,
