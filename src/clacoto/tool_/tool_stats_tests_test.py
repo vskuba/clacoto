@@ -364,7 +364,7 @@ def test_tests_page_spec_and_title():
     from clacoto.tool_.tool_stats import _tool_stats_sections
     section = next(s for s in _tool_stats_sections() if s['id'] == 'clacoto')
     assert section['title'] == 'Tests' and section['group'] == 'Quality'
-    assert section['loop'] and section['parts']
+    assert section['loop']['steps'] and section['loop']['parts']
     widgets = {w['id']: w for w in section['widgets']}
     runs = widgets['runs_day']
     assert runs['style'] == 'stack'

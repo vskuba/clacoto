@@ -3061,7 +3061,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
          # the runs chart, then speed, memory, the per-repo table, the failing console, goals.
          # The 140-bar memory chart and the Heaviest runs table became ONE gauge bar per repo.
          'no_area_titles': True,
-         'loop': '7 · 8', 'parts': ['tests sandbox', 'integrate test step', 'isolation plugin'],
+         'loop': {'steps': [{'n': '7', 'label': 'A card builds it'},
+                            {'n': '8', 'label': 'Land'}],
+                  'parts': [{'label': 'tests sandbox', 'kind': 'core'},
+                            {'label': 'integrate test step', 'kind': 'layer'},
+                            {'label': 'isolation plugin', 'kind': 'plugin'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['runs_day'],
                     'below': ['suite_day', 'fast_cmp', 'mem_gauge', 'slow_bars', 'repos_table',
                               'faillog', 'slots', 'tests_goals']},
@@ -3195,7 +3199,10 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
         {'id': 'code_lint', 'title': 'Code lint', 'group': 'Core', 'order': 7,
          'description': 'Lint debt over time, per rule and per repo',
          'no_area_titles': True,
-         'loop': '7', 'parts': ['tool pattern', 'layer rules', 'deploy precheck lint lane'],
+         'loop': {'steps': [{'n': '7', 'label': 'A card builds it'}],
+                  'parts': [{'label': 'tool pattern', 'kind': 'core'},
+                            {'label': 'layer rules', 'kind': 'core'},
+                            {'label': 'deploy precheck lint lane', 'kind': 'layer'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['debt_day'],
                     'below': ['payoff', 'rule_bars', 'stop_look', 'top_files', 'repos_table',
                               'lint_goals']},
@@ -3298,7 +3305,10 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
          # wall work?" — a deny that changes nothing is the failure mode, so the first tile is
          # FOLLOWED (the gate's own rule applied), not "a search happened somewhere".
          'no_area_titles': True,
-         'loop': '1 · 3', 'parts': ['hooks & gates', 'clacoto-dsh gates', 'clacoto-session hooks'],
+         'loop': {'steps': [{'n': '1', 'label': 'A need'}, {'n': '3', 'label': 'Outcome memory'}],
+                  'parts': [{'label': 'hooks & gates', 'kind': 'core'},
+                            {'label': 'clacoto-dsh gates', 'kind': 'plugin'},
+                            {'label': 'clacoto-session hooks', 'kind': 'plugin'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['denies_day'],
                     'below': ['deny_pipe', 'gates_table', 'events_day', 'events_table',
                               'checks_gauge', 'valves_bar', 'stray_table', 'hooks_goals']},
@@ -3424,7 +3434,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
          # not know (was a landed commit pushed, where else a branch may have landed) is said
          # plainly instead of decorated.
          'no_area_titles': True,
-         'loop': '6', 'parts': ['deploy / integrate', 'the hub', 'land'],
+         'loop': {'steps': [{'n': '8', 'label': 'Land'}],
+                  'parts': [{'label': 'integrate', 'kind': 'layer'},
+                            {'label': 'deploy precheck', 'kind': 'layer'},
+                            {'label': 'tests sandbox', 'kind': 'core'},
+                            {'label': 'extension tests', 'kind': 'plugin'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['runs_day'],
                     'below': ['steps_pipe', 'reasons_bars', 'speed_day', 'repos_table',
                               'branches_table', 'faillog', 'deploy_goals']},
