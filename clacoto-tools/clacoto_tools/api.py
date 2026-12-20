@@ -93,6 +93,7 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto.config_.config_retro:config_retro_channels_get',
     'clacoto.config_.config_retro:config_retro_matured_create',
     'clacoto.config_.config_retro:config_retro_matured_improve',
+    'clacoto.config_.config_retro:config_retro_matured_universal',
     'clacoto.config_.config_retro:config_retro_quiet_now',
     'clacoto.config_.config_root:CLACOTO_ARTIFACT_DIRS',
     'clacoto.config_.config_root:CLACOTO_CORE_NAME',
