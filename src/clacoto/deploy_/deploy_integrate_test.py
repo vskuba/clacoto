@@ -156,7 +156,8 @@ def test_dependent_runs_the_declared_command_against_the_worktree(tmp_path, monk
     seen = {}
 
     def fake_plans():
-        return [{'root': ext, 'command': 'echo {base} > out.txt; pwd'}]
+        return [{'root': ext, 'command': 'echo {base} > out.txt; pwd',
+                 'python': sys.executable}]
 
     monkeypatch.setattr(di, 'deploy_dependent_plans', fake_plans)
     res = _run(repo, ['HEAD'], tmp_path)
@@ -169,6 +170,45 @@ def test_dependent_runs_the_declared_command_against_the_worktree(tmp_path, monk
     assert (ext / 'out.txt').read_text(encoding='utf-8').strip() == res['worktree']
 
 
+def test_dependent_skips_an_extension_without_a_carrying_interpreter(tmp_path, monkeypatch):
+    """A plan whose `python` is empty — no interpreter carries the extension's deps — skips.
+
+    The step must not run a doomed command: an import error from the wrong interpreter looks
+    like a broken contract and stops the landing for nothing. The run stays green with the
+    reason in the row.
+    """
+    repo = _base_repo(tmp_path)
+    _profile(repo)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    marker = tmp_path / 'ran'
+    monkeypatch.setattr(di, 'deploy_dependent_plans',
+                        lambda: [{'root': ext, 'command': f'touch {marker}', 'python': ''}])
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'skip' and "no interpreter with the extension's deps" in row['detail']
+    assert not marker.exists()
+
+
+def test_dependent_fails_when_the_carrying_interpreter_reports_red(tmp_path, monkeypatch):
+    """With an interpreter resolved, a red command is still a real failure that stops the run."""
+    repo = _base_repo(tmp_path)
+    _profile(repo)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    monkeypatch.setattr(di, 'deploy_dependent_plans',
+                        lambda: [{'root': ext, 'command': 'false', 'python': sys.executable}])
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert not res['ok']
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'fail'
+
+
 def test_dependent_failure_stops_the_run_and_saves_the_log(tmp_path, monkeypatch):
     """A failing dependent command stops the loop before identity/land and saves its output."""
     repo = _base_repo(tmp_path)
@@ -176,7 +216,8 @@ def test_dependent_failure_stops_the_run_and_saves_the_log(tmp_path, monkeypatch
     ext = tmp_path / 'ext'
     ext.mkdir()
     monkeypatch.setattr(di, 'deploy_dependent_plans',
-                        lambda: [{'root': ext, 'command': 'echo broken-contract >&2; false'}])
+                        lambda: [{'root': ext, 'command': 'echo broken-contract >&2; false',
+                                  'python': sys.executable}])
 
     res = _run(repo, ['HEAD'], tmp_path)
 

@@ -1,9 +1,12 @@
 """The generic dependent-tests discovery: the profile key, the repo-root walk, the plans, failure-soft.
 
 No extension is named: the routes are mocked, the profile files are written in `tmp_path`, and
-the discovery's failure-softness (no clacoto_path, a broken registry) is checked directly.
+the discovery's failure-softness (no clacoto_path, a broken registry) is checked directly. The
+interpreter resolution — an extension's own `.venv` / its declared pointer, probed to carry the
+extension's deps — is tested with throwaway venvs built by the module's own probe.
 """
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -57,7 +60,7 @@ def test_repo_root_none_without_profile(tmp_path):
 
 
 def test_plans_only_for_declaring_roots(tmp_path, monkeypatch):
-    """Only roots with a non-empty dependent_tests become plans."""
+    """Only roots with a non-empty dependent_tests become plans; each carries its interpreter."""
     declaring = tmp_path / 'declaring'
     silent = tmp_path / 'silent'
     declaring.mkdir()
@@ -65,8 +68,118 @@ def test_plans_only_for_declaring_roots(tmp_path, monkeypatch):
     _profile(declaring, {'dependent_tests': 'pytest tests/identity'})
     _profile(silent, {'test': 'true'})
     monkeypatch.setattr(dd, 'deploy_dependent_roots', lambda: [declaring, silent])
+    monkeypatch.setattr(dd, 'deploy_dependent_python', lambda root: '/ext/python')
     plans = dd.deploy_dependent_plans()
-    assert plans == [{'root': declaring, 'command': 'pytest tests/identity'}]
+    assert plans == [{'root': declaring, 'command': 'pytest tests/identity',
+                      'python': '/ext/python'}]
+
+
+# ————— the interpreter resolution: the extension's own deps, never the base's by default —————
+
+def test_needed_names_are_the_packages_and_third_party_imports(tmp_path):
+    """The probe asks for the shipped packages plus what they import at module level.
+
+    The extension's own floors answer for their names (a `clacoto` under src is the base
+    under test, not a dependency); stdlib and relative imports drop out; an import inside a
+    function body is lazy and does not count.
+    """
+    pkg = tmp_path / 'src' / 'demo_ext'
+    (pkg / 'sub').mkdir(parents=True)
+    (pkg / '__init__.py').write_text('import os\nimport jsonish\nfrom .sub import thing\n',
+                                     encoding='utf-8')
+    (pkg / 'sub.py').write_text('def later():\n    import deferred_only\n', encoding='utf-8')
+    (tmp_path / 'src' / 'clacoto').mkdir()
+    (tmp_path / 'src' / 'clacoto' / '__init__.py').write_text('', encoding='utf-8')
+    # `clacoto` under src is the base-under-test floor — the command supplies it via PYTHONPATH.
+    assert dd._dependent_needed_names(tmp_path) == ['clacoto', 'demo_ext', 'jsonish']
+
+
+def test_probe_rejects_an_interpreter_without_the_deps(tmp_path):
+    """An interpreter that cannot import a declared name fails the probe with that name in the reason."""
+    ext = tmp_path / 'ext'
+    (ext / 'src' / 'demo_ext').mkdir(parents=True)
+    (ext / 'src' / 'demo_ext' / '__init__.py').write_text('import nope_module_xyz\n',
+                                                          encoding='utf-8')
+    ok, why = dd.deploy_dependent_probe(sys.executable, ext)
+    assert not ok and 'nope_module_xyz' in why
+
+
+def test_probe_accepts_a_carrying_interpreter(tmp_path):
+    """With every needed name findable (the package through its src floor), the probe passes."""
+    ext = tmp_path / 'ext'
+    (ext / 'src' / 'demo_ext').mkdir(parents=True)
+    (ext / 'src' / 'demo_ext' / '__init__.py').write_text('import os\n', encoding='utf-8')
+    assert dd.deploy_dependent_probe(sys.executable, ext) == (True, '')
+
+
+def test_probe_empty_root_passes(tmp_path):
+    """A root shipping no packages has nothing to carry — any executable interpreter answers."""
+    assert dd.deploy_dependent_probe(sys.executable, tmp_path) == (True, '')
+
+
+def test_probe_unexecutable_is_false(tmp_path):
+    """An empty or non-executable path never runs a probe."""
+    assert dd.deploy_dependent_probe('', tmp_path)[0] is False
+    dead = tmp_path / 'not-python'
+    dead.write_text('x', encoding='utf-8')
+    assert dd.deploy_dependent_probe(dead, tmp_path)[0] is False
+
+
+def test_python_prefers_the_extension_own_venv(tmp_path, monkeypatch):
+    """`{python}` comes from the extension's `.venv`, not from the base checkout.
+
+    The venv here is a symlink to this test's interpreter: it carries whatever this process
+    carries, which is exactly how "an interpreter of the extension" is meant — the base's
+    `project_setup_python` must never be the fallback.
+    """
+    ext = tmp_path / 'ext'
+    (ext / '.venv' / 'bin').mkdir(parents=True)
+    (ext / '.venv' / 'bin' / 'python').symlink_to(sys.executable)
+    monkeypatch.setattr(dd, 'deploy_dependent_probe', lambda py, root: (True, ''))
+    # the candidate keeps its venv-home spelling — resolving symlinks would hide site-packages
+    assert dd.deploy_dependent_python(ext) == str(ext / '.venv' / 'bin' / 'python')
+
+
+def test_python_profile_key_names_an_env_var_or_a_path(tmp_path, monkeypatch):
+    """`dependent_python` reads as an environment variable name, or as a path when it looks like one."""
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    other = tmp_path / 'other-python'
+    other.symlink_to(sys.executable)
+    monkeypatch.setattr(dd, 'deploy_dependent_probe', lambda py, root: (True, ''))
+    monkeypatch.setenv('DEMO_EXT_PYTHON', str(other))
+    _profile(ext, {'dependent_python': 'DEMO_EXT_PYTHON'})
+    assert dd.deploy_dependent_python(ext) == str(other)
+    _profile(ext, {'dependent_python': str(other)})
+    assert dd.deploy_dependent_python(ext) == str(other)
+
+
+def test_python_none_when_no_candidate_carries_the_deps(tmp_path, monkeypatch):
+    """No venv, no pointer — the extension provides nothing and resolves to '' (a skip upstream)."""
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    monkeypatch.setattr(dd, 'deploy_dependent_probe', lambda py, root: (False, 'missing'))
+    assert dd.deploy_dependent_python(ext) == ''
+
+
+def test_python_walks_to_the_checkout_behind_a_worktree_copy(tmp_path, monkeypatch):
+    """An installed copy that is a linked git worktree falls back to the MAIN checkout's .venv."""
+    main = tmp_path / 'main'
+    (main / '.venv' / 'bin').mkdir(parents=True)
+    (main / '.venv' / 'bin' / 'python').symlink_to(sys.executable)
+    copy = tmp_path / 'installed'
+    copy.mkdir()
+    (copy / '.git').write_text(f'gitdir: {main / ".git" / "worktrees" / "copy"}\n',
+                               encoding='utf-8')
+    seen = []
+
+    def probe(py, root):
+        seen.append(py)
+        return (True, '')
+    monkeypatch.setattr(dd, 'deploy_dependent_probe', probe)
+    expected = str(main / '.venv' / 'bin' / 'python')
+    assert dd.deploy_dependent_python(copy) == expected
+    assert seen == [expected]
 
 
 def test_roots_dedup_across_routes(monkeypatch):

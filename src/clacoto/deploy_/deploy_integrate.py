@@ -40,7 +40,7 @@ fast test step on by default (`--full` forces the suite).
 | lint       | the profile's `lint` command, when set                                          |
 | test       | the profile's `test` command (layer default: the suite under a systemd memory scope); by default a single-branch land runs only the tests the change touches (`code_deps_tests`), `--full` forces the whole suite |
 | smoke      | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips |
-| dependent  | only when the integrated repo is the base (it has `src/clacoto/clacoto`): the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree; no extension declares one — skip |
+| dependent  | only when the integrated repo is the base (it has `src/clacoto/clacoto`): the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree on an interpreter resolved against the EXTENSION (its `.venv` / its `dependent_python`, probed for its declared deps); no extension declares one, or none provides such an interpreter — skip with the reason |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
 | bump       | after a landing that brought commits: the patch version bumps in every declared place (`deploy_version`), the bump is committed with the profile identity and tagged `vX.Y.Z` locally; `--no-bump` opts out |
@@ -83,10 +83,15 @@ extension fills `dependent_tests` in its own committed `.clacoto/dsh.json` (a sh
 argv list), and the loop discovers every installed enabled clacoto-dependent plugin and every
 `clacoto.extensions` entry-point registration (`deploy_dependent`, generic — no extension named
 in the base), running each declared command in the extension root with `{base}` filled to the
-integration worktree (plus `{python}`, `{extension}`, `{layer_src}`, `{repo}`, `{worktree}`). A
-base change that breaks an extension's contract — the dashboard's render identity, say — is
-caught here before landing; an extension that declares nothing contributes nothing and the step
-skips.
+integration worktree (plus `{python}`, `{extension}`, `{layer_src}`, `{repo}`, `{worktree}`).
+`{python}` is resolved against the EXTENSION, not the base: the extension's own `.venv`, or an
+interpreter its profile names through `dependent_python` — verified by an import probe to carry
+the extension's declared deps. The base's interpreter and the system python are never a default:
+a dependent test imports the extension's code, which imports the extension's dependencies. An
+extension whose deps no found interpreter carries reports `skip: no interpreter with the
+extension's deps` instead of a false failure. A base change that breaks an extension's contract —
+a page render the extension holds against the base, say — is caught here before landing; an
+extension that declares nothing contributes nothing and the step skips.
 
 ⚠⚠ The integration branch is **scratch**, and a rerun recognises itself: its commits ahead of
 the default branch are compared with the requested refs by `git patch-id` — a commit whose patch
@@ -166,7 +171,8 @@ from clacoto.deploy_.deploy_batch import (deploy_batch_bisect, deploy_batch_docs
                                           deploy_batch_groups)
 from clacoto.deploy_.deploy_counters import (DEPLOY_COUNTERS_COMMIT_MARK, deploy_counters_merge,
                                             deploy_counters_repair)
-from clacoto.deploy_.deploy_dependent import deploy_dependent_plans
+from clacoto.deploy_.deploy_dependent import (DEPLOY_DEPENDENT_PYTHON_KEY,
+                                              deploy_dependent_plans)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.deploy_.deploy_version import deploy_version_release
@@ -1033,9 +1039,14 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
 
     Each plan's command runs in the extension root with `{base}` filled to the integration
     worktree, so the extension's tests import the integrated base, not the installed snapshot.
-    No extension declares `dependent_tests` — the step skips with a note. The first failing
-    command stops the run with its saved log; the discovery itself is generic (no extension
-    named in the base).
+    `{python}` is the interpreter the extension itself resolved (`deploy_dependent_python`: its
+    own `.venv`, its declared pointer — never the base's or the system python by default),
+    because a dependent test imports the extension's code and ITS dependencies, which the base's
+    venv does not carry. An extension whose deps no found interpreter carries is reported as a
+    skip with that reason — running there would only produce an import error that proves nothing
+    about the base. No extension declares `dependent_tests` — the step skips with a note. The
+    first failing command stops the run with its saved log; the discovery itself is generic
+    (no extension named in the base).
     """
     if not (main / 'src' / 'clacoto' / 'clacoto').is_dir():
         # Dependent tests pin an extension against the BASE; integrating any other repo (an
@@ -1047,16 +1058,23 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
         _row(res, 'dependent', time.monotonic(), 'skip', 'no extension declares dependent_tests')
         return
     wt = Path(res['worktree'])
-    python = project_setup_python(str(main))
     env = deploy_profile_env()
     bus = Path(f'/run/user/{os.getuid()}/bus')
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
     env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
     layer_src = _deploy_integrate_layer_src()
+    ran = 0
     for plan in plans:
         started = time.monotonic()
         root = plan['root']
+        python = str(plan.get('python') or '')
+        if not python:
+            _row(res, 'dependent', started, 'skip',
+                 f"{root.name}: skip: no interpreter with the extension's deps "
+                 f'(give it a .venv or declare {DEPLOY_DEPENDENT_PYTHON_KEY} in its profile)')
+            continue
+        ran += 1
         fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
                 'layer_src': layer_src, 'base': str(wt), 'extension': str(root)}
         argv = deploy_profile_command(plan['command'], fill)
@@ -1076,6 +1094,11 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
                                f'(rc {rc if rc is not None else "timeout"}), '
                                f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
         _row(res, 'dependent', started, 'ok', f'{root.name}: {last[:100]}')
+    if not ran:
+        # Every declaring extension lacked an interpreter with its deps — nothing was proven
+        # either way; the step says so instead of pretending a silent green.
+        _row(res, 'dependent', time.monotonic(), 'skip',
+             'no extension provided an interpreter with its deps')
 
 
 def _deploy_integrate_layer_src() -> str:
