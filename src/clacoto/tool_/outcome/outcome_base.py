@@ -751,7 +751,7 @@ def outcome_base_draft_explicit(root, query: str, record, source='stated', sessi
             outcome_base_store_local_save(root, intent, state)
     except OSError:
         return ''
-    _outcome_draft_journal(event_kind, intent, query, record)
+    _outcome_draft_journal(event_kind, intent, query, record, root)
     return intent
 
 
@@ -819,7 +819,7 @@ def outcome_base_confirm(intent, tool, root=None, query: str = '', worked: bool 
     except OSError:
         return ''
     if event_kind:
-        _outcome_draft_journal(event_kind, intent_id, q or record.outcome, data)
+        _outcome_draft_journal(event_kind, intent_id, q or record.outcome, data, root)
     return intent_id
 
 
@@ -1017,9 +1017,23 @@ def _outcome_draft_sig(record) -> str:
     data.pop('queries', None)
     return hashlib.sha1(json.dumps(data, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()[:16]
 
-def _outcome_draft_journal(kind: str, intent: str, query: str, record: dict) -> None:
-    """One memory lifecycle event to the unified journal — failure-soft, never throws."""
+def _outcome_draft_journal(kind: str, intent: str, query: str, record: dict, root=None) -> None:
+    """One memory lifecycle event to the unified journal — failure-soft, never throws.
+
+    The event carries the store's own project and folder at write time: the stats collector
+    attributes a draft by its envelope, never by the process cwd a hook happened to run in.
+    """
     from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    project, cwd = '', ''
+    if root is not None:
+        try:
+            cwd = os.path.realpath(os.path.expanduser(str(root)))
+            project = os.path.basename(cwd.rstrip(os.sep))
+        except (OSError, TypeError, ValueError):
+            project, cwd = '', ''
+    if project in ('.', os.sep):
+        project = ''
     clacoto_journal_append(kind, {'intent': intent, 'query': query,
                                   'outcome_kind': record.get('kind', ''),
-                                  'outcome': record.get('outcome', '')})
+                                  'outcome': record.get('outcome', '')},
+                           project=project, cwd=cwd)

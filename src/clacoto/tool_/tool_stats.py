@@ -67,7 +67,7 @@ from clacoto.tool_.tool_find_journal import tool_find_journal_load
 from clacoto.tool_.tool_find_outcome import (TOOL_FIND_OUTCOME_KINDS, TOOL_FIND_OUTCOME_SOLVED,
                                              tool_find_outcome_collect)
 from clacoto.tool_.tool_missing import tool_missing_load
-from clacoto.tool_.tool_retro_signal import tool_retro_signal_records
+from clacoto.tool_.tool_retro_signal import tool_retro_signal_all_records
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
 from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
@@ -83,8 +83,8 @@ from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_slots_state)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_LEGACY_BUCKET,
-                                           TOOL_STATS_LAYER_BUCKET,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_HOUR_BUCKETS,
+                                           TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET,
                                            TOOL_STATS_OTHER_BUCKET,
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_known_roots,
@@ -106,9 +106,22 @@ from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVIC
 TOOL_STATS_DEFAULT_DAYS = 7
 TOOL_STATS_TOP = 25
 
+# The searchlog confidence labels: unknown — no honest number; none — below the floor;
+# weak — the band; confident — at/above the found floor. `verdict` carries the label and
+# `confidence` the clamped numeric percent (0-100), or None when the record carries no score.
+TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
+
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 37  # 37: the guard-rail pages (dashboard-ux redesign 21.12): the four
+TOOL_STATS_MODEL_VERSION = 38  # 38: the dashboard-review base batch: only registry current projects are
+                              #     offered (foreign checkouts are the external bucket, old core the
+                              #     legacy one); card retro records merge through the extension seam;
+                              #     memory.draft rows carry project/cwd at write time and searchlog
+                              #     items carry numeric confidence with unknown/weak/none/confident;
+                              #     Time names shell-token heads; lint rules retire at the latest
+                              #     snapshot and lint repos carry rows plus first-measurement metadata;
+                              #     tool item meta carries use days and band.
+                              # 37: the guard-rail pages (dashboard-ux redesign 21.12): the four
                               #     pages — Tests, Hooks & gates, Code lint, Deploy — speak the same
                               #     contract as the Overview (verdict + `flags` + goal tiles +
                               #     declarative charts); `deploy` day buckets carry `reasons`
@@ -804,11 +817,12 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     if record_coverage:
         tool_stats_tests_coverage_record(pending_coverage, journal_path)
     # Retro: the session stream (searches answered nothing or weakly, solved-without-a-tool
-    # outcomes, gate denies) plus the card records of the core retro store. Since loop step 4 the
-    # OUT/IN hooks feed that one store; the page reads it directly, never a plugin-side feed.
+    # outcomes, gate denies) plus every card retro record: the core store's own plus the records
+    # installed extensions contribute through `clacoto_retro_sources`. The extension seam is one
+    # seam for both report modes (plugin sidecars and entry points), never a hard-coded plugin.
     window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
               'project': short if project else '', 'root': root}
-    retro_records = tool_retro_signal_records()
+    retro_records = tool_retro_signal_all_records(window)
     data['retro'], items['retro'] = tool_stats_retro_collect(
         events, miss_rows, journal, outcome_map, retro_records,
         since=since_ts, until=now, recipes_path=recipes_path, root=root, aliases=aliases,
@@ -894,7 +908,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             all_report = {}
         retro_section['decisions'] = all_report
         scope_reports = {}
-        buckets = (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_OTHER_BUCKET)
+        buckets = (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
+                   TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_OTHER_BUCKET)
         for key in project_keys:
             if key in buckets or str(key).startswith('('):
                 continue
@@ -938,6 +953,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                     start = earlier
     day_list = [(start + timedelta(days=i)).strftime('%Y-%m-%d')
                 for i in range((datetime.fromtimestamp(now).date() - start).days + 1)]
+    # B6: per-tool use metadata beside the daily rows the use bands already count. The page still
+    # derives its selected-interval split client-side (`useBands`); the item meta carries the whole
+    # collection window's count, band and day list so a plain row can show the same run-days answer.
+    _tool_stats_use_meta(data.get('tools') or {}, items.get('tools') or {}, day_list)
     # The first day any section's buckets carry a live number (model 29): the tiles state
     # "no baseline (data from <this day>)" while the previous window is empty, and the model's
     # default interval answers to the same age (7d until the history reaches 2 × 30d).
@@ -946,6 +965,18 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # run/search data began 2026-12-02 while Time's wall clock began 2026-11-05.
     for section in sections:
         section['data_first'] = _tool_stats_data_first([section])
+        if section.get('id') == 'code_lint' and section.get('data_first'):
+            # B5: the page documents the first measurement day as the debt baseline (the D page
+            # reads it instead of calling a window with no lint data a zero start).
+            goals = next((w for w in section.get('widgets') or []
+                          if w.get('id') == 'lint_goals'), None)
+            if goals is not None:
+                line = (f"First lint measurement: {section['data_first']} — debt and its rule "
+                        'bars read the latest whole snapshot of every repo, and a rule retired '
+                        'by that snapshot carries a zero at its timestamp.')
+                lines = goals.setdefault('lines', [])
+                if line not in lines:
+                    lines.append(line)
     return {
         'version': TOOL_STATS_MODEL_VERSION,
         # The hour slots of the last TOOL_STATS_HOUR_BUCKETS h (model 21): sorted hour keys the
@@ -975,7 +1006,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             # The not-a-project entries the window may carry (model 29): the Overview's projects
             # table groups exactly these under its collapsed bucket header (the redesign §b5).
             'buckets': [TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
-                        TOOL_STATS_OTHER_BUCKET],
+                        TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_OTHER_BUCKET],
             'catalog': len(funcs), 'catalog_used': used,
             'catalog_used_pct': round(100 * used / len(funcs), 1) if funcs else 0.0,
             'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
@@ -1466,10 +1497,17 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
                 for key, row in ((by_proj.get(proj) or {}).get(w.get('items')) or {}).items():
                     if isinstance(row, (list, tuple)) and len(row) > 1:
                         last_t[key] = row[1]
-        fmt, tail = ('%Y-%m-%d', 86399) if not tool_stats_base_is_hour_key(days[-1]) \
-            else ('%Y-%m-%dT%H', 3599)
-        lo = datetime.strptime(days[-1], fmt).timestamp() + tail \
-            - float(w.get('within_h') or 24) * 3600
+        # The window's END is the model's generated time, not the end of the last day bucket:
+        # just after midnight a snapshot from 23:40 yesterday is one hour old, not stale. The
+        # old end-of-day arithmetic called the future midnight and dropped it at 00:40.
+        until = float((model.get('meta') or {}).get('until') or 0.0)
+        if until:
+            lo = until - float(w.get('within_h') or 24) * 3600
+        else:
+            fmt, tail = ('%Y-%m-%d', 86399) if not tool_stats_base_is_hour_key(days[-1]) \
+                else ('%Y-%m-%dT%H', 3599)
+            lo = datetime.strptime(days[-1], fmt).timestamp() + tail \
+                - float(w.get('within_h') or 24) * 3600
         return len({str((metas.get(key) or {}).get('project') or key.split('|')[-1])
                     for key, t in last_t.items() if t and float(t) >= lo})
     if w.get('agg') == 'last':
@@ -1774,25 +1812,48 @@ def _tool_stats_last_runs(events: list) -> dict:
     return out
 
 
-def _tool_stats_search_verdict(event: dict) -> str:
-    """One find event → 'confident' | 'weak' | 'none' | 'unknown' for the console search log.
+
+def _tool_stats_search_confidence(event: dict) -> tuple:
+    """One find event → `(verdict, confidence)`; the ONE confidence rule the log and shows share.
 
     Search: search log verdict, confident weak none mark, classify a find hit confidence.
 
-    A zero-hit search is a miss ('none'). When the event carries an explicit `verdict`
-    (confident/weak/none) it wins — the search wrote it through the one confidence floor
-    (`search.found_min_percent`). An old event without a verdict and with no hits is already
-    `none`; with hits it is 'weak' when the old `weak` flag says so, otherwise 'unknown' (a
-    yellow ?, never a confident ✓). There is no second score floor here.
+    A zero-hit search is a miss (`none`) with no numeric score. When the event carries an
+    explicit `verdict` (`confident`/`weak`/`none`) it wins — the search wrote it through the one
+    confidence floor (`search.found_min_percent`). A numeric `confidence` percent fills the
+    label when no explicit verdict arrived (the same floor clamp the hook uses), and rides beside
+    the label as the item's `confidence` field. An old event with neither a verdict nor a
+    numeric score is `weak` when the old `weak` flag says so, otherwise `unknown` (a yellow ?,
+    never a confident check). There is no second score floor here.
     """
-    if not (event.get('hits') or []):
-        return 'none'
+    confidence = None
+    raw = event.get('confidence')
+    if raw is not None:
+        try:
+            confidence = max(0.0, min(100.0, float(raw)))
+        except (TypeError, ValueError):
+            confidence = None
     verdict = event.get('verdict')
     if verdict in ('confident', 'weak', 'none'):
-        return verdict
+        return verdict, confidence
+    # A find.show step names its offered hit by `lexical` rather than the find event's `hits`
+    # list; both mean a result was offered. A find with no hits (and no lexical) is a miss.
+    if not ((event.get('hits') or []) or event.get('lexical')):
+        return 'none', confidence
+    if confidence is not None:
+        try:
+            from clacoto.tool_.tool_find_score import tool_find_score_floor_verdict  # noqa: PLC0415
+            return tool_find_score_floor_verdict(confidence), confidence
+        except Exception:                # noqa: BLE001 — an unreadable floor leaves it unknown
+            return 'unknown', confidence
     if event.get('weak'):
-        return 'weak'
-    return 'unknown'
+        return 'weak', None
+    return 'unknown', None
+
+
+def _tool_stats_search_verdict(event: dict) -> str:
+    """One find event → 'confident' | 'weak' | 'none' | 'unknown' for the console search log."""
+    return _tool_stats_search_confidence(event)[0]
 
 
 def _tool_stats_weak(events: list, recipes: list) -> list:
@@ -4028,7 +4089,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 tb.setdefault('tool_durs', {}).setdefault(key, []).append(round(sec, 2))
         elif kind == 'find':
             hits = {tool_usage_name_key(str(h)) for h in event.get('hits') or []}
-            verdict = _tool_stats_search_verdict(event)
+            verdict, confidence = _tool_stats_search_confidence(event)
             zero = not hits or verdict == 'none'
             followed = False
             if hits:
@@ -4081,7 +4142,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 meta.pop('unclear_tool', None)
                 meta.update({'query': label, 'tool': tool,
                              'intent': _intent_of(event.get('query')),
-                             'verdict': verdict, 'project': proj, '_t': t})
+                             'verdict': verdict, 'confidence': confidence,
+                             'project': proj, '_t': t})
                 if okind == 'used':
                     meta['used_tool'] = outcome['used']
                 elif okind == 'other':
@@ -4143,7 +4205,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                     meta = log_meta[key] = {}
                 meta.clear()
                 meta.update({'query': label, 'tool': '', 'verdict': 'none',
-                             'project': proj, '_t': t})
+                             'confidence': None, 'project': proj, '_t': t})
             srow = sb.setdefault('searchlog', {}).setdefault(
                 key, [0] * TOOL_STATS_SEARCHLOG_ROW_LEN)
             srow[0] += 1
@@ -4391,11 +4453,12 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             skey = (t, session, str((event.get('payload') or {}).get('query') or ''))
             if skey not in recipe_show_keys:
                 sb['shown'] = sb.get('shown', 0) + 1
-            verdicts = [str(step.get('verdict') or '') for step in steps]
+            verdicts = [_tool_stats_search_confidence(step)[0] for step in steps]
             # The honest confident rate covers only searches whose every step carries a verdict
-            # (the field rides into the journal since bb5c9e0b). A verdict-less search — an old
-            # record, or a session still running pre-verdict code — cannot say confident, so it
-            # stays out of both the numerator and this denominator; `shown` keeps the full count.
+            # (the field rides into the journal since bb5c9e0b, now with the numeric confidence
+            # the searchlog exports). A verdict-less search — an old record, or a session still
+            # running pre-verdict code — cannot say confident, so it stays out of both the
+            # numerator and this denominator; `shown` keeps the full count.
             if all(v in ('confident', 'weak', 'none') for v in verdicts):
                 sb['shown_verdict'] = sb.get('shown_verdict', 0) + 1
             if all(v == 'confident' for v in verdicts):
@@ -4633,6 +4696,38 @@ def _deploy_runs(events: list) -> list:
     return sorted(grouped, key=lambda rn: float(rn[0].get('t') or 0))
 
 
+def _tool_stats_use_meta(tools_data: dict, tools_items: dict, days: list) -> None:
+    """Per-tool use days and band over the collected day window, beside the daily run rows.
+
+    Search: per-tool use metadata, use band, tool run days.
+
+    The dashboard computes the selected-interval split from the same day×tool rows; this meta
+    states the whole collection window's answer (the same band thresholds: >=6 daily, >=3 most,
+    >=1 rare, 0 idle) for rows and exports that do not walk the buckets.
+    """
+    metas = (tools_items or {}).get('tools') or {}
+    if not metas:
+        return
+    per_tool: dict = {}
+    for day in days:
+        if 'T' in str(day):
+            continue
+        for bucket in ((tools_data or {}).get(day) or {}).values():
+            for key, row in (bucket.get('tools') or {}).items():
+                runs = row[0] if isinstance(row, (list, tuple)) else row
+                if runs:
+                    per_tool.setdefault(key, []).append(day)
+    for key, meta in metas.items():
+        used_days = sorted(per_tool.get(key) or [])
+        n = len(used_days)
+        band = 'daily' if n >= 6 else 'most' if n >= 3 else 'rare' if n >= 1 else 'idle'
+        meta['use'] = n
+        meta['use_days'] = n
+        meta['use_band'] = band
+        meta['use_day_keys'] = used_days
+        meta['last_run_day'] = used_days[-1] if used_days else ''
+
+
 def _tool_stats_cap_items(data: dict, items: dict) -> None:
     """Cap the text-heavy item maps PER BUCKET KEY (per day, per hour) — the embedded file stays
     small, and the selected window's items are always present.
@@ -4801,6 +4896,16 @@ def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str
                                 cur[i] += v
                         else:
                             dst[item_key] = dst.get(item_key, 0) + row
+                elif isinstance(value, list):
+                    # Heatmap metrics (`records_h[24]`) are vectors, not scalars: sum them
+                    # elementwise so a non-empty Retro section aggregates like an empty one.
+                    cur = metrics.get(key)
+                    if not isinstance(cur, list) or len(cur) != len(value):
+                        cur = [0] * len(value)
+                    for i, v in enumerate(value):
+                        if isinstance(v, (int, float)):
+                            cur[i] += v
+                    metrics[key] = cur
                 else:
                     metrics[key] = metrics.get(key, 0) + value
     return {'metrics': metrics, 'items': merged, 'sessions': sessions, 'tool_durs': tool_durs}

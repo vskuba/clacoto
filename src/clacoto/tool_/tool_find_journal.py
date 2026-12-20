@@ -340,11 +340,11 @@ def _chain_step(step) -> dict:
     step = step if isinstance(step, dict) else {}
     found = [hit for hit in (step.get('found') or []) if isinstance(hit, dict)]
     top = found[0] if found else {}
-    verdict = _verdict_of(found, str(step.get('text') or ''))
+    verdict, confidence = _verdict_confidence(found, str(step.get('text') or ''))
     plan = _plan_of(str(step.get('text') or ''), found, verdict)
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
-            'confidence': _score_of(top.get('confidence')),
+            'confidence': confidence,
             'affinity_moved': bool(step.get('moved')),
             'weak': verdict != 'confident', 'verdict': verdict,
             'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
@@ -355,11 +355,11 @@ def _flat_step(query: str, hits, weak=None, cache='miss', memory='none') -> dict
     """A flat-search step in the record: the step is one — the query and its output (the top findings with weight and the choices)."""
     hits = [hit for hit in (hits or []) if isinstance(hit, dict)]
     top = hits[0] if hits else {}
-    verdict = _verdict_of(hits, str(query or ''))
+    verdict, confidence = _verdict_confidence(hits, str(query or ''))
     plan = _plan_of(str(query or ''), hits, verdict)
     return {'text': str(query or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
-            'confidence': _score_of(top.get('confidence')),
+            'confidence': confidence,
             'affinity_moved': False,
             'weak': verdict != 'confident', 'verdict': verdict,
             'cache': str(cache or 'miss'), 'memory': str(memory or 'none'),
@@ -406,24 +406,27 @@ def _record_choices(steps: list) -> dict:
             'verdict': str((steps or [{}])[0].get('verdict') or 'none')}
 
 
-def _verdict_of(hits, query: str = '') -> str:
-    """The verdict of the top hit — `confident` / `weak` / `none` — from the one scorer's numbers.
+def _verdict_confidence(hits, query: str = '') -> tuple:
+    """The top hit's verdict and numeric confidence percent from the one scorer.
 
-    `tool_find_score_confidence` over the step's findings: the weight, the coverage and the lead over
-    the runner-up are already in the records, so the journal does not invent a second measure —
-    the hook's check mark and the statistics' honest hit rate both read this single field. The
-    step's `query` is asked for too: a one-word query is covered wholly by every hit containing
-    the word, so the verdict there turns on the lead, and only the query says it is one word.
-    The import is late: the verdict leaf carries no package imports, so the late line keeps the
-    journal's own try/except the only gate on this path.
+    The journal exports the same `confidence` field the hook, the console and the statistics
+    read: `verdict` is the level (`confident` / `weak` / `none`), `confidence` the clamped
+    0-100 percent, or None when the finding carries no honest number. `tool_find_score_confidence`
+    is called with the step's query so the one-word lead rule and the configured floors speak.
     """
     try:
         from clacoto.tool_.tool_find_score import tool_find_score_confidence, tool_find_score_query_groups   # late: the scoring leaf, import-free — no circle
-        verdict, _ = tool_find_score_confidence([hit for hit in (hits or []) if isinstance(hit, dict)],
-                                                words=len(tool_find_score_query_groups(query)))
-        return verdict
+        verdict, confidence = tool_find_score_confidence(
+            [hit for hit in (hits or []) if isinstance(hit, dict)],
+            words=len(tool_find_score_query_groups(query)))
+        return verdict, confidence
     except Exception:                                       # noqa: BLE001 — a record without a verdict must still be written
-        return 'weak'
+        return 'weak', None
+
+
+def _verdict_of(hits, query: str = '') -> str:
+    """The verdict of the top hit — `confident` / `weak` / `none` — from the one scorer's numbers."""
+    return _verdict_confidence(hits, query)[0]
 
 
 def _record_cache(steps: list) -> str:

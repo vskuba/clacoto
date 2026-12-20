@@ -251,12 +251,14 @@ def test_direct_tool_find_cli_logs_find(tmp_path, monkeypatch):
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setattr(sys, 'argv', ['tool_find', 'paint', 'fence'])
     monkeypatch.setattr(tf, 'tool_find', lambda *a, **k: [{'where': 'z_/z_job.py', 'name': 'z', 'coverage': 1.0,
-                                                           'score': 1, 'weight': 1, 'kind': 'func', 'summary': 's'}])
+                                                           'score': 1, 'weight': 1, 'confidence': 74.4,
+                                                           'kind': 'func', 'summary': 's'}])
     monkeypatch.setattr(tf, 'tool_find_text', lambda found: '')
     tf.tool_find_main()
     events = [e for e in tool_usage_load(str(tmp_path / 'u.jsonl')) if e['kind'] == 'find']  # the recipe block writes its own events
     event = events[0]
     assert event['project'] == 'tool_find' and event['query'] == 'paint fence' and event['hits'] == ['z_.z_job']
+    assert event['confidence'] == 74.4 and event['verdict'] == 'weak'
 
 
 def test_catalog_probe_skips_cli_main(tmp_path):

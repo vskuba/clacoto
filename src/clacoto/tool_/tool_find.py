@@ -796,7 +796,7 @@ def _tool_find_search(ns) -> None:
                                                tool_find_memory_read, tool_find_memory_rows)
     found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
     cache_flag = tool_find_memory_cache_status()
-    verdict, _weight = tool_find_confidence(found, words=len(tool_find_query_groups(query)))
+    verdict, confidence = tool_find_confidence(found, words=len(tool_find_query_groups(query)))
     memory = tool_find_memory_read(query, bases)
     memory_lines = tool_find_memory_lines(memory, found, verdict, bases)
     if memory_lines:
@@ -808,7 +808,7 @@ def _tool_find_search(ns) -> None:
     # the weak check — still speaks about the real tools alone.
     shown = tool_find_memory_rows(memory, found, verdict)
 
-    _log(query, found, verdict)
+    _log(query, found, verdict, confidence)
 
     print()
     print(tool_find_verdict_head(query, found, verdict))
@@ -861,18 +861,26 @@ def _tool_find_search(ns) -> None:
         print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
 
 
-def _log(query: str, found: list[dict], verdict: str = '') -> None:
+def _log(query: str, found: list[dict], verdict: str = '', confidence=None) -> None:
     """A direct search — into the `tool_usage` statistics journal (project `tool_find`); the write never raises."""
     from clacoto.tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
     keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
     best = max((f.get('coverage', 0.0) for f in found), default=0.0)
     top = float((found[0] if found else {}).get('weight') or 0.0)
-    if verdict not in ('confident', 'weak', 'none'):
-        verdict, _weight = tool_find_confidence(
+    if verdict not in ('confident', 'weak', 'none') or confidence is None:
+        computed_verdict, computed_confidence = tool_find_confidence(
             found, words=len(tool_find_query_groups(query)))
+        if verdict not in ('confident', 'weak', 'none'):
+            verdict = computed_verdict
+        if confidence is None:
+            confidence = computed_confidence
+    try:
+        confidence = None if confidence is None else round(float(confidence), 1)
+    except (TypeError, ValueError):
+        confidence = None
     tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
                    best=round(best, 2), weak=verdict != 'confident', verdict=verdict,
-                   top_weight=round(top, 2), repo=Path.cwd().name)
+                   confidence=confidence, top_weight=round(top, 2), repo=Path.cwd().name)
 
 
 def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | None:
@@ -899,9 +907,9 @@ def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | No
 
     result = tool_find_steps(query, roots=roots, search=search)
     for step in result['steps']:
-        verdict, _weight = tool_find_confidence(
+        verdict, confidence = tool_find_confidence(
             step['found'], words=len(tool_find_query_groups(step['text'])))
-        _log(step['text'], step['found'], verdict)
+        _log(step['text'], step['found'], verdict, confidence)
     answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
         'One ranked list — `--flat`; there the words of neighbouring steps '
         'mix the ranking.')

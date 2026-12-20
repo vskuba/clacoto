@@ -7,8 +7,9 @@ import pytest
 
 from clacoto.tool_ import tool_stats_lint as tsl
 from clacoto.tool_.tool_stats import tool_stats_kpi_value, tool_stats_model
+from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 
-NOW = time.time()
+NOW = tool_stable_test_clock_now()
 
 
 def test_latest_run_wins_within_a_day():
@@ -146,6 +147,61 @@ def test_quiet_days_carry_the_last_measurement():
     assert data2[day_mid]['clacoto']['lint_debt']['search_line|clacoto'][1] == NOW - 2 * 86400
     today2 = time.strftime('%Y-%m-%d', time.localtime(NOW))
     assert data2[today2]['clacoto']['lint_debt']['search_line|clacoto'][0] == 90
+
+
+def test_retired_rule_is_zeroed_at_the_latest_snapshot_and_repos_have_rows():
+    """B5: a rule the latest whole snapshot drops is zero at that snapshot's timestamp, so the
+    rule bars and `biggest_rule` read the SAME latest snapshot as `debt_now`; the repos table
+    gets one row per measured repo and documents its first measurement day."""
+    data, items = {}, {}
+    journal = [_debt(NOW - 2 * 86400, {'old_rule': 100, 'keep': 10}),
+               _debt(NOW - 86400, {'keep': 12})]
+    tsl.tool_stats_lint_collect(journal, data, items, now=NOW)
+    latest = max(day for day in data if 'T' not in day)
+    bucket = data[latest]['clacoto']
+    assert bucket['lint_debt']['keep|clacoto'][0] == 12
+    assert bucket['lint_debt']['old_rule|clacoto'][0] == 0
+    assert bucket['lint_debt_total'] == 12
+    row = items['projects']['clacoto']
+    assert row['first_measured'] == time.strftime('%Y-%m-%d', time.localtime(NOW - 2 * 86400))
+    assert row['last_measured'] == time.strftime('%Y-%m-%d', time.localtime(NOW - 86400))
+    # the model's biggest rule is computed over the same last-per-key map the zeroing aligns
+
+
+def test_lint_section_lists_repo_rows_and_documents_first_measurement(tmp_path, monkeypatch):
+    """The section's table rows are the measured repos, not the tools/search project list."""
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
+    model = _model_with([_debt(NOW - 2 * 86400, {'old_rule': 100, 'keep': 10}),
+                         _debt(NOW - 86400, {'keep': 12})], tmp_path)
+    cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
+    assert 'clacoto' in cl['items']['projects']
+    assert cl['items']['projects']['clacoto']['first_measured'] == \
+        time.strftime('%Y-%m-%d', time.localtime(NOW - 2 * 86400))
+    assert cl['data_first']
+    goals = next(w for w in cl['widgets'] if w['id'] == 'lint_goals')
+    assert any('First lint measurement:' in line for line in goals['lines'])
+    kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
+    share = tool_stats_kpi_value(model, 'code_lint', kpis['biggest_rule'], model['days'])
+    assert share == 100.0
+
+
+def test_external_repos_sharing_a_bucket_sum_snapshots_not_overwrite(monkeypatch):
+    """B1×B5: several real repos in one bucket add their latest snapshots and never retire each
+    other's rules; one repo's run without a rule leaves the other repo's contribution intact."""
+    monkeypatch.setattr(tsl, '_tool_stats_repo_name',
+                        lambda cwd, repo: 'External / other')
+    data, items = {}, {}
+    journal = [_debt(NOW - 7200, {'old_rule': 100, 'shared': 5}, repo='ext-a'),
+               _debt(NOW - 3600, {'shared': 7}, repo='ext-b')]
+    tsl.tool_stats_lint_collect(journal, data, items, now=NOW)
+    latest = max(day for day in data if 'T' not in day)
+    bucket = data[latest]['External / other']
+    assert bucket['lint_debt']['old_rule|External / other'][0] == 100
+    assert bucket['lint_debt']['shared|External / other'][0] == 12
+    assert bucket['lint_debt_total'] == 112
+    # the bucket is one repos-table row with its first measurement day
+    row = items['projects']['External / other']
+    assert row['first_measured'] == time.strftime('%Y-%m-%d', time.localtime(NOW - 7200))
 
 # ── implementation details ──────────────────────────────────────────────────
 def _debt(t, counts, repo='clacoto'):

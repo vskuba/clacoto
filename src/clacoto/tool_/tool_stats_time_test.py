@@ -157,6 +157,14 @@ def test_norm_head_the_grouping_key():
     assert tool_stats_time_norm_head('/home/u/.venv/bin/pytest -q') == 'pytest'
     assert tool_stats_time_norm_head('sleep 30; journalctl -n 5') == 'sleep'
     assert tool_stats_time_norm_head('') == ''
+    # B4: shell syntax is a labelled bucket, never an operation the owner cannot act on.
+    assert tool_stats_time_norm_head('for i in 1 2 3; do gh run watch 42; done') == 'shell token'
+    assert tool_stats_time_norm_head(': # no-op') == 'shell token'
+    assert tool_stats_time_norm_head('date +%s') == 'shell token'
+    assert tool_stats_time_norm_head('run(){ echo hi; }') == 'shell token'
+    assert tool_stats_time_norm_head('$PY -m tool_.tool_find x') == 'shell token'
+    assert tool_stats_time_norm_head('set -e; python -m pytest -q') == 'shell token'
+    assert tool_stats_time_norm_head('PYTHONPATH=. python -m pytest -q') == 'python -m pytest'
 
 
 def test_classify_table_is_data_and_first_match_wins():
@@ -334,6 +342,7 @@ def test_project_resolves_from_the_transcript_cwd(tmp_path):
     root = tmp_path / 'proj'
     root.mkdir()
     (root / '.git').mkdir()
+    (root / '.clacoto' / 'tools').mkdir(parents=True)
     rows = [_prompt('go', NOW), _assistant('Bash', {'command': 'ls'}, NOW + 5, 'c1'),
             _result('c1', NOW + 15)]
     for row in rows:
@@ -390,7 +399,9 @@ def test_collect_is_failure_soft(tmp_path):
 def test_project_uses_the_majority_cwd_not_the_first_row(tmp_path):
     """B1: a session that starts in repo A and lives in repo B counts under B."""
     a = tmp_path / 'proj-a'; a.mkdir(); (a / '.git').mkdir()
+    (a / '.clacoto' / 'tools').mkdir(parents=True)
     b = tmp_path / 'proj-b'; b.mkdir(); (b / '.git').mkdir()
+    (b / '.clacoto' / 'tools').mkdir(parents=True)
     rows = [_prompt('go', NOW), _assistant('Bash', {'command': 'ls'}, NOW + 5, 'c1'),
             _result('c1', NOW + 15)]
     rows[0]['cwd'] = str(a)                       # the first row is the poor witness
@@ -406,12 +417,13 @@ def test_project_uses_the_majority_cwd_not_the_first_row(tmp_path):
     records, _ = _collect(tmp_path, rows, sid='sess-majority', project_root=str(tmp_path),
                           cache='cache.json')
     assert records['sess-majority']['project'] == 'proj-b'
-    assert TOOL_STATS_TIME_CACHE_V == 10
+    assert TOOL_STATS_TIME_CACHE_V == 11
 
 
 def test_heads_map_and_the_watcher_loop_stay_apart(tmp_path):
     """Model 31: the top command heads name the culprit; a 7 h polling session is a loop."""
     root = tmp_path / 'proj'; root.mkdir(); (root / '.git').mkdir()
+    (root / '.clacoto' / 'tools').mkdir(parents=True)
     # a lead session: a 120 s pytest call (tests, head pytest)
     lead = [_prompt('go', NOW), _assistant('Bash', {'command': 'pytest -q'}, NOW + 10, 'c1'),
             _result('c1', NOW + 130)]

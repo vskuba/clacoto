@@ -128,8 +128,13 @@ def test_promotion_two_identical(repo, tmp_path, monkeypatch):
     trusted = S.outcome_store_trusted_one(repo, intent)
     assert trusted is not None and trusted['kind'] == 'tool'
     assert S.outcome_store_local_load(repo, intent)['repeats'] == 2
-    kinds = _kinds(journal)
+    rows = [json.loads(line) for line in journal.read_text(encoding='utf-8').splitlines()]
+    kinds = [row['kind'] for row in rows]
     assert 'memory.draft' in kinds and 'memory.trusted' in kinds
+    # B3: the project and cwd are attributed at WRITE time, not left for the stats to guess.
+    for row in rows:
+        assert row['project'] == repo.resolve().name
+        assert row['cwd'] == str(repo.resolve())
 
 
 def test_demotion_last_three_differ(repo, tmp_path, monkeypatch):

@@ -234,6 +234,23 @@ TOOL_STATS_TIME_OPS_KEEP = 60
 # The normalized command heads kept per session day and category (model 32): the top rows per
 # day×project×category are 5, the cache keeps a small reserve so a later window can re-rank.
 TOOL_STATS_TIME_HEADS_KEEP = 20
+# The labelled bucket for a command whose first word is shell syntax, not an operation: `:`,
+# `for`, `date`, a function definition, a variable expansion. Such a head says nothing about
+# what the session did, so the Time cut-next culprit names the bucket rather than pretending
+# a control token is the work.
+TOOL_STATS_TIME_SHELL_TOKEN = 'shell token'
+# The first words that are shell structure, setup or bare utilities: the bucket label above.
+_TIME_SHELL_TOKENS = frozenset((
+    ':', '.', '{', '}', '(', ')', '[', ']', '!', '&&', '||', ';', '|',
+    'if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done',
+    'case', 'esac', 'function', 'select', 'return', 'break', 'continue',
+    'source', 'export', 'set', 'unset', 'shift', 'trap', 'eval', 'exec', 'exit',
+    'local', 'readonly', 'declare', 'typeset', 'let', 'true', 'false',
+    'date', 'echo', 'printf', 'test', 'cd', 'pwd', 'umask', 'ulimit',
+))
+_TIME_FUNCTION_DEF = re.compile(r'^[A-Za-z_][\w.-]*\(\)\{?')
+_TIME_SHELL_EXPANSION = re.compile(r'^(?:\$|#\{|\$\()')
+_TIME_ASSIGNMENT = re.compile(r'^[A-Za-z_]\w*=')
 # A background loop ("watcher"): a session whose counted time is at least 6 h and whose polling
 # share is at least 70 %. Its hours ride the `hr_loop`/`loops` metrics and stay out of the lead
 # totals, the cut-next ranking and the heat map (lead decision 20.12).
@@ -251,7 +268,9 @@ TOOL_STATS_TIME_CACHE = '~/.cache/clacoto/stats-time.json'
 #    lists: the layer and its plugins, the old-core projects, and 'Other' read as themselves before.
 # 10: bug B1/B2 (model 32) — the session carries its cwd counts and a normalized-command head tally;
 #     the project is re-resolved from the majority cwd on every read through the current bucket rule.
-TOOL_STATS_TIME_CACHE_V = 10
+# 11: B4 — shell syntax (`:`, `for`, `date`, function definitions, variable expansions) is no longer
+#     an operation head: the old cached tally is re-parsed into the labelled `shell token` bucket.
+TOOL_STATS_TIME_CACHE_V = 11
 
 # The fields a call's head is read from, in the order that reads best.
 _HEAD_FIELDS = ('command', 'description', 'file_path', 'path', 'pattern', 'query', 'url',
@@ -294,13 +313,23 @@ def tool_stats_time_norm_head(command: str) -> str:
 
     `cd X && pytest -q …` → `pytest`; `git -c … commit -m …` → `git commit`; a configured
     subagent command keeps its first two words; a `.venv/bin/python -m tool_.tool_find` keeps its module. A leading `/` or a
-    path is cut to its basename so the same tool groups together across repositories.
+    path is cut to its basename so the same tool groups together across repositories. A compound
+    command whose first word is shell syntax, a function definition, a variable expansion or a
+    bare utility (`:`, `for`, `date`, `set`, `$PY`, `run(){`) becomes the labelled
+    `shell token` bucket — those words are structure, not an operation the owner can cut.
     """
     head = tool_stats_time_cls_head({'command': command})
     words = head.split(' ')
     if not words or not words[0]:
         return ''
-    first = words[0].split('/')[-1] if '/' in words[0] else words[0]
+    raw_first = words[0]
+    first = raw_first.split('/')[-1] if '/' in raw_first else raw_first
+    stripped = first.strip(';|&(){}<>')
+    if (_TIME_FUNCTION_DEF.match(first) or _TIME_SHELL_EXPANSION.match(first)
+            or _TIME_ASSIGNMENT.match(first) or not stripped
+            or stripped in _TIME_SHELL_TOKENS or first in _TIME_SHELL_TOKENS):
+        return TOOL_STATS_TIME_SHELL_TOKEN
+    first = stripped
     keep = [first]
     if first in ('python', 'python3', 'node') and words[1:2] == ['-m'] and len(words) > 2:
         keep = [first, '-m', words[2].strip('"\'|;&')]

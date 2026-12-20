@@ -12,8 +12,9 @@ dir is not a project, scratch folder is other.
 import os
 import subprocess
 
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET,
-                                          TOOL_STATS_OTHER_BUCKET, _tool_stats_bucket_for_label,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_LEGACY_BUCKET,
+                                          TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
+                                          _tool_stats_bucket_for_label,
                                           _tool_stats_cwd_bucket, _tool_stats_event_project,
                                           _tool_stats_not_a_project_name,
                                           _tool_stats_project_index, _tool_stats_projects_offered,
@@ -116,17 +117,20 @@ def test_offered_projects_come_from_the_registry_not_the_labels(tmp_path, monkey
     _checkout(tmp_path / 'sel-plugin', 'plugin')
     _checkout(tmp_path / 'sel-plain')                     # a repository, no layer at all
     seen = ['sel-acme', TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET, 'sel-plain',
-            'cai', '(host)', 'dsh-worktrees', TOOL_STATS_OTHER_BUCKET]
+            TOOL_STATS_EXTERNAL_BUCKET, 'cai', '(host)', 'dsh-worktrees',
+            TOOL_STATS_OTHER_BUCKET]
     offered = _tool_stats_projects_offered(work, seen)
-    # the connected projects (a quiet window included) and the plain repository the events resolved to
-    assert {'sel-acme', 'sel-acme-quiet', 'sel-plain'} <= set(offered), offered
-    # the two buckets stand beside them; nothing the registry denies is offered
+    # the connected projects (a quiet window included); a foreign checkout speaks as the bucket
+    assert {'sel-acme', 'sel-acme-quiet'} <= set(offered), offered
+    assert 'sel-plain' not in offered
+    # the buckets stand beside the projects; nothing the registry denies is offered
     for junk in ('cai', '(host)', 'dsh-worktrees', TOOL_STATS_OTHER_BUCKET,
-                 'sel-legacy', 'sel-plugin'):
+                 'sel-legacy', 'sel-plugin', 'sel-plain'):
         assert junk not in offered, junk
-    # the projects come first, then the machinery entry, then the old core
+    assert TOOL_STATS_EXTERNAL_BUCKET in offered
+    # the projects come first, then the machinery entry, old core, external/other
     assert offered.index(TOOL_STATS_LAYER_BUCKET) > offered.index('sel-acme')
-    assert offered[-1] == TOOL_STATS_LEGACY_BUCKET
+    assert offered[-1] == TOOL_STATS_EXTERNAL_BUCKET
 
 
 def test_repo_axis_names_the_repository_not_the_version(tmp_path, monkeypatch):

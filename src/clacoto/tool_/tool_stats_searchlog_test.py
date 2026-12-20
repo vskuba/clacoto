@@ -7,9 +7,9 @@ import subprocess
 from datetime import datetime
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
-from clacoto.tool_.tool_stats import (_tool_stats_aggregate, _tool_stats_search_verdict,
-                                      _tool_stats_sections, tool_stats_kpi_value, tool_stats_model,
-                                      tool_stats_summary)
+from clacoto.tool_.tool_stats import (_tool_stats_aggregate, _tool_stats_search_confidence,
+                                      _tool_stats_search_verdict, _tool_stats_sections,
+                                      tool_stats_kpi_value, tool_stats_model, tool_stats_summary)
 from clacoto.tool_.tool_find_outcome import TOOL_FIND_OUTCOME_KINDS
 
 # The shared stable clock: local noon of the run day, so the events sitting up to an hour before
@@ -293,6 +293,49 @@ def test_audit_miss_registry_and_zero_hit_figures(tmp_path):
     row = next(m for m in sea['items']['searchlog'].values() if m['query'] == 'miss query 0')
     assert row['verdict'] == 'none'
 
+
+def test_searchlog_exports_numeric_confidence_and_levels(tmp_path):
+    """B3: every raw log row carries the shared `confidence` percent and verdict levels."""
+    events = [_find('rated confident', ['a_.a_tool'], best=0.95, verdict='confident',
+                    confidence=92.5, t=NOW - 100),
+              _find('rated weak', ['a_.a_tool'], best=0.6, verdict='weak',
+                    confidence=61.25, t=NOW - 200),
+              _find('rated none', ['a_.a_tool'], best=0.2, verdict='none',
+                    confidence=20.0, t=NOW - 300),
+              _find('legacy unknown', ['a_.a_tool'], best=0.7, t=NOW - 400)]
+    sea = next(s for s in _model(tmp_path, events)['sections'] if s['id'] == 'search')
+    rows = {m['query']: m for m in sea['items']['searchlog'].values()}
+    assert rows['rated confident']['confidence'] == 92.5
+    assert rows['rated confident']['verdict'] == 'confident'
+    assert rows['rated weak']['confidence'] == 61.25 and rows['rated weak']['verdict'] == 'weak'
+    assert rows['rated none']['confidence'] == 20.0 and rows['rated none']['verdict'] == 'none'
+    assert 'confidence' in rows['legacy unknown']
+    assert rows['legacy unknown']['confidence'] is None
+    assert rows['legacy unknown']['verdict'] == 'unknown'
+
+
+def test_searchlog_confidence_without_verdict_uses_the_floor(tmp_path):
+    """A numeric confidence alone yields the same level the hook reads; no second floor exists."""
+    events = [_find('only a number', ['a_.a_tool'], best=0.9, confidence=66.0, t=NOW - 100)]
+    sea = next(s for s in _model(tmp_path, events)['sections'] if s['id'] == 'search')
+    row = next(m for m in sea['items']['searchlog'].values() if m['query'] == 'only a number')
+    assert row['confidence'] == 66.0 and row['verdict'] == 'weak'
+
+
+def test_shows_and_searchlog_share_the_same_confidence_field():
+    """B3: after-search shown counts and the raw log read one numeric field through one helper."""
+    assert _tool_stats_search_confidence({'hits': ['a_.a_tool'], 'confidence': 74.4}) == \
+        ('weak', 74.4)
+    assert _tool_stats_search_confidence({'hits': ['a_.a_tool'], 'confidence': 92.5,
+                                          'verdict': 'confident'}) == ('confident', 92.5)
+    # the journal find.show step path calls the same helper, so no second floor can drift
+    assert _tool_stats_search_confidence({'lexical': 'a_.a_tool', 'confidence': 66.0}) == \
+        ('weak', 66.0)
+    assert _tool_stats_search_confidence(
+        {'lexical': 'a_.a_tool', 'verdict': 'confident', 'confidence': 92.5}) == \
+        ('confident', 92.5)
+
+
 def _model(tmp_path, events, miss_rows=None, **kw):
     # The stand-in project of these fixtures is the folder '/home/x/proj' — a path that stands on no
     # machine, so the project rule would (correctly) call it unattributable. Here it is a checkout on
@@ -316,7 +359,7 @@ def _model(tmp_path, events, miss_rows=None, **kw):
                             outcome_cache_path=str(tmp_path / 'o.json'), **kw)
 
 
-def _find(query, hits, best=None, verdict=None, t=None, shown=None):
+def _find(query, hits, best=None, verdict=None, t=None, shown=None, confidence=None):
     # a non-synthetic stand-in folder (basename 'proj'); /tmp cwds are dropped as synthetic
     e = {'kind': 'find', 't': t or NOW - 100, 'cwd': str('/home/x/proj'), 'query': query,
          'hits': hits, 'session': 's1'}
@@ -326,4 +369,6 @@ def _find(query, hits, best=None, verdict=None, t=None, shown=None):
         e['verdict'] = verdict
     if shown is not None:
         e['shown'] = shown
+    if confidence is not None:
+        e['confidence'] = confidence
     return e

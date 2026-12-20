@@ -246,7 +246,7 @@ def clacoto_journal_synthetic_origin(session: str = '', cwd: str = '') -> str:
 
 
 def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', project: str = '',
-                           ts: float | None = None, path: str = '') -> bool:
+                           cwd: str = '', ts: float | None = None, path: str = '') -> bool:
     """Append one event to the unified journal; never throws.
 
     Search: append a journal event, log a fact to the event journal, write the unified journal.
@@ -264,6 +264,7 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
         payload: the kind-specific fact, a dict; opaque to the transport.
         session: the session id; empty — the command environment (`clacoto_journal_session_id`).
         project: the project label the stats filter by.
+        cwd: the working folder the record happened in; empty — the process cwd.
         ts: the event time (float epoch); empty — now.
         path: the live segment file; empty — `CLACOTO_JOURNAL_FILE`/`CLACOTO_JOURNAL_DIR`
             from the environment or the default layout.
@@ -284,10 +285,12 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
         if not kind or not isinstance(payload, dict):
             return False
         session = str(session or clacoto_journal_session_id())[:TOOL_USAGE_SESSION_MAX]
-        try:
-            cwd = os.getcwd()
-        except OSError:
-            cwd = ''
+        if not cwd:
+            try:
+                cwd = os.getcwd()
+            except OSError:
+                cwd = ''
+        cwd = str(cwd)
         origin = (_clacoto_journal_synthetic_origin_env()
                   or clacoto_journal_synthetic_origin(session, cwd))
         clean, refused = _payload_clean(payload)

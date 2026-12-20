@@ -95,6 +95,27 @@ def test_decisions_dedupe_a_row_named_twice(monkeypatch):
     assert len(gathered) == 5
 
 
+def test_all_records_merges_core_and_extension_sources_once(monkeypatch):
+    """The report feed is the core store plus `clacoto_retro_sources`, each exact row once."""
+    S.tool_retro_signal_add(_full(), session='s1', project='proj', ts=1000)
+    ext = {'ts': 2000.0, 'project': '/u/proj-b', 'card': 'c1', 'session': '',
+           'source': 'card', 'items': {'searched_not_found': ['merge registers'], 'suggestions': []}}
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_retro_sources',
+                        lambda window: [ext, dict(ext)])
+    records = S.tool_retro_signal_all_records({'days': 30})
+    assert len(records) == 2
+    assert {str(one.get('source') or '') for one in records} >= {'card'}
+    assert any(one.get('key') for one in records) and any(one.get('card') == 'c1' for one in records)
+
+
+def test_all_records_failure_soft_source_keeps_core_store(monkeypatch):
+    """A throwing extension seam never hides the core retro records."""
+    S.tool_retro_signal_add(_full(), session='s1', project='proj', ts=1000)
+    def _boom(window):
+        raise RuntimeError('source down')
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_retro_sources', _boom)
+    assert len(S.tool_retro_signal_all_records({})) == 1
+
 
 def _block(**items):
     retro = {key: [] for key in CLACOTO_RETRO_KEYS}

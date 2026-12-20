@@ -146,12 +146,14 @@ _tool_stats_cwd_project_cache: dict = {}
 # * a checkout attached to the layer but carrying only the FORMER layout (`.clacoto/core`, the old
 #   `clacoto/`/`py_modules/`/`project_ai/` homes, no `.clacoto/tools`) is `TOOL_STATS_LEGACY_BUCKET`:
 #   its events are real, they are just not a first-class project until it moves;
-# * a checkout that is nobody's layer at all keeps its own repository name (real work, no claim
-#   about the layer) and a bare journal label survives only when it names a bucket;
+# * a checkout attached to the layer but carrying only the FORMER layout is `TOOL_STATS_LEGACY_BUCKET`;
+# * a repository the layer never entered is `TOOL_STATS_EXTERNAL_BUCKET` — real work labelled as
+#   external/other, never offered as a project filter;
 # * anything left over is `TOOL_STATS_OTHER_BUCKET` — a bucket that is counted inside "All
 #   projects" and never offered as a project.
 TOOL_STATS_LAYER_BUCKET = 'Clacoto (layer & plugins)'
 TOOL_STATS_LEGACY_BUCKET = 'Legacy (old core)'
+TOOL_STATS_EXTERNAL_BUCKET = 'External / other'
 TOOL_STATS_OTHER_BUCKET = 'Other'
 
 # The cache roots of the plugin installs: `~/.claude/plugins/` (and `CLAUDE_CONFIG_DIR`), the
@@ -414,16 +416,14 @@ def _tool_stats_layer_state(main: str) -> str:
         return 'machinery'
     if base in _tool_stats_machinery_roots():
         return 'machinery'
-    if not _tool_stats_is_repo(base):
-        return 'foreign'                 # a folder that merely holds checkouts is no project
     if os.path.isdir(os.path.join(base, CLACOTO_TOOLS_DIR)):
         return 'current'
+    if not _tool_stats_is_repo(base):
+        return 'foreign'                 # a folder that merely holds checkouts is no project
     if any(_tool_stats_holds_layer(os.path.join(base, one))
            for one in (*CLACOTO_SUBMODULE_DIRS, CLACOTO_LEGACY_DIR)):
         return 'legacy'
-    if os.path.isdir(os.path.join(base, CLACOTO_DIR)):
-        return 'current'                 # the layer writes here and carries no pinned submodule
-    return 'foreign'
+    return 'foreign'                     # a repository the layer never entered
 
 
 def _tool_stats_folder_checkout(cwd: str) -> str:
@@ -544,9 +544,12 @@ def _tool_stats_cwd_bucket(cwd: str, root: str = '') -> str | None:
                 name = TOOL_STATS_LAYER_BUCKET
             elif state == 'legacy':
                 name = TOOL_STATS_LEGACY_BUCKET
-            elif state == 'current' or _tool_stats_is_repo(main) \
-                    or _tool_stats_looks_like_project(main):
-                name = base      # connected, a repository, or a project folder that has no git here
+            elif _tool_stats_is_home_label(base) and not _tool_stats_is_repo(main):
+                name = TOOL_STATS_OTHER_BUCKET
+            elif state == 'current' or main == root:
+                name = base      # connected to the current layer, or the report's own subject
+            elif _tool_stats_is_repo(main) or _tool_stats_looks_like_project(main):
+                name = TOOL_STATS_EXTERNAL_BUCKET  # a real repo outside the Clacoto registry
             else:
                 name = TOOL_STATS_OTHER_BUCKET
     if not name and cwd == root:
@@ -651,6 +654,8 @@ def _tool_stats_bucket_of_state(name: str, state: str) -> str:
         return TOOL_STATS_LEGACY_BUCKET
     if state == 'current':
         return name
+    if state == 'foreign':
+        return TOOL_STATS_EXTERNAL_BUCKET
     return TOOL_STATS_OTHER_BUCKET
 
 
@@ -740,13 +745,32 @@ def _tool_stats_repo_name(cwd: str = '', repo: str = '', root: str = '') -> str:
     rule: the same folder resolution, the same registry, the same 'nobody knows it' answer.
     """
     label = str(repo or '').strip()
-    if label and '/' not in label and not _tool_stats_not_a_project_name(label) \
-            and not _tool_stats_is_home_label(label):
-        # The writer named the repository it ran in: that answer stands — unless the machine says the
-        # name is a folder that holds no repository at all (`/home/vasyl` recorded as 'vasyl').
+    home_label = _tool_stats_is_home_label(label)
+    if label and '/' not in label and not _tool_stats_not_a_project_name(label):
+        # The writer named the repository it ran in: a name the registry confirms as owned
+        # (machinery or a current project) stands; a foreign checkout speaks as the external
+        # bucket and an old-core checkout as the legacy bucket; an unknown name keeps its shape.
         found = _tool_stats_project_index(root).get(label)
-        if not found or _tool_stats_is_repo(found[0]):
+        if home_label and not (found and _tool_stats_is_repo(found[0])):
+            found = None
+        if found is None and home_label:
+            return TOOL_STATS_OTHER_BUCKET
+        if not found:
             return label
+        state = found[1]
+        if state in ('machinery', 'current'):
+            return label
+        if state == 'legacy':
+            return TOOL_STATS_LEGACY_BUCKET
+        if state == 'foreign':
+            if _tool_stats_is_repo(found[0]) or _tool_stats_looks_like_project(found[0]):
+                home = os.path.realpath(os.path.expanduser('~')).rstrip(os.sep)
+                if home_label or label == os.path.basename(home) \
+                        or (root and os.path.realpath(found[0]) ==
+                            os.path.realpath(os.path.expanduser(root))):
+                    return label
+                return TOOL_STATS_EXTERNAL_BUCKET
+            return TOOL_STATS_OTHER_BUCKET
     for one in (cwd, label):
         text = str(one or '').strip()
         if not text:
@@ -763,8 +787,19 @@ def _tool_stats_repo_name(cwd: str = '', repo: str = '', root: str = '') -> str:
         if main:
             # A folder that stands but is no repository names no repository: the home directory a
             # command ran in, a scratch tree. The label gets its turn, then 'Other'.
-            return (os.path.basename(main.rstrip(os.sep)) if _tool_stats_is_repo(main)
-                    else _tool_stats_other_or_label(text, main))
+            if not (_tool_stats_is_repo(main) or _tool_stats_looks_like_project(main)):
+                return _tool_stats_other_or_label(text, main)
+            state = _tool_stats_layer_state(main)
+            base = os.path.basename(main.rstrip(os.sep))
+            if state in ('machinery', 'current'):
+                return base
+            if state == 'legacy':
+                return TOOL_STATS_LEGACY_BUCKET
+            home = os.path.realpath(os.path.expanduser('~')).rstrip(os.sep)
+            if os.path.realpath(main) == home or (root and os.path.realpath(main) ==
+                                                  os.path.realpath(os.path.expanduser(root))):
+                return base
+            return TOOL_STATS_EXTERNAL_BUCKET
         if '/' in text:
             # The folder no longer stands (a transcript of a checkout since deleted): the path still
             # names the repository the record was written in — the last answer available.
@@ -806,6 +841,9 @@ def _tool_stats_bucket_for_label(label: str, root: str = '') -> str:
         return name
     if root and name == os.path.basename(str(root).rstrip(os.sep)) \
             and not _tool_stats_is_home_label(name):
+        found = _tool_stats_project_index(root).get(name)
+        if found and found[1] in ('machinery', 'legacy'):
+            return _tool_stats_bucket_of_state(name, found[1])
         return name
     if '/' in name or name.startswith('~'):
         # A path standing in for a project (an extension's retro record names its own root): the
@@ -826,11 +864,15 @@ def _tool_stats_bucket_for_label(label: str, root: str = '') -> str:
         return TOOL_STATS_OTHER_BUCKET
     path, state = found
     if state == 'foreign':
-        # A repository the layer never entered is still the project its work happened in — as is a
-        # folder that reads as a project without git. A home directory and a shelf of checkouts are
-        # neither, and name no project.
-        return name if (_tool_stats_is_repo(path) or _tool_stats_looks_like_project(path)) \
-            else TOOL_STATS_OTHER_BUCKET
+        # A repository the layer never entered speaks as the external/other bucket, never as a
+        # project filter; the report's own rooted subject keeps its name (tests and one-off runs).
+        if not (_tool_stats_is_repo(path) or _tool_stats_looks_like_project(path)):
+            return TOOL_STATS_OTHER_BUCKET
+        if root and os.path.realpath(path) == os.path.realpath(os.path.expanduser(root)):
+            return name
+        return TOOL_STATS_EXTERNAL_BUCKET
+    if state == 'machinery' and root and name == os.path.basename(str(root).rstrip(os.sep)):
+        return TOOL_STATS_LAYER_BUCKET
     return _tool_stats_bucket_of_state(name, state)
 
 
@@ -862,34 +904,33 @@ def _tool_stats_projects_offered(root: str = '', names=(), index: dict | None = 
     """
     index = _tool_stats_project_index(root) if index is None else index
     seen = {str(one) for one in names or [] if one}
+    bucket_names = (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
+                    TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_OTHER_BUCKET)
     out = set()
     for one in seen:
-        if one == TOOL_STATS_OTHER_BUCKET or _tool_stats_not_a_project_name(one):
-            continue                      # a version, a sentinel, a module label: never a project
+        if one in bucket_names or _tool_stats_not_a_project_name(one):
+            continue                      # a bucket, a version, a sentinel: never a project
         found = index.get(one)
-        if not found or found[1] in ('machinery', 'legacy'):
-            continue                      # unknown to the registry, or it speaks as a bucket
-        if found[1] == 'foreign' and not (_tool_stats_is_repo(found[0])
-                                          or _tool_stats_looks_like_project(found[0])):
-            continue                      # a home folder or a shelf of checkouts names no project
-        out.add(one)                      # a folder the machine knows, with work of its own in it
+        if not found or found[1] != 'current':
+            continue                      # only the connected Clacoto projects are offered
+        out.add(one)                      # connected to the current layer, quiet window or not
     for name, (path, state) in index.items():
         if state == 'current':
-            out.add(name)                # connected to the current layer, quiet window or not
+            out.add(name)
     if root:
         short = os.path.basename(str(root).rstrip(os.sep))
         found = index.get(short)
-        # The report's own subject is a project, unless it IS the layer — or the owner's home
-        # folder (decision 20.12: a machine-wide read rooted in ~ names no project called '~').
+        # The report's own subject is a project, unless it IS the layer / old core — or the owner's
+        # home folder (decision 20.12: a machine-wide read rooted in ~ names no project called '~').
         if short in seen and not _tool_stats_is_home_label(short) \
                 and (not found or found[1] not in ('machinery', 'legacy')):
             out.add(short)
     out.discard(TOOL_STATS_OTHER_BUCKET)
-    projects = sorted(one for one in out if one not in (TOOL_STATS_LAYER_BUCKET,
-                                                         TOOL_STATS_LEGACY_BUCKET))
-    # The two entries that stand beside the projects come LAST in this order, and they are named as
-    # what they are: the page shows what the machinery holds, then what the old core holds.
-    buckets = [one for one in (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET) if one in seen]
+    projects = sorted(one for one in out if one not in bucket_names)
+    # The buckets that stand beside the projects come LAST: what the machinery holds, what the old
+    # core holds, and the counted external/other work (never a named external project).
+    buckets = [one for one in (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
+                               TOOL_STATS_EXTERNAL_BUCKET) if one in seen]
     return projects + buckets
 
 
@@ -991,7 +1032,20 @@ def _tool_stats_store_project_label(owner, root: str = '') -> str:
     name = os.path.basename(path.rstrip(os.sep))
     if not name or name == os.sep or _tool_stats_is_home_label(name):
         return TOOL_STATS_OTHER_BUCKET
-    return name
+    if os.path.isdir(path):
+        found = _tool_stats_project_index(root).get(name)
+        state = found[1] if found else _tool_stats_layer_state(path)
+        if state in ('machinery', 'current'):
+            return name
+        if state == 'legacy':
+            return TOOL_STATS_LEGACY_BUCKET
+        if state == 'foreign' and (_tool_stats_is_repo(path)
+                                   or _tool_stats_looks_like_project(path)):
+            return TOOL_STATS_EXTERNAL_BUCKET
+        if state == 'foreign':
+            return TOOL_STATS_OTHER_BUCKET
+    return TOOL_STATS_OTHER_BUCKET if os.path.isdir(path) and not _tool_stats_is_repo(path) \
+        and not _tool_stats_looks_like_project(path) else name
 
 
 def _tool_stats_root(root: str = '', project: str = '') -> str:

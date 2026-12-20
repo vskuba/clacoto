@@ -172,7 +172,7 @@ def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=
         except OSError:
             continue
         if event_kind:
-            _outcome_draft_journal(event_kind, intent, query, record)
+            _outcome_draft_journal(event_kind, intent, query, record, root)
         if closed:
             marks[sid] = max(float(marks.get(sid, 0) or 0), moment)
         touched += 1
@@ -329,7 +329,7 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
             outcome_store_local_save(root, intent, state)
     except OSError:
         return False, 'the local store could not be locked or written'
-    _outcome_draft_journal('memory.trusted', intent, query, record.to_dict())
+    _outcome_draft_journal('memory.trusted', intent, query, record.to_dict(), root)
     path = root / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
     return True, outcome_render(record) + f'\nTrusted record written: {path}'
 

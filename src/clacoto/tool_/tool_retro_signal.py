@@ -107,6 +107,48 @@ def tool_retro_signal_records() -> list:
     return out
 
 
+def tool_retro_signal_all_records(window: dict | None = None) -> list:
+    """Every retro record the report reads: the core store plus installed extension sources.
+
+    Search: merged retro records, extension retro sources, card retro records for report.
+
+    The core store is one provider, not the whole feed: the extension seam
+    `clacoto_retro_sources(window)` returns normalized card/retro records from the installed
+    plugins and sidecars. A broken source contributes nothing (the seam is failure-soft); an
+    exact duplicate identity is folded once so a source that also mirrors the core store never
+    doubles the report.
+    """
+    out, seen = [], set()
+
+    def _add(record: dict) -> None:
+        if not isinstance(record, dict) or not isinstance(record.get('items'), dict):
+            return
+        key = str(record.get('key') or '')
+        if key:
+            identity = ('key', key)
+        else:
+            identity = ('record', str(record.get('source') or ''),
+                        str(record.get('card') or ''), str(record.get('session') or ''),
+                        str(record.get('project') or ''), str(record.get('ts') or ''),
+                        tool_retro_signal_hash(record['items']))
+        if identity in seen:
+            return
+        seen.add(identity)
+        out.append(record)
+
+    for record in tool_retro_signal_records():
+        _add(record)
+    try:
+        from clacoto.clacoto.clacoto_stats_sections import (  # noqa: PLC0415
+            clacoto_retro_sources)
+        contributed = clacoto_retro_sources(dict(window or {}))
+    except Exception:                    # noqa: BLE001 — an unreadable seam means core records only
+        contributed = []
+    for record in contributed or []:
+        _add(record)
+    return out
+
+
 def tool_retro_signal_rows() -> list:
     """The stored retro records as the decisions report's contributed-signal rows.
 

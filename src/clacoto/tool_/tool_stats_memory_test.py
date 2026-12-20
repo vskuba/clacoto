@@ -140,7 +140,7 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 37
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 38
     sections = [section['id'] for section in model['sections']]
     assert 'search_memory' not in sections
     section = next(one for one in model['sections'] if one['id'] == 'search')
@@ -152,6 +152,7 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
 
 def _seed(proj, query, outcome='Use the ready tool', do='clacoto.tool_.acme.acme_do', reads=None):
     """One trusted record in a temp store, with this machine's local state written beside it."""
+    (proj / '.clacoto' / 'tools').mkdir(parents=True, exist_ok=True)  # a current-layer checkout
     intent = outcome_intent_id(query)
     store.outcome_store_trusted_save(proj, intent, OutcomeRecord(
         outcome=outcome, kind='tool', do=[do], look=['docs/acme.md'], guard=['none'],

@@ -544,7 +544,7 @@ def _retro_drop_universal(report: dict) -> dict:
 
 
 def _retro_record_signals(records: list) -> list:
-    """Retro records from the core store (`tool_retro_signal_records`) mapped to the signal schema.
+    """Retro records (core store and extension sources) mapped to the signal schema.
 
     Search: retro records to usage signals mapping, stats retro join seams signal schema
 
@@ -1102,7 +1102,7 @@ def _main(argv) -> int:
     import time  # noqa: PLC0415 — the CLI only
 
     from clacoto.clacoto.clacoto_journal import clacoto_journal_load  # noqa: PLC0415
-    from clacoto.tool_.tool_retro_signal import tool_retro_signal_records  # noqa: PLC0415
+    from clacoto.tool_.tool_retro_signal import tool_retro_signal_all_records  # noqa: PLC0415
     from clacoto.tool_.tool_find_outcome import tool_find_outcome_collect  # noqa: PLC0415
     from clacoto.tool_.tool_missing import tool_missing_load  # noqa: PLC0415
     from clacoto.tool_.tool_usage import tool_usage_event_live, tool_usage_load  # noqa: PLC0415
@@ -1119,7 +1119,7 @@ def _main(argv) -> int:
     outcome_map = tool_find_outcome_collect(events, since=since_ts)
     window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
               'project': short, 'root': root}
-    records = tool_retro_signal_records()
+    records = tool_retro_signal_all_records(window)
     data, items = tool_stats_retro_collect(events, miss_rows, journal, outcome_map, records,
                                           since=since_ts, until=now, root=root,
                                           show_queries=True)

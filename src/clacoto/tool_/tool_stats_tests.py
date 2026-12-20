@@ -203,8 +203,9 @@ def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
             repo = label
         elif label:
             for one in roots:
-                if Path(str(one)).name == label and keep(_tool_stats_repo_name(str(one))):
-                    repo = _tool_stats_repo_name(str(one))
+                if Path(str(one)).name == label \
+                        and keep(_tool_stats_repo_name(str(one), root=root)):
+                    repo = _tool_stats_repo_name(str(one), root=root)
                     break
         elif event.get('cwd'):
             repo = _tool_stats_repo_name(str(event.get('cwd') or ''))
@@ -229,7 +230,7 @@ def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
         for one in roots:
             # The ROOT resolves to its repository (the checkout rule), not to the folder it
             # stands in: a bare tool floor is the plugin repository's, not a repo of its own.
-            repo = _tool_stats_repo_name(str(one))
+            repo = _tool_stats_repo_name(str(one), root=root)
             if not repo or repo in seen_today or not keep(repo):
                 continue                    # the day's snapshot stands, or this is no repo
             tested, total = _coverage_counts(one)

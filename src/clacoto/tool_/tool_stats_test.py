@@ -1227,6 +1227,36 @@ def test_model_origin_three_valued(tmp_path, monkeypatch):
     assert m['extension_runs'] == 3 and m['layer_runs'] == 1 and m['project_runs'] == 1
 
 
+def test_model_tools_carry_per_tool_use_days_and_band(tmp_path):
+    """B6: every tool row in the item meta states its run days and use band from the same daily
+    rows the Use bands count, so the table can read the 188/720-style split per tool."""
+    now = tool_stable_test_clock_now()
+    days = [now - i * 86400 for i in range(7)]
+    names = ['tool_.daily_tool', 'tool_.most_tool', 'tool_.rare_tool']
+    rows = []
+    for i in range(7):
+        rows.append({'t': days[i], 'kind': 'run', 'project': 'proj', 'session': f's{i}',
+                     'cwd': str(tmp_path / 'proj'), 'name': names[0], 'rc': 0, 'sec': 1.0})
+    for i in range(3):
+        rows.append({'t': days[i], 'kind': 'run', 'project': 'proj', 'session': f'm{i}',
+                     'cwd': str(tmp_path / 'proj'), 'name': names[1], 'rc': 0, 'sec': 1.0})
+    rows.append({'t': days[0], 'kind': 'run', 'project': 'proj', 'session': 'r0',
+                 'cwd': str(tmp_path / 'proj'), 'name': names[2], 'rc': 0, 'sec': 1.0})
+    usage = _write(tmp_path, 'usage.jsonl', rows)
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=now, catalog=[],
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []), roster=[],
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    sec = next(s for s in model['sections'] if s['id'] == 'tools')
+    meta = sec['items']['tools']
+    assert meta[names[0]]['use_days'] == 7 and meta[names[0]]['use_band'] == 'daily'
+    assert meta[names[1]]['use_days'] == 3 and meta[names[1]]['use_band'] == 'most'
+    assert meta[names[2]]['use_days'] == 1 and meta[names[2]]['use_band'] == 'rare'
+    assert meta[names[0]]['last_run_day'] == time.strftime('%Y-%m-%d', time.localtime(now))
+    assert sum(1 for m in meta.values() if m.get('use_days')) == 3
+
+
 def test_model_origin_reads_the_current_floor_for_bare_run_names(tmp_path):
     """Data bug 2: a bare journal key of a layer module reads Universal, not a frozen Project.
 
@@ -1604,6 +1634,7 @@ def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
     """A legacy label ('cai') with no cwd joins the project another record of its session resolved to."""
     acme = tmp_path / 'acme-service-ai'
     acme.mkdir()
+    (acme / '.clacoto' / 'tools').mkdir(parents=True)              # a current owned project
     subprocess.run(['git', 'init', '-q', str(acme)], check=True)   # a real checkout resolves
     usage = _write(tmp_path, 'usage.jsonl', [
         # a modern record of session s1 carries a cwd that resolves to acme-service-ai
@@ -1631,8 +1662,9 @@ def test_legacy_label_the_machine_does_not_know_is_other(tmp_path):
     a checkout anywhere on this machine (no hard-coded mapping rescues it), so its run counts inside
     "All projects" but is never offered — and the label of a real project on disk still resolves.
     """
-    cai = tmp_path / 'cai'                    # a checkout the machine knows: the label answers itself
+    cai = tmp_path / 'cai'                    # a connected owned project: the label answers itself
     cai.mkdir()
+    (cai / '.clacoto' / 'tools').mkdir(parents=True)
     subprocess.run(['git', 'init', '-q', str(cai)], check=True)
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 3600, 'kind': 'run', 'project': 'cai', 'session': 's9',
@@ -1933,7 +1965,8 @@ def test_model_default_interval_and_meta_fields(tmp_path, monkeypatch):
     short = _model(tmp_path)                       # the default fixture lives in the last week
     assert short['meta']['interval'] == '7d'       # data from <2×30d ago: 30d has no previous window
     assert short['meta']['data_first'] >= short['days'][0]
-    assert short['meta']['buckets'] == ['Clacoto (layer & plugins)', 'Legacy (old core)', 'Other']
+    assert short['meta']['buckets'] == ['Clacoto (layer & plugins)', 'Legacy (old core)',
+                                         'External / other', 'Other']
     # an explicit interval always answers as asked
     asked = _model(tmp_path, interval='30d')
     assert asked['meta']['interval'] == '30d'

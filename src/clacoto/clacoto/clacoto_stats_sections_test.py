@@ -19,7 +19,7 @@ from pathlib import Path
 
 import clacoto_path
 import clacoto.clacoto.clacoto_stats_sections as cs
-from clacoto.tool_.tool_stats import tool_stats_model
+from clacoto.tool_.tool_stats import _tool_stats_aggregate, tool_stats_model
 
 
 def test_discovery_normalizes_a_registration(monkeypatch):
@@ -506,7 +506,8 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
                                              'suggestions': ['add a jsonl merger']}},
                 {'ts': now - 40, 'project': '/u/proj-b', 'card': 'c2', 'session': '',
                  'source': 'card', 'items': {'searched_not_found': ['merge two jsonl files']}}]
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_retro_signal_records', _fake_sources)
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_retro_signal_all_records',
+                        lambda window=None: _fake_sources())
     monkeypatch.setattr('clacoto.tool_.tool_stats_retro._retro_nearest', lambda query: '')
     model = _model(tmp_path, monkeypatch)
     retro = next(s for s in model['sections'] if s['id'] == 'retro')
@@ -524,6 +525,10 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
     assert merge_rows[0]['kind'] in ('create', 'improve_description')
     assert retro['decisions']['counts']['by_source']['contributed'] >= 1
     assert 'add a jsonl merger' in {r['text'] for r in retro['items']['suggestions'].values()}
+    # B2: a non-empty Retro section aggregates without choking on its heat-map vectors
+    agg = _tool_stats_aggregate(model, 'retro', model['days'])
+    assert agg['metrics'].get('signals', 0) >= 0
+    assert isinstance(agg['metrics'].get('records_h'), list)
     # the Overview answers through the flags rule that reads the retro store, not a KPI fold
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
     flags = next(w for w in overview['widgets'] if w['type'] == 'flags')
