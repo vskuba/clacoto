@@ -78,7 +78,10 @@ import sys
 # settings store (key registry, precedence, the sparse file) answers through the core side, so a
 # settings page reads every knob with its source and stores a validated change as one
 # `setting.set` journal event (`config_/config_setting.py`, the universal store beneath).
-CLACOTO_API_LEVEL = 14
+# Level 15 added the report facade's reports folder (`clacoto_report_reports_dir`) and the base's
+# About-page readers (`docs_about_html`, `docs_about_packaged`): the dashboard reads them through
+# the frozen public face, never through the core modules behind them.
+CLACOTO_API_LEVEL = 15
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -177,6 +180,9 @@ CLACOTO_API_NAMES = (
     'clacoto.commit_.commit_pr:commit_pr_retry',
     'clacoto.commit_.commit_pr:commit_pr_gh',
     'clacoto.systemd_.systemd_service:systemd_service_install',
+    'clacoto.clacoto.clacoto_report:clacoto_report_reports_dir',
+    'clacoto.docs_.docs_about:docs_about_html',
+    'clacoto.docs_.docs_about:docs_about_packaged',
 )
 
 

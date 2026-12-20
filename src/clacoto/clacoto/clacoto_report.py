@@ -125,9 +125,13 @@ def clacoto_report_step_parts(step):
 
 
 def clacoto_report_reports_dir() -> str:
-    """The reports folder (`~/.cache/clacoto/report`) the base keeps its stable outputs in.
+    """The reports folder the base keeps its stable outputs in (project `.clacoto/report`,
+    the `TOOL_STATS_REPORTS_DIR` override, or the per-project cache folder).
 
     Search: public reports folder api, where the stable report pages live
+
+    Frozen in `CLACOTO_API_NAMES`: an extension reads the reports folder through this name,
+    never through the core writer behind it.
     """
     from clacoto.tool_.tool_stats import tool_stats_reports_dir  # noqa: PLC0415 — the facade reads the core
     return tool_stats_reports_dir()

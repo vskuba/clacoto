@@ -56,6 +56,14 @@ def test_check_unreadable_declaration_is_reported_not_raised():
     assert ca.clacoto_api_check(object(), 'ext')     # any junk degrades to a line, not an exception
 
 
+def test_the_dashboard_seams_are_frozen_names():
+    """The reports folder and the About readers stay on the frozen face the dashboard imports."""
+    for one in ('clacoto.clacoto.clacoto_report:clacoto_report_reports_dir',
+                'clacoto.docs_.docs_about:docs_about_html',
+                'clacoto.docs_.docs_about:docs_about_packaged'):
+        assert one in ca.CLACOTO_API_NAMES, one
+
+
 def test_cli_prints_the_level_and_names(capsys):
     """The CLI prints the level and every frozen name."""
     assert ca._main([]) == 0

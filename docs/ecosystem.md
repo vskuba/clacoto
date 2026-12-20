@@ -602,7 +602,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **14**.
+API level: **15**.
 
 | Name | Address |
 |---|---|
@@ -696,6 +696,9 @@ API level: **14**.
 | `commit_pr_retry` | `clacoto.commit_.commit_pr` |
 | `commit_pr_gh` | `clacoto.commit_.commit_pr` |
 | `systemd_service_install` | `clacoto.systemd_.systemd_service` |
+| `clacoto_report_reports_dir` | `clacoto.clacoto.clacoto_report` |
+| `docs_about_html` | `clacoto.docs_.docs_about` |
+| `docs_about_packaged` | `clacoto.docs_.docs_about` |
 <!-- /generated:api-names -->
 
 The contracts in detail:

@@ -358,7 +358,7 @@ def docs_about_packaged() -> bytes | None:
     The copy lives at `clacoto/docs_/about/clacoto.html`, mirrored from `docs/about/clacoto.html`
     by `docs_about_packaged_sync` so the wheel and the checkout never drift. This is the public
     reader the report renderers use (the base cache and the dashboard) so the About sources live
-    in one place.
+    in one place. Frozen in `CLACOTO_API_NAMES` for the dashboard's About route.
     """
     try:
         from importlib.resources import files               # noqa: PLC0415 — the rare refresh path
@@ -378,6 +378,7 @@ def docs_about_html(folder: str = '') -> str:
     the package copy `clacoto/docs_/about/clacoto.html`, then a copy already beside the report
     (`folder`). Empty when none is available — the menu item hides. This is the public seam the
     base and the dashboard share — the About content stays the base's, no renderer re-parses it.
+    Frozen in `CLACOTO_API_NAMES` for the dashboard's About route.
     """
     from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
     checkout = config_root_layer_checkout(__file__)
