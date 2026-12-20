@@ -145,6 +145,7 @@ looks. A landing that brought no commits (a green rerun) does not bump.
 """
 import argparse
 import getpass
+import itertools
 import json
 import os
 import shlex
@@ -193,6 +194,27 @@ DEPLOY_INTEGRATE_GIT_TIMEOUT = 120.0
 
 # How many tail lines of a failing output are printed; the whole output goes to the log file.
 DEPLOY_INTEGRATE_TAIL = 20
+# The machine reason codes a failed step journals (owner 20.12, the guard-rail review bug 6:
+# the failure stored only the log PATH — the Deploy page could not say WHY a step stopped).
+# One of these per fail row, plus the error tail: the first line the check spoke, capped —
+# where the whole output lies stays `log`, what it said reaches the journal in this short form.
+DEPLOY_INTEGRATE_REASONS = ('ref_expand', 'pick_conflict', 'bisect_red', 'rebuild_red',
+                            'counters', 'no_profile', 'check_failed', 'timeout', 'dependent',
+                            'bump', 'gc', 'error')
+# The error tail cap: long enough to name the failure, short enough to never carry a report.
+DEPLOY_INTEGRATE_ERROR_CHARS = 200
+
+
+_run_seq = itertools.count(1)
+
+
+def _run_id() -> str:
+    """One integration loop's journal identity: the stats group steps by it (data bug 3 of
+    the guard-rail review: two runs of one repo closer than the gap rule merged into one).
+    Time and process place the call in the world; the in-process counter keeps two calls of
+    the same second apart — a dispatcher may well integrate twice in one breath."""
+    return f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}-{next(_run_seq)}"
+
 
 # How many of the repo's check logs stay in the log directory; the rest are dropped by the gc.
 DEPLOY_INTEGRATE_LOG_KEEP = 5
@@ -271,7 +293,8 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         raise RuntimeError('name at least one commit or branch to integrate')
     name = main.name
     base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
-    res = {'ok': False, 'repo': name, 'main': str(main), 'worktree': str(base / f'{name}-integrate'),
+    res = {'ok': False, 'repo': name, 'run': _run_id(),
+           'main': str(main), 'worktree': str(base / f'{name}-integrate'),
            'branch': f'{name}-integrate', 'default': '', 'picked': [], 'kept': [], 'ahead': [],
            'head': '', 'steps': [], 'error': '', 'log': '', 'batch': False, 'skipped': [],
            'culprits': [], 'runs': 1, 'bisect': []}
@@ -283,7 +306,8 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         try:
             shas, notes = _expand_refs(main, res['default'], refs)
         except RuntimeError as err:
-            _row(res, 'pick', started, 'fail', str(err))
+            _row(res, 'pick', started, 'fail', str(err),
+                 reason='ref_expand', error=_first_line(str(err)))
             raise
         _phase(res, 'worktree', _worktree, res, main, base_tip, shas, profile)
         _phase(res, 'pick', _pick, res, main, shas, notes, profile)
@@ -345,7 +369,7 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
     if not refs:
         raise RuntimeError('name at least one branch to integrate')
     base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
-    res = {'ok': False, 'batch': True, 'repo': main.name, 'main': str(main),
+    res = {'ok': False, 'batch': True, 'repo': main.name, 'run': _run_id(), 'main': str(main),
            'worktree': str(base / f'{main.name}-integrate'), 'branch': f'{main.name}-integrate',
            'default': '', 'picked': [], 'kept': [], 'ahead': [], 'head': '', 'steps': [],
            'error': '', 'log': '', 'skipped': [], 'culprits': [], 'runs': 0, 'bisect': []}
@@ -357,7 +381,8 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
         try:
             groups, notes = deploy_batch_groups(main, res['default'], refs)
         except RuntimeError as err:
-            _row(res, 'pick', started, 'fail', str(err))
+            _row(res, 'pick', started, 'fail', str(err),
+                 reason='ref_expand', error=_first_line(str(err)))
             raise
         shas = [one for grp in groups for one in grp['shas']]
         _phase(res, 'worktree', _worktree, res, main, base_tip, shas, profile)
@@ -542,7 +567,8 @@ def _phase(res: dict, name: str, fn, *args) -> None:
     try:
         fn(*args)
     except RuntimeError as err:
-        _row(res, name, started, 'fail', str(err).splitlines()[0])
+        _row(res, name, started, 'fail', str(err).splitlines()[0],
+             reason='error', error=_first_line(str(err)))
         raise
 
 
@@ -756,7 +782,9 @@ def _batch_cycle(res: dict, main: Path, groups: list, notes: list, profile: dict
     _row(res, 'pick', started, 'fail' if len(res['skipped']) > skipped_before else 'ok',
          '; '.join([detail, *notes,
                     *(f'{one["ref"]}: {_first_line(one["reason"])}'
-                      for one in res['skipped'][skipped_before:])]))
+                      for one in res['skipped'][skipped_before:])]),
+         **({'reason': 'pick_conflict', 'error': _first_line(res['skipped'][-1]['reason'])}
+            if len(res['skipped']) > skipped_before else {}))
     notes.clear()
     sides = [grp['shas'][-1] for grp in groups if grp['shas']]
     try:
@@ -800,7 +828,8 @@ def _batch_bisect(res: dict, main: Path, groups: list, profile: dict, no_smoke: 
         red = _batch_cycle(res, main, subset, [], profile, no_smoke, base, fresh=True)
         _row(res, 'bisect-run', started, 'fail' if red else 'ok',
              f'groups: {", ".join(one["ref"] for one in subset) or "(none)"} — '
-             + ('red' if red else 'green'))
+             + ('red' if red else 'green'),
+             **({'reason': 'bisect_red', 'error': 'the subset cycle turned red'} if red else {}))
         return red is None
 
     plan = deploy_batch_bisect(_run, len(candidates))
@@ -843,7 +872,8 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
     got = deploy_counters_repair(wt, base=res['default'], python=python, sides=sides,
                                  profile=deploy_integrate_profile(wt))
     if got['error']:
-        _row(res, 'counters', started, 'fail', got['error'])
+        _row(res, 'counters', started, 'fail', got['error'],
+             reason='counters', error=_first_line(got['error']))
         raise RuntimeError(f'counters step failed: {got["error"]}')
     dirty = bool(git_command_ask(wt, 'status', '--porcelain'))
     if not (got['changes'] or got['regenerated'] or dirty):
@@ -904,7 +934,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         message = (f'no checks to run: {main / DEPLOY_INTEGRATE_PROFILE} is missing and '
                    f'{main.name} is not a clacoto-layer checkout — write the profile '
                    f'(keys: {", ".join(DEPLOY_INTEGRATE_CHECKS)})')
-        _row(res, 'checks', time.monotonic(), 'fail', message)
+        _row(res, 'checks', time.monotonic(), 'fail', message,
+         reason='no_profile', error=_first_line(message))
         raise RuntimeError(message)
     python = project_setup_python(str(main))
     env = deploy_profile_env()
@@ -976,7 +1007,9 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             log.write_text(out, encoding='utf-8')
             res['log'] = str(log)
             tail = '\n'.join(out.splitlines()[-DEPLOY_INTEGRATE_TAIL:])
-            _row(res, name, started, 'fail', f'rc {rc}; full output: {log}')
+            _row(res, name, started, 'fail', f'rc {rc}; full output: {log}',
+                 reason='timeout' if rc is None else 'check_failed',
+                 error=last or _first_line(tail))
             if summary:
                 res['steps'][-1]['summary'] = summary
             if name == 'test' and fast_run:
@@ -1047,7 +1080,9 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
             log.write_text(out, encoding='utf-8')
             res['log'] = str(log)
             tail = '\n'.join(out.splitlines()[-DEPLOY_INTEGRATE_TAIL:])
-            _row(res, 'dependent', started, 'fail', f'{root.name}: rc {rc}; full output: {log}')
+            _row(res, 'dependent', started, 'fail', f'{root.name}: rc {rc}; full output: {log}',
+                 reason='timeout' if rc is None else 'dependent',
+                 error=last or _first_line(tail))
             raise RuntimeError(f'dependent tests of {root.name} failed '
                                f'(rc {rc if rc is not None else "timeout"}), '
                                f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
@@ -1189,7 +1224,8 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
         _row(res, 'bump', started, 'skip', got['error'])
         return
     if not got['ok']:
-        _row(res, 'bump', started, 'fail', got['error'])
+        _row(res, 'bump', started, 'fail', got['error'],
+             reason='bump', error=_first_line(got['error']))
         return
     if got['commit']:
         res['head'] = got['commit']
@@ -1204,7 +1240,7 @@ def _gc_logs(res: dict, base: Path) -> None:
     try:
         dropped, kept = _gc_logs_files(base, res['repo'])
     except OSError as err:
-        _row(res, 'gc', started, 'fail', str(err))
+        _row(res, 'gc', started, 'fail', str(err), reason='gc', error=_first_line(str(err)))
         return
     detail = (f'dropped {len(dropped)} old check log(s), kept the newest {len(kept)}'
               if dropped else f'nothing to drop, {len(kept)} log(s) in the newest 5')
@@ -1276,10 +1312,14 @@ def _git(repo, *args, env=None) -> str:
     return git_command_need(repo, *args, env=env, timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT)
 
 
-def _row(res: dict, step: str, started: float, result: str, detail: str = '') -> None:
-    """One step row of the report: the result and the seconds the step took."""
+def _row(res: dict, step: str, started: float, result: str, detail: str = '',
+         reason: str = '', error: str = '') -> None:
+    """One step row of the report: the result, the seconds the step took and, for a failure,
+    the machine reason code and the error tail the journal keeps."""
     res['steps'].append({'step': step, 'result': result,
-                         'sec': round(time.monotonic() - started, 2), 'detail': detail})
+                         'sec': round(time.monotonic() - started, 2), 'detail': detail,
+                         **({'reason': reason, 'error': error[:DEPLOY_INTEGRATE_ERROR_CHARS]}
+                            if reason else {})})
 
 
 def _journal_run(res: dict) -> None:
@@ -1299,10 +1339,13 @@ def _journal_run(res: dict) -> None:
                  'skipped': ','.join(one['ref'] for one in res.get('skipped') or [])[:200]}
         for row in res['steps']:
             clacoto_journal_append('deploy.integrate',
-                                   {'repo': res['repo'], 'step': row['step'],
+                                   {'repo': res['repo'], 'run': str(res.get('run') or ''),
+                                    'step': row['step'],
                                     'result': row['result'], 'seconds': row['sec'],
                                     'ok': bool(res['ok']), 'log': res['log'],
                                     'fast': bool(row.get('fast')),
+                                    'reason': row.get('reason', ''),
+                                    'error': row.get('error', ''),
                                     'summary': row.get('summary', ''), **batch})
     except Exception:                                       # noqa: BLE001 — the journal must not break the report
         pass

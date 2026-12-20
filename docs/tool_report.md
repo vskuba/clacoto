@@ -159,7 +159,11 @@ chain never widens the page.
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
 | Deploy / integrate | runs / ok-runs / failed-runs / lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns (a step that only ever skipped is hidden) | the unified journal `deploy.integrate` |
 | Time (Usage, between Recipes and Retro) | the **donut** of where the counted time went (one slice per category, the legend carries the value and the percent, the hole the total), a **stacked per-day** chart of the same categories, an **hour-of-day profile** (`hourbars`, one stacked bar per hour of the day summed over the window — the reading a 24h window asks for), a **donut per project**, the **ten longest single operations** table (when, project, category, command head, duration) and the KPIs session hours / active hours / % in tests / % human wait / median land time / left open | the Claude Code transcripts (`~/.claude/projects/*/*.jsonl`), read through `claude_session_transcript_index` and cached by device/inode/mtime/size + offset (`~/.cache/clacoto/stats-time.json`): every `tool_use` closes at its `tool_result`, every gap between two rows belongs to one owner — see § 2.5 |
-| Tests (Quality group) | tests-now / suite-runs / fast-runs / pass-rate / coverage / median / p95 / failing / run-peak / worker-peak KPIs, a **memory** timeseries (the summed worker peaks and the top worker per full-suite run, with dashed `refs` reference lines for the run's `MemoryMax` cap and its 85 % look share), a runs-per-day chart plotting the total against the `fast`-started subset, a runs-by-trigger stacked chart, a **coverage** timeseries (a `num`/`den` ratio — tool modules with a co-located `*_test.py` over all of them, pooled per day), a duration and a test-count chart, a heaviest-runs table (per run: summed total + worker), a "how to read this" note, plus the kept failing-run console and slowest-test tables | the unified journal `tests.run` / `tests.memory` / `tests.coverage` events (+ the `deploy.integrate` test-step backfill); coverage is counted from the repo's own `.py` tree |
+| Tests (Quality group) | tests-now / suite-runs / fast-runs / pass-rate / coverage / median / p95 / failing / run-peak / worker-peak KPIs, a **memory** timeseries (the summed worker peaks and the top worker per full-suite run, with dashed `refs` reference lines for the run's `MemoryMax` cap and its 85 % look share), a runs-per-day chart plotting the total against the `fast`-started subset, a runs-by-trigger stacked chart, a **coverage** timeseries (a `num`/`den` ratio — tool modules with a co-located `*_test.py` over all of them, pooled per day), a duration and a test-count chart, a heaviest-runs table (per run: summed total + worker), a "how to read this" note, plus the kept failing-run console and slowest-test tables | the unified journal `tests.run` / `tests.memory` / `tests.coverage` events (+ the `deploy.integrate` test-step backfill); coverage is counted from the repo's own `.py` tree; the repo of a row or of a root is the
+checkout rule's answer, never the folder name (a tool floor is its repository, not a repo of its
+own), and each repo's last snapshot CARRIES forward over the days it was not re-recorded (owner
+20.12) — the daily percent divides one stable repo set; partial and `--fast` runs keep their wall
+times too (`tool_durs.partial` / `tool_durs.fast`) |
 
 The terminal summary (`tool_stats_summary`) prints twelve KPI lines with deltas against the previous
 equal interval — runs, failures (rc!=0), searches, hit rate, followed-by-a-run, sessions, recipes
@@ -179,7 +183,13 @@ the output (the page no longer draws token charts — owner 19.12; the terminal 
 session within `TOOL_STATS_GATE_WINDOW_MIN` (10) minutes and then the same action passes — an explicit
 `allow` of the same gate on the same key, or a successful run (`rc=0`) of a tool the search surfaced —
 within 10 minutes of the search. A silent gate pass writes no `gate.decision`, so the successful-run
-branch is what makes a find-first conversion observable. The funnel buckets by the deny's day.
+branch is what makes a find-first conversion observable. The funnel buckets by the deny's day, and since 20.12 it also counts per GATE: each row of
+`gates` carries `[deny, ask, cancel, allow, valve, searched, converted, followed]`, and every
+base gate declares what it ASKS the agent to do (`CLACOTO_HOOK_CHECKS` `asks`/`follow`): `search`
+(a find.show inside the window answers it), `retry` (the same action passes after), or the token
+of the tool the gate redirects to (a clean run of it inside the window — `tests_sandbox`,
+`deploy_integrate`, the outcome's `tool_find --note` command). A gate with no declared follow —
+a plugin gate until its owner declares one — shows silence, never a 0 % score.
 "Valve right after deny" flags an `allow` released by a valve within 10 minutes of a deny of the same
 gate in the same session — a false-positive signal (the gate was released, not heeded). Budget
 overruns count `hook.timing` events whose `total_ms` exceeded `budget_ms`; record-cap cuts count
@@ -262,8 +272,13 @@ theme-aware like the rest) and one category keeps its colour in the ring, the da
 profile. The donut's legend states the value and the percent of every slice; the hole states the
 counted total.
 
- (consecutive steps within
-`TOOL_STATS_DEPLOY_RUN_GAP`, 600 s); it is OK when no step failed. The **Lands** KPI counts successful
+ — since 20.12 every step
+row of one `deploy_integrate` call shares the writer's `run` id and the rows group by it, so
+back-to-back integrations of one repo are as many runs as there were calls; legacy rows written
+before the id keep the gap rule (consecutive steps within `TOOL_STATS_DEPLOY_RUN_GAP`, 600 s).
+A failed step journals its machine reason code (`DEPLOY_INTEGRATE_REASONS`: `ref_expand`,
+`pick_conflict`, `check_failed`, `timeout`, …) and one capped error tail line; the whole output
+stays in the log file. A run is OK when no step failed. The **Lands** KPI counts successful
 `land` steps. The integration loop never pushes by design, but the payload carries no commit or branch,
 so pushed-vs-held cannot be derived from the journal — the report does not claim it (the former
 "lands held (not pushed)" KPI was dropped as unfounded). A step that only ever `skip`ped (e.g. `lint`

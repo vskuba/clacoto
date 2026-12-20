@@ -232,7 +232,7 @@ def test_coverage_snapshot_counts_co_located_tests(tmp_path):
     (nested / 'mod.py').write_text('', encoding='utf-8')
     (repo / 'vendor' / '.git').write_text('', encoding='utf-8')
     data, items = {}, {}
-    pending = tst.tool_stats_tests_coverage_collect([repo], [], data, now=NOW)
+    pending = tst.tool_stats_tests_coverage_collect([repo], [], data, now=NOW, root=str(repo))
     assert pending == [('demo', 1, 2)]                 # a.py tested, b.py not; glue/tests out
     day = sorted(data)[-1]
     assert data[day]['demo'] == {'cov_tested': 1, 'cov_total': 2}
@@ -250,14 +250,16 @@ def test_coverage_records_once_per_day(tmp_path):
     repo = tmp_path / 'demo'
     pkg = repo / 'ns_'
     pkg.mkdir(parents=True)
+    (repo / '.git').mkdir()                            # a checkout: the keeper reads it as a repo
     (pkg / 'a.py').write_text('def a():\n    return 1\n', encoding='utf-8')
     (pkg / 'a_test.py').write_text('def test_a():\n    pass\n', encoding='utf-8')
     (pkg / 'b.py').write_text('def b():\n    return 2\n', encoding='utf-8')
     yesterday = _ev('tests.coverage', {'repo': 'demo', 'tested': 1, 'total': 2, 'pct': 50.0},
-                    NOW - 86400)
+                    NOW - 86400, repo='demo')        # written from the demo checkout
     journal_file = tmp_path / 'cov.jsonl'
     data, items = {}, {}
-    pending = tst.tool_stats_tests_coverage_collect([repo], [yesterday], data, now=NOW)
+    pending = tst.tool_stats_tests_coverage_collect([repo], [yesterday], data, now=NOW,
+                                                    root=str(repo))
     assert pending == [('demo', 1, 2)]                 # yesterday had one, today has none yet
     day = sorted(data)[0]
     assert data[day]['demo'] == {'cov_tested': 1, 'cov_total': 2}
@@ -267,7 +269,8 @@ def test_coverage_records_once_per_day(tmp_path):
     assert events[0]['payload'] == {'repo': 'demo', 'tested': 1, 'total': 2, 'pct': 50.0}
     # today now stands in the journal: a second collection neither re-walks nor re-records
     data2, _ = {}, {}
-    pending2 = tst.tool_stats_tests_coverage_collect([repo], events, data2, now=NOW)
+    pending2 = tst.tool_stats_tests_coverage_collect([repo], events, data2, now=NOW,
+                                                     root=str(repo))
     assert pending2 == []
     assert data2[sorted(data2)[-1]]['demo']['cov_total'] == 2
 
@@ -430,6 +433,60 @@ def test_fast_tile_dash_when_no_run_could_be_fast(tmp_path, monkeypatch):
     preborn = _model_with([_run(old, trigger='integrate')], tmp_path / 'c')
     assert tool_stats_kpi_value(preborn, 'clacoto', kpi, preborn['days']) is None
 
+
+def test_partial_and_fast_runs_keep_their_durations(tmp_path):
+    """Data bug 5 of the guard-rail review: a narrowed run measured its wall time too — the
+    speed card compared `full` against nothing. `partial` carries every non-full run,
+    `fast` the `--fast` subset; an unmeasured run (0 s) still stays out of the quantiles."""
+    rows = [_run(NOW - 7200, suite='full', seconds=300.0),
+            _run(NOW - 3600, suite='partial', seconds=12.0),
+            _run(NOW - 1800, suite='partial', seconds=4.0, fast=True),
+            _run(NOW - 900, suite='partial', seconds=0.0, fast=True)]
+    data, items = {}, {}
+    tst.tool_stats_tests_collect(rows, data, items)
+    day = time.strftime('%Y-%m-%d', time.localtime(NOW))
+    durs = data[day]['clacoto']['tool_durs']
+    assert durs['full'] == [300.0]
+    assert durs['partial'] == [12.0, 4.0]
+    assert durs['fast'] == [4.0]
+
+
+def test_coverage_drops_folder_labels_and_carries_the_last_snapshot(tmp_path):
+    """Data bug 1: a row labelled by a package folder no root answers for leaves the trend;
+    each kept repo rides the quiet days with its last snapshot — and never before its first
+    measurement."""
+    repo = tmp_path / 'demo'
+    (repo / '.git').mkdir(parents=True)
+    day_old = NOW - 3 * 86400
+    rows = [_ev('tests.coverage', {'repo': 'demo', 'tested': 1, 'total': 2, 'pct': 50.0},
+                day_old, repo='demo'),
+            _ev('tests.coverage', {'repo': 'scripts', 'tested': 25, 'total': 26, 'pct': 96.2},
+                day_old, repo='demo')]        # a folder label with no folder among the roots
+    data, items = {}, {}
+    tst.tool_stats_tests_coverage_collect([repo], rows, data, now=NOW, root=str(repo))
+    day = time.strftime('%Y-%m-%d', time.localtime(day_old))
+    assert set(data[day]) == {'demo'}                     # 'scripts' never enters the sum
+    quiet = time.strftime('%Y-%m-%d', time.localtime(NOW - 86400))
+    assert data[quiet]['demo']['cov_total'] == 2          # the carry rides the quiet week
+    today = time.strftime('%Y-%m-%d', time.localtime(NOW))
+    assert data[today]['demo'] == {'cov_tested': 1, 'cov_total': 2}
+    before = time.strftime('%Y-%m-%d', time.localtime(NOW - 5 * 86400))
+    assert 'demo' not in (data.get(before) or {})         # no invention before the first row
+
+
+def test_coverage_folder_label_resolves_to_the_repo_it_stands_in(tmp_path):
+    """An old row labelled by a tool floor ('scripts') speaks for that floor's repository:
+    the label finds its root by name, the root answers with the repo — no twin entries."""
+    repo = tmp_path / 'plugin'
+    (repo / '.git').mkdir(parents=True)
+    real = repo / 'scripts'
+    real.mkdir()                              # the floor the old label was taken from
+    rows = [_ev('tests.coverage', {'repo': 'scripts', 'tested': 4, 'total': 8, 'pct': 50.0},
+                NOW - 2 * 86400, repo='plugin')]
+    data, items = {}, {}
+    tst.tool_stats_tests_coverage_collect([real], rows, data, now=NOW, root=str(repo))
+    day = time.strftime('%Y-%m-%d', time.localtime(NOW - 2 * 86400))
+    assert data[day]['plugin'] == {'cov_tested': 4, 'cov_total': 8}
 
 # ── implementation details ──────────────────────────────────────────────────
 def _ev(kind, payload, t, repo='clacoto'):

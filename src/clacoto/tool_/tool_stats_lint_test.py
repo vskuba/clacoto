@@ -88,6 +88,35 @@ def test_total_is_the_latest_snapshot_sum_not_a_sum_of_runs():
     assert data[day]['clacoto']['lint_debt_total'] == 642 + 1955
 
 
+def test_quiet_days_carry_the_last_measurement():
+    """Data bug 2: a repo the day did not lint still stands in the day's sum with its last
+    snapshot (rows keep their measured timestamps); no repo is invented before its first run."""
+    data, items = {}, {}
+    journal = [_debt(NOW - 3 * 86400, {'search_line': 5000, 'test_docstring': 960}),
+               _debt(NOW - 2 * 86400, {'unused_import': 40}, repo='claude-shell')]
+    tsl.tool_stats_lint_collect(journal, data, items, now=NOW)
+    day_lint = time.strftime('%Y-%m-%d', time.localtime(NOW - 3 * 86400))
+    day_shell = time.strftime('%Y-%m-%d', time.localtime(NOW - 2 * 86400))
+    assert 'claude-shell' not in data[day_lint]          # before its first run nothing is claimed
+    carried = data[day_shell]['clacoto']['lint_debt']
+    assert carried['search_line|clacoto'] == [5000, NOW - 3 * 86400]   # the ORIGINAL timestamp rides
+    assert data[day_shell]['clacoto']['lint_debt_total'] == 5960
+    assert data[day_shell]['claude-shell']['lint_debt_total'] == 40
+    today = time.strftime('%Y-%m-%d', time.localtime(NOW))
+    assert data[today]['clacoto']['lint_debt_total'] == 5960           # the quiet week keeps the debt
+    assert data[today]['claude-shell']['lint_debt_total'] == 40
+    # a newer event lands on its OWN day; the days before it keep riding the older snapshot
+    journal2 = [_debt(NOW - 2 * 86400, {'search_line': 100}), _debt(NOW - 3600, {'search_line': 90})]
+    data2, items2 = {}, {}
+    tsl.tool_stats_lint_collect(journal2, data2, items2, now=NOW)
+    day_older = time.strftime('%Y-%m-%d', time.localtime(NOW - 2 * 86400))
+    day_mid = time.strftime('%Y-%m-%d', time.localtime(NOW - 86400))
+    assert data2[day_older]['clacoto']['lint_debt']['search_line|clacoto'][0] == 100
+    assert data2[day_mid]['clacoto']['lint_debt']['search_line|clacoto'][0] == 100
+    assert data2[day_mid]['clacoto']['lint_debt']['search_line|clacoto'][1] == NOW - 2 * 86400
+    today2 = time.strftime('%Y-%m-%d', time.localtime(NOW))
+    assert data2[today2]['clacoto']['lint_debt']['search_line|clacoto'][0] == 90
+
 # ── implementation details ──────────────────────────────────────────────────
 def _debt(t, counts, repo='clacoto'):
     return {'v': 1, 't': t, 'kind': 'lint.debt', 'session': 's1', 'project': repo,

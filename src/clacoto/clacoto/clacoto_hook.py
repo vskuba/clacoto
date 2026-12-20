@@ -116,6 +116,11 @@ from pathlib import Path
 # `kind_by_event` — the events where this check wears another kind. `cancel_once`: the gate's
 # deny is the one cancel of its episode (the next attempt passes) — the journal names such a
 # deny `cancel_once`, a plain stop stays `deny`.
+# `asks` + `follow`: what the gate asks the agent to DO after a deny, and how the report
+# measures it was followed (owner 20.12, the Hooks funnel — data bug 7): `follow` is 'search'
+# (a search inside the funnel window answers the ask), 'retry' (the same action passes after
+# the ask was honoured) or the token of the tool the gate redirects to (a run of it, rc 0).
+# An undeclared follow means the ask has no measurable answer — the page says so, never 0 %.
 # Budgets mirror the `HOOK` cards; `valve` mirrors the card's valve.
 CLACOTO_HOOK_CHECKS = {
     'stray_file': {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py',
@@ -126,7 +131,8 @@ CLACOTO_HOOK_CHECKS = {
                    # behind a deny it was never reached, so its one cancel question stayed
                    # unspent: as a gate here it is skipped the same way.
                    'kind_by_event': {'PreToolUse': 'gate'}, 'cancel_once': True,
-                   'budget_ms': 100, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'},
+                   'budget_ms': 100, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS',
+                   'asks': 'look where the output lands', 'follow': 'retry'},
     'tool_stats': {'file': 'hooks/claude_hook/claude_hook_tool_stats.py',
                    'module': 'claude_hook.claude_hook_tool_stats',
                    'func': 'claude_hook_tool_stats',
@@ -135,13 +141,15 @@ CLACOTO_HOOK_CHECKS = {
                     'module': 'claude_hook.gate.claude_hook_gate_code_review',
                     'func': 'claude_hook_gate_code_review',
                     'tools': ('Write', 'Edit', 'MultiEdit'), 'kind': 'gate', 'budget_ms': 100,
-                    'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'},
+                    'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS',
+                    'asks': 'answer the review notes of the batch', 'follow': 'retry'},
     # M3: the checks of the retired `pre-write`, `pre-bash` and `post-bash` groups.
     'find_first': {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py',
                    'module': 'claude_hook.gate.claude_hook_gate_find_first',
                    'func': 'claude_hook_gate_find_first',
                    'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'),
-                   'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'},
+                   'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS',
+                   'asks': 'ask the search before acting', 'follow': 'search'},
                    # not `cancel_once`: this gate holds until the search happens, the second
                    # attempt does not pass — its deny is a plain deny, every time
     # The incident of 19.12: one card's `rm -rf /tmp/clacoto-tests-sandbox-*` killed the live
@@ -151,29 +159,34 @@ CLACOTO_HOOK_CHECKS = {
                    'module': 'claude_hook.gate.claude_hook_gate_shared_tmp',
                    'func': 'claude_hook_gate_shared_tmp',
                    'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
-                   'valve': 'CLAUDE_GATE_SHARED_TMP_PASS'},
+                   'valve': 'CLAUDE_GATE_SHARED_TMP_PASS',
+                   'asks': 'delete through the card own scratch only', 'follow': 'retry'},
     'test_sandbox': {'file': 'hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py',
                      'module': 'claude_hook.gate.claude_hook_gate_test_sandbox',
                      'func': 'claude_hook_gate_test_sandbox',
                      'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
-                     'valve': 'CLAUDE_GATE_TEST_SANDBOX_PASS'},
+                     'valve': 'CLAUDE_GATE_TEST_SANDBOX_PASS',
+                     'asks': 'run the suite through the sandbox wrapper', 'follow': 'tests_sandbox'},
     'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
                     'func': 'claude_hook_gate_tool_exists_check',
                     'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
                     'kind': 'gate', 'budget_ms': 100, 'cancel_once': True,
-                    'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'},
+                    'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS',
+                    'asks': 'search the tool exists before writing one', 'follow': 'search'},
     'tool_shadow': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py',
                     'module': 'claude_hook.gate.claude_hook_gate_tool_shadow',
                     'func': 'claude_hook_gate_tool_shadow',
                     'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
                     'kind': 'gate', 'budget_ms': 100, 'cancel_once': True,
-                    'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'},
+                    'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS',
+                    'asks': 'search the shadowed name first', 'follow': 'search'},
     'deploy': {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
                'module': 'claude_hook.gate.claude_hook_gate_deploy',
                'func': 'claude_hook_gate_deploy',
                'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
-               'valve': 'CLAUDE_GATE_DEPLOY_PASS'},
+               'valve': 'CLAUDE_GATE_DEPLOY_PASS',
+               'asks': 'integrate through the loop before landing', 'follow': 'deploy_integrate'},
     'recipe_show': {'file': 'hooks/claude_hook/claude_hook_recipe_show.py',
                     'module': 'claude_hook.claude_hook_recipe_show',
                     'func': 'claude_hook_recipe_show',
@@ -202,7 +215,8 @@ CLACOTO_HOOK_CHECKS = {
                 'module': 'claude_hook.gate.claude_hook_gate_outcome',
                 'func': 'claude_hook_gate_outcome',
                 'tools': (), 'kind': 'gate', 'budget_ms': 100,
-                'valve': 'CLAUDE_GATE_OUTCOME_PASS'},
+                'valve': 'CLAUDE_GATE_OUTCOME_PASS',
+                'asks': 'confirm or skip the outcome drafts', 'follow': 'tool_find'},
 }
 
 # The wiring: (event, matcher) → the checks of the event, in order. A row is a migrated

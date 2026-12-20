@@ -18,6 +18,10 @@ them the same way.
 Alongside the per-rule map each day×repo bucket carries a `lint_debt_total` metric — the sum
 of the day's latest per-rule counts — so the section can draw the total-debt trend over the
 interval (a snapshot total per day, not a sum of snapshots across days).
+
+Since 20.12 the day view also CARRIES (data bug 2 of the guard-rail review): a repo not linted
+on a day still stands in that day's sum with its last whole measurement, so a quiet day reads
+as flat debt, never as a −62 % fall; the rows keep their measured timestamps.
 """
 from clacoto.tool_.tool_stats_base import tool_stats_base_day_key
 
@@ -25,7 +29,7 @@ from clacoto.tool_.tool_stats_base import _tool_stats_repo_name
 
 
 def tool_stats_lint_collect(journal: list, data: dict, items: dict,
-                            bucket_key=None) -> None:
+                            bucket_key=None, now: float = 0.0) -> None:
     """Fill the Code lint section's lint-debt buckets from `lint.debt` events; `data`/`items`
     are the section's own dicts (filled in place).
 
@@ -39,8 +43,12 @@ def tool_stats_lint_collect(journal: list, data: dict, items: dict,
     _key = bucket_key or tool_stats_base_day_key
     events = sorted((e for e in journal if e.get('kind') == 'lint.debt'),
                     key=lambda e: float(e.get('t') or 0))
+    import time as _time                                    # noqa: PLC0415 — the fallback clock
     for event in events:
         _lint_debt_bucket(event, data, items, _key)
+    if bucket_key is None:
+        # day-shaped only: an hour never invents from a missing hour
+        _lint_debt_carry(data, float(now or _time.time()))
     _lint_debt_totals(data)
 
 
@@ -64,6 +72,42 @@ def _lint_debt_bucket(event: dict, data: dict, items: dict,
         key = f'{rule}|{repo}'
         debt[key] = [int(count), t]
         metas.setdefault(key, {'short': str(rule), 'project': repo})
+
+
+def _lint_debt_carry(data: dict, now: float) -> None:
+    """Each repo\'s last measured rule set rides every day until today (data bug 2).
+
+    Search: lint debt carry last measurement forward, day total drops repos, false debt fall.
+
+    The debt counts are a STATE: a repo linted on Tuesday still carries the same debt on
+    Wednesday. The old read summed only the repos that happened to be linted each day, so the
+    trend fell 5,960 to 2,255 while the real debt was flat — a quiet day looked like a -62 %
+    victory. The series runs from each repo\'s first measurement day to TODAY, carrying the
+    latest whole snapshot with its ORIGINAL timestamps: the row says when it was measured, and
+    a newer event overwrites the carried map where one lands. HOUR keys never carry (the
+    hourly view shows the hours that actually measured); a repo enters the sum from its first
+    measurement day only — before it nothing was known, and inventing a baseline would be a lie.
+    """
+    from datetime import date, timedelta                       # noqa: PLC0415 — the day series
+    days = sorted(one for one in data if 'T' not in one)
+    if not days:
+        return
+    first = date.fromisoformat(days[0])
+    last_day = tool_stats_base_day_key(now)
+    last: dict = {}
+    day = first
+    while True:
+        key = day.isoformat()
+        by_repo = data.setdefault(key, {})
+        for repo, bucket in data.get(key, {}).items():
+            if bucket.get('lint_debt'):
+                last[repo] = bucket['lint_debt']
+        for repo, debt in last.items():
+            bucket = by_repo.setdefault(repo, {})
+            bucket.setdefault('lint_debt', dict(debt))
+        if key >= last_day:
+            break
+        day = day + timedelta(days=1)
 
 
 def _lint_debt_totals(data: dict) -> None:

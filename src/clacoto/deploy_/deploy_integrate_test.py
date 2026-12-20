@@ -445,24 +445,61 @@ def test_the_journal_gets_one_event_per_step_row(tmp_path, monkeypatch):
                for one in events)
 
 
-def test_a_failing_check_journals_the_log_path_not_its_text(tmp_path, monkeypatch):
-    """The fail row carries the log's PATH; the output of the check never enters the journal."""
+def test_a_failing_check_journals_the_reason_tail_not_the_whole_output(tmp_path, monkeypatch):
+    """The fail row carries the machine reason code, the LAST output line and the log PATH.
+
+    Owner 20.12 (guard-rail review bug 6): the reason used to be a path only — the page could
+    not say WHY a step stopped. The enum plus one tail line enter the journal; the whole
+    output of the check stays where it always was: in the log file, never in the stream."""
     journal = tmp_path / 'events.jsonl'
     monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
     repo = _repo(tmp_path)
-    _profile(repo, test='echo CHECKOUTPUTMARKER; false')
+    _profile(repo, test='echo EARLIER-OUTPUT-LINE; echo CHECKOUTPUTMARKER; false')
 
     res = _run(repo, ['HEAD'], tmp_path)
 
     assert not res['ok'] and Path(res['log']).is_file()
-    text = journal.read_text(encoding='utf-8')
-
-    assert 'CHECKOUTPUTMARKER' not in text
-    failed = [one for one in (json.loads(one) for one in text.splitlines())
-              if one['payload']['result'] == 'fail']
-
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    failed = [one for one in events if one['payload']['result'] == 'fail']
     assert len(failed) == 1 and failed[0]['payload']['step'] == 'test'
-    assert failed[0]['payload']['log'] == res['log'] and res['log'] in text
+    p = failed[0]['payload']
+    assert p['reason'] == 'check_failed' and p['error'] == 'CHECKOUTPUTMARKER'
+    assert p['log'] == res['log'] and p['log'] in journal.read_text(encoding='utf-8')
+    # the rest of the output stays out of the journal — the tail is one line, not a report
+    assert 'EARLIER-OUTPUT-LINE' not in journal.read_text(encoding='utf-8')
+
+
+def test_steps_of_one_integration_share_a_run_id(tmp_path, monkeypatch):
+    """Every `deploy.integrate` row of one call carries the same non-empty `run` id, and a
+    second call another one (data bug 9: the stats merged back-to-back runs by a time gap)."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    _profile(repo)
+
+    _run(repo, ['HEAD'], tmp_path)
+    first = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    ids = {str(one['payload'].get('run') or '') for one in first}
+    assert ids and '' not in ids and len(ids) == 1
+    journal.unlink()
+
+    _run(repo, ['HEAD'], tmp_path)
+    second = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    assert {str(one['payload'].get('run') or '') for one in second}.isdisjoint(ids)
+
+
+def test_a_refused_step_journals_its_reason_code(tmp_path, monkeypatch):
+    """The pick refusal names `ref_expand` in the journal, and the no-checks refusal `no_profile`."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    _profile(repo)
+
+    _run(repo, ['no-such-thing'], tmp_path)
+    rows = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    failed = [one['payload'] for one in rows if one['payload']['result'] == 'fail']
+    assert failed and failed[0]['reason'] == 'ref_expand'
+    assert failed[0]['step'] == 'pick' and 'unknown ref' in failed[0]['error']
 
 
 def test_unknown_ref_fails_clearly(tmp_path):

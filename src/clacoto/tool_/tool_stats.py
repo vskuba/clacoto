@@ -227,7 +227,17 @@ TOOL_STATS_MODEL_VERSION = 27  # 5: the All tools table declares value `tabs` (o
                               #    in the run address) bucket apart — day `gates` rows and the
                               #    `gate_runs`/`gate_failures` metrics, out of every tool count and rate;
                               #    the 6–7 Dec bench burst (bare finds under the machinery's own module
-                              #    label) reads synthetic (`origin: bench`), excluded like every other probe
+                              #    label) reads synthetic (`origin: bench`), excluded like every other
+                              #    probe; the guard-rail pages (second batch, 20.12): coverage keys by
+                              #    the CHECKOUT rule's repo (a tool floor is its repository, not a repo)
+                              #    and each repo's last snapshot carries forward over the days it was
+                              #    not re-recorded; the lint day sum carries each repo's last whole
+                              #    measurement too (a quiet day reads as flat debt, not a −62 % fall);
+                              #    `deploy.integrate` steps group by the writer's `run` id (legacy rows
+                              #    keep the gap rule) and a fail step journals a reason code + one
+                              #    error tail; suite durations keep `partial` and `fast` runs; the gate
+                              #    funnel counts `searched`/`converted`/`followed` ON the gate row (8
+                              #    ints) against each gate's declared `asks`/`follow` (CLACOTO_HOOK_CHECKS)
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
@@ -252,7 +262,10 @@ TOOL_STATS_GATE_WINDOW_MIN = 10
 # (data bug 6: the bench only started marking its rows synthetic on 15.12).
 TOOL_STATS_MACHINERY_STEMS = tuple(dict.fromkeys(
     one.rstrip('.').rsplit('.', 1)[-1] for one in TOOL_USAGE_SERVICE_PREFIXES))
-# A deploy run: consecutive `deploy.integrate` step events of one repo within this gap are one run.
+# A deploy run of the LEGACY journal rows: consecutive `deploy.integrate` step events of one
+# repo within this gap are one run. Steps written since 20.12 carry the writer's own `run` id
+# and group by it (data bug 9 of the guard-rail review: back-to-back integrations of one repo,
+# minutes apart, merged into a single run and the run counts read low against the lands).
 TOOL_STATS_DEPLOY_RUN_GAP = 600
 # The day the `CLACOTO_TESTS_FAST` marker was born (`deploy_integrate --fast` started marking the
 # selected runs; commit 28bfb914). A window whose integrate runs all precede it could not have held
@@ -557,13 +570,14 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # machine-wide); a budget module that cannot answer leaves the widget state `{}`, honest.
     slots_live = tool_stats_tests_slots_state()
     # Code lint: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
-    tool_stats_lint_collect(journal, data['code_lint'], items['code_lint'])
+    tool_stats_lint_collect(journal, data['code_lint'], items['code_lint'], now=now)
     # The roots the stats knows: repos whose tool files the Tests page counts coverage over.
     # (The Development page that also read them is gone — owner 19.12.)
     known_roots = _tool_stats_known_roots(root)
     # Coverage: tool modules with a co-located `*_test.py` over all of them, per repo per day.
     # The buckets are always a read; only the machine-wide refresh records today's snapshots.
-    pending_coverage = tool_stats_tests_coverage_collect(known_roots, journal, data['clacoto'], now=now)
+    pending_coverage = tool_stats_tests_coverage_collect(known_roots, journal, data['clacoto'],
+                                                   now=now, root=root)
     if record_coverage:
         tool_stats_tests_coverage_record(pending_coverage, journal_path)
     # Retro: the base-owned merged view of the tool gaps — the session stream (searches answered
@@ -2777,7 +2791,11 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
     `hook.timing` gives fires per event and per check, the p50/p95 duration lists, budget overruns
     and record-cap cuts; `gate.decision` gives the verdicts, the valves and the effectiveness funnel
-    (a deny → a `find.show` search in the same session within 10 min → the same action passes);
+    (a deny → a `find.show` search in the same session within 10 min → the same action passes) —
+    the funnel counts `searched`/`converted` and the per-gate `followed` on the gate's own row:
+    each gate declares what it ASKS (`clacoto_hook.CLACOTO_HOOK_CHECKS`, 'asks'/'follow'), and a
+    deny counts followed when within the window the session answered THAT ask (searched, ran the
+    tool the gate redirects to, or passed the retried action);
     `gate.stray_file` gives the stray facts; `deploy.integrate` groups into runs per repo (consecutive
     steps within the gap) with per-step pass/fail and the land count. Funnel metrics bucket by the
     deny's day; deploy runs by the run's first step day, steps by their own day. A journal event
@@ -2795,6 +2813,10 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     """
     _key = bucket_key or tool_stats_base_day_key
     recipe_show_keys = recipe_show_keys or set()
+    try:
+        from clacoto.clacoto.clacoto_hook import CLACOTO_HOOK_CHECKS  # noqa: PLC0415
+    except Exception:  # noqa: BLE001 — the gate declarations are context; the page stands without them
+        CLACOTO_HOOK_CHECKS = {}
     hooks, deploy = data['hooks'], data['deploy']
     hitems, ditems = items['hooks'], items['deploy']
     timings = [e for e in journal if e.get('kind') == 'hook.timing']
@@ -2835,7 +2857,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             bucket.setdefault('tool_durs', {}).setdefault(check, []).append(round(float(ms), 1))
             hitems.setdefault('checks', {}).setdefault(check, {})
 
-    denies = []  # (t, session, gate, key, proj, day)
+    denies = []  # (t, session, gate, key, proj, day, gate row) — the row feeds the per-gate funnel
     allows_by_session: dict = {}
     for event in decisions:
         t = float(event.get('t') or 0)
@@ -2850,15 +2872,25 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         valve = str(payload.get('valve_used') or '')
         session = str(event.get('session') or '')
         bucket = _tool_stats_slot(hooks, day, proj)
-        grow = bucket.setdefault('gates', {}).setdefault(gate, [0, 0, 0, 0, 0])
-        hitems.setdefault('gates', {}).setdefault(gate, {})
+        # Row: [deny, ask, cancel_once, allow, valve, searched, converted, followed] —
+        # the last three ride the funnel below (data bug 7: the funnel was per day×project
+        # only, never per gate; owner 20.12: each gate declares what it ASKS, `followed`
+        # measures exactly that ask, gate by gate).
+        grow = bucket.setdefault('gates', {}).setdefault(gate, [0, 0, 0, 0, 0, 0, 0, 0])
+        if gate not in hitems.setdefault('gates', {}):
+            spec = CLACOTO_HOOK_CHECKS.get(gate) or {}
+            hitems['gates'][gate] = ({'asks': str(spec.get('asks') or ''),
+                                      'follow': str(spec.get('follow') or ''),
+                                      'owner': 'clacoto',
+                                      'cancel_once': bool(spec.get('cancel_once'))}
+                                     if spec else {})
         if verdict in ('deny', 'cancel_once'):
             bucket['denies'] = bucket.get('denies', 0) + 1
             grow[0] += 1
             if verdict == 'cancel_once':
                 bucket['cancel_once'] = bucket.get('cancel_once', 0) + 1
                 grow[2] += 1
-            denies.append((t, session, gate, key, proj, day))
+            denies.append((t, session, gate, key, proj, day, grow))
         elif verdict == 'ask':
             bucket['asks'] = bucket.get('asks', 0) + 1
             grow[1] += 1
@@ -2950,7 +2982,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     for lst in allows_by_session.values():
         lst.sort(key=lambda row: row[0])
     window = TOOL_STATS_GATE_WINDOW_MIN * 60
-    for t, session, gate, key, proj, day in denies:
+    for t, session, gate, key, proj, day, grow in denies:
         bucket = _tool_stats_slot(hooks, day, proj)
         search = None
         for st, hits in shows_by_session.get(session, []):
@@ -2962,6 +2994,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             break
         if search:
             bucket['searched'] = bucket.get('searched', 0) + 1
+            grow[5] += 1
             st, hits = search
             converted = False
             for at, agate, akey, _valve in allows_by_session.get(session, []):
@@ -2983,6 +3016,41 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                         break
             if converted:
                 bucket['converted'] = bucket.get('converted', 0) + 1
+                grow[6] += 1
+        # Data bug 7: the deny is followed per GATE, by what that gate asked for. A search gate
+        # is answered by the search itself; a redirect gate by a clean run of the tool it names
+        # inside the window; a retry gate by the same action passing after the deny. A gate with
+        # no declared follow (a plugin gate until its owner declares one) is not measured — the
+        # row stays 0 and the item meta says `follow: ''`; the page must read it as silence.
+        follow = str(CLACOTO_HOOK_CHECKS.get(gate, {}).get('follow') or '')
+        if follow == 'search':
+            if search:
+                grow[7] += 1
+        elif follow == 'retry':
+            for at, agate, akey, _valve in allows_by_session.get(session, []):
+                if at <= t:
+                    continue
+                if at > t + window:
+                    break
+                if agate == gate and akey == key:
+                    grow[7] += 1
+                    break
+        elif follow:
+            ran = False
+            for rt, name, rc in runs_by_session.get(session, []):
+                if rt <= t:
+                    continue
+                if rt > t + window:
+                    break
+                if rc == 0 and follow in name:
+                    ran = True
+                    break
+            if not ran and follow == 'tool_find' and search:
+                # The confirmation command the outcome gate hands out IS a `cct find --note`
+                # call; its show line answers the ask even when the run line is absent.
+                ran = True
+            if ran:
+                grow[7] += 1
         for at, agate, _akey, valve in allows_by_session.get(session, []):
             if at <= t:
                 continue
@@ -3000,15 +3068,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         by_repo.setdefault(repo, []).append(event)
     for repo, evs in by_repo.items():
         evs.sort(key=lambda e: float(e.get('t') or 0))
-        grouped: list = []
-        run: list = []
-        for event in evs:
-            if run and float(event.get('t') or 0) - float(run[-1].get('t') or 0) > TOOL_STATS_DEPLOY_RUN_GAP:
-                grouped.append(run)
-                run = []
-            run.append(event)
-        if run:
-            grouped.append(run)
+        grouped = _deploy_runs(evs)
         for rn in grouped:
             day = _key(float(rn[0].get('t') or 0))
             ok = not any((e.get('payload') or {}).get('result') == 'fail' for e in rn)
@@ -3042,6 +3102,42 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 bucket[metric] = bucket.get(metric, 0) + 1
             if step == 'land' and result == 'ok':
                 bucket['lands'] = bucket.get('lands', 0) + 1
+
+
+def _deploy_runs(events: list) -> list:
+    """Step events grouped into integration runs — by the journal's own run id when it has one.
+
+    Search: deploy integrate steps into runs, run id grouping, legacy gap fallback.
+
+    The writer stamps every step row of one `deploy_integrate` call with the call's id (20.12,
+    data bug 9), so back-to-back integrations of one repo are as many runs as there were calls
+    — the lands and the step counts stop contradicting each other. Rows written before the id
+    keep the old shape: one repo's consecutive steps with a gap over
+    `TOOL_STATS_DEPLOY_RUN_GAP` end a run; a run of no id is its own group.
+    """
+    by_run: dict = {}
+    order: list = []
+    legacy: list = []
+    for event in events:
+        rid = str((event.get('payload') or {}).get('run') or '')
+        if not rid:
+            legacy.append(event)
+            continue
+        if rid not in by_run:
+            by_run[rid] = []
+            order.append(rid)
+        by_run[rid].append(event)
+    grouped = [by_run[rid] for rid in order]
+    run: list = []
+    for event in legacy:
+        if run and (float(event.get('t') or 0) - float(run[-1].get('t') or 0)
+                    > TOOL_STATS_DEPLOY_RUN_GAP):
+            grouped.append(run)
+            run = []
+        run.append(event)
+    if run:
+        grouped.append(run)
+    return sorted(grouped, key=lambda rn: float(rn[0].get('t') or 0))
 
 
 def _tool_stats_cap_items(data: dict, items: dict) -> None:

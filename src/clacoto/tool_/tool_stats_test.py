@@ -872,7 +872,8 @@ def test_model_hooks_verdicts_and_valves(tmp_path):
     m = agg['metrics']
     assert m['denies'] == 3 and m['asks'] == 1 and m['cancel_once'] == 1 and m['valves'] == 1
     assert m['stray_events'] == 1
-    assert agg['items']['gates']['deploy'] == [1, 0, 0, 1, 1]  # deny, ask, cancel, allow, valve
+    # row: deny, ask, cancel, allow, valve, searched, converted, followed (data bug 7 widened it)
+    assert agg['items']['gates']['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0]
     assert agg['items']['valve_names']['CLAUDE_GATE_DEPLOY_PASS'] == [1]
     assert agg['items']['stray_facts']['reminder'] == [1]
 
@@ -888,6 +889,54 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     funnel = next(w for w in next(s for s in model['sections'] if s['id'] == 'hooks')['widgets']
                   if w['type'] == 'funnel')
     assert [s['metric'] for s in funnel['steps']] == ['denies', 'searched', 'converted']
+    # Data bug 7 (owner 20.12): the funnel counts stand on the GATE row, and every base gate
+    # declares what it asks for; the same gate's denies that were searched/converted/paid-for
+    # by its own ask no longer hide inside a day-only number.
+    g = _tool_stats_aggregate(model, 'hooks', model['days'])['items']['gates']
+    assert g['find_first'] == [1, 0, 0, 0, 0, 1, 1, 1]     # the search gate: searched and answered
+    assert g['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0]         # redirect: its tool never ran after the deny
+    assert g['tool_exists'] == [1, 0, 1, 0, 0, 0, 0, 0]    # the cancel-once row of the journal fixture
+    meta = next(s for s in model['sections'] if s['id'] == 'hooks')['items']['gates']
+    assert meta['find_first'] == {'asks': 'ask the search before acting', 'follow': 'search',
+                                  'owner': 'clacoto', 'cancel_once': False}
+    assert meta['deploy']['follow'] == 'deploy_integrate'
+
+
+def test_model_deploy_run_ids_split_back_to_back_runs(tmp_path):
+    """Data bug 9: steps sharing a `run` id group as one integration; two ids are two runs —
+    even a minute apart. The legacy rows (no id) keep the old gap rule untouched."""
+    def rows(run, t0):
+        return [{'v': 1, 't': t, 'kind': 'deploy.integrate', 'session': 's1',
+                 'project': 'proj', 'cwd': str(tmp_path / 'proj'), 'payload': payload}
+                for t, payload in (
+                    (t0, {'repo': 'proj', 'run': run, 'step': 'worktree', 'result': 'ok',
+                          'seconds': 1.0, 'ok': True, 'log': ''}),
+                    (t0 + 60, {'repo': 'proj', 'run': run, 'step': 'test', 'result': 'ok',
+                               'seconds': 40.0, 'ok': True, 'log': ''}),
+                    (t0 + 120, {'repo': 'proj', 'run': run, 'step': 'land', 'result': 'ok',
+                                'seconds': 2.0, 'ok': True, 'log': ''}))]
+    first = rows('20261220-120000-1-1', NOW - 180)          # two calls of one repo, three minutes
+    second = rows('20261220-120300-1-2', NOW - 30)          # apart — the old gap rule saw ONE run
+    journal = _write(tmp_path, 'j-ids.jsonl', [*first, *second])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=_write(tmp_path, 'u.jsonl', []),
+                             recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=journal, roster=[],
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    m = _tool_stats_aggregate(model, 'deploy', model['days'])['metrics']
+    assert m['runs'] == 2 and m['lands'] == 2 and m['ok_runs'] == 2
+    # the same stream without ids is the legacy shape: the gap rule merges it into one run
+    legacy = [{**one, 'payload': {k: v for k, v in one['payload'].items() if k != 'run'}}
+              for one in [*first, *second]]
+    model_l = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                               usage_path=_write(tmp_path, 'u2.jsonl', []),
+                               recipes_path=_write(tmp_path, 'r2.jsonl', []),
+                               missing_path=_write(tmp_path, 'm2.jsonl', []),
+                               journal_path=_write(tmp_path, 'j-legacy.jsonl', legacy), roster=[],
+                               tokens_cache_path=str(tmp_path / 't2.json'))
+    ml = _tool_stats_aggregate(model_l, 'deploy', model_l['days'])['metrics']
+    assert ml['runs'] == 1 and ml['lands'] == 2            # the merged-run contradiction, kept for history
 
 
 def test_model_deploy_runs_steps_lands(tmp_path):
