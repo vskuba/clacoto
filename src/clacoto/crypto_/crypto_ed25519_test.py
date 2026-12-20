@@ -7,6 +7,7 @@ tree, and base58/base64url there are checked against independent reference
 encodings from the end of the file.
 """
 import base64
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -192,7 +193,7 @@ def _cli(*args) -> subprocess.CompletedProcess:
     """The module's CLI as a subprocess on this same tree — no network, no external files."""
     return subprocess.run(
         [sys.executable, '-m', 'clacoto.crypto_.crypto_ed25519', *args],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+        cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
 
 
 def _pair_lines(out: str) -> tuple[str, str]:

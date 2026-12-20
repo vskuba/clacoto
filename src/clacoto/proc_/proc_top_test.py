@@ -114,7 +114,7 @@ def test_page_size_falls_back_to_4096_when_sysconf_fails(monkeypatch):
 def test_cli_prints_json_sorted_and_exits_zero():
     """Smoke: `python -m proc_.proc_top -n 3` — a JSON list of at most three, the heavy ones first."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.proc_.proc_top', '-n', '3'],
-                          cwd=REPO, env={'PYTHONPATH': str(REPO)},
+                          cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr
     rows = json.loads(proc.stdout)

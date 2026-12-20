@@ -242,6 +242,9 @@ def test_configure_declares_the_checkout_trees_static(tmp_path, monkeypatch):
     from pathlib import Path as _Path
     monkeypatch.setattr(tc, '_STATIC_ROOTS', set())
     monkeypatch.setattr(seam, '_CLACOTO_TESTS_SEAM_JOURNAL', None)
+    # configure reassigns both globals; restore both so a later test's gate
+    # still knows the launch target
+    monkeypatch.setattr(seam, '_CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL', '')
     launch = tmp_path / 'launch'
     launch.mkdir()
 
@@ -259,6 +262,9 @@ def test_configure_is_soft_on_a_dead_launch_dir(tmp_path, monkeypatch):
     import clacoto.tool_.tool_catalog as tc
     monkeypatch.setattr(tc, '_STATIC_ROOTS', set())
     monkeypatch.setattr(seam, '_CLACOTO_TESTS_SEAM_JOURNAL', None)
+    # configure reassigns both globals; restore both so a later test's gate
+    # still knows the launch target
+    monkeypatch.setattr(seam, '_CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL', '')
 
     seam.clacoto_tests_seam_configure({'home': str(tmp_path), 'cwd': str(tmp_path / 'gone')})
 

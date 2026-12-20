@@ -5,6 +5,7 @@ tool sits ON THE HOST", the substitution of paths and the mirror into the
 converter's text, the run order (upload the script → assemble → erase), the VAE
 name markup in the converter's text, and that a farm failure is not swallowed.
 """
+import os
 import re
 import subprocess
 import sys
@@ -143,7 +144,7 @@ def test_converter_maps_comfy_vae_names_to_diffusers(subs, comfy, diffusers):
 def test_cli_help_names_farm_options():
     """Smoke: the `--help` CLI does not touch the farm and lists the mandatory farm parameters."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.comfyui_.trainer.comfyui_trainer_base', '--help'],
-                          cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True,
+                          cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True,
                           text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr
     assert '--farm-ssh' in proc.stdout and '--farm-container' in proc.stdout

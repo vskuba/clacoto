@@ -204,5 +204,5 @@ def _backups(tmp_path):
 
 def _cli(*args):
     return subprocess.run([sys.executable, '-m', 'clacoto.file_.file_replace', *args],
-                          cwd=REPO, env={'PYTHONPATH': str(REPO)},
+                          cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, encoding='utf-8', timeout=60)

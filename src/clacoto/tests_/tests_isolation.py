@@ -35,9 +35,11 @@ What every session gets by default:
    the service settings; names from the registry, no second copy), and the session stands in a
    neutral directory, not in the tree the run was launched from — a foreign checkout labels
    neither the journals nor the settings of someone else's tests;
-4. the real home watched: per test by size and mtime (a change of a watched file fails the run),
-   at the end of the session by content — a file that moves on its own (a live session's state)
-   is reported as a note, not failed on;
+4. the real home watched twice: per test by size and mtime (a change of a watched file fails the
+   run), at the end of the session by content — a file that moves on its own (a live session's
+   state) is reported as a note, not failed on — and by an audit hook (`tests_live_home_guard`)
+   that records every write under the watched real-home subtrees and every subprocess env that
+   drops or hands back the real HOME, failing the session with the offending test ids;
 5. a per-test memory discipline and a per-worker memory watch: the layer's process-lifetime caches
    keyed by paths are cleared after every test (a dead `tmp_path` root must not accumulate), the
    freed heap is returned to the OS, and each worker's peak RSS plus the tests that grew it the most
@@ -112,6 +114,7 @@ from clacoto.config_.config_channel import CONFIG_CHANNEL_PATH, config_channel_b
 from clacoto.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
+from clacoto.tests_ import tests_live_home_guard  # the audit-hook live-HOME guard (rule 8)
 from clacoto.tests_ import tests_sandbox  # the OS sandbox the plain pytest run re-execs into
 from clacoto.tests_ import tests_seam  # the universal seam the core subscribes to (events, caches)
 from clacoto.tests_.tests_model_guard import (  # the no-real-model guard: a universal tool (rule 8)
@@ -121,6 +124,9 @@ from clacoto.tests_.tests_model_guard import (  # the no-real-model guard: a uni
 
 # The opt-out marker: a test marked with it runs with the machine's real environment.
 ISOLATION_MARKER = 'clacoto_real_env'
+# The audit-hook watch starts with the plugin import: module imports of the suite are inside
+# the net too (the isolation plugin is imported from the root conftest before collection).
+tests_live_home_guard.tests_live_home_guard_install()
 # The bench level: the measured heavy benches, skipped by default and run on demand.
 CLACOTO_BENCH_MARKER = 'clacoto_bench'
 # The env switch running the bench level inside a full run; read at configure, before the drop.
@@ -330,6 +336,7 @@ def tests_isolation_configure(config):
     """
     config._clacoto_tests_cwd = os.getcwd()
     config._clacoto_tests_home = Path(os.environ.get('HOME') or Path.home()).expanduser()
+    tests_live_home_guard.tests_live_home_guard_install()
     _tests_isolation_retention_defaults(config)
     _tests_isolation_basetemp_under_home(config)
     trigger = os.environ.get(TESTS_RUN_TRIGGER_ENV, '').strip()
@@ -758,6 +765,23 @@ def _clacoto_console_env_guard(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def _clacoto_live_home_window(request):
+    """Attribute the test's writes to it; the allowance of a marked test never outlives the test.
+
+    Search: live HOME guard window per test, clacoto_real_env allowance window.
+
+    The audit hook is installed at plugin import and watches collection too; each test opens its
+    attribution window here, then the session verdict names every write that landed outside the
+    sandbox home. A `clacoto_real_env` mark passes the test's writes through — the documented
+    per-test opt-out; the whole-run escape hatch is `CLACOTO_TESTS_ALLOW_REAL_HOME=1`.
+    """
+    tests_live_home_guard.tests_live_home_guard_window_open(
+        request.node.nodeid, _clacoto_isolation_off(request))
+    yield
+    tests_live_home_guard.tests_live_home_guard_window_close()
+
+
+@pytest.fixture(autouse=True)
 def _clacoto_real_home_tripwire(request):
     """A write into the real home fails the test that made it, while the test runs.
 
@@ -770,6 +794,41 @@ def _clacoto_real_home_tripwire(request):
     yield _REAL_HOME
     if not _clacoto_isolation_off(request):
         tests_isolation_home_check(_REAL_HOME, before)
+
+
+@pytest.fixture(autouse=True, scope='session')
+def _clacoto_live_home_watch():
+    """The session verdict: a write outside the sandbox home fails the run at its end (17.12).
+
+    Search: live HOME guard session verdict, tests wrote outside the sandbox HOME.
+
+    The per-test `HOME` redirect of the isolation already holds the suite inside the sandbox;
+    this covers what the redirect cannot: module imports at collection time, a handler thread
+    answering after its test, a subprocess env that silently drops `HOME`. Every violation the
+    audit hook recorded names the test that ran it; the list here is the incident report, and
+    an empty list is the guarantee.
+    """
+    yield
+    violations = tests_live_home_guard.tests_live_home_guard_violations()
+    if violations and not _clacoto_live_home_foreign_guard():
+        raise RuntimeError('tests wrote outside the sandbox HOME (owner rule, incident 17.12):\n  '
+                           + '\n  '.join(violations))
+
+
+def _clacoto_live_home_foreign_guard() -> bool:
+    """Whether a suite still carries its own audit-hook live-home guard module.
+
+    A released plugin that predates the shared guard keeps its own copy during the move; its
+    module is loaded in the same process and its own session verdict is the guard of record.
+    The shared one still records, but does not fail the run a second time for the plugin's
+    deliberate guard self-tests (the `clacoto_real_env` window remains the per-test opt-out).
+    """
+    for name, module in list(sys.modules.items()):
+        if module is None or name == tests_live_home_guard.__name__:
+            continue
+        if name.rsplit('.', 1)[-1].endswith('_live_home_guard'):
+            return True
+    return False
 
 
 @pytest.fixture(autouse=True, scope='session')

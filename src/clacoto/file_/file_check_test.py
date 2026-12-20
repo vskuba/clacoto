@@ -6,6 +6,7 @@ exactly the way the docstring promises. The CLI — a smoke: the return code = t
 """
 import hashlib
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -152,7 +153,7 @@ def test_file_check_cli_exit_code_counts_broken(tmp_path):
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.file_.file_check', str(good), str(bad),
          str(tmp_path / 'missing.gif')],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+        cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 2, proc.stderr
     assert proc.stdout.count('NOT INTACT') == 2 and 'intact ' in proc.stdout
 
@@ -162,7 +163,7 @@ def test_file_check_cli_json_rows_have_shape(tmp_path):
     p = _put(tmp_path, 'z.txt', b'plain body')
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.file_.file_check', str(p), '--size', '99', '--json'],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+        cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     [row] = json.loads(proc.stdout)
     assert proc.returncode == 1
     assert row['path'] == str(p) and row['intact'] is False and row['bytes'] == 10

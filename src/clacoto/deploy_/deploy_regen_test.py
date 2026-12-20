@@ -6,6 +6,7 @@ walk it as a tree, but it never shadows the real layer package the generator sub
 rendered by the real `docs_blocks_regenerate`, so the conflict is the real one: both sides
 changed the same glance line from their own code.
 """
+import os
 import shutil
 import subprocess
 import sys
@@ -309,7 +310,7 @@ def _alias_page_of(repo: Path) -> str:
     """The alias page rendered by the repo's OWN registry (its src first, no running-layer fallback)."""
     got = subprocess.run([sys.executable, '-m', 'clacoto.clacoto.clacoto_alias', '--docs'],
                          cwd=str(repo), capture_output=True, text=True, timeout=120,
-                         env={'PYTHONPATH': f'{repo / "src"}:{repo}', 'PATH': '/usr/bin:/bin',
+                         env={'HOME': os.environ['HOME'], 'PYTHONPATH': f'{repo / "src"}:{repo}', 'PATH': '/usr/bin:/bin',
                               'PYTHONDONTWRITEBYTECODE': '1'})
     assert got.returncode == 0, got.stderr
     return got.stdout

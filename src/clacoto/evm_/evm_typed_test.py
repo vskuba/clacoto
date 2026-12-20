@@ -7,6 +7,7 @@ of that same specification. The digest is reassembled in the test with an
 independent keccak in the canonical field order: a swapped order or a wrong
 0x1901 prefix shows at once.
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -144,7 +145,7 @@ def test_cli_typehash_prints_hash():
     """CLI smoke: `python -m evm_.evm_typed typehash …` prints the same typeHash as the API."""
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.evm_.evm_typed', 'typehash', DOMAIN_SIG],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+        cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == EIP712_DOMAIN_TYPEHASH
 

@@ -4,6 +4,7 @@ There is no mail or network here: name shapes, tails, domain weights — pure
 logic. Randomness is passed as an argument (`rand=Random(seed)`) — answers are
 reproducible, and the output does not depend on what the global `random` says.
 """
+import os
 import random
 import re
 import subprocess
@@ -221,7 +222,7 @@ def test_cli_with_seed_repeats_the_same_batch():
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.email_.email_address', 'Вася', 'Пупкин',
          '--domains', 'gmail.com', '-n', '3', '--seed', '5'],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+        cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
 
     dice, expected = random.Random(5), []

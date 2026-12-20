@@ -507,6 +507,10 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_TESTS_NO_REAL_MODEL', 'the test-session switch forbidding a real model load (1 — on); '
                  'set by the isolation plugin, inherited by subprocesses, lifted by the clacoto_real_encoder marker',
                  owner='tests_/tests_model_guard.py'),
+    ConfigEnvVar('CLACOTO_TESTS_ALLOW_REAL_HOME', 'the whole-run escape hatch of the live-HOME guard '
+                 '(1 — the audit hook records nothing, for a deliberate machine-facing run); '
+                 'the per-test allowance is the clacoto_real_env mark instead',
+                 owner='tests_/tests_live_home_guard.py'),
 
     # --- open families: a name with `*` is matched with fnmatch, a run-time-derived set ---
     ConfigEnvVar('LLM_*_API_URL', 'per-role local server address (the role word stands for <SIZE>)',
@@ -559,7 +563,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'CLAUDE_GATE_TEST_SANDBOX_PASS', 'CLAUDE_GATE_SHARED_TMP_PASS',
     'CLACOTO_TESTS_SANDBOX', 'CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_SANDBOX_REAL_HOME',
     'CLACOTO_TESTS_FULL', 'CLACOTO_TESTS_BUDGET_OFF', 'CLACOTO_TESTS_SLOTS',
-    'CLACOTO_TESTS_SLOT_DIR',
+    'CLACOTO_TESTS_SLOT_DIR', 'CLACOTO_TESTS_ALLOW_REAL_HOME',
     'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',
     'TOOL_CATALOG_MEMO', 'TOOL_CATALOG_STATIC',

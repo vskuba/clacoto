@@ -5,6 +5,7 @@ and `pym/` (a fake shared layer). The real clacoto is not scanned in these tests
 call from the CLI and a few measurements on the live repository: they hold the wordings the search
 was fixed for.
 """
+import os
 import re
 import subprocess
 import sys
@@ -412,11 +413,11 @@ def test_without_roots_records_keep_old_shape(layer):
 def test_contract_cli_from_project_dir(project, tmp_path):
     """Contract: `cd <project> && PYTHONPATH=src:clacoto python3 -m tool_.tool_find --root src`."""
     # The lexical contract only: the heavy semantic/recipe/memory subsystems stay off, so the
-    # minimal-env child (no HOME — it falls back to the real home's model cache) never loads the
-    # bge-m3 encoder (~1.2 GB) on a weak query. The test asserts on the lexical finding, not them.
+    # child (its HOME is the isolation temp home) never loads the bge-m3 encoder (~1.2 GB) on a
+    # weak query. The test asserts on the lexical finding, not them.
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.tool_.tool_find', '--root', 'src', 'какой репозиторий'],
-        cwd=project.parent, env={'PYTHONPATH': f'src:{REPO}', 'TOOL_USAGE_OFF': '1',
+        cwd=project.parent, env={'HOME': os.environ['HOME'], 'PYTHONPATH': f'src:{REPO}', 'TOOL_USAGE_OFF': '1',
                                  'TOOL_FIND_SEMANTIC': '0', 'TOOL_RECIPE': '0', 'TOOL_FIND_MEMORY': '0'},
         capture_output=True, text=True, timeout=120)
 
@@ -676,7 +677,7 @@ def test_cli_from_project_without_root_prints_roots_and_weights(project):
     """
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.tool_.tool_find', 'какой репозиторий CI'],
-        cwd=project.parent, env={'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1',
+        cwd=project.parent, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO), 'TOOL_USAGE_OFF': '1',
                                  'TOOL_FIND_SEMANTIC': '0', 'TOOL_RECIPE': '0', 'TOOL_FIND_MEMORY': '0'},
         capture_output=True, text=True, timeout=120)
 

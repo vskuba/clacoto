@@ -4,6 +4,7 @@
 are from `tmp_path`. What is checked is exactly what holds the logic in this module: the regex
 parsing the directory line, telling a file from a directory and «fresh» from «old».
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -141,7 +142,7 @@ def test_adb_file_pull_reports_file_that_never_landed(monkeypatch, tmp_path):
 def test_adb_file_cli_push_without_local_file_exits_cleanly():
     """Push of a nonexistent file — code 1 and «error:», without a stack and without an adb call."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_file', 'push', '/nonexistent/x.pdf',
-                           '/sdcard/x.pdf'], cwd=str(REPO), env={'PYTHONPATH': str(REPO)},
+                           '/sdcard/x.pdf'], cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error:' in proc.stderr and 'not on the machine' in proc.stderr
 

@@ -1,4 +1,5 @@
 """Tests of the environment layers: the project root is main, the clacoto root — backup."""
+import os
 import shutil
 import subprocess
 import sys
@@ -75,7 +76,7 @@ def test_project_env_is_read_from_a_dot_clacoto_layer(tmp_path):
     (tmp_path / '.clacoto/.env').write_text('CFG_PROBE_OTHER=machine')   # the machine file, other keys
     got = subprocess.run([sys.executable, '-c', 'import config_.config_ as c; print(c.config_get("CFG_PROBE"))'],
                          cwd='/', capture_output=True, text=True,
-                         env={'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin'})
+                         env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin'})
     assert got.stdout.strip() == 'root', got.stderr
 
 
@@ -90,7 +91,7 @@ def test_machine_file_wins_over_app_layers_and_loses_to_env(tmp_path, monkeypatc
                                             'CFG_PROBE2=from-machine\n', encoding='utf-8')
     script = 'import config_.config_ as c\n' \
              'print(c.config_get("CFG_PROBE")); print(c.config_get("CFG_PROBE2"))'
-    base = {'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin',
+    base = {'HOME': os.environ['HOME'], 'PYTHONPATH': str(target.parent), 'PATH': '/usr/bin:/bin',
             'CLACOTO_PROJECT_ROOT': str(tmp_path)}      # the tmp project is the machine file's home
     got = subprocess.run([sys.executable, '-c', script], cwd='/', capture_output=True, text=True, env=base)
     assert got.stdout.split() == ['from-machine', 'from-machine'], got.stderr

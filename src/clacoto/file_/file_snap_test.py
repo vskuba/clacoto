@@ -4,6 +4,7 @@ Everything in `tmp_path`: the JSON is written for real, `.bak` is checked in pla
 and no databases needed — the module memory is the file itself.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -135,7 +136,7 @@ def test_file_snap_cli_show_prints_table(tmp_path):
     path = tmp_path / 'snap.json'
     file_snap_save(str(path), {'widget': '2015101325'})
     proc = subprocess.run([sys.executable, '-m', 'clacoto.file_.file_snap', 'show', str(path)],
-                          cwd=REPO, env={'PYTHONPATH': str(REPO)},
+                          cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert 'widget' in proc.stdout and '2015101325' in proc.stdout

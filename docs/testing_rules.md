@@ -194,7 +194,10 @@ What every session gets, for free:
    them — a test's searches never land in the human's journals;
 3. **the real home watched** — per test by size and mtime (a changed watched file fails the run),
    at the end of the session by content (every move is a line of the end report, including a file
-   that moves on its own).
+   that moves on its own), and by an audit hook (`tests_live_home_guard`) that records every
+   write under the real home's watched subtrees and every subprocess env that drops or spells out
+   the real `HOME`; the session fails listing the offending test ids, with only the toolchain's
+   `__pycache__` / `.pyc` / `.pyc.<pid>` bytecode traffic exempt.
 
 A test that truly needs the machine's real environment opts out with the marker:
 
@@ -202,6 +205,9 @@ A test that truly needs the machine's real environment opts out with the marker:
 @pytest.mark.clacoto_real_env
 def test_reads_the_real_environment(): ...
 ```
+
+The whole-run escape hatch `CLACOTO_TESTS_ALLOW_REAL_HOME=1` mutes the live-HOME guard for a
+deliberate machine-facing run; the per-test allowance is the marker.
 
 **The smoke probes are covered by the same plugin**: `deploy_smoke_env_clean` keeps the caller's
 `HOME`, so under the suite every probe inherits the temporary home and its `~/.cache` writes land
