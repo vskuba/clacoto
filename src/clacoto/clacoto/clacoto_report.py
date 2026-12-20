@@ -146,9 +146,19 @@ def clacoto_report_page_refresh_s() -> int:
     """The page self-read period, seconds (the meta-refresh the layout embeds).
 
     Search: public page refresh period api, meta refresh seconds
+
+    The settings store answers for the knob (key `report.refresh_s`): the env
+    `CLACOTO_STATS_REFRESH` over the stored setting over the documented default 900. Each
+    reader owns its zero of the shared env: the stats spawner reads `0` as the explicit off
+    switch, a page self-reads only on a positive period — a zero reaches the caller as `0`
+    and the layout that embeds the meta tag skips it. An env value that does not parse reads
+    as the default; the stored setting cannot be a half number — the store refused it at the
+    write. The stats-cache constant stays the fallback for a store that is not there.
     """
     from clacoto.clacoto.clacoto_stats_cache import CLACOTO_STATS_PAGE_REFRESH_S  # noqa: PLC0415
-    return CLACOTO_STATS_PAGE_REFRESH_S
+    from clacoto.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
+    return int(config_setting_get('report.refresh_s',
+                                  default=CLACOTO_STATS_PAGE_REFRESH_S))
 
 
 def clacoto_report_sections_contract() -> int:
@@ -288,11 +298,13 @@ def clacoto_report_slots_set(n, who: str = 'dashboard') -> dict:
     Search: public slots cap api, dashboard slots button to base setter, set full-suite slots,
     machine-wide slot number facade.
 
-    The write, the bounds (1..cores), the atomic store next to the slot locks and the
-    `tests.slots.set` journal event are the budget module's own (`tests_budget_slots_set`); this
-    facade fixes `who` and keeps the answer shape — `{ok, message, path}` plus the `old`/`new`
-    effective caps, the `stored` number and `shadowed` (an env override still in force), like the
-    usage apply's flags.
+    The write, the bounds (1..cores) and the change are the budget module's own
+    (`tests_budget_slots_set`), which now stores the cap as the `tests.slots` setting of the one
+    settings store, journals it as the slots doorway's `tests.slots.set` event (kept one release
+    for released plugin copies; the store facade writes `setting.set`) and mirrors the legacy
+    `slots.json` for those copies; this facade fixes `who` and keeps
+    the answer shape — `{ok, message, path}` plus the `old`/`new` effective caps, the `stored`
+    number and `shadowed` (an env override still in force), like the usage apply's flags.
     """
     from clacoto.tests_.tests_budget import tests_budget_slots_set  # noqa: PLC0415 — at call time
     result = tests_budget_slots_set(n, who=who)

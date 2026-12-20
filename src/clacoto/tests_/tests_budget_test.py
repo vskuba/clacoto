@@ -407,7 +407,9 @@ def test_slots_setting_precedence_env_over_stored_over_default(monkeypatch, tmp_
 
 def test_slots_set_bounds_reject_junk_and_write_atomically(monkeypatch, tmp_path):
     """Bounds 1..cores (a value outside is clamped, the answer says so); a non-number is refused;
-    the file is one whole JSON record and no temp sibling survives the write."""
+    the string spelling lands; the legacy `slots.json` mirror is one whole JSON record and no temp
+    sibling survives the write; a value equal to the default stores nothing in the settings store
+    (sparse) — the mirror still lands, as old readers expect."""
     monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
     monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
     monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 8)
@@ -417,12 +419,14 @@ def test_slots_set_bounds_reject_junk_and_write_atomically(monkeypatch, tmp_path
     assert bad['ok'] is False and tb.tests_budget_slot_count() == 8
     assert tb.tests_budget_slots_set('2')['new'] == 2      # the string spelling is the page's form
     raw = json.loads(Path(tb.tests_budget_slots_path()).read_text(encoding='utf-8'))
-    assert raw['slots'] == 2 and raw['who'] == 'cli'
+    assert raw['slots'] == 2 and raw['who'] == 'cli'       # the one-release legacy mirror
     assert [one.name for one in (tmp_path / 'slots').iterdir()] == ['slots.json']
+    assert tb.tests_budget_slots_state()['stored'] is None  # 2 is the default: nothing stored
+    assert tb.tests_budget_slot_count() == 2
 
 
 def test_slots_set_journals_old_new_who(monkeypatch, tmp_path):
-    """Every stored cap lands a `tests.slots.set` event: old→new effective, requested, who."""
+    """Every stored cap lands ONE `tests.slots.set` event: old→new effective, requested, who."""
     monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
     monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
     jot = tmp_path / 'journal.jsonl'
@@ -442,7 +446,48 @@ def test_slots_set_under_an_env_override_stands_shadowed(monkeypatch, tmp_path):
     answer = tb.tests_budget_slots_set(1, who='dashboard')
     assert answer['ok'] and answer['shadowed'] and answer['new'] == 6
     assert 'outranks' in answer['message']
-    assert json.loads(Path(tb.tests_budget_slots_path()).read_text(encoding='utf-8'))['slots'] == 1
+    raw = json.loads(Path(tb.tests_budget_slots_path()).read_text(encoding='utf-8'))
+    assert raw['slots'] == 1 and raw['who'] == 'dashboard'   # the mirror keeps the old record shape
+    assert tb.tests_budget_slots_state()['stored'] == 1
+
+
+def test_the_legacy_mirror_never_outranks_the_store_and_a_reset_stays_default(monkeypatch, tmp_path):
+    """Released plugin copies still read the legacy `slots.json` the setter mirrors; a new read
+    asks the settings store first — a tampered mirror changes nothing and a reset returns the
+    default instead of re-importing the mirror's value."""
+    from clacoto.config_ import config_setting as cs
+    monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    assert tb.tests_budget_slots_set(4, who='dashboard')['new'] == 4
+    mirror = Path(tb.tests_budget_slots_path())
+    assert json.loads(mirror.read_text(encoding='utf-8'))['slots'] == 4
+    mirror.write_text(json.dumps({'slots': 9, 'who': 'someone'}), encoding='utf-8')  # the mirror lies
+    assert tb.tests_budget_slot_count() == 4
+    assert tb.tests_budget_slots_state()['source'] == 'setting'
+    cs.config_setting_reset('tests.slots', env={})
+    assert tb.tests_budget_slot_count() == tb.TESTS_BUDGET_SLOTS
+    assert tb.tests_budget_slots_state()['source'] == 'default'
+
+
+def test_a_legacy_slots_file_is_imported_once_and_reads_go_to_the_store(monkeypatch, tmp_path):
+    """A machine upgrading from the old base: the old `slots.json` lands in the settings store
+    once, the next read answers the setting (a second look at the file is too late), and a reset
+    keeps the default instead of resurrecting the file."""
+    from clacoto.config_ import config_setting as cs
+    monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
+    monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    folder = tmp_path / 'slots'
+    folder.mkdir(parents=True)
+    (folder / 'slots.json').write_text(json.dumps({'slots': 5, 'who': 'owner'}), encoding='utf-8')
+    state = tb.tests_budget_slots_state()
+    assert state['count'] == 5 and state['source'] == 'setting'
+    (folder / 'slots.json').write_text(json.dumps({'slots': 7}), encoding='utf-8')  # too late
+    assert tb.tests_budget_slot_count() == 5
+    cs.config_setting_reset('tests.slots', env={})
+    assert tb.tests_budget_slot_count() == tb.TESTS_BUDGET_SLOTS
+    assert tb.tests_budget_slots_state()['source'] == 'default'
 
 
 def test_acquire_records_branch_and_reports_the_wait(monkeypatch, tmp_path):

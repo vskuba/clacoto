@@ -158,6 +158,16 @@ CLACOTO_JOURNAL_KINDS = {
     # One deploy precheck run's lint debt: per-rule `--full` counts of one repo (the ratchet's
     # trail, `docs/tool_pattern.md`). Machine facts only — rule ids and integer counts.
     'lint.debt': {'text_fields': ('repo',), 'human_fields': ()},
+    # One stored change of a settings knob (the settings store, `config_/config_setting.py`):
+    # the key, the effective old/new values, who asked (cli/dashboard), the source the change
+    # leaves behind. Machine facts — keys, typed values, the env spelling; no people's words.
+    'setting.set': {'text_fields': ('repo', 'key', 'who', 'source', 'source_after', 'env_raw'),
+                    'human_fields': ()},
+    # The legacy spelling of the slots-cap change (`tests_budget` journaled the key under its
+    # own kind before the store): the slots doorway still writes it for one release — released
+    # dashboard plugin copies assert the kind in their dependent suite; the settings facade
+    # writes `setting.set`.
+    'tests.slots.set': {'text_fields': ('repo', 'who', 'source', 'env_raw'), 'human_fields': ()},
 }
 
 # The session / synthetic envelope rules.

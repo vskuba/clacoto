@@ -1,0 +1,101 @@
+"""Tests for `clacoto_settings`: the journalled entrance to the one settings store.
+
+The store keeps values; this facade adds what only the core side may do — the `setting.set`
+events (rule 8) — and is what `cct settings` and the dashboard page actually call. These
+tests point both files (the store, the journal) at scratch paths through their env overrides,
+so nothing here touches the machine.
+"""
+import json
+
+from clacoto.clacoto import clacoto_settings
+from clacoto.clacoto.clacoto_settings import (clacoto_settings_reset, clacoto_settings_set,
+                                              clacoto_settings_state)
+from clacoto.config_ import config_setting as cs
+from clacoto.config_.config_setting import config_setting_get
+
+
+def test_a_stored_change_writes_one_setting_set_event(tmp_path, monkeypatch):
+    """One save, one event: the key, the effective old and new, the who — the whole history line."""
+    journal = _scratch(tmp_path, monkeypatch)
+    answer = clacoto_settings_set({'tests.slots': 4}, who='dashboard', env={})
+    assert answer['ok'] and len(answer['changed']) == 1
+    events = _events(journal)
+    assert len(events) == 1 and events[0]['kind'] == cs.SETTING_SET_KIND
+    payload = events[0]['payload']
+    assert payload['key'] == 'tests.slots' and payload['old'] == 2 and payload['new'] == 4
+    assert payload['stored'] == 4 and payload['source'] == 'setting'
+    assert payload['who'] == 'dashboard' and payload['reset'] is False
+    assert payload['repo'] == 'clacoto'
+
+
+def test_a_no_op_and_a_refusal_write_no_event(tmp_path, monkeypatch):
+    """The journal is history, not noise: a same-value save and a refused save add nothing."""
+    journal = _scratch(tmp_path, monkeypatch)
+    clacoto_settings_set({'tests.slots': 4}, who='cli', env={})
+    before = len(_events(journal))
+    assert clacoto_settings_set({'tests.slots': 4}, who='cli', env={})['changed'] == []
+    assert not clacoto_settings_set({'tests.slots': 999}, who='cli', env={})['ok']
+    assert len(_events(journal)) == before
+
+
+def test_a_stale_etag_refuses_the_batch_and_writes_nothing(tmp_path, monkeypatch):
+    """The conflict path journals nothing: only real changes become history."""
+    journal = _scratch(tmp_path, monkeypatch)
+    stale = clacoto_settings_state(env={})['etag']
+    assert clacoto_settings_set({'tests.slots': 5}, who='other', env={})['ok']
+    answer = clacoto_settings_set({'tests.slots': 6}, who='me', etag=stale, env={})
+    assert answer['conflict'] is True
+    assert len(_events(journal)) == 1                     # only the 'other' change is history
+
+
+def test_a_reset_is_journalled_as_a_reset(tmp_path, monkeypatch):
+    """Resetting to the default is a change — and the event says so."""
+    journal = _scratch(tmp_path, monkeypatch)
+    clacoto_settings_set({'memory.similarity': 0.90}, who='cli', env={})
+    assert clacoto_settings_reset('memory.similarity', who='dashboard', env={})['ok']
+    last = _events(journal)[-1]['payload']
+    assert last['reset'] is True and last['new'] == 0.80 and last['source'] == 'default'
+    assert config_setting_get('memory.similarity', env={}) == 0.80
+
+
+def test_a_journal_that_cannot_be_written_never_cancels_the_save(tmp_path, monkeypatch):
+    """History is soft: a journal turned off loses the event, not the setting."""
+    _scratch(tmp_path, monkeypatch)
+    monkeypatch.setenv('TOOL_USAGE_OFF', '1')
+    assert clacoto_settings_set({'report.refresh_s': 1200}, who='cli', env={})['ok']
+    assert config_setting_get('report.refresh_s', env={}) == 1200
+
+
+def test_the_state_narrows_by_tab_for_the_page(tmp_path, monkeypatch):
+    """The page asks for one tab; the answer carries its rows and the etag for its save."""
+    _scratch(tmp_path, monkeypatch)
+    state = clacoto_settings_state(tab='tests', env={})
+    assert list(state['rows']) == ['tests.slots']
+    assert state['etag'] and state['rows']['tests.slots']['bounds'] == [1, 64]
+
+
+def test_the_cli_entrance_journals_what_the_store_saves(tmp_path, monkeypatch, capsys):
+    """`cct settings set` — the dispatch through this module — lands in the journal too."""
+    journal = _scratch(tmp_path, monkeypatch)
+    assert clacoto_settings._main(['set', 'report.refresh_s', '1200']) == 0
+    capsys.readouterr()
+    assert len(_events(journal)) == 1
+    assert _events(journal)[0]['payload']['who'] == 'cli'
+    assert clacoto_settings._main(['get', 'report.refresh_s']) == 0
+    assert capsys.readouterr().out.splitlines()[-1].split('\t') == ['1200', 'setting']
+
+
+def _scratch(tmp_path, monkeypatch):
+    """Store and journal on scratch paths, writing switched on; the journal file is the answer."""
+    monkeypatch.setenv(cs.CLACOTO_SETTINGS_FILE_ENV, str(tmp_path / 'settings.json'))
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    return journal
+
+
+def _events(journal):
+    """The journalled lines as parsed envelopes; no file — no events."""
+    if not journal.is_file():
+        return []
+    return [json.loads(line) for line in journal.read_text(encoding='utf-8').splitlines()]

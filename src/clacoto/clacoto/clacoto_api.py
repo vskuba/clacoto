@@ -71,7 +71,11 @@ import sys
 # Level 12 added the report page's slots action (`clacoto_report_slots_set`, also dispatched as
 # `slots.set`): the Tests page shows the machine-wide full-suite cap and changes it through the
 # facade, the write, bounds and journal event staying the base's (`tests_.tests_budget`).
-CLACOTO_API_LEVEL = 12
+# Level 13 added the settings facade (`clacoto_settings_state`, `clacoto_settings_set`): the one
+# settings store (key registry, precedence, the sparse file) answers through the core side, so a
+# settings page reads every knob with its source and stores a validated change as one
+# `setting.set` journal event (`config_/config_setting.py`, the universal store beneath).
+CLACOTO_API_LEVEL = 13
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -112,6 +116,8 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_slots_set',
     'clacoto.clacoto.clacoto_report:clacoto_report_summary',
     'clacoto.clacoto.clacoto_report:clacoto_report_usage_apply',
+    'clacoto.clacoto.clacoto_settings:clacoto_settings_set',
+    'clacoto.clacoto.clacoto_settings:clacoto_settings_state',
     'clacoto.clacoto.clacoto_stats_cache:clacoto_report_dir',
     'clacoto.clacoto.clacoto_stats_renderer:CLACOTO_STATS_RENDERER_CONTRACT',
     'clacoto.clacoto.clacoto_stats_renderer:CLACOTO_STATS_RENDERER_GROUP',

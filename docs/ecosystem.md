@@ -602,7 +602,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **12**.
+API level: **13**.
 
 | Name | Address |
 |---|---|
@@ -640,6 +640,8 @@ API level: **12**.
 | `clacoto_report_slots_set` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_summary` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_usage_apply` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_settings_set` | `clacoto.clacoto.clacoto_settings` |
+| `clacoto_settings_state` | `clacoto.clacoto.clacoto_settings` |
 | `clacoto_report_dir` | `clacoto.clacoto.clacoto_stats_cache` |
 | `CLACOTO_STATS_RENDERER_CONTRACT` | `clacoto.clacoto.clacoto_stats_renderer` |
 | `CLACOTO_STATS_RENDERER_GROUP` | `clacoto.clacoto.clacoto_stats_renderer` |

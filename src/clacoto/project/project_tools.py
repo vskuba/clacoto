@@ -808,7 +808,8 @@ def project_tools_main(argv=None) -> int:
 
     if command in ('-h', '--help', 'help'):
         print(f'usage: {project_entry_shown()} <module> [args…]  |  list  |  '
-              f'find "<what you need>"  |  usage  |  stats  |  status  |  init  |  setup  |  migrate',
+              f'find "<what you need>"  |  usage  |  stats  |  status  |  settings  |  '
+              f'init  |  setup  |  migrate',
               file=sys.stderr)
         return 0
     if command == 'init':
@@ -833,6 +834,8 @@ def project_tools_main(argv=None) -> int:
         return project_tools_run('clacoto.tool_.tool_stats', rest, project)
     if command == 'status':
         return project_tools_run('clacoto.clacoto.clacoto_versions', rest, project)
+    if command == 'settings':
+        return project_tools_run('clacoto.clacoto.clacoto_settings', rest, project)
 
     folded = _project_tools_fold_renamed(command)
     if folded != command:

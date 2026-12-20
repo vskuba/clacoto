@@ -44,7 +44,8 @@ from pathlib import Path
 from clacoto.tool_.outcome.outcome_base import (
     OutcomeRecord, outcome_base_stale_tools_all)
 
-# The setting's env name (the one read; the settings store later sits behind the accessor).
+# The env name of the knob — declared in the registry row `memory.similarity` (rule 9 names this
+# file the reader; the store reads the variable, the tests set it).
 OUTCOME_MATCH_SIMILARITY_ENV = 'CLACOTO_MEMORY_SIMILARITY'
 
 # The default `memory.similarity`, calibrated read-only on the machine's real journal 21.12.2026
@@ -74,23 +75,20 @@ _NP = None              # numpy, once, or False when it is not importable (the p
 
 
 def outcome_match_similarity() -> float:
-    """The `memory.similarity` threshold: env `CLACOTO_MEMORY_SIMILARITY` over the calibrated default.
+    """The `memory.similarity` threshold: env over the settings store over the calibrated default.
 
     Search: memory similarity threshold accessor, where the meaning match threshold is read,
     CLACOTO_MEMORY_SIMILARITY precedence, the settings seam for memory.similarity
 
-    The ONE read of the setting — callers never touch the env or the constant. A non-number falls
-    back to the default; a value ≤ 0 switches meaning matching off (`outcome_match_best` then
-    answers None without encoding anything). The shared settings store (tool-loop card 3) plugs in
-    right here between the env and the default — env > setting > default, one seam, nothing else moves.
+    The ONE read of the setting — callers never touch the env, the file or the constant. The store
+    (`config_/config_setting.py`) answers env > setting > default; a non-number env falls back to
+    the default, a number stands as typed (bounds govern the page and the file, not an operator's
+    export), and a value ≤ 0 switches meaning matching off — `outcome_match_best` then answers
+    None without encoding anything.
     """
-    raw = str(os.environ.get(OUTCOME_MATCH_SIMILARITY_ENV, '')).strip()
-    if not raw:
-        return OUTCOME_MATCH_SIMILARITY_DEFAULT
-    try:
-        return float(raw)
-    except ValueError:
-        return OUTCOME_MATCH_SIMILARITY_DEFAULT
+    from clacoto.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
+    return float(config_setting_get('memory.similarity',
+                                    default=OUTCOME_MATCH_SIMILARITY_DEFAULT))
 
 
 def outcome_match_texts(record) -> list[str]:

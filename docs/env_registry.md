@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 171 exact variables and 14 open families.
+The layer declares 172 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -141,6 +141,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLACOTO_JOURNAL_MAX_BYTES` | the live segment size that triggers rotation | `8388608` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_DAYS` | the age cap in days for rotated event journal segments | `90` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_READ` | the cut-over readers read the unified journal; 0 — legacy files only | `1` | no | clacoto/clacoto_journal.py | no | — |
+| `CLACOTO_SETTINGS_FILE` | redirect the settings store file (a test points it at a scratch file); empty — ~/.config/clacoto/settings.json | `~/.config/clacoto/settings.json` | no | config_/config_setting.py | no | — |
 | `CLACOTO_TESTS_TRIGGER` | who launched the pytest session for the tests.run event: integrate / precheck / manual; unset — manual | `manual` | no | tests_/tests_isolation.py | no | — |
 | `CLACOTO_TESTS_BENCH` | run the bench-level tests inside a full run (1 — on); unset — they skip out of the default run unless `-m clacoto_bench` asks | `(empty)` | no | tests_/tests_isolation.py | no | — |
 | `CLACOTO_TESTS_FAST` | the run is a `code_deps_tests` selection — `deploy_integrate` fast test step or the sandbox budget plan (`tests_budget`) sets it (1 — on): the tests.run/tests.memory events carry `fast: true`; unset — a plain run. Set only when the selected paths reached the command, not on a FULL fallback | `(empty)` | no | tests_/tests_isolation.py | no | — |

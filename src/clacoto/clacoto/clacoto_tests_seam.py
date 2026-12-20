@@ -52,6 +52,13 @@ from pathlib import Path
 # The journal target captured at configure (before the env drop and the per-test HOME swaps).
 _CLACOTO_TESTS_SEAM_JOURNAL = None
 
+# The launch-default journal as a string, remembered only when configure's target came from the
+# default layout (no env override). Mid-test writes into THIS path are the D1 violation — a test
+# appending to the real machine journal through a target captured at launch (settings card 3);
+# the gate `_clacoto_tests_seam_writable` skips them. A target named by the call (context
+# `journal`), a target an env override moved, or a target a test patched elsewhere stays writable.
+_CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL = ''
+
 
 def clacoto_tests_seam_subscription() -> dict:
     """The subscription dict the universal seam loads: configure, record, relay, select, caches.
@@ -76,12 +83,15 @@ def clacoto_tests_seam_configure(context) -> None:
     Args:
         context: ``{'home': str, 'cwd': str}`` — the launch home and directory.
     """
-    global _CLACOTO_TESTS_SEAM_JOURNAL
+    global _CLACOTO_TESTS_SEAM_JOURNAL, _CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL
     home = (context or {}).get('home') or os.environ.get('HOME') or str(Path.home())
     try:
         _CLACOTO_TESTS_SEAM_JOURNAL = _clacoto_tests_seam_target(home)
+        _CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL = ('' if _clacoto_tests_seam_env_override()
+                                              else str(_CLACOTO_TESTS_SEAM_JOURNAL))
     except Exception:                        # noqa: BLE001 — a capture must not break configure
         _CLACOTO_TESTS_SEAM_JOURNAL = None
+        _CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL = ''
     try:
         _clacoto_tests_seam_static_trees(context)
     except Exception:                        # noqa: BLE001 — the memo is speed, never law
@@ -112,10 +122,15 @@ def clacoto_tests_seam_record(kind, payload, context) -> None:
                                                  clacoto_journal_append)
     if os.environ.get(CLACOTO_JOURNAL_OFF_ENV) == '1':
         return
-    journal = str((context or {}).get('journal') or '') or _CLACOTO_TESTS_SEAM_JOURNAL
-    if journal is None:                      # configure not run: best-effort from the launch home
-        home = (context or {}).get('home') or os.environ.get('HOME') or str(Path.home())
-        journal = _clacoto_tests_seam_target(home)
+    journal = str((context or {}).get('journal') or '')
+    explicit = journal != ''
+    if not journal:
+        journal = _CLACOTO_TESTS_SEAM_JOURNAL
+        if journal is None:              # configure not run: best-effort from the launch home
+            home = (context or {}).get('home') or os.environ.get('HOME') or str(Path.home())
+            journal = _clacoto_tests_seam_target(home)
+    if not _clacoto_tests_seam_writable(journal, explicit):
+        return                           # the D1 law: a test never touches the real journal
     cwd = (context or {}).get('cwd') or os.getcwd()
     main = _clacoto_tests_seam_main_root(cwd)
     before = os.getcwd()
@@ -160,6 +175,10 @@ def clacoto_tests_seam_relay(child_home, context) -> None:
     if journal is None:                      # no configure (the wrapper CLI): the live environment
         home = (context or {}).get('home') or os.environ.get('HOME') or str(Path.home())
         journal = _clacoto_tests_seam_target(home)
+    if not _clacoto_tests_seam_writable(journal, False):
+        return                               # the D1 law: a relay inside a test never moves events
+                                             # into the real journal (the sandboxed child stays
+                                             # in its own home; the wrapper relays after the run)
     child_journal = _clacoto_tests_seam_target(child_home)
     if child_journal == journal:
         return                               # the child wrote to the surviving target itself
@@ -238,6 +257,39 @@ def clacoto_tests_seam_select(context) -> dict:
     from clacoto.clacoto.code_.code_deps_tests import code_deps_tests_select  # noqa: PLC0415
     ctx = context or {}
     return code_deps_tests_select(ctx.get('root') or '.', base=ctx.get('base') or '')
+
+
+def _clacoto_tests_seam_env_override() -> bool:
+    """Whether an env override moved the journal target away from the default layout.
+
+    Search: core tests seam env override, CLACOTO_JOURNAL_FILE present check.
+    """
+    from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_DIR_ENV,  # noqa: PLC0415
+                                                 CLACOTO_JOURNAL_FILE_ENV)
+    return bool(os.environ.get(CLACOTO_JOURNAL_FILE_ENV)
+                or os.environ.get(CLACOTO_JOURNAL_DIR_ENV))
+
+
+def _clacoto_tests_seam_writable(journal, explicit: bool) -> bool:
+    """Whether a seam event may land in this journal target right now — the D1 law.
+
+    Search: seam write guard pytest phase, tests never write the real journal, setting event
+    from a test stays out of the launch journal
+
+    A test must never append to the real machine journal: the journal's own guard answers None
+    during a test, but a seam write carries an EXPLICIT path (the target captured at launch), so
+    it slips past that guard mid-test — the settings-card bug the tripwire now catches per test.
+    The rule: outside a test phase write freely; inside one, a target the CALLER named for THIS
+    call (a context `journal` — a scratch file) and any target that is not the captured launch
+    default (an env override, a test-patched attribute pointing at a tmp file) stay writable;
+    only the launch-default write is dropped.
+    """
+    if not os.environ.get('PYTEST_CURRENT_TEST'):
+        return True                          # outside a test phase: the suite's own events stand
+    if explicit:
+        return True                          # the call named its own target
+    return not _CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL \
+        or str(journal) != _CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL
 
 
 def _clacoto_tests_seam_target(home) -> Path:

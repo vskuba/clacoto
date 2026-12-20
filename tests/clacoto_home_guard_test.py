@@ -122,11 +122,16 @@ def test_the_tripwire_check_fails_a_real_home_write(tmp_path):
 
 
 def test_the_guard_watches_the_claude_settings_files():
-    """The watched set is the person's settings and entry point; a file that is not there is watched as missing."""
+    """The watched set is the person's settings and entry point; a file that is not there is watched as missing.
+
+    The unified journal rides at the end of both sets — the D1 rule: no test appends to the real
+    journal; the entry is the ledger-derived one, so the check names no path of another owner.
+    """
+    journal = (isolation.CLACOTO_HOME_JOURNAL_FILE,)
     assert isolation.CLACOTO_HOME_GUARD_FILES == ('.claude/settings.json', '.claude/settings.local.json',
-                                                  '.claude/CLAUDE.md', '.claude.json', '.local/bin/cct')
+                                                  '.claude/CLAUDE.md', '.claude.json', '.local/bin/cct') + journal
     assert isolation.CLACOTO_HOME_STRICT_FILES == ('.claude/settings.json', '.claude/settings.local.json',
-                                                   '.claude/CLAUDE.md', '.local/bin/cct')
+                                                   '.claude/CLAUDE.md', '.local/bin/cct') + journal
     assert isolation.tests_isolation_home_state(Path('/no/such/home')) == {rel: None
                                                                   for rel in isolation.CLACOTO_HOME_GUARD_FILES}
 

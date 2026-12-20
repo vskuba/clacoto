@@ -50,10 +50,14 @@ cwd, branch, start), a dead pid's slot is taken over, and so is one older than t
 lives behind the seam the core subscribes to.
 
 The CAP itself is a persisted MACHINE setting (`tests_budget_slots_set`, owner's ask 19.12 — the
-Tests page shows and changes it): `slots.json` lives next to the slot locks in the base's own run
-dir (not `~/.config`, not a project `.env`); precedence `CLACOTO_TESTS_SLOTS` env > the stored
-setting > the default 2; the setter bounds the value into 1..cores, writes it atomically and
-records a `tests.slots.set` journal event (old→new, who=dashboard/cli).
+Tests page shows and changes it): the cap is the `tests.slots` setting of the one settings store
+(`~/.config/clacoto/settings.json`, `config_/config_setting.py`); precedence
+`CLACOTO_TESTS_SLOTS` env > the stored setting > the default 2; the setter bounds the value into
+1..cores, writes it atomically and records a `tests.slots.set` journal event (old→new,
+who=dashboard/cli). For one release it also mirrors the cap into the legacy `slots.json` beside
+the slot locks (the `{slots, set_ts, who}` record released plugin copies still read) — the store
+is the only place a new READ asks; the mirror and its writer go one release after the store
+lands (`_tests_budget_slots_mirror`).
 
     python -m clacoto.tests_.tests_budget            # who holds the full-suite slots now
     python -m clacoto.tests_.tests_budget slots      # the cap, where it comes from, the holders
@@ -71,6 +75,9 @@ import time
 from pathlib import Path
 
 from clacoto.config_.config_env import TESTS_SANDBOX_MARKER_ENV
+from clacoto.config_.config_setting import (config_setting_legacy_import, config_setting_migrated,
+                                            config_setting_path, config_setting_set,
+                                            config_setting_state)
 from clacoto.git_.git_ref import git_ref_branch, git_ref_default_branch
 from clacoto.tests_ import tests_seam
 
@@ -115,10 +122,14 @@ TESTS_BUDGET_REPEAT_S = 120.0
 # land back to back); older remains of a crashed owner are dropped instead.
 TESTS_BUDGET_CORRUPT_S = 120.0
 
-# The machine setting of the cap: `slots.json`, stored next to the slot locks in the base's own
-# run dir (the dir `CLACOTO_TESTS_SLOT_DIR` redirects — never `~/.config`, never a project
-# `.env`). Precedence: the env `CLACOTO_TESTS_SLOTS` > this file > the default 2; the setter
-# bounds the value into 1..cores, writes it atomically and records a `tests.slots.set` event.
+# The LEGACY home of the cap: `slots.json`, kept beside the slot locks for one release after the
+# settings store (config_/config_setting.py, key `tests.slots`) took over — the store reads it
+# ONCE on first sight (the migration marker in the store remembers), and the setter keeps writing
+# it as a compatibility MIRROR for released plugin copies that still read the old record; a new
+# read asks the store only. The mirror and its writer (`_tests_budget_slots_mirror`) are REMOVED
+# one release after the store lands. Precedence stays the law: the env `CLACOTO_TESTS_SLOTS` >
+# the stored setting > the default 2; the setter bounds the value into 1..cores (the machine's
+# cores, tighter than the row's 1..64) and one `tests.slots.set` event records the change.
 TESTS_BUDGET_SLOTS_FILE = 'slots.json'
 
 # The child-env marker of the slot wait (registered in config_env): the seconds a FULL run spent
@@ -355,12 +366,15 @@ def tests_budget_slot_dir(env=None) -> str:
 
 
 def tests_budget_slots_path(env=None) -> str:
-    """The machine setting of the cap: `slots.json`, stored next to the slot locks.
+    """The LEGACY setting file: `slots.json`, kept beside the slot locks for one release.
 
-    Search: where the slots setting file lives, full-suite slots.json path.
+    Search: where the slots setting file lives, full-suite slots.json path, legacy slots file.
 
-    The dir is the one `tests_budget_slot_dir` answers (env `CLACOTO_TESTS_SLOT_DIR` included),
-    so a scratch dir redirects the locks and the setting together.
+    The settings store (`tests.slots`) owns the cap now; this locator stays for the one-time
+    import and for the one-release compatibility mirror the setter writes
+    (`_tests_budget_slots_mirror`) — a released plugin copy still reads that record. The dir is
+    the one `tests_budget_slot_dir` answers (env `CLACOTO_TESTS_SLOT_DIR` included), so a scratch
+    dir redirects the locks and the legacy file together.
     """
     return os.path.join(tests_budget_slot_dir(env), TESTS_BUDGET_SLOTS_FILE)
 
@@ -372,43 +386,49 @@ def tests_budget_slots_state(env=None) -> dict:
 
     Returns:
         dict: `{'count', 'source', 'env_raw', 'stored', 'cores', 'dir', 'path'}` — `source` is
-        `env` (CLACOTO_TESTS_SLOTS shadows everything), `setting` (the stored file) or `default`;
-        `env_raw`/`stored` are the raw values or None, `cores` bounds what the setter may store.
+        `env` (CLACOTO_TESTS_SLOTS shadows everything), `setting` (the stored setting) or
+        `default`; `env_raw`/`stored` are the raw values or None, `cores` bounds what the setter
+        may store, `path` names the settings store file the cap lives in now.
     """
     env = os.environ if env is None else env
-    stored = _tests_budget_slots_stored(env)
+    row = _tests_budget_slots_row(env)
     cores = tests_budget_cores()
-    raw = str(env.get(TESTS_BUDGET_SLOTS_ENV) or '').strip()
-    env_raw = None
-    if raw:
-        try:
-            env_raw = int(raw)
-        except ValueError:
-            env_raw = raw                       # present but not a number: it shadows nothing
+    stored = row['stored']
+    stored = min(max(1, stored), max(1, cores)) \
+        if isinstance(stored, int) and stored >= 1 else None
+    try:
+        env_raw = int(str(row['env_raw']).strip())            # the old shape: a number, else raw
+    except (TypeError, ValueError):
+        env_raw = row['env_raw']                              # present but not a number, or None
+    home = {'cores': cores, 'dir': tests_budget_slot_dir(env), 'path': str(config_setting_path()),
+            'stored': stored, 'env_raw': env_raw}
     if isinstance(env_raw, int) and env_raw >= 1:
-        return {'count': env_raw, 'source': 'env', 'env_raw': env_raw, 'stored': stored,
-                'cores': cores, 'dir': tests_budget_slot_dir(env),
-                'path': tests_budget_slots_path(env)}
+        return {'count': env_raw, 'source': 'env', **home}
     if stored:
-        return {'count': stored, 'source': 'setting', 'env_raw': env_raw, 'stored': stored,
-                'cores': cores, 'dir': tests_budget_slot_dir(env),
-                'path': tests_budget_slots_path(env)}
-    return {'count': max(1, TESTS_BUDGET_SLOTS), 'source': 'default', 'env_raw': env_raw,
-            'stored': stored, 'cores': cores, 'dir': tests_budget_slot_dir(env),
-            'path': tests_budget_slots_path(env)}
+        return {'count': stored, 'source': 'setting', **home}
+    return {'count': max(1, TESTS_BUDGET_SLOTS), 'source': 'default', **home}
 
 
 def tests_budget_slots_set(n, who: str = '', journal_path: str = '', env=None) -> dict:
     """Persist the machine-wide cap on concurrent FULL-suite runs; the answer names what happened.
 
-    Search: set the full-suite slots number, persist slots cap, tests.slots.set journal event.
+    Search: set the full-suite slots number, persist slots cap, tests.slots.set journal event slots.
 
-    The bounds are 1..cores (a value outside is clamped, the answer says so); the write is atomic
-    (`file_write_atomic` — a reader never sees a half file) into `tests_budget_slots_path`. Each
-    move is journaled as a `tests.slots.set` event (`old`→`new`, `who` = dashboard/cli); a journal
-    that cannot be written never cancels the setting. The env `CLACOTO_TESTS_SLOTS` keeps
-    precedence: a stored setting under an env override lands but stays shadowed — the answer names
-    it (`shadowed`) so the caller (the Tests page) can say so honestly.
+    The cap lands in the settings store (key `tests.slots`, `config_/config_setting.py`): the
+    bounds there are 1..64, the machine's cores bound it tighter (1..cores — a value outside is
+    clamped, the answer says so), and one `tests.slots.set` event (`old`→`new`, `who` =
+    dashboard/cli) records the move through the tests seam — the store write is atomic and
+    locked, a journal that cannot be written never cancels the setting. The env
+    `CLACOTO_TESTS_SLOTS` keeps precedence: a stored setting under an env override lands but
+    stays shadowed — the answer names it (`shadowed`) so the caller (the Tests page) can say so
+    honestly.
+
+    While the store is the only place a read asks (`tests_budget_slots_state`), the setter also
+    writes the LEGACY `slots.json` mirror (`_tests_budget_slots_mirror`, `{slots, set_ts, who}`
+    beside the slot locks): released plugin copies still read that record in their own dependent
+    tests, so the mirror stays for ONE RELEASE and is removed together with its writer then. The
+    mirror is written best-effort after the store landed — a legacy write that fails never
+    reports the stored change as lost.
 
     Args:
         n: the requested number of slots (an int or its string spelling).
@@ -417,11 +437,11 @@ def tests_budget_slots_set(n, who: str = '', journal_path: str = '', env=None) -
         env: the environment to read the override from; empty — `os.environ`.
 
     Returns:
-        dict: `{ok, message, path, old, new, who, shadowed}` — `old`/`new` are the EFFECTIVE caps
-        before and after; a non-number answers `{ok: False, message}` without touching anything.
+        dict: `{ok, message, path, old, new, stored, who, shadowed}` — `old`/`new` are the
+        EFFECTIVE caps before and after, `path` names the settings store file; a non-number
+        answers `{ok: False, message}` without touching anything.
     """
     env = os.environ if env is None else env
-    from clacoto.file_.file_write_atomic import file_write_atomic  # noqa: PLC0415 — the shared writer
     before = tests_budget_slots_state(env)
     who = str(who or 'cli')
     try:
@@ -430,24 +450,26 @@ def tests_budget_slots_set(n, who: str = '', journal_path: str = '', env=None) -
         return {'ok': False, 'path': before['path'], 'old': before['count'],
                 'new': before['count'], 'who': who, 'shadowed': before['source'] == 'env',
                 'message': f'not a number of slots: {n!r}'}
-    value = min(max(1, asked), max(1, before['cores']))
-    path = before['path']
-    raw = {'slots': value, 'set_ts': round(time.time(), 3), 'who': who}
-    try:
-        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        file_write_atomic(path, json.dumps(raw) + '\n')
-        os.chmod(path, 0o600)
-    except OSError as err:
-        return {'ok': False, 'path': path, 'old': before['count'], 'new': before['count'],
-                'who': who, 'shadowed': before['source'] == 'env',
-                'message': f'the slots setting could not be written to {path}: {err}'}
+    value = min(max(1, asked), max(1, before['cores']))       # the machine bounds the row
+    answer = config_setting_set({'tests.slots': value}, who=who, env=env)
+    if not answer['ok']:
+        return {'ok': False, 'path': before['path'], 'old': before['count'],
+                'new': before['count'], 'who': who, 'shadowed': before['source'] == 'env',
+                'message': str(answer['errors'].get('tests.slots')
+                               or 'the settings store refused the change')}
+    config_setting_legacy_import('tests.slots', None)   # the store owns the cap now: the marker
+    # stands, so the legacy mirror below is never imported back after a reset
+    os.makedirs(tests_budget_slot_dir(env), mode=0o700, exist_ok=True)  # the cap file lived beside
+    # the slot locks — setting the cap keeps the pool directory standing, as the setter always did
+    _tests_budget_slots_mirror(env, value, who)        # ONE-RELEASE legacy mirror for old readers
     after = tests_budget_slots_state(env)
-    _tests_budget_slots_journal(before, after, value, asked, who, journal_path)
+    if answer['changed']:                                   # one event per real change
+        _tests_budget_slots_journal(before, after, value, asked, who, journal_path)
     note = '' if value == asked else f' (clamped to {value}: the bounds are 1..{before["cores"]} cores)'
     if after['source'] == 'env':
         note += (f' — CLACOTO_TESTS_SLOTS={after["env_raw"]} still outranks the stored setting'
                  ' and is in force until it is cleared')
-    return {'ok': True, 'path': path, 'old': before['count'], 'new': after['count'],
+    return {'ok': True, 'path': after['path'], 'old': before['count'], 'new': after['count'],
             'stored': value, 'who': who, 'shadowed': after['source'] == 'env',
             'message': f'the machine-wide full-suite slot cap is stored as {value}{note}'}
 
@@ -730,40 +752,92 @@ def _tests_budget_branch(cwd) -> str:
         return ''
 
 
-def _tests_budget_slots_stored(env=None):
-    """The stored cap as an int; None when the file is absent, unreadable or out of bounds.
+def _tests_budget_slots_migrate(env=None) -> None:
+    """Bring the old `slots.json` cap into the settings store — the §5 migration, once.
 
-    Search: read the stored slots setting, slots.json parse.
+    Search: slots.json migration into the settings store, one-time import of the slots cap.
+
+    The store's marker says whether the file was already consulted; a missing file marks nothing
+    (a rolled-back build may leave a fresh one — the next read tries again), a junk file marks
+    without landing. A machine that already set the cap online keeps its answer.
+    """
+    env = os.environ if env is None else env
+    if config_setting_migrated('tests.slots'):
+        return
+    path = Path(tests_budget_slots_path(env))
+    if not path.exists():
+        return
+    try:
+        got = int(json.loads(path.read_text(encoding='utf-8')).get('slots'))
+    except (OSError, ValueError, TypeError, AttributeError):
+        got = None
+    config_setting_legacy_import('tests.slots', max(1, got) if got else None)
+
+
+def _tests_budget_slots_row(env=None) -> dict:
+    """The store row of the cap, with the one-time import of the legacy file behind it.
+
+    Search: slots cap settings store row, tests.slots row state.
+    """
+    env = os.environ if env is None else env
+    _tests_budget_slots_migrate(env)
+    return config_setting_state(('tests.slots',), env=env)['rows']['tests.slots']
+
+
+def _tests_budget_slots_stored(env=None):
+    """The stored cap as an int; None when nothing is stored or the stored value is unusable.
+
+    Search: read the stored slots setting, settings store tests.slots stored value.
 
     A value outside 1..cores (a bigger cap stored when the machine had more cores) is clamped,
     not dropped — the setting says what the owner asked for; the cores bound says what today's
     machine can honour.
     """
     env = os.environ if env is None else env
-    try:
-        raw = json.loads(Path(tests_budget_slots_path(env)).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(raw, dict):
-        return None
-    try:
-        got = int(raw.get('slots'))
-    except (TypeError, ValueError):
-        return None
-    if got < 1:
+    got = _tests_budget_slots_row(env)['stored']
+    if not isinstance(got, int) or got < 1:
         return None
     return min(got, max(1, tests_budget_cores()))
+
+
+def _tests_budget_slots_mirror(env, value, who) -> None:
+    """Write the LEGACY `slots.json` mirror beside the slot locks — ONE RELEASE, for old readers.
+
+    Search: legacy slots.json mirror write, slots cap file for old plugin copies, compatibility
+    mirror of the stored cap.
+
+    The settings store (`tests.slots`, `config_/config_setting.py`) owns the cap and is the only
+    place a read asks; this mirror keeps the record shape released dashboard plugin copies still
+    read in their own dependent tests (`{'slots', 'set_ts', 'who'}`, atomic, 0600, in a 0700
+    dir). REMOVAL: delete this helper and its call in `tests_budget_slots_set` one release after
+    the store lands — nothing in the base reads the file back (the store's migration marker
+    stands, so a reset keeps the default). Best-effort: the store already holds the cap, a
+    mirror that cannot be written is history, not a failed setting.
+    """
+    from clacoto.file_.file_write_atomic import file_write_atomic  # noqa: PLC0415 — the shared writer
+    path = tests_budget_slots_path(env)
+    raw = {'slots': value, 'set_ts': round(time.time(), 3), 'who': who}
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        file_write_atomic(path, json.dumps(raw) + '\n')
+        os.chmod(path, 0o600)
+    except OSError:
+        pass                            # history, not a gate — the store already holds the cap
 
 
 def _tests_budget_slots_journal(before, after, value, asked, who, journal_path) -> None:
     """One `tests.slots.set` event for a stored cap: old→new effective, requested, who.
 
-    Search: tests.slots.set journal event, journal slot cap change old new who.
+    Search: tests.slots.set journal event slots, journal slot cap change old new who.
 
     The write goes through the seam (rule 8 — the universal side names no core module): the core
-    subscriber journals it, honoring the off switch and the live target. A missing subscriber or a
-    journal that cannot be written never cancels the setting — the event is history, not a gate.
-    `journal_path`, when given, is the explicit target (tests).
+    subscriber journals it, honoring the off switch, the pytest guard and the live target. The
+    kind is the slots doorway's own legacy `tests.slots.set` (the store's settings facade writes
+    `setting.set`; the journal merges both kinds in the change log) — kept for ONE RELEASE so
+    released dashboard plugin copies see the event they assert in their dependent suite. The
+    payload keeps the slots fields (requested, stored, source, env_raw, shadowed). A missing
+    subscriber or a journal that cannot be written never cancels the setting. `journal_path`,
+    when given, is the explicit target (tests).
     """
     try:
         tests_seam.tests_seam_emit('tests.slots.set',
