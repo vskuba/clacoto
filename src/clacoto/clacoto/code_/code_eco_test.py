@@ -84,6 +84,17 @@ def test_reverse_a_committed_name_is_look_a_fresh_one_stops(tmp_path, monkeypatc
         {'clacoto-foo': 'look', 'clacoto-bar': 'stop'}
 
 
+def test_reverse_walks_the_pyproject_top_level_package(tmp_path, monkeypatch):
+    """A plain library with no src/ floor is walked through its top-level import package."""
+    _eco_file(tmp_path, 'pyproject.toml', '[project]\nname = "clacoto-foo-tools"\n')
+    _eco_file(tmp_path, 'clacoto_foo_tools/__init__.py', '')
+    _eco_file(tmp_path, 'clacoto_foo_tools/mod.py', 'X = "clacoto-foo"\n')
+    monkeypatch.setattr(code_eco, 'code_eco_allow',
+                        lambda path=None: (['clacoto-foo'], []))
+    found = code_eco.code_eco_reverse(tmp_path)
+    assert [(one['name'], one['level']) for one in found] == [('clacoto-foo', 'stop')]
+
+
 def _eco_file(root: Path, rel: str, text: str) -> None:
     spot = root / rel
     spot.parent.mkdir(parents=True, exist_ok=True)

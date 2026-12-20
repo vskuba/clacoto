@@ -255,6 +255,64 @@ def project_is_clacoto(root='.') -> bool:
     return _project_names_layer(base)                   # the layer is a declared dependency
 
 
+def project_code_packages(root='.') -> list:
+    """The top-level import packages the repository's pyproject names and has on disk.
+
+    Search: top-level import package directory, pyproject package discovery, code directory
+    of a plain library repository.
+
+    A repository shaped as a plain library (`pyproject.toml`, a package folder beside it, no
+    `src/` or `.clacoto/`) still has code to check. The package is the top-level folder whose
+    name equals the project's distribution name (normalised to an import name) or a package the
+    setuptools declaration lists, and it holds `__init__.py` at the root. Nothing is invented
+    from the folder list: only a name the manifest declares counts.
+
+    Args:
+        root: the repository root to read; a path or a string.
+
+    Returns:
+        list[str]: the existing package folder names, in manifest order; empty when the
+        manifest is missing, unreadable or names no package folder.
+    """
+    base = Path(root)
+    manifest = base / 'pyproject.toml'
+    if not manifest.is_file():
+        return []
+    try:
+        text = manifest.read_text(encoding='utf-8')
+    except (OSError, UnicodeDecodeError):
+        return []
+    data = _project_pyproject_parse(text)
+    candidates = []
+    project = data.get('project') if isinstance(data, dict) else None
+    if isinstance(project, dict):
+        name = project.get('name')
+        if isinstance(name, str):
+            candidates.append(_project_package_name(name, distribution=True))
+    tool = data.get('tool') if isinstance(data, dict) else None
+    setuptools = tool.get('setuptools') if isinstance(tool, dict) else None
+    if isinstance(setuptools, dict):
+        packages = setuptools.get('packages')
+        if isinstance(packages, list):
+            candidates += [_project_package_name(one) for one in packages
+                           if isinstance(one, str)]
+        elif isinstance(packages, dict):
+            found = packages.get('find')
+            if isinstance(found, dict):
+                include = found.get('include') or []
+                if isinstance(include, list):
+                    candidates += [_project_package_name(one) for one in include
+                                   if isinstance(one, str)]
+    out = []
+    for one in candidates:
+        if not one or one in out:
+            continue
+        folder = base / one
+        if folder.is_dir() and (folder / '__init__.py').is_file():
+            out.append(one)
+    return out
+
+
 def project_layer_label() -> str:
     """The layer folder relative to the root, for hints: `.clacoto/core`, `clacoto`,
     `py_modules`; in Clacoto's own checkout — the folder's own name.
@@ -528,6 +586,29 @@ def _project_in_plugin() -> bool:
 
 def _executable(path: Path) -> bool:
     return path.is_file() and os.access(path, os.X_OK)
+
+
+def _project_pyproject_parse(text: str) -> dict:
+    """Parse a pyproject manifest; absent or broken TOML is an empty manifest."""
+    try:
+        import tomllib
+    except ImportError:                     # Python 3.10: no tomllib — no manifest answer
+        return {}
+    try:
+        data = tomllib.loads(text)
+    except (ValueError, OSError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _project_package_name(name: str, distribution: bool = False) -> str:
+    """A distribution or package-pattern name as the top-level import package word."""
+    value = name.strip()
+    if distribution:
+        value = value.lower().replace('-', '_').replace('.', '_')
+    else:
+        value = value.split('*', 1)[0].split('.', 1)[0].strip().lower()
+    return value if value.isidentifier() else ''
 
 
 if __name__ == '__main__':

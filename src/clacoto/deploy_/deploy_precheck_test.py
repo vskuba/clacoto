@@ -1115,6 +1115,40 @@ def test_alias_wall_holds_the_deploy_on_a_fake_clock(monkeypatch):
 
 # ————— fakes —————
 
+def test_isolation_check_accepts_the_clacoto_tools_entry_point(tmp_path):
+    """A repo with tests and no conftest adopts through its pyproject pytest11 entry point."""
+    repo = _clacoto_tools_repo(tmp_path)
+    assert pc._check_isolation(repo, []) == []
+
+
+def test_plain_library_repo_code_dir_is_the_pyproject_package(tmp_path):
+    """The clacoto-tools shape has no src/ or .clacoto/: the top-level package is its code dir."""
+    repo = _clacoto_tools_repo(tmp_path)
+    assert pc.project_code_packages(repo) == ['clacoto_tools']
+
+
+def test_plain_library_repo_runs_the_code_checks(tmp_path):
+    """Layers, eco, channels and surface walk the top-level package instead of skipping it."""
+    repo = _clacoto_tools_repo(tmp_path)
+    spot = repo / 'clacoto_tools' / 'uses_core.py'
+    spot.write_text('"""Uses the core: one imported name.\n\nSearch: uses core."""\n\n'
+                    'from clacoto.project.project import project_root\n', encoding='utf-8')
+    for check in (pc._check_layers, pc._check_eco, pc._check_channels, pc._check_surface):
+        found = check(repo, None)
+        assert not any(one['level'] == '' and 'skipped' in one['what'] for one in found), \
+            check.__name__
+
+
+def test_plain_library_repo_runs_cyrillic_lint_and_dead_checks(tmp_path):
+    """Terminal and dead-code checks also walk the top-level package instead of reporting missing src."""
+    repo = _clacoto_tools_repo(tmp_path)
+    assert pc._check_cyrillic(repo, None) == []
+    found = pc._check_lint(repo, None)
+    assert not any(one['level'] == '' and 'skipped' in one['what'] for one in found)
+    found = pc._check_dead(repo, ['clacoto_tools/tools_mod.py'])
+    assert not any(one['level'] == '' and 'missing — skipped' in one['what'] for one in found)
+
+
 def _git(cwd, *args, env=None):
     """Local git without global hooks and signatures; does not touch the network."""
     proc = subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',
@@ -1142,6 +1176,39 @@ def _api_write(repo, level, names):
     tuples = ', '.join(repr(one) for one in names)
     spot.write_text(f'"""API."""\nCLACOTO_API_LEVEL = {level}\n'
                     f'CLACOTO_API_NAMES = ({tuples},)\n', encoding='utf-8')
+
+
+# ————— the plain library repo shaped like clacoto-tools —————
+
+def _clacoto_tools_repo(root: Path) -> Path:
+    """A plain library repo shaped like clacoto-tools: package at root, pyproject, no conftest."""
+    repo = root / 'clacoto-tools'
+    package = repo / 'clacoto_tools'
+    (package / 'tests_').mkdir(parents=True)
+    (repo / 'docs').mkdir()
+    (repo / 'README.md').write_text('# Clacoto tools\n', encoding='utf-8')
+    (repo / 'LICENSE').write_text('MIT\n', encoding='utf-8')
+    (package / '__init__.py').write_text('"""The clacoto tools package."""\n', encoding='utf-8')
+    (package / 'tests_' / '__init__.py').write_text('"""The tools tests."""\n', encoding='utf-8')
+    (package / 'tests_' / 'tests_isolation.py').write_text(
+        '"""The isolation plugin shim.\n\nSearch: isolation plugin shim.\n"""\n',
+        encoding='utf-8')
+    (package / 'tools_mod.py').write_text(
+        '"""The tools module: one step.\n\nSearch: tools module, run one step.\n"""\n\n\n'
+        'def tools_mod_run() -> int:\n'
+        '    """Runs one step.\n\n    Search: run one step.\n    """\n    return 1\n',
+        encoding='utf-8')
+    (package / 'tools_mod_test.py').write_text(
+        '"""The tests for the tools module."""\n\n\n'
+        'def test_tools_run_returns_one():\n'
+        '    """The step returns one."""\n    assert 1\n', encoding='utf-8')
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "clacoto-tools"\n'
+        '[project.entry-points.pytest11]\n'
+        '"clacoto_tools.tests_.tests_isolation" = "clacoto_tools.tests_.tests_isolation"\n'
+        '[tool.setuptools.packages.find]\nwhere = ["."]\ninclude = ["clacoto_tools*"]\n',
+        encoding='utf-8')
+    return repo
 
 
 def _notes_module(lead: str) -> str:

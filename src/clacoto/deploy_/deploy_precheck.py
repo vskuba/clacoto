@@ -170,7 +170,8 @@ from clacoto.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from clacoto.git_.git_commit import git_commit_ahead, git_commit_shape
 from clacoto.git_.git_ref import git_ref_branch, git_ref_exists
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
-                               CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR, project_is_clacoto)
+                               CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR,
+                               project_code_packages, project_is_clacoto)
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
 # everything on disk: gate scripts are code too.
@@ -402,8 +403,8 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
     ⚠ A foreign key (a scenario step name, a protocol field) is marked in code with
     `# cyrillic-key: reason` — a mark without a reason **remains** a finding.
     """
-    spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
-             if (base / one).exists()]
+    spots = [base / one for one in _code_dir_names(base, *DEPLOY_PRECHECK_SRCS,
+                                                    DEPLOY_PRECHECK_HOOKS)]
     if not spots:
         return [_note('cyrillic', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
@@ -463,8 +464,7 @@ def _check_lint(base: Path, going) -> list[dict]:
     passed so "changed" means here what it means in `_changed`: committed-but-not-pushed
     code deploys too, and it owes the pattern rules.
     """
-    spots = [one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
-             if (base / one).is_dir()]
+    spots = _code_dir_names(base, *DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
     if not spots:
         return [_note('lint', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
@@ -494,8 +494,7 @@ def _check_debt(base: Path, going) -> list[dict]:
     ⚠ The base counts are the slow half: the base tree is unpacked once per tree hash
     into `~/.cache/clacoto/lint_debt/` and re-linted only when the base moves.
     """
-    spots = [one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
-             if (base / one).is_dir()]
+    spots = _code_dir_names(base, *DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
     if not spots:
         return [_note('debt', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
@@ -753,8 +752,8 @@ def _check_alias(base: Path, going) -> list[dict]:
                     'what': f'`{row.old}` is past its remove_after ({row.remove_after}) — '
                             f'remove it or push the date'})
 
-    spots = [base / one for one in (*DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS, 'scripts')
-             if (base / one).exists()]
+    spots = [base / one for one in _code_dir_names(base, *DEPLOY_PRECHECK_SRCS,
+                                                    DEPLOY_PRECHECK_HOOKS, 'scripts')]
     root_py = base / 'clacoto_path.py'
     files = [one for spot in spots for one in file_walk(spot, ('.py',))]
     if root_py.is_file():
@@ -1208,7 +1207,8 @@ def _check_layers(base: Path, going) -> list[dict]:
     new one blocks. A **test** file stays `look`: test debt does not block the move.
     """
     if not ((base / PROJECT_LEGACY_TOOLS_DIR / 'clacoto').is_dir()
-            or (base / CLACOTO_TOOLS_DIR).is_dir()):
+            or (base / CLACOTO_TOOLS_DIR).is_dir()
+            or project_code_packages(base)):
         return [_note('layers', 'no code directory to walk — skipped')]
 
     return [{'check': 'layers',
@@ -1229,7 +1229,8 @@ def _check_eco(base: Path, going) -> list[dict]:
     manifest, never from this check (`docs/ecosystem.md` §1.1).
     """
     if not ((base / PROJECT_LEGACY_TOOLS_DIR / 'clacoto').is_dir()
-            or (base / CLACOTO_TOOLS_DIR).is_dir()):
+            or (base / CLACOTO_TOOLS_DIR).is_dir()
+            or project_code_packages(base)):
         return [_note('eco', 'no code directory to walk — skipped')]
 
     return [{'check': 'eco', 'level': one['level'],
@@ -1249,7 +1250,7 @@ def _check_channels(base: Path, going) -> list[dict]:
     ledger, this repo's declaration file, installed distributions, and the machine's plugin
     registry — no extension name is known to the check itself.
     """
-    if not any((base / one).is_dir() for one in ('src', 'hooks', 'scripts', 'bin')):
+    if not _code_dir_names(base, 'src', 'hooks', 'scripts', 'bin'):
         return [_note('channels', 'no code directory to walk — skipped')]
 
     return [{'check': 'channels', 'level': one['level'],
@@ -1275,7 +1276,7 @@ def _check_surface(base: Path, going) -> list[dict]:
     """
     if (base / 'src' / 'clacoto' / 'clacoto' / 'clacoto_api.py').is_file():
         return [_note('surface', 'the base repo is the surface itself — skipped')]
-    if not any((base / one).is_dir() for one in ('src', 'hooks', 'scripts', 'bin')):
+    if not _code_dir_names(base, 'src', 'hooks', 'scripts', 'bin'):
         return [_note('surface', 'no code directory to walk — skipped')]
 
     return [{'check': 'surface', 'level': one['level'],
@@ -1418,7 +1419,7 @@ def _check_dead(base: Path, going) -> list[dict]:
     ⚠ Across the whole project we never show them: on a live tree that is 159 findings
     of accumulated debt. A one-off sweep — `python -m code_.code_dead .clacoto`.
     """
-    srcs = [base / one for one in DEPLOY_PRECHECK_SRCS if (base / one).exists()]
+    srcs = [base / one for one in _code_dir_names(base, *DEPLOY_PRECHECK_SRCS)]
     if not srcs:
         return [_note('dead', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
@@ -1787,6 +1788,21 @@ def _show(base: Path, rel: str) -> str:
                           f'{DEPLOY_PRECHECK_BASE}:{rel}'],
                          capture_output=True, text=True, check=False)
     return got.stdout if got.returncode == 0 else ''
+
+
+def _code_dir_names(base: Path, *floors: str) -> list[str]:
+    """The existing code directories to walk: the named layout floors plus a pyproject package.
+
+    Search: code directories to walk, discover a top-level import package, plain library code dir.
+
+    A plain library repo has no `src/` or `.clacoto/` floor: its code is the top-level import
+    package the manifest names, and the checks would skip an empty walk without it.
+    """
+    names = [one for one in floors if (base / one).is_dir()]
+    for one in project_code_packages(base):
+        if one not in names:
+            names.append(one)
+    return names
 
 
 def _note(check: str, what: str) -> dict:

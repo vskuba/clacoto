@@ -178,6 +178,17 @@ def test_format_counts_levels():
     assert 'port `9411`' in text and 'env `CLACOTO_Z`' in text
 
 
+def test_channel_walk_finds_the_pyproject_top_level_package(tmp_path):
+    """A plain library with no src/ floor is scanned through its top-level import package."""
+    _chan_file(tmp_path, 'pyproject.toml', '[project]\nname = "clacoto-x"\n')
+    _chan_file(tmp_path, 'clacoto_x/__init__.py', '')
+    _chan_file(tmp_path, 'clacoto_x/reader.py',
+               'SPOT = Path("~/.cache/baseapp/journal.jsonl")\n')
+    found = code_channel.code_channel_findings(tmp_path, records=[FOREIGN_CORE], foreign=())
+    assert [(one['kind'], one['name'], one['level']) for one in found] == \
+        [('path', '~/.cache/baseapp/journal.jsonl', 'stop')]
+
+
 def _chan_file(root: Path, rel: str, text: str) -> None:
     spot = root / rel
     spot.parent.mkdir(parents=True, exist_ok=True)

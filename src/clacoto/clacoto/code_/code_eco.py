@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from clacoto.file_.file_walk import file_walk
-from clacoto.project.project import project_is_layer_dir
+from clacoto.project.project import project_code_packages, project_is_layer_dir
 from clacoto.clacoto.code_.code_deps import (CODE_DEPS_LOOK, CODE_DEPS_STOP,
                                              CODE_DEPS_SKIP, _allow_entry, _diff_lines,
                                              _level_of, _shown)
@@ -107,11 +107,11 @@ def code_eco_reverse(root='.', base=''):
 
     top = Path(root)
     files = []
-    for spot in CODE_ECO_SPOTS:
-        directory = top / spot
-        if directory.is_dir():
-            files += file_walk(directory, CODE_ECO_SUFFIXES, skip=CODE_DEPS_SKIP,
-                               prune=project_is_layer_dir)
+    spots = [one for one in CODE_ECO_SPOTS if (top / one).is_dir()]
+    spots += [one for one in project_code_packages(top) if one not in spots]
+    for spot in spots:
+        files += file_walk(top / spot, CODE_ECO_SUFFIXES, skip=CODE_DEPS_SKIP,
+                           prune=project_is_layer_dir)
     for rel in CODE_ECO_EXTRA:
         one = top / rel
         if one.is_file():

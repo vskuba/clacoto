@@ -57,6 +57,7 @@ from clacoto.config_.config_channel import (CONFIG_CHANNEL_PATH, CONFIG_CHANNEL_
                                            config_channel_records, config_channel_foreign_names,
                                            config_channel_self_name)
 from clacoto.config_.config_env import CONFIG_ENV_MACHINE_CARRIED, config_env_known
+from clacoto.project.project import project_code_packages
 from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.clacoto.code_.code_deps import (CODE_DEPS_LOOK, CODE_DEPS_STOP, code_deps_is_test)
 
@@ -199,8 +200,10 @@ def code_channel_findings_format(found) -> str:
 
 
 def _code_channel_files(top: Path) -> list:
-    """The walked files: the conventional floors when the tree has them, the root otherwise."""
-    spots = [top / one for one in CODE_CHANNEL_SPOTS if (top / one).is_dir()]
+    """The walked files: the conventional floors and a pyproject package, the root otherwise."""
+    names = [one for one in CODE_CHANNEL_SPOTS if (top / one).is_dir()]
+    names += [one for one in project_code_packages(top) if one not in names]
+    spots = [top / one for one in names]
     if not spots:
         spots = [top]
     out = []
