@@ -377,6 +377,7 @@ def test_tests_page_spec_and_title():
     assert suite['stat_lines'] == ['median', 'p95'] and suite['dur_key'] == 'full'
     assert any('goal' in r for r in suite['refs'])
     assert widgets['fast_cmp']['type'] == 'planned' and widgets['fast_cmp']['from']
+    assert widgets['fast_cmp']['hidden'] is True
     mem = widgets['mem_gauge']
     assert mem['type'] == 'gauge' and mem['items'] == 'mem_runs' and mem['slot'] == 0
     assert mem['limit'] == 'mem_cap_mib' and mem['fallback'] == 3072
@@ -486,6 +487,23 @@ def test_coverage_folder_label_resolves_to_the_repo_it_stands_in(tmp_path):
     tst.tool_stats_tests_coverage_collect([real], rows, data, now=NOW, root=str(repo))
     day = time.strftime('%Y-%m-%d', time.localtime(NOW - 2 * 86400))
     assert data[day]['plugin'] == {'cov_tested': 4, 'cov_total': 8}
+
+
+def test_review_named_planned_blocks_are_hidden_by_default():
+    """Owner 20.12: only the low-value planned blocks the visual review's D4 names are pre-made
+    hidden; every other base widget stays visible by default. Hidden is view state, the spec and
+    its data remain in the model."""
+    from clacoto.tool_.tool_stats import _tool_stats_sections
+    sections = {s['id']: s for s in _tool_stats_sections()}
+    hidden = []
+    for sid, sec in sections.items():
+        for w in sec['widgets']:
+            if w.get('hidden') is True:
+                hidden.append((sid, w['id']))
+    assert set(hidden) == {('clacoto', 'fast_cmp'), ('code_lint', 'stop_look'),
+                           ('code_lint', 'top_files'), ('hooks', 'second_try')}
+    for sid, wid in hidden:
+        assert any(w['id'] == wid for w in sections[sid]['widgets']), wid
 
 # ── implementation details ──────────────────────────────────────────────────
 def _ev(kind, payload, t, repo='clacoto'):

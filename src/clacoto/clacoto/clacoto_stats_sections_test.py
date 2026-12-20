@@ -53,6 +53,19 @@ def test_defaults_fill_group_order_and_title(monkeypatch):
     assert one['description'] == ''           # an optional summary: absent — the title stands alone
 
 
+def test_widget_hidden_default_rides_the_seam(monkeypatch):
+    """A section spec may mark a pre-made block hidden by default; the flag and the data ride
+    discovery/collect unchanged so the dashboard can list it under Add block and never lose it."""
+    reg = _registration(widgets=[{'type': 'kpi', 'metric': 'runs', 'title': 'Runs',
+                                 'hidden': True}])
+    _points(monkeypatch, [_Point('subagents', reg)])
+    found = cs.clacoto_stats_sections()
+    assert found[0]['widgets'][0]['hidden'] is True
+    sec = cs.clacoto_stats_sections_collect({'now': time.time()}, [found[0]])[0]
+    assert sec['widgets'][0]['hidden'] is True
+    assert sec['data']          # the hidden block's buckets are still in the model
+
+
 def test_description_rides_the_seam(monkeypatch):
     """Model 17 (owner 19.12): a declared one-line description passes discovery into the collected
     report-model section — the page reads it next to the title (the dropped `Reset layout` place)."""

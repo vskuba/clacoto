@@ -3233,6 +3233,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'refs': [{'goal': 'suite_p95', 'label': 'goal p95'}],
              'tip_extra': {'metric': 'runs_full', 'label': 'full runs'}},
             {'type': 'planned', 'id': 'fast_cmp', 'title': 'Fast vs full, the same day',
+             'hidden': True,
              'text': 'A narrowed run journals its `fast` marker but no duration of its own, so '
                      'the fast-vs-full bar has no second bar to draw. Implementation: '
                      '`tool_stats_tests` records the partial-suite seconds beside the full ones.',
@@ -3357,11 +3358,13 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'items': 'lint_debt', 'split': '|', 'last': True, 'top': 12,
              'note': 'keys are `rule|repo`; the bar sums the last value of every repo of the rule'},
             {'type': 'planned', 'id': 'stop_look', 'title': 'STOP vs LOOK, run by run',
+             'hidden': True,
              'text': 'The gate counts only the --full LOOK sweep today, so the page cannot show '
                      'what a run blocked outright. Implementation: the lint lane of the deploy '
                      'precheck journals its STOP count beside the LOOK count per run.',
              'from': 'deploy'},
             {'type': 'planned', 'id': 'top_files', 'title': 'Where the debt sits, file by file',
+             'hidden': True,
              'text': 'The journal stores one count per rule per repo — no file paths, so a '
                      'hot-file list would be an invention. Implementation: the lint collector '
                      'keeps a top-file tail beside the per-rule counts.',
@@ -3412,7 +3415,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'sub': {'of': 'searched', 'of_label': 'searched within 10 min'},
              'anchor': 'deny_pipe', 'goal': goals['denies_followed']},
             {'type': 'kpi', 'id': 'second_try', 'label': 'Second try passes',
-             'place': _TILE_PLACE, 'planned': True,
+             'place': _TILE_PLACE, 'planned': True, 'hidden': True,
              'note': 'a silent pass writes no decision row, so the retry that finally worked is '
                      'invisible (implementation: journal the second allow of a cancel-once gate)'},
             {'type': 'kpi', 'id': 'valve_after_deny',

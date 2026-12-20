@@ -33,6 +33,12 @@ resolving to a registration dict (contract 1), or a callable returning one:
 `description` is optional: the dashboard shows it, muted, next to the page title (the line the
 `Reset layout` button left, owner 19.12). A registration that names none renders the title alone.
 
+A widget spec may carry `"hidden": true` to declare a pre-made block hidden by default. The dashboard
+still receives the block in the model (its data is never deleted) and lists it under the page menu's
+**Add block**; the viewer can show it and the choice persists in that browser's layout store. The
+field is optional and additive inside the version 1 contract, so a widget without it is visible by
+default exactly as before.
+
 `collect(window)` reads the extension's own stores and returns the section's per-day buckets in the
 report model's shapes: `data[day][project]` holds the day's numeric metrics (`day` is `YYYY-MM-DD`),
 `items` the static item metadata a `table`/`list`/`funnel` widget reads. `window` carries

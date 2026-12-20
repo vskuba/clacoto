@@ -475,7 +475,10 @@ value present, each with its row count; the active tab narrows the rows, the fil
 within it, and the choice persists in `localStorage`), an optional `hide_zero_cols` (drop table
 columns that are all zero, e.g. a step that
 only ever skipped) / `hide_zero` (drop rows whose named metrics are all zero, e.g. a project with no
-runs and no searches), and a `type` from the vocabulary. A duration stat with nothing measured renders
+runs and no searches), an optional `hidden: true` (declare a pre-made block hidden by default — the
+block and its data stay in the model and the page menu's **Add block** lists it by title and a
+one-line description; the base uses it only for the planned blocks the visual review names as
+low-value: `fast_cmp`, `stop_look`, `top_files`, `second_try`), and a `type` from the vocabulary. A duration stat with nothing measured renders
 `n/a`; a KPI whose previous interval is empty renders a `—` chip. Big numbers render compact (1.66M,
 9.1B) with the exact value in a `title` tooltip; the chosen interval/range/compare/project persist in
 `localStorage` (as does a table's active tab) across the meta refresh so the view does not jump

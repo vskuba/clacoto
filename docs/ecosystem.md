@@ -343,6 +343,14 @@ declare `description` in the registration and discovery folds it into the model 
 The field is optional and additive, so the registration contract stays version 1: a registration
 that names no description renders the title alone.
 
+**`hidden` — a pre-made block hidden by default.** A widget spec may carry `"hidden": true`
+(optional, additive inside contract 1). The block stays in the model with all its data; the
+dashboard's page menu lists it under **Add block** (title plus one-line description) and the
+viewer turns it on. A widget without the field is visible by default, as before; the base's own
+low-value planned blocks name it only where the visual review explicitly calls them low-value
+(`fast_cmp`, `stop_look`, `top_files`, `second_try`). Hidden state persists per page and per
+browser in the same layout store the block placement and chart type use, never in the model.
+
 **`answers` — capability keys (model 32).** A section may declare a list of capability keys it
 answers for, e.g. `["cards"]`. Base pages link to another page by capability key (`target: "cards"`);
 the renderer resolves the key to the first section declaring it, and drops the link when no
