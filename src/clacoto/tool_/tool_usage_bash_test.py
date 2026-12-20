@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from clacoto.tool_ import tool_usage_bash
 from clacoto.tool_.tool_usage_bash import tool_usage_bash_log, tool_usage_bash_runs
 
@@ -9,12 +11,14 @@ ROOT = Path(tool_usage_bash.__file__).resolve().parents[3]
 
 
 def test_module_cli_of_shared_layer_is_a_run():
+    """`python -m` of a layer module is a run of the layer tool, named with its `clacoto.` prefix."""
     runs = tool_usage_bash_runs('cd x && PYTHONPATH=clacoto python3 -m code_.code_import a.py', [ROOT])
     assert _keys(runs) == [('clacoto.code_.code_import', '', 'cli')]
     assert runs[0]['project'] == 'clacoto'
 
 
 def test_imports_in_heredoc_give_module_and_functions():
+    """Imports inside a heredoc script are runs too: the module, and each imported function of it."""
     command = ("cd /p && .venv/bin/python - <<EOF\n"
                "from web_.web_shot import web_shot_capture, web_shot_serve as serve\n"
                "import json\nfrom PIL import Image\nEOF")
@@ -81,6 +85,69 @@ def test_posix_sh_console_relay_in_a_venv_is_recorded_too(tmp_path, monkeypatch)
         ('dsh-board', 'shell-entry', 'script')]
 
 
+def test_declared_plugin_console_script_is_a_plugin_run(monkeypatch):
+    """Data bug (20.12): a plugin CLI installed outside every venv — the machine resolver copy
+    in `~/.local/bin` — left the journal entirely: no `.venv` in the path for the script rule,
+    and the hook's PATH is not the human's, so `which` missed it too. The declaration at the
+    extension point (the registration's/sidecar's `console_scripts`) names the owner: the call
+    is a tool run of the plugin, with the plugin as the run's project."""
+    monkeypatch.setattr(tool_usage_bash, '_tool_usage_bash_declared',
+                        lambda: {'toy-board': 'toy-plugin'})
+    runs = tool_usage_bash_runs('toy-board wait card-7 --timeout 600', [ROOT])
+    assert [(run['name'], run['project'], run['via']) for run in runs] == [
+        ('toy-board', 'toy-plugin', 'script')]
+
+
+def test_declared_console_name_in_a_pipe_is_a_run_once(monkeypatch):
+    """Each pipeline segment's command is seen; the same name twice in one command is one run."""
+    monkeypatch.setattr(tool_usage_bash, '_tool_usage_bash_declared',
+                        lambda: {'toy-board': 'toy-plugin'})
+    runs = tool_usage_bash_runs('toy-board new card "x" | toy-board wait --last | tail -3', [ROOT])
+    assert [(run['name'], run['project'], run['via']) for run in runs] == [
+        ('toy-board', 'toy-plugin', 'script')]
+
+
+def test_declared_console_script_called_by_full_path_is_a_plugin_run(tmp_path, monkeypatch):
+    """The resolver entry is often called by its full path (the `~/.local/bin` rule of the
+    owner's notes): the basename is declared and a runnable file stands there — the plugin's run."""
+    monkeypatch.setattr(tool_usage_bash, '_tool_usage_bash_declared',
+                        lambda: {'toy-board': 'toy-plugin'})
+    entry = tmp_path / 'local' / 'bin' / 'toy-board'
+    entry.parent.mkdir(parents=True)
+    entry.write_text('#!/bin/sh\necho hi\n')
+    entry.chmod(0o755)
+    runs = tool_usage_bash_runs(f'{entry} wait card-7', [ROOT])
+    assert [(run['name'], run['project'], run['via']) for run in runs] == [
+        ('toy-board', 'toy-plugin', 'script')]
+
+
+def test_undeclared_command_with_a_similar_name_is_not_a_plugin_run(tmp_path, monkeypatch):
+    """The seam matches names, not prefixes: a neighbouring script stays invisible to it."""
+    monkeypatch.setattr(tool_usage_bash, '_tool_usage_bash_declared',
+                        lambda: {'toy-board': 'toy-plugin'})
+    other = tmp_path / 'toy-board.extra'
+    other.write_text('#!/bin/sh\necho hi\n')
+    other.chmod(0o755)
+    assert tool_usage_bash_runs(f'{other} wait', [ROOT]) == []
+    assert tool_usage_bash_runs('toy-board-clone wait', [ROOT]) == []
+
+
+def test_declared_name_beats_the_venv_rule_for_the_plugin(tmp_path, monkeypatch):
+    """Where both rules could answer — a declared name that also stands in a venv — the
+    declaration wins: the owner is the plugin that declared it, and the run counts once."""
+    monkeypatch.setattr(tool_usage_bash, '_tool_usage_bash_declared',
+                        lambda: {'toy-board': 'toy-plugin'})
+    venv_bin = tmp_path / 'other-tools' / '.venv' / 'bin'
+    venv_bin.mkdir(parents=True)
+    script = venv_bin / 'toy-board'
+    script.write_text(f'#!{venv_bin}/python3\nfrom src.toy.toy_board import main\n')
+    monkeypatch.setattr(tool_usage_bash.shutil, 'which',
+                        lambda word: str(script) if word == 'toy-board' else None)
+    runs = tool_usage_bash_runs('toy-board wait card-7', [ROOT])
+    assert [(run['name'], run['project'], run['via']) for run in runs] == [
+        ('toy-board', 'toy-plugin', 'script')]
+
+
 def test_venv_bin_sh_that_launches_nothing_is_not_a_run(tmp_path, monkeypatch):
     """An ordinary shell helper in a venv bin (no python, no exec) names no console tool."""
     venv_bin = tmp_path / 'tools' / '.venv' / 'bin'
@@ -127,6 +194,22 @@ def test_log_writes_runs_with_session_of_the_hook(tmp_path, monkeypatch):
     event = json.loads(journal.read_text())
     assert (event['kind'], event['name'], event['session'], event['via']) == ('run', 'clacoto.code_.code_import', 's-1', 'cli')
     assert 'command' not in event and 'a.py' not in journal.read_text()   # no arguments in the journal
+
+
+def test_log_records_a_declared_plugin_console_run(tmp_path, monkeypatch):
+    """A board call from Bash becomes a journal run named for the CLI, owned by the plugin —
+    the event the stats count under Plugin tools (the 20.12 gap: hundreds a day, zero records)."""
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    monkeypatch.setattr(tool_usage_bash, '_tool_usage_bash_declared',
+                        lambda: {'toy-board': 'toy-plugin'})
+    journal = tmp_path / 'usage.jsonl'
+    data = {'session_id': 's-1', 'cwd': str(tmp_path), 'tool_name': 'Bash',
+            'tool_input': {'command': 'toy-board wait card-7 --timeout 600'}}
+    assert tool_usage_bash_log(data, path=str(journal)) == 1
+    event = json.loads(journal.read_text())
+    assert (event['kind'], event['name'], event['project'], event['via'], event['src']) == (
+        'run', 'toy-board', 'toy-plugin', 'script', 'bash')
+    assert 'card-7' not in journal.read_text()                    # no arguments in the journal
 
 
 def test_worktree_runs_count_for_its_project(tmp_path):
@@ -193,6 +276,15 @@ def test_detached_a_machine_without_fork_records_here(monkeypatch):
                         lambda: (_ for _ in ()).throw(OSError('no children here')))
 
     assert tool_usage_bash.tool_usage_bash_detached({'tool_input': {'command': 'ls'}}) is False
+
+
+@pytest.fixture(autouse=True)
+def _no_installed_plugins_in_the_parser(monkeypatch):
+    """The machine's installed plugins must not leak into the parser tests: the seam answers empty.
+
+    Search: bash run tests isolation, declared console names fixture
+    """
+    monkeypatch.setattr(tool_usage_bash, '_tool_usage_bash_declared', lambda: {})
 
 
 def _keys(runs):

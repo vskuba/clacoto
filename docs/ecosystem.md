@@ -194,6 +194,9 @@ extension = {
     "retro_channels": [
         {"name": "my-agent", "tool": "Bash", "out": "^my-agent ask", "in": "^my-agent wait"},
     ],
+    # Optional console names the extension owns (its callable CLI entries, §3.5 rows in plugin mode):
+    # a call of one from the agent's Bash is counted as THIS plugin's tool run in the stats.
+    "console_scripts": ["my-agent"],
 }
 ```
 
@@ -220,10 +223,17 @@ extension = {
 
 The base only **discovers and adds roots**; it names no extension. Wiring an extension's
 hooks/skills from its registration is the extension's side, through the existing name-based
-routes (§2). The one registration field the base *consumes* beyond the roots is `usage_signals`
-(§3.3): `clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers` resolves each
+routes (§2). The registration fields the base *consumes* beyond the roots are two. The
+`usage_signals` (§3.3): `clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers` resolves each
 registration's `"module:func"` reference (pip mode) ∪ the installed plugins' sidecar
-`usage_signals` rows (§3.5, plugin mode), and the decisions report calls them.
+`usage_signals` rows (§3.5, plugin mode), and the decisions report calls them. And the
+`console_scripts` — the bare command names the extension owns:
+`clacoto.clacoto.clacoto_extensions.clacoto_extensions_cli_names` folds the registration field
+(pip mode) ∪ the sidecar rows (§3.5, plugin mode) into one `(name, plugin)` list; the Bash run
+detector (`tool_.tool_usage_bash`) counts a call of a declared name as that plugin's tool run,
+and the stats origin split (`tool_.tool_stats`) reads a run of such a name as a plugin tool. An
+extension's entry often lives outside every venv (a resolver copy in `~/.local/bin`), where no
+path rule could name its owner — the declaration names it; the base itself names no CLI.
 
 **Bridge for the git-cache plugin mode.** A Claude Code plugin is a git repo cached under
 `~/.claude/plugins/cache/…`, *not* pip-installed, so its entry points are not registered
@@ -417,7 +427,8 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
     {"name": "dsh-board", "tool": "Bash", "out": "^dsh-board (new|ask)\\b",
      "in": "^dsh-board (wait|answer|history)\\b"}
   ],
-  "tool_roots": ["scripts"]
+  "tool_roots": ["scripts"],
+  "console_scripts": ["dsh-board"]
 }
 ```
 
@@ -438,6 +449,11 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   configured rows, skipping malformed rows and any name the owner already defined.
   The plugin-mode bridge for the retro OUT/IN hooks: an enabled, clacoto-dependent plugin's
   answers are caught without editing Settings. Only the newest installed record contributes.
+* `console_scripts[]` (optional) — the bare command names the plugin owns (its callable bin
+  entries, services excluded). With the `console_scripts` field of the `clacoto.extensions`
+  registration it forms the one owner resolver `clacoto_extensions_cli_names()` (§3.1): the Bash
+  run detector counts a call of a declared name as that plugin's tool run and the stats origin
+  split reads such a run as a plugin tool. Only the newest installed record contributes.
 
 **Retro records — the core store.** The report's **Retro** section belongs to the base: its
 candidate list is the render of ONE tool-decisions report (`tool_.tool_usage_decisions`), and the

@@ -152,6 +152,32 @@ def test_api_level_helper_is_failure_soft():
     assert ce._api_level(object()) == 0
 
 
+def test_registration_keeps_console_scripts(tmp_path, monkeypatch):
+    """Optional console_scripts keep clean deduplicated names through normalization; junk drops."""
+    _points(monkeypatch, [_Point('ext_one', _registration(tmp_path, console_scripts=[
+        'toy-cli', ' toy-board ', 'toy-board', '', 42, {'no': 'string'}]))])
+    assert ce.clacoto_extensions()[0]['console_scripts'] == ['toy-cli', 'toy-board']
+
+
+def test_cli_names_merge_both_routes_the_entry_point_keeps_the_name(tmp_path, monkeypatch):
+    """A pip registration and a plugin sidecar fold into one owner list; a name declared on
+    both routes belongs to the entry point."""
+    _points(monkeypatch, [_Point('ext_one', _registration(
+        tmp_path, console_scripts=['toy-board', 'pip-only']))])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_console_scripts',
+                        lambda: [('toy-board', 'other-plugin'), ('side-only', 'other-plugin')])
+    assert ce.clacoto_extensions_cli_names() == [
+        ('toy-board', 'ext-one'), ('pip-only', 'ext-one'), ('side-only', 'other-plugin')]
+
+
+def test_cli_names_without_any_declaration_are_empty(monkeypatch):
+    """No extension declares a console name — the resolver is empty too (the base names no CLI)."""
+    _points(monkeypatch, [])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_console_scripts',
+                        lambda: [])
+    assert ce.clacoto_extensions_cli_names() == []
+
+
 class _Point:
     """A stand-in entry point: a name and an object to load (or an exception to raise)."""
 

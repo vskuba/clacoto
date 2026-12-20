@@ -331,6 +331,17 @@ def test_plugin_retro_channels_come_from_the_sidecar(tmp_path, monkeypatch):
     assert cs._plugin_retro_channels() == rows
 
 
+def test_plugin_console_scripts_come_from_the_sidecar(tmp_path, monkeypatch):
+    """The optional console_scripts rows of an enabled plugin's sidecar reach the name resolver
+    with the registry plugin name attached; junk and repeats drop."""
+    _points(monkeypatch, [])
+    _fake_plugin(tmp_path, monkeypatch, sidecar={
+        'contract': 1, 'sections': [], 'console_scripts': ['toy-cli', ' toy-board ', 'toy-board', '', 42]})
+    assert cs.clacoto_stats_plugin_console_scripts() == [('toy-cli', 'fake-ext'), ('toy-board', 'fake-ext')]
+    monkeypatch.setattr(cs, '_plugin_newest_installs', lambda: {})
+    assert cs.clacoto_stats_plugin_console_scripts() == [('toy-cli', 'fake-ext'), ('toy-board', 'fake-ext')]
+
+
 def test_plugin_tool_roots_come_from_the_sidecar(tmp_path, monkeypatch):
     """The optional tool_roots resolve inside the install path — the stats origin reads them."""
     _points(monkeypatch, [])

@@ -74,7 +74,8 @@ interpreter) would silently lose every extension section. The second source is a
      "usage_signals": [{"name": "retro", "path": "scripts",
                         "module": "my_extension.retro", "factory": "usage_signals"}],
      "retro_channels": [{"name": "my-agent", "tool": "Bash",
-                         "out": "^my-agent ask", "in": "^my-agent wait"}]}
+                         "out": "^my-agent ask", "in": "^my-agent wait"}],
+     "console_scripts": ["my-agent"]}
 
 `path` is a plugin-relative directory added to `sys.path` for the import (it must stay inside the
 plugin); `module`/`factory` name the same registration object the entry point resolves to. The
@@ -87,7 +88,11 @@ optional `usage_signals` rows are the plugin-mode half of the one contributed-si
 callable `usage_signals() -> list` of signal records. The optional `retro_channels` rows are
 channel dicts in the `retro.channels` shape; the core retro reader
 (`clacoto.clacoto.clacoto_retro._clacoto_retro_channels_get`) merges them with the owner
-setting, so a plugin-mode install catches its answers without a Settings edit. Only
+setting, so a plugin-mode install catches its answers without a Settings edit. The optional
+`console_scripts` rows are the bare command names the plugin owns (the bin entries callable from
+any cwd); the one name resolver `clacoto_extensions.clacoto_extensions_cli_names` hands them to
+the Bash run detector (`tool_.tool_usage_bash`) and the stats origin split, so a plugin CLI run
+called from Bash is counted as that plugin's tool run. Only
 ENABLED installed plugins are read (the `clacoto_path` settings decision, the same one the plugin
 floors use). Entry points win a duplicate section id; the sidecar fills what they cannot see.
 
@@ -226,6 +231,37 @@ def clacoto_stats_plugin_tool_roots() -> list:
         list[str]: absolute existing directories, deduplicated, in registry order.
     """
     return [str(floor) for floor, _name in clacoto_stats_plugin_tool_root_rows()]
+
+
+def clacoto_stats_plugin_console_scripts() -> list:
+    """`(command name, plugin name)` rows the installed enabled plugins declare in their sidecar (plugin mode).
+
+    Search: plugin console scripts sidecar, which plugin declares a CLI name, console names
+    plugin mode, bin command ownership plugin.
+
+    The optional `console_scripts` of `.clacoto/stats_sections.json` — bare command names the
+    plugin owns, the same declaration the `clacoto.extensions` entry point carries for a pip
+    install. The plugin's entry often lives OUTSIDE any venv (the machine resolver of 16.12,
+    `~/.local/bin/dsh-board`), so no path rule can name its owner — the declaration does. The
+    one resolver `clacoto_extensions.clacoto_extensions_cli_names` merges both routes for the Bash
+    run detector (`tool_.tool_usage_bash`) and the stats origin split. Read newest-install-only,
+    like the tool roots; failure-soft, and the base names no plugin — the registry does.
+
+    Returns:
+        list[tuple[str, str]]: command name with the registry name of its plugin, deduplicated
+        by name, in registry order.
+    """
+    out, seen = [], set()
+    newest = _plugin_newest_installs()
+    for name, install, data in _plugin_sidecars():
+        if newest and newest.get(name, install) != install:
+            continue                     # a stale record of a plugin the registry lists newer
+        for row in data.get('console_scripts') or []:
+            cli = row.strip() if isinstance(row, str) else ''
+            if cli and cli not in seen:
+                seen.add(cli)
+                out.append((cli, name))
+    return out
 
 
 def clacoto_stats_plugin_usage_signals() -> list:

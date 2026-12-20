@@ -15,6 +15,10 @@ found tool. A module counts as a tool only if its file lies in the `clacoto` roo
 or in the project's `.clacoto/` (in un-migrated ones — in `src/`; the hook's own directory and the `cd`
 in the command), — the standard
 library and third-party packages (`json`, `pytest`, `PIL`) filter themselves out, without lists.
+A second blind spot closed on 20.12: a plugin's own console command installed outside every venv
+(a resolver copy in `~/.local/bin`) is owned by no path rule — its name the plugin declares at the
+extension point (`console_scripts`, `docs/ecosystem.md` §3.1), and a call of it is journaled as a
+tool run of that plugin.
 
 ⚠ The hook does not see the return code (the bridge does not pass `PostToolUseFailure`), so such
 events have no `rc` — for the stats this is "was run", not "passed". The exact `rc` is written by the project's bin-script;
@@ -128,7 +132,12 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
         project = _tool_usage_bash_project(module, bases)
         if project:
             add(module, project, 'import')
+    declared = _tool_usage_bash_declared()
     for _env, word in _SEGMENT.findall(text):
+        plugin = _tool_usage_bash_declares(word, declared)
+        if plugin:
+            add(Path(word).name, plugin, 'script')
+            continue
         project = _tool_usage_bash_script(word)
         if project:
             add(Path(word).name, project, 'script')
@@ -343,6 +352,44 @@ def _tool_usage_bash_names(names: str) -> list:
         if name and name != '*' and name.isidentifier():
             out.append(name)
     return out
+
+
+def _tool_usage_bash_declared() -> dict:
+    """The console names installed extensions declare, keyed to the plugin that owns each — the seam, failure-soft.
+
+    Search: plugin declared console names, plugin CLI owner for bash runs
+
+    A plugin's entry often lives OUTSIDE every venv (the machine resolver of 16.12, a copy in
+    `~/.local/bin`), and the hook's PATH is not the human's — the venv path rule can name no
+    owner there, and `which` alone lost a plugin CLI called from Bash entirely (the stats gap
+    of 20.12: hundreds of board calls a day, zero journal records). What the plugin declares at
+    the extension point (`docs/ecosystem.md` §3.1, the `console_scripts` of the registration or
+    sidecar) is the authority; the base itself names no CLI.
+
+    Returns:
+        dict: `{command name: plugin name}`; empty when discovery finds nothing or fails.
+    """
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_cli_names
+        return dict(clacoto_extensions_cli_names())
+    except Exception:  # noqa: BLE001 — no discovery here: no declared names, the old rules stand
+        return {}
+
+
+def _tool_usage_bash_declares(word: str, declared: dict) -> str:
+    """The plugin that declared the command `word` calls; empty — not a declared console name.
+
+    A bare word is a PATH call — the declaration answers on its own, no `which` (the hook's PATH
+    is not the human's). A word with a slash calls a file: still the declared command when a
+    file of that name actually stands there and is runnable — the resolver entry of 16.12 is
+    often called by its full `~/.local/bin` path.
+    """
+    if not declared:
+        return ''
+    if '/' not in word:
+        return declared.get(word, '')
+    name = Path(word).name
+    return declared[name] if name in declared and shutil.which(word) else ''
 
 
 def _tool_usage_bash_script(word: str) -> str:

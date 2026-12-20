@@ -113,15 +113,20 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 38  # 38: the dashboard-review base batch: only registry current projects are
-                              #     offered (foreign checkouts are the external bucket, old core the
-                              #     legacy one); card retro records merge through the extension seam;
-                              #     memory.draft rows carry project/cwd at write time and searchlog
-                              #     items carry numeric confidence with unknown/weak/none/confident;
-                              #     Time names shell-token heads; lint rules retire at the latest
-                              #     snapshot and lint repos carry rows plus first-measurement metadata;
-                              #     tool item meta carries use days and band.
-                              # 37: the guard-rail pages (dashboard-ux redesign 21.12): the four
+TOOL_STATS_MODEL_VERSION = 39  # 39: the origin split reads the declared console names — a dotless
+                               #     run name owned through the extension point (`console_scripts`,
+                               #     docs/ecosystem.md §3.1) classifies as an extension tool; the
+                               #     Bash detector journals such calls as the plugin's runs too
+                               #     (the plugin-CLI stats gap of 20.12)
+                               # 38: the dashboard-review base batch: only registry current projects are
+                               #     offered (foreign checkouts are the external bucket, old core the
+                               #     legacy one); card retro records merge through the extension seam;
+                               #     memory.draft rows carry project/cwd at write time and searchlog
+                               #     items carry numeric confidence with unknown/weak/none/confident;
+                               #     Time names shell-token heads; lint rules retire at the latest
+                               #     snapshot and lint repos carry rows plus first-measurement metadata;
+                               #     tool item meta carries use days and band.
+                               # 37: the guard-rail pages (dashboard-ux redesign 21.12): the four
                               #     pages — Tests, Hooks & gates, Code lint, Deploy — speak the same
                               #     contract as the Overview (verdict + `flags` + goal tiles +
                               #     declarative charts); `deploy` day buckets carry `reasons`
@@ -3752,8 +3757,11 @@ def _tool_stats_origin_resolver(modules: set):
     The journal key of a layer tool carries NO `clacoto.` prefix (`tool_usage_name_key` strips
     it) while the inventory folds the src layout WITH it — the two spaces are folded to one
     (data bug 2): a bare `jira_.jira_api` answers as a layer module, not as a project tool.
-    A dotless console name (`dsh-board`) matches an executable shim in an installed extension
-    plugin's `bin/` (or the base checkout's `bin/`). Everything else is a project tool. The
+    A dotless console name (`dsh-board`) matches a command the extension DECLARES at the
+    extension point (`console_scripts`, `clacoto_extensions_cli_names` — the plugin's entry
+    often lives outside every venv and registry bin listing, the stats gap of 20.12), or an
+    executable shim in an installed extension plugin's `bin/` (or the base checkout's `bin/`).
+    Everything else is a project tool. The
     base names no extension: the namespaces come from the discovered registrations only.
     Failure-soft: a discovery problem degrades to the layer/project split.
     """
@@ -3763,6 +3771,12 @@ def _tool_stats_origin_resolver(modules: set):
         if one.startswith(TOOL_USAGE_LAYER_PREFIX):
             layer_modules.add(one[len(TOOL_USAGE_LAYER_PREFIX):])
     ext_modules, ext_bins, base_bins = set(), set(), set()
+    ext_cli = set()
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_cli_names  # noqa: PLC0415
+        ext_cli = {name for name, _plugin in clacoto_extensions_cli_names()}
+    except Exception:  # noqa: BLE001 — declared names are a label too; the old rules stand
+        pass
     try:
         from clacoto.clacoto.clacoto_stats_sections import _plugin_sidecars  # noqa: PLC0415
         from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows  # noqa: PLC0415
@@ -3797,7 +3811,7 @@ def _tool_stats_origin_resolver(modules: set):
             if cand in ext_modules:
                 return 'extension'
         if '.' not in key:
-            if key in ext_bins:
+            if key in ext_cli or key in ext_bins:
                 return 'extension'
             if key in base_bins:
                 return 'layer'

@@ -29,6 +29,7 @@ resolving to a registration dict (contract 1):
         "retro_channels": [                # optional retro OUT/IN channel rows
             {"name": "my-agent", "tool": "Bash", "out": "^my-agent ask", "in": "^my-agent wait"},
         ],
+        "console_scripts": ["my-agent"],   # optional CLI names the extension owns (§3.1)
     }
 
 Discovery is failure-soft (the `claude_plugin_ext` rule): a missing, broken or throwing
@@ -44,7 +45,11 @@ resolver `tool_find_roots.tool_find_roots_extension_rows`), `usage_signals` — 
 called here (`clacoto_extensions_usage_signal_providers()`) so a pip-installed extension's contributed
 signals reach the decisions report (`tool_.tool_usage_decisions`) in a consumer venv — and
 `retro_channels`, the extension's OUT/IN channel rows merged by the core retro reader
-next to the owner's `retro.channels` setting (owner rows win a duplicate name). Wiring
+next to the owner's `retro.channels` setting (owner rows win a duplicate name). A fourth field
+is consumed for run counting: `console_scripts`, the bare CLI names the extension owns, resolved
+by `clacoto_extensions_cli_names()` so the Bash detector (`tool_.tool_usage_bash`) and the stats
+origin split (`tool_.tool_stats`) count a plugin's console run as the plugin's tool run — the
+base names no CLI itself, the declaration does. Wiring
 hooks/skills from a registration stays the extension's side.
 `clacoto_extensions_report()` keeps the skipped registrations too, each with its reason —
 what `cct status` (`clacoto.clacoto.clacoto_versions`) prints so a mismatch is never silent.
@@ -90,7 +95,8 @@ def clacoto_extensions() -> list:
 
     Returns:
         list: one dict per usable extension — `{name, contract, min_base_version,
-        min_api_level, tool_roots, hooks_floor, scripts_floor, skills, usage_signals}`.
+        min_api_level, tool_roots, hooks_floor, scripts_floor, skills, usage_signals,
+        retro_channels, console_scripts}`.
         `tool_roots` are resolved `Path`s that exist as directories; the floors/skills are
         strings or empty. A broken entry point, an unknown contract, a duplicate name, a
         too-new `min_base_version` or a too-new `min_api_level` drops the extension —
@@ -183,6 +189,46 @@ def clacoto_extensions_usage_signal_providers() -> list:
             seen_refs.add(ref)
             rows.append({'name': name or ref, 'mode': 'plugin sidecar', 'ref': ref,
                          'call': call, 'error': error})
+    except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_path)
+        pass
+    return rows
+
+
+def clacoto_extensions_cli_names() -> list:
+    """The declared `console_scripts` names of installed extensions, both install modes — the one resolver.
+
+    Search: plugin declared console names, extension CLI name ownership, plugin console scripts discovery.
+
+    The CLI-ownership seam of `docs/ecosystem.md` §3.1: the `console_scripts` field of the
+    `clacoto.extensions` registrations (the pip mode, this module) ∪ the `console_scripts` rows
+    of the installed plugins' sidecar (the plugin mode, served by
+    `clacoto_stats_plugin_console_scripts`). A name discovered on both routes yields one row,
+    owned by the entry point's plugin. The consumers are the Bash run detector
+    (`tool_.tool_usage_bash` — a bare command of a declared name is that plugin's tool run,
+    the plugin's bin often living outside every venv where no path rule could name its owner)
+    and the stats origin split (`tool_.tool_stats._tool_stats_origin_resolver`). Failure-soft
+    both routes; the base names no plugin — no declaration, an empty list.
+
+    Returns:
+        list[tuple[str, str]]: `(command name, plugin name)`, in discovery order, deduplicated
+        by name.
+    """
+    rows, seen = [], set()
+    try:
+        extensions = clacoto_extensions()
+    except Exception:  # noqa: BLE001 — a broken pip discovery still leaves the plugin mode
+        extensions = []
+    for extension in extensions:
+        for cli in extension.get('console_scripts') or []:
+            if cli not in seen:
+                seen.add(cli)
+                rows.append((cli, str(extension.get('name') or '')))
+    try:
+        from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_plugin_console_scripts
+        for cli, name in clacoto_stats_plugin_console_scripts():
+            if cli not in seen:
+                seen.add(cli)
+                rows.append((cli, name))
     except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_path)
         pass
     return rows
@@ -448,7 +494,21 @@ def _normalize(registration, fallback_name: str) -> dict | None:
             'scripts_floor': str(registration.get('scripts_floor') or ''),
             'skills': str(registration.get('skills') or ''),
             'usage_signals': str(registration.get('usage_signals') or ''),
-            'retro_channels': _retro_channels(registration.get('retro_channels'))}
+            'retro_channels': _retro_channels(registration.get('retro_channels')),
+            'console_scripts': _console_scripts(registration.get('console_scripts'))}
+
+
+def _console_scripts(value) -> list:
+    """A registration's optional `console_scripts`: clean bare command names, junk and duplicates drop."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    out, seen = [], set()
+    for one in value:
+        name = one.strip() if isinstance(one, str) else ''
+        if name and name not in seen:
+            seen.add(name)
+            out.append(name)
+    return out
 
 
 def _retro_channels(value) -> list:

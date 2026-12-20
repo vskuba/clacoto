@@ -1279,6 +1279,39 @@ def test_model_tools_carry_per_tool_use_days_and_band(tmp_path):
     assert sum(1 for m in meta.values() if m.get('use_days')) == 3
 
 
+def test_model_origin_declared_console_script_names_the_plugin(tmp_path, monkeypatch):
+    """Data bug (20.12): a plugin's console entry has no inventory module, no venv, sometimes no
+    installed bin listing — the DECLARATION at the extension point is what owns the tool. A
+    dotless run of a declared `console_scripts` name reads as Plugin (model 39); a plugin module
+    run through `cct <module>` splits there too; universal and project tools keep their buckets."""
+    root = tmp_path / 'extroot'
+    (root / 'dsh_').mkdir(parents=True)
+    (root / 'dsh_' / 'dsh_board.py').write_text('def board():\n    pass\n', encoding='utf-8')
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions', lambda: [{
+        'name': 'fake-plugin', 'tool_roots': [], 'console_scripts': ['toy-board']}])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_console_scripts',
+                        lambda: [])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_tool_root_rows',
+                        lambda: [(root, 'fake-plugin')])
+    monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections._plugin_sidecars',
+                        lambda: [('fake-plugin', str(tmp_path / 'install'), {})])
+    names = ['toy-board', 'dsh_.dsh_board', 'clacoto.tool_.tool_stats', 'proj_.own_tool']
+    usage = _write(tmp_path, 'usage.jsonl', [
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(tmp_path / 'proj'), 'name': n, 'rc': 0, 'sec': 1.0} for n in names])
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
+                             missing_path=_write(tmp_path, 'm.jsonl', []),
+                             journal_path=_write(tmp_path, 'j.jsonl', []),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
+    assert meta['toy-board']['origin'] == 'extension'
+    assert meta['dsh_.dsh_board']['origin'] == 'extension'
+    assert meta['tool_.tool_stats']['origin'] == 'layer'
+    assert meta['proj_.own_tool']['origin'] == 'project'
+    m = _tool_stats_aggregate(model, 'tools', model['days'])['metrics']
+    assert m['extension_runs'] == 2 and m['layer_runs'] == 1 and m['project_runs'] == 1
+
 def test_model_origin_reads_the_current_floor_for_bare_run_names(tmp_path):
     """Data bug 2: a bare journal key of a layer module reads Universal, not a frozen Project.
 
