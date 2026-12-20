@@ -3,8 +3,8 @@ import asyncio
 
 import pytest
 
-from clacoto.browser.scenario import browser_scenario_step as step
-from clacoto.browser.scenario.browser_scenario import BROWSER_SCENARIO_ACTIONS, BrowserScenarioStep
+from clacoto_tools.browser.scenario import browser_scenario_step as step
+from clacoto_tools.browser.scenario.browser_scenario import BROWSER_SCENARIO_ACTIONS, BrowserScenarioStep
 
 
 def test_action_declared_in_schema():

@@ -6,7 +6,7 @@ event each client message gives birth to (and whether it gives birth to a spare 
 """
 import asyncio
 
-import clacoto.browser.browser_view_input as view_input
+import clacoto_tools.browser.browser_view_input as view_input
 
 
 # ————— address —————

@@ -14,7 +14,7 @@ shape is the git convention (a short subject, a blank line before the body); a l
 project adds (a subject must be English) is passed in as a regex, not baked in here. Nothing is
 committed or amended — these are readings.
 """
-from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
+from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
 
 # Subject length cap of a commit — the git convention.
 GIT_COMMIT_SUBJECT_MAX = 72

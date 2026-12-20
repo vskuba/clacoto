@@ -38,7 +38,7 @@ import argparse
 import re
 import sys
 
-from clacoto.file_.file_walk import file_walk
+from clacoto_tools.file_.file_walk import file_walk
 
 # SQL pot inside python strings: quotes and concatenation are cut away before
 # parsing, else `'…(a, ' 'b)…'` gives column `a` and the stub `` `b``.

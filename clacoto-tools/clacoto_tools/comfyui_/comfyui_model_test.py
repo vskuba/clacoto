@@ -11,8 +11,8 @@ import struct
 
 import pytest
 
-import clacoto.comfyui_.comfyui_model as model_mod
-from clacoto.comfyui_.comfyui_model import comfyui_model_get, comfyui_model_present
+import clacoto_tools.comfyui_.comfyui_model as model_mod
+from clacoto_tools.comfyui_.comfyui_model import comfyui_model_get, comfyui_model_present
 
 # The safetensors header: 8 bytes of length + JSON; then — an arbitrary body.
 ST_HEAD = b'{"meta":{}}'

@@ -28,8 +28,8 @@ import re
 import tempfile
 import time
 
-from clacoto.adb_.adb_app import adb_app_current
-from clacoto.adb_.adb_ui import adb_ui_nodes, adb_ui_text
+from clacoto_tools.adb_.adb_app import adb_app_current
+from clacoto_tools.adb_.adb_ui import adb_ui_nodes, adb_ui_text
 
 # Waiting for rest: the ceiling and the pause between measurements. The measurement itself takes
 # about a second, there is no way to poll more often; the ceiling is for a transition animation, not for

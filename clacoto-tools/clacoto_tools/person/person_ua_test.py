@@ -7,8 +7,8 @@ import random
 import re
 import sys
 
-import clacoto.person.person_ua as ua_module
-from clacoto.person.person_ua import (
+import clacoto_tools.person.person_ua as ua_module
+from clacoto_tools.person.person_ua import (
     PERSON_UA_FIRST_F,
     PERSON_UA_FIRST_M,
     PERSON_UA_LAST,
@@ -141,7 +141,7 @@ def test_last_names_are_stored_masculine():
 
 def test_cli_prints_requested_count_of_names(monkeypatch, capsys):
     """CLI: `count` lines of the form «Ім'я Прізвище  (m|f)», return code 0."""
-    monkeypatch.setattr(sys, 'argv', ['clacoto.person.person_ua', '5'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.person.person_ua', '5'])
     assert ua_module._main() == 0
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 5
@@ -151,14 +151,14 @@ def test_cli_prints_requested_count_of_names(monkeypatch, capsys):
 
 def test_cli_zero_count_still_prints_one_name(monkeypatch, capsys):
     """`max(1, count)`: zero — one line, not empty output."""
-    monkeypatch.setattr(sys, 'argv', ['clacoto.person.person_ua', '0'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.person.person_ua', '0'])
     ua_module._main()
     assert len(capsys.readouterr().out.splitlines()) == 1
 
 
 def test_cli_gender_flag_and_seed_replay(monkeypatch, capsys):
     """`--gender f --seed …`: female lines only, and the same seed — the same output."""
-    monkeypatch.setattr(sys, 'argv', ['clacoto.person.person_ua', '4', '--gender', 'f', '--seed', '123'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.person.person_ua', '4', '--gender', 'f', '--seed', '123'])
     ua_module._main()
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 4

@@ -15,9 +15,9 @@ from types import SimpleNamespace
 
 import httpx
 
-import clacoto.insta_.insta_ as insta_mod
-import clacoto.web_.web_insta as web_insta_mod
-from clacoto.web_.web_insta import WEB_INSTA_UA
+import clacoto_tools.insta_.insta_ as insta_mod
+import clacoto_tools.web_.web_insta as web_insta_mod
+from clacoto_tools.web_.web_insta import WEB_INSTA_UA
 
 INSTA_FILE = str(Path(insta_mod.__file__).resolve())
 

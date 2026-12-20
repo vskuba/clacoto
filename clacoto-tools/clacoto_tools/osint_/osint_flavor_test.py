@@ -7,8 +7,8 @@ sweep order.
 import httpx
 import pytest
 
-import clacoto.osint_.osint_flavor as flavor
-from clacoto.osint_.osint_flavor import osint_flavor_probe, osint_flavor_sweep
+import clacoto_tools.osint_.osint_flavor as flavor
+from clacoto_tools.osint_.osint_flavor import osint_flavor_probe, osint_flavor_sweep
 
 
 # ————— request and classes —————

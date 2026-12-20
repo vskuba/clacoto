@@ -9,8 +9,8 @@ import subprocess
 
 import pytest
 
-import clacoto.web_.web_unit as unit
-from clacoto.web_.web_unit import WEB_UNIT_TIMEOUT, web_unit_run
+import clacoto_tools.web_.web_unit as unit
+from clacoto_tools.web_.web_unit import WEB_UNIT_TIMEOUT, web_unit_run
 
 _HAS_NODE = shutil.which('node') is not None
 

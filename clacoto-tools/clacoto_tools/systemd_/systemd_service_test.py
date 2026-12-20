@@ -8,7 +8,7 @@ and the whole seam is `systemd_unit_install` with `skip_unchanged`, not a second
 import time
 from types import SimpleNamespace
 
-from clacoto.systemd_.systemd_service import systemd_service_install
+from clacoto_tools.systemd_.systemd_service import systemd_service_install
 
 _NOW = 1700000000
 _TEXT = '[Service]\nExecStart=/stable/bin/clacoto-x serve\n'
@@ -78,7 +78,7 @@ def test_install_seam_is_the_unit_installer_with_skip(tmp_path, monkeypatch):
 
     Search: unit install seam delegates skip unchanged one mechanics
     """
-    import clacoto.systemd_.systemd_service as seam
+    import clacoto_tools.systemd_.systemd_service as seam
 
     seen = {}
 

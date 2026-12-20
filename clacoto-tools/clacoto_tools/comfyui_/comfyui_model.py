@@ -40,7 +40,7 @@ def comfyui_model_present(models_dir: str, pattern: str, *,
         file'. Integrity is checked by `file_check`: an empty file, a stub, a
         header that does not match the extension.
     """
-    from clacoto.file_.file_check import file_check
+    from clacoto_tools.file_.file_check import file_check
     found = []
     for path in sorted(glob_.glob(os.path.join(models_dir, pattern))):
         chk = file_check(path)
@@ -92,7 +92,7 @@ def comfyui_model_get(folder: str, url: str, *, name: str = '', size: int = 0,
         {'intact': bool, 'file': path, 'bytes': int, 'why': str} — on a failure
         the file is not there.
     """
-    from clacoto.file_.file_check import file_check
+    from clacoto_tools.file_.file_check import file_check
     name = name or url.rsplit('/', 1)[-1]
     path = os.path.join(folder, name)
     tmp = path + '.part'

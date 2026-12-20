@@ -3,9 +3,9 @@ import zipfile
 
 import pytest
 
-from clacoto.docx_.docx_ import (DOCX_MAIN, DOCX_RELS, DOCX_TYPES, DOCX_TWIPS_PER_MM, docx_attr_num,
+from clacoto_tools.docx_.docx_ import (DOCX_MAIN, DOCX_RELS, DOCX_TYPES, DOCX_TWIPS_PER_MM, docx_attr_num,
                          docx_child, docx_children, docx_load, docx_pack, docx_part, docx_unpack)
-from clacoto.docx_.docx_page import DOCX_PAGE_SIZES, SECTPR_ORDER, docx_page_number, docx_page_setup
+from clacoto_tools.docx_.docx_page import DOCX_PAGE_SIZES, SECTPR_ORDER, docx_page_number, docx_page_setup
 
 _NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')

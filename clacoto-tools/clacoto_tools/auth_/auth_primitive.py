@@ -23,7 +23,7 @@ import secrets
 
 import bcrypt
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # fastapi (~60 MB RSS, logfire and requests behind it) at call time, not at import:
 # Request lives in annotations only (strings, via __future__). This module is imported

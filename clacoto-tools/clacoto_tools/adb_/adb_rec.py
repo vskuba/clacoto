@@ -32,8 +32,8 @@ import subprocess
 import tempfile
 import time
 
-from clacoto.adb_.adb_ import adb_run
-from clacoto.adb_.adb_file import adb_file_pull
+from clacoto_tools.adb_.adb_ import adb_run
+from clacoto_tools.adb_.adb_file import adb_file_pull
 
 # The `--time-limit` ceiling at screenrecord, seconds; the device writes no more.
 ADB_REC_LIMIT = 180

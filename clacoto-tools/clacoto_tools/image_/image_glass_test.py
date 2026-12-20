@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_glass import (image_glass_bake, image_glass_plate,
+from clacoto_tools.image_.image_glass import (image_glass_bake, image_glass_plate,
                                 image_glass_rim_mask, image_glass_rounded_mask,
                                 main)
 

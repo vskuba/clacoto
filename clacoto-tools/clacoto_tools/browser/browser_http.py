@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from clacoto.config_.config_ import config_get
+from clacoto_tools.config_.config_ import config_get
 
 # The same keys as `browser_upstream` has — not an import of its constants: that module
 # pulls in httpx and fastapi, which must not be here. The value's source is one

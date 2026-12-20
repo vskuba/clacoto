@@ -18,7 +18,7 @@ import html
 import re
 import sys
 
-from clacoto.text_.text_humanize import text_humanize_leaves
+from clacoto_tools.text_.text_humanize import text_humanize_leaves
 
 TEXT_HUMANIZE_DIFF_CSS = """
 :root{--bg:#fafaf7;--fg:#1d1d1b;--mut:#6b6b66;--card:#fff;--line:#e3e2dc;--del:#fbd9d4;--deltx:#8a1f11;--ins:#d4f0d9;--instx:#14602a}

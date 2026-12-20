@@ -10,8 +10,8 @@ import types
 import httpx
 import pytest
 
-import clacoto.geo_.geo_osm_address as mod
-from clacoto.geo_.geo_osm_address import (
+import clacoto_tools.geo_.geo_osm_address as mod
+from clacoto_tools.geo_.geo_osm_address import (
     GEO_OSM_ADDRESS_AGENT, GEO_OSM_ADDRESS_LIVING, geo_osm_address_around,
     geo_osm_address_box, geo_osm_address_metre, geo_osm_address_street,
 )

@@ -49,7 +49,7 @@ from __future__ import annotations
 import argparse
 import re
 
-from clacoto.opensearch_.opensearch_ import DEFAULT_ENV_FILE, opensearch_env, opensearch_hits
+from clacoto_tools.opensearch_.opensearch_ import DEFAULT_ENV_FILE, opensearch_env, opensearch_hits
 
 OPENSEARCH_TIMELINE_FIELDS = ("timestamp,resource.labels.pod_name,jsonPayload.logLevel,"
                               "jsonPayload.message,textPayload")

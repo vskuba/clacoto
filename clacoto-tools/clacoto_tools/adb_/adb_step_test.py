@@ -6,8 +6,8 @@ stir» and the wordings are checked on live logic, not on mocks.
 """
 import pytest
 
-import clacoto.adb_.adb_step as step
-from clacoto.adb_.adb_state import adb_state_diff, adb_state_diff_text
+import clacoto_tools.adb_.adb_step as step
+from clacoto_tools.adb_.adb_state import adb_state_diff, adb_state_diff_text
 
 
 # ————— the tap target —————

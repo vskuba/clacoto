@@ -10,8 +10,8 @@ import sys
 
 import pytest
 
-import clacoto.docker_.compose_x as cx
-import clacoto.docker_.docker_echo as de
+import clacoto_tools.docker_.compose_x as cx
+import clacoto_tools.docker_.docker_echo as de
 
 
 def test_echo_maps_project_path_into_container(monkeypatch):
@@ -110,12 +110,12 @@ def _fake_x(responses):
 def _cli(monkeypatch, capsys, argv, responses):
     """A runpy run of the module: patching `compose_x` at the import source, docker is not needed."""
     fake, _ = _fake_x(responses)
-    sys.modules.pop('clacoto.docker_.docker_echo', None)
+    sys.modules.pop('clacoto_tools.docker_.docker_echo', None)
     # the runpy copy does `from docker_.compose_x import compose_x` — let it import
     # exactly the patched instance, even if someone cleaned the sys.modules cache before us
-    monkeypatch.setitem(sys.modules, 'clacoto.docker_.compose_x', cx)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.docker_.compose_x', cx)
     monkeypatch.setattr(cx, 'compose_x', fake)
     monkeypatch.setattr(sys, 'argv', ['docker_echo'] + argv)
     with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.docker_.docker_echo', run_name='__main__')
+        runpy.run_module('clacoto_tools.docker_.docker_echo', run_name='__main__')
     return ex.value.code, capsys.readouterr().out

@@ -34,9 +34,9 @@ A frame for its own task (a cutout by element, the whole page, PDF) is taken by
 import asyncio
 import time
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
-from clacoto.browser.browser_pool import (BROWSER_POOL_VIEWPORT_HEIGHT,
+from clacoto_tools.browser.browser_pool import (BROWSER_POOL_VIEWPORT_HEIGHT,
                                    BROWSER_POOL_VIEWPORT_WIDTH,
                                    browser_pool_session_get)
 

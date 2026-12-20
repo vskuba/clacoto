@@ -6,7 +6,7 @@ value stayed in them, a password would get into the database. Hence the pickines
 """
 import pytest
 
-from clacoto.browser.scenario.browser_scenario_mask import (BROWSER_SCENARIO_MASK,
+from clacoto_tools.browser.scenario.browser_scenario_mask import (BROWSER_SCENARIO_MASK,
                                                     browser_scenario_mask,
                                                     browser_scenario_mask_data)
 

@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from clacoto.git_ import git_ref as m
+from clacoto_tools.git_ import git_ref as m
 
 
 def test_default_branch_follows_origin_head(repo):

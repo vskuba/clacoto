@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.worker_.worker_shift as mod
+import clacoto_tools.worker_.worker_shift as mod
 
 
 # ————— the lock: who won —————

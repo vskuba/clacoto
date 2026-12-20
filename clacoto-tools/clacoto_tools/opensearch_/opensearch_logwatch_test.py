@@ -5,8 +5,8 @@ from collections import Counter
 
 import pytest
 
-import clacoto.opensearch_.opensearch_ as generic
-import clacoto.opensearch_.opensearch_logwatch as lw
+import clacoto_tools.opensearch_.opensearch_ as generic
+import clacoto_tools.opensearch_.opensearch_logwatch as lw
 
 
 def test_logwatch_new_by_env_counts_per_env(monkeypatch):
@@ -85,10 +85,10 @@ def _cli(monkeypatch, capsys, envs, mapping):
     monkeypatch.delenv('OPENSEARCH_INDEX_FMT', raising=False)
     # like the project wrapper: the module is executed again with run_name='__main__';
     # the entry from sys.modules is removed so that runpy does not warn about a second pass
-    sys.modules.pop('clacoto.opensearch_.opensearch_logwatch', None)
+    sys.modules.pop('clacoto_tools.opensearch_.opensearch_logwatch', None)
     monkeypatch.setattr(generic, 'opensearch_hits', _hits_by_index(mapping))
     monkeypatch.setattr(sys, 'argv', ['opensearch_logwatch', '--index-fmt',
                                       'acme-{env}-fpm-*', '--envs', envs])
     with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.opensearch_.opensearch_logwatch', run_name='__main__')
+        runpy.run_module('clacoto_tools.opensearch_.opensearch_logwatch', run_name='__main__')
     return ex.value.code, capsys.readouterr().out

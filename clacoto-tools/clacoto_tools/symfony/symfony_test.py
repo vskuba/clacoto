@@ -14,9 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.symfony.symfony as mod
+import clacoto_tools.symfony.symfony as mod
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 COMPOSE_PLAIN = """services:
     php-fpm:
@@ -422,6 +422,6 @@ def _docker(monkeypatch, *, docker=True, v2=True, returncode=0, stdout='', stder
 
 def _cli(*args):
     """The same CLI as by hand: `-m symfony_.symfony_` in an isolated directory, without docker."""
-    return subprocess.run([sys.executable, '-m', 'clacoto.symfony.symfony', *args],
+    return subprocess.run([sys.executable, '-m', 'clacoto_tools.symfony.symfony', *args],
                           cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)

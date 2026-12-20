@@ -49,7 +49,7 @@ import asyncio
 import re
 from pathlib import Path
 
-from clacoto.sql_.sql_split import SQL_SPLIT_QUOTES, sql_split_masked
+from clacoto_tools.sql_.sql_split import SQL_SPLIT_QUOTES, sql_split_masked
 
 _CREATE = re.compile(r'CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?',
                      re.I)
@@ -451,8 +451,8 @@ if __name__ == '__main__':
         from urllib.parse import urlparse
         import subprocess
         import pymysql
-        from clacoto.mysql_.mysql_ import mysql_get_url
-        from clacoto.mysql_.mysql_host import mysql_host_reachable
+        from clacoto_tools.mysql_.mysql_ import mysql_get_url
+        from clacoto_tools.mysql_.mysql_host import mysql_host_reachable
         from urllib.parse import unquote
         p = urlparse(mysql_get_url())
         host, port = p.hostname, int(p.port or 3306)

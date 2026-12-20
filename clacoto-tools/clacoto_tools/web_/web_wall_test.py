@@ -6,8 +6,8 @@ evidence. `web_wall_probe` — the network is substituted.
 """
 import asyncio
 
-import clacoto.web_.web_wall as wall_mod
-from clacoto.web_.web_wall import web_wall_probe, web_wall_scan
+import clacoto_tools.web_.web_wall as wall_mod
+from clacoto_tools.web_.web_wall import web_wall_probe, web_wall_scan
 
 
 # ————— the pure parsing —————

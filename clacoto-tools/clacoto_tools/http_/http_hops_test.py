@@ -2,8 +2,8 @@
 import httpx
 import pytest
 
-import clacoto.http_.http_hops as hops
-from clacoto.http_.http_hops import _hops_cross, _hops_form, http_hops_matrix, http_hops_trace
+import clacoto_tools.http_.http_hops as hops
+from clacoto_tools.http_.http_hops import _hops_cross, _hops_form, http_hops_matrix, http_hops_trace
 
 
 @pytest.fixture

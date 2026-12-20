@@ -82,7 +82,7 @@ def adb_capture(serial: str = '', max_side: int = 0) -> bytes:
     Raises:
         RuntimeError: adb/the device let down or the output does not look like a PNG.
     """
-    from clacoto.ai_.vision.ai_vision import ai_vision_normalize
+    from clacoto_tools.ai_.vision.ai_vision import ai_vision_normalize
     png = _screencap_png(serial)
     return ai_vision_normalize(png, max_side=max_side)
 
@@ -120,7 +120,7 @@ def adb_screen_describe(prompt: str = '', serial: str = '', model_name: str = ''
     Returns:
         The text of the screen description.
     """
-    from clacoto.ai_.vision.ai_vision import ai_vision_describe_wait
+    from clacoto_tools.ai_.vision.ai_vision import ai_vision_describe_wait
     return ai_vision_describe_wait(adb_capture(serial=serial), prompt=prompt,
                                    model_name=model_name)
 

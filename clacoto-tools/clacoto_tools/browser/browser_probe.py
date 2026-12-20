@@ -28,8 +28,8 @@ button too. The accessibility snapshot sees them as a person and a
 screen reader see them; parsing by tag names trips on this regularly.
 """
 
-from clacoto.browser.browser_session import browser_session_close
-from clacoto.browser.browser_upstream import browser_upstream_request
+from clacoto_tools.browser.browser_session import browser_session_close
+from clacoto_tools.browser.browser_upstream import browser_upstream_request
 
 # What interests the one writing the scenario. ⚠ The list is open: an extra role here
 # is cheaper than a missing one — a person can prune what is shown by themselves, but what was not

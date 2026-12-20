@@ -19,8 +19,8 @@ import re
 import shlex
 import time
 
-from clacoto.adb_.adb_ import adb_run
-from clacoto.adb_.adb_file import adb_file_pull
+from clacoto_tools.adb_.adb_ import adb_run
+from clacoto_tools.adb_.adb_file import adb_file_pull
 
 # Waiting for the application on the foreground: a cold start of a heavy application is
 # seconds, and polling more often than `dumpsys` goes is pointless.

@@ -12,7 +12,7 @@ import shutil
 import subprocess
 
 import pytest
-from clacoto.browser.browser_selector import BROWSER_SELECTOR_ALL_JS, BROWSER_SELECTOR_ONE_JS
+from clacoto_tools.browser.browser_selector import BROWSER_SELECTOR_ALL_JS, BROWSER_SELECTOR_ONE_JS
 
 NODE = shutil.which('node')
 

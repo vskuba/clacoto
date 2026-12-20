@@ -44,8 +44,8 @@ from urllib.parse import urljoin
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ onto the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
 # The blocks inside which we look for links. For fifteen years menus have been built this
 # way, and the list is closed on purpose: an open one ("any `ul`") drags in the basement and
@@ -115,7 +115,7 @@ async def web_menu_fetch(url: str, text_max: int = 60, timeout: float = 15,
     Raises:
         RuntimeError: the site answered not with a page (a code that is not 2xx or an empty body).
     """
-    from clacoto.web_.web_peek import web_peek
+    from clacoto_tools.web_.web_peek import web_peek
 
     answer = await web_peek(url, timeout=timeout, headers=headers,
                             proxy=proxy)

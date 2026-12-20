@@ -13,7 +13,7 @@ import sys
 import pytest
 from PIL import Image, ImageDraw
 
-from clacoto.image_.image_film import (
+from clacoto_tools.image_.image_film import (
     IMAGE_FILM_BADGE_PART,
     IMAGE_FILM_DARK,
     IMAGE_FILM_COLORS,

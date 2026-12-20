@@ -17,13 +17,13 @@ render: key names are compared case-insensitively (the settings' `API_TOKEN` is 
 same `api_token`; because of the neglect a test key leaked), values are fixed in the
 body, in the headers and in the address line (`signature=` inside
 `continue_request.uri` is a signature too). The card number — the last 4 characters.
-Insurance — `clacoto.data_.data_mask.data_mask_sweep`: over a list of forbidden values
+Insurance — `clacoto_tools.data_.data_mask.data_mask_sweep`: over a list of forbidden values
 (`--forbid`) the assembled HTML is checked before writing the file; a leak raises an
 exception, the file is not written.
 
 CLI (the spec is JSON; the forbid values as a list file: a JSON array or line by line):
 
-    python -m clacoto.media_.http_.http_card --spec card.json --out card.png [--forbid secrets.txt]
+    python -m clacoto_tools.media_.http_.http_card --spec card.json --out card.png [--forbid secrets.txt]
 
 Spec:
 
@@ -40,9 +40,9 @@ import html as _html_mod
 import json
 import re
 
-from clacoto.data_.data_mask import (DATA_MASK_PAN_RE, DATA_MASK_SECRET_KEYS,
+from clacoto_tools.data_.data_mask import (DATA_MASK_PAN_RE, DATA_MASK_SECRET_KEYS,
                              data_mask_sweep_text, data_mask_text, data_mask_values)
-from clacoto.http_.http_shot import HTTP_SHOT_MASK
+from clacoto_tools.http_.http_shot import HTTP_SHOT_MASK
 
 HTTP_CARD_WIDTH = 1548
 HTTP_CARD_DOTS = '•' * 6
@@ -85,7 +85,7 @@ def http_card_render(spec: dict, out: str, width: int = HTTP_CARD_WIDTH,
     The secrets are masked before the render; with `forbid` (a list of real values) the
     assembled HTML goes through `data_mask_sweep_text` — a leak raises RuntimeError, the
     file is not written. The marks are looked for by `data-m` anchors, not by DOM order;
-    the frame, the arrow and the plate are drawn by `clacoto.image_.image_arrow.image_arrows`. The
+    the frame, the arrow and the plate are drawn by `clacoto_tools.image_.image_arrow.image_arrows`. The
     frame height is measured by Playwright (`full_page`), you do not need to set it.
 
     Args:
@@ -120,7 +120,7 @@ def http_card_render(spec: dict, out: str, width: int = HTTP_CARD_WIDTH,
         page.screenshot(path=out, full_page=True)
         browser.close()
     if boxes:
-        from clacoto.image_.image_arrow import image_arrows
+        from clacoto_tools.image_.image_arrow import image_arrows
         image_arrows(out, boxes)
     return {'out': out, 'marks': placed}
 
@@ -353,7 +353,7 @@ def _sweep_html(page_html: str, forbid) -> None:
 
 
 def _cli(argv=None):
-    ap = argparse.ArgumentParser(prog='python -m clacoto.media_.http_.http_card',
+    ap = argparse.ArgumentParser(prog='python -m clacoto_tools.media_.http_.http_card',
                                  description='a "request → response" card from a spec, marks by JSON path')
     ap.add_argument('--spec', required=True, help='the card spec in JSON')
     ap.add_argument('--out', required=True, help='the PNG path')

@@ -25,8 +25,8 @@ path would make the module non-portable.
 import os
 import time
 
-from clacoto.logging_.logging_ import logger_info
-from clacoto.config_.config_root import config_root_project_root
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.config_.config_root import config_root_project_root
 
 # Default Cronicle directory, from the project root. Inside it are both the
 # logs (`logs/`) and the run history (`data/jobs`).

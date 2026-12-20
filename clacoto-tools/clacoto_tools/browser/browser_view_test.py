@@ -209,7 +209,7 @@ def _fastapi_modules():
     at once. With `--dist loadfile` only the worker that owns this file pays. The router
     module builds its routes at import, so it comes here too."""
     global view
-    import clacoto.browser.browser_view as view
+    import clacoto_tools.browser.browser_view as view
     yield
 
 

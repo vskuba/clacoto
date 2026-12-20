@@ -33,10 +33,10 @@ closed or reopened, and the inspector has no reason to know about it.
 
 import asyncio
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
-from clacoto.browser.browser_pool import browser_pool_pages
-from clacoto.browser.browser_selector import BROWSER_SELECTOR_ONE_JS
+from clacoto_tools.browser.browser_pool import browser_pool_pages
+from clacoto_tools.browser.browser_selector import BROWSER_SELECTOR_ONE_JS
 
 BROWSER_INSPECT_BINDING = '__browserInspectPick'
 

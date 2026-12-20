@@ -218,7 +218,7 @@ def _cli() -> None:
     import argparse
     import json
 
-    parser = argparse.ArgumentParser(prog='clacoto.cloudflare_.cloudflare')
+    parser = argparse.ArgumentParser(prog='clacoto_tools.cloudflare_.cloudflare')
     parser.add_argument('url')
     parser.add_argument('--proxy', default='')
     parser.add_argument('--timeout', type=int, default=60,

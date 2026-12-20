@@ -6,7 +6,7 @@ filter cut off and what the name became.
 """
 import asyncio
 
-from clacoto.telegram_.telegram_dialogs import telegram_dialogs_list
+from clacoto_tools.telegram_.telegram_dialogs import telegram_dialogs_list
 
 
 class User:

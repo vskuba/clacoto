@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import clacoto.video.video as video
-from clacoto.video.video import (_drop_same_turns, _face_crop, _iou, _yunet_faces,
+import clacoto_tools.video.video as video
+from clacoto_tools.video.video import (_drop_same_turns, _face_crop, _iou, _yunet_faces,
                            video_duration, video_faces, video_frames, video_main)
 
 

@@ -40,8 +40,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
 # What we look for in migration text: constructs that fall over on differing collations.
 # ⚠ The list is incomplete by nature — it catches what has already tripped us, not everything
@@ -91,7 +91,7 @@ def mysql_collate_of(table: str, column: str = '', source: str = '') -> dict:
 
         return out
 
-    from clacoto.mysql_.mysql_query import mysql_query_run
+    from clacoto_tools.mysql_.mysql_query import mysql_query_run
 
     sql = ("SELECT COLUMN_NAME, COLLATION_NAME FROM information_schema.COLUMNS"
            " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s"

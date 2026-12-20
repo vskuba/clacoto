@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-import clacoto.browser.scenario.browser_scenario_store as store
+import clacoto_tools.browser.scenario.browser_scenario_store as store
 
 
 # ————— pace: the pauses' bounds —————

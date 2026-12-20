@@ -23,8 +23,8 @@ import subprocess
 import tempfile
 import time
 
-from clacoto.adb_.adb_ import ADB_TIMEOUT, adb_devices, adb_run
-from clacoto.adb_.adb_input import adb_input_wake
+from clacoto_tools.adb_.adb_ import ADB_TIMEOUT, adb_devices, adb_run
+from clacoto_tools.adb_.adb_input import adb_input_wake
 
 # Waiting for the AVD boot, seconds. A cold start on a weak machine takes
 # full minutes; waiting longer is no longer a boot, but a hang.

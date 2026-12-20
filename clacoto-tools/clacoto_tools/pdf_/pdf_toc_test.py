@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from clacoto.pdf_.pdf_toc import _atomic_write, pdf_build_toc, pdf_toc_entries
+from clacoto_tools.pdf_.pdf_toc import _atomic_write, pdf_build_toc, pdf_toc_entries
 
 
 def test_pdf_toc_entries_takes_text_from_the_neighbour_t_span(tmp_path):

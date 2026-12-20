@@ -30,9 +30,9 @@ from urllib.parse import unquote
 # into every process that merely touches the pool (including every pytest worker at
 # collection). The type names below live in annotations only (strings, via __future__).
 
-from clacoto.config_.config_ import config_get
-from clacoto.http_.http_proxy import http_proxy_hide
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.config_.config_ import config_get
+from clacoto_tools.http_.http_proxy import http_proxy_hide
+from clacoto_tools.logging_.logging_ import logger_info
 
 # A cap on the number of live pages. The limit is not Chromium's — it survives more, —
 # but the container's memory limit. Measurement over 10 sessions: the browser itself ~200 MB,

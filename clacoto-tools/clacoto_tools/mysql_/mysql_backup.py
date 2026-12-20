@@ -18,7 +18,7 @@ import gzip
 import os
 import subprocess
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
 # test file. The test's monkeypatch of `pymysql` is kept: ensure never replaces a cached name.
@@ -26,8 +26,8 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'pymysql': ('pymysql', None),
 })
 
-from clacoto.logging_.logging_ import logger_info
-from clacoto.mysql_.mysql_export import mysql_export_tables
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.mysql_.mysql_export import mysql_export_tables
 
 # Dumping is faster than loading the file back: loading replays the whole file
 # line by line and on a live database takes many times longer. Hence the different ceilings.

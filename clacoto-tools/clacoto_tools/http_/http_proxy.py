@@ -67,7 +67,7 @@ from urllib.parse import quote, unquote
 
 import httpx
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
 # The schemes httpx understands. We do not take `socks4`: from live proxies it has
 # nearly vanished, and an extra scheme in the list is an extra branch in the check.

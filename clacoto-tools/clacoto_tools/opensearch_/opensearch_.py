@@ -98,12 +98,12 @@ import datetime
 import json
 import sys
 
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 # The transport — env config, the query POST, the filter fragment, cookie rotation — lives in
 # the leaf `opensearch_transport`: `opensearch_agg` stands on the same primitives, and pulling
 # them from here (whose CLI imports the agg late) would close the ring. The historical
 # `opensearch_*` addresses stay here through this re-export, so consumers do not change imports.
-from clacoto.opensearch_.opensearch_transport import (DEFAULT_ENV_FILE, DEFAULT_STRATEGY, UA,
+from clacoto_tools.opensearch_.opensearch_transport import (DEFAULT_ENV_FILE, DEFAULT_STRATEGY, UA,
                                                       _parse_set_cookie, _persist_cookies,
                                                       _query_clause,
                                                       opensearch_transport_env as opensearch_env,
@@ -187,7 +187,7 @@ def main() -> None:
             ap.error("at least one --group or --hist is needed")
         # the import is late: this branch alone pulls the agg module; the seam is one-way —
         # the agg takes the transport from the leaf `opensearch_transport`, not from this file
-        from clacoto.opensearch_.opensearch_agg import opensearch_agg_report, opensearch_agg_run
+        from clacoto_tools.opensearch_.opensearch_agg import opensearch_agg_report, opensearch_agg_run
         if args.raw:
             print(json.dumps(opensearch_agg_run(args.index, groups=args.group, hist=args.hist,
                                                 interval=args.interval, query=args.query,

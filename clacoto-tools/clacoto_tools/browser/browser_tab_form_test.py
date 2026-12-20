@@ -7,7 +7,7 @@ it is a scan or a pinpoint action, and the arguments are the tail of the express
 import copy
 import json
 
-import clacoto.browser.browser_tab_form as form
+import clacoto_tools.browser.browser_tab_form as form
 
 
 def test_form_hands_fields_radio_group_buttons_and_money(monkeypatch):

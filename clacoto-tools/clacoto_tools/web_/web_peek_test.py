@@ -8,8 +8,8 @@ import asyncio
 
 import pytest
 
-import clacoto.web_.web_peek as peek_mod
-from clacoto.web_.web_peek import _proxy_url, web_peek, web_peek_markers
+import clacoto_tools.web_.web_peek as peek_mod
+from clacoto_tools.web_.web_peek import _proxy_url, web_peek, web_peek_markers
 
 
 # ————— the answer's shape —————

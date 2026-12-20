@@ -56,11 +56,11 @@ that are visible now.
 
 from collections.abc import Awaitable, Callable
 
-from clacoto.datetime_.datetime_ import datetime_day_minutes
-from clacoto.logging_.logging_ import logger_exception
+from clacoto_tools.datetime_.datetime_ import datetime_day_minutes
+from clacoto_tools.logging_.logging_ import logger_exception
 
-from clacoto.round_.round_ import round_prefix
-from clacoto.round_.round_slot import round_slot_mark
+from clacoto_tools.round_.round_ import round_prefix
+from clacoto_tools.round_.round_slot import round_slot_mark
 
 
 async def round_pass_run(rows: list, *,

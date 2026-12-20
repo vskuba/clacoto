@@ -9,7 +9,7 @@ import socket
 import sys
 import types
 
-import clacoto.tests_.tests_db as db
+import clacoto_tools.tests_.tests_db as db
 
 
 # ————— address —————
@@ -52,7 +52,7 @@ def test_reachable_falls_to_default_port_without_published_one(monkeypatch):
 def test_reachable_pins_module_address_too(monkeypatch):
     """The same address is pinned on the already imported module, not only in env."""
     module = types.SimpleNamespace(host='mysql', port=3306)
-    monkeypatch.setitem(sys.modules, 'clacoto.mysql_.mysql_', module)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.mysql_.mysql_', module)
     monkeypatch.setattr(db, 'tests_db_env_load', lambda: None)
     monkeypatch.setattr(socket, 'getaddrinfo', _never_resolves)
     monkeypatch.setenv('MYSQL_PORT_HOST', '33071')
@@ -67,7 +67,7 @@ def test_reachable_pins_module_address_too(monkeypatch):
 def test_pin_writes_host_and_numeric_port(monkeypatch):
     """A module already reading the address at import gets the new address as a number."""
     module = types.SimpleNamespace(host='mysql', port=3306)
-    monkeypatch.setitem(sys.modules, 'clacoto.mysql_.mysql_', module)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.mysql_.mysql_', module)
 
     db.tests_db_pin('127.0.0.1', '33071')
 
@@ -78,7 +78,7 @@ def test_pin_writes_host_and_numeric_port(monkeypatch):
 
 def test_pin_silent_when_db_module_not_imported(monkeypatch):
     """The database module is not in sys.modules yet — pinning is silently skipped, no crash."""
-    monkeypatch.delitem(sys.modules, 'clacoto.mysql_.mysql_', raising=False)
+    monkeypatch.delitem(sys.modules, 'clacoto_tools.mysql_.mysql_', raising=False)
 
     db.tests_db_pin('127.0.0.1', '3306')
 
@@ -91,10 +91,10 @@ def test_env_load_lays_both_layers_in_order(monkeypatch):
     calls: list = []
     dotenv = types.ModuleType('dotenv')
     dotenv.load_dotenv = lambda path, override: calls.append((path, override))
-    cfg = types.ModuleType('clacoto.config_.config_')
+    cfg = types.ModuleType('clacoto_tools.config_.config_')
     cfg.ENV_PATH, cfg.ENV_LOCAL_PATH = '/inst/.env', '/inst/.env.local'
     monkeypatch.setitem(sys.modules, 'dotenv', dotenv)
-    monkeypatch.setitem(sys.modules, 'clacoto.config_.config_', cfg)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.config_.config_', cfg)
 
     db.tests_db_env_load()
 
@@ -121,9 +121,9 @@ def test_after_stops_tasks_before_pool_close(monkeypatch):
     async def fake_close():
         order.append('pool')
 
-    pool = types.ModuleType('clacoto.mysql_.mysql_')
+    pool = types.ModuleType('clacoto_tools.mysql_.mysql_')
     pool.mysql_pool_close = fake_close
-    monkeypatch.setitem(sys.modules, 'clacoto.mysql_.mysql_', pool)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.mysql_.mysql_', pool)
     monkeypatch.setattr(db, 'tests_db_tasks_stop', fake_stop)
 
     asyncio.run(db.tests_db_after())

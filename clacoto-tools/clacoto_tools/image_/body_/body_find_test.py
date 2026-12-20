@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.image_.body_.body_find as bf
-from clacoto.image_.body_.body_find import body_find
+import clacoto_tools.image_.body_.body_find as bf
+from clacoto_tools.image_.body_.body_find import body_find
 
 SRC = {'silhouette': 'hourglass', 'volume': 'slim', 'build': 'average',
        'waist': 'defined', 'shoulders_vs_hips': 'equal', 'legs_vs_torso': 'equal',
@@ -155,7 +155,7 @@ def _insta(monkeypatch, batches):
         seen['concurrency'].append(concurrency)
         return queue.pop(0)
 
-    monkeypatch.setitem(sys.modules, 'clacoto.web_.web_insta',
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.web_.web_insta',
                         SimpleNamespace(web_insta_posts=posts,
                                         web_insta_download=download))
     return seen

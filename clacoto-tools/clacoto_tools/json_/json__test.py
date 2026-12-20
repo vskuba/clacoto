@@ -12,13 +12,13 @@ from pathlib import Path
 # sibling `json_.py`; we rearrange the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.json_.json_ as mod
-from clacoto.json_.json_ import json_from_string
+import clacoto_tools.json_.json_ as mod
+from clacoto_tools.json_.json_ import json_from_string
 
 
 @pytest.fixture(autouse=True)

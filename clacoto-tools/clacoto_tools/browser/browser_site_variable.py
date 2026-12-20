@@ -14,8 +14,8 @@ run, and deletion — the project's entry point wraps them with its own rights.
 
 import re
 
-from clacoto.browser.browser_secret import browser_secret_decrypt, browser_secret_encrypt
-from clacoto.mysql_.mysql_ import mysql_get_db_async
+from clacoto_tools.browser.browser_secret import browser_secret_decrypt, browser_secret_encrypt
+from clacoto_tools.mysql_.mysql_ import mysql_get_db_async
 
 # What closes a secret value in the list. Not an empty string: an empty field reads
 # as "the variable is unfilled", and a person would create it anew over an intact one.

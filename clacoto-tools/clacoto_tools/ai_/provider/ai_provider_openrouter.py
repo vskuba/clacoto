@@ -19,7 +19,7 @@ first slash — the router itself, after — the name there, together with the m
 """
 from __future__ import annotations
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pydantic_ai at call time, not at import (the ~85 MB chain must not land in every worker).
 __getattr__, _lazy = function_lazy_importer(globals(), {
@@ -28,9 +28,9 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'OpenRouterProvider': ('pydantic_ai.providers.openrouter', 'OpenRouterProvider'),
 })
 
-from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
-from clacoto.ai_.provider.ai_provider import AiProvider
-from clacoto.config_.config_ import config_get
+from clacoto_tools.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto_tools.ai_.provider.ai_provider import AiProvider
+from clacoto_tools.config_.config_ import config_get
 
 
 class AiProviderOpenrouter(AiProvider):

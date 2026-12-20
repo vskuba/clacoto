@@ -9,7 +9,7 @@ keccak(0x1901 ‖ domain ‖ struct). Field types are parsed straight from the t
 string — field order and types are not kept as a second list and cannot drift.
 """
 
-from clacoto.evm_.evm_keys import _k as _keccak  # the same keccak, not written twice
+from clacoto_tools.evm_.evm_keys import _k as _keccak  # the same keccak, not written twice
 
 
 def evm_typed_domain(name: str, version: str, chain_id: int, verifying_contract: str) -> str:

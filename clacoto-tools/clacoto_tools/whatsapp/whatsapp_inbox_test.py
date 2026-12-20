@@ -1,7 +1,7 @@
 """Tests for `whatsapp_inbox` — on a sample journal, without network."""
 import json
 
-from clacoto.whatsapp import whatsapp_inbox as m
+from clacoto_tools.whatsapp import whatsapp_inbox as m
 
 
 ROWS = [

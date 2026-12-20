@@ -5,8 +5,8 @@ import types
 import httpx
 import pytest
 
-import clacoto.http_.http_mock as hm
-from clacoto.http_.http_mock import HttpMockError, http_mock_allowed, http_mock_guard, http_mock_guard_start
+import clacoto_tools.http_.http_mock as hm
+from clacoto_tools.http_.http_mock import HttpMockError, http_mock_allowed, http_mock_guard, http_mock_guard_start
 
 
 def test_allowed_plain_logic():

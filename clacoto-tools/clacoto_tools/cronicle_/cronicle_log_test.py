@@ -6,8 +6,8 @@ Cronicle directory, the network and the journal (via replacement) are not touche
 import os
 import types
 
-import clacoto.cronicle_.cronicle_log as log_mod
-from clacoto.cronicle_.cronicle_log import (
+import clacoto_tools.cronicle_.cronicle_log as log_mod
+from clacoto_tools.cronicle_.cronicle_log import (
     _dir_size,
     _file_size,
     _inside,

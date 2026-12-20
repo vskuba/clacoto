@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import sys
 
-from clacoto.proc_.proc_ps import proc_ps_ancestors
+from clacoto_tools.proc_.proc_ps import proc_ps_ancestors
 
 # How many steps up the parents to look for the pane: further up it is no longer a pane descendant.
 TMUX_PARENT_DEPTH = 12

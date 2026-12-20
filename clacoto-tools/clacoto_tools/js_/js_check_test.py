@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.js_.js_check as jc
-from clacoto.js_.js_check import JS_CHECK_IMPORT, _block_kind, js_check
+import clacoto_tools.js_.js_check as jc
+from clacoto_tools.js_.js_check import JS_CHECK_IMPORT, _block_kind, js_check
 
 NO_NODE = not shutil.which('node')
 
@@ -307,4 +307,4 @@ def _run_cli():
     """Run the module as a script without catching the re-import warning."""
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)
-        return runpy.run_module('clacoto.js_.js_check', run_name='__main__')
+        return runpy.run_module('clacoto_tools.js_.js_check', run_name='__main__')

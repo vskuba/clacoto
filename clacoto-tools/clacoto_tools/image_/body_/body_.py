@@ -85,7 +85,7 @@ async def body_passport(paths: list[str], model_name: str = '') -> dict:
         conflicts: fields where frames disagreed ({field: [values]})
         error: only when success=false
     """
-    from clacoto.ai_.vision.ai_vision import ai_vision_describe  # lazy: the LLM stack is needed here only
+    from clacoto_tools.ai_.vision.ai_vision import ai_vision_describe  # lazy: the LLM stack is needed here only
 
     async def one(path: str) -> dict:
         # we read a frame in two attempts: a network failure of the model

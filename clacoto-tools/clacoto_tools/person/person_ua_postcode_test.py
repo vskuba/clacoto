@@ -8,8 +8,8 @@ import sys
 
 import pytest
 
-import clacoto.person.person_ua_postcode as postcode_module
-from clacoto.person.person_ua_postcode import PERSON_UA_POSTCODES, person_ua_postcode
+import clacoto_tools.person.person_ua_postcode as postcode_module
+from clacoto_tools.person.person_ua_postcode import PERSON_UA_POSTCODES, person_ua_postcode
 
 
 # ————— lookup in the reference —————
@@ -81,7 +81,7 @@ def test_uppercase_prefix_word_is_stripped_too():
 
 def test_cli_prints_code_or_unknown_word(monkeypatch, capsys):
     """CLI per city: «city: postcode» or «city: unknown», return code 0."""
-    monkeypatch.setattr(sys, 'argv', ['clacoto.person.person_ua_postcode', 'Київ', 'Мала Вільшанка'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.person.person_ua_postcode', 'Київ', 'Мала Вільшанка'])
     assert postcode_module._main() == 0
     assert capsys.readouterr().out.splitlines() == \
         ['Київ: 01001', 'Мала Вільшанка: unknown']

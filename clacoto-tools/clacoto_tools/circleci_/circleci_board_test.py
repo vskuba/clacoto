@@ -13,9 +13,9 @@ import time
 
 import pytest
 
-import clacoto.circleci_.circleci_api as api
-import clacoto.circleci_.circleci_board as board
-from clacoto.circleci_.circleci_board import (circleci_board_exit, circleci_board_line,
+import clacoto_tools.circleci_.circleci_api as api
+import clacoto_tools.circleci_.circleci_board as board
+from clacoto_tools.circleci_.circleci_board import (circleci_board_exit, circleci_board_line,
                                       circleci_board_snapshot, circleci_board_state,
                                       circleci_board_targets, circleci_board_wait)
 

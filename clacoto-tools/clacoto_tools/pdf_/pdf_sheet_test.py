@@ -2,7 +2,7 @@
 import pytest
 from PIL import Image
 
-from clacoto.pdf_.pdf_sheet import pdf_contact_sheet
+from clacoto_tools.pdf_.pdf_sheet import pdf_contact_sheet
 
 
 def test_pdf_contact_sheet_places_all_pages(tmp_path):

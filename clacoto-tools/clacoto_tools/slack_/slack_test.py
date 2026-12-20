@@ -1,7 +1,7 @@
 """Tests for slack_ response-body decoding (no network)."""
 import gzip
 
-from clacoto.slack_.slack_ import _slack_decode_body
+from clacoto_tools.slack_.slack_ import _slack_decode_body
 
 
 def test_slack_decode_body_gzip_by_header_and_magic():

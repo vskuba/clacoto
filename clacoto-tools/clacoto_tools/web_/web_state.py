@@ -41,7 +41,7 @@ def web_state(url, *, params=None, method='GET', json_body=None,
         KeyError: the field along the `field` path is not in the answer — with the segment's name.
     """
     if login is None:
-        from clacoto.config_.config_ import config_get
+        from clacoto_tools.config_.config_ import config_get
         login = {'username': config_get('ADMIN_USERNAME', ''),
                  'password': config_get('ADMIN_PASSWORD', '')}
     with httpx.Client(follow_redirects=True, timeout=30.0) as client:

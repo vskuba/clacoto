@@ -8,8 +8,8 @@ import asyncio
 
 import pytest
 
-import clacoto.web_.web_signup as signup
-from clacoto.web_.web_signup import (_attr, _signup_fields, _signup_kind, _signup_payload,
+import clacoto_tools.web_.web_signup as signup
+from clacoto_tools.web_.web_signup import (_attr, _signup_fields, _signup_kind, _signup_payload,
                              _signup_pick, web_signup_form, web_signup_try)
 
 FORM_OK = """<html><body><form action="/do-register" method="post">

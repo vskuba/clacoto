@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.proc_ import proc_top
-from clacoto.proc_.proc_top import proc_top_mem
+from clacoto_tools.proc_ import proc_top
+from clacoto_tools.proc_.proc_top import proc_top_mem
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 
 def test_top_sorts_by_rss_descending_and_reports_bytes(monkeypatch, tmp_path):
@@ -113,7 +113,7 @@ def test_page_size_falls_back_to_4096_when_sysconf_fails(monkeypatch):
 @pytest.mark.skipif(sys.platform != 'linux', reason='live /proc only on Linux')
 def test_cli_prints_json_sorted_and_exits_zero():
     """Smoke: `python -m proc_.proc_top -n 3` — a JSON list of at most three, the heavy ones first."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.proc_.proc_top', '-n', '3'],
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.proc_.proc_top', '-n', '3'],
                           cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr

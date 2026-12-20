@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.config_.config_local import (CONFIG_LOCAL_DIR, CONFIG_LOCAL_ENV,
+from clacoto_tools.config_.config_local import (CONFIG_LOCAL_DIR, CONFIG_LOCAL_ENV,
                                           CONFIG_LOCAL_FILE,
                                           CONFIG_LOCAL_KEYS,
                                           config_local_default, config_local_ensure,
@@ -39,8 +39,8 @@ def test_path_override_wins(tmp_path, monkeypatch):
 def test_root_never_follows_a_borrowed_cwd(tmp_path, monkeypatch):
     """Launched inside someone else's project, the loader keeps its own checkout: a real
     project's machine settings must not reach a process that only borrowed the layer."""
-    import clacoto.config_.config_local as local
-    from clacoto.config_.config_root import config_root_layer_checkout
+    import clacoto_tools.config_.config_local as local
+    from clacoto_tools.config_.config_root import config_root_layer_checkout
     consumer = tmp_path / 'consumer'
     (consumer / '.clacoto').mkdir(parents=True)
     (consumer / '.git').mkdir()
@@ -54,8 +54,8 @@ def test_root_never_follows_a_borrowed_cwd(tmp_path, monkeypatch):
 def test_root_skips_a_venv_beside_a_layer_checkout(tmp_path, monkeypatch):
     """A venv inside a layer checkout that has its own `.clacoto/` is not a consumer's venv: a worktree
     borrowing that venv keeps its own checkout as the project."""
-    import clacoto.config_.config_local as local
-    from clacoto.config_.config_root import config_root_layer_checkout
+    import clacoto_tools.config_.config_local as local
+    from clacoto_tools.config_.config_root import config_root_layer_checkout
     layer = tmp_path / 'layer'
     (layer / '.clacoto').mkdir(parents=True)
     (layer / 'src' / 'clacoto').mkdir(parents=True)
@@ -71,13 +71,13 @@ def test_import_merge_never_inherits_a_foreign_project(tmp_path):
     (consumer / '.clacoto').mkdir(parents=True)
     (consumer / '.clacoto' / '.env').write_text('CLACOTO_NAME=intruder\nLLM_API_KEY=foreign-k\n',
                                                 encoding='utf-8')
-    src = Path(__file__).resolve().parents[2]                   # the layer's src floor
+    src = Path(__file__).resolve().parents[2]                   # the layer checkout root
     script = ('import os\n'
-              'import clacoto.config_.config_\n'
+              'import clacoto_tools.config_.config_\n'
               'print(os.environ.get("CLACOTO_NAME", "")); print(os.environ.get("LLM_API_KEY", ""))')
     got = subprocess.run([sys.executable, '-c', script], cwd=consumer, capture_output=True,
                          text=True, timeout=120,
-                         env={'PYTHONPATH': f'{src}:{src.parent}', 'PATH': '/usr/bin:/bin',
+                         env={'PYTHONPATH': str(src), 'PATH': '/usr/bin:/bin',
                               'HOME': str(tmp_path / 'home')})
     assert got.returncode == 0, got.stderr
     assert 'intruder' not in got.stdout and 'foreign-k' not in got.stdout
@@ -102,7 +102,7 @@ def test_ensured_file_reads_without_dotenv(tmp_path, monkeypatch):
     """python-dotenv is not a core dependency: a consumer venv without it must still
     import the loader and read the file `config_local_ensure` writes (the task-board crash)."""
     import importlib
-    import clacoto.config_.config_local as local
+    import clacoto_tools.config_.config_local as local
     created, _ = config_local_ensure(tmp_path)
     assert created
     spot = tmp_path / CONFIG_LOCAL_DIR / CONFIG_LOCAL_FILE
@@ -125,7 +125,7 @@ def test_parser_matches_dotenv_when_present(tmp_path):
     """The stdlib reader answers exactly what `dotenv_values` answers — checked against
     the dependency where it is installed; in a venv without it the test skips."""
     dotenv = pytest.importorskip('dotenv')
-    from clacoto.config_.config_local import _env_file_values
+    from clacoto_tools.config_.config_local import _env_file_values
     spot = tmp_path / 'env'
     samples = (
         config_local_template(str(tmp_path)),
@@ -246,15 +246,15 @@ def test_editable_consumer_venv_reads_the_consumer_file(tmp_path):
     venv.mkdir()
     elsewhere = tmp_path / 'elsewhere'
     elsewhere.mkdir()                                        # a neutral cwd: the venv carries the answer
-    src = Path(__file__).resolve().parents[2]                # the layer's src floor — the editable source
+    src = Path(__file__).resolve().parents[2]                # the layer checkout root — the editable source
     script = ('import sys\n'
               f'sys.prefix = {str(venv)!r}\n'                # the interpreter runs inside the consumer's venv
-              'import clacoto.config_.config_local as local\n'
+              'import clacoto_tools.config_.config_local as local\n'
               'print(local.config_local_path())\n'
               'print(local.config_local_get("CLACOTO_NAME"))\n')
     got = subprocess.run([sys.executable, '-c', script], cwd=elsewhere, capture_output=True,
                          text=True, timeout=120,
-                         env={'PYTHONPATH': f'{src}:{src.parent}', 'PATH': '/usr/bin:/bin',
+                         env={'PYTHONPATH': str(src), 'PATH': '/usr/bin:/bin',
                               'HOME': str(tmp_path / 'home')})
     assert got.returncode == 0, got.stderr
     path, name = got.stdout.split()
@@ -272,18 +272,20 @@ def test_layer_own_venv_reads_its_own_file(tmp_path):
     foreign = tmp_path / 'foreign'                           # the borrowed working directory
     (foreign / '.clacoto').mkdir(parents=True)
     (foreign / '.clacoto' / '.env').write_text('CLACOTO_NAME=foreign-probe\n', encoding='utf-8')
-    src = Path(__file__).resolve().parents[2]
+    src = Path(__file__).resolve().parents[2]                # the tools checkout root
     ignore = shutil.ignore_patterns('__pycache__')
-    shutil.copytree(src / 'clacoto' / 'config_', layer / 'src' / 'clacoto' / 'config_', ignore=ignore)
-    shutil.copy2(src / 'clacoto' / '__init__.py', layer / 'src' / 'clacoto' / '__init__.py')
+    (layer / 'clacoto_tools').mkdir(parents=True)
+    shutil.copytree(src / 'clacoto_tools' / 'config_', layer / 'clacoto_tools' / 'config_', ignore=ignore)
+    shutil.copy2(src / 'clacoto_tools' / '__init__.py', layer / 'clacoto_tools' / '__init__.py')
+    (layer / 'pyproject.toml').write_text('[project]\nname = "clacoto-tools"\n', encoding='utf-8')
     script = ('import sys\n'
               f'sys.prefix = {str(layer / ".venv")!r}\n'     # the interpreter runs inside the layer's own venv
-              'import clacoto.config_.config_local as local\n'
+              'import clacoto_tools.config_.config_local as local\n'
               'print(local.config_local_path())\n'
               'print(local.config_local_get("CLACOTO_NAME"))\n')
     got = subprocess.run([sys.executable, '-c', script], cwd=foreign, capture_output=True,
                          text=True, timeout=120,
-                         env={'PYTHONPATH': str(layer / 'src'), 'PATH': '/usr/bin:/bin',
+                         env={'PYTHONPATH': str(layer), 'PATH': '/usr/bin:/bin',
                               'HOME': str(tmp_path / 'home')})
     assert got.returncode == 0, got.stderr
     path, name = got.stdout.split()
@@ -296,11 +298,12 @@ def test_pinned_wheel_consumer_reads_the_consumer_file(tmp_path):
     project, the consumer is found by cwd — the machine file is the consumer's."""
     venv = tmp_path / 'venv'
     sp = venv / 'lib' / 'python3.12' / 'site-packages'
-    layer = sp / 'clacoto'
+    layer = sp / 'clacoto_tools'
     ignore = shutil.ignore_patterns('__pycache__')
     src = Path(__file__).resolve().parents[2]
-    shutil.copytree(src / 'clacoto' / 'config_', layer / 'config_', ignore=ignore)
-    shutil.copy2(src / 'clacoto' / '__init__.py', layer / '__init__.py')
+    layer.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src / 'clacoto_tools' / 'config_', layer / 'config_', ignore=ignore)
+    shutil.copy2(src / 'clacoto_tools' / '__init__.py', layer / '__init__.py')
     proj = tmp_path / 'proj'
     (proj / '.clacoto').mkdir(parents=True)
     (proj / '.clacoto' / '.env').write_text('CLACOTO_NAME=wheel-probe\n', encoding='utf-8')
@@ -309,7 +312,7 @@ def test_pinned_wheel_consumer_reads_the_consumer_file(tmp_path):
     script = ('import sys, site\n'
               f'sys.prefix = {str(venv)!r}\n'
               f'site.getsitepackages = lambda: [{str(sp)!r}]\n'
-              'import clacoto.config_.config_local as local\n'
+              'import clacoto_tools.config_.config_local as local\n'
               'print(local.config_local_path())\n'
               'print(local.config_local_get("CLACOTO_NAME"))\n')
     got = subprocess.run([sys.executable, '-c', script], cwd=deep, capture_output=True,

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.config_.config_root as cr
+import clacoto_tools.config_.config_root as cr
 
 
 # ————— root —————
@@ -23,7 +23,8 @@ import clacoto.config_.config_root as cr
 def test_root_is_derived_from_module_place_not_from_cwd(tmp_path, monkeypatch):
     """The root comes from the module's place; a cwd without markers takes no part."""
     monkeypatch.chdir(tmp_path)
-    assert cr.config_root_project_root() == Path(cr.__file__).resolve().parents[3]
+    monkeypatch.setattr(cr, 'config_root_in_pip', lambda: False)
+    assert cr.config_root_project_root() == Path(cr.__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize('common, expect', [
@@ -191,7 +192,7 @@ def test_path_in_install_detects_the_prefix(tmp_path, monkeypatch):
 
 def test_git_answers_from_the_real_repo():
     """A local `rev-parse` in this repository — 40 hex chars, no network."""
-    assert re.fullmatch(r'[0-9a-f]{40}', cr.config_root_git(Path(cr.__file__).resolve().parents[3],
+    assert re.fullmatch(r'[0-9a-f]{40}', cr.config_root_git(Path(cr.__file__).resolve().parents[2],
                                                             'rev-parse', 'HEAD'))
 
 
@@ -202,7 +203,7 @@ def test_git_is_silent_outside_a_repository(tmp_path):
 
 def test_git_is_silent_when_command_fails():
     """A failing git command (a missing ref) gives an empty string, not a raised error."""
-    root = Path(cr.__file__).resolve().parents[4]
+    root = Path(cr.__file__).resolve().parents[3]
     assert cr.config_root_git(root, 'rev-parse', '--verify', 'definitely-missing-ref') == ''
 
 
@@ -240,12 +241,13 @@ def test_layer_checkout_wheel_returns_none(tmp_path):
 
 
 def test_layer_checkout_flat_legacy_marker(tmp_path):
-    """The former flat layout: the root `clacoto_path.py` is the checkout marker."""
+    """The former flat layout: the root `clacoto_tools/path.py` is the checkout marker."""
     root = tmp_path / 'layer'
     file = root / 'tool_' / 'tool_catalog.py'
     file.parent.mkdir(parents=True)
     file.write_text('', encoding='utf-8')
-    (root / 'clacoto_path.py').write_text('', encoding='utf-8')
+    (root / 'clacoto_tools').mkdir()
+    (root / 'clacoto_tools' / 'path.py').write_text('', encoding='utf-8')
     assert cr.config_root_layer_checkout(file) == root
 
 

@@ -1,5 +1,5 @@
 """`ssh_fleet` tests: answer keyed by targets, a sleeping host is a record, not an exception. The network is untouched: `ssh_x` is replaced."""
-from clacoto.ssh_ import ssh_fleet as mod
+from clacoto_tools.ssh_ import ssh_fleet as mod
 
 
 # ————— answer shape —————

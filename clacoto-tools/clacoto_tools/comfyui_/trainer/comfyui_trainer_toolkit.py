@@ -12,7 +12,7 @@ whoever is about to run training.
 """
 import subprocess
 
-from clacoto.comfyui_.trainer.comfyui_trainer_base import comfyui_trainer_wrap
+from clacoto_tools.comfyui_.trainer.comfyui_trainer_base import comfyui_trainer_wrap
 
 COMFYUI_TRAINER_TOOLKIT_PATCH_MARKER = 'config=__import__'
 COMFYUI_TRAINER_TOOLKIT_UNPATCHED = 'config_class'

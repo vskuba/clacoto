@@ -8,7 +8,7 @@ needs the real environment opts out with the `clacoto_real_env` marker.
 
 Two ways reach it, and a suite must name it anyway:
 
-* the suite's root conftest — `pytest_plugins = ['clacoto.tests_.tests_isolation']`, at the
+* the suite's root conftest — `pytest_plugins = ['clacoto_tools.tests_.tests_isolation']`, at the
   module level, unconditional — the adoption point of every suite of the ecosystem, read by the
   `isolation` line of `deploy_precheck` (`tests_isolation_adopt`): a declaration hidden inside
   `try:`/`if:` is skipped exactly on the machine where the base is not installed, and the suite
@@ -110,14 +110,14 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.config_.config_channel import CONFIG_CHANNEL_PATH, config_channel_base
-from clacoto.config_.config_env import (  # the names come from the env registry, not copied here
+from clacoto_tools.config_.config_channel import CONFIG_CHANNEL_PATH, config_channel_base
+from clacoto_tools.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
-from clacoto.tests_ import tests_live_home_guard  # the audit-hook live-HOME guard (rule 8)
-from clacoto.tests_ import tests_sandbox  # the OS sandbox the plain pytest run re-execs into
-from clacoto.tests_ import tests_seam  # the universal seam the core subscribes to (events, caches)
-from clacoto.tests_.tests_model_guard import (  # the no-real-model guard: a universal tool (rule 8)
+from clacoto_tools.tests_ import tests_live_home_guard  # the audit-hook live-HOME guard (rule 8)
+from clacoto_tools.tests_ import tests_sandbox  # the OS sandbox the plain pytest run re-execs into
+from clacoto_tools.tests_ import tests_seam  # the universal seam the core subscribes to (events, caches)
+from clacoto_tools.tests_.tests_model_guard import (  # the no-real-model guard: a universal tool (rule 8)
     CLACOTO_REAL_ENCODER_MARKER, CLACOTO_TESTS_NO_REAL_MODEL_ENV,
     clacoto_model_guard_fake_encoder, clacoto_model_guard_hf_env,
     clacoto_model_guard_install, clacoto_model_guard_uninstall)
@@ -885,7 +885,7 @@ def _clacoto_tests_main_root(cwd) -> Path:
 
     Search: tests run repo main root, suite run worktree to main repo.
     """
-    from clacoto.config_.config_root import config_root_git, config_root_main_root  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import config_root_git, config_root_main_root  # noqa: PLC0415
     top = config_root_git(cwd, 'rev-parse', '--show-toplevel')
     base = Path(top) if top else Path(cwd)
     try:
@@ -1190,10 +1190,10 @@ def _clacoto_tests_memory_emit(session) -> None:
 # entry is `(module, attr)` — cleared whole — or `(module, attr, 'basetemp')`: a self-verifying
 # cache keyed by tree paths, purged only under the run's temp tree (the checkout entries survive).
 _CLACOTO_TEST_DICT_CACHES = (
-    ('clacoto.browser.scenario.browser_scenario_store', '_CACHE'),
-    ('clacoto.config_.config_setting', '_CACHE'),      # the settings store: parsed file memo +
-    ('clacoto.config_.config_setting', '_MANUAL'),     # the extension rows — all keyed by paths
-    ('clacoto.config_.config_setting', '_DISCOVERED'), # or keys of a home that may be gone
+    ('clacoto_tools.browser.scenario.browser_scenario_store', '_CACHE'),
+    ('clacoto_tools.config_.config_setting', '_CACHE'),      # the settings store: parsed file memo +
+    ('clacoto_tools.config_.config_setting', '_MANUAL'),     # the extension rows — all keyed by paths
+    ('clacoto_tools.config_.config_setting', '_DISCOVERED'), # or keys of a home that may be gone
 )
 _CLACOTO_TEST_LRU_CACHES = ()
 # Singletons cached by assignment (a path or None): reset to None so the next test recomputes

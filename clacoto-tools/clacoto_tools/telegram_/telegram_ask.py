@@ -26,7 +26,7 @@ import asyncio
 import json
 from pathlib import Path
 
-from clacoto.config_.config_ import config_get
+from clacoto_tools.config_.config_ import config_get
 
 # How long to wait for a reply overall and how much silence counts as the end of
 # the reply. A registry bot on the free tier answers within seconds, but a card
@@ -100,7 +100,7 @@ async def _telegram_ask_last_id(client, bot: str) -> int:
 
 async def _run(bot: str, queries: list[str], out_dir: str,
                pause: float = TELEGRAM_ASK_PAUSE) -> dict:
-    from clacoto.telegram_.telegram_session import telegram_session_start
+    from clacoto_tools.telegram_.telegram_session import telegram_session_start
 
     client = await telegram_session_start(
         config_get('TELEGRAM_PHONE'), int(config_get('TELEGRAM_API_ID')),

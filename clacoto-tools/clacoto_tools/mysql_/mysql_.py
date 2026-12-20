@@ -5,7 +5,7 @@ import time
 
 from typing import Optional
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # aiomysql (~12 MB RSS) is imported on first pool use, not here: this module is imported
 # by the whole browser/mysql family, and every pytest worker collects every test file —
@@ -17,10 +17,10 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'pymysql': ('pymysql', None),
 })
 
-from clacoto.config_.config_ import config_get
-from clacoto.logging_.logging_ import logger_info
-from clacoto.mysql_.mysql_log import mysql_log_line
-from clacoto.mysql_.mysql_watch import mysql_watch_note
+from clacoto_tools.config_.config_ import config_get
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.mysql_.mysql_log import mysql_log_line
+from clacoto_tools.mysql_.mysql_watch import mysql_watch_note
 
 pool: Optional[aiomysql.Pool] = None
 pool_lock = asyncio.Lock()
@@ -300,7 +300,7 @@ async def mysql_pool_get(host: str = '', port: int = 0) -> Pool:
 
     ⚠ The pool sits in a module variable and is bound to the event loop it was created in.
     An address override is seen only by the call that created the pool.
-    An import by the long form (`clacoto.mysql_.mysql_`) loads the module a second time —
+    An import by the long form (`clacoto_tools.mysql_.mysql_`) loads the module a second time —
     and there become two pools.
     """
     global pool

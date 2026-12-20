@@ -15,7 +15,7 @@ fed a stale question, and the probe is assembled from the same arguments.
 """
 import re
 
-from clacoto.mysql_.mysql_query import mysql_query_run
+from clacoto_tools.mysql_.mysql_query import mysql_query_run
 
 _IDENT = re.compile(r'^[A-Za-z0-9_]+$')
 

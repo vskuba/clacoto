@@ -18,8 +18,8 @@ import asyncio
 import json
 import sys
 
-from clacoto.mysql_.mysql_ import mysql_get_db_async
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.mysql_.mysql_ import mysql_get_db_async
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 
 async def mysql_schema_tables(mask: str = '*') -> list:
@@ -116,8 +116,8 @@ if __name__ == '__main__':
         # The CLI may run off the host: the container name from `.env` is not visible from
         # here, and the pool is started once per process — we start it with a working address
         # before the first query, and further the shared layer will take exactly that one.
-        from clacoto.mysql_.mysql_ import mysql_pool_get
-        from clacoto.mysql_.mysql_host import mysql_host_address
+        from clacoto_tools.mysql_.mysql_ import mysql_pool_get
+        from clacoto_tools.mysql_.mysql_host import mysql_host_address
         await mysql_pool_get(*mysql_host_address())
 
 
@@ -150,7 +150,7 @@ if __name__ == '__main__':
         finally:
             # the pool outlives this run: not closing it, connections would reach the
             # garbage collector after the loop ends and shout "Event loop is closed"
-            from clacoto.mysql_.mysql_ import mysql_pool_close
+            from clacoto_tools.mysql_.mysql_ import mysql_pool_close
             await mysql_pool_close()
 
 

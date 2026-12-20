@@ -2,7 +2,7 @@
 hint on a typo, and that user values are never rewritten."""
 import pytest
 
-from clacoto.cli_.cli_argparse import ToolArgumentParser, cli_argparse_closest
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser, cli_argparse_closest
 
 
 def test_closest_treats_underscore_and_dash_as_equal():

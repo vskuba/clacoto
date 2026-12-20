@@ -14,9 +14,9 @@ import queue
 import time
 import traceback
 
-from clacoto.ai_.framework.ai_framework import AiFrameworkModel, AbstractAiFramework
-from clacoto.logging_.logging_ import logger_info
-from clacoto.queue_.queue_ import queue_get
+from clacoto_tools.ai_.framework.ai_framework import AiFrameworkModel, AbstractAiFramework
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.queue_.queue_ import queue_get
 
 # (agent_name) → list of (asyncio.Task, llm_id) — active slots per agent
 AI_FRAMEWORK_DISPATCH_RUNNING: dict[str, list[tuple[asyncio.Task, int]]] = {}

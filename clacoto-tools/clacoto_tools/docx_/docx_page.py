@@ -30,13 +30,13 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.docx_.docx_ import (DOCX_NS, DOCX_RELS, DOCX_TWIPS_PER_MM, DOCX_TYPES, docx_attr_num,
+from clacoto_tools.docx_.docx_ import (DOCX_NS, DOCX_RELS, DOCX_TWIPS_PER_MM, DOCX_TYPES, docx_attr_num,
                          docx_child, docx_children, docx_children_sort, docx_element, docx_load,
                          docx_pack, docx_part, docx_part_put, docx_rels_map, docx_save, docx_unpack)
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 DOCX_PAGE_SIZES = {'A3': (16838, 23811), 'A4': (11906, 16838), 'A5': (8391, 11906),
                    'Letter': (12240, 15840)}

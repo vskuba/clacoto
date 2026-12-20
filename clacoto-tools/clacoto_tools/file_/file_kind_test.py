@@ -5,7 +5,7 @@ Separately — the text family (its extension is never corrected).
 """
 import pytest
 
-from clacoto.file_.file_kind import file_kind
+from clacoto_tools.file_.file_kind import file_kind
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'\x00' * 24
 JPG = b'\xff\xd8\xff\xe0' + b'\x00' * 24

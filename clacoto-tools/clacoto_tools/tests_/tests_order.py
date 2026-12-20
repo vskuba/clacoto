@@ -32,8 +32,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — itself lays out hooks/, scripts/ and src/ along the path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
 TESTS_ORDER_FAILED_RE = re.compile(r'^FAILED (\S+::\S+)', re.M)
 

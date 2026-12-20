@@ -14,8 +14,8 @@ device.
 import argparse
 import time
 
-from clacoto.adb_.adb_ import adb_run, adb_screen_size
-from clacoto.adb_.adb_ui import ADB_UI_WAIT_TIMEOUT, adb_ui_wait
+from clacoto_tools.adb_.adb_ import adb_run, adb_screen_size
+from clacoto_tools.adb_.adb_ui import ADB_UI_WAIT_TIMEOUT, adb_ui_wait
 
 # Gesture durations, milliseconds. The tap is short; the drag must be
 # longer than the recognition threshold, otherwise the system takes it for a throw and the screen

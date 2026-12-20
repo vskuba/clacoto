@@ -6,8 +6,8 @@ parameters for collapse/from/to/backoff, and the raw-copy URL with `id_`.
 """
 import httpx
 
-import clacoto.osint_.osint_arch as arch
-from clacoto.osint_.osint_arch import osint_arch_fetch, osint_arch_snapshots
+import clacoto_tools.osint_.osint_arch as arch
+from clacoto_tools.osint_.osint_arch import osint_arch_fetch, osint_arch_snapshots
 
 ROW_2020 = ['20200101000000', 'http://site/', '200']
 ROW_2021 = ['20210615000000', 'http://site/', '200']

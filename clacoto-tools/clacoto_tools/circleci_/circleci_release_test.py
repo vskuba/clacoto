@@ -13,8 +13,8 @@ import time
 
 import pytest
 
-import clacoto.circleci_.circleci_api as api
-import clacoto.circleci_.circleci_release as release
+import clacoto_tools.circleci_.circleci_api as api
+import clacoto_tools.circleci_.circleci_release as release
 
 _SHA = 'a' * 40
 _SLUG = 'gh/AcmeCorp/app'

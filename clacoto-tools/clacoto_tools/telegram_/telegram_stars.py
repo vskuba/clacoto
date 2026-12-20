@@ -43,9 +43,9 @@ import asyncio
 
 import httpx
 
-from clacoto.config_.config_ import config_get
-from clacoto.json_.json_out import json_out
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.config_.config_ import config_get
+from clacoto_tools.json_.json_out import json_out
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 # Stars currency in the Bot API. ⚠ Another code (`USD`, `RUB`) requires a
 # payment provider and `provider_token` — that is no longer Stars.

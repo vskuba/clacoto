@@ -17,7 +17,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pydantic_ai (~85 MB RSS with openai/anthropic behind it) at call time, not at import:
 # Agent and Model live in annotations only (strings, via __future__); the public names
@@ -27,10 +27,10 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'Model': ('pydantic_ai.models', 'Model'),
 })
 
-from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
-from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_model_get
-from clacoto.config_.config_ import config_get
-from clacoto.logging_.logging_ import log_request_body, logger_info, log_response_body
+from clacoto_tools.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto_tools.ai_.provider.ai_provider_registry import ai_provider_registry_model_get
+from clacoto_tools.config_.config_ import config_get
+from clacoto_tools.logging_.logging_ import log_request_body, logger_info, log_response_body
 
 
 @dataclass

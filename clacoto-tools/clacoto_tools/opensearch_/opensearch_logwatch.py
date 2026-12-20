@@ -58,7 +58,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from clacoto.opensearch_.opensearch_ import opensearch_hits
+from clacoto_tools.opensearch_.opensearch_ import opensearch_hits
 
 # the baseline lives in the project: the path — from OPENSEARCH_LOGWATCH_KNOWN or --known;
 # the row format — in logwatch_known.example.txt next to the module

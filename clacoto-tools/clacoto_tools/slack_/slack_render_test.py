@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from clacoto.slack_.slack_render import (
+from clacoto_tools.slack_.slack_render import (
     _slack_render_author,
     _slack_render_load,
     slack_render_digest,

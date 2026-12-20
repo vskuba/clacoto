@@ -1,7 +1,7 @@
 """`ssh_x` tests: what goes into the ssh argv. The network is untouched — `subprocess.run` is replaced."""
 import subprocess
 
-from clacoto.ssh_ import ssh_x as mod
+from clacoto_tools.ssh_ import ssh_x as mod
 
 
 def test_forwardings_are_cleared(monkeypatch):

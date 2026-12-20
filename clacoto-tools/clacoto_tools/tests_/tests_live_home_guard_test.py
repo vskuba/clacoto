@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.tests_ import tests_live_home_guard as live_home_guard
+from clacoto_tools.tests_ import tests_live_home_guard as live_home_guard
 
 
 @pytest.fixture

@@ -77,8 +77,8 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
 # MySQL's concat limit by default is 1024 characters, and `GROUP_CONCAT` cuts silently.
 # A fingerprint from a truncated string matches across different sets: that is how
@@ -412,7 +412,7 @@ def _keys_show(all_keys: list, show: list) -> str:
 
 def _columns_of(table: str) -> list:
     """The column names of a table in the local base."""
-    from clacoto.mysql_.mysql_query import mysql_query_run
+    from clacoto_tools.mysql_.mysql_query import mysql_query_run
 
     got = mysql_query_run(
         'SELECT `column_name` AS nm FROM `information_schema`.`columns`'
@@ -456,7 +456,7 @@ def _rows_read(table: str, fields: list, where: str, source: str) -> dict:
             raise RuntimeError(f'the source did not answer: {raw.stderr.strip()[:200]}')
         lines = raw.stdout.splitlines()
     else:
-        from clacoto.mysql_.mysql_query import mysql_query_run
+        from clacoto_tools.mysql_.mysql_query import mysql_query_run
 
         got = mysql_query_run(_select_plain(table, fields, where))
         lines = ['\t'.join([str(row['id']),

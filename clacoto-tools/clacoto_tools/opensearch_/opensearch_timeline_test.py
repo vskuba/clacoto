@@ -1,8 +1,8 @@
 """Tests of the opensearch_timeline feed and the query string parsing of opensearch_filters (no network)."""
 import pytest
 
-from clacoto.opensearch_.opensearch_ import opensearch_filters
-from clacoto.opensearch_.opensearch_timeline import opensearch_timeline_format, opensearch_timeline_rows
+from clacoto_tools.opensearch_.opensearch_ import opensearch_filters
+from clacoto_tools.opensearch_.opensearch_timeline import opensearch_timeline_format, opensearch_timeline_rows
 
 POD = 'app-daemon-consumer.check-statusmxzhf'
 

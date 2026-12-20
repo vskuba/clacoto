@@ -7,9 +7,9 @@ text/attribute/nested list.
 """
 import asyncio
 
-import clacoto.browser.scenario.browser_scenario_rows as rows_mod
-from clacoto.browser.scenario.browser_scenario import BrowserScenarioField
-from clacoto.browser.scenario.browser_scenario_rows import browser_scenario_rows_collect
+import clacoto_tools.browser.scenario.browser_scenario_rows as rows_mod
+from clacoto_tools.browser.scenario.browser_scenario import BrowserScenarioField
+from clacoto_tools.browser.scenario.browser_scenario_rows import browser_scenario_rows_collect
 
 
 # ————— emptiness and waiting —————

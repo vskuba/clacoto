@@ -6,7 +6,7 @@ environment files are not read.
 """
 import json
 
-from clacoto.web_ import web_drive_page
+from clacoto_tools.web_ import web_drive_page
 
 
 def test_login_credentials_read_at_call_time(monkeypatch):

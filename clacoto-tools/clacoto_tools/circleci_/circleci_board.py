@@ -64,9 +64,9 @@ import os
 import sys
 import time
 
-from clacoto.circleci_.circleci_api import CircleCiNotFound, circleci_api_latest_jobs
-from clacoto.git_.git_commit_status import git_commit_status_checks
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.circleci_.circleci_api import CircleCiNotFound, circleci_api_latest_jobs
+from clacoto_tools.git_.git_commit_status import git_commit_status_checks
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 # The slug prefix for `--repos`: repos are called by short name. The organization is
 # one's own per install — `CIRCLECI_BOARD_PREFIX` in the environment (`gh/<org>/`).

@@ -23,7 +23,7 @@ The rakes that keep this from being a one-liner:
 import argparse
 import json
 
-from clacoto.web_.web_drive_page import web_drive_page
+from clacoto_tools.web_.web_drive_page import web_drive_page
 
 
 def web_watch(src, watch, steps=(), *, login=None, init=None, chrome='',

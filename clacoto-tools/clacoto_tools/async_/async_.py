@@ -1,5 +1,5 @@
 import asyncio
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
 async_loop: asyncio.AbstractEventLoop | None = None
 waiting_event: asyncio.Event | None = None

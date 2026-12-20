@@ -20,7 +20,7 @@ templates of future messages, modal-window blanks, and menus that are not on scr
 Let them into the text, and the model would answer to what a person never saw.
 """
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
 # How many text characters we hand out. Twenty thousand is ~5 thousand tokens: that is
 # what a page costs in a model request, and more does not fit into a reasonable request. The cut

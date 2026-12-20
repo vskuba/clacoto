@@ -19,7 +19,7 @@ this is rare, but the line numbering lies then.
 import re
 from pathlib import Path
 
-from clacoto.http_.http_graphql_document import GraphQLOperation, GraphQLOperationError, \
+from clacoto_tools.http_.http_graphql_document import GraphQLOperation, GraphQLOperationError, \
     http_graphql_document_parse
 
 HTTP_GRAPHQL_SCRIPT_TEMPLATE_RE = re.compile(r'`(?:[^`\\]|\\.)*`')

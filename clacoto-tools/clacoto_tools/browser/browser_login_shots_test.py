@@ -5,8 +5,8 @@ import asyncio
 import pytest
 from PIL import Image, ImageDraw
 
-import clacoto.browser.browser_login_shots as bls
-from clacoto.browser.browser_login_shots import (
+import clacoto_tools.browser.browser_login_shots as bls
+from clacoto_tools.browser.browser_login_shots import (
     _by_file,
     browser_login_shots_pii,
     browser_login_shots_pii_report,

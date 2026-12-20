@@ -51,7 +51,7 @@ def tests_e2e_shot_marked(plain: str, out: str, areas: list) -> str:
     good = [area for area in areas if area.get('status') == 'ok' and area.get('rect')]
     bad = [area for area in areas if area.get('status') != 'ok' and area.get('rect')]
 
-    from clacoto.image_.image_hotspot import image_hotspot_overlay
+    from clacoto_tools.image_.image_hotspot import image_hotspot_overlay
 
     step = plain
     for group, color in ((good, TESTS_E2E_SHOT_OK), (bad, TESTS_E2E_SHOT_BAD)):

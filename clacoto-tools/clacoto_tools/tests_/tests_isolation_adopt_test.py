@@ -12,7 +12,7 @@ suite, not this repo's adoption case.
 """
 from pathlib import Path
 
-import clacoto.tests_.tests_isolation_adopt as adopt
+import clacoto_tools.tests_.tests_isolation_adopt as adopt
 
 # A repo that is a suite: one test file is enough for "the repo carries tests".
 _TEST_FILE = 'def test_a_works():\n    assert 1\n'
@@ -22,14 +22,14 @@ def test_adopt_clean_on_module_level_declaration(tmp_path):
     """The canonical conftest — path plumbing plus a plain module-level line — stays silent."""
     _write_conftest(tmp_path, "import sys\n"
                               "sys.path.insert(0, 'src')\n"
-                              "pytest_plugins = ['clacoto.tests_.tests_isolation']\n")
+                              "pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n")
     assert adopt.tests_isolation_adopt_drift(tmp_path) == []
 
 
 def test_adopt_clean_on_tuple_and_augmented_declaration(tmp_path):
     """`=` on a tuple and `+=` name the plugin at module level too — the form does not matter."""
     _write_conftest(tmp_path, "pytest_plugins = ()\n"
-                              "pytest_plugins += ('clacoto.tests_.tests_isolation',)\n")
+                              "pytest_plugins += ('clacoto_tools.tests_.tests_isolation',)\n")
     assert adopt.tests_isolation_adopt_drift(tmp_path) == []
 
 
@@ -39,7 +39,7 @@ def test_adopt_stop_on_declaration_inside_try(tmp_path):
                               "    from importlib.metadata import version\n"
                               "    version('clacoto')\n"
                               "except ModuleNotFoundError:\n"
-                              "    pytest_plugins = ['clacoto.tests_.tests_isolation']\n")
+                              "    pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n")
     found = adopt.tests_isolation_adopt_drift(tmp_path)
     assert [one['level'] for one in found] == [adopt.TESTS_ISOLATION_ADOPT_STOP]
     assert found[0]['where'].startswith('conftest.py:')
@@ -49,7 +49,7 @@ def test_adopt_stop_on_declaration_inside_if(tmp_path):
     """A guarded `if ...: pytest_plugins = ...` is conditional adoption — the same silent hole."""
     _write_conftest(tmp_path, "from pathlib import Path\n"
                               "if Path('.clacoto/core').is_dir():\n"
-                              "    pytest_plugins = ['clacoto.tests_.tests_isolation']\n")
+                              "    pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n")
     found = adopt.tests_isolation_adopt_drift(tmp_path)
     assert [one['level'] for one in found] == [adopt.TESTS_ISOLATION_ADOPT_STOP]
 

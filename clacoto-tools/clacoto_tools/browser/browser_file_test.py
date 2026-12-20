@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-import clacoto.browser.browser_file as fl
+import clacoto_tools.browser.browser_file as fl
 
 
 @pytest.fixture

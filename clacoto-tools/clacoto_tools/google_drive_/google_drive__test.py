@@ -13,8 +13,8 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-import clacoto.google_drive_.google_drive_ as gd
-from clacoto.google_drive_.google_drive_ import (GOOGLE_DRIVE_API, GOOGLE_DRIVE_FIELDS,
+import clacoto_tools.google_drive_.google_drive_ as gd
+from clacoto_tools.google_drive_.google_drive_ import (GOOGLE_DRIVE_API, GOOGLE_DRIVE_FIELDS,
                                          GOOGLE_DRIVE_FIELDS_BY_ID, GOOGLE_DRIVE_SCOPE,
                                          GOOGLE_DRIVE_TOKEN_URL)
 
@@ -32,7 +32,7 @@ def test_key_path_absolute_passes_through(monkeypatch, tmp_path):
 def test_key_path_relative_resolved_from_project_root(monkeypatch, tmp_path):
     """A relative path from settings counts from the project root, not from cwd."""
     monkeypatch.setattr(gd, 'config_get', lambda k, d='': 'google_drive/sa.json')
-    import clacoto.config_.config_root as root_mod
+    import clacoto_tools.config_.config_root as root_mod
     monkeypatch.setattr(root_mod, 'config_root_project_root', lambda: tmp_path)
     assert gd._key_path('') == str(tmp_path / 'google_drive/sa.json')
 

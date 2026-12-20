@@ -31,7 +31,7 @@ import shutil
 import subprocess
 import urllib.request
 from pathlib import Path
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 VIDEO_FACES_SIZE = 256  # the crop side; upscaling a small face more is self-deceit
 VIDEO_FACES_SCORE = 0.6  # the YuNet detector threshold; lower is half garbage
@@ -119,7 +119,7 @@ def video_faces(video, out: str = '', every_sec: float = 2.0, top: int = 12,
     found = _drop_same_turns(found)
     found.sort(key=lambda f: -f['score'])
 
-    from clacoto.image_.image_sheet import image_sheet
+    from clacoto_tools.image_.image_sheet import image_sheet
 
     crops, paths = [], []
     for i, f in enumerate(found[:top]):

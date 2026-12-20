@@ -43,8 +43,8 @@ import json
 import time
 from pathlib import Path
 
-from clacoto.config_.config_ import config_get
-from clacoto.http_.http_pool import http_pool_client
+from clacoto_tools.config_.config_ import config_get
+from clacoto_tools.http_.http_pool import http_pool_client
 
 GOOGLE_DRIVE_API = 'https://www.googleapis.com/drive/v3'
 GOOGLE_DRIVE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
@@ -292,7 +292,7 @@ def _key_path(key_path: str = '') -> str:
     if Path(path).is_absolute():
         return path
 
-    from clacoto.config_.config_root import config_root_project_root
+    from clacoto_tools.config_.config_root import config_root_project_root
 
     return str(config_root_project_root() / path)
 

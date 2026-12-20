@@ -10,7 +10,7 @@ import subprocess
 import httpx
 import pytest
 
-import clacoto.net_.net_who as who
+import clacoto_tools.net_.net_who as who
 
 
 # ————— DNS via DoH —————

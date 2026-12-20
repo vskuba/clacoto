@@ -1,7 +1,7 @@
 """Tests of the JS-text dimmer: noise switched off, positions and newlines stayed put."""
 import textwrap
 
-from clacoto.js_.js_mask import js_mask_text
+from clacoto_tools.js_.js_mask import js_mask_text
 
 
 def test_strings_and_comments_are_blanked_but_positions_survive():

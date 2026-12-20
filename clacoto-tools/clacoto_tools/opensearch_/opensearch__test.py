@@ -13,8 +13,8 @@ from email.message import Message
 
 import pytest
 
-import clacoto.opensearch_.opensearch_ as mod
-from clacoto.opensearch_.opensearch_ import (
+import clacoto_tools.opensearch_.opensearch_ as mod
+from clacoto_tools.opensearch_.opensearch_ import (
     _build_body, _iso, _join_sort, _parse_set_cookie, _persist_cookies, _query_clause,
     main, opensearch_count, opensearch_env, opensearch_filters, opensearch_hits,
     opensearch_search,

@@ -29,9 +29,9 @@ mysql -u… -p…` with the same password in `ps`.
 import re
 import subprocess
 
-from clacoto.config_.config_ import config_setting
-from clacoto.net_.net_port import net_port_free
-from clacoto.config_.config_root import config_root_main_root
+from clacoto_tools.config_.config_ import config_setting
+from clacoto_tools.net_.net_port import net_port_free
+from clacoto_tools.config_.config_root import config_root_main_root
 
 # The compose label with the directory the project was raised from. That is how the container is found.
 MYSQL_HOST_LABEL_DIR = 'com.docker.compose.project.working_dir'

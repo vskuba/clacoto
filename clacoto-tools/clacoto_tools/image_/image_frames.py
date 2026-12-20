@@ -272,7 +272,7 @@ def image_frames_grid(items, out, cols=3, scale=1.0, pad=12, labels=None,
     if not tiles:
         raise ValueError('empty tile list')
     if labels:
-        from clacoto.image_.image_ import image_font
+        from clacoto_tools.image_.image_ import image_font
         font = image_font(max(12, tiles[0].width // 16))
         for i, text in enumerate(labels):
             if i < len(tiles) and text:

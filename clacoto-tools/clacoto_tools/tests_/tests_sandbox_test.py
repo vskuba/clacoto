@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.tests_.tests_sandbox as sandbox
-from clacoto.config_.config_root import config_root_layer_checkout
+import clacoto_tools.tests_.tests_sandbox as sandbox
+from clacoto_tools.config_.config_root import config_root_layer_checkout
 
 # The tiny test the proof run collects: it writes into the real home and answers on the result.
 TESTS_SANDBOX_PROOF_TEST = '''"""The proof file: a plain pytest run must keep the real home read-only."""
@@ -383,7 +383,7 @@ def test_wrapper_cli_runs_the_command_and_answers_with_its_code():
     assert root is not None, 'the test runs from a wheel — the CLI check needs the checkout'
     env = {**os.environ, 'PYTHONPATH': os.pathsep.join([str(root / 'src'), os.environ.get('PYTHONPATH', '')])}
 
-    done = subprocess.run([sys.executable, '-m', 'clacoto.tests_.tests_sandbox', '--no-sandbox', '--',
+    done = subprocess.run([sys.executable, '-m', 'clacoto_tools.tests_.tests_sandbox', '--no-sandbox', '--',
                            sys.executable, '-c', 'import sys; sys.exit(5)'],
                           cwd=str(root), env=env, capture_output=True, text=True, timeout=60)
 
@@ -396,7 +396,7 @@ def test_wrapper_cli_answers_the_usage_without_a_command():
     assert root is not None, 'the test runs from a wheel — the CLI check needs the checkout'
     env = {**os.environ, 'PYTHONPATH': os.pathsep.join([str(root / 'src'), os.environ.get('PYTHONPATH', '')])}
 
-    done = subprocess.run([sys.executable, '-m', 'clacoto.tests_.tests_sandbox'],
+    done = subprocess.run([sys.executable, '-m', 'clacoto_tools.tests_.tests_sandbox'],
                           cwd=str(root), env=env, capture_output=True, text=True, timeout=60)
 
     assert done.returncode == 2
@@ -416,7 +416,7 @@ def test_wrapper_cli_full_holds_and_frees_a_slot(tmp_path):
            'CLACOTO_TESTS_SANDBOX': ''}
 
     done = subprocess.run(
-        [sys.executable, '-m', 'clacoto.tests_.tests_sandbox', '--no-sandbox', '--full', '--',
+        [sys.executable, '-m', 'clacoto_tools.tests_.tests_sandbox', '--no-sandbox', '--full', '--',
          sys.executable, '-m', 'pytest', '-q', '--version'],
         cwd=str(root), env=env, capture_output=True, text=True, timeout=120)
 
@@ -466,7 +466,7 @@ def test_synthetic_home_rule_inside_the_sandbox(monkeypatch):
 
     Search: synthetic home under sandbox marker, tests run event inside sandbox skip.
     """
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
     sandbox_home = Path(tempfile.gettempdir()) / 'clacoto-tests-sandbox-x' / 'home'
     child_home = Path(tempfile.gettempdir()) / 'pytest-of-x' / 'pytest-1' / 'test_0' / 'home'
     monkeypatch.setenv(sandbox.TESTS_SANDBOX_MARKER_ENV, sandbox.TESTS_SANDBOX_MARKER_BWRAP)

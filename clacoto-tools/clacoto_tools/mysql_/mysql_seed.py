@@ -27,7 +27,7 @@ silently falls into "database is not empty", and the starting data would never a
 
 import os
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
 # test file. The public name stays; a test's monkeypatch of it is kept.
@@ -35,10 +35,10 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'pymysql': ('pymysql', None),
 })
 
-from clacoto.logging_.logging_ import logger_info
-from clacoto.mysql_.mysql_ import mysql_conn_get
-from clacoto.config_.config_root import config_root_project_root
-from clacoto.sql_.sql_split import sql_split_statements
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.mysql_.mysql_ import mysql_conn_get
+from clacoto_tools.config_.config_root import config_root_project_root
+from clacoto_tools.sql_.sql_split import sql_split_statements
 
 # Where seed files live by default — from the project root.
 MYSQL_SEED_DIR = os.path.join('data', 'seeds')

@@ -5,8 +5,8 @@ import urllib.parse
 import httpx
 import pytest
 
-import clacoto.http_.http_proxy_pool as pool
-from clacoto.http_.http_proxy_pool import (http_proxy_pool_alive, http_proxy_pool_country_sources,
+import clacoto_tools.http_.http_proxy_pool as pool
+from clacoto_tools.http_.http_proxy_pool import (http_proxy_pool_alive, http_proxy_pool_country_sources,
                                    http_proxy_pool_fetch, http_proxy_pool_rotate)
 
 # ————— the country source list —————

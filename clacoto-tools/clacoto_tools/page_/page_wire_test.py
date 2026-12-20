@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.page_.page_wire import page_wire_check
+from clacoto_tools.page_.page_wire import page_wire_check
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 
 ROUTER = """
@@ -128,7 +128,7 @@ def test_cli_marks_holes(tmp_path):
         tmp_path, ROUTER, ['admin/users.html'],
         "<a href='/users'>u</a><a href='/orders/export'>e</a>")
     env = {**os.environ, 'PYTHONPATH': str(REPO)}    # layer: PYTHONPATH, the rest — inherited
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.page_.page_wire',
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.page_.page_wire',
                            str(routers), '--templates', str(tpl), '--nav', str(nav)],
                           cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0

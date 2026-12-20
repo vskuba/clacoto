@@ -8,8 +8,8 @@ import json
 
 import pytest
 
-import clacoto.translate_.translate_fixes as fixes_mod
-from clacoto.translate_.translate_fixes import main, translate_fixes_guard, translate_fixes_merge
+import clacoto_tools.translate_.translate_fixes as fixes_mod
+from clacoto_tools.translate_.translate_fixes import main, translate_fixes_guard, translate_fixes_merge
 
 
 # ————— fix guard —————

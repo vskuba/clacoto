@@ -229,7 +229,7 @@ def _fastapi_modules():
     module builds its routes at import, so it comes here too."""
     global HTTPException, snapshot
     from fastapi import HTTPException
-    import clacoto.browser.browser_snapshot as snapshot
+    import clacoto_tools.browser.browser_snapshot as snapshot
     yield
 
 

@@ -21,7 +21,7 @@ llama.cpp servers' key, while both must answer from prod simultaneously.
 
 ⚠ The env names carry the **`LLM_*` prefix**, not this file's name: a config written for
 an older deployment may carry keys of a machine shape — a word of letters with digits,
-`XX9_LARGE_API_URL`-like; `clacoto.ai_.ai_local` recognizes that shape by pattern and
+`XX9_LARGE_API_URL`-like; `clacoto_tools.ai_.ai_local` recognizes that shape by pattern and
 answers from such variables when the new names are absent. A prefix of the same shape
 in a model name is resolved to this strategy by the registry.
 
@@ -61,7 +61,7 @@ on the inner monologue and returns empty `content`. For the same reason
 """
 from __future__ import annotations
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pydantic_ai at call time, not at import (the ~85 MB chain must not land in every worker).
 # The test's monkeypatch of `OpenAIProvider` is kept: ensure never replaces a cached name.
@@ -72,9 +72,9 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'OpenAIProvider': ('pydantic_ai.providers.openai', 'OpenAIProvider'),
 })
 
-from clacoto.ai_.ai_local import ai_local_env
-from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
-from clacoto.ai_.provider.ai_provider import AiProvider
+from clacoto_tools.ai_.ai_local import ai_local_env
+from clacoto_tools.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto_tools.ai_.provider.ai_provider import AiProvider
 
 # Thinking ceiling per request: under vLLM — the `thinking_token_budget` field,
 # under llama.cpp the same value lived as the server flag `--reasoning-budget 256`.

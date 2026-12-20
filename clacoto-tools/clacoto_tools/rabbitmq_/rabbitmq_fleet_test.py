@@ -11,7 +11,7 @@ import urllib.request
 
 import pytest
 
-import clacoto.rabbitmq_.rabbitmq_fleet as fleet
+import clacoto_tools.rabbitmq_.rabbitmq_fleet as fleet
 
 CONF = {'prod': {'host': 'rb.example.com', 'user': 'u', 'password': 'p', 'port': 443}}
 
@@ -210,9 +210,9 @@ def test_cli_found_exits_10_and_marks_pattern(tmp_path, monkeypatch, capsys):
                                       '--vhosts', 'acme_accounts', '--pattern', '/^dod/',
                                       '--config', cfg])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_fleet', None)  # runpy would otherwise grumble about the second entry
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_fleet', None)  # runpy would otherwise grumble about the second entry
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_fleet', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_fleet', run_name='__main__')
 
     assert exc.value.code == 10
     out = capsys.readouterr().out
@@ -227,9 +227,9 @@ def test_cli_nothing_found_exits_zero(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_fleet', '--envs', 'prod', '--vhosts', 'v',
                                       '--config', cfg])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_fleet', None)
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_fleet', None)
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_fleet', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_fleet', run_name='__main__')
 
     assert exc.value.code == 0
     assert 'found: 0' in capsys.readouterr().out
@@ -238,9 +238,9 @@ def test_cli_nothing_found_exits_zero(tmp_path, monkeypatch, capsys):
 def test_cli_missing_config_reports_and_exits_1(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_fleet', '--config', str(tmp_path / 'nope.json')])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_fleet', None)
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_fleet', None)
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_fleet', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_fleet', run_name='__main__')
 
     assert 'no config' in str(exc.value.args[0])
 

@@ -6,7 +6,7 @@ filtering works and how listeners are removed.
 """
 import pytest
 
-import clacoto.browser.browser_console as con
+import clacoto_tools.browser.browser_console as con
 
 
 # ————— subscription —————

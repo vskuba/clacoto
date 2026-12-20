@@ -27,10 +27,10 @@ traffic.
 import asyncio
 import time
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
-from clacoto.browser.browser_pool import browser_pool_pages
-from clacoto.browser.browser_selector import BROWSER_SELECTOR_ONE_JS
+from clacoto_tools.browser.browser_pool import browser_pool_pages
+from clacoto_tools.browser.browser_selector import BROWSER_SELECTOR_ONE_JS
 
 BROWSER_WATCH_BINDING = '__browserWatchEmit'
 

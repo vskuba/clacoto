@@ -15,10 +15,10 @@ from pathlib import Path
 import pytest
 from Crypto.Hash import keccak
 
-from clacoto.evm_.evm_typed import (_encode, evm_typed_digest, evm_typed_domain,
+from clacoto_tools.evm_.evm_typed import (_encode, evm_typed_digest, evm_typed_domain,
                             evm_typed_type_hash)
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 # From the EIP-712 spec (the domainSeparator section) and from Circle's EIP3009.sol.
 EIP712_DOMAIN_TYPEHASH = '0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f'
@@ -144,7 +144,7 @@ def test_negative_int256_encodes_two_complement():
 def test_cli_typehash_prints_hash():
     """CLI smoke: `python -m evm_.evm_typed typehash …` prints the same typeHash as the API."""
     proc = subprocess.run(
-        [sys.executable, '-m', 'clacoto.evm_.evm_typed', 'typehash', DOMAIN_SIG],
+        [sys.executable, '-m', 'clacoto_tools.evm_.evm_typed', 'typehash', DOMAIN_SIG],
         cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == EIP712_DOMAIN_TYPEHASH

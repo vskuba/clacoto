@@ -37,28 +37,28 @@ from pathlib import Path
 
 # Running by direct path puts the file's directory on the search path, not the repository
 # root — and `browser_.browser_pool` isn't found. Fixing this first, before our own imports.
-# As an installed package (`clacoto.browser.browser`) the bootstrap is skipped: the wheel
-# ships no `clacoto_path`, and the imports below resolve through the package itself.
+# As an installed package (`clacoto_tools.browser.browser`) the bootstrap is skipped: the wheel
+# ships no `clacoto_tools.path`, and the imports below resolve through the package itself.
 if __package__ in (None, ''):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src on the path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.browser.browser_capture import browser_capture_pdf, browser_capture_shot  # noqa: E402
-from clacoto.browser.browser_pool import (browser_pool_session_close, browser_pool_session_get,  # noqa: E402
+from clacoto_tools.browser.browser_capture import browser_capture_pdf, browser_capture_shot  # noqa: E402
+from clacoto_tools.browser.browser_pool import (browser_pool_session_close, browser_pool_session_get,  # noqa: E402
                                    browser_pool_session_open, browser_pool_start,
                                    browser_pool_stop)
-from clacoto.browser.browser_read import browser_read_page  # noqa: E402
-from clacoto.browser.scenario.browser_scenario import BrowserScenario  # noqa: E402
-from clacoto.function_.function_lazy_importer import function_lazy_importer  # noqa: E402
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.browser.browser_read import browser_read_page  # noqa: E402
+from clacoto_tools.browser.scenario.browser_scenario import BrowserScenario  # noqa: E402
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer  # noqa: E402
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 # The scenario engine and the snapshot handler build fastapi routers at import (~60 MB RSS,
 # logfire and requests behind them) — at call time, not here: every pytest worker collects
 # every test file. The test's monkeypatch of these names is kept: ensure never replaces a
 # cached name.
 __getattr__, _lazy = function_lazy_importer(globals(), {
-    'browser_scenario_run': ('clacoto.browser.scenario.browser_scenario_run', 'browser_scenario_run'),
-    'browser_snapshot_take': ('clacoto.browser.browser_snapshot', 'browser_snapshot_take'),
+    'browser_scenario_run': ('clacoto_tools.browser.scenario.browser_scenario_run', 'browser_scenario_run'),
+    'browser_snapshot_take': ('clacoto_tools.browser.browser_snapshot', 'browser_snapshot_take'),
 })
 
 # How long we wait for a page to load. More than the container's: the command is run

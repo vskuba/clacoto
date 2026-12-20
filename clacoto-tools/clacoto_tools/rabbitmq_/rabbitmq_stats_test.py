@@ -1,5 +1,5 @@
 """Tests for rabbitmq_stats arithmetic on management-API JSON (no network)."""
-from clacoto.rabbitmq_.rabbitmq_stats import rabbitmq_stats_row, rabbitmq_stats_sort
+from clacoto_tools.rabbitmq_.rabbitmq_stats import rabbitmq_stats_row, rabbitmq_stats_sort
 
 # prod snapshot 2026-11-19: 55 unacknowledged, 54 came back on pod kill, 1 — into DLX
 MAIN = {'name': 'check_payment_status', 'type': 'classic', 'messages': 0,

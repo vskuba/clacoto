@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.sql_.sql_build import sql_build_insert, sql_build_update, sql_build_value
+from clacoto_tools.sql_.sql_build import sql_build_insert, sql_build_update, sql_build_value
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 
 # ————— value —————
@@ -174,5 +174,5 @@ def test_cli_update_without_where_fails_loudly():
 
 def _cli(*args):
     env = {**os.environ, 'PYTHONPATH': str(REPO)}    # layer: PYTHONPATH, the rest — inherited
-    return subprocess.run([sys.executable, '-m', 'clacoto.sql_.sql_build', *args],
+    return subprocess.run([sys.executable, '-m', 'clacoto_tools.sql_.sql_build', *args],
                           cwd=REPO, env=env, capture_output=True, text=True, timeout=30)

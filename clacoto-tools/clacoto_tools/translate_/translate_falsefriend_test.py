@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from clacoto.translate_.translate_falsefriend import (main, translate_falsefriend_fixes, translate_falsefriend_rules,
+from clacoto_tools.translate_.translate_falsefriend import (main, translate_falsefriend_fixes, translate_falsefriend_rules,
                                              translate_falsefriend_scan, translate_falsefriend_scan_text)
 
 

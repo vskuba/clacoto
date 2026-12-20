@@ -22,9 +22,9 @@ import os
 
 from pathlib import Path
 
-from clacoto.git_.git_command import git_command_need
-from clacoto.git_.git_conflict import git_conflict_format, git_conflict_resolve
-from clacoto.git_.git_ref import git_ref_exists
+from clacoto_tools.git_.git_command import git_command_need
+from clacoto_tools.git_.git_conflict import git_conflict_format, git_conflict_resolve
+from clacoto_tools.git_.git_ref import git_ref_exists
 
 
 def git_pick_apply(repo, sha, env=None, regen=None) -> dict:

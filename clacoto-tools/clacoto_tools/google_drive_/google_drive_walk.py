@@ -24,7 +24,7 @@ The whole topic — `docs/google_drive.md`.
 import asyncio
 import re
 
-from clacoto.google_drive_.google_drive_ import (GOOGLE_DRIVE_FOLDER_MIME, google_drive_file,
+from clacoto_tools.google_drive_.google_drive_ import (GOOGLE_DRIVE_FOLDER_MIME, google_drive_file,
                                          google_drive_list)
 
 # The depth ceiling. Not the expected layout but a fuse: a folder shortcut pointing

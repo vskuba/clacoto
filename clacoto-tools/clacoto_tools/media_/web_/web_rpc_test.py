@@ -12,8 +12,8 @@ import urllib.request
 
 import pytest
 
-import clacoto.media_.web_.web_rpc as rpc
-from clacoto.media_.web_.web_rpc import (web_rpc_call, web_rpc_extract_cookies, web_rpc_extract_localstorage,
+import clacoto_tools.media_.web_.web_rpc as rpc
+from clacoto_tools.media_.web_.web_rpc import (web_rpc_call, web_rpc_extract_cookies, web_rpc_extract_localstorage,
                           web_rpc_extract_secret)
 
 TOKEN = 'xoxc-1234567890-abcdef-SECRET'

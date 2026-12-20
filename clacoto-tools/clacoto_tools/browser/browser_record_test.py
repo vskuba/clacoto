@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from clacoto.browser.scenario.browser_scenario import BROWSER_SCENARIO_STEP_LIMIT
+from clacoto_tools.browser.scenario.browser_scenario import BROWSER_SCENARIO_STEP_LIMIT
 
 NODE = shutil.which('node')
 
@@ -322,8 +322,8 @@ def _fastapi_modules():
     global BROWSER_RECORD_VALUE_LIMIT, BROWSER_RECORD_SECRET_VALUE
     global _emit, _record_info, _step_add, _step_clean
     from fastapi import HTTPException
-    import clacoto.browser.browser_record as record_mod
-    from clacoto.browser.browser_record import (
+    import clacoto_tools.browser.browser_record as record_mod
+    from clacoto_tools.browser.browser_record import (
         BROWSER_RECORD_JS,
         BROWSER_RECORD_KEY_LIMIT,
         BROWSER_RECORD_SELECTOR_LIMIT,

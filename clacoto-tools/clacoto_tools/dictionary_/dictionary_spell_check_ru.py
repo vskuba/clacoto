@@ -69,10 +69,10 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.text_.text_prose import text_prose_lines
+from clacoto_tools.text_.text_prose import text_prose_lines
 
 # A word is **Cyrillic only**. Latin is never shown to a Russian dictionary at
 # all: it knows none of `workflow`, `INSERT`, `uid`, and the output would drown

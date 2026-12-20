@@ -14,10 +14,10 @@ from pathlib import Path
 # modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
-import clacoto.setting_.setting_ as mod
+import clacoto_tools.setting_.setting_ as mod
 
 
 # ————— scope condition —————

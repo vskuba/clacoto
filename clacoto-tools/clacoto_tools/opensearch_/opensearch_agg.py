@@ -40,7 +40,7 @@ import re
 
 # The transport comes from the leaf `opensearch_transport`, not from `opensearch_`: its CLI
 # imports THIS module late, so reaching for it back would close the ring.
-from clacoto.opensearch_.opensearch_transport import (opensearch_transport_filters
+from clacoto_tools.opensearch_.opensearch_transport import (opensearch_transport_filters
                                                       as opensearch_filters,
                                                       opensearch_transport_search
                                                       as opensearch_search)

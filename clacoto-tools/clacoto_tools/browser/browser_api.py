@@ -19,10 +19,10 @@ live in `browser_api_page`: this file is about the sessions themselves.
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from clacoto.config_.config_ import config_get
+from clacoto_tools.config_.config_ import config_get
 
-from clacoto.browser.browser_memory import browser_memory_stat
-from clacoto.browser.browser_pool import (
+from clacoto_tools.browser.browser_memory import browser_memory_stat
+from clacoto_tools.browser.browser_pool import (
     browser_pool_session_close,
     browser_pool_session_goto,
     browser_pool_session_list,
@@ -30,7 +30,7 @@ from clacoto.browser.browser_pool import (
     browser_pool_stat,
     browser_pool_storage_state,
 )
-from clacoto.browser.browser_thumb import browser_thumb_forget, browser_thumb_get
+from clacoto_tools.browser.browser_thumb import browser_thumb_forget, browser_thumb_get
 
 router = APIRouter()
 
@@ -140,7 +140,7 @@ async def browser_api_session_create(data: BrowserSessionCreate):
     if storage_state is None and data.state_name:
         # Read lazily: the files may not exist at all, and there is no reason
         # to drag the module working with them into every session-list request.
-        from clacoto.browser.browser_cookie import browser_cookie_state_load
+        from clacoto_tools.browser.browser_cookie import browser_cookie_state_load
 
         try:
             storage_state = browser_cookie_state_load(data.state_name) or None

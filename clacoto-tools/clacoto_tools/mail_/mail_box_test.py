@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import clacoto.mail_.mail_box as mail_box
-from clacoto.mail_.mail_box import mail_box_links, mail_box_letters, mail_box_new
+import clacoto_tools.mail_.mail_box as mail_box
+from clacoto_tools.mail_.mail_box import mail_box_links, mail_box_letters, mail_box_new
 
 
 # ————— creating the box —————

@@ -23,20 +23,20 @@ holds it; here it is only read and added to.
 import asyncio
 import time
 
-from clacoto.browser.browser_console import (browser_console_rows, browser_console_start,
+from clacoto_tools.browser.browser_console import (browser_console_rows, browser_console_start,
                                       browser_console_stop)
-from clacoto.browser.browser_file import browser_file_download, browser_file_upload
-from clacoto.browser.browser_read import browser_read_page
-from clacoto.browser.scenario.browser_scenario import (BROWSER_SCENARIO_ATTR_MARK,
+from clacoto_tools.browser.browser_file import browser_file_download, browser_file_upload
+from clacoto_tools.browser.browser_read import browser_read_page
+from clacoto_tools.browser.scenario.browser_scenario import (BROWSER_SCENARIO_ATTR_MARK,
                                        BROWSER_SCENARIO_FIELDS_DEPTH,
                                        BrowserScenarioStep,
                                        browser_scenario_render)
-from clacoto.browser.scenario.browser_scenario_net import (browser_scenario_net_dump,
+from clacoto_tools.browser.scenario.browser_scenario_net import (browser_scenario_net_dump,
                                            browser_scenario_net_start)
-from clacoto.browser.scenario.browser_scenario_rows import browser_scenario_rows_collect
-from clacoto.browser.browser_wait import (BROWSER_WAIT_QUIET_MS, browser_wait_dom_stable,
+from clacoto_tools.browser.scenario.browser_scenario_rows import browser_scenario_rows_collect
+from clacoto_tools.browser.browser_wait import (BROWSER_WAIT_QUIET_MS, browser_wait_dom_stable,
                                    browser_wait_text)
-from clacoto.cloudflare_.cloudflare import cloudflare_token_read, cloudflare_widget_click
+from clacoto_tools.cloudflare_.cloudflare import cloudflare_token_read, cloudflare_widget_click
 
 # Typing character by character: 20 ms between keys. Instant input goes unnoticed
 # by fields with a handler on every keystroke — autocompletion, a phone mask.

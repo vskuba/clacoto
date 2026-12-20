@@ -28,13 +28,13 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays hooks/, scripts/ and src/ onto the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
 import httpx
 
-from clacoto.config_.config_ import config_setting
-from clacoto.http_.http_pool import http_pool_client, http_pool_transport
+from clacoto_tools.config_.config_ import config_setting
+from clacoto_tools.http_.http_pool import http_pool_client, http_pool_transport
 
 
 class UvicornPanelClient(httpx.AsyncClient):
@@ -69,7 +69,7 @@ async def uvicorn_panel_base(service: str = '', port: str = '', root: str = '') 
     checkout — the cookie lives on the host you ask with, and an extra address here only
     muddles things.
     """
-    from clacoto.config_.config_root import config_root_main_root
+    from clacoto_tools.config_.config_root import config_root_main_root
     import subprocess
 
     if not root:

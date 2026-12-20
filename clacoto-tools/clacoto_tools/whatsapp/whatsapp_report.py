@@ -39,8 +39,8 @@ def whatsapp_report_prepare(src_html: str, to: str, text: str = '', caption: str
     `call` replaces the rewriting model (tests). Any stage failure raises; a silently
     unsoftened report (no rewrite) never goes: for that there is an explicit `humanize=False`.
     """
-    from clacoto.pdf_.pdf_ import pdf_print_html
-    from clacoto.whatsapp.whatsapp import whatsapp_draft
+    from clacoto_tools.pdf_.pdf_ import pdf_print_html
+    from clacoto_tools.whatsapp.whatsapp import whatsapp_draft
     src = Path(src_html).resolve()
     if not src.is_file() or src.stat().st_size == 0:
         raise ValueError(f'report not found or empty: {src}')
@@ -50,8 +50,8 @@ def whatsapp_report_prepare(src_html: str, to: str, text: str = '', caption: str
     page, diff, changed = work / src.name, None, 0
     shutil.copyfile(src, page)
     if humanize:
-        from clacoto.text_.text_humanize import text_humanize
-        from clacoto.text_.text_humanize_diff import text_humanize_diff_html
+        from clacoto_tools.text_.text_humanize import text_humanize
+        from clacoto_tools.text_.text_humanize_diff import text_humanize_diff_html
         got = text_humanize(src.read_text(encoding='utf-8'), lang=lang, fmt='html', workers=workers, call=call)
         page = work / f'{src.stem}.human.html'
         page.write_text(got['text'], encoding='utf-8')
@@ -80,7 +80,7 @@ def _copy_neighbours(src: Path, work: Path) -> None:
 
 def _ascii_stem(stem: str) -> str:
     """A file name for WhatsApp: Latin letters, digits, `_` and `-`; Cyrillic in an attachment name breaks display for some clients."""
-    from clacoto.i18n_.i18n_ import i18n_translit
+    from clacoto_tools.i18n_.i18n_ import i18n_translit
     clean = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in i18n_translit(stem))
     clean = ''.join(ch for ch in clean if ch.isascii()).strip('_') or 'report'
     return clean[:WHATSAPP_REPORT_FILE_STEM_MAX]

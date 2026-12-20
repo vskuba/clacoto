@@ -21,8 +21,8 @@ import json
 import tempfile
 from pathlib import Path
 
-from clacoto.image_.body_.body_ import body_passport
-from clacoto.image_.body_.body_compare import body_compare
+from clacoto_tools.image_.body_.body_ import body_passport
+from clacoto_tools.image_.body_.body_compare import body_compare
 
 
 async def body_find(photos: list[str], sources: list[str], out: str = '',
@@ -50,7 +50,7 @@ async def body_find(photos: list[str], sources: list[str], out: str = '',
             similarity; fields — the candidate's per-field explanation before the human
         error: only when success=false
     """
-    from clacoto.web_.web_insta import web_insta_posts, web_insta_download
+    from clacoto_tools.web_.web_insta import web_insta_posts, web_insta_download
 
     src = None
     if photos:

@@ -7,8 +7,8 @@ and styles are not prose, and the js quote guard does not mistake an address for
 import textwrap
 from pathlib import Path
 
-from clacoto.config_.config_root import config_root_layer_up
-from clacoto.text_ import text_prose
+from clacoto_tools.config_.config_root import config_root_layer_up
+from clacoto_tools.text_ import text_prose
 
 
 def test_py_docstrings_and_comments_addressed(tmp_path):

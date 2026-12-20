@@ -43,7 +43,7 @@ would turn 401 into 200 even for a test that checks exactly 401.
 import os
 
 import httpx
-from clacoto.uvicorn_.uvicorn_panel import uvicorn_panel_login
+from clacoto_tools.uvicorn_.uvicorn_panel import uvicorn_panel_login
 
 # Where to knock. ⚠ From the environment: in prod the panel has its own name, locally a port.
 TESTS_PANEL_URL = os.getenv('BASE_URL', 'http://localhost:8000').rstrip('/')

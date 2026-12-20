@@ -1,7 +1,7 @@
 """Tests for `text_humanize_diff` — offline, on two tiny pages."""
 import pytest
 
-from clacoto.text_.text_humanize_diff import text_humanize_diff_html
+from clacoto_tools.text_.text_humanize_diff import text_humanize_diff_html
 
 A = '<html><body><h2><span>1</span>Summary</h2><p>It is worth noting that <b>all</b> is well.</p><p>No edits.</p></body></html>'
 B = A.replace('It is worth noting that ', '')

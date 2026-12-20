@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import traceback
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
 # Switch Hugging Face to 100% Offline mode
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -21,7 +21,7 @@ os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 import uuid
 from typing import Any
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # The heavy stacks at call time, not at import: qdrant_client (~100 MB RSS) and fastembed
 # (onnxruntime behind it) land in every pytest worker at collection if imported at module

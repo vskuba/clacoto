@@ -39,8 +39,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 
-from clacoto.ai_.ai_local import ai_local_bin
-from clacoto.text_.text_cyrillic import TEXT_CYRILLIC_RE
+from clacoto_tools.ai_.ai_local import ai_local_bin
+from clacoto_tools.text_.text_cyrillic import TEXT_CYRILLIC_RE
 
 TEXT_HUMANIZE_BIN = ai_local_bin()
 TEXT_HUMANIZE_TOKENS = 6000

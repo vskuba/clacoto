@@ -11,13 +11,13 @@ from pathlib import Path
 # the layer's own modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.mysql_.migration.mysql_migration_check as mod
-from clacoto.mysql_.migration.mysql_migration_check import (
+import clacoto_tools.mysql_.migration.mysql_migration_check as mod
+from clacoto_tools.mysql_.migration.mysql_migration_check import (
     mysql_migration_check_check, mysql_migration_split_merged,
     _brackets_inside, _one_value_for_all, _unique_on_defaulted)
 

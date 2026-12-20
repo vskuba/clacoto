@@ -16,7 +16,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 
-from clacoto.adb_.adb_ import ADB_TIMEOUT, adb_run
+from clacoto_tools.adb_.adb_ import ADB_TIMEOUT, adb_run
 
 # The dump breaks when the screen is animating («could not get idle state»): the tries
 # are counted by the pause between them, not by their number — a transition between screens is shorter than a second.

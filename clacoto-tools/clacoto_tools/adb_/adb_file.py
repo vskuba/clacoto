@@ -19,7 +19,7 @@ import json
 import os
 import re
 
-from clacoto.adb_.adb_ import adb_run
+from clacoto_tools.adb_.adb_ import adb_run
 
 ADB_FILE_TIMEOUT = 60.0
 

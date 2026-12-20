@@ -11,8 +11,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-import clacoto.dictionary_.dictionary_spell_check_ru as spell
-from clacoto.dictionary_.dictionary_spell_check_ru import (
+import clacoto_tools.dictionary_.dictionary_spell_check_ru as spell
+from clacoto_tools.dictionary_.dictionary_spell_check_ru import (
     dictionary_spell_check_ru, dictionary_spell_check_ru_ready, main)
 
 

@@ -3,7 +3,7 @@
 One isolation for the whole ecosystem lives in `tests_isolation`, and every suite reaches it
 through one line in its root conftest:
 
-    pytest_plugins = ['clacoto.tests_.tests_isolation']
+    pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
 
 The line must stand at the module level, unconditional. Hidden inside `try:`/`if:` — the old
 "is the base installed?" probes — it is skipped exactly on the machine where the base is not
@@ -31,9 +31,9 @@ Search: conftest adopts the isolation plugin, conditional pytest_plugins finding
 import ast
 from pathlib import Path
 
-from clacoto.config_.config_root import (CLACOTO_DIR, CLACOTO_SUBMODULE_DIR,
+from clacoto_tools.config_.config_root import (CLACOTO_DIR, CLACOTO_SUBMODULE_DIR,
                                          PROJECT_LEGACY_SUBMODULE_DIR)
-from clacoto.file_.file_walk import file_walk
+from clacoto_tools.file_.file_walk import file_walk
 
 # The check line's name and its strict level — the shape a precheck finding is made of.
 TESTS_ISOLATION_ADOPT_CHECK = 'isolation'
@@ -42,7 +42,7 @@ TESTS_ISOLATION_ADOPT_STOP = 'stop'
 # The canonical registration name of the shared isolation plugin — one copy for the conftest
 # lines, the `pytest11` entry point and this check; pytest dedupes the two load ways by name,
 # so where the entry point already loaded the plugin, the conftest line costs nothing.
-TESTS_ISOLATION_ADOPT_PLUGIN = 'clacoto.tests_.tests_isolation'
+TESTS_ISOLATION_ADOPT_PLUGIN = 'clacoto_tools.tests_.tests_isolation'
 
 # The name pytest reads out of the conftest module namespace; every assignment form the
 # declaration may take (`=`, `+=`, the annotated one) is watched on this name.

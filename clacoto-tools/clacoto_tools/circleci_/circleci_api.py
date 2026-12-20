@@ -74,7 +74,7 @@ import re
 import subprocess
 import urllib.parse
 import urllib.request
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 BASE = 'https://circleci.com/api/v2'
 BASE_V1 = 'https://circleci.com/api/v1.1/project'

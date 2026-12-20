@@ -11,7 +11,7 @@ import socket
 
 import pytest
 
-from clacoto.web_ import web_drive
+from clacoto_tools.web_ import web_drive
 
 
 # ————— parsing DevTools events —————

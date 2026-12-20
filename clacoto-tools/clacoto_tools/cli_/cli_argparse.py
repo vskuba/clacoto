@@ -15,7 +15,7 @@ The subclass fixes this on the spot:
 * subcommands get the same by inheritance: argparse substitutes `parser_class=type(self)`
   into `add_subparsers` itself.
 
-    from clacoto.cli_.cli_argparse import ToolArgumentParser
+    from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
     parser = ToolArgumentParser(description='Jira Cloud: issue, search, comment.')
     sub = parser.add_subparsers(dest='cmd', required=True)

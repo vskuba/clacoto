@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.adb_.adb_emu as emu_mod
-from clacoto.adb_.adb_emu import (ADB_EMU_HEADLESS_ARGS, adb_emu_kill, adb_emu_ready, adb_emu_sleep,
+import clacoto_tools.adb_.adb_emu as emu_mod
+from clacoto_tools.adb_.adb_emu import (ADB_EMU_HEADLESS_ARGS, adb_emu_kill, adb_emu_ready, adb_emu_sleep,
                           adb_emu_up)
 
 

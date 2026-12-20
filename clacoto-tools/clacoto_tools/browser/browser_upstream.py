@@ -13,7 +13,7 @@ here, at the caller, which has a database.
 
 import httpx
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # fastapi (~60 MB RSS, logfire and requests behind it) at call time, not at import:
 # HTTPException is raised only inside the request; the public name stays.
@@ -21,7 +21,7 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'HTTPException': ('fastapi', 'HTTPException'),
 })
 
-from clacoto.config_.config_ import config_get
+from clacoto_tools.config_.config_ import config_get
 
 # The service name from compose, not `localhost`: the container's loopback port is visible
 # from the host only, a neighbouring container has no way in there. So it comes

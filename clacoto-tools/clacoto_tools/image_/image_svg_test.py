@@ -11,8 +11,8 @@ import subprocess
 import pytest
 from PIL import Image
 
-import clacoto.image_.image_svg as image_svg
-from clacoto.image_.image_svg import _is_file, _magick, _with_size, image_svg_render
+import clacoto_tools.image_.image_svg as image_svg
+from clacoto_tools.image_.image_svg import _is_file, _magick, _with_size, image_svg_render
 
 
 # ————— _with_size: a pure root edit —————

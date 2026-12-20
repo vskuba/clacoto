@@ -10,7 +10,7 @@ not the foreign-file sqlite reader.
 import os
 import sqlite3
 
-from clacoto.config_.config_ import config_get
+from clacoto_tools.config_.config_ import config_get
 
 # SQLITE3_DIR first, the legacy SQLLITE3_DIR after it — the old .env label still answers.
 # The pair is registered in config_env (SQLLITE3_DIR replaces=SQLITE3_DIR) and the alias

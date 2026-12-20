@@ -19,12 +19,12 @@ from types import SimpleNamespace
 # over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.mysql_.mysql_query as mod
+import clacoto_tools.mysql_.mysql_query as mod
 
 
 # ————— a read-only query —————
@@ -284,8 +284,8 @@ def test_row_json_safe_stringifies_exotic():
 
 
 def test_cli_help_exits_zero():
-    root = str(Path(__file__).resolve().parents[3])
-    got = subprocess.run([sys.executable, '-m', 'clacoto.mysql_.mysql_query', '--help'],
+    root = str(Path(__file__).resolve().parents[2])
+    got = subprocess.run([sys.executable, '-m', 'clacoto_tools.mysql_.mysql_query', '--help'],
                          cwd=root, env={**os.environ, 'PYTHONPATH': root},
                          capture_output=True, text=True, timeout=60)
     assert got.returncode == 0 and 'usage' in got.stdout.lower()

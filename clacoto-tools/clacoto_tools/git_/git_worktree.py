@@ -17,8 +17,8 @@ import time
 
 from pathlib import Path
 
-from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
-from clacoto.git_.git_ref import git_ref_branch, git_ref_exists
+from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
+from clacoto_tools.git_.git_ref import git_ref_branch, git_ref_exists
 
 # Ceiling for the quick "where is the main checkout" question, seconds — it is asked from every
 # entry point, so a hang on a network share must not hold the caller (mirrors config_root's own).

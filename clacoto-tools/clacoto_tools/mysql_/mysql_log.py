@@ -214,6 +214,6 @@ carry a password. Two copies of these regexes would diverge the very first day s
     extends the key list — and would diverge silently: the journal would look
     scrubbed.
     """
-    from clacoto.logging_.logging_secret import logging_secret_clean
+    from clacoto_tools.logging_.logging_secret import logging_secret_clean
 
     return logging_secret_clean(text)

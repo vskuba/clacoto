@@ -13,7 +13,7 @@ Here a field is tied to its own row by markup, and the stitching is structural: 
 of the list is a record, the fields are looked for **inside it**.
 """
 
-from clacoto.browser.scenario.browser_scenario import (BROWSER_SCENARIO_ATTR_VALUE,
+from clacoto_tools.browser.scenario.browser_scenario import (BROWSER_SCENARIO_ATTR_VALUE,
                                        BROWSER_SCENARIO_ROWS_LIMIT)
 
 # How long we wait for reading one field inside an already found row. A second suffices with

@@ -49,7 +49,7 @@ import os
 import re
 import urllib.parse
 
-from clacoto.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_get
+from clacoto_tools.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_get
 
 CONFIG_PATH = os.path.expanduser('~/.config/rabbitmq_mgmt.json')
 FLEET_PORT = 443  # cluster consoles sit on 443, not on 15672

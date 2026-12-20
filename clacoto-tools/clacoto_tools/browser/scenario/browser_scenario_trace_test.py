@@ -9,8 +9,8 @@ import json
 
 import pytest
 
-import clacoto.browser.scenario.browser_scenario_trace as trace
-import clacoto.mysql_.mysql_ as mysql_mod
+import clacoto_tools.browser.scenario.browser_scenario_trace as trace
+import clacoto_tools.mysql_.mysql_ as mysql_mod
 
 
 # ————— the pure parsers —————

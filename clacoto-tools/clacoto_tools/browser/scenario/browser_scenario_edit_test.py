@@ -9,10 +9,10 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.scenario.browser_scenario_edit as edit_mod
-from clacoto.browser.scenario.browser_scenario_edit import (browser_scenario_edit,
+import clacoto_tools.browser.scenario.browser_scenario_edit as edit_mod
+from clacoto_tools.browser.scenario.browser_scenario_edit import (browser_scenario_edit,
                                                      browser_scenario_steps_table)
-from clacoto.browser.scenario.browser_scenario_edit import _step_op
+from clacoto_tools.browser.scenario.browser_scenario_edit import _step_op
 
 
 # ————— one operation upon the list —————

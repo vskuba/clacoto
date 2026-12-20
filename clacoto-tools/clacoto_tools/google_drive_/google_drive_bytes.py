@@ -27,8 +27,8 @@ The whole topic — `docs/google_drive.md`.
 
 import asyncio
 
-from clacoto.google_drive_.google_drive_ import (GOOGLE_DRIVE_API, google_drive_token)
-from clacoto.http_.http_pool import http_pool_client
+from clacoto_tools.google_drive_.google_drive_ import (GOOGLE_DRIVE_API, google_drive_token)
+from clacoto_tools.http_.http_pool import http_pool_client
 
 # Thumbnail sizes worth asking for. Drive cuts any, but a mishmash of values tears
 # the browser cache and Drive's own cache: the same tile requested as 399 and 400
@@ -126,7 +126,7 @@ if __name__ == '__main__':
     import argparse
     from pathlib import Path
 
-    from clacoto.google_drive_.google_drive_walk import google_drive_folder, google_drive_walk
+    from clacoto_tools.google_drive_.google_drive_walk import google_drive_folder, google_drive_walk
 
     parser = argparse.ArgumentParser(description='Fetch a file from Google Drive.')
     parser.add_argument('folder', help='the shared folder name, its id, or a link to it')

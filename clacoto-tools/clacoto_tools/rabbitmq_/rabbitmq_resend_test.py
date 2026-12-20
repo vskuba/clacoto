@@ -17,7 +17,7 @@ import urllib.request
 
 import pytest
 
-import clacoto.rabbitmq_.rabbitmq_resend as resend
+import clacoto_tools.rabbitmq_.rabbitmq_resend as resend
 
 CONF = {'prod': {'host': 'rb.example.com', 'user': 'u', 'password': 'p', 'port': 443},
         'dev': {'host': 'rb.dev.example.com', 'user': 'u', 'password': 'p', 'port': 443},
@@ -572,7 +572,7 @@ def _cli(monkeypatch, argv, broker, tmp_path, raises=None):
     monkeypatch.setattr(urllib.request, 'urlopen', fake)
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_resend'] + argv + ['--conf', str(conf_file)])
     try:
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_resend', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_resend', run_name='__main__')
     except SystemExit as exit_:
         if raises is not None:
             assert re.search(raises, str(exit_.code)), exit_.code

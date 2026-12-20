@@ -6,7 +6,7 @@ import urllib.request
 
 import pytest
 
-import clacoto.http_.http_graphql as gql
+import clacoto_tools.http_.http_graphql as gql
 
 
 @pytest.fixture

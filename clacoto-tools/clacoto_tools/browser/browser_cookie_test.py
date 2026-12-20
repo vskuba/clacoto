@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-import clacoto.browser.browser_cookie as ck
+import clacoto_tools.browser.browser_cookie as ck
 
 
 FUTURE = 2 ** 31 - 1

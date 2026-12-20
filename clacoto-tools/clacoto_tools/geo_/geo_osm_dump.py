@@ -57,7 +57,7 @@ from pathlib import Path
 
 import httpx
 
-from clacoto.geo_.geo_osm_address import GEO_OSM_ADDRESS_LIVING, geo_osm_address_street
+from clacoto_tools.geo_.geo_osm_address import GEO_OSM_ADDRESS_LIVING, geo_osm_address_street
 
 # Where the dumps come from. ⚠ Geofabrik, not planet.osm: the latter weighs 80 GB,
 # and cutting a country out of it takes longer than downloading a ready one.

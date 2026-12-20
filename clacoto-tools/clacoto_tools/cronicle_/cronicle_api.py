@@ -38,7 +38,7 @@ import datetime
 
 import httpx
 
-from clacoto.config_.config_ import config_get
+from clacoto_tools.config_.config_ import config_get
 
 # Where to go. Service name in the compose network: outside, each installation
 # has its own port; inside, it is always the same one.

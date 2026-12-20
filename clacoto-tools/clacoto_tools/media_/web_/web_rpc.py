@@ -23,8 +23,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from clacoto.browser.browser_profile import browser_profile_cookies_db, browser_profile_extract, browser_profile_cookies_read
-from clacoto.sqlite3_.sqlite3_ import sqlite3_readonly_copy, sqlite3_localstorage_read
+from clacoto_tools.browser.browser_profile import browser_profile_cookies_db, browser_profile_extract, browser_profile_cookies_read
+from clacoto_tools.sqlite3_.sqlite3_ import sqlite3_readonly_copy, sqlite3_localstorage_read
 
 # ── constants ──
 

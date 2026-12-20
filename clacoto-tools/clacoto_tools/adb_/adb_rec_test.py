@@ -15,8 +15,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-import clacoto.adb_.adb_rec as rec_mod
-from clacoto.adb_.adb_rec import (ADB_REC_LIMIT, ADB_REC_START_DELAY, adb_rec_compare, adb_rec_frames,
+import clacoto_tools.adb_.adb_rec as rec_mod
+from clacoto_tools.adb_.adb_rec import (ADB_REC_LIMIT, ADB_REC_START_DELAY, adb_rec_compare, adb_rec_frames,
                           adb_rec_record, adb_rec_sheet)
 
 FRAME_SIZE = (540, 960)

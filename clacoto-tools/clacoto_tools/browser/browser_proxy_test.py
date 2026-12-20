@@ -10,7 +10,7 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.browser_proxy as proxy
+import clacoto_tools.browser.browser_proxy as proxy
 
 TARGET = 'https://shop.test/'
 BASE = 'http://container.test:8000'

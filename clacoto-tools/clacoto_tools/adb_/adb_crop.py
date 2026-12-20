@@ -23,8 +23,8 @@ import tempfile
 
 from PIL import Image
 
-from clacoto.adb_.adb_ import adb_capture
-from clacoto.adb_.adb_ui import adb_ui_find
+from clacoto_tools.adb_.adb_ import adb_capture
+from clacoto_tools.adb_.adb_ui import adb_ui_find
 
 # The pad around the element: the bounds from the dump cut exactly along the label, and a crop
 # by them comes out without margins — it is harder to read than the same label with padding.
@@ -164,7 +164,7 @@ def adb_crop_describe(crop: dict, prompt: str = '', model_name: str = '') -> str
     Returns:
         The model answer text.
     """
-    from clacoto.ai_.vision.ai_vision import ai_vision_describe_wait
+    from clacoto_tools.ai_.vision.ai_vision import ai_vision_describe_wait
     with open(crop['path'], 'rb') as fh:
         return ai_vision_describe_wait(fh.read(), prompt=prompt, model_name=model_name)
 

@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import clacoto.rabbitmq_.rabbitmq_ as mod
+import clacoto_tools.rabbitmq_.rabbitmq_ as mod
 
 
 # ————— request assembly —————

@@ -1,7 +1,7 @@
 """A test of the contents parser and the HackMD book dump; HTTP is swapped, no network."""
 import pytest
 
-from clacoto.web_ import web_hackmd
+from clacoto_tools.web_ import web_hackmd
 
 # Fixture: three shapes of links from a live contents + a duplicate, an anchor, someone
 # else's host, an anchor link, a picture and a link inside fenced code.

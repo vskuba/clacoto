@@ -21,8 +21,8 @@ save a third of the volume costs more than paying that third.
 """
 
 
-from clacoto.image_.image_uri import image_uri_bytes
-from clacoto.browser.browser_upstream import browser_upstream_request
+from clacoto_tools.image_.image_uri import image_uri_bytes
+from clacoto_tools.browser.browser_upstream import browser_upstream_request
 
 # How long we wait for a frame. A snapshot of a big page takes seconds, not milliseconds:
 # the container waits for rendering, otherwise the frame comes out with unloaded images.

@@ -14,12 +14,12 @@ from pathlib import Path
 # over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.mysql_.mysql_snapshot as mod
+import clacoto_tools.mysql_.mysql_snapshot as mod
 
 
 # ————— the slice query —————
@@ -51,7 +51,7 @@ def test_sql_names_come_from_own_schema(tmp_path, monkeypatch):
         seen.append((sql, params))
         return {'rows': [{'nm': 'id'}, {'nm': 'title'}]}
 
-    monkeypatch.setattr('clacoto.mysql_.mysql_query.mysql_query_run', fake_run)
+    monkeypatch.setattr('clacoto_tools.mysql_.mysql_query.mysql_query_run', fake_run)
     sql = mod.mysql_snapshot_sql('films', 'id')
 
     assert "'title', `title`" in sql and "'id', `id`" not in sql
@@ -59,7 +59,7 @@ def test_sql_names_come_from_own_schema(tmp_path, monkeypatch):
 
 
 def test_sql_refuses_unknown_table(monkeypatch):
-    monkeypatch.setattr('clacoto.mysql_.mysql_query.mysql_query_run',
+    monkeypatch.setattr('clacoto_tools.mysql_.mysql_query.mysql_query_run',
                         lambda sql, params=None: {'rows': []})
 
     with pytest.raises(RuntimeError, match='does not know the table'):
@@ -74,7 +74,7 @@ def test_take_reads_own_db_rows_apart(monkeypatch):
         assert sql == 'SELECT * FROM `steps` WHERE state = %s'.replace('%s', "'ok'")
         return {'rows': [{'id': 7, 'name': 'shag', 'meta': None}]}
 
-    monkeypatch.setattr('clacoto.mysql_.mysql_query.mysql_query_run', fake_run)
+    monkeypatch.setattr('clacoto_tools.mysql_.mysql_query.mysql_query_run', fake_run)
     got = mod.mysql_snapshot_take('steps', 'name', where="state = 'ok'")
 
     assert got['rows'] == {'shag': {'name': 'shag', 'meta': None}}   # id outside the body — each base has its own

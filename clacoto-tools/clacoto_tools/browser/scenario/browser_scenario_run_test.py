@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from clacoto.browser.scenario.browser_scenario import BrowserScenario, BrowserScenarioStep
+from clacoto_tools.browser.scenario.browser_scenario import BrowserScenario, BrowserScenarioStep
 
 
 # ————— the steps' order —————
@@ -289,7 +289,7 @@ def _fastapi_modules():
     at once. With `--dist loadfile` only the worker that owns this file pays. The router
     module builds its routes at import, so it comes here too."""
     global run
-    import clacoto.browser.scenario.browser_scenario_run as run
+    import clacoto_tools.browser.scenario.browser_scenario_run as run
     yield
 
 

@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_hotspot import _rects, image_hotspot_markup, image_hotspot_overlay
+from clacoto_tools.image_.image_hotspot import _rects, image_hotspot_markup, image_hotspot_overlay
 
 RED = (255, 0, 0)
 BLUE = (0, 191, 255)                                    # CSS deepskyblue = #00BFFF

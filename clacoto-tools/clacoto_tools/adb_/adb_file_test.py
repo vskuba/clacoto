@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.adb_.adb_file as file_mod
-from clacoto.adb_.adb_file import adb_file_latest, adb_file_ls, adb_file_pull, adb_file_push
+import clacoto_tools.adb_.adb_file as file_mod
+from clacoto_tools.adb_.adb_file import adb_file_latest, adb_file_ls, adb_file_pull, adb_file_push
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 # The real toybox `ls -l` output: permissions, links, owner, group, size,
 # date [time], name — old files have no time.
@@ -141,7 +141,7 @@ def test_adb_file_pull_reports_file_that_never_landed(monkeypatch, tmp_path):
 
 def test_adb_file_cli_push_without_local_file_exits_cleanly():
     """Push of a nonexistent file — code 1 and «error:», without a stack and without an adb call."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_file', 'push', '/nonexistent/x.pdf',
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.adb_.adb_file', 'push', '/nonexistent/x.pdf',
                            '/sdcard/x.pdf'], cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error:' in proc.stderr and 'not on the machine' in proc.stderr

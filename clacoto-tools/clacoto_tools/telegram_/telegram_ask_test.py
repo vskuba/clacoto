@@ -9,8 +9,8 @@ and to the summary.
 import asyncio
 import json
 
-import clacoto.telegram_.telegram_ask as m
-import clacoto.telegram_.telegram_session as session_mod
+import clacoto_tools.telegram_.telegram_ask as m
+import clacoto_tools.telegram_.telegram_session as session_mod
 
 
 # ————— the "count from here" mark —————

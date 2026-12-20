@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.js_.js_static as js
-from clacoto.js_.js_static import JS_STATIC_PREFIX, JS_STATIC_TIMEOUT, js_static_run
+import clacoto_tools.js_.js_static as js
+from clacoto_tools.js_.js_static import JS_STATIC_PREFIX, JS_STATIC_TIMEOUT, js_static_run
 
 NO_NODE = not shutil.which('node')
 

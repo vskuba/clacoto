@@ -8,9 +8,9 @@ import os
 import sys
 from pathlib import Path
 
-from clacoto.page_.page_contract import page_contract
+from clacoto_tools.page_.page_contract import page_contract
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 
 # ————— key comparison —————
@@ -87,14 +87,14 @@ def test_cli_exit_code_counts_the_gap(tmp_path):
     good_js = _write(tmp_path, 'good.js', "use(got['rows']);\n")
     router = _write(tmp_path, 'router.py', "return {'rows': rows}\n")
     env = {**os.environ, 'PYTHONPATH': str(REPO)}    # layer: PYTHONPATH, the rest — inherited
-    ok = subprocess.run([sys.executable, '-m', 'clacoto.page_.page_contract',
+    ok = subprocess.run([sys.executable, '-m', 'clacoto_tools.page_.page_contract',
                          '--router', str(router), '--js', str(good_js)],
                         cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
     assert ok.returncode == 0 and 'keys matched: 1' in ok.stdout
 
     dead_router = _write(tmp_path, 'dead.py', "return {'ghost': 1}\n")
     quiet_js = _write(tmp_path, 'quiet.js', "const got = await api();\n")
-    bad = subprocess.run([sys.executable, '-m', 'clacoto.page_.page_contract',
+    bad = subprocess.run([sys.executable, '-m', 'clacoto_tools.page_.page_contract',
                           '--router', str(dead_router), '--js', str(quiet_js)],
                          cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
     assert bad.returncode == 1 and 'diverged: 1' in bad.stdout

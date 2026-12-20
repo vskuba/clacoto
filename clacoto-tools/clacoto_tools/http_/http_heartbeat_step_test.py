@@ -3,8 +3,8 @@ import asyncio
 
 import pytest
 
-import clacoto.http_.http_heartbeat_step as step_mod
-from clacoto.http_.http_heartbeat_step import (http_heartbeat_step_call, http_heartbeat_step_json,
+import clacoto_tools.http_.http_heartbeat_step as step_mod
+from clacoto_tools.http_.http_heartbeat_step import (http_heartbeat_step_call, http_heartbeat_step_json,
                                        http_heartbeat_step_ok)
 
 

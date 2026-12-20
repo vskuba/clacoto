@@ -1,7 +1,7 @@
 """Tests of `net_private`: the address is internal or from outside; an X-Forwarded-For chain without public hops."""
 import pytest
 
-from clacoto.net_.net_private import net_private_address, net_private_request
+from clacoto_tools.net_.net_private import net_private_address, net_private_request
 
 
 # ————— the address —————

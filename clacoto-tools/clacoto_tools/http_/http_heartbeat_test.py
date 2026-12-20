@@ -4,8 +4,8 @@ import asyncio
 import httpx
 import pytest
 
-import clacoto.http_.http_heartbeat as hb
-from clacoto.http_.http_heartbeat import (http_heartbeat_check, http_heartbeat_client,
+import clacoto_tools.http_.http_heartbeat as hb
+from clacoto_tools.http_.http_heartbeat import (http_heartbeat_check, http_heartbeat_client,
                                   http_heartbeat_cookies, http_heartbeat_ready,
                                   http_heartbeat_send, http_heartbeat_send_many)
 

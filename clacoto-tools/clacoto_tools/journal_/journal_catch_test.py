@@ -13,13 +13,13 @@ from traceback import FrameSummary
 # way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.journal_.journal_catch as mod
-from clacoto.journal_.journal_catch import (JournalCatch, journal_catch_context,
+import clacoto_tools.journal_.journal_catch as mod
+from clacoto_tools.journal_.journal_catch import (JournalCatch, journal_catch_context,
                                     journal_catch_failed, journal_catch_install,
                                     journal_catch_remove, journal_catch_traceback)
 

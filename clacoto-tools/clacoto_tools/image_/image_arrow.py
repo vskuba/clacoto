@@ -47,7 +47,7 @@ import math
 
 from PIL import Image, ImageDraw, ImageStat
 
-from clacoto.image_.image_ import image_font
+from clacoto_tools.image_.image_ import image_font
 
 ARROW_COLOR = '#e11d48'
 ARROW_WIDTH = 5

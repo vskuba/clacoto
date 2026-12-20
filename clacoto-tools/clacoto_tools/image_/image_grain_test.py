@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_grain import image_grain_match, image_grain_measure, image_grain_ref
+from clacoto_tools.image_.image_grain import image_grain_match, image_grain_measure, image_grain_ref
 
 SKIN_BGR = (70, 120, 165)
 BLUE_BGR = (180, 60, 40)                                # background: tone and light off-skin

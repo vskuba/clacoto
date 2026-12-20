@@ -13,13 +13,14 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.email_.email_address as mod
-from clacoto.email_.email_address import (
+import clacoto_tools.path  # noqa: F401 — alias finder for the deprecated module name
+import clacoto_tools.email_.email_address as mod
+from clacoto_tools.email_.email_address import (
     EMAIL_ADDRESS_TAILS, EMAIL_ADDRESS_TAILS_FORCED, EMAIL_ADDRESS_YEAR_FROM,
     EMAIL_ADDRESS_YEAR_TO, email_address_latin, email_address_local, email_address_from_name,
 )
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 # The tail: one separator (usually empty) and up to four digits — the year is the longest.
 TAIL = r'(?:[._-]?\d{1,4})?'
@@ -220,7 +221,7 @@ def test_surname_alone_should_still_build_an_address():
 def test_cli_with_seed_repeats_the_same_batch():
     """`--seed` promises a reproducible answer: CLI output matches the same run in-process."""
     proc = subprocess.run(
-        [sys.executable, '-m', 'clacoto.email_.email_address', 'Вася', 'Пупкин',
+        [sys.executable, '-m', 'clacoto_tools.email_.email_address', 'Вася', 'Пупкин',
          '--domains', 'gmail.com', '-n', '3', '--seed', '5'],
         cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
@@ -237,7 +238,7 @@ def test_cli_with_seed_repeats_the_same_batch():
 def test_old_email_names_alias_the_new():
     """The old module and its three functions resolve; the seven constants were cut."""
     # COMPAT: the old path is imported on purpose — the alias finder must keep it answering.
-    import clacoto.email_.email_ as old
+    import clacoto_tools.email_.email_ as old
     assert old is mod
     assert old.email_make is mod.email_address_from_name
     assert old.email_local is mod.email_address_local

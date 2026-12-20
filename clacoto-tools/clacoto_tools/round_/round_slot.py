@@ -63,10 +63,10 @@ shift restart — the slot. If a restart costs one extra pass and erring there i
 safe — the memory of the process.
 """
 
-from clacoto.logging_.logging_ import logger_info
-from clacoto.redis_.redis_ import redis_conn_get
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.redis_.redis_ import redis_conn_get
 
-from clacoto.round_.round_ import round_prefix
+from clacoto_tools.round_.round_ import round_prefix
 
 # The unit mark in the key template. ⚠ One for the layer: a template with a foreign
 # mark would silently remain a key with curly braces inside — that is, one shared

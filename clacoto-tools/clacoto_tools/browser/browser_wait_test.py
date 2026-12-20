@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.browser_wait as wait
+import clacoto_tools.browser.browser_wait as wait
 
 
 def test_dom_stable_normalizes_page_answer():

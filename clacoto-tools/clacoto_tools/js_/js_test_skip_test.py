@@ -4,7 +4,7 @@ import textwrap
 
 from pathlib import Path
 
-from clacoto.js_.js_test_skip import js_test_skip_format, js_test_skip_lint, js_test_skip_scan_text
+from clacoto_tools.js_.js_test_skip import js_test_skip_format, js_test_skip_lint, js_test_skip_scan_text
 
 
 def test_explicit_skip_reported_with_nesting_and_title(tmp_path):

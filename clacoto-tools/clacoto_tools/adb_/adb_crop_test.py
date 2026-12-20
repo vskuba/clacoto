@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-import clacoto.adb_.adb_crop as crop_mod
-from clacoto.adb_.adb_crop import ADB_CROP_PAD, adb_crop_box, adb_crop_on, adb_crop_part, adb_crop_point
+import clacoto_tools.adb_.adb_crop as crop_mod
+from clacoto_tools.adb_.adb_crop import ADB_CROP_PAD, adb_crop_box, adb_crop_on, adb_crop_part, adb_crop_point
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 SCREEN = (200, 400)
 
@@ -234,6 +234,6 @@ def _fake_node(monkeypatch, node: dict):
 
 def _cli(*args):
     """The call of `python -m adb_.adb_crop` without a device; return (code, stderr or stdout)."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_crop', *args], cwd=str(REPO),
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.adb_.adb_crop', *args], cwd=str(REPO),
                           env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     return proc.returncode, (proc.stdout if proc.returncode == 0 else proc.stderr)

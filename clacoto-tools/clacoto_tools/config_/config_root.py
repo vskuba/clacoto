@@ -104,6 +104,10 @@ def config_root_layer_up(path) -> int:
     parts = Path(str(path)).resolve().parts
     if len(parts) >= 4 and parts[-4] in ('tools', 'src'):
         return 3
+    if len(parts) >= 3 and parts[-3] == 'clacoto_tools':
+        root = Path(str(path)).resolve().parents[2]
+        if (root / 'pyproject.toml').is_file() and (root / 'clacoto_tools').is_dir():
+            return 2
     return 1
 
 
@@ -339,21 +343,24 @@ def config_root_in_pip() -> bool:
         return True
     from importlib.metadata import PackageNotFoundError, distribution
     from urllib.parse import unquote, urlparse
-    try:
-        dist = distribution('clacoto')
-    except PackageNotFoundError:
-        return False
-    raw = dist.read_text('direct_url.json')
-    if not raw:
-        return False
-    try:
-        url = json.loads(raw).get('url', '')
-    except ValueError:
-        return False
-    if not url.startswith('file://'):
-        return False
-    source = Path(unquote(urlparse(url).path)).resolve()
-    return source == Path(CLACOTO_MODULES_DIR).resolve()
+    for dist_name in ('clacoto', 'clacoto-tools'):
+        try:
+            dist = distribution(dist_name)
+        except PackageNotFoundError:
+            continue
+        raw = dist.read_text('direct_url.json')
+        if not raw:
+            continue
+        try:
+            url = json.loads(raw).get('url', '')
+        except ValueError:
+            continue
+        if not url.startswith('file://'):
+            continue
+        source = Path(unquote(urlparse(url).path)).resolve()
+        if source == Path(CLACOTO_MODULES_DIR).resolve():
+            return True
+    return False
 
 
 def config_root_git(cwd, *args: str) -> str:
@@ -393,11 +400,14 @@ def _config_root_is_checkout(root) -> bool:
     root = Path(root)
     if (root / 'src' / 'clacoto').is_dir():
         return True
+    if ((root / 'pyproject.toml').is_file()
+            and (root / 'clacoto_tools').is_dir()):
+        return True
     if (root / 'project_' / 'project_.py').exists():
         return True
     if (root / 'tools' / 'dev' / 'project_' / 'project_.py').exists():
         return True
-    return (root / 'clacoto_path.py').is_file() and not (root / 'clacoto').is_dir()
+    return (root / 'clacoto_tools/path.py').is_file() and not (root / 'clacoto').is_dir()
 
 
 def _config_root_env_checkout() -> Path | None:
@@ -473,9 +483,9 @@ def _cwd_root_by_markers() -> Path | None:
     distribution is never the project. No marker anywhere — None.
     """
     try:
-        from clacoto_path import clacoto_path_ancestors   # the layer's public ancestor walk, reused
+        from clacoto_tools.path import clacoto_path_ancestors   # the layer's public ancestor walk, reused
     except ImportError:
-        # a wheel ships no root clacoto_path.py — the same six-line walk, locally
+        # a wheel ships no root clacoto_tools/path.py — the same six-line walk, locally
         def clacoto_path_ancestors(here):
             out = [here]
             while os.path.dirname(here) != here:

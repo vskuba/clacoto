@@ -15,9 +15,9 @@ import urllib.request
 import httpx
 import pytest
 
-import clacoto.uvicorn_.uvicorn_mirror as mirror
-import clacoto.uvicorn_.uvicorn_panel as panel_mod
-from clacoto.uvicorn_.uvicorn_mirror import uvicorn_mirror
+import clacoto_tools.uvicorn_.uvicorn_mirror as mirror
+import clacoto_tools.uvicorn_.uvicorn_panel as panel_mod
+from clacoto_tools.uvicorn_.uvicorn_mirror import uvicorn_mirror
 
 HTML = '<html>COPY</html>'
 

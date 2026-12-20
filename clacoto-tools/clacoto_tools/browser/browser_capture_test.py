@@ -9,7 +9,7 @@ import base64
 
 import pytest
 
-import clacoto.browser.browser_capture as cap
+import clacoto_tools.browser.browser_capture as cap
 
 
 # ————— element and whole page —————

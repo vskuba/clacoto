@@ -8,7 +8,7 @@ library into every worker.
 """
 from __future__ import annotations
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # rq (~33 MB RSS, redis behind it) at call time, not at import: every pytest worker
 # collects every test file, and a top-level import would land in all of them.
@@ -16,7 +16,7 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'Queue': ('rq', 'Queue'),
 })
 
-from clacoto.redis_.redis_ import redis_conn_get
+from clacoto_tools.redis_.redis_ import redis_conn_get
 
 _redis_queues_cache = {}
 

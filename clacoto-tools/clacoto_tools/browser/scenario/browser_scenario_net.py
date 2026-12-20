@@ -29,9 +29,9 @@ on repeats.
 
 import asyncio
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
-from clacoto.browser.scenario.browser_scenario import (BROWSER_SCENARIO_NET_BODY_LIMIT,
+from clacoto_tools.browser.scenario.browser_scenario import (BROWSER_SCENARIO_NET_BODY_LIMIT,
                                        BROWSER_SCENARIO_NET_BODY_TYPES,
                                        BROWSER_SCENARIO_NET_HEADERS,
                                        BROWSER_SCENARIO_NET_LIMIT)

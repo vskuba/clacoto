@@ -185,7 +185,7 @@ def _fastapi_modules():
     module builds its routes at import, so it comes here too."""
     global HTTPException, ws
     from fastapi import HTTPException
-    import clacoto.browser.browser_ws as ws
+    import clacoto_tools.browser.browser_ws as ws
     yield
 
 

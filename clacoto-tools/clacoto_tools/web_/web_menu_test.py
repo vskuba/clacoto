@@ -6,8 +6,8 @@ import asyncio
 
 import pytest
 
-import clacoto.web_.web_peek as peek_mod
-from clacoto.web_.web_menu import _text_of, web_menu_fetch, web_menu_links
+import clacoto_tools.web_.web_peek as peek_mod
+from clacoto_tools.web_.web_menu import _text_of, web_menu_fetch, web_menu_links
 
 # The menu is built standard: `header`>`nav`>`ul.menu`, plus the mobile `ul#mobile-nav`
 # with the same captions. In `main` and `footer` — links-that-are-not-sections.

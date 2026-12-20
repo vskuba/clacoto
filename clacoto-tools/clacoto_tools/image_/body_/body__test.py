@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from clacoto.image_.body_.body_ import (BODY_CORE_FIELDS, BODY_FRAME_FIELDS, BODY_LEGACY_VALUES,
+from clacoto_tools.image_.body_.body_ import (BODY_CORE_FIELDS, BODY_FRAME_FIELDS, BODY_LEGACY_VALUES,
                                 BODY_NOT_VISIBLE, _body_json, _body_merge, _body_prompt,
                                 body_legacy_normalize, body_passport, body_passport_wait)
 
@@ -230,7 +230,7 @@ def _vision(monkeypatch, answer):
         return answer(image_bytes, len(calls))
 
     # `ai_vision` itself drags the provider registry and httpx — the stand-in holds only what is needed
-    monkeypatch.setitem(sys.modules, 'clacoto.ai_.vision.ai_vision',
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.ai_.vision.ai_vision',
                         SimpleNamespace(ai_vision_describe=describe))
     monkeypatch.setattr(asyncio, 'sleep', _no_sleep)
     return calls

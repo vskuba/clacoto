@@ -6,7 +6,7 @@ real mechanics is parsed: bounds, ancestors, ranking of matches, gluing nodes in
 """
 import pytest
 
-import clacoto.adb_.adb_ui as ui
+import clacoto_tools.adb_.adb_ui as ui
 
 # A live dump of a typical screen: a search line, a button with an accessibility label,
 # a clickable row with a label inside, a scrollable list, and a bottom tab

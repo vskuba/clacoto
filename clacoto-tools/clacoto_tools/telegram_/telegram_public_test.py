@@ -6,8 +6,8 @@ failure branches. The test never touches live `t.me` at all.
 """
 import pytest
 
-import clacoto.telegram_.telegram_public as m
-from clacoto.http_.http_mock import http_mock_guard
+import clacoto_tools.telegram_.telegram_public as m
+from clacoto_tools.http_.http_mock import http_mock_guard
 
 
 _INFO_PAGE = '''

@@ -53,8 +53,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from clacoto.text_.text_grammar import text_grammar_blocks
-from clacoto.translate_.translate_fixes import translate_fixes_guard
+from clacoto_tools.text_.text_grammar import text_grammar_blocks
+from clacoto_tools.translate_.translate_fixes import translate_fixes_guard
 
 TRANSLATE_REVIEW_MODEL = 'local/qwen-large'
 TRANSLATE_REVIEW_CHUNK = 2500
@@ -170,7 +170,7 @@ def _chunks(blocks: list[dict], size: int) -> list[dict]:
 
 
 def _ask(model: str, prompt: str, timeout: float) -> str:
-    from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
+    from clacoto_tools.ai_.provider.ai_provider_registry import ai_provider_registry_get
     provider = ai_provider_registry_get(model)
     if not provider:
         raise ValueError(f"model '{model}' not found in the provider registry")

@@ -1,7 +1,7 @@
 """Tests for `image_uri`: round trip, bare base64 without a header, a broken frame as emptiness."""
 import base64
 
-from clacoto.image_.image_uri import IMAGE_URI_JPEG, image_uri_bytes, image_uri_make
+from clacoto_tools.image_.image_uri import IMAGE_URI_JPEG, image_uri_bytes, image_uri_make
 
 RAW = bytes(range(256))
 

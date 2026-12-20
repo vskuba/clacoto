@@ -15,7 +15,7 @@ import argparse
 import asyncio
 import json
 
-from clacoto.phone_.phone_country import phone_parse
+from clacoto_tools.phone_.phone_country import phone_parse
 
 
 async def telegram_members_phones(client, channels: list, limit: int = 0) -> dict:
@@ -92,7 +92,7 @@ if __name__ == '__main__':
     ns = p.parse_args()
 
     async def _run():
-        from clacoto.telegram_.telegram_session import telegram_session_start
+        from clacoto_tools.telegram_.telegram_session import telegram_session_start
         client = await telegram_session_start(ns.phone, ns.api_id, ns.api_hash, ns.session,
                                              code=ns.code, code_file=ns.code_file)
         return await telegram_members_phones(client, ns.channel, ns.limit)

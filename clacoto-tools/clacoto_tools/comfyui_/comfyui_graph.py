@@ -38,7 +38,7 @@ def comfyui_graph_check(graph: dict | str, base: str = '') -> dict:
         enumerate. Values with a `__…__` marker (the executor substitutes them)
         are not compared.
     """
-    from clacoto.comfyui_.comfyui_node import comfyui_node_info
+    from clacoto_tools.comfyui_.comfyui_node import comfyui_node_info
     graph = _graph(graph)
     nodes = {key: value for key, value in graph.items() if isinstance(value, dict)}
     problems = []
@@ -154,7 +154,7 @@ def _graph(graph: dict | str) -> dict:
 
 def _outputs(node: dict, base: str) -> list:
     """The node's output types from the same farm (to check a line)."""
-    from clacoto.comfyui_.comfyui_node import comfyui_node_info
+    from clacoto_tools.comfyui_.comfyui_node import comfyui_node_info
     try:
         return comfyui_node_info(_node_class(node), base)['outputs']
     except ValueError:

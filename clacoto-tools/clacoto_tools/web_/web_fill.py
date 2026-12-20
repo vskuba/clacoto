@@ -84,9 +84,9 @@ import sys
 import urllib.parse
 from datetime import datetime
 
-from clacoto.logging_.logging_ import logger_info
-from clacoto.mysql_.mysql_ import mysql_get_db_async
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.mysql_.mysql_ import mysql_get_db_async
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 # Days of silence after which the warehouse is declared abandoned. Two weeks is the
 # compromise: storefronts are refreshed in weekly batches, and a month without a single

@@ -1,4 +1,4 @@
-"""Tests for clacoto.function_.function_lazy_importer — the module-top import floor's escape hatch.
+"""Tests for clacoto_tools.function_.function_lazy_importer — the module-top import floor's escape hatch.
 
 Search: lazy import helper test, module getattr lazy names, ensure keeps monkeypatch stub
 
@@ -11,7 +11,7 @@ import types
 
 import pytest
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 
 def test_attribute_access_imports_and_caches():
@@ -73,7 +73,7 @@ def test_patching_the_attribute_reads_the_real_name_first():
 
 def test_importing_the_helper_loads_no_heavy_library():
     """The helper itself is stdlib-only: its module globals carry no heavy library."""
-    import clacoto.function_.function_lazy_importer as helper
+    import clacoto_tools.function_.function_lazy_importer as helper
     heavy = {'qdrant_client', 'onnxruntime', 'cv2', 'fastapi', 'pydantic_ai', 'pymysql', 'rq'}
     assert not (set(helper.__dict__) & heavy)
     assert helper.function_lazy_importer is function_lazy_importer

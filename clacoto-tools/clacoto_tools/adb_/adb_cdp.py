@@ -30,10 +30,10 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from clacoto.adb_.adb_ import adb_run, adb_run_bytes, adb_screen_size
-from clacoto.adb_.adb_app import adb_app_start, adb_app_stop, adb_app_wait
-from clacoto.adb_.adb_ui import adb_ui_nodes
-from clacoto.adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
+from clacoto_tools.adb_.adb_ import adb_run, adb_run_bytes, adb_screen_size
+from clacoto_tools.adb_.adb_app import adb_app_start, adb_app_stop, adb_app_wait
+from clacoto_tools.adb_.adb_ui import adb_ui_nodes
+from clacoto_tools.adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
 
 # The port the DevTools unix socket hangs on. The adb rule: the local port —
 # ours, the remote — the address of the application socket; a conflict with another tool —

@@ -3,7 +3,7 @@
 httpx.Client is a doll with a table of "url → body"; files are written to tmp_path, and
 `file_check` works for real: the check "head vs extension" is genuine.
 """
-from clacoto.web_ import web_grab
+from clacoto_tools.web_ import web_grab
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 40
 JPG = b'\xff\xd8\xff' + b'1' * 40

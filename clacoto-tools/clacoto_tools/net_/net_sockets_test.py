@@ -7,8 +7,8 @@ import subprocess
 
 import pytest
 
-import clacoto.net_.net_sockets as net_sockets
-from clacoto.net_.net_sockets import net_sockets_list
+import clacoto_tools.net_.net_sockets as net_sockets
+from clacoto_tools.net_.net_sockets import net_sockets_list
 
 
 # ————— addresses from /proc/net/tcp —————

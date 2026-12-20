@@ -26,8 +26,8 @@ the same place: otherwise Symfony reads the main checkout `.env` with the dev da
 `.env.test`, as in the manually verified command.
 
 ```bash
-PYTHONPATH=src python3 -m clacoto.php_.php_worktree <repo> --worktree <copy> --suite phpunit --filter AcmePay
-PYTHONPATH=src python3 -m clacoto.php_.php_worktree <repo> --worktree <copy> --suite behat --path behat/features/x
+PYTHONPATH=src python3 -m clacoto_tools.php_.php_worktree <repo> --worktree <copy> --suite phpunit --filter AcmePay
+PYTHONPATH=src python3 -m clacoto_tools.php_.php_worktree <repo> --worktree <copy> --suite behat --path behat/features/x
 ```
 
 The core `project.project_worktree` takes the same suites through this module: its `test`
@@ -52,11 +52,11 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it puts hooks/, scripts/ and src/ on the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.git_.git_commit_diff_master import git_commit_diff_master
-from clacoto.config_.config_root import config_root_git, config_root_main_root
+from clacoto_tools.git_.git_commit_diff_master import git_commit_diff_master
+from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 
 # The suites and their binaries relative to the code root (the first existing one is taken).
 PHP_WORKTREE_SUITES = ('phpunit', 'behat', 'phpcs', 'psalm')

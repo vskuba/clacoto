@@ -27,7 +27,7 @@ import json
 import socket
 import urllib.request
 
-from clacoto.adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
+from clacoto_tools.adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
 
 BROWSER_CDP_UNSTICK_TIMEOUT = 3.0
 

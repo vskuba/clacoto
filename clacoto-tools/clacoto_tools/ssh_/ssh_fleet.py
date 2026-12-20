@@ -16,7 +16,7 @@ poll of the rest.
 """
 from concurrent.futures import ThreadPoolExecutor
 
-from clacoto.ssh_.ssh_x import ssh_x
+from clacoto_tools.ssh_.ssh_x import ssh_x
 
 # The trip ceiling is the same as the single `ssh_x`: a sleeping machine must be
 # crossed out in reasonable time, not hang the fleet poll until the kernel TCP timeout.

@@ -74,7 +74,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 BASE = 'https://sentry.io/api/0'
 

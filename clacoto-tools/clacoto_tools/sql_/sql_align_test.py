@@ -7,7 +7,7 @@ different lengths), and the table filter.
 """
 import pytest
 
-from clacoto.sql_.sql_align import sql_align
+from clacoto_tools.sql_.sql_align import sql_align
 
 
 # ————— consistent cases: the check must stay silent —————

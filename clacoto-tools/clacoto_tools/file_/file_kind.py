@@ -14,7 +14,7 @@ and it shows the right name. The magic table is one for both — `FILE_CHECK_MAG
 import argparse
 import os
 
-from clacoto.file_.file_check import FILE_CHECK_MAGIC
+from clacoto_tools.file_.file_check import FILE_CHECK_MAGIC
 
 # The `file_check` registry turned around «head → format»: there the head is looked up by
 # extension, here the head names the format. `apk` and `zip` — one magic, the format too

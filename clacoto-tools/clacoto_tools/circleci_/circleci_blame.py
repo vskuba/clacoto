@@ -21,10 +21,10 @@ import argparse
 import re
 from datetime import datetime
 
-from clacoto.circleci_.circleci_api import (circleci_api_job, circleci_api_job_log,
+from clacoto_tools.circleci_.circleci_api import (circleci_api_job, circleci_api_job_log,
                                     circleci_api_latest_jobs, circleci_api_slug)
-from clacoto.circleci_.circleci_watch import circleci_watch_probe
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.circleci_.circleci_watch import circleci_watch_probe
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 # The "job started nothing" threshold: below it — it stopped before the first step.
 CIRCLECI_BLAME_BIRTH = 60

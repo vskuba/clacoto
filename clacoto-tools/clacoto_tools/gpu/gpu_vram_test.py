@@ -12,9 +12,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.gpu.gpu_vram as gpu_vram
-import clacoto.ssh_.ssh_x as ssh_x_module
-from clacoto.gpu.gpu_vram import gpu_vram_procs, gpu_vram_stat
+import clacoto_tools.gpu.gpu_vram as gpu_vram
+import clacoto_tools.ssh_.ssh_x as ssh_x_module
+from clacoto_tools.gpu.gpu_vram import gpu_vram_procs, gpu_vram_stat
 
 STAT_TWO_GPUS = (
     '0, 24576, 100, 24476, 0, NVIDIA GeForce RTX 4090\n'
@@ -202,10 +202,10 @@ def test_cli_driver_error_exits_one(monkeypatch, capsys):
 def _cli(monkeypatch, runner, argv):
     """The CLI as is: the module is executed anew, subprocess faked, argv prepared."""
     monkeypatch.setattr(subprocess, 'run', runner)
-    monkeypatch.delitem(sys.modules, 'clacoto.gpu.gpu_vram', raising=False)
+    monkeypatch.delitem(sys.modules, 'clacoto_tools.gpu.gpu_vram', raising=False)
     monkeypatch.setattr(sys, 'argv', argv)
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('clacoto.gpu.gpu_vram', run_name='__main__')
+        runpy.run_module('clacoto_tools.gpu.gpu_vram', run_name='__main__')
     return exc.value.code
 
 

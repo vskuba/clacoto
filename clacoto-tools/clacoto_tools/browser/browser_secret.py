@@ -34,7 +34,7 @@ bicycle with AES here would be exactly the place where people make mistakes.
 
 import os
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
 # The environment variable holding the key. The key is 32 bytes in base64, as
 # `Fernet.generate_key()` issues them; the repository has none and cannot, `.env.dist`

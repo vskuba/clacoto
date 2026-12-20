@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.browser_thumb as thumb
+import clacoto_tools.browser.browser_thumb as thumb
 
 
 @pytest.fixture

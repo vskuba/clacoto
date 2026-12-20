@@ -6,8 +6,8 @@ is substituted so the rhythm is checkable; a live browser is not needed at all.
 """
 import pytest
 
-import clacoto.browser.scenario.browser_scenario as scenario_mod
-from clacoto.browser.scenario.browser_scenario import (BROWSER_SCENARIO_ACTIONS,
+import clacoto_tools.browser.scenario.browser_scenario as scenario_mod
+from clacoto_tools.browser.scenario.browser_scenario import (BROWSER_SCENARIO_ACTIONS,
                                                 BROWSER_SCENARIO_DEVICES,
                                                 BROWSER_SCENARIO_FIELDS_DEPTH,
                                                 BROWSER_SCENARIO_STEP_TIMEOUT_MS,

@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from clacoto.whatsapp import whatsapp as m
+from clacoto_tools.whatsapp import whatsapp as m
 
 
 # ————— _bridge: parsing the bridge answer —————
@@ -108,7 +108,7 @@ def test_cli_send_of_missing_draft_exits_one(_data, capsys):
 
 
 def test_cli_listen_routes_and_maps_ok_to_exit_code(_data, monkeypatch, capsys):
-    from clacoto.whatsapp import whatsapp_listen as listen
+    from clacoto_tools.whatsapp import whatsapp_listen as listen
     monkeypatch.setattr(listen, 'whatsapp_listen_start', lambda: {'ok': True, 'pid': 5})
     monkeypatch.setattr(listen, 'whatsapp_listen_stop', lambda: {'ok': False, 'error': 'no node'})
     assert m._cli(['listen', 'start']) == 0
@@ -117,7 +117,7 @@ def test_cli_listen_routes_and_maps_ok_to_exit_code(_data, monkeypatch, capsys):
 
 
 def test_cli_inbox_prints_rows_with_media_mark(_data, monkeypatch, capsys):
-    from clacoto.whatsapp import whatsapp_inbox as inbox
+    from clacoto_tools.whatsapp import whatsapp_inbox as inbox
     monkeypatch.setattr(inbox, 'whatsapp_inbox_read', lambda chat, limit: [
         {'when': '2026-12-05 10:00', 'dir': 'them', 'chat': '380501234567', 'name': 'Ivan',
          'text': 'Done?', 'media': {'type': 'image'}},

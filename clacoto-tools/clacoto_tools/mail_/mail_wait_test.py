@@ -6,9 +6,9 @@ the real `web_wall_scan` over a stand-in response body. No test reaches out.
 """
 import asyncio
 
-import clacoto.mail_.mail_wait as mail_wait
-from clacoto.mail_.mail_wait import mail_wait_follow, mail_wait_letter
-from clacoto.web_.web_wall import WEB_WALL_UA
+import clacoto_tools.mail_.mail_wait as mail_wait
+from clacoto_tools.mail_.mail_wait import mail_wait_follow, mail_wait_letter
+from clacoto_tools.web_.web_wall import WEB_WALL_UA
 
 BOX = {'login': 'agent-aa@bx.test', 'token': 'T-1'}
 

@@ -6,8 +6,8 @@ token), not a live challenge.
 """
 import asyncio
 
-import clacoto.cloudflare_.cloudflare as cf
-from clacoto.cloudflare_.cloudflare import (
+import clacoto_tools.cloudflare_.cloudflare as cf
+from clacoto_tools.cloudflare_.cloudflare import (
     CLOUDFLARE_TOKEN_INPUT, CLOUDFLARE_TOKEN_MIN_LEN, CLOUDFLARE_WIDGET_HOST,
     cloudflare_challenge_diagnose, cloudflare_token_read, cloudflare_token_wait,
     cloudflare_watch, cloudflare_widget_box, cloudflare_widget_click,

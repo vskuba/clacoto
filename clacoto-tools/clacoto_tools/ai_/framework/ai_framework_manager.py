@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto_tools.ai_.framework.ai_framework_model import AiFrameworkModel
 
 
 @dataclass

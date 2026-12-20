@@ -79,7 +79,7 @@ def systemd_journal_tail(unit: str = '', *, pid: int = 0,
     if since:
         parts.append(f'--since {_quote(since)}')
     if host:
-        from clacoto.ssh_.ssh_x import ssh_x
+        from clacoto_tools.ssh_.ssh_x import ssh_x
         raw = ssh_x(host, ' '.join(parts), timeout=timeout)
     else:
         raw = _local(scope, target, taken, since, timeout)

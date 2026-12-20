@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.file_.file_snap as mod
-from clacoto.file_.file_snap import file_snap_diff, file_snap_load, file_snap_save
+import clacoto_tools.file_.file_snap as mod
+from clacoto_tools.file_.file_snap import file_snap_diff, file_snap_load, file_snap_save
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 ISO = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
 
@@ -135,7 +135,7 @@ def test_file_snap_cli_show_prints_table(tmp_path):
     """The CLI smoke: `show` prints the table rows and saved_at, exits zero."""
     path = tmp_path / 'snap.json'
     file_snap_save(str(path), {'widget': '2015101325'})
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.file_.file_snap', 'show', str(path)],
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.file_.file_snap', 'show', str(path)],
                           cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr

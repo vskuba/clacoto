@@ -12,8 +12,8 @@ import pytest
 import websockets
 from websockets.exceptions import ConnectionClosed
 
-import clacoto.socketio_.socketio_v2 as mod
-from clacoto.socketio_.socketio_v2 import (SOCKETIO_V2_FRAME_MAX, SOCKETIO_V2_OPEN_SEC,
+import clacoto_tools.socketio_.socketio_v2 as mod
+from clacoto_tools.socketio_.socketio_v2 import (SOCKETIO_V2_FRAME_MAX, SOCKETIO_V2_OPEN_SEC,
                                    SocketIoV2, SocketIoV2Error, socketio_v2_open,
                                    _address, _closed, _event, _handshake)
 

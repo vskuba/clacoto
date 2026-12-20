@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import threading
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pymysql (~21 MB RSS) at call time, not at import: the type names live in annotations
 # only (strings, via __future__); the connection itself comes from mysql_conn_get.
@@ -43,8 +43,8 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'pymysql': ('pymysql', None),
 })
 
-from clacoto.logging_.logging_ import logger_info
-from clacoto.mysql_.mysql_ import mysql_conn_get
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.mysql_.mysql_ import mysql_conn_get
 
 # Lock for the write: writes come from different threads, and the connection is not thread-safe.
 _lock = threading.Lock()

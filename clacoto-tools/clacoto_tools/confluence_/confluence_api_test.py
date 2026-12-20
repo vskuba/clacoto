@@ -4,8 +4,8 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from clacoto.confluence_ import confluence_api
-from clacoto.jira_ import jira_api
+from clacoto_tools.confluence_ import confluence_api
+from clacoto_tools.jira_ import jira_api
 
 
 def test_confluence_search_cli_counts_results_and_zero(monkeypatch, capsys):

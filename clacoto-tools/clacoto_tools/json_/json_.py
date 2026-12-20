@@ -1,7 +1,7 @@
 import json
 import traceback
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
 
 def json_from_string(string: str, raise_on_error: bool = False) -> dict:

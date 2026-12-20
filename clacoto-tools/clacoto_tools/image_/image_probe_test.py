@@ -6,7 +6,7 @@ exact number and Δ is a tone difference, not live-shot statistics.
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_probe import image_probe_diff, image_probe_zones
+from clacoto_tools.image_.image_probe import image_probe_diff, image_probe_zones
 
 
 BOX = [20, 20, 80, 80]

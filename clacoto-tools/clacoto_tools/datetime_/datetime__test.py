@@ -13,10 +13,10 @@ from pathlib import Path
 # over the neighbouring `datetime_.py`; we lay out the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
-import clacoto.datetime_.datetime_ as mod
+import clacoto_tools.datetime_.datetime_ as mod
 
 # Fixed «now»: Friday, 07:24 UTC.
 BASE = datetime(2026, 5, 1, 7, 24)

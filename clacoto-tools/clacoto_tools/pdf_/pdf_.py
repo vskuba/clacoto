@@ -16,7 +16,7 @@ happens inside the functions.
 import json
 import os
 import re
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 SUBSET_RE = re.compile(r"^[A-Z]{6}\+")
 # Extensions by the embedded stream format — as the font tools, an extension plugin, understand them.
@@ -329,7 +329,7 @@ def pdf_chrome() -> str | None:
     chromium-headless-shell`, printing answered "chrome not found" with a living browser.
     The two halves of one question must not diverge.
     """
-    from clacoto.web_.web_shot import web_shot_browser
+    from clacoto_tools.web_.web_shot import web_shot_browser
 
     try:
         return web_shot_browser()

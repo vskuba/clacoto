@@ -1,8 +1,8 @@
 """Tests for `body_compare`: weights, scale neighbors, invisible fields, caveats, legacy passports — pure logic, no network."""
 import pytest
 
-from clacoto.image_.body_.body_ import BODY_CORE_FIELDS, BODY_NOT_VISIBLE
-from clacoto.image_.body_.body_compare import BODY_COMPARE_WEIGHTS, body_compare
+from clacoto_tools.image_.body_.body_ import BODY_CORE_FIELDS, BODY_NOT_VISIBLE
+from clacoto_tools.image_.body_.body_compare import BODY_COMPARE_WEIGHTS, body_compare
 
 FULL = {
     'silhouette': 'hourglass', 'volume': 'slim', 'build': 'average',

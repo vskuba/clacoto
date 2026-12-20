@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import httpx
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pydantic_ai at call time, not at import: Model lives in annotations only (strings, via
 # __future__); the public name still answers through the module __getattr__.
@@ -24,17 +24,17 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'Model': ('pydantic_ai.models', 'Model'),
 })
 
-from clacoto.ai_.ai_local import AI_LOCAL_SHAPE, ai_local_config
-from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
-from clacoto.ai_.provider.ai_provider import AiProvider
-from clacoto.ai_.provider.ai_provider_fake import AiProviderFake
-from clacoto.ai_.provider.ai_provider_gemini import AiProviderGemini
-from clacoto.ai_.provider.ai_provider_local import AiProviderLocal
-from clacoto.ai_.provider.ai_provider_openai import (AiProviderCerebras, AiProviderClaude,
+from clacoto_tools.ai_.ai_local import AI_LOCAL_SHAPE, ai_local_config
+from clacoto_tools.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto_tools.ai_.provider.ai_provider import AiProvider
+from clacoto_tools.ai_.provider.ai_provider_fake import AiProviderFake
+from clacoto_tools.ai_.provider.ai_provider_gemini import AiProviderGemini
+from clacoto_tools.ai_.provider.ai_provider_local import AiProviderLocal
+from clacoto_tools.ai_.provider.ai_provider_openai import (AiProviderCerebras, AiProviderClaude,
                                             AiProviderGroq, AiProviderHuggingface,
                                             AiProviderMistral, AiProviderOllama,
                                             AiProviderOpenai)
-from clacoto.ai_.provider.ai_provider_openrouter import AiProviderOpenrouter
+from clacoto_tools.ai_.provider.ai_provider_openrouter import AiProviderOpenrouter
 
 # All strategies. Key — what stands before the first slash in the model name.
 AI_PROVIDER_REGISTRY: dict[str, type[AiProvider]] = {

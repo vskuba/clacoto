@@ -16,9 +16,9 @@ import zlib
 
 import pytest
 
-import clacoto.slack_.slack_ as slack
-import clacoto.sqlite3_.sqlite3_ as sqlite3_mod
-from clacoto.slack_.slack_ import (
+import clacoto_tools.slack_.slack_ as slack
+import clacoto_tools.sqlite3_.sqlite3_ as sqlite3_mod
+from clacoto_tools.slack_.slack_ import (
     _slack_decode_body,
     _slack_ls_db_path,
     _slack_parse_payload,

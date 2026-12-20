@@ -30,7 +30,7 @@ def ai_landmark(path, anchor='', det_size=AI_LANDMARK_DET):
     The keys are the same names ai_face_paste/ai_look_fit read: kps — five
     points [[x,y]×5] in absolute frame coordinates, bbox — the face box.
     """
-    from clacoto.ai_.ai_face import _face_app
+    from clacoto_tools.ai_.ai_face import _face_app
     import cv2
     cv2, app = _face_app('antelopev2', tuple(det_size))
     img = cv2.imread(str(path))
@@ -40,7 +40,7 @@ def ai_landmark(path, anchor='', det_size=AI_LANDMARK_DET):
     if not faces:
         raise ValueError(f'face not found: {path}')
     if anchor:
-        from clacoto.ai_.ai_face import _anchor_embedding
+        from clacoto_tools.ai_.ai_face import _anchor_embedding
         emb = _anchor_embedding(anchor, cv2, app)
         f = (max(faces, key=lambda x: float(x.normed_embedding @ emb))
              if emb is not None else None) or max(
@@ -68,7 +68,7 @@ def ai_landmark_dense(path, anchor='', det_size=AI_LANDMARK_DET):
     mask (`ai_face_mask`), so measurement and stitching cover one area.
     """
     import numpy as np
-    from clacoto.ai_.ai_face import _face_app, _anchor_embedding
+    from clacoto_tools.ai_.ai_face import _face_app, _anchor_embedding
     cv2, app = _face_app('antelopev2', tuple(det_size))
     img = cv2.imread(str(path))
     if img is None:
@@ -209,7 +209,7 @@ def ai_landmark_ellipse(bbox, kps, mode='face'):
     'face' — oval by points (cheekbones-chin-forehead), 'face_hair'/'head_neck'
     — widen by AI_FACE_MODES (hair/neck inside).
     """
-    from clacoto.ai_.ai_face import AI_FACE_MODES
+    from clacoto_tools.ai_.ai_face import AI_FACE_MODES
     k = [(float(a), float(b)) for a, b in kps]
     x0, y0, x1, y1 = [int(v) for v in bbox]
     if mode == 'face':

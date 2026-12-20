@@ -26,7 +26,7 @@ single refusal cancels the whole request (nothing lands), and the caller's `etag
 version it read — must still stand, or the write is refused as a conflict instead of silently
 trampling a change made meanwhile. Each stored value gets a `meta` line (when, who) — the change
 log's companion. The journal event `setting.set` is written by the setters that can reach the
-journal (the core facade `clacoto.clacoto.clacoto_settings`, and the seams that journal through
+journal (the core facade the core's `clacoto_settings`, and the seams that journal through
 their channel), so this universal module stays free of the core (rule 2).
 
 The registry is base rows plus the extensions' rows: a plugin registers through the
@@ -35,7 +35,7 @@ The registry is base rows plus the extensions' rows: a plugin registers through 
 the plugin (the same discovery shape as `stats_sections`). A duplicate key is refused — the first
 owner wins — and the base never names a plugin: discovery is by the group alone.
 
-    PYTHONPATH=src:. python -m clacoto.config_.config_setting [list | get KEY | set KEY VALUE | reset KEY]
+    PYTHONPATH=src:. python -m clacoto_tools.config_.config_setting [list | get KEY | set KEY VALUE | reset KEY]
 """
 import argparse
 import fcntl
@@ -449,7 +449,7 @@ def config_setting_set(changes, who: str = '', etag: str = '', env=None) -> dict
     — must still stand, otherwise the write is refused as a `conflict` (another writer moved the
     file meanwhile; the answer carries the fresh state to re-read). Each stored value gets its
     `meta` line (when, who). Journaling (`setting.set`, one event per changed key) belongs to the
-    setter that can reach the journal — the core facade `clacoto.clacoto.clacoto_settings` — this
+    setter that can reach the journal — the core facade the core's `clacoto_settings` — this
     universal module stays free of it (rule 2).
 
     Args:
@@ -592,7 +592,7 @@ def config_setting_cli(argv=None, apply=None) -> int:
 
     `set` takes the whole tail as the value's spelling (an enum may hold spaces); bools answer
     on/off. A refusal prints every keyed error and changed nothing (the batch is all-or-nothing).
-    `apply` — the setter a journaling caller passes (the core facade `clacoto.clacoto.clacoto_settings`
+    `apply` — the setter a journaling caller passes (the core facade the core's `clacoto_settings`
     adds the `setting.set` events); empty — the store's own `config_setting_set`, which cannot
     journal (rule 8: the universal side names no core module). The dispatching `cct settings`
     command goes through the facade, so a command-line change is in the journal too.
@@ -735,7 +735,7 @@ def _config_setting_write(doc: dict) -> dict:
     The write is `file_write_atomic` under the `<stem>.lock` flock: a reader never sees a half
     file, a concurrent writer never interleaves. The return is the values as they landed.
     """
-    from clacoto.file_.file_write_atomic import file_write_atomic  # noqa: PLC0415 — the shared writer
+    from clacoto_tools.file_.file_write_atomic import file_write_atomic  # noqa: PLC0415 — the shared writer
     path = config_setting_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     lock = path.with_name(path.stem + '.lock')

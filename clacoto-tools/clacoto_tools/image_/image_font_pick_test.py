@@ -10,8 +10,8 @@ import pytest
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
-import clacoto.image_.image_font_pick as pick_mod
-from clacoto.image_.image_font_pick import _font_load, _font_scan, _pillow_font, image_font_pick, image_font_pick_covers
+import clacoto_tools.image_.image_font_pick as pick_mod
+from clacoto_tools.image_.image_font_pick import _font_load, _font_scan, _pillow_font, image_font_pick, image_font_pick_covers
 
 
 @pytest.fixture

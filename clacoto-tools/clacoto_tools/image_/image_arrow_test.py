@@ -1,7 +1,7 @@
 """Tests for `image_arrow` — label plates on a long body: to the right at their row, no crossings."""
 from PIL import Image, ImageDraw
 
-from clacoto.image_.image_arrow import ARROW_COLOR, _frame, _overlap, _place, image_arrows
+from clacoto_tools.image_.image_arrow import ARROW_COLOR, _frame, _overlap, _place, image_arrows
 
 BODY_W, BODY_H, ROW = 900, 40 + 110 * 20, 20
 

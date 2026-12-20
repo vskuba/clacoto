@@ -17,7 +17,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 MANIFEST = 'manifest.json'
 IMAGE_MANIFEST_SHA = 8   # of the hash is enough: name+hash tell a batch's frames apart

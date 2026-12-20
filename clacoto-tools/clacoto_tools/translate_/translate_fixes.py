@@ -35,8 +35,8 @@ import shutil
 import sys
 import tempfile
 
-from clacoto.text_.text_grammar import text_grammar_apply
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.text_.text_grammar import text_grammar_apply
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 _APOS = re.compile(r"(?<=[Ѐ-ӿ])'(?=[Ѐ-ӿ])")
 _FACT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]*")

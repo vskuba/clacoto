@@ -19,12 +19,12 @@ from pathlib import Path
 # over neighbouring folders; we lay out the paths the same way the layer modules themselves do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.ai_.ai_llm_rerank as rr
+import clacoto_tools.ai_.ai_llm_rerank as rr
 
 RERANK_URL = 'http://mock/v1'
 

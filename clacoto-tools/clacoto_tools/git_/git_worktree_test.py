@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
-from clacoto.git_ import git_ref
-from clacoto.git_ import git_worktree as m
+from clacoto_tools.git_ import git_ref
+from clacoto_tools.git_ import git_worktree as m
 
 
 def test_main_root_is_the_same_from_a_worktree(repo, tmp_path):

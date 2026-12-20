@@ -11,7 +11,7 @@ deadline check.
 """
 import pytest
 
-import clacoto.circleci_.circleci_watch as watch
+import clacoto_tools.circleci_.circleci_watch as watch
 
 _REV_A = 'a' * 40
 _REV_B = 'b' * 40

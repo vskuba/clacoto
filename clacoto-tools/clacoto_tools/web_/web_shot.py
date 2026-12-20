@@ -45,7 +45,7 @@ import tempfile
 import threading
 import urllib.parse
 
-from clacoto.config_.config_env import (TESTS_SANDBOX_MARKER_BWRAP,
+from clacoto_tools.config_.config_env import (TESTS_SANDBOX_MARKER_BWRAP,
                                         TESTS_SANDBOX_MARKER_ENV)
 
 # The ceiling of one render, seconds: a page with images loads for seconds, and a hung

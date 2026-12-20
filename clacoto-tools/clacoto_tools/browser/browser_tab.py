@@ -47,18 +47,18 @@ import time
 import urllib.request
 from urllib.parse import quote, urlsplit
 
-from clacoto.adb_.adb_ws import adb_ws_open
-from clacoto.browser.browser_read import (BROWSER_READ_JS, BROWSER_READ_LINK_LIMIT,
+from clacoto_tools.adb_.adb_ws import adb_ws_open
+from clacoto_tools.browser.browser_read import (BROWSER_READ_JS, BROWSER_READ_LINK_LIMIT,
                                    BROWSER_READ_LINK_TEXT_LIMIT, BROWSER_READ_TEXT_LIMIT,
                                    browser_read_squeeze)
 # The CDP plumbing — the endpoint, the timeout, the tab list, locating, the call — lives in the
 # leaf `browser_tab_cdp`: the form module stands on the same primitives, and pulling them from
 # here (whose CLI imports the forms late) would close the ring. The names keep their historical
 # `browser_tab_*` addresses through this re-export, so consumers do not change their imports.
-from clacoto.browser.browser_tab_cdp import (BROWSER_TAB_CDP, BROWSER_TAB_TIMEOUT, _call,
+from clacoto_tools.browser.browser_tab_cdp import (BROWSER_TAB_CDP, BROWSER_TAB_TIMEOUT, _call,
                                              browser_tab_cdp_list as browser_tab_list,
                                              browser_tab_cdp_find as browser_tab_find)
-from clacoto.config_.config_local import config_local_get
+from clacoto_tools.config_.config_local import config_local_get
 
 # The profile where the person keeps live logins; starting without it is a clean Chrome
 # without cookies, and the whole point of the module is lost. A machine names its own
@@ -365,12 +365,12 @@ def _main() -> int:
     if args.cmd == 'form':
         # the import is late: this branch alone pulls the form module; the seam is one-way —
         # the form takes the CDP primitives from the leaf `browser_tab_cdp`, not from this file
-        from clacoto.browser.browser_tab_form import browser_tab_form
+        from clacoto_tools.browser.browser_tab_form import browser_tab_form
         report = browser_tab_form(args.match, args.cdp, args.root)
         return _print_form(report)
 
     if args.cmd == 'fill':
-        from clacoto.browser.browser_tab_form import browser_tab_fill
+        from clacoto_tools.browser.browser_tab_form import browser_tab_fill
         values = _fill_values(args.pairs, args.values_json)
         results = browser_tab_fill(args.match, values, args.cdp)
         for res in results:

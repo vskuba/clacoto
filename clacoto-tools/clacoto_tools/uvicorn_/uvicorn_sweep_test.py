@@ -11,10 +11,10 @@ import sys
 
 import pytest
 
-import clacoto.uvicorn_.uvicorn_mirror as mirror_mod
-import clacoto.uvicorn_.uvicorn_sweep as sweep
-import clacoto.web_.web_drive as web_drive
-from clacoto.uvicorn_.uvicorn_sweep import (UVICORN_SWEEP_BUDGET_MS, UVICORN_SWEEP_LOADING,
+import clacoto_tools.uvicorn_.uvicorn_mirror as mirror_mod
+import clacoto_tools.uvicorn_.uvicorn_sweep as sweep
+import clacoto_tools.web_.web_drive as web_drive
+from clacoto_tools.uvicorn_.uvicorn_sweep import (UVICORN_SWEEP_BUDGET_MS, UVICORN_SWEEP_LOADING,
                                     UVICORN_SWEEP_SKIP, uvicorn_sweep, uvicorn_sweep_page)
 
 HEALTHY = {'value': {'tabs': [{'tab': 'list', 'chars': 400}], 'errors': [],

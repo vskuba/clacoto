@@ -63,8 +63,8 @@ import urllib.parse
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 
-from clacoto.jira_.jira_api import jira_api_env, jira_api_multipart, jira_api_request
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.jira_.jira_api import jira_api_env, jira_api_multipart, jira_api_request
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 
 def confluence_api_page_id(text: str) -> str:

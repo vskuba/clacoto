@@ -10,8 +10,8 @@ import hashlib
 import httpx
 import pytest
 
-import clacoto.osint_.osint_twin as twin
-from clacoto.osint_.osint_twin import (_get, _scripts, _sha, osint_twin_group,
+import clacoto_tools.osint_.osint_twin as twin
+from clacoto_tools.osint_.osint_twin import (_get, _scripts, _sha, osint_twin_group,
                                osint_twin_probe, OSINT_TWIN_404)
 
 

@@ -6,8 +6,8 @@ on an API failure and the Bearer header for gated repos.
 """
 import json
 
-import clacoto.comfyui_.comfyui_model_hf as hf_mod
-from clacoto.comfyui_.comfyui_model_hf import comfyui_model_hf_expect
+import clacoto_tools.comfyui_.comfyui_model_hf as hf_mod
+from clacoto_tools.comfyui_.comfyui_model_hf import comfyui_model_hf_expect
 
 
 def test_lfs_file_gives_url_size_and_sha(monkeypatch):

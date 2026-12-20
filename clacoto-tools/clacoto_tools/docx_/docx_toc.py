@@ -28,13 +28,13 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.docx_.docx_ import (docx_attr_num, docx_body_blocks, docx_child, docx_element, docx_load,
+from clacoto_tools.docx_.docx_ import (docx_attr_num, docx_body_blocks, docx_child, docx_element, docx_load,
                          docx_pack, docx_save, docx_text, docx_unpack)
-from clacoto.docx_.docx_paragraph import docx_paragraph_insert_after
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.docx_.docx_paragraph import docx_paragraph_insert_after
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 DOCX_TOC_ROUNDS = 2          # passes of "print → check"; a third is insurance
 DOCX_TOC_SIZE_PT = 14        # the size of TOC lines — like the paper's main text
@@ -101,7 +101,7 @@ def docx_toc_pages(pdf_path: str, titles: list, first_numbered_title: str | None
     ⚠ Without `first_numbered_title` the offset counts as zero: a PDF page is not the
     number on paper, and in a paper with a title page everything would drift by one.
     """
-    from clacoto.pdf_.pdf_toc import pdf_toc_find_pages
+    from clacoto_tools.pdf_.pdf_toc import pdf_toc_find_pages
 
     hits = pdf_toc_find_pages(pdf_path, titles)
     offset = 0

@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-import clacoto.net_.net_wireguard as wg
+import clacoto_tools.net_.net_wireguard as wg
 
 
 # ————— whether the system interface is up —————

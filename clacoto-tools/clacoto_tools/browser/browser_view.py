@@ -25,14 +25,14 @@ import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
-from clacoto.browser.browser_api import BROWSER_API_TOKEN
-from clacoto.browser.browser_inspect import browser_inspect_queue, browser_inspect_set
-from clacoto.browser.browser_pool import (browser_pool_context_pages,
+from clacoto_tools.browser.browser_api import BROWSER_API_TOKEN
+from clacoto_tools.browser.browser_inspect import browser_inspect_queue, browser_inspect_set
+from clacoto_tools.browser.browser_pool import (browser_pool_context_pages,
                                    browser_pool_session_get)
-from clacoto.browser.browser_record import browser_record_goto
-from clacoto.browser.browser_view_input import (BROWSER_VIEW_INPUT_PASTE_LIMIT,
+from clacoto_tools.browser.browser_record import browser_record_goto
+from clacoto_tools.browser.browser_view_input import (BROWSER_VIEW_INPUT_PASTE_LIMIT,
                                          browser_view_input_apply,
                                          browser_view_input_url)
 

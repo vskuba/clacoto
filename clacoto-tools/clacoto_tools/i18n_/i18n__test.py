@@ -13,13 +13,13 @@ from pathlib import Path
 # the neighbouring `i18n_.py`; we lay the paths out the way the layer's own modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — lays hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.i18n_.i18n_ as mod
-from clacoto.i18n_.i18n_ import i18n_languages_parse, i18n_text_resolve, i18n_translit, i18n_translit_cyr
+import clacoto_tools.i18n_.i18n_ as mod
+from clacoto_tools.i18n_.i18n_ import i18n_languages_parse, i18n_text_resolve, i18n_translit, i18n_translit_cyr
 
 
 # ————— the multilingual-value resolver —————

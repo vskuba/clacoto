@@ -5,8 +5,8 @@ and which processes to count as the browser. No one touches live processes or /s
 """
 import psutil
 
-import clacoto.browser.browser_memory as memory
-from clacoto.browser.browser_memory import _chromium_memory, _cgroup_memory, _mb
+import clacoto_tools.browser.browser_memory as memory
+from clacoto_tools.browser.browser_memory import _chromium_memory, _cgroup_memory, _mb
 
 
 # ── bytes into megabytes ───────────────────────────────────────────────────────

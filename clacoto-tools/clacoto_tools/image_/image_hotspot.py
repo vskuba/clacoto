@@ -26,7 +26,7 @@ import os
 
 from PIL import Image, ImageDraw
 
-from clacoto.image_.image_ import image_font
+from clacoto_tools.image_.image_ import image_font
 
 
 def image_hotspot_overlay(path: str, rects: list, out: str = '',

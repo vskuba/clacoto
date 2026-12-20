@@ -9,8 +9,8 @@ import subprocess
 
 import pytest
 
-import clacoto.web_.web_probe as probe_mod
-from clacoto.web_.web_probe import WEB_PROBE_NODE, _probe_script, web_probe, web_probe_rects
+import clacoto_tools.web_.web_probe as probe_mod
+from clacoto_tools.web_.web_probe import WEB_PROBE_NODE, _probe_script, web_probe, web_probe_rects
 
 
 # ————— the probe's wrapper —————

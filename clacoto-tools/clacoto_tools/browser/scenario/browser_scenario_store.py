@@ -17,18 +17,18 @@ import pathlib
 import re
 import time
 
-from clacoto.browser.scenario.browser_scenario import (BROWSER_SCENARIO_PACE_MAX_MS,
+from clacoto_tools.browser.scenario.browser_scenario import (BROWSER_SCENARIO_PACE_MAX_MS,
                                        BROWSER_SCENARIO_PACE_MIN_MS,
                                        BrowserScenario,
                                        browser_scenario_variables_used)
-from clacoto.browser.browser_upstream import (browser_upstream_request,
+from clacoto_tools.browser.browser_upstream import (browser_upstream_request,
                                        BROWSER_UPSTREAM_SCENARIO_TIMEOUT)
-from clacoto.browser.browser_site_variable import browser_site_variable_values
-from clacoto.image_.image_film import image_film_gif
-from clacoto.image_.image_uri import image_uri_bytes
-from clacoto.logging_.logging_ import logger_info
-from clacoto.mysql_.mysql_ import mysql_get_db_async
-from clacoto.config_.config_root import config_root_project_root
+from clacoto_tools.browser.browser_site_variable import browser_site_variable_values
+from clacoto_tools.image_.image_film import image_film_gif
+from clacoto_tools.image_.image_uri import image_uri_bytes
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.mysql_.mysql_ import mysql_get_db_async
+from clacoto_tools.config_.config_root import config_root_project_root
 
 # How long a found scenario lives in the process's memory: the executor calls it for
 # every card, and a scenario edit is a rarity. After a save the cache is thrown

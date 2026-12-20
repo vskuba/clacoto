@@ -20,18 +20,18 @@ and a 500 would take away the only way to look at it.
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from clacoto.browser.browser_api import browser_api_auth
-from clacoto.browser.browser_capture import (BROWSER_CAPTURE_QUALITY, browser_capture_pdf,
+from clacoto_tools.browser.browser_api import browser_api_auth
+from clacoto_tools.browser.browser_capture import (BROWSER_CAPTURE_QUALITY, browser_capture_pdf,
                                       browser_capture_shot)
-from clacoto.browser.browser_console import (browser_console_info, browser_console_rows,
+from clacoto_tools.browser.browser_console import (browser_console_info, browser_console_rows,
                                       browser_console_session_start,
                                       browser_console_session_stop)
-from clacoto.browser.browser_cookie import (browser_cookie_expiry, browser_cookie_header,
+from clacoto_tools.browser.browser_cookie import (browser_cookie_expiry, browser_cookie_header,
                                      browser_cookie_netscape, browser_cookie_state_list,
                                      browser_cookie_state_save)
-from clacoto.browser.browser_pool import (browser_pool_session_get, browser_pool_storage_state)
-from clacoto.browser.browser_read import BROWSER_READ_TEXT_LIMIT, browser_read_page
-from clacoto.browser.browser_watch import (browser_watch_info, browser_watch_start,
+from clacoto_tools.browser.browser_pool import (browser_pool_session_get, browser_pool_storage_state)
+from clacoto_tools.browser.browser_read import BROWSER_READ_TEXT_LIMIT, browser_read_page
+from clacoto_tools.browser.browser_watch import (browser_watch_info, browser_watch_start,
                                     browser_watch_stop, browser_watch_take)
 
 router = APIRouter()

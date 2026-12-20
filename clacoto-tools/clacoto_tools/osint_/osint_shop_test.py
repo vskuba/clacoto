@@ -7,8 +7,8 @@ network errors, and SKU numbers from titles.
 import httpx
 import pytest
 
-import clacoto.osint_.osint_shop as shop
-from clacoto.osint_.osint_shop import osint_shop_map, osint_shop_models
+import clacoto_tools.osint_.osint_shop as shop
+from clacoto_tools.osint_.osint_shop import osint_shop_map, osint_shop_models
 
 ROOT = 'https://shop-a.example'
 PRODUCTS_1 = ('<urlset><url><loc>' + ROOT + '/products/item-156</loc>'

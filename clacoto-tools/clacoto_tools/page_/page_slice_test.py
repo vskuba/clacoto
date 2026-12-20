@@ -3,7 +3,7 @@
 The module is pure arithmetic — nothing is mocked, only inputs from an address bar
 (`abc`, empty, `1.5`, zero, negative, `100000`) and an empty list.
 """
-from clacoto.page_.page_slice import (PAGE_SLICE_PER_PAGE, PAGE_SLICE_PER_PAGE_MAX,
+from clacoto_tools.page_.page_slice import (PAGE_SLICE_PER_PAGE, PAGE_SLICE_PER_PAGE_MAX,
                               page_answer, page_count, page_slice)
 
 # ————— page_slice: page bounds —————

@@ -23,9 +23,9 @@ Rakes this code has already stepped on:
 - the signature packs as `abi.encodePacked(r, s, v)`: v last, v = 27 + rec_id.
 """
 
-from clacoto.evm_.evm_typed import (evm_typed_type_hash, evm_typed_domain, evm_typed_digest,
+from clacoto_tools.evm_.evm_typed import (evm_typed_type_hash, evm_typed_domain, evm_typed_digest,
                             _encode as _evm_field)
-from clacoto.evm_.evm_keys import evm_keys_sign, evm_keys_address
+from clacoto_tools.evm_.evm_keys import evm_keys_sign, evm_keys_address
 
 # Canonical FiatToken structs. Check the typeHashes against the contract's constant:
 # transfer 0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267,

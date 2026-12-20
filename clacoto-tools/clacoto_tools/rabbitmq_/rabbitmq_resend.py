@@ -75,11 +75,11 @@ import time
 import urllib.parse
 import uuid
 
-from clacoto.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_request
-from clacoto.rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
-from clacoto.rabbitmq_.rabbitmq_peek import PEEK_TRUNCATE
-from clacoto.rabbitmq_.rabbitmq_purge import DLQ_SUFFIX, SAFE_QUEUES
-from clacoto.rabbitmq_.rabbitmq_stats import rabbitmq_stats_row
+from clacoto_tools.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_request
+from clacoto_tools.rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
+from clacoto_tools.rabbitmq_.rabbitmq_peek import PEEK_TRUNCATE
+from clacoto_tools.rabbitmq_.rabbitmq_purge import DLQ_SUFFIX, SAFE_QUEUES
+from clacoto_tools.rabbitmq_.rabbitmq_stats import rabbitmq_stats_row
 
 PLAN_PEEK = 1000                      # head messages whose destinations make the shovel plan
 SHOVEL_PREFIX = 'clacoto-resend'      # a temporary shovel's name: visible, own, deletable

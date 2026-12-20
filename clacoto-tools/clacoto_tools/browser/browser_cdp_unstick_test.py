@@ -1,5 +1,5 @@
 """Tests for finding stuck tabs — offline: the tab list and the "answer" are substituted."""
-import clacoto.browser.browser_cdp_unstick as unstick
+import clacoto_tools.browser.browser_cdp_unstick as unstick
 
 
 def test_stuck_tab_found_live_tab_not(monkeypatch):

@@ -1,8 +1,8 @@
 """Tests of `net_port`: free — a connection attempt, wait — a decision by the sign. Sockets are stand-ins."""
 import socket
 
-import clacoto.net_.net_port as net_port
-from clacoto.net_.net_port import net_port_free, net_port_wait
+import clacoto_tools.net_.net_port as net_port
+from clacoto_tools.net_.net_port import net_port_free, net_port_wait
 
 
 # ————— free: whether the port is taken —————

@@ -21,11 +21,11 @@ except the comparison.
 """
 import argparse
 
-from clacoto.adb_.adb_ import adb_capture_save
-from clacoto.adb_.adb_input import adb_input_key, adb_input_scroll, adb_input_tap, adb_input_text
-from clacoto.adb_.adb_state import (adb_state_diff, adb_state_diff_text, adb_state_last,
+from clacoto_tools.adb_.adb_ import adb_capture_save
+from clacoto_tools.adb_.adb_input import adb_input_key, adb_input_scroll, adb_input_tap, adb_input_text
+from clacoto_tools.adb_.adb_state import (adb_state_diff, adb_state_diff_text, adb_state_last,
                             adb_state_read, adb_state_save, adb_state_settle)
-from clacoto.adb_.adb_ui import adb_ui_find, adb_ui_nodes
+from clacoto_tools.adb_.adb_ui import adb_ui_find, adb_ui_nodes
 
 
 def adb_step_tap(target, serial: str = '', exact: bool = False, shot: str = '') -> dict:

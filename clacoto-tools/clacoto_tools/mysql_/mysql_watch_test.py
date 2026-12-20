@@ -12,12 +12,12 @@ from pathlib import Path
 # over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.mysql_.mysql_watch as mod
+import clacoto_tools.mysql_.mysql_watch as mod
 
 
 # ————— query kind —————
@@ -94,7 +94,7 @@ def test_slowest_run_lends_its_values():
 
 
 def test_secrets_never_reach_the_batch(monkeypatch):
-    from clacoto.mysql_.mysql_log import MYSQL_LOG_MARK
+    from clacoto_tools.mysql_.mysql_log import MYSQL_LOG_MARK
 
     mod.mysql_watch_on('worker')
     mod.mysql_watch_note("UPDATE t SET password = %s WHERE id = %s",

@@ -14,12 +14,12 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.adb_.adb_state as state_mod
-from clacoto.adb_.adb_state import (ADB_STATE_SETTLE_STEP, ADB_STATE_SETTLE_TIMEOUT, adb_state_diff,
+import clacoto_tools.adb_.adb_state as state_mod
+from clacoto_tools.adb_.adb_state import (ADB_STATE_SETTLE_STEP, ADB_STATE_SETTLE_TIMEOUT, adb_state_diff,
                             adb_state_diff_text, adb_state_last, adb_state_read, adb_state_save,
                             adb_state_settle)
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 APP = {'package': 'com.example.gov', 'activity': '.MainActivity'}
 
 
@@ -213,7 +213,7 @@ def test_adb_state_last_of_broken_file_is_no_measurement(monkeypatch, tmp_path):
 
 def test_adb_state_cli_last_without_measurements_says_so(tmp_path):
     """The first run — «there were no measurements yet» and code 0, the comparison is not invented."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_state', 'last'], cwd=str(REPO),
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.adb_.adb_state', 'last'], cwd=str(REPO),
                           env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO), 'TMPDIR': str(tmp_path)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0 and 'there were no measurements yet' in proc.stdout

@@ -384,7 +384,7 @@ def _film_badge(shot, text: str) -> None:
     try:
         from PIL import ImageDraw
 
-        from clacoto.image_.image_font_pick import image_font_pick_covers, image_font_pick
+        from clacoto_tools.image_.image_font_pick import image_font_pick_covers, image_font_pick
     except ImportError:
         return
 
@@ -421,7 +421,7 @@ def _film_title(size: tuple, text: str):
     try:
         from PIL import ImageDraw
 
-        from clacoto.image_.image_font_pick import image_font_pick_covers, image_font_pick
+        from clacoto_tools.image_.image_font_pick import image_font_pick_covers, image_font_pick
     except ImportError:
         return field
 

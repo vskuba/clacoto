@@ -13,9 +13,9 @@ import types
 import httpx
 import pytest
 
-import clacoto.geo_.geo_osm_dump as mod
-from clacoto.geo_.geo_osm_address import GEO_OSM_ADDRESS_LIVING
-from clacoto.geo_.geo_osm_dump import geo_osm_dump_addresses, geo_osm_dump_fetch
+import clacoto_tools.geo_.geo_osm_dump as mod
+from clacoto_tools.geo_.geo_osm_address import GEO_OSM_ADDRESS_LIVING
+from clacoto_tools.geo_.geo_osm_dump import geo_osm_dump_addresses, geo_osm_dump_fetch
 
 
 # ————— address parsing —————

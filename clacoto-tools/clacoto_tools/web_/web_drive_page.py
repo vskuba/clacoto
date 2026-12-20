@@ -25,8 +25,8 @@ What is left to the script is the actual business: fill a field, click, return a
 """
 import json
 
-from clacoto.config_.config_ import config_get
-from clacoto.web_.web_drive import web_drive_eval
+from clacoto_tools.config_.config_ import config_get
+from clacoto_tools.web_.web_drive import web_drive_eval
 
 # The page's SHELL: the login (optional), the page under its own URL, its own module and
 # its initialization, a `wait` with a baseline. All of it — the body of one async function,

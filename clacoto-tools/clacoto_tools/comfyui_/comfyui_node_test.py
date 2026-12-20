@@ -10,8 +10,8 @@ import json
 
 import pytest
 
-import clacoto.comfyui_.comfyui_node as node_mod
-from clacoto.comfyui_.comfyui_node import comfyui_node_info, comfyui_node_sees
+import clacoto_tools.comfyui_.comfyui_node as node_mod
+from clacoto_tools.comfyui_.comfyui_node import comfyui_node_info, comfyui_node_sees
 
 
 def test_string_input_type_has_no_enumerate(monkeypatch):

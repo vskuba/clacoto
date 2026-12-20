@@ -6,7 +6,7 @@ checked — that is what the journal was conceived append-only for.
 import json
 import re
 
-from clacoto.web_ import web_ledger
+from clacoto_tools.web_ import web_ledger
 
 
 # ————— the write —————

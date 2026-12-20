@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-import clacoto.browser.browser_apple_pay as ap
+import clacoto_tools.browser.browser_apple_pay as ap
 
 
 @pytest.mark.parametrize('url', ['https://pay.example.com/x', 'https://sandbox.example.com.evil.io/',

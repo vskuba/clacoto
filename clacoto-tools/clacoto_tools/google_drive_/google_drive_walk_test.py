@@ -8,9 +8,9 @@ are checked: what counts as an "id", the order of passes, and the depth ceiling.
 import asyncio
 import re
 
-import clacoto.google_drive_.google_drive_walk as gw
-from clacoto.google_drive_.google_drive_ import GOOGLE_DRIVE_FOLDER_MIME
-from clacoto.google_drive_.google_drive_walk import (google_drive_find, google_drive_folder,
+import clacoto_tools.google_drive_.google_drive_walk as gw
+from clacoto_tools.google_drive_.google_drive_ import GOOGLE_DRIVE_FOLDER_MIME
+from clacoto_tools.google_drive_.google_drive_walk import (google_drive_find, google_drive_folder,
                                             google_drive_id_of, google_drive_walk,
                                             google_drive_walk_groups)
 

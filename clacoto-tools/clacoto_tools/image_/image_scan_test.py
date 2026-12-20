@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_scan import (_merge_gaps, _offset, _rect, _windows,
+from clacoto_tools.image_.image_scan import (_merge_gaps, _offset, _rect, _windows,
                                image_scan_bbox, image_scan_glyph,
                                image_scan_runs, image_scan_rows,
                                image_scan_windows, image_scan_windows_diff)

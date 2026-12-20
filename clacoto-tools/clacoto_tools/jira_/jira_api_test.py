@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from clacoto.jira_ import jira_api
+from clacoto_tools.jira_ import jira_api
 
 ENV = {'url': 'https://site.test', 'email': 'me@test', 'token': 't', 'aliases': {'CORE': 'CORE2'}}
 
@@ -181,7 +181,7 @@ def test_cli_prod_pushed_dry_posts_nothing(monkeypatch, capsys):
     request, calls = _prod_api({0: {'values': [QA_REC], 'isLast': True}})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'prod-pushed', 'APP-2193', 'APP-2197', '--dry'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'prod-pushed', 'APP-2193', 'APP-2197', '--dry'])
 
     jira_api._jira_main()
 
@@ -195,7 +195,7 @@ def test_cli_prod_pushed_without_qa_exits_asking_mention(monkeypatch, capsys):
     request, calls = _prod_api({}, reporter=ME)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'prod-pushed', 'APP-2193'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'prod-pushed', 'APP-2193'])
 
     code = 0
     try:
@@ -214,7 +214,7 @@ def test_cli_prod_pushed_mention_fallback_once_per_run(monkeypatch, capsys):
     request, calls = _prod_api({}, reporter=ME, user={'accountId': 'u-9', 'displayName': 'Vanya'})
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'prod-pushed', 'APP-2193', 'APP-2197',
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'prod-pushed', 'APP-2193', 'APP-2197',
                                       '--mention', 'u-9'])
 
     jira_api._jira_main()
@@ -425,7 +425,7 @@ def test_cli_branches_prints_table_by_repos(monkeypatch, capsys):
     request, _ = _cas_2097_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'branches', 'APP-2097',
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'branches', 'APP-2097',
                                       '--owner', 'AcmeCorp', '--prefix', 'acme-'])
 
     jira_api._jira_main()
@@ -438,7 +438,7 @@ def test_cli_branches_gaps_lists_only_unreleased(monkeypatch, capsys):
     request, _ = _cas_2097_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'branches', 'APP-2097', '--gaps'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'branches', 'APP-2097', '--gaps'])
 
     jira_api._jira_main()
 
@@ -522,7 +522,7 @@ def test_cli_issue_text_prints_task_as_text(monkeypatch, capsys):
     """CLI `issue-text KEY` — readable text: header, description, comments; the key — through the aliases."""
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: ISSUE_TEXT)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'issue-text', 'CORE-1635'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'issue-text', 'CORE-1635'])
 
     jira_api._jira_main()
 
@@ -536,7 +536,7 @@ def test_cli_underscore_variant_runs_as_dehyphenated(monkeypatch, capsys):
     """`issue_text` instead of `issue-text` — not a refusal: the `_` variant is accepted by itself."""
     monkeypatch.setattr(jira_api, 'jira_api_request', lambda *a, **kw: ISSUE_TEXT)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'issue_text', 'CORE-1635'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'issue_text', 'CORE-1635'])
 
     jira_api._jira_main()
 
@@ -546,7 +546,7 @@ def test_cli_underscore_variant_runs_as_dehyphenated(monkeypatch, capsys):
 
 def test_cli_wrong_subcommand_says_did_you_mean(monkeypatch, capsys):
     """A typo in a subcommand: refusal code 2 and the hint `did you mean: issue-text`."""
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'issue_textx', 'CORE-1635'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'issue_textx', 'CORE-1635'])
 
     with pytest.raises(SystemExit) as gone:
         jira_api._jira_main()
@@ -785,7 +785,7 @@ def test_cli_move_sends_fields_and_time_spent(monkeypatch, capsys):
     request, calls, state = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'move', 'APP-1761', 'Ready for QA',
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'move', 'APP-1761', 'Ready for QA',
                                       '--field', 'Deployment plan=No', '--field', 'Migrations=No',
                                       '--time-spent', '4h'])
 
@@ -802,7 +802,7 @@ def test_cli_move_reports_when_status_not_in_workflow(monkeypatch, capsys):
     request, calls, _ = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'move', 'APP-1761', "Won't Fix"])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'move', 'APP-1761', "Won't Fix"])
 
     with pytest.raises(SystemExit) as err:
         jira_api._jira_main()
@@ -817,7 +817,7 @@ def test_cli_transitions_prints_status_and_targets(monkeypatch, capsys):
     request, calls, _ = _chain_api('In Progress', _CHAIN)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'transitions', 'APP-1761'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'transitions', 'APP-1761'])
 
     jira_api._jira_main()
 
@@ -835,7 +835,7 @@ def test_cli_move_error_lists_reachable_when_path_blocked(monkeypatch, capsys):
     request, calls, _ = _chain_api('In Progress', _CHAIN, workflow=workflow)
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'move', 'APP-1761', 'Ready for QA'])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'move', 'APP-1761', 'Ready for QA'])
 
     with pytest.raises(SystemExit) as err:
         jira_api._jira_main()
@@ -951,7 +951,7 @@ def test_cli_comment_append_uses_attach_and_puts(monkeypatch, capsys):
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_attach', attach)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'comment', 'CORE-1635',
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'comment', 'CORE-1635',
                                       'Summary: [^report.pdf]', '--append', '256359',
                                       '--attach', '/tmp/report.pdf'])
 
@@ -967,7 +967,7 @@ def test_cli_comment_edit_and_append_are_exclusive(monkeypatch, capsys):
     request, attach, calls = _comment_api()
     monkeypatch.setattr(jira_api, 'jira_api_request', request)
     monkeypatch.setattr(jira_api, 'jira_api_env', lambda root='.': ENV)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.jira_.jira_api', 'comment', 'APP-1', 'text',
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.jira_.jira_api', 'comment', 'APP-1', 'text',
                                       '--edit', '1', '--append', '2'])
 
     with pytest.raises(SystemExit) as gone:

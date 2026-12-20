@@ -14,7 +14,7 @@ level (`level`) leaves what has to do with the matter.
 """
 import argparse
 
-from clacoto.adb_.adb_ import adb_run
+from clacoto_tools.adb_.adb_ import adb_run
 
 # How many lines we take by default: a tail that is still read by the eye and
 # by the model whole. The cause of a failure lies in the last lines; for more — grow `lines`.

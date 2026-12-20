@@ -15,7 +15,7 @@ of the ephemeral home into the launch journal).
 """
 import pytest
 
-from clacoto.tests_ import tests_seam
+from clacoto_tools.tests_ import tests_seam
 
 
 @pytest.fixture
@@ -130,7 +130,7 @@ def test_a_broken_entry_point_is_skipped(seam_state):
     Search: tests seam broken entry point skipped, discovery failure soft.
     """
     import importlib.metadata
-    bad = importlib.metadata.EntryPoint(name='bad', value='clacoto.no_such_module:attr',
+    bad = importlib.metadata.EntryPoint(name='bad', value='clacoto_tools.no_such_module:attr',
                                         group=tests_seam.TESTS_SEAM_GROUP)
     seam_state.setattr(tests_seam, '_tests_seam_entry_points', lambda: [bad])
     assert tests_seam.tests_seam_discover() == []

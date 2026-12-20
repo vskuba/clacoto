@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.comfyui_.trainer.comfyui_trainer_base as base_mod
-from clacoto.comfyui_.trainer.comfyui_trainer_base import (COMFYUI_TRAINER_BASE_REPO,
+import clacoto_tools.comfyui_.trainer.comfyui_trainer_base as base_mod
+from clacoto_tools.comfyui_.trainer.comfyui_trainer_base import (COMFYUI_TRAINER_BASE_REPO,
                                                    comfyui_trainer_base,
                                                    comfyui_trainer_wrap)
 
-REPO = Path(__file__).resolve().parents[4]
+REPO = Path(__file__).resolve().parents[3]
 
 
 # ————— the farm command wrapper —————
@@ -143,7 +143,7 @@ def test_converter_maps_comfy_vae_names_to_diffusers(subs, comfy, diffusers):
 
 def test_cli_help_names_farm_options():
     """Smoke: the `--help` CLI does not touch the farm and lists the mandatory farm parameters."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.comfyui_.trainer.comfyui_trainer_base', '--help'],
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.comfyui_.trainer.comfyui_trainer_base', '--help'],
                           cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True,
                           text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr

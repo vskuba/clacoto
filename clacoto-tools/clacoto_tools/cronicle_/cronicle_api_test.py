@@ -11,7 +11,7 @@ import httpx
 import pytest
 import types
 
-import clacoto.cronicle_.cronicle_api as api
+import clacoto_tools.cronicle_.cronicle_api as api
 
 
 # ————— fakes —————

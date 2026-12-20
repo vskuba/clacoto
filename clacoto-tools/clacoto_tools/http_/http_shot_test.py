@@ -1,5 +1,5 @@
 """Tests of the `http_shot` mask — offline: only `http_shot_mask` / `http_shot_leaks`, playwright is not needed."""
-from clacoto.http_.http_shot import (HTTP_SHOT_MASK, HTTP_SHOT_PII, http_shot_leaks,
+from clacoto_tools.http_.http_shot import (HTTP_SHOT_MASK, HTTP_SHOT_PII, http_shot_leaks,
                              http_shot_mask)
 
 
@@ -58,7 +58,7 @@ def test_leaks_guard_ignores_empty_needles():
 
 def test_redirect_card_highlights_params_and_masks_signature():
     """Redirect: the final link's parameters as a table, the needed ones lit up, the signature masked even in the earlier hops."""
-    from clacoto.http_.http_shot import http_shot_redirect_html
+    from clacoto_tools.http_.http_shot import http_shot_redirect_html
     page = http_shot_redirect_html(
         'Back to the brand', 'https://brand.test/result?status=FAILED&repeatable=true&signature=abc123sig',
         highlight=['repeatable'],

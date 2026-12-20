@@ -35,7 +35,7 @@ import argparse
 import random
 import re
 
-from clacoto.i18n_.i18n_ import i18n_translit_cyr
+from clacoto_tools.i18n_.i18n_ import i18n_translit_cyr
 
 # Local-part shapes — what sits left of the at sign. Shares are tuned to how
 # live lists look: name-dot-surname is the commonest, "surname first" clearly

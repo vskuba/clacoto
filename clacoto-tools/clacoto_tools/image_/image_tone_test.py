@@ -6,7 +6,7 @@ exact numbers, and a "step" and a "gradient" are set by arithmetic, not noise.
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_tone import (image_tone_band, image_tone_edge,
+from clacoto_tools.image_.image_tone import (image_tone_band, image_tone_edge,
                                image_tone_glass_contract,
                                image_tone_glass_solve, image_tone_glass_verify,
                                image_tone_row_delta, image_tone_rows)

@@ -22,8 +22,8 @@ import asyncio
 import json
 import sys
 
-from clacoto.browser.scenario.browser_scenario import BROWSER_SCENARIO_ACTIONS
-from clacoto.browser.scenario.browser_scenario_store import browser_scenario_get, browser_scenario_save
+from clacoto_tools.browser.scenario.browser_scenario import BROWSER_SCENARIO_ACTIONS
+from clacoto_tools.browser.scenario.browser_scenario_store import browser_scenario_get, browser_scenario_save
 
 # The fields a step can have at all (`BrowserScenarioStep`). Necessity
 # per a concrete action is checked by the schema on saving, not here: the same
@@ -152,8 +152,8 @@ if __name__ == '__main__':
         # The CLI may run from the host: the container's name from `.env` is not visible from here, and the
         # pool is started once per process — we start it with a working address before the first
         # request, further the common layer takes exactly that one.
-        from clacoto.mysql_.mysql_ import mysql_pool_get
-        from clacoto.mysql_.mysql_host import mysql_host_address
+        from clacoto_tools.mysql_.mysql_ import mysql_pool_get
+        from clacoto_tools.mysql_.mysql_host import mysql_host_address
         await mysql_pool_get(*mysql_host_address())
 
 
@@ -183,7 +183,7 @@ if __name__ == '__main__':
         finally:
             # the pool lives longer than this run: not closing — the connections reach the
             # garbage collector after the loop's end and shout "Event loop is closed"
-            from clacoto.mysql_.mysql_ import mysql_pool_close
+            from clacoto_tools.mysql_.mysql_ import mysql_pool_close
             await mysql_pool_close()
 
 

@@ -6,7 +6,7 @@ the text matrix come only from a live `textpage`.
 """
 import pytest
 
-from clacoto.pdf_.pdf_spans import MM_PER_PT, PDF_SPANS_GAP_FACTOR, _starts_span, pdf_spans_get
+from clacoto_tools.pdf_.pdf_spans import MM_PER_PT, PDF_SPANS_GAP_FACTOR, _starts_span, pdf_spans_get
 
 
 # ————— the break conditions: pure geometry —————

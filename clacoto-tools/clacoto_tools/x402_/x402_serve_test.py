@@ -11,7 +11,7 @@ import types
 
 import pytest
 
-import clacoto.x402_.x402_serve as serve
+import clacoto_tools.x402_.x402_serve as serve
 
 
 ROUTES = {'GET /data': {'accepts': {'scheme': 'exact', 'payTo': '0xdead',
@@ -233,6 +233,6 @@ def _stub_uvicorn(monkeypatch):
 def _run_cli(monkeypatch, argv):
     """`python -m x402_.x402_serve ...` inside the process: the __main__ branch runs afresh,
     the live SDK is untouched — it is replaced in sys.modules."""
-    monkeypatch.delitem(sys.modules, 'clacoto.x402_.x402_serve', raising=False)
+    monkeypatch.delitem(sys.modules, 'clacoto_tools.x402_.x402_serve', raising=False)
     monkeypatch.setattr(sys, 'argv', argv)
-    runpy.run_module('clacoto.x402_.x402_serve', run_name='__main__')
+    runpy.run_module('clacoto_tools.x402_.x402_serve', run_name='__main__')

@@ -50,8 +50,8 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-from clacoto.logging_.logging_secret import logging_secret_clean
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.logging_.logging_secret import logging_secret_clean
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 # The marker in the repository root: the next run recognizes "its own" Pages repo
 # by it and commits on top, and rejects a foreign one to avoid overwriting.

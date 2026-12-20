@@ -141,7 +141,7 @@ if __name__ == '__main__':
     ap.add_argument('--dark', type=float, default=AI_MASK_DARK)
     ap.add_argument('--strand', type=float, default=AI_MASK_STRAND)
     ns = ap.parse_args()
-    from clacoto.ai_.ai_landmark import ai_landmark_dense
+    from clacoto_tools.ai_.ai_landmark import ai_landmark_dense
     lm = ai_landmark_dense(ns.photo)
     r = ai_mask_face(ns.photo, lm['contour'], ns.out, feather=ns.feather,
                      occlusion=not ns.no_occlusion, dark=ns.dark, strand=ns.strand)

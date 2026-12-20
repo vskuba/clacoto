@@ -24,7 +24,7 @@ import asyncio
 import json
 import re
 
-from clacoto.web_.web_insta import WEB_INSTA_UA, web_insta_download, web_insta_posts
+from clacoto_tools.web_.web_insta import WEB_INSTA_UA, web_insta_download, web_insta_posts
 
 
 async def insta_profile(url: str, proxy: str = '') -> dict:

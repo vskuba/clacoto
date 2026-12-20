@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_layout import (image_layout_alpha, image_layout_bgfield,
+from clacoto_tools.image_.image_layout import (image_layout_alpha, image_layout_bgfield,
                                  image_layout_cutout, image_layout_dots,
                                  image_layout_edge, main)
 

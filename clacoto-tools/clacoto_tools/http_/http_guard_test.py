@@ -10,7 +10,7 @@ import os
 import stat
 from pathlib import Path
 
-from clacoto.http_ import http_guard as guard
+from clacoto_tools.http_ import http_guard as guard
 
 # The test's own state path and loopback origins: the caller's parameters, not a server's.
 TOKEN_FILE = '~/.local/state/clacoto-http-guard-test/token'

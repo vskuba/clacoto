@@ -13,7 +13,7 @@ import subprocess
 
 import pytest
 
-from clacoto.browser.browser_read import (
+from clacoto_tools.browser.browser_read import (
     BROWSER_READ_JS,
     BROWSER_READ_LINK_LIMIT,
     BROWSER_READ_LINK_TEXT_LIMIT,

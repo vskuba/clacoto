@@ -62,12 +62,12 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.mysql_.mysql_source import (mysql_source_ask, mysql_source_json,
+from clacoto_tools.mysql_.mysql_source import (mysql_source_ask, mysql_source_json,
                                  mysql_source_rows)
-from clacoto.mysql_.mysql_export import mysql_export_value
+from clacoto_tools.mysql_.mysql_export import mysql_export_value
 
 # Columns that are never carried. ⚠ `id` — see ⚠⚠ in the module docstring.
 MYSQL_CARRY_SKIP = ('id',)

@@ -45,7 +45,7 @@ from urllib.parse import unquote
 import re
 import tempfile
 
-from clacoto.data_.data_mask import data_mask_sweep, data_mask_values
+from clacoto_tools.data_.data_mask import data_mask_sweep, data_mask_values
 
 PDF_REPORT_INK_MIN_PCT = 8.0  # a page with less ink is almost empty (orphan)
 PDF_REPORT_INK_DPI = 80       # the density ink coverage is counted at
@@ -94,8 +94,8 @@ def pdf_report_build(src: str, out_pdf: str, landscape: bool = False,
     work = os.path.splitext(out_pdf)[0] + '-out'
     os.makedirs(work, exist_ok=True)
     do_print(html_path, out_pdf)
-    from clacoto.pdf_.pdf_ import pdf_render, pdf_text
-    from clacoto.pdf_.pdf_sheet import pdf_contact_sheet
+    from clacoto_tools.pdf_.pdf_ import pdf_render, pdf_text
+    from clacoto_tools.pdf_.pdf_sheet import pdf_contact_sheet
     pages = pdf_render(out_pdf, work, dpi=PDF_REPORT_PREVIEW_DPI)
     sheet = pdf_contact_sheet(out_pdf, os.path.join(work, 'contact-sheet.png'))['out']
     issues = _missing_images(html_path) + pdf_report_check(out_pdf, figure_mm=cap, min_ink=min_ink,
@@ -136,8 +136,8 @@ def pdf_report_check(pdf_path: str, figure_mm: float | None = None,
     import numpy as np
     from PIL import Image
 
-    from clacoto.pdf_.pdf_ import pdf_info, pdf_render
-    from clacoto.pdf_.pdf_xobject import pdf_xobject_get
+    from clacoto_tools.pdf_.pdf_ import pdf_info, pdf_render
+    from clacoto_tools.pdf_.pdf_xobject import pdf_xobject_get
 
     info = pdf_info(pdf_path)
     box = info['mediabox'][0]
@@ -274,7 +274,7 @@ def _empty_reason(number: int, ink: float, min_ink: float, dark_rows, free_mm: f
 
 
 def _print_default(html_path: str, out_pdf: str, chrome) -> None:
-    from clacoto.pdf_.pdf_ import pdf_print_html
+    from clacoto_tools.pdf_.pdf_ import pdf_print_html
     pdf_print_html(html_path, out_pdf, chrome=chrome)
 
 
@@ -491,7 +491,7 @@ def _cli(argv=None):
                                   skip_pages=skip_pages)
         hits = []
         if forbid:
-            from clacoto.pdf_.pdf_ import pdf_text
+            from clacoto_tools.pdf_.pdf_ import pdf_text
             values, err = data_mask_values(forbid)
             if err:
                 raise SystemExit(f'error: forbid: {err}')

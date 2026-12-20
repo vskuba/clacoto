@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.docx_.docx_toc as toc_module
-import clacoto.pdf_.pdf_toc as pdf_toc_module
-from clacoto.docx_.docx_ import (DOCX_MAIN, DOCX_RELS, DOCX_TYPES, docx_body_blocks, docx_info,
+import clacoto_tools.docx_.docx_toc as toc_module
+import clacoto_tools.pdf_.pdf_toc as pdf_toc_module
+from clacoto_tools.docx_.docx_ import (DOCX_MAIN, DOCX_RELS, DOCX_TYPES, docx_body_blocks, docx_info,
                          docx_load, docx_text, docx_unpack)
-from clacoto.docx_.docx_toc import (docx_toc_fill, docx_toc_headings, docx_toc_pages, docx_toc_render,
+from clacoto_tools.docx_.docx_toc import (docx_toc_fill, docx_toc_headings, docx_toc_pages, docx_toc_render,
                             docx_toc_text_width, docx_toc_write)
 
 _NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '

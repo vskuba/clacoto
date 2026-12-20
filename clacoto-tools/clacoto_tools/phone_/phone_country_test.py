@@ -12,8 +12,8 @@ import sys
 
 import pytest
 
-import clacoto.phone_.phone_country as pc
-from clacoto.phone_.phone_country import PHONE_UA_OPERATORS, phone_parse, phone_ua_make
+import clacoto_tools.phone_.phone_country as pc
+from clacoto_tools.phone_.phone_country import PHONE_UA_OPERATORS, phone_parse, phone_ua_make
 
 # canonical mobile: +380, a real code from the table (no leading 0), 7 subscriber digits
 UA_SHAPE = re.compile(r'^\+380(' + '|'.join(c[1:] for c in PHONE_UA_OPERATORS) + r')\d{7}$')
@@ -151,7 +151,7 @@ def _cli(monkeypatch, capsys, argv):
     `phone_country`'s main does not call `sys.exit` — a successful run just returns,
     so SystemExit is not expected here: its absence is the exit code 0.
     """
-    sys.modules.pop('clacoto.phone_.phone_country', None)
+    sys.modules.pop('clacoto_tools.phone_.phone_country', None)
     monkeypatch.setattr(sys, 'argv', ['phone_country', *argv])
-    runpy.run_module('clacoto.phone_.phone_country', run_name='__main__')
+    runpy.run_module('clacoto_tools.phone_.phone_country', run_name='__main__')
     return json.loads(capsys.readouterr().out)

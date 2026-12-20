@@ -11,8 +11,8 @@ import urllib.request
 
 import pytest
 
-import clacoto.rabbitmq_.rabbitmq_purge as purge
-import clacoto.rabbitmq_.rabbitmq_peek as peek_mod
+import clacoto_tools.rabbitmq_.rabbitmq_purge as purge
+import clacoto_tools.rabbitmq_.rabbitmq_peek as peek_mod
 
 CONF = {'prod': {'host': 'rb.example.com', 'user': 'u', 'password': 'p', 'port': 443},
         'dev': {'host': 'rb.dev.example.com', 'user': 'u', 'password': 'p', 'port': 443}}
@@ -193,9 +193,9 @@ def test_cli_without_yes_previews_only(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_purge', 'dev', 'vh', 'orders_dl',
                                       '--conf', cfg])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_purge', None)
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_purge', None)
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_purge', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_purge', run_name='__main__')
 
     assert exc.value.code == 0
     out = capsys.readouterr().out
@@ -210,9 +210,9 @@ def test_cli_drain_needs_yes_and_expect(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_purge', 'dev', 'vh', 'orders_dl',
                                       '--expect', '3', '--conf', cfg])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_purge', None)
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_purge', None)
     with pytest.raises(SystemExit) as exc:  # no --yes — preview, no removal
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_purge', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_purge', run_name='__main__')
 
     assert exc.value.code == 0
     assert 'removed' not in capsys.readouterr().out
@@ -224,9 +224,9 @@ def test_cli_refuses_prod_without_flag(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_purge', 'prod', 'vh', 'orders_dl',
                                       '--expect', '3', '--yes', '--conf', cfg])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_purge', None)
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_purge', None)
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_purge', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_purge', run_name='__main__')
 
     assert 'allow_envs' in str(exc.value.code)
 
@@ -237,9 +237,9 @@ def test_cli_drain_with_allow_prod_posts_requeue_false(tmp_path, monkeypatch, ca
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_purge', 'prod', 'vh', 'orders_dl',
                                       '--expect', '3', '--yes', '--allow-prod', '--conf', cfg])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_purge', None)
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_purge', None)
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_purge', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_purge', run_name='__main__')
 
     assert exc.value.code == 0
     out = capsys.readouterr().out

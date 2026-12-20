@@ -6,8 +6,8 @@ parsing, and HTTP/network errors.
 """
 import httpx
 
-import clacoto.osint_.osint_wiki as wiki
-from clacoto.osint_.osint_wiki import osint_wiki_summary, osint_wiki_text
+import clacoto_tools.osint_.osint_wiki as wiki
+from clacoto_tools.osint_.osint_wiki import osint_wiki_summary, osint_wiki_text
 
 SUMMARY_JS = {
     'title': 'Ariete',

@@ -46,9 +46,9 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 
-from clacoto.datetime_.datetime_ import datetime_offset_hours
-from clacoto.logging_.logging_ import logger_exception
-from clacoto.setting_.setting_ import setting_get
+from clacoto_tools.datetime_.datetime_ import datetime_offset_hours
+from clacoto_tools.logging_.logging_ import logger_exception
+from clacoto_tools.setting_.setting_ import setting_get
 
 # The word in square brackets before every log line of a round. Its meaning is
 # one: in the shared server log, where several installations write, you filter

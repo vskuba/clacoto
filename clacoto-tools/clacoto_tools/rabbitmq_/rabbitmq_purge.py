@@ -49,10 +49,10 @@ import argparse
 import json
 import urllib.parse
 
-from clacoto.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_request
-from clacoto.rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
-from clacoto.rabbitmq_.rabbitmq_peek import PEEK_TRUNCATE, rabbitmq_peek
-from clacoto.rabbitmq_.rabbitmq_stats import rabbitmq_stats_row
+from clacoto_tools.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_request
+from clacoto_tools.rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
+from clacoto_tools.rabbitmq_.rabbitmq_peek import PEEK_TRUNCATE, rabbitmq_peek
+from clacoto_tools.rabbitmq_.rabbitmq_stats import rabbitmq_stats_row
 
 DRAIN_ACKMODE = 'ack_requeue_false'  # messages taken by drain are removed from the broker
 DLQ_SUFFIX = '_dl'                   # the same suffixes as in rabbitmq_stats

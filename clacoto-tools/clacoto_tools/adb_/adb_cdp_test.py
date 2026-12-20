@@ -16,8 +16,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-import clacoto.adb_.adb_cdp as cdp
-from clacoto.adb_.adb_cdp import (_eval_value, _pick_target, _shot_path, _storage_js, _cli_out)
+import clacoto_tools.adb_.adb_cdp as cdp
+from clacoto_tools.adb_.adb_cdp import (_eval_value, _pick_target, _shot_path, _storage_js, _cli_out)
 
 
 # ————— one call through the transport —————

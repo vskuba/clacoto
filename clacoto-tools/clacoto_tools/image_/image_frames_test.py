@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_frames import (image_frames_cycle, image_frames_delta,
+from clacoto_tools.image_.image_frames import (image_frames_cycle, image_frames_delta,
                                  image_frames_drift, image_frames_grid,
                                  image_frames_shift, image_frames_stitch, main)
 

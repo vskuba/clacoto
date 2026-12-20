@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from clacoto.git_ import git_commit_diff_master as m
+from clacoto_tools.git_ import git_commit_diff_master as m
 
 
 @pytest.fixture

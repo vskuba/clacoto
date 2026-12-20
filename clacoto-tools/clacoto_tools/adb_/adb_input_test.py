@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.adb_.adb_input as input_mod
-from clacoto.adb_.adb_input import (ADB_INPUT_EDGE, adb_input_key, adb_input_scroll, adb_input_stayon,
+import clacoto_tools.adb_.adb_input as input_mod
+from clacoto_tools.adb_.adb_input import (ADB_INPUT_EDGE, adb_input_key, adb_input_scroll, adb_input_stayon,
                             adb_input_tap, adb_input_tap_on, adb_input_text, adb_input_wake,
                             adb_input_wake_full)
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 SCREEN = (1080, 2400)
 
@@ -227,14 +227,14 @@ def test_adb_input_wake_full_reports_focus_that_stayed_stuck(monkeypatch):
 
 def test_adb_input_cli_without_key_exits_with_arg_error():
     """`key` without a name — code 1 and «error in the arguments», without a stack and without an adb call."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_input', 'key'], cwd=str(REPO),
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.adb_.adb_input', 'key'], cwd=str(REPO),
                           env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error in the arguments' in proc.stderr
 
 
 def test_adb_input_cli_refuses_non_ascii_text():
     """The refusal to type non-ASCII reaches the operator, adb is not called."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_input', 'text', 'привет'],  # cyrillic-key: non-ASCII input rejection under test (adb_input isascii)
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.adb_.adb_input', 'text', 'привет'],  # cyrillic-key: non-ASCII input rejection under test (adb_input isascii)
                           cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error:' in proc.stderr and 'cannot be typed' in proc.stderr

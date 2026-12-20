@@ -25,11 +25,11 @@ import re
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
-from clacoto.http_.http_graphql_document import (GraphQLField, GraphQLFragmentSpread,
+from clacoto_tools.http_.http_graphql_document import (GraphQLField, GraphQLFragmentSpread,
                                          GraphQLInlineFragment, GraphQLOperationError,
                                          http_graphql_document_line, http_graphql_document_parse)
-from clacoto.http_.http_graphql_script import http_graphql_script_operations
-from clacoto.http_.http_graphql_schema import (http_graphql_schema_parse,
+from clacoto_tools.http_.http_graphql_script import http_graphql_script_operations
+from clacoto_tools.http_.http_graphql_schema import (http_graphql_schema_parse,
                                        http_graphql_schema_from_introspection)
 
 HTTP_GRAPHQL_DRIFT_ROOTS = {'query': 'Query', 'mutation': 'Mutation',

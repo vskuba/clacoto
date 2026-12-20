@@ -1,5 +1,5 @@
 """Tests for slack_alerts alert parsing and bot-token refresh (no network)."""
-import clacoto.slack_.slack_alerts as alerts
+import clacoto_tools.slack_.slack_alerts as alerts
 
 FIRING_2 = {'ts': '1795013580.0', 'bot_id': 'B1', 'attachments': [{
     'title': '[FIRING:2] TooManyMessagesInDeadLetterQueueAppProd',

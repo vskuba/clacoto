@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.file_.file_replace import file_replace
+from clacoto_tools.file_.file_replace import file_replace
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 
 # ————— counts and the all-or-nothing contract —————
@@ -203,6 +203,6 @@ def _backups(tmp_path):
 
 
 def _cli(*args):
-    return subprocess.run([sys.executable, '-m', 'clacoto.file_.file_replace', *args],
+    return subprocess.run([sys.executable, '-m', 'clacoto_tools.file_.file_replace', *args],
                           cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, encoding='utf-8', timeout=60)

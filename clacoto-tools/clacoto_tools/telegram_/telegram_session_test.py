@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.telegram_.telegram_session as m
+import clacoto_tools.telegram_.telegram_session as m
 
 
 @pytest.fixture

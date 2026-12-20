@@ -38,11 +38,11 @@ def ai_enhance_face(path, out, patch='', box=None, kps=None,
     import cv2
     import numpy as np
     from pathlib import Path
-    from clacoto.ai_.ai_face import ai_face_paste
-    from clacoto.ai_.ai_look import ai_look_probe, ai_look_fit
+    from clacoto_tools.ai_.ai_face import ai_face_paste
+    from clacoto_tools.ai_.ai_look import ai_look_probe, ai_look_fit
     src = Path(path)
     if not box or kps is None:
-        from clacoto.ai_.ai_landmark import ai_landmark
+        from clacoto_tools.ai_.ai_landmark import ai_landmark
         lm = ai_landmark(src)
         box = list(box or lm['bbox'])
         kps = list(kps or lm['kps'])

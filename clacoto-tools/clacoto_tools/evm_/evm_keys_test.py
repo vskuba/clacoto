@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import (Prehashed,
                                                              encode_dss_signature)
 
-from clacoto.evm_.evm_keys import (EVM_KEYS_G, EVM_KEYS_N, EVM_KEYS_P, _add, _double,
+from clacoto_tools.evm_.evm_keys import (EVM_KEYS_G, EVM_KEYS_N, EVM_KEYS_P, _add, _double,
                            _mul, _recover, _y_of_x, evm_keys_address, evm_keys_sign)
 
 # Public vectors: key 1 and the "yellow paper" key (example from the Ethereum docs).

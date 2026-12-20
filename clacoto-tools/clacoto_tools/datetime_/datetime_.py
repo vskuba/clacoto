@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timedelta, timezone as py_timezone
 from typing import Any
 
-from clacoto.setting_.setting_ import setting_get
+from clacoto_tools.setting_.setting_ import setting_get
 
 
 async def datetime_now(

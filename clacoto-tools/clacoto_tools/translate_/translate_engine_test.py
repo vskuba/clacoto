@@ -11,10 +11,10 @@ from pathlib import Path
 # the layer modules do — the repository root first.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
-import clacoto.translate_.translate_engine as mod
+import clacoto_tools.translate_.translate_engine as mod
 
 
 # ————— the passthrough and the short text —————
@@ -79,7 +79,7 @@ def test_network_error_returns_marked_text(monkeypatch):
 def test_old_translator_address_aliases_the_engine():
     """The former translator_.translator_ module and translate_text resolve here."""
     # COMPAT: the old path is imported on purpose — the alias finder must keep it answering.
-    import clacoto.translator_.translator_ as old
+    import clacoto_tools.translator_.translator_ as old
     assert old is mod
     assert old.translate_text is mod.translate_text
 

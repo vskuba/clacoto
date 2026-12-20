@@ -10,7 +10,7 @@ COMMON pixels after a crop.
 import numpy as np
 import pytest
 
-from clacoto.image_.image_unique import image_unique_cost, image_unique_diff, image_unique_hash
+from clacoto_tools.image_.image_unique import image_unique_cost, image_unique_diff, image_unique_hash
 
 FLAT_GRAY = 120
 FLAT_AHASH = '0' * 16

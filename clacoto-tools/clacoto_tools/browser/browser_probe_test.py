@@ -9,7 +9,7 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.browser_probe as probe
+import clacoto_tools.browser.browser_probe as probe
 
 URL = 'https://shop.test/cart'
 PROXY = '198.51.100.4:8080'

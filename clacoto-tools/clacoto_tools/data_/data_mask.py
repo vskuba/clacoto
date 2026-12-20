@@ -233,7 +233,7 @@ def data_mask_sweep(paths, values, reader=None) -> tuple:
         ({'scanned': int, 'hits': [{'file', 'value', 'count'}]}, None) — PASS
         is an empty `hits`; or (None, 'error text').
     """
-    from clacoto.file_.file_walk import file_walk  # lazy: data_ does not pull file_ into the core
+    from clacoto_tools.file_.file_walk import file_walk  # lazy: data_ does not pull file_ into the core
 
     vals, vals_err = data_mask_values(values)
     if vals_err:

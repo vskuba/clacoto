@@ -51,7 +51,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from clacoto.net_.net_port import net_port_wait
+from clacoto_tools.net_.net_port import net_port_wait
 
 NET_WIREGUARD_START = 10.0
 

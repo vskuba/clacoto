@@ -1,4 +1,4 @@
-from clacoto.mysql_.mysql_ import mysql_get_db_async
+from clacoto_tools.mysql_.mysql_ import mysql_get_db_async
 
 
 async def mysql_table_metadata_get(table_name: str) -> dict:

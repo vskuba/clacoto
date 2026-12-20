@@ -13,8 +13,8 @@ from pathlib import Path
 # the layer modules do — the repository root first.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
@@ -25,9 +25,9 @@ def memory(tmp_path, monkeypatch):
     monkeypatch.setenv('DATA_DIR', str(tmp_path))
     monkeypatch.setenv('SQLITE3_DIR', 'mem')
     monkeypatch.delenv('SQLLITE3_DIR', raising=False)
-    for name in ('clacoto.ai_.ai_memory_short', 'clacoto.sqllite3.sqllite3_llm_short_memory'):
+    for name in ('clacoto_tools.ai_.ai_memory_short', 'clacoto_tools.sqllite3.sqllite3_llm_short_memory'):
         sys.modules.pop(name, None)
-    mod = importlib.import_module('clacoto.ai_.ai_memory_short')
+    mod = importlib.import_module('clacoto_tools.ai_.ai_memory_short')
     yield mod
     mod.conn.close()
 
@@ -78,7 +78,7 @@ def test_init_is_idempotent(memory):
 
 def test_old_sqllite3_memory_names_alias_the_new(memory):
     """The old sqllite3 short-memory module and names resolve to ai_memory_short."""
-    old = importlib.import_module('clacoto.sqllite3.sqllite3_llm_short_memory')
+    old = importlib.import_module('clacoto_tools.sqllite3.sqllite3_llm_short_memory')
     assert old is memory
     assert old.sqllite3_llm_short_memory_init is memory.ai_memory_short_init
     assert old.sqllite3_llm_short_memory_message_add is memory.ai_memory_short_message_add
@@ -90,9 +90,9 @@ def test_legacy_sqllite3_dir_still_places_the_file(tmp_path, monkeypatch):
     monkeypatch.setenv('DATA_DIR', str(tmp_path))
     monkeypatch.delenv('SQLITE3_DIR', raising=False)
     monkeypatch.setenv('SQLLITE3_DIR', 'oldmem')
-    for name in ('clacoto.ai_.ai_memory_short', 'clacoto.sqllite3.sqllite3_llm_short_memory'):
+    for name in ('clacoto_tools.ai_.ai_memory_short', 'clacoto_tools.sqllite3.sqllite3_llm_short_memory'):
         sys.modules.pop(name, None)
-    mod = importlib.import_module('clacoto.ai_.ai_memory_short')
+    mod = importlib.import_module('clacoto_tools.ai_.ai_memory_short')
     try:
         assert mod.db_path == str(tmp_path / 'oldmem' / 'llm_short_memory.db')
     finally:

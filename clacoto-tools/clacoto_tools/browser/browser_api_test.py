@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.browser_cookie as cookie_mod
+import clacoto_tools.browser.browser_cookie as cookie_mod
 
 
 # ————— body schema: parsing and url picking —————
@@ -257,5 +257,5 @@ def _fastapi_modules():
     global HTTPException, ValidationError, api
     from fastapi import HTTPException
     from pydantic import ValidationError
-    import clacoto.browser.browser_api as api
+    import clacoto_tools.browser.browser_api as api
     yield

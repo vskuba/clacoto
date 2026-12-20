@@ -9,7 +9,7 @@ from collections import namedtuple
 
 import pytest
 
-from clacoto.git_ import git_commit_status as m
+from clacoto_tools.git_ import git_commit_status as m
 
 Done = namedtuple('Done', 'returncode stdout stderr')
 

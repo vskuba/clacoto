@@ -7,8 +7,8 @@ import base64
 
 import pytest
 
-import clacoto.browser.browser_secret as secret
-from clacoto.browser.browser_secret import (
+import clacoto_tools.browser.browser_secret as secret
+from clacoto_tools.browser.browser_secret import (
     BROWSER_SECRET_ENV_KEY,
     BROWSER_SECRET_PREFIX,
     BROWSER_SECRET_UNREADABLE,

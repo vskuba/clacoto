@@ -1,5 +1,5 @@
 """Tests for Meet caption merging — offline, no browser."""
-from clacoto.browser.browser_meet import browser_meet_format, browser_meet_merge
+from clacoto_tools.browser.browser_meet import browser_meet_format, browser_meet_merge
 
 
 def test_growing_phrase_replaces_and_does_not_duplicate():

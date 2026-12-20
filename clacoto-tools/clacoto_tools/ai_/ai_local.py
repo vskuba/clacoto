@@ -26,7 +26,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from clacoto.config_.config_local import (config_local_default, config_local_get,
+from clacoto_tools.config_.config_local import (config_local_default, config_local_get,
                                           config_local_values)
 
 # Environment name of the wrapper binary; an absolute path.

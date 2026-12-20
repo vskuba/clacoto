@@ -13,10 +13,10 @@ from pathlib import Path
 # the layer modules do — the repository root first.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
-import clacoto.sqlite3_.sqlite3_ as mod
+import clacoto_tools.sqlite3_.sqlite3_ as mod
 
 
 # ————— the read-only copy —————
@@ -110,11 +110,11 @@ def test_scan_blob_absent_pattern_is_empty(tmp_path):
 def test_old_sqllite3_module_address_still_folds():
     """The misspelled module address folds here; the misspelled names inside it are cut.
 
-    The fold is the bootstrap's (`clacoto_path.CLACOTO_PATH_RENAMED`) and stays for the
+    The fold is the bootstrap's (`clacoto_tools.path.CLACOTO_PATH_RENAMED`) and stays for the
     consumers pinned to an older core; the `sqllite3_*` rebinds were removed on 19.12.
     """
     # COMPAT: the old path is imported on purpose — the alias finder must keep it answering.
-    import clacoto.sqllite3.sqllite3_ as old
+    import clacoto_tools.sqllite3.sqllite3_ as old
     assert old is mod
     assert not hasattr(old, 'sqllite3_connect_readonly')
     assert not hasattr(old, 'SQLLITE3_TMP_DIR')

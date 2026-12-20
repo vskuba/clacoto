@@ -34,7 +34,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from clacoto.net_.net_who import net_who_dns
+from clacoto_tools.net_.net_who import net_who_dns
 
 OSINT_TWIN_UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120'}
 OSINT_TWIN_404 = '/osint-twin-404-7c3f'  # a knowingly dead path: the answer is the 404 page's print

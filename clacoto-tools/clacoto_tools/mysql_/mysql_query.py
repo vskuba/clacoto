@@ -57,12 +57,12 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
 import contextlib
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
 # test file. The test's monkeypatch of `pymysql` is kept: ensure never replaces a cached name.
@@ -70,10 +70,10 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'pymysql': ('pymysql', None),
 })
 
-from clacoto.config_.config_ import config_setting
-from clacoto.mysql_.mysql_host import mysql_host_address, mysql_host_reachable
-from clacoto.net_.net_wireguard import net_wireguard_tcp, net_wireguard_up
-from clacoto.sql_.sql_split import sql_split_statements
+from clacoto_tools.config_.config_ import config_setting
+from clacoto_tools.mysql_.mysql_host import mysql_host_address, mysql_host_reachable
+from clacoto_tools.net_.net_wireguard import net_wireguard_tcp, net_wireguard_up
+from clacoto_tools.sql_.sql_split import sql_split_statements
 
 # The first word of a read-only query. Everything else changes data or schema and needs `--write`.
 MYSQL_QUERY_READ_ONLY = ('select', 'show', 'describe', 'desc', 'explain', 'with')

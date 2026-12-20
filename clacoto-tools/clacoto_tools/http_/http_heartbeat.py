@@ -66,8 +66,8 @@ import time
 
 import httpx
 
-from clacoto.logging_.logging_ import logger_info
-from clacoto.http_.http_heartbeat_step import (http_heartbeat_step_call,
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.http_.http_heartbeat_step import (http_heartbeat_step_call,
                                        http_heartbeat_step_json,
                                        http_heartbeat_step_ok)
 

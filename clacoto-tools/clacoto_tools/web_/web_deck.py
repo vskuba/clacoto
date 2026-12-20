@@ -29,8 +29,8 @@ import json
 import os
 import tempfile
 
-from clacoto.web_.web_probe import web_probe
-from clacoto.web_.web_shot import web_shot_capture
+from clacoto_tools.web_.web_probe import web_probe
+from clacoto_tools.web_.web_shot import web_shot_capture
 
 # The deck acceptance viewport: a 16:9 projector/monitor; a slide that fits in here will
 # fit in the presentation too, not only in my monitor.

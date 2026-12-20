@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.crypto_.crypto_ed25519 import crypto_ed25519_pair, crypto_ed25519_sign, crypto_ed25519_verify
+from clacoto_tools.crypto_.crypto_ed25519 import crypto_ed25519_pair, crypto_ed25519_sign, crypto_ed25519_verify
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 # RFC 8032 §7.1, vectors 1 and 2: seed -> pub -> signature, taken from the standard.
 RFC_SEED_1 = bytes.fromhex('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60')
@@ -192,7 +192,7 @@ def test_cli_unparsable_key_names_the_encoding():
 def _cli(*args) -> subprocess.CompletedProcess:
     """The module's CLI as a subprocess on this same tree — no network, no external files."""
     return subprocess.run(
-        [sys.executable, '-m', 'clacoto.crypto_.crypto_ed25519', *args],
+        [sys.executable, '-m', 'clacoto_tools.crypto_.crypto_ed25519', *args],
         cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
 
 

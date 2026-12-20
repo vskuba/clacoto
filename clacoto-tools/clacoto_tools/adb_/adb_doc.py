@@ -14,10 +14,10 @@ and it may not have opened at all.
 import argparse
 import time
 
-from clacoto.adb_.adb_ import adb_run
-from clacoto.adb_.adb_app import adb_app_current
-from clacoto.adb_.adb_input import adb_input_tap
-from clacoto.adb_.adb_ui import adb_ui_nodes
+from clacoto_tools.adb_.adb_ import adb_run
+from clacoto_tools.adb_.adb_app import adb_app_current
+from clacoto_tools.adb_.adb_input import adb_input_tap
+from clacoto_tools.adb_.adb_ui import adb_ui_nodes
 
 # The save dialog is DocumentsUI. In GApps and in bare AOSP the same interface
 # is named with the `com.google.` prefix and without it, so the focus is

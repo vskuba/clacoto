@@ -40,8 +40,8 @@ That is why `keep=True` is a deal: took the id, obliged to close it
 import asyncio
 import time
 
-from clacoto.browser.browser_upstream import browser_upstream_request
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.browser.browser_upstream import browser_upstream_request
+from clacoto_tools.logging_.logging_ import logger_info
 
 # How long we wait for the page.
 #

@@ -12,8 +12,8 @@ import urllib.parse
 
 import pytest
 
-import clacoto.text_.text_grammar as g
-from clacoto.text_.text_grammar import (
+import clacoto_tools.text_.text_grammar as g
+from clacoto_tools.text_.text_grammar import (
     main, text_grammar_apply, text_grammar_blocks, text_grammar_check,
     text_grammar_file, text_grammar_regions, text_grammar_server,
     _escape_for, _js_literals, _lt_alive, _lt_request, _visible,

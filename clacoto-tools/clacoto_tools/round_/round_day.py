@@ -34,11 +34,11 @@ The layer does not guess: it has neither knowledge about the activity nor the
 right to decide for it.
 """
 
-from clacoto.logging_.logging_ import logger_info
-from clacoto.mysql_.mysql_ import mysql_get_db_async
-from clacoto.sql_.sql_build import SQL_BUILD_NAME_RE
+from clacoto_tools.logging_.logging_ import logger_info
+from clacoto_tools.mysql_.mysql_ import mysql_get_db_async
+from clacoto_tools.sql_.sql_build import SQL_BUILD_NAME_RE
 
-from clacoto.round_.round_ import round_prefix
+from clacoto_tools.round_.round_ import round_prefix
 
 
 async def round_day_count(table: str, where: dict, *,

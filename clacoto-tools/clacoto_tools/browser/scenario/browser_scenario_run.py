@@ -17,28 +17,28 @@ import time
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from clacoto.image_.image_film import image_film_same
-from clacoto.image_.image_uri import image_uri_make
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.image_.image_film import image_film_same
+from clacoto_tools.image_.image_uri import image_uri_make
+from clacoto_tools.logging_.logging_ import logger_info
 
-from clacoto.browser.browser_api import browser_api_auth
-from clacoto.browser.browser_console import browser_console_stop
-from clacoto.browser.browser_pool import (
+from clacoto_tools.browser.browser_api import browser_api_auth
+from clacoto_tools.browser.browser_console import browser_console_stop
+from clacoto_tools.browser.browser_pool import (
     browser_pool_session_close,
     browser_pool_session_get,
     browser_pool_session_open,
 )
-from clacoto.browser.scenario.browser_scenario import (
+from clacoto_tools.browser.scenario.browser_scenario import (
     BrowserScenario,
     BrowserScenarioStep,
     browser_scenario_step_target,
     browser_scenario_variables_missing,
 )
-from clacoto.browser.scenario.browser_scenario_mask import (browser_scenario_mask,
+from clacoto_tools.browser.scenario.browser_scenario_mask import (browser_scenario_mask,
                                             browser_scenario_mask_data)
-from clacoto.browser.scenario.browser_scenario_net import (browser_scenario_net_new,
+from clacoto_tools.browser.scenario.browser_scenario_net import (browser_scenario_net_new,
                                            browser_scenario_net_stop)
-from clacoto.browser.scenario.browser_scenario_step import browser_scenario_step_apply
+from clacoto_tools.browser.scenario.browser_scenario_step import browser_scenario_step_apply
 
 router = APIRouter()
 

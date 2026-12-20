@@ -12,9 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from clacoto.file_.file_check import file_check
+from clacoto_tools.file_.file_check import file_check
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 # heads of honest files: the same constants as in the magic table, plus a tail
 HEADS = {'png': b'\x89PNG\r\n\x1a\n', 'jpg': b'\xff\xd8\xff\xe0',
@@ -151,7 +151,7 @@ def test_file_check_cli_exit_code_counts_broken(tmp_path):
     good = _put(tmp_path, 'a.jpg', b'\xff\xd8\xff\xe0' + b'0' * 16)
     bad = _put(tmp_path, 'b.png', b'')
     proc = subprocess.run(
-        [sys.executable, '-m', 'clacoto.file_.file_check', str(good), str(bad),
+        [sys.executable, '-m', 'clacoto_tools.file_.file_check', str(good), str(bad),
          str(tmp_path / 'missing.gif')],
         cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 2, proc.stderr
@@ -162,7 +162,7 @@ def test_file_check_cli_json_rows_have_shape(tmp_path):
     """`--json`: a list of rows with path/intact/bytes/why — machine parsing."""
     p = _put(tmp_path, 'z.txt', b'plain body')
     proc = subprocess.run(
-        [sys.executable, '-m', 'clacoto.file_.file_check', str(p), '--size', '99', '--json'],
+        [sys.executable, '-m', 'clacoto_tools.file_.file_check', str(p), '--size', '99', '--json'],
         cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     [row] = json.loads(proc.stdout)
     assert proc.returncode == 1

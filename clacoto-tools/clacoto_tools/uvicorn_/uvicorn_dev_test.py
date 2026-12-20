@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.config_.config_root as root_mod
-import clacoto.uvicorn_.uvicorn_dev as dev
-import clacoto.uvicorn_.uvicorn_panel as panel_mod
+import clacoto_tools.config_.config_root as root_mod
+import clacoto_tools.uvicorn_.uvicorn_dev as dev
+import clacoto_tools.uvicorn_.uvicorn_panel as panel_mod
 
 
 def test_uvicorn_dev_health_returns_base_on_first_success(monkeypatch):

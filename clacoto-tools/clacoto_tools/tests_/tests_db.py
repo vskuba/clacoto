@@ -108,7 +108,7 @@ def tests_db_pin(host: str, port: str) -> None:
     """
     import sys
 
-    module = sys.modules.get('clacoto.mysql_.mysql_')
+    module = sys.modules.get('clacoto_tools.mysql_.mysql_')
     if module is None:
         return
 
@@ -142,7 +142,7 @@ def tests_db_env_load() -> None:
     try:
         from dotenv import load_dotenv
 
-        from clacoto.config_.config_ import ENV_LOCAL_PATH, ENV_PATH
+        from clacoto_tools.config_.config_ import ENV_LOCAL_PATH, ENV_PATH
     except ImportError:
         return
 
@@ -170,7 +170,7 @@ async def tests_db_after() -> None:
     Tests that do not touch it at all are unaffected: nothing to extinguish
     or close.
     """
-    from clacoto.mysql_.mysql_ import mysql_pool_close
+    from clacoto_tools.mysql_.mysql_ import mysql_pool_close
 
     await tests_db_tasks_stop()
     await mysql_pool_close()

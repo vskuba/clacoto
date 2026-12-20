@@ -1,6 +1,6 @@
 import os
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # redis (~30 MB RSS) at call time, not at import: every pytest worker collects every test
 # file, and a top-level import would land in all of them. The public name stays.
@@ -24,7 +24,7 @@ def redis_conn_get():
     Python representation `b'…'`, and the eyes do not catch it.
 
     ⚠ The client lies in a module variable. A long-form import
-    (`clacoto.redis_.redis_`) loads the module a second time — and there will be two clients.
+    (`clacoto_tools.redis_.redis_`) loads the module a second time — and there will be two clients.
     """
     global _conn
     _lazy('Redis')

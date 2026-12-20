@@ -7,7 +7,7 @@ import signal
 
 import pytest
 
-from clacoto.whatsapp import whatsapp_listen as m
+from clacoto_tools.whatsapp import whatsapp_listen as m
 
 
 # ————— _pid / alive —————

@@ -9,7 +9,7 @@ import asyncio
 import httpx
 import pytest
 
-from clacoto.web_ import web_login
+from clacoto_tools.web_ import web_login
 
 FORM_HTML = ('<html><body><form action="/login" method="post">'
              '<input name="username" type="text">'

@@ -1,8 +1,8 @@
 """Tests of the subdomain probe: live vs wildcard-phantom is decided by addresses, not by the fact of a record; DoH is stand-in."""
 import httpx
 
-import clacoto.net_.net_sub as net_sub
-from clacoto.net_.net_sub import net_sub_probe
+import clacoto_tools.net_.net_sub as net_sub
+from clacoto_tools.net_.net_sub import net_sub_probe
 
 
 # ————— the A record of one name —————

@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.adb_.adb_log as log_mod
-from clacoto.adb_.adb_log import (ADB_LOG_LEVELS, ADB_LOG_LINES, adb_log_clear, adb_log_crash,
+import clacoto_tools.adb_.adb_log as log_mod
+from clacoto_tools.adb_.adb_log import (ADB_LOG_LEVELS, ADB_LOG_LINES, adb_log_clear, adb_log_crash,
                           adb_log_pid, adb_log_read)
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 
 # ————— the log tail —————
@@ -123,7 +123,7 @@ def test_adb_log_level_check_accepts_spoken_names():
 
 def test_adb_log_cli_bad_level_exits_before_calling_adb():
     """A level letter from the six — code 1 and the list of levels, adb is not touched."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_log', 'read', '--level', 'Q'],
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.adb_.adb_log', 'read', '--level', 'Q'],
                           cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error:' in proc.stderr and 'V, D, I, W, E, F' in proc.stderr

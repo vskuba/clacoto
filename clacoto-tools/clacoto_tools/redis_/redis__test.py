@@ -13,13 +13,13 @@ from pathlib import Path
 # over the neighbouring `redis_.py`; we unfold the paths the way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.redis_.redis_ as mod
-from clacoto.redis_.redis_ import redis_conn_get, redis_text
+import clacoto_tools.redis_.redis_ as mod
+from clacoto_tools.redis_.redis_ import redis_conn_get, redis_text
 
 
 # ————— a string from what get returned —————

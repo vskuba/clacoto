@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.comfyui_.trainer.comfyui_trainer_toolkit as tkl
-from clacoto.comfyui_.trainer.comfyui_trainer_base import comfyui_trainer_wrap
+import clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit as tkl
+from clacoto_tools.comfyui_.trainer.comfyui_trainer_base import comfyui_trainer_wrap
 
-REPO = Path(__file__).resolve().parents[4]
+REPO = Path(__file__).resolve().parents[3]
 WHOLE = '2 0 2'
 
 
@@ -94,7 +94,7 @@ def test_farm_failure_is_not_swallowed(monkeypatch):
 
 def test_cli_help_names_farm_options():
     """Smoke: the `--help` CLI does not touch the farm and lists the parameters."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.comfyui_.trainer.comfyui_trainer_toolkit',
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit',
                            '--help'], cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr

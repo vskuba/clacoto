@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.jetbrains.jetbrains_tab as tab_mod
-from clacoto.jetbrains.jetbrains_tab import (
+import clacoto_tools.jetbrains.jetbrains_tab as tab_mod
+from clacoto_tools.jetbrains.jetbrains_tab import (
     JETBRAINS_TAB_PORT,
     JETBRAINS_TAB_PORTS,
     _jetbrains_tab_get,

@@ -9,7 +9,7 @@ import base64
 
 import pytest
 
-import clacoto.browser.browser_session as session
+import clacoto_tools.browser.browser_session as session
 
 # A frame as the container gives it: the pixels don't matter, that the bytes arrive whole does.
 PNG = b'\x89PNG\r\n\x1a\nframe'

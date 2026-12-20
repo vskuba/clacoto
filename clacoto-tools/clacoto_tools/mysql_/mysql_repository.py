@@ -9,7 +9,7 @@ A subclass names its table (`table_name_get`) and inherits the row operations: `
 """
 from abc import ABC, abstractmethod
 
-from clacoto.mysql_.mysql_ import mysql_get_db, mysql_get_db_async
+from clacoto_tools.mysql_.mysql_ import mysql_get_db, mysql_get_db_async
 
 
 class MysqlRepository(ABC):

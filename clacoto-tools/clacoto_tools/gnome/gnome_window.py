@@ -7,8 +7,8 @@ On Wayland a program can raise neither its own window nor someone else's (focus-
 of the shell wrapper (`gnome/claude-window@local`) gives over D-Bus `Activate(title, class)` and `List()`.
 
 ```bash
-PYTHONPATH=. python -m clacoto.gnome.gnome_window list
-PYTHONPATH=. python -m clacoto.gnome.gnome_window activate «part of the title» [class]
+PYTHONPATH=. python -m clacoto_tools.gnome.gnome_window list
+PYTHONPATH=. python -m clacoto_tools.gnome.gnome_window activate «part of the title» [class]
 ```
 
 ⚠ An extension installed on Wayland the shell sees only after logging out of the session and

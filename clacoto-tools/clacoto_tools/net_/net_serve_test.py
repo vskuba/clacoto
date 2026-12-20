@@ -6,8 +6,8 @@ stand-ins, the state files move into tmp_path.
 import json
 import os
 
-import clacoto.net_.net_serve as net_serve
-from clacoto.net_.net_serve import net_serve_down, net_serve_status, net_serve_up
+import clacoto_tools.net_.net_serve as net_serve
+from clacoto_tools.net_.net_serve import net_serve_down, net_serve_status, net_serve_up
 
 
 # ————— the key and the state —————
@@ -185,7 +185,7 @@ def test_down_reports_process_that_did_not_die(tmp_path, monkeypatch):
 
     monkeypatch.setattr(net_serve.os, 'kill', kill)
     monkeypatch.setattr(net_serve, 'proc_ps_kill',
-                        lambda port: {'targets': [{'pid': 333, 'cmdline': 'clacoto.net_.net_serve'}]})
+                        lambda port: {'targets': [{'pid': 333, 'cmdline': 'clacoto_tools.net_.net_serve'}]})
     monkeypatch.setattr(net_serve, 'net_port_wait', lambda port, **kw: True)
 
     res = net_serve_down(port=8111)

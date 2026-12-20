@@ -1,7 +1,7 @@
 """Tests of `http_card` — offline: we assemble HTML, playwright is not needed (we check marks by anchors)."""
 import pytest
 
-from clacoto.media_.http_.http_card import (HTTP_CARD_DOTS, _find_line, _parse_path, http_card_html,
+from clacoto_tools.media_.http_.http_card import (HTTP_CARD_DOTS, _find_line, _parse_path, http_card_html,
                              http_card_mask, _sweep_html)
 
 SPEC = {

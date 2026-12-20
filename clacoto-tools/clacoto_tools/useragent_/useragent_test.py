@@ -8,7 +8,7 @@ if the list is edited only halfway.
 import random
 import re
 
-from clacoto.useragent_.useragent_ import (
+from clacoto_tools.useragent_.useragent_ import (
     USERAGENT_COMMON_HEADERS, USERAGENT_PROFILES,
     useragent_find, useragent_headers, useragent_list, useragent_pick,
 )

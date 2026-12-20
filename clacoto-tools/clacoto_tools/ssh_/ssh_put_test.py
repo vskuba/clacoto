@@ -4,8 +4,8 @@ import subprocess
 
 import pytest
 
-import clacoto.ssh_.ssh_x
-from clacoto.ssh_ import ssh_put as mod
+import clacoto_tools.ssh_.ssh_x
+from clacoto_tools.ssh_ import ssh_put as mod
 
 
 # ————— transfer: argv and answer shape —————
@@ -27,7 +27,7 @@ def test_rsync_failure_returned_as_is_without_chmod(monkeypatch):
     """A failed transfer — the rsync answer whole; no permissions trip after it."""
     seen = []
     monkeypatch.setattr(mod.subprocess, 'run', _recorder(seen, rc=23, stderr='rsync: denied'))
-    monkeypatch.setattr(clacoto.ssh_.ssh_x, 'ssh_x', _never('chmod after a dead transfer'))
+    monkeypatch.setattr(clacoto_tools.ssh_.ssh_x, 'ssh_x', _never('chmod after a dead transfer'))
 
     got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', mode='0755')
 
@@ -97,7 +97,7 @@ def test_mode_sets_permissions_in_separate_pass_and_move_answer_wins(monkeypatch
         calls.append((target, script, kw))
         return {'code': 0, 'output': '', 'error': ''}
 
-    monkeypatch.setattr(clacoto.ssh_.ssh_x, 'ssh_x', fake_ssh_x)
+    monkeypatch.setattr(clacoto_tools.ssh_.ssh_x, 'ssh_x', fake_ssh_x)
     dest = '/srv/a script.sh'
 
     got = mod.ssh_put('/tmp/a', 'user@example.net', dest, mode='0755', timeout=42)
@@ -112,7 +112,7 @@ def test_mode_sets_permissions_in_separate_pass_and_move_answer_wins(monkeypatch
 def test_chmod_failure_overshadows_move(monkeypatch):
     """Transferred but could not set permissions — the answer is about the failed permissions."""
     monkeypatch.setattr(mod.subprocess, 'run', _recorder([]))
-    monkeypatch.setattr(clacoto.ssh_.ssh_x, 'ssh_x', lambda *a, **kw:
+    monkeypatch.setattr(clacoto_tools.ssh_.ssh_x, 'ssh_x', lambda *a, **kw:
                         {'code': 1, 'output': '', 'error': 'chmod: Operation not permitted'})
 
     got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', mode='644')
@@ -123,7 +123,7 @@ def test_chmod_failure_overshadows_move(monkeypatch):
 def test_no_mode_means_no_chmod_pass(monkeypatch):
     """Permissions not requested — no second trip."""
     monkeypatch.setattr(mod.subprocess, 'run', _recorder([]))
-    monkeypatch.setattr(clacoto.ssh_.ssh_x, 'ssh_x', _never('chmod without requested permissions'))
+    monkeypatch.setattr(clacoto_tools.ssh_.ssh_x, 'ssh_x', _never('chmod without requested permissions'))
 
     got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh')
 
@@ -134,7 +134,7 @@ def test_bad_mode_rejected_before_transfer(monkeypatch):
     """Permission format — `644`/`0755`; junk — `ValueError` before any transfer."""
     calls = []
     monkeypatch.setattr(mod.subprocess, 'run', _recorder(calls))
-    monkeypatch.setattr(clacoto.ssh_.ssh_x, 'ssh_x', lambda *a, **kw:
+    monkeypatch.setattr(clacoto_tools.ssh_.ssh_x, 'ssh_x', lambda *a, **kw:
                         {'code': 0, 'output': '', 'error': ''})
 
     for mode in ('888', '77', 'rwx', '0x1ff', '755 '):

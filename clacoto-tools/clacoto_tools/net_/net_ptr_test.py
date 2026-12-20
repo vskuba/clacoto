@@ -1,8 +1,8 @@
 """Tests of the PTR sweep: arpa names, unfolding a CIDR into an address list, name pools — DoH is stand-in."""
 import httpx
 
-import clacoto.net_.net_ptr as net_ptr
-from clacoto.net_.net_ptr import net_ptr_get, net_ptr_sweep
+import clacoto_tools.net_.net_ptr as net_ptr
+from clacoto_tools.net_.net_ptr import net_ptr_get, net_ptr_sweep
 
 
 # ————— arpa names for the reverse —————

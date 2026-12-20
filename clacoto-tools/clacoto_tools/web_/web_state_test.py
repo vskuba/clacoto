@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-import clacoto.web_.web_state as state
-from clacoto.web_.web_state import _cut, _origin, web_state
+import clacoto_tools.web_.web_state as state
+from clacoto_tools.web_.web_state import _cut, _origin, web_state
 
 
 # ————— cutting the field (the pure path logic) —————

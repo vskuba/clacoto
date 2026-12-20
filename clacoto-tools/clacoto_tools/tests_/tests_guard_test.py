@@ -5,7 +5,7 @@ functions of this file (inspect works on them) or files in tmp_path.
 """
 import pytest
 
-import clacoto.tests_.tests_guard as guard
+import clacoto_tools.tests_.tests_guard as guard
 
 
 # ————— code without explanations —————

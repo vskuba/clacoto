@@ -9,7 +9,7 @@ crop files go only to `tmp_path`: tests do not write to disk.
 
 from PIL import Image
 
-from clacoto.image_.image_band import image_band_crop, image_band_find
+from clacoto_tools.image_.image_band import image_band_crop, image_band_find
 
 BEIGE = (240, 234, 216)
 OTHER = (250, 250, 250)

@@ -9,12 +9,12 @@ from pathlib import Path
 # over the neighbouring `mysql_.py`; we unfold the paths the same way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.mysql_.mysql_rehearse_doctrine as doc
+import clacoto_tools.mysql_.mysql_rehearse_doctrine as doc
 
 NEW_MIGRATION = """<?php
 final class Version20240202000002 extends AbstractMigration
@@ -173,7 +173,7 @@ def test_run_without_a_runner_refuses(tmp_path):
 
 def test_runner_door_gives_the_tool_runner():
     """The CLI's runner door: it hands over the worktree PHP tool's run, a plain import — no seam."""
-    from clacoto.php_.php_worktree import php_worktree_run
+    from clacoto_tools.php_.php_worktree import php_worktree_run
     assert doc.mysql_rehearse_doctrine_runner() is php_worktree_run
 
 

@@ -16,7 +16,7 @@ dictionaries on read (body_legacy_normalize), so old files compare unchanged.
 import argparse
 import json
 
-from clacoto.image_.body_.body_ import BODY_CORE_FIELDS, BODY_FRAME_FIELDS, BODY_ORDERED, \
+from clacoto_tools.image_.body_.body_ import BODY_CORE_FIELDS, BODY_FRAME_FIELDS, BODY_ORDERED, \
     BODY_NOT_VISIBLE, body_legacy_normalize
 
 # Field weights in the final score; the sum is one. Silhouette and fullness

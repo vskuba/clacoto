@@ -36,8 +36,8 @@ import argparse
 import json
 import urllib.parse
 
-from clacoto.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_request
-from clacoto.rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
+from clacoto_tools.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_request
+from clacoto_tools.rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
 
 PEEK_TRUNCATE = 8192  # a longer payload is truncated — enough with a margin for DLQ analysis
 

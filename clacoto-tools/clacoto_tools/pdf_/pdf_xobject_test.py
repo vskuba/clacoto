@@ -6,7 +6,7 @@ the end-to-end run reads a document where a matrix-stretched picture lies next t
 an untouched copy of the same `/Im1`."""
 import pytest
 
-from clacoto.pdf_.pdf_xobject import (
+from clacoto_tools.pdf_.pdf_xobject import (
     PDF_XOBJECT_MM_PER_PT as K,
     _PDF_XOBJECT_TOKENS, _apply, _is_operator, _mat_mul, _rect_mm,
     _resources_xobjects, pdf_xobject_get,

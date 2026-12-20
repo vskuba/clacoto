@@ -1,7 +1,7 @@
 """Tests for `text_humanize` — offline: the model is substituted, the local model binary is never called."""
 import pytest
 
-from clacoto.text_.text_humanize import (TEXT_HUMANIZE_DEFAULT_PACK, TEXT_HUMANIZE_PACKS, _guess_lang,
+from clacoto_tools.text_.text_humanize import (TEXT_HUMANIZE_DEFAULT_PACK, TEXT_HUMANIZE_PACKS, _guess_lang,
                                          _lost_meaning, _pack, text_humanize, text_humanize_file)
 
 SRC = ('# Results\n\nIt is worth noting that 12 of 14 scenarios (PASS) passed, see https://a.io/x. '
@@ -44,7 +44,7 @@ def test_keep_glossary_and_tone_reach_the_prompt():
 
 
 def test_long_text_is_split_into_chunks(monkeypatch):
-    from clacoto.text_ import text_humanize as m
+    from clacoto_tools.text_ import text_humanize as m
     monkeypatch.setattr(m, 'TEXT_HUMANIZE_CHUNK', 120)
     calls = []
 
@@ -172,7 +172,7 @@ def test_russian_text_uses_the_russian_pack():
 
 def test_workers_same_result_as_sequential_and_order_kept(monkeypatch):
     import threading
-    from clacoto.text_ import text_humanize as m
+    from clacoto_tools.text_ import text_humanize as m
     monkeypatch.setattr(m, 'TEXT_HUMANIZE_BATCH', 200)   # many small batches, so the threads have work
     html = '<html><body>' + ''.join(f'<p>{LONG} number {n}</p>' for n in range(20)) + '</body></html>'
     seen = set()

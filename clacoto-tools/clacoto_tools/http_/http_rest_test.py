@@ -6,8 +6,8 @@ import urllib.request
 
 import pytest
 
-import clacoto.http_.http_rest as rest
-from clacoto.http_.http_rest import http_rest_call, http_rest_schema
+import clacoto_tools.http_.http_rest as rest
+from clacoto_tools.http_.http_rest import http_rest_call, http_rest_schema
 
 URL = 'https://api.shop.test/v1/orders'
 

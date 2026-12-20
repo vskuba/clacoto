@@ -33,7 +33,7 @@ import sys
 import httpx
 from PIL import Image
 
-from clacoto.config_.config_ import config_get
+from clacoto_tools.config_.config_ import config_get
 
 # Default model if not named by the call or in `.env`: the size of our
 # machine the projector (mmproj) is attached to. Override —
@@ -123,7 +123,7 @@ async def ai_vision_describe(image: bytes, prompt: str = '', model_name: str = '
     # The provider registry is heavy (`pydantic_ai` rides through it), and it is needed
     # only here, at the model call; `ai_vision_normalize` lives without it
     # in lean environments where the LLM stack was not installed.
-    from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
+    from clacoto_tools.ai_.provider.ai_provider_registry import ai_provider_registry_get
 
     model_clean = name.partition('/')[2]  # ask the strategy for the address by full name, the request gets the name from the strategy's raw_model
     provider = ai_provider_registry_get(name)

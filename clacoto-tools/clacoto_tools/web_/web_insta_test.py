@@ -11,7 +11,7 @@ import json
 import httpx
 import pytest
 
-from clacoto.web_ import web_insta
+from clacoto_tools.web_ import web_insta
 
 
 # ————— parsing the dump —————

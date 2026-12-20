@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from clacoto.image_.image_ import (
+from clacoto_tools.image_.image_ import (
     IMAGE_AUDIT_EDGES,
     IMAGE_SEAM_STEP,
     _corner_radius,

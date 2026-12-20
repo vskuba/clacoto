@@ -17,8 +17,8 @@ from pathlib import Path
 # over the neighbouring `qdrant_.py`; we unfold the paths the way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
@@ -366,6 +366,6 @@ def _qdrant_modules():
     The fastembed stub above is already in `sys.modules` before the module import.
     """
     global mod, models
-    import clacoto.qdrant.qdrant as mod
+    import clacoto_tools.qdrant.qdrant as mod
     from qdrant_client.http import models
     yield

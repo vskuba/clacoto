@@ -62,10 +62,10 @@ keeper step. Everything else is here.
 
 import asyncio
 
-from clacoto.logging_.logging_ import logger_info, logging_init
-from clacoto.mysql_.mysql_ import mysql_pool_close
-from clacoto.redis_.redis_ import redis_conn_get
-from clacoto.redis_.redis_queue import redis_queue_get
+from clacoto_tools.logging_.logging_ import logger_info, logging_init
+from clacoto_tools.mysql_.mysql_ import mysql_pool_close
+from clacoto_tools.redis_.redis_ import redis_conn_get
+from clacoto_tools.redis_.redis_queue import redis_queue_get
 
 # Shift length. Less than an hour — and restarts start costing more than the work
 # itself; more than a day — and a code edit does not reach a live shift.

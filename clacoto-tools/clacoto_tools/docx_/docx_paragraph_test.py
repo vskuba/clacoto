@@ -3,8 +3,8 @@ from xml.dom import minidom
 
 import pytest
 
-from clacoto.docx_.docx_ import docx_children, docx_text
-from clacoto.docx_.docx_paragraph import (docx_paragraph_insert_after, docx_paragraph_replace,
+from clacoto_tools.docx_.docx_ import docx_children, docx_text
+from clacoto_tools.docx_.docx_paragraph import (docx_paragraph_insert_after, docx_paragraph_replace,
                              docx_paragraph_runs, docx_paragraph_set)
 
 _W = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '

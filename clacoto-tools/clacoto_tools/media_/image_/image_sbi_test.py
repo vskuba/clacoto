@@ -15,12 +15,12 @@ from pathlib import Path
 # modules do, so `clacoto.*` resolves the way the root conftest lays it out.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-import clacoto_path  # noqa: F401,E402  — spreads hooks/, scripts/ and src/ onto the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 
-import clacoto.media_.image_.image_sbi as mod
+import clacoto_tools.media_.image_.image_sbi as mod
 
 _DEFAULT = object()  # "the page was never set" — unlike a passed None
 

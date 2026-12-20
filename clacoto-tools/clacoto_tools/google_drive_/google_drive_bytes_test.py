@@ -7,9 +7,9 @@ are checked — which address to take for the thumbnail, that the original is ca
 import asyncio
 from contextlib import asynccontextmanager
 
-import clacoto.google_drive_.google_drive_bytes as gb
-from clacoto.google_drive_.google_drive_ import GOOGLE_DRIVE_API
-from clacoto.google_drive_.google_drive_bytes import (GOOGLE_DRIVE_THUMB_BY_ID,
+import clacoto_tools.google_drive_.google_drive_bytes as gb
+from clacoto_tools.google_drive_.google_drive_ import GOOGLE_DRIVE_API
+from clacoto_tools.google_drive_.google_drive_bytes import (GOOGLE_DRIVE_THUMB_BY_ID,
                                               GOOGLE_DRIVE_THUMB_SIZES, _thumb_url)
 
 

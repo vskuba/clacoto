@@ -14,8 +14,8 @@ import types
 import pytest
 from PIL import Image
 
-import clacoto.comfyui_.comfyui_gen as gen
-from clacoto.comfyui_.comfyui_gen import (COMFYUI_GEN_MEM_MARGIN, _gen_await, _save,
+import clacoto_tools.comfyui_.comfyui_gen as gen
+from clacoto_tools.comfyui_.comfyui_gen import (COMFYUI_GEN_MEM_MARGIN, _gen_await, _save,
                                  _swap_render, _wf_fill, _wf_set,
                                  comfyui_gen_batch, comfyui_gen_free,
                                  comfyui_gen_model, comfyui_gen_train,
@@ -490,7 +490,7 @@ def test_comfy_gen_qa_scores_rows_and_manifest(tmp_path, monkeypatch):
         return s
 
     fake.ai_face_score = fake_score
-    monkeypatch.setitem(sys.modules, 'clacoto.ai_.ai_face', fake)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.ai_.ai_face', fake)
     gen._comfy_gen_qa(rows, str(out), 'anchor.png', (320, 320), 0.5)
     assert rows[0]['score'] == 0.9 and rows[0]['pass'] is True
     assert rows[1]['score'] == 0.0 and rows[1]['pass'] is False
@@ -633,7 +633,7 @@ def _train_env(monkeypatch, tmp_path, graph):
     man = types.ModuleType('image_manifest')
     saved = []
     man.image_manifest_save = lambda got, out, **k: saved.append((got, k))
-    monkeypatch.setitem(sys.modules, 'clacoto.image_.image_manifest', man)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.image_.image_manifest', man)
     return wf, ups, runs, saved
 
 

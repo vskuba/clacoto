@@ -29,10 +29,10 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.docx_.docx_ import docx_children, docx_children_sort, docx_element
+from clacoto_tools.docx_.docx_ import docx_children, docx_children_sort, docx_element
 
 DOCX_DEFAULT_FONT = 'Times New Roman'
 # The order of w:pPr children (CT_PPr): an edit that misses it is "file corrupted" in Word.

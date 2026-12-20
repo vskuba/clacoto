@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.git_.git_conflict as gc
-from clacoto.git_.git_conflict import git_conflict_format, git_conflict_resolve
+import clacoto_tools.git_.git_conflict as gc
+from clacoto_tools.git_.git_conflict import git_conflict_format, git_conflict_resolve
 
 
 # ————— the mechanical kinds, end to end —————

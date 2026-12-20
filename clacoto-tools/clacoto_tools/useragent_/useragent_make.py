@@ -44,7 +44,7 @@ import hashlib
 import json
 import random
 
-from clacoto.useragent_.useragent_ import USERAGENT_COMMON_HEADERS
+from clacoto_tools.useragent_.useragent_ import USERAGENT_COMMON_HEADERS
 
 # Chrome major versions we claim, with their shares. ⚠⚠ A window around the
 # Chromium in the browser image (see the header): people update, but not

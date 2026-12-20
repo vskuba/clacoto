@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.proc_.proc_mem import proc_mem_stat
+from clacoto_tools.proc_.proc_mem import proc_mem_stat
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 
 MEMINFO = (
@@ -93,7 +93,7 @@ def test_stat_is_all_or_nothing_when_a_line_breaks_midway(monkeypatch, tmp_path)
 @pytest.mark.skipif(sys.platform != 'linux', reason='live /proc/meminfo only on Linux')
 def test_cli_prints_json_summary_and_exits_zero():
     """Smoke: `python -m proc_.proc_mem` on a live machine — JSON with the same arithmetic, code 0."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.proc_.proc_mem'],
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.proc_.proc_mem'],
                           cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr

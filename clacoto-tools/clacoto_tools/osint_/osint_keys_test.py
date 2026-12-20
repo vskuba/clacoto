@@ -7,8 +7,8 @@ limit and urljoin), network errors, and row assembly in sweep.
 import httpx
 import pytest
 
-import clacoto.osint_.osint_keys as keys
-from clacoto.osint_.osint_keys import osint_keys_harvest, osint_keys_sweep
+import clacoto_tools.osint_.osint_keys as keys
+from clacoto_tools.osint_.osint_keys import osint_keys_harvest, osint_keys_sweep
 
 SITEKEY_A = '6Lc' + 'A' * 21          # ≥20 chars of [A-Za-z0-9_-]
 SITEKEY_B = '6Lc' + 'B' * 21

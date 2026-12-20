@@ -7,8 +7,8 @@ pure logic without network.
 """
 import json
 
-import clacoto.comfyui_.comfyui_node as node_mod
-from clacoto.comfyui_.comfyui_graph import comfyui_graph_check, comfyui_graph_stale
+import clacoto_tools.comfyui_.comfyui_node as node_mod
+from clacoto_tools.comfyui_.comfyui_graph import comfyui_graph_check, comfyui_graph_stale
 
 # The fake catalog needs only this: the loader gives MODEL/VAE, the sampler expects MODEL.
 CATALOG = {

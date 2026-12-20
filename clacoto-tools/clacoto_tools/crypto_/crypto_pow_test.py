@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.crypto_.crypto_pow as pow_mod
-from clacoto.crypto_.crypto_pow import crypto_pow_leading_zero_bits, crypto_pow_solve
+import clacoto_tools.crypto_.crypto_pow as pow_mod
+from clacoto_tools.crypto_.crypto_pow import crypto_pow_leading_zero_bits, crypto_pow_solve
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 
 # ————— bit counting —————
@@ -110,5 +110,5 @@ def test_cli_solve_then_check_agree():
 def _cli(*args) -> subprocess.CompletedProcess:
     """The module's CLI as a subprocess on this same tree — no network, no external files."""
     return subprocess.run(
-        [sys.executable, '-m', 'clacoto.crypto_.crypto_pow', *args],
+        [sys.executable, '-m', 'clacoto_tools.crypto_.crypto_pow', *args],
         cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)

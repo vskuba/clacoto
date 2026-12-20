@@ -11,7 +11,7 @@ committed `.clacoto/env.json`, docs/ecosystem.md §3.4). This module is the same
 two channels that had no declaration of their own: **paths** (a cache/state/config folder one
 layer writes and another reads) and **ports** (an HTTP server one layer runs and another calls).
 It stays a registry of declarations — the guard that reads them is
-`clacoto.clacoto.code_.code_channel`, and no extension name lives here either.
+the core's `code_.code_channel`, and no extension name lives here either.
 
 A channel enters the registry three ways, all of one shape:
 
@@ -39,8 +39,8 @@ statement those names have; what the rule forbids is everyone else repeating the
 ledger files (`CONFIG_CHANNEL_LEDGER_NAMES`) are the registry and the repo declaration files,
 nothing else; every other line that names another zone's channel is a finding.
 
-    PYTHONPATH=src:. python -m clacoto.config_.config_channel              # the whole ledger
-    PYTHONPATH=src:. python -m clacoto.config_.config_channel --repo PATH  # what a repo declares
+    PYTHONPATH=src:. python -m clacoto_tools.config_.config_channel              # the whole ledger
+    PYTHONPATH=src:. python -m clacoto_tools.config_.config_channel --repo PATH  # what a repo declares
 """
 import importlib.metadata
 import json
@@ -54,17 +54,17 @@ from typing import NamedTuple
 # The file is also run by path (`python3 clacoto/config_/config_channel.py`). Then the file's
 # own directory is first on the path, and `import config_` finds the module next to it instead
 # of the package. Remove our own directory, put the package floor — `src/` — first. No
-# `clacoto_path` bootstrap here: the registry is a universal tool and the root bootstrap is
-# core (`code_deps.CODE_DEPS_CORE`) — rule 2; the imports below are `clacoto.config_.*` only,
+# `clacoto_tools.path` bootstrap here: the registry is a universal tool and the root bootstrap is
+# core (`code_deps.CODE_DEPS_CORE`) — rule 2; the imports below are `clacoto_tools.config_.*` only,
 # which the single floor already resolves.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from clacoto.config_.config_env import (CONFIG_ENV_DECL_FILES, CONFIG_ENV_EXTENSION_GROUP,
+from clacoto_tools.config_.config_env import (CONFIG_ENV_DECL_FILES, CONFIG_ENV_EXTENSION_GROUP,
                                         ConfigEnvVar, _config_env_normalize)
-from clacoto.config_.config_root import config_root_layer_checkout
+from clacoto_tools.config_.config_root import config_root_layer_checkout
 
 # The channel kinds an owner may declare. `env` is not a row kind here: its one registry is
 # `config_env` itself; the guard reads env names from there.
@@ -468,13 +468,13 @@ def _config_channel_value_ok(kind: str, name: str) -> bool:
 
 def _config_channel_env_rows() -> tuple:
     """The base registry's records, imported lazily (the module loads in every lint run)."""
-    from clacoto.config_.config_env import CONFIG_ENV_VARS
+    from clacoto_tools.config_.config_env import CONFIG_ENV_VARS
     return tuple(CONFIG_ENV_VARS)
 
 
 def _config_channel_entry_points() -> tuple:
     """Channels declared by installed distributions: the env group's records and `channels`."""
-    from clacoto.config_.config_env import _config_env_extension_records
+    from clacoto_tools.config_.config_env import _config_env_extension_records
     try:
         points = importlib.metadata.entry_points(group=CONFIG_ENV_EXTENSION_GROUP)
     except Exception:  # noqa: BLE001 — no metadata backend: the ledger declares alone

@@ -6,7 +6,7 @@ the limit comes back as is (with edges removed by `strip`).
 """
 import pytest
 
-from clacoto.text_.text_trim_lines import text_trim_lines
+from clacoto_tools.text_.text_trim_lines import text_trim_lines
 
 
 def test_text_trim_lines_text_inside_limit_returned_stripped():

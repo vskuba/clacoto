@@ -13,8 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.adb_.adb_ as adb_mod
-from clacoto.adb_.adb_ import (ADB_INFO_MARK, ADB_INFO_SHELL, _adb_cmd, _density, _prop,
+import clacoto_tools.adb_.adb_ as adb_mod
+from clacoto_tools.adb_.adb_ import (ADB_INFO_MARK, ADB_INFO_SHELL, _adb_cmd, _density, _prop,
                        _sizes, adb_capture, adb_capture_save, adb_device_info,
                        adb_devices, adb_run, adb_run_bytes, adb_screen_size)
 
@@ -131,7 +131,7 @@ def test_capture_normalizes_through_lazy_vision_import(monkeypatch):
         calls.append((payload, max_side))
         return b'JPEG'
     # ai_vision itself is heavy (it drags the provider registry) — only the needed function goes into the stand-in
-    monkeypatch.setitem(sys.modules, 'clacoto.ai_.vision.ai_vision',
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.ai_.vision.ai_vision',
                         SimpleNamespace(ai_vision_normalize=normalize))
     assert adb_capture(max_side=1024) == b'JPEG'
     assert calls == [(b'\x89PNG png', 1024)]
@@ -250,11 +250,11 @@ def _info_output(model='Pixel 7', android='14', sdk='34',
 
 def _cli(monkeypatch, argv):
     """Run the module CLI through runpy: exactly like the launch `python -m adb_.adb_ …`."""
-    monkeypatch.setattr(sys, 'argv', ['clacoto.adb_.adb_'] + argv)
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.adb_.adb_'] + argv)
     with warnings.catch_warnings():
         # runpy complains about the already-imported module — the rebuild does not disturb us
         warnings.simplefilter('ignore', RuntimeWarning)
-        runpy.run_module('clacoto.adb_.adb_', run_name='__main__')
+        runpy.run_module('clacoto_tools.adb_.adb_', run_name='__main__')
 
 
 # ————— stand-ins —————

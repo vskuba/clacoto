@@ -1,7 +1,7 @@
 """Tests for the pool's launch mode — offline, Chromium is not started."""
 import pytest
 
-import clacoto.browser.browser_pool as pool
+import clacoto_tools.browser.browser_pool as pool
 
 
 def test_headless_by_default(monkeypatch):

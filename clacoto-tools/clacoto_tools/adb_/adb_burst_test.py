@@ -12,9 +12,9 @@ import time
 import pytest
 from PIL import Image
 
-import clacoto.adb_.adb_app as app_mod
-import clacoto.adb_.adb_burst as burst_mod
-from clacoto.adb_.adb_burst import (adb_burst_capture, adb_burst_launch,
+import clacoto_tools.adb_.adb_app as app_mod
+import clacoto_tools.adb_.adb_burst as burst_mod
+from clacoto_tools.adb_.adb_burst import (adb_burst_capture, adb_burst_launch,
                             adb_burst_timeline, adb_burst_timeline_text)
 
 

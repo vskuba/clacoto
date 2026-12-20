@@ -14,13 +14,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-import clacoto.comfyui_.trainer.comfyui_trainer_lora as lora_mod
-from clacoto.comfyui_.trainer.comfyui_trainer_lora import (COMFYUI_TRAINER_MEM_MARGIN,
+import clacoto_tools.comfyui_.trainer.comfyui_trainer_lora as lora_mod
+from clacoto_tools.comfyui_.trainer.comfyui_trainer_lora import (COMFYUI_TRAINER_MEM_MARGIN,
                                                    comfyui_trainer_lora,
                                                    comfyui_trainer_lora_alive,
                                                    comfyui_trainer_lora_progress)
 
-REPO = Path(__file__).resolve().parents[4]
+REPO = Path(__file__).resolve().parents[3]
 OUT_DIR = '/opt/ComfyUI/output/train'
 TOOLKIT = '/opt/ComfyUI/tools/ai-toolkit'
 WEIGHTS = f'{OUT_DIR}/nova/nova-000001.safetensors'
@@ -261,7 +261,7 @@ def test_pull_keeps_weights_on_farm_when_file_came_empty(monkeypatch, tmp_path):
 
 def test_cli_help_names_farm_options():
     """Smoke: the `--help` CLI does not touch the farm and lists the run parameters."""
-    proc = subprocess.run([sys.executable, '-m', 'clacoto.comfyui_.trainer.comfyui_trainer_lora', '--help'],
+    proc = subprocess.run([sys.executable, '-m', 'clacoto_tools.comfyui_.trainer.comfyui_trainer_lora', '--help'],
                           cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True,
                           text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr

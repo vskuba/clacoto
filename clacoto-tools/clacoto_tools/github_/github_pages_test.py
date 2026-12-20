@@ -10,7 +10,7 @@ import shutil
 
 import pytest
 
-import clacoto.github_.github_pages as gp
+import clacoto_tools.github_.github_pages as gp
 
 
 def test_dry_run_touches_nothing(tmp_path, monkeypatch, capsys):

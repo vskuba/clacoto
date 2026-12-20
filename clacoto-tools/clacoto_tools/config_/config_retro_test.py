@@ -4,8 +4,8 @@ Search: retro channel setting tests, quiet hours tests, creation maturity thresh
 """
 import time
 
-from clacoto.config_ import config_retro as C
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_ import config_retro as C
+from clacoto_tools.config_.config_setting import config_setting_set
 
 
 

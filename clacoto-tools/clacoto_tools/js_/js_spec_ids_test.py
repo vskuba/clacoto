@@ -1,7 +1,7 @@
 """Tests of the id map: levels, Cyrillic, duplicates, empty specs, reconciliation, parameter portability."""
 import json
 
-from clacoto.js_.js_spec_ids import (CaseMap, js_spec_ids_compare, js_spec_ids_expected_read,
+from clacoto_tools.js_.js_spec_ids import (CaseMap, js_spec_ids_compare, js_spec_ids_expected_read,
                              js_spec_ids_files, js_spec_ids_map, js_spec_ids_titles)
 
 CYR = '\u0421'  # Cyrillic capital Es (U+0421), a lookalike of Latin C

@@ -38,7 +38,7 @@ import secrets
 import urllib.parse
 import urllib.request
 
-from clacoto.browser.browser_http import (browser_http_close, browser_http_goto,
+from clacoto_tools.browser.browser_http import (browser_http_close, browser_http_goto,
                                    browser_http_open, browser_http_wait)
 
 IMAGE_SBI_HOST_URL = 'https://catbox.moe/user/api.php'
@@ -102,7 +102,7 @@ def image_sbi_search(src, engines: tuple = IMAGE_SBI_ENGINES, browser: str = '')
 
 
 def image_sbi_main(argv: list[str] | None = None) -> int:
-    """CLI: python -m clacoto.media_.image_.image_sbi SRC [--engines …] [--browser …] [--host-only] —
+    """CLI: python -m clacoto_tools.media_.image_.image_sbi SRC [--engines …] [--browser …] [--host-only] —
     reverse image search from the command line.
 
     Search: reverse image search from the command line, find where a picture appears online as cli, search a photo by image in the shell

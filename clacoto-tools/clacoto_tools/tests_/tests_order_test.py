@@ -9,8 +9,8 @@ import types
 
 import pytest
 
-import clacoto.tests_.tests_order as order
-from clacoto.tests_.tests_order import TESTS_ORDER_FAILED_RE
+import clacoto_tools.tests_.tests_order as order
+from clacoto_tools.tests_.tests_order import TESTS_ORDER_FAILED_RE
 
 
 # ————— output parsing —————

@@ -40,7 +40,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 WHATSAPP_BRIDGE = Path(__file__).parent / 'bridge' / 'bridge.mjs'
 WHATSAPP_DATA = Path(os.environ.get('WHATSAPP_DATA_DIR',
@@ -203,12 +203,12 @@ def _cli(argv=None):
         if ns.cmd == 'login':
             return whatsapp_login()
         if ns.cmd == 'listen':
-            from clacoto.whatsapp.whatsapp_listen import whatsapp_listen_start, whatsapp_listen_stop
+            from clacoto_tools.whatsapp.whatsapp_listen import whatsapp_listen_start, whatsapp_listen_stop
             got = (whatsapp_listen_start if ns.action == 'start' else whatsapp_listen_stop)()
             print(json.dumps(got, ensure_ascii=False))
             return 0 if got['ok'] else 1
         if ns.cmd == 'inbox':
-            from clacoto.whatsapp.whatsapp_inbox import whatsapp_inbox_read
+            from clacoto_tools.whatsapp.whatsapp_inbox import whatsapp_inbox_read
             for one in whatsapp_inbox_read(ns.chat, ns.limit):
                 print(f"{one['when']} {one['dir']} {one['chat']} {one['name']}: {one['text']}"
                       + (f" [{one['media']['type']}]" if one['media'] else ''))

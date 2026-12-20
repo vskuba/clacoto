@@ -6,7 +6,7 @@ depend on luck. No network, no files — pure string assembly.
 import collections
 import random
 
-from clacoto.geo_.geo_address_style import geo_address_style
+from clacoto_tools.geo_.geo_address_style import geo_address_style
 
 
 # ————— empty arguments —————

@@ -24,9 +24,9 @@ the page's whole life, handing them to someone who knows nothing about them.
 
 import time
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
-from clacoto.browser.browser_pool import browser_pool_pages
+from clacoto_tools.browser.browser_pool import browser_pool_pages
 
 # How many records we hold. A chatty page prints to the console every frame
 # of an animation; the cap keeps a session's journal, one living for weeks, from eating the container's

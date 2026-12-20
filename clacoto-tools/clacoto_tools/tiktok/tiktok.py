@@ -33,9 +33,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from clacoto.browser.browser_http import (browser_http_close, browser_http_goto,
+from clacoto_tools.browser.browser_http import (browser_http_close, browser_http_goto,
                                    browser_http_open, browser_http_wait)
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 TIKTOK_URL = 'https://www.tiktok.com'
 TIKTOK_UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '

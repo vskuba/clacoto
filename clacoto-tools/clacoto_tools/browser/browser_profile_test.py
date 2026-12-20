@@ -11,9 +11,9 @@ import sqlite3
 
 import pytest
 
-import clacoto.browser.browser_profile as profile_mod
-import clacoto.sqlite3_.sqlite3_ as sqlite3_mod
-from clacoto.browser.browser_profile import (
+import clacoto_tools.browser.browser_profile as profile_mod
+import clacoto_tools.sqlite3_.sqlite3_ as sqlite3_mod
+from clacoto_tools.browser.browser_profile import (
     BROWSER_PROFILE_COOKIE_TABLES,
     _browser_profile_cookie_schema,
     browser_profile_cookies_db,

@@ -175,8 +175,8 @@ def uvicorn_sweep_page(page: str, base: str = '', user: str = '',
     ⚠ A browser's refusal comes as a finding, not an exception: "the page did not open" is
     the same kind of answer about its state as "the tab is empty".
     """
-    from clacoto.uvicorn_.uvicorn_mirror import uvicorn_mirror
-    from clacoto.web_.web_drive import web_drive_eval
+    from clacoto_tools.uvicorn_.uvicorn_mirror import uvicorn_mirror
+    from clacoto_tools.web_.web_drive import web_drive_eval
 
     script = UVICORN_SWEEP_JS % {'settle': UVICORN_SWEEP_SETTLE_MS,
                                  'tab': UVICORN_SWEEP_TAB_MS,

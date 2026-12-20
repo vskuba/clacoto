@@ -8,7 +8,7 @@ which argv `session_enter` hands to `os.execvp`.
 import subprocess
 from types import SimpleNamespace
 
-import clacoto.tmux.tmux as mod
+import clacoto_tools.tmux.tmux as mod
 
 
 # ————— pane list —————

@@ -21,7 +21,7 @@ import ssl
 import urllib.error
 import urllib.request
 
-from clacoto.config_.config_ import ENV_LOCAL_PATH
+from clacoto_tools.config_.config_ import ENV_LOCAL_PATH
 
 # '' — the project's `.env.local`: config computes the root from itself (the parent of the
 # Clacoto checkout), no file — only os.environ. The project passes its own path to the env

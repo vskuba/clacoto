@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-import clacoto.tests_.tests_budget as tb
+import clacoto_tools.tests_.tests_budget as tb
 
 # The profile-shape command of the clacoto layer: the thing cards run bare.
 FULL_CMD = ['python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-n', '8']
@@ -429,7 +429,7 @@ def test_slots_set_bounds_reject_junk_and_write_atomically(monkeypatch, tmp_path
 
 def test_slots_set_journals_old_new_who(monkeypatch, tmp_path):
     """Every stored cap lands ONE `tests.slots.set` event: old→new effective, requested, who."""
-    from clacoto.tests_ import tests_seam
+    from clacoto_tools.tests_ import tests_seam
     if not tests_seam.tests_seam_discover():
         pytest.skip('the journal subscriber is core-side; a tools-only run has none')
     monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
@@ -460,7 +460,7 @@ def test_the_legacy_mirror_never_outranks_the_store_and_a_reset_stays_default(mo
     """Released plugin copies still read the legacy `slots.json` the setter mirrors; a new read
     asks the settings store first — a tampered mirror changes nothing and a reset returns the
     default instead of re-importing the mirror's value."""
-    from clacoto.config_ import config_setting as cs
+    from clacoto_tools.config_ import config_setting as cs
     monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
     monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
     monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
@@ -479,7 +479,7 @@ def test_a_legacy_slots_file_is_imported_once_and_reads_go_to_the_store(monkeypa
     """A machine upgrading from the old base: the old `slots.json` lands in the settings store
     once, the next read answers the setting (a second look at the file is too late), and a reset
     keeps the default instead of resurrecting the file."""
-    from clacoto.config_ import config_setting as cs
+    from clacoto_tools.config_ import config_setting as cs
     monkeypatch.delenv(tb.TESTS_BUDGET_SLOTS_ENV, raising=False)
     monkeypatch.setenv(tb.TESTS_BUDGET_SLOT_DIR_ENV, str(tmp_path / 'slots'))
     monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))

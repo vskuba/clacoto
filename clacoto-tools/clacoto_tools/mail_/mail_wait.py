@@ -27,9 +27,9 @@ import re
 import sys
 import time
 
-from clacoto.http_.http_pool import http_pool_client
-from clacoto.mail_.mail_box import API, mail_box_letters, mail_box_links
-from clacoto.web_.web_wall import WEB_WALL_UA, web_wall_scan
+from clacoto_tools.http_.http_pool import http_pool_client
+from clacoto_tools.mail_.mail_box import API, mail_box_letters, mail_box_links
+from clacoto_tools.web_.web_wall import WEB_WALL_UA, web_wall_scan
 
 # the "press the button" page: the link alone does not finish confirmation
 WEB_MAIL_BUTTON = re.compile(r'<(?:button|input[^>]*type="submit")[^>]*>'

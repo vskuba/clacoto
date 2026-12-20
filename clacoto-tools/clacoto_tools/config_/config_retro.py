@@ -8,7 +8,7 @@ owns the settings shape, the pattern validation and the reader every consumer as
 data, never a name in the base code: the default is the native Agent tool, and the owner adds
 other tools with a regular expression for the outgoing command and one for the incoming command
 or answer path. The base never names a subagent system. Extension channels are merged with this
-owner list by the core retro reader (`clacoto.clacoto.clacoto_retro`).
+owner list by the core retro reader (the core's `clacoto_retro`).
 
     retro.channels = [{"name": "native", "tool": "Agent", "out": "", "in": "",
                        "out_field": "prompt"}]
@@ -22,7 +22,7 @@ import json
 import re
 import time
 
-from clacoto.config_.config_setting import config_setting_get
+from clacoto_tools.config_.config_setting import config_setting_get
 
 # The channel list when the setting is fresh: the native Agent tool only. The base names no
 # deeper subagent system; another system is a row the owner writes into retro.channels, or an

@@ -3,7 +3,7 @@ import json
 import os
 import subprocess
 
-import clacoto.php_.php_worktree as php
+import clacoto_tools.php_.php_worktree as php
 
 
 def test_service_pick_prefers_code_mount(tmp_path, monkeypatch):

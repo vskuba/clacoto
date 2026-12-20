@@ -8,8 +8,8 @@ import time
 
 import pytest
 
-import clacoto.adb_.adb_app as app_mod
-from clacoto.adb_.adb_app import (_component_parse, adb_app_clear, adb_app_current,
+import clacoto_tools.adb_.adb_app as app_mod
+from clacoto_tools.adb_.adb_app import (_component_parse, adb_app_clear, adb_app_current,
                           adb_app_install, adb_app_list, adb_app_pull_apk,
                           adb_app_start, adb_app_stop, adb_app_version, adb_app_wait)
 

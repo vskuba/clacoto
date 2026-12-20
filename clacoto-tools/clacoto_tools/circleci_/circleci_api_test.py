@@ -11,7 +11,7 @@ import urllib.error
 
 import pytest
 
-import clacoto.circleci_.circleci_api as api
+import clacoto_tools.circleci_.circleci_api as api
 
 _SLUG = 'gh/AcmeCorp/app'
 _PIPE_URL = f'project/{_SLUG}/pipeline'

@@ -6,7 +6,7 @@ lands in the database rows, what in `failed` and what does not land at all.
 """
 import asyncio
 
-import clacoto.telegram_.telegram_members as m
+import clacoto_tools.telegram_.telegram_members as m
 
 
 class ChatAdminRequiredError(Exception):

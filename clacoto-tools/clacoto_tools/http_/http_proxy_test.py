@@ -4,8 +4,8 @@ import asyncio
 import httpx
 import pytest
 
-import clacoto.http_.http_proxy as mod
-from clacoto.http_.http_proxy import (http_proxy_anonymity, http_proxy_check, http_proxy_country,
+import clacoto_tools.http_.http_proxy as mod
+from clacoto_tools.http_.http_proxy import (http_proxy_anonymity, http_proxy_check, http_proxy_country,
                               http_proxy_direct_ip, http_proxy_hide, http_proxy_parse,
                               http_proxy_reach, http_proxy_url, http_proxy_ws_url)
 

@@ -24,7 +24,7 @@ from abc import ABC, abstractmethod
 
 import httpx
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pydantic_ai at call time, not at import: every pytest worker collects every test file,
 # and the pydantic_ai chain (~85 MB RSS) must not land in all of them. ModelSettings is
@@ -34,8 +34,8 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'Model': ('pydantic_ai.models', 'Model'),
 })
 
-from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
-from clacoto.config_.config_ import config_get
+from clacoto_tools.ai_.framework.ai_framework_model import AiFrameworkModel
+from clacoto_tools.config_.config_ import config_get
 
 
 class AiProvider(ABC):

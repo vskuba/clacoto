@@ -1,10 +1,10 @@
 """Tests of the agg printout: an empty result must be named, the data — as before (no network)."""
 import sys
 
-import clacoto.opensearch_.opensearch_ as generic
-import clacoto.opensearch_.opensearch_agg as agg_mod
-from clacoto.opensearch_.opensearch_ import main
-from clacoto.opensearch_.opensearch_agg import opensearch_agg_report, opensearch_agg_rows
+import clacoto_tools.opensearch_.opensearch_ as generic
+import clacoto_tools.opensearch_.opensearch_agg as agg_mod
+from clacoto_tools.opensearch_.opensearch_ import main
+from clacoto_tools.opensearch_.opensearch_agg import opensearch_agg_report, opensearch_agg_rows
 
 
 def test_report_zero_hits_names_index_and_window(monkeypatch):

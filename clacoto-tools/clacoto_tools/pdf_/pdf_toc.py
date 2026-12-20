@@ -91,7 +91,7 @@ def pdf_toc_find_pages(pdf_path: str, titles: list, skip_pages: tuple = ()) -> d
     the search; a `.docx` printed by LibreOffice puts the number and page heading in
     the header, so a short heading may turn up too early.
     """
-    from clacoto.pdf_.pdf_ import pdf_info, pdf_text
+    from clacoto_tools.pdf_.pdf_ import pdf_info, pdf_text
 
     texts = [_condense(pdf_text(pdf_path, i)) for i in range(pdf_info(pdf_path)['pages'])]
     finds = [_condense(t) for t in titles]
@@ -135,7 +135,7 @@ def pdf_build_toc(html_path: str, out_pdf: str, rounds: int = PDF_TOC_ROUNDS,
     Raises:
         RuntimeError: printing failed (from `print_fn`).
     """
-    from clacoto.pdf_.pdf_ import pdf_print_html
+    from clacoto_tools.pdf_.pdf_ import pdf_print_html
 
     if rounds < 1:  # else the loop is empty, no check — a "?" document printed in silence
         raise ValueError(f'rounds={rounds}: at least one print→check round is needed')

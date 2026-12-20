@@ -27,7 +27,7 @@ selector — `web_shot` cuts frames by pixel coordinates.
 
 import base64
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
 # JPEG and medium quality: a snapshot shows **what** is on the page, not how it is
 # laid out to the pixel. A PNG of the same frame weighs five times more, and into a

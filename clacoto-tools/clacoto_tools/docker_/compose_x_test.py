@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.docker_.compose_x as cx
+import clacoto_tools.docker_.compose_x as cx
 
 NOISE = '[Warning] Using a password on the command line interface can be insecure.'
 
@@ -143,9 +143,9 @@ def _fake_run(*, returncode=0, stdout='', stderr=''):
 
 def _cli(monkeypatch, capsys, argv, fake):
     """A run of the module as `__main__` (runpy), docker substituted globally."""
-    sys.modules.pop('clacoto.docker_.compose_x', None)
+    sys.modules.pop('clacoto_tools.docker_.compose_x', None)
     monkeypatch.setattr(subprocess, 'run', fake)
     monkeypatch.setattr(sys, 'argv', argv)
     with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.docker_.compose_x', run_name='__main__')
+        runpy.run_module('clacoto_tools.docker_.compose_x', run_name='__main__')
     return ex.value.code, capsys.readouterr().out

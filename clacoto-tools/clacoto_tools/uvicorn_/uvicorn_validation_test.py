@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from clacoto.uvicorn_.uvicorn_validation import (uvicorn_validation_handler,
+from clacoto_tools.uvicorn_.uvicorn_validation import (uvicorn_validation_handler,
                                          uvicorn_validation_message)
 
 

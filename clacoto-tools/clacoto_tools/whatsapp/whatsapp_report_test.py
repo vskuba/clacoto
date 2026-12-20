@@ -1,8 +1,8 @@
 """Tests for `whatsapp_report` — offline: PDF printing and the model are faked."""
 import pytest
 
-from clacoto.whatsapp import whatsapp as wa
-from clacoto.whatsapp import whatsapp_report as m
+from clacoto_tools.whatsapp import whatsapp as wa
+from clacoto_tools.whatsapp import whatsapp_report as m
 
 LONG = 'Стоит отметить, что система осуществляет мониторинг платежей и 12 сценариев проверки'  # cyrillic-key: Russian humanize cliche under test (whatsapp_report)
 HTML = f'<html><head><title>Отчёт</title></head><body><h2>Итоги</h2><p>{LONG}.</p></body></html>'  # cyrillic-key: Russian humanize cliche under test (whatsapp_report)
@@ -39,7 +39,7 @@ def test_missing_report_and_model_failure_stop_everything(tmp_path):
 @pytest.fixture(autouse=True)
 def _fake(tmp_path, monkeypatch):
     monkeypatch.setattr(wa, 'WHATSAPP_DATA', tmp_path / 'drafts')
-    import clacoto.pdf_.pdf_ as pdf
+    import clacoto_tools.pdf_.pdf_ as pdf
     monkeypatch.setattr(pdf, 'pdf_print_html', lambda html, out, **k: open(out, 'wb').write(b'%PDF-1.4 x'))
 
 

@@ -11,7 +11,7 @@ JSON answer of an API is unwound by a dotted path into ordinary links.
 """
 import httpx
 
-from clacoto.file_.file_check import FILE_CHECK_MAGIC, file_check
+from clacoto_tools.file_.file_check import FILE_CHECK_MAGIC, file_check
 
 # CDN stubs answer "curl-like" UAs with a page instead of a file — hence a real browser UA
 # by default (the same edge as `web_peek` with its markers).

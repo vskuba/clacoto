@@ -3,10 +3,10 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.browser_upstream as upstream
-import clacoto.browser.browser_session as session
-import clacoto.browser.browser_proxy as proxy_mod
-import clacoto.browser.scenario.browser_scenario_store as store
+import clacoto_tools.browser.browser_upstream as upstream
+import clacoto_tools.browser.browser_session as session
+import clacoto_tools.browser.browser_proxy as proxy_mod
+import clacoto_tools.browser.scenario.browser_scenario_store as store
 
 
 @pytest.fixture

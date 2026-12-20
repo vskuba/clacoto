@@ -6,7 +6,7 @@ back — other tests see the original snapshot.
 """
 import importlib
 
-import clacoto.uvicorn_.uvicorn_base as base_mod
+import clacoto_tools.uvicorn_.uvicorn_base as base_mod
 
 
 def test_uvicorn_base_empty_means_root(monkeypatch):

@@ -32,8 +32,8 @@ import subprocess
 import sys
 import time
 
-from clacoto.net_.net_port import net_port_free, net_port_wait
-from clacoto.proc_.proc_ps import proc_ps_kill
+from clacoto_tools.net_.net_port import net_port_free, net_port_wait
+from clacoto_tools.proc_.proc_ps import proc_ps_kill
 
 # The servers' state files: "directory key → {pid, port}" and the child's log.
 NET_SERVE_STATE = '/tmp/net_serve-%s.json'
@@ -45,7 +45,7 @@ NET_SERVE_BOOT = 10.0
 
 # The mark in the child's cmdline — by it the shutdown tells our server apart from
 # a foreign service that got the same port.
-NET_SERVE_MARK = 'clacoto.net_.net_serve'
+NET_SERVE_MARK = 'clacoto_tools.net_.net_serve'
 
 
 def net_serve_up(directory: str, port: int = 0) -> dict:

@@ -12,7 +12,7 @@ import urllib.request
 
 import pytest
 
-from clacoto.http_.http_watch import HTTP_WATCH_TIMEOUT, _dig, _probe, http_watch
+from clacoto_tools.http_.http_watch import HTTP_WATCH_TIMEOUT, _dig, _probe, http_watch
 
 
 # ————— the path dot (_dig) —————
@@ -230,11 +230,11 @@ def _fake_urlopen(payload=b'{}', exc=None, capture=None):
 def _run_cli(monkeypatch, capsys, argv, payload=b'{}', exc=None):
     """The module's CLI in this process: argv, a mock network; returns (exit code, stdout)."""
     capture = []
-    monkeypatch.setattr(sys, 'argv', ['clacoto.http_.http_watch', *argv])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.http_.http_watch', *argv])
     # the module is already imported in the file header — remove it from sys.modules,
     # otherwise runpy warns
-    monkeypatch.delitem(sys.modules, 'clacoto.http_.http_watch', raising=False)
+    monkeypatch.delitem(sys.modules, 'clacoto_tools.http_.http_watch', raising=False)
     monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen(payload, exc, capture))
     with pytest.raises(SystemExit) as ei:
-        runpy.run_module('clacoto.http_.http_watch', run_name='__main__')
+        runpy.run_module('clacoto_tools.http_.http_watch', run_name='__main__')
     return ei.value.code, capsys.readouterr().out, capture

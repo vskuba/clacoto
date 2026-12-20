@@ -4,9 +4,9 @@ Search: real model guard for tests, fake encoder fixture, block onnxruntime in t
 no real model in a test session, clacoto_real_encoder opt-in marker.
 
 ONE env switch — `CLACOTO_TESTS_NO_REAL_MODEL=1` — set by the shared isolation plugin
-(`clacoto.tests_.tests_isolation`) at session start and inherited by every subprocess. While it is on:
+(`clacoto_tools.tests_.tests_isolation`) at session start and inherited by every subprocess. While it is on:
 
-* the layer's encoder factory (`clacoto.tool_.tool_semantic_encoder._semantic_encoder`, shared by the
+* the layer's encoder factory (the core's `tool_.tool_semantic_encoder._semantic_encoder`, shared by the
   recipe search) refuses to load bge-m3 — it raises before importing onnxruntime, so no test process
   pays the ~1 GB model load;
 * a catch-all at the LIBRARY BOUNDARY refuses any real model session — `onnxruntime.InferenceSession`,
@@ -30,7 +30,7 @@ Placement (rule 8): the guard is part of the shared test isolation, a **universa
 here in `tests_`, not in the core, so the isolation plugin imports it without reaching into the core.
 The functions keep the `clacoto_` layer namespace (the lint's own-prefix exception): they are the
 ecosystem guard whatever module hosts them, and the core encoder factory imports them by these names.
-The former core address `clacoto.clacoto.clacoto_model_guard` folds here through the rename table.
+The former core address the core's `clacoto_model_guard` folds here through the rename table.
 """
 import importlib.abc
 import os

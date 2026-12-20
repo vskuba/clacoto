@@ -63,8 +63,8 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
-from clacoto.js_.js_mask import js_mask_text
+from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto_tools.js_.js_mask import js_mask_text
 
 # The justification tag by default: a comment next to the skip line must carry it.
 JS_TEST_SKIP_NOTE_TAGS = ('@note',)

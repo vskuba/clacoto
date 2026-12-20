@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.image_.image_manifest import MANIFEST, image_manifest_find, image_manifest_save
+from clacoto_tools.image_.image_manifest import MANIFEST, image_manifest_find, image_manifest_save
 
 
 # --------------------------------------------------------------------- save

@@ -9,7 +9,7 @@ import types
 
 import pytest
 
-import clacoto.tests_.tests_panel as panel
+import clacoto_tools.tests_.tests_panel as panel
 
 
 # ————— client —————

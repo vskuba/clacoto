@@ -30,11 +30,11 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.config_.config_root import config_root_layer_up
-from clacoto.file_.file_walk import file_walk
+from clacoto_tools.config_.config_root import config_root_layer_up
+from clacoto_tools.file_.file_walk import file_walk
 
 # The scan root: the checkout root in a checkout, the installed package directory in a
 # wheel — the text shipped with the package, never the floors above `site-packages`.

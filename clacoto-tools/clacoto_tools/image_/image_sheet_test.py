@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from clacoto.image_.image_sheet import IMAGE_SHEET_BAR, image_sheet, image_sheet_crops
+from clacoto_tools.image_.image_sheet import IMAGE_SHEET_BAR, image_sheet, image_sheet_crops
 
 NOW = datetime(2026, 5, 1, 12, 0)
 COLORS = {'old.png': (200, 0, 0), 'mid.png': (0, 200, 0), 'new.png': (0, 0, 200)}

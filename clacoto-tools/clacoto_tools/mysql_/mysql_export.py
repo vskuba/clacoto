@@ -14,7 +14,7 @@ and compresses the result itself: the function returns text, not a file.
 import io
 from datetime import datetime, timezone
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # pymysql (~21 MB RSS) at call time, not at import: every pytest worker collects every
 # test file. `import pymysql` brings converters with it (the package imports them itself).

@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from clacoto.http_.http_graphql_drift import (http_graphql_drift_check, http_graphql_drift_check_js,
+from clacoto_tools.http_.http_graphql_drift import (http_graphql_drift_check, http_graphql_drift_check_js,
                                       http_graphql_drift_collect, http_graphql_drift_schema_load)
-from clacoto.http_.http_graphql_schema import http_graphql_schema_parse
+from clacoto_tools.http_.http_graphql_schema import http_graphql_schema_parse
 
 SDL = '''schema { query: Query mutation: Mutation }
 type Query {
@@ -182,7 +182,7 @@ def test_fragment_definition_checked_once_by_name(types):
 
 
 def test_inline_fragment_unknown_type_and_union():
-    from clacoto.http_.http_graphql_schema import http_graphql_schema_parse as parse
+    from clacoto_tools.http_.http_graphql_schema import http_graphql_schema_parse as parse
     problems = http_graphql_drift_check_js('query q { ping { ... on Ghost { id } } }',
                                           parse(SDL))
     assert problems[0].kind == 'type'

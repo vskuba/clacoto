@@ -246,7 +246,7 @@ def ai_look_parts(path, box):
     from pathlib import Path
     from PIL import Image
     import io
-    from clacoto.ai_.vision.ai_vision import ai_vision_describe_wait
+    from clacoto_tools.ai_.vision.ai_vision import ai_vision_describe_wait
     im = Image.open(path).convert('RGB')
     if box:
         im = im.crop(tuple(int(v) for v in box))
@@ -281,7 +281,7 @@ def ai_look_anchor(patches, source, det_size=(320, 320), top=8, parts=True,
     """
     import numpy as np
     from pathlib import Path
-    from clacoto.ai_.ai_face import AI_FACE_MODEL, _face_app
+    from clacoto_tools.ai_.ai_face import AI_FACE_MODEL, _face_app
     # the detector itself gives five points: 2d106, 3d68 and gender-age are extra here,
     # and on a batch of two hundred patches their run is all the ranking time
     cv2, app = _face_app(AI_FACE_MODEL, tuple(det_size),
@@ -354,7 +354,7 @@ def _look_color_name(rgb):
 
 def _look_pose(kps, box):
     """Face pose: the same formula as `ai_landmark_pose` — and it is the only one there."""
-    from clacoto.ai_.ai_landmark import ai_landmark_pose
+    from clacoto_tools.ai_.ai_landmark import ai_landmark_pose
     return ai_landmark_pose(kps, box)
 
 

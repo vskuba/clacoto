@@ -11,7 +11,7 @@ of them is caught, and "ahead" is what a branch carries over a base — oldest f
 landing brings. Nothing here fetches or pushes; only refs that already exist are read, and the
 one write (`git_ref_fast_forward`) is a fast-forward the caller asked for by name.
 """
-from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
+from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
 
 
 def git_ref_default_branch(repo) -> str:

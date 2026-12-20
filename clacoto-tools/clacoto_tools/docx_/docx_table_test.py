@@ -1,8 +1,8 @@
 """Tests for `docx_table` — tables are built from a string into minidom, no binary fixtures."""
 from xml.dom import minidom
 
-from clacoto.docx_.docx_ import docx_child, docx_children
-from clacoto.docx_.docx_table import docx_table_center
+from clacoto_tools.docx_.docx_ import docx_child, docx_children
+from clacoto_tools.docx_.docx_table import docx_table_center
 
 _W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 

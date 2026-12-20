@@ -6,7 +6,7 @@ refusal, not `{}`.
 """
 import pytest
 
-from clacoto.cronicle_.cronicle_shift import cronicle_shift_minute, cronicle_shift_rows, cronicle_shift_timing
+from clacoto_tools.cronicle_.cronicle_shift import cronicle_shift_minute, cronicle_shift_rows, cronicle_shift_timing
 
 
 # ————— shift → schedule —————

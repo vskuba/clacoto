@@ -4,11 +4,11 @@ import zipfile
 
 import pytest
 
-from clacoto.docx_.docx_ import (DOCX_MAIN, DOCX_RELS, DOCX_TYPES, docx_attr_num, docx_body_blocks,
+from clacoto_tools.docx_.docx_ import (DOCX_MAIN, DOCX_RELS, DOCX_TYPES, docx_attr_num, docx_body_blocks,
                          docx_child, docx_children, docx_children_sort, docx_element, docx_info,
                          docx_load, docx_pack, docx_part, docx_rels_map, docx_save, docx_text,
                          docx_unpack)
-from clacoto.docx_.docx_paragraph import PPR_ORDER
+from clacoto_tools.docx_.docx_paragraph import PPR_ORDER
 
 _CT = ('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'

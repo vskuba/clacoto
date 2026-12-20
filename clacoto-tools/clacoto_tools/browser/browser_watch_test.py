@@ -7,7 +7,7 @@ the start/stop/info/take commands, and the substitution of constants into the pa
 import asyncio
 import time
 
-import clacoto.browser.browser_watch as watch
+import clacoto_tools.browser.browser_watch as watch
 
 
 # ————— the page script —————

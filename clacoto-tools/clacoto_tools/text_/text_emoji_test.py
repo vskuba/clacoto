@@ -4,7 +4,7 @@ What gets checked is the arithmetic of rebuilding the code point, the boundaries
 of the head range, and the promise not to touch text with nothing to fix (same
 object).
 """
-from clacoto.text_.text_emoji import text_emoji_fix, text_emoji_same
+from clacoto_tools.text_.text_emoji import text_emoji_fix, text_emoji_same
 
 
 def test_text_emoji_fix_restores_winking_face():

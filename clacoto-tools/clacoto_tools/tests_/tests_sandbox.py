@@ -8,7 +8,7 @@ Protection does not depend on the test code, on conftest loading, or on the plug
 
 Two ways in:
 
-* the wrapper CLI — `python -m clacoto.tests_.tests_sandbox [--no-sandbox] [--full] --
+* the wrapper CLI — `python -m clacoto_tools.tests_.tests_sandbox [--no-sandbox] [--full] --
   <command...>` — runs any test command in the sandbox; the profile test commands of the
   ecosystem repos use it;
 * the automatic re-exec — a plain `pytest` / `python -m pytest` also lands in the sandbox: the
@@ -82,10 +82,10 @@ from typing import Optional, Sequence, Tuple, Union
 # The marker name and the bwrap shape word come from the env registry, not copied here —
 # they stand under the module's own names, so readers and tests keep reaching them through
 # `tests_sandbox.TESTS_SANDBOX_*`.
-from clacoto.config_.config_env import (TESTS_SANDBOX_MARKER_ENV,
+from clacoto_tools.config_.config_env import (TESTS_SANDBOX_MARKER_ENV,
                                         TESTS_SANDBOX_MARKER_BWRAP)
-from clacoto.tests_ import tests_budget  # the run's cost: selection, slots, workers (`--full` forces)
-from clacoto.tests_ import tests_seam  # the universal seam: the core relays the suite events out
+from clacoto_tools.tests_ import tests_budget  # the run's cost: selection, slots, workers (`--full` forces)
+from clacoto_tools.tests_ import tests_seam  # the universal seam: the core relays the suite events out
 
 # The marker the wrapper sets in the sandboxed process. The isolation plugin reads it and does not
 # re-exec again — a nested run would otherwise re-exec forever. The value names the shape
@@ -107,7 +107,7 @@ TESTS_SANDBOX_REAL_HOME_ENV = 'CLACOTO_TESTS_SANDBOX_REAL_HOME'
 TESTS_SANDBOX_CRASH = 70
 
 # The usage line of the wrapper CLI, printed when no command is given.
-TESTS_SANDBOX_USAGE = ('usage: python -m clacoto.tests_.tests_sandbox '
+TESTS_SANDBOX_USAGE = ('usage: python -m clacoto_tools.tests_.tests_sandbox '
                        '[--no-sandbox] [--full] -- <command...>')
 
 # The XDG dirs a fresh home carries, under their standard names.
@@ -798,7 +798,7 @@ def _tests_sandbox_unavailable(real_home: Union[str, Path]) -> str:
             f'({real_home}) unchecked.\n'
             f'Put the sandbox in place: install bubblewrap (e.g. `sudo apt install bubblewrap`) '
             f'and allow unprivileged user namespaces (the usual default on a modern desktop).\n'
-            f'Or run once without it: `python -m clacoto.tests_.tests_sandbox '
+            f'Or run once without it: `python -m clacoto_tools.tests_.tests_sandbox '
             f'{TESTS_SANDBOX_OFF_FLAG} -- <command>` or set {TESTS_SANDBOX_OFF_ENV}={TESTS_SANDBOX_OFF_VALUE} '
             f'in the environment.')
 

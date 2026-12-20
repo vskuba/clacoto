@@ -1,7 +1,7 @@
 """Tests for `whatsapp_` — offline: the bridge is faked, nothing goes to WhatsApp."""
 import pytest
 
-from clacoto.whatsapp import whatsapp as m
+from clacoto_tools.whatsapp import whatsapp as m
 
 
 def test_send_refused_until_approved(_data):

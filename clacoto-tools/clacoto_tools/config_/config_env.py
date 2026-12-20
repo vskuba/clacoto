@@ -77,7 +77,7 @@ class ConfigEnvVar(NamedTuple):
     local: whether it belongs in the per-project machine file `.clacoto/.env`.
     replaces: the rename this entry registers — for a deprecated old-name entry, the new name
         that supersedes it; for a new family with a shape fallback, the old shape it answers for.
-        The deprecated-alias registry (`clacoto.clacoto.clacoto_alias`) derives its env rows from
+        The deprecated-alias registry (the core's `clacoto_alias`) derives its env rows from
         this field, so an env rename is registered here once, never copied.
     renamed_on: the YYYY-MM-DD the rename of `replaces` landed (git log -S the new name). It is
         set together with `replaces`, on the deprecated entry: a rename declared without a date
@@ -769,7 +769,7 @@ def config_env_page() -> str:
     head = (
         '# Environment variable registry\n\n'
         '> Generated from `clacoto/config_/config_env.py` — do not edit by hand.\n'
-        '> Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck\n'
+        '> Regenerate with `python -m clacoto_tools.config_.config_env --docs`; the precheck\n'
         '> `env` drift check holds the page to the registry.\n\n'
         f'The layer declares {exact} exact variables and {families} open families.\n'
         'A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.\n'
@@ -806,7 +806,7 @@ def config_env_page_drift(path: str) -> list:
         return [{'where': str(spot), 'what': 'the env registry docs page is missing'}]
     if spot.read_text(encoding='utf-8') != want:
         return [{'where': str(spot), 'what': 'the env registry docs page drifted from config_env — '
-                                            'regenerate with `python -m clacoto.config_.config_env --docs`'}]
+                                            'regenerate with `python -m clacoto_tools.config_.config_env --docs`'}]
     return []
 
 

@@ -56,7 +56,7 @@ import re
 import sys
 import time
 
-from clacoto.slack_.slack_ import slack_api_call
+from clacoto_tools.slack_.slack_ import slack_api_call
 
 SLACK_ALERTS_API_BASE = 'https://slack.com/api'  # bot token: slack.com/api, not api.slack.com
 SLACK_ALERTS_PAGE = 200

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from clacoto.image_.image_pair import image_pair_diff_rows, image_pair_splice, main
+from clacoto_tools.image_.image_pair import image_pair_diff_rows, image_pair_splice, main
 
 
 # ---------------------------------------------------------------- diff_rows

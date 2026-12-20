@@ -38,7 +38,7 @@ import json
 import re
 import subprocess
 
-from clacoto.web_.web_shot import (WEB_SHOT_ERR_TAIL, WEB_SHOT_SIZE, WEB_SHOT_TIMEOUT,
+from clacoto_tools.web_.web_shot import (WEB_SHOT_ERR_TAIL, WEB_SHOT_SIZE, WEB_SHOT_TIMEOUT,
                            web_shot_browser, _served_page, web_shot_argv)
 
 # The virtual-time budget for the dump, ms: more than the shot's 1200 — "after the

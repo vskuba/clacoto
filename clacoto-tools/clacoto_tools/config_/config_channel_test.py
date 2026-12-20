@@ -9,11 +9,11 @@ repository boundary, and the machine's plugin registry is pointed into `tmp_path
 import json
 from pathlib import Path
 
-from clacoto.config_ import config_channel
-from clacoto.config_.config_channel import (CONFIG_CHANNEL_PATH, CONFIG_CHANNEL_PORT,
+from clacoto_tools.config_ import config_channel
+from clacoto_tools.config_.config_channel import (CONFIG_CHANNEL_PATH, CONFIG_CHANNEL_PORT,
                                             CONFIG_ZONE_CORE, CONFIG_ZONE_PLUGIN,
                                             CONFIG_ZONE_TOOL, ConfigChannel)
-from clacoto.config_.config_env import ConfigEnvVar
+from clacoto_tools.config_.config_env import ConfigEnvVar
 
 
 def test_derive_port_from_a_port_named_record(tmp_path):

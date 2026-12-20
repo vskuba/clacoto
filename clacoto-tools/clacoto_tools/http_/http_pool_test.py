@@ -3,8 +3,8 @@ import asyncio
 
 import pytest
 
-import clacoto.http_.http_pool as pool
-from clacoto.http_.http_pool import http_pool_client, http_pool_transport
+import clacoto_tools.http_.http_pool as pool
+from clacoto_tools.http_.http_pool import http_pool_client, http_pool_transport
 
 
 @pytest.fixture

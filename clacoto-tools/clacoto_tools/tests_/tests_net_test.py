@@ -8,8 +8,8 @@ import socket
 
 import pytest
 
-import clacoto.tests_.tests_net as net
-from clacoto.tests_.tests_net import TESTS_NET_PORTS
+import clacoto_tools.tests_.tests_net as net
+from clacoto_tools.tests_.tests_net import TESTS_NET_PORTS
 
 
 # ————— decision —————

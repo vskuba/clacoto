@@ -247,7 +247,7 @@ def _tests_seam_checkout_points() -> list:
     only. `tomllib` is stdlib from 3.11; on 3.10 it is absent and the channel degrades softly (the
     isolation still works, the core subscription is simply not discovered).
     """
-    from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
     root = config_root_layer_checkout(__file__)
     if root is None:
         return []

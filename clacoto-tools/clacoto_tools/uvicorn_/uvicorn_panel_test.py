@@ -16,9 +16,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import clacoto.config_.config_root as root_mod
-import clacoto.uvicorn_.uvicorn_panel as panel_mod
-from clacoto.uvicorn_.uvicorn_panel import UvicornPanelClient, uvicorn_panel_base, uvicorn_panel_login
+import clacoto_tools.config_.config_root as root_mod
+import clacoto_tools.uvicorn_.uvicorn_panel as panel_mod
+from clacoto_tools.uvicorn_.uvicorn_panel import UvicornPanelClient, uvicorn_panel_base, uvicorn_panel_login
 
 
 # ————— the panel's address —————

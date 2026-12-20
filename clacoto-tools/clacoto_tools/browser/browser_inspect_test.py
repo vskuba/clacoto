@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-import clacoto.browser.browser_inspect as insp
+import clacoto_tools.browser.browser_inspect as insp
 
 NODE = shutil.which('node')
 

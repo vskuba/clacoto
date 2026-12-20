@@ -7,9 +7,9 @@ tail after the deepened scan, how a timeout and "journalctl not found" turn into
 """
 import subprocess
 
-import clacoto.ssh_.ssh_x as ssh_mod
-import clacoto.systemd_.systemd_journal as journal_mod
-from clacoto.systemd_.systemd_journal import SYSTEMD_JOURNAL_SCAN, systemd_journal_tail
+import clacoto_tools.ssh_.ssh_x as ssh_mod
+import clacoto_tools.systemd_.systemd_journal as journal_mod
+from clacoto_tools.systemd_.systemd_journal import SYSTEMD_JOURNAL_SCAN, systemd_journal_tail
 
 
 # ————— what narrows the selection —————

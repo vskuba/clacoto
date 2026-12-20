@@ -277,7 +277,7 @@ def _fastapi_modules():
     global HTTPException, ValidationError, page_api
     from fastapi import HTTPException
     from pydantic import ValidationError
-    import clacoto.browser.browser_api_page as page_api
+    import clacoto_tools.browser.browser_api_page as page_api
     yield
 
 

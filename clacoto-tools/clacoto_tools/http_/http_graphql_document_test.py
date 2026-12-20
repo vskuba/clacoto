@@ -1,4 +1,4 @@
-from clacoto.http_.http_graphql_document import (GraphQLField, GraphQLFragmentSpread,
+from clacoto_tools.http_.http_graphql_document import (GraphQLField, GraphQLFragmentSpread,
                                          GraphQLInlineFragment, GraphQLOperationError,
                                          http_graphql_document_line, http_graphql_document_parse)
 

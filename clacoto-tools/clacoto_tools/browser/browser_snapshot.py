@@ -26,15 +26,15 @@ import re
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
-from clacoto.browser.browser_api import browser_api_auth
-from clacoto.browser.browser_pool import (
+from clacoto_tools.browser.browser_api import browser_api_auth
+from clacoto_tools.browser.browser_pool import (
     browser_pool_session_close,
     browser_pool_session_get,
     browser_pool_session_open,
 )
-from clacoto.browser.browser_selector import BROWSER_SELECTOR_ALL_JS
+from clacoto_tools.browser.browser_selector import BROWSER_SELECTOR_ALL_JS
 
 router = APIRouter()
 

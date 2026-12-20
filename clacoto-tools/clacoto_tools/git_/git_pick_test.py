@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.git_ import git_pick as m
+from clacoto_tools.git_ import git_pick as m
 
 
 def test_clean_pick_applies_the_commit(repo):

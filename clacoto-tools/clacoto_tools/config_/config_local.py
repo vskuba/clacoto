@@ -150,7 +150,9 @@ def config_local_root() -> Path:
     venv_parent = Path(sys.prefix).parent
     # A layer checkout with its own `.clacoto/` (a machine-local check profile) is not a consumer:
     # its worktrees borrow its venv, and each worktree is its own project.
-    if (venv_parent / CONFIG_LOCAL_DIR).is_dir() and not (venv_parent / 'src' / 'clacoto').is_dir():
+    own_checkout = ((venv_parent / 'src' / 'clacoto').is_dir()
+                    or (venv_parent / 'clacoto_tools' / 'path.py').is_file())
+    if (venv_parent / CONFIG_LOCAL_DIR).is_dir() and not own_checkout:
         return venv_parent                               # an editable install: the venv stands in the consumer
     checkout = config_root_layer_checkout(here)
     if checkout is not None:

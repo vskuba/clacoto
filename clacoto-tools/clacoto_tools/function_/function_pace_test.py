@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-import clacoto.function_.function_pace as pace
-from clacoto.function_.function_pace import function_pace_rate, function_pace_run
+import clacoto_tools.function_.function_pace as pace
+from clacoto_tools.function_.function_pace import function_pace_rate, function_pace_run
 
 
 @pytest.fixture

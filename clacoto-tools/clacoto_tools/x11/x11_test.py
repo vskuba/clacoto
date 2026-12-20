@@ -13,8 +13,8 @@ import types
 
 import pytest
 
-import clacoto.x11.x11 as x11
-from clacoto.x11.x11 import (X11_XAUTH_CANDIDATES, x11_display_env, x11_display_find,
+import clacoto_tools.x11.x11 as x11
+from clacoto_tools.x11.x11 import (X11_XAUTH_CANDIDATES, x11_display_env, x11_display_find,
                        x11_display_is_open, x11_display_num, x11_firefox_binary_find,
                        x11_fingerprint_eval, x11_launch_args, x11_xauthority_find)
 
@@ -319,10 +319,10 @@ def test_x11_fingerprint_eval_reads_all_three_signals():
 def test_x11_cli_probe_prints_search_result(monkeypatch, capsys):
     """`probe` with dead sockets prints both the DISPLAY search and the Xauthority refusal — no tracebacks."""
     _patch_real_io(monkeypatch, open_ports=())
-    monkeypatch.setattr(sys, 'argv', ['clacoto.x11.x11', 'probe'])
-    monkeypatch.delitem(sys.modules, 'clacoto.x11.x11', raising=False)
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.x11.x11', 'probe'])
+    monkeypatch.delitem(sys.modules, 'clacoto_tools.x11.x11', raising=False)
     with pytest.raises(SystemExit) as got:      # the `__main__` hook always exits explicitly
-        runpy.run_module('clacoto.x11.x11', run_name='__main__')
+        runpy.run_module('clacoto_tools.x11.x11', run_name='__main__')
     assert got.value.code == 0
     out = capsys.readouterr().out
     assert 'no X11 session' in out and 'Xauthority' in out
@@ -331,10 +331,10 @@ def test_x11_cli_probe_prints_search_result(monkeypatch, capsys):
 def test_x11_cli_env_without_session_exits_with_reason(monkeypatch, capsys):
     """`env` without an X session — code 1 and a clear reason in stderr, not printing an empty DISPLAY=."""
     _patch_real_io(monkeypatch, open_ports=())
-    monkeypatch.setattr(sys, 'argv', ['clacoto.x11.x11', 'env'])
-    monkeypatch.delitem(sys.modules, 'clacoto.x11.x11', raising=False)
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.x11.x11', 'env'])
+    monkeypatch.delitem(sys.modules, 'clacoto_tools.x11.x11', raising=False)
     with pytest.raises(SystemExit) as got:
-        runpy.run_module('clacoto.x11.x11', run_name='__main__')
+        runpy.run_module('clacoto_tools.x11.x11', run_name='__main__')
     assert got.value.code == 1
     assert 'DISPLAY is empty' in capsys.readouterr().err
 

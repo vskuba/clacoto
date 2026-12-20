@@ -1,5 +1,5 @@
 """Tests for secret masking in JSON dumps and artifact sweep."""
-from clacoto.data_.data_mask import (data_mask_json, data_mask_sweep, data_mask_sweep_text,
+from clacoto_tools.data_.data_mask import (data_mask_json, data_mask_sweep, data_mask_sweep_text,
                              data_mask_values)
 
 

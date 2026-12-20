@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.docker_.docker_compose as dc
+import clacoto_tools.docker_.docker_compose as dc
 
 
 # ————— the source wrapper —————
@@ -139,12 +139,12 @@ def _fake_run(*, returncode=0, stdout='', stderr=''):
 
 def _cli(monkeypatch, capsys, argv, fake, stdin_text=''):
     """A run of the module as `__main__` (runpy), docker substituted globally."""
-    sys.modules.pop('clacoto.docker_.docker_compose', None)
+    sys.modules.pop('clacoto_tools.docker_.docker_compose', None)
     monkeypatch.setattr(subprocess, 'run', fake)
     monkeypatch.setattr(sys, 'argv', argv)
     if stdin_text:
         monkeypatch.setattr(sys, 'stdin', io.StringIO(stdin_text))
     with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.docker_.docker_compose', run_name='__main__')
+        runpy.run_module('clacoto_tools.docker_.docker_compose', run_name='__main__')
     cap = capsys.readouterr()
     return ex.value.code, cap.out, cap.err

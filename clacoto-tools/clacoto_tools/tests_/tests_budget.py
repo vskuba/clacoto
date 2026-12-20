@@ -8,7 +8,7 @@ full-suite slots, where the slots setting lives, slot wait seconds of a suite ru
 A card's command `python -m pytest -q -n 8` runs the WHOLE suite while the change touches a
 dozen files; four such runs at once starve the machine (measured 19.12: 32 xdist workers on 32
 cores, load 71, the host itself left with nothing). The base already answers "which tests
-does this change touch" (`clacoto.clacoto.code_.code_deps_tests`, reached through the seam) and
+does this change touch" (the core's `code_.code_deps_tests`, reached through the seam) and
 `deploy_integrate --fast` already runs it — what was missing was the DEFAULT. Both entrances of
 the test sandbox (`tests_sandbox`: the wrapper CLI and the isolation plugin's re-exec of a bare
 pytest) ask this module to plan the run before it spawns:
@@ -59,10 +59,10 @@ the slot locks (the `{slots, set_ts, who}` record released plugin copies still r
 is the only place a new READ asks; the mirror and its writer go one release after the store
 lands (`_tests_budget_slots_mirror`).
 
-    python -m clacoto.tests_.tests_budget            # who holds the full-suite slots now
-    python -m clacoto.tests_.tests_budget slots      # the cap, where it comes from, the holders
-    python -m clacoto.tests_.tests_budget slots 3    # set the cap (clamped to 1..cores)
-    python -m clacoto.tests_.tests_sandbox --full -- pytest -q -n 8   # a chosen full run
+    python -m clacoto_tools.tests_.tests_budget            # who holds the full-suite slots now
+    python -m clacoto_tools.tests_.tests_budget slots      # the cap, where it comes from, the holders
+    python -m clacoto_tools.tests_.tests_budget slots 3    # set the cap (clamped to 1..cores)
+    python -m clacoto_tools.tests_.tests_sandbox --full -- pytest -q -n 8   # a chosen full run
 
 Search: which tests this change touches before running them, cap the machine's suite runs.
 """
@@ -74,12 +74,12 @@ import sys
 import time
 from pathlib import Path
 
-from clacoto.config_.config_env import TESTS_SANDBOX_MARKER_ENV
-from clacoto.config_.config_setting import (config_setting_legacy_import, config_setting_migrated,
+from clacoto_tools.config_.config_env import TESTS_SANDBOX_MARKER_ENV
+from clacoto_tools.config_.config_setting import (config_setting_legacy_import, config_setting_migrated,
                                             config_setting_path, config_setting_set,
                                             config_setting_state)
-from clacoto.git_.git_ref import git_ref_branch, git_ref_default_branch
-from clacoto.tests_ import tests_seam
+from clacoto_tools.git_.git_ref import git_ref_branch, git_ref_default_branch
+from clacoto_tools.tests_ import tests_seam
 
 # The plan kinds: the run as asked / the whole suite (needs a slot) / the selection appended.
 TESTS_BUDGET_PLAIN = 'plain'
@@ -814,7 +814,7 @@ def _tests_budget_slots_mirror(env, value, who) -> None:
     stands, so a reset keeps the default). Best-effort: the store already holds the cap, a
     mirror that cannot be written is history, not a failed setting.
     """
-    from clacoto.file_.file_write_atomic import file_write_atomic  # noqa: PLC0415 — the shared writer
+    from clacoto_tools.file_.file_write_atomic import file_write_atomic  # noqa: PLC0415 — the shared writer
     path = tests_budget_slots_path(env)
     raw = {'slots': value, 'set_ts': round(time.time(), 3), 'who': who}
     try:
@@ -935,7 +935,7 @@ def _tests_budget_e2e_quarantine(out: dict, env: dict) -> None:
     suite outside land; nothing extra to remember. A command with its own `-m` never comes
     here — the bare-suite gate left it plain — so this filter never merges with a person's.
     """
-    from clacoto.tests_.tests_isolation import TESTS_RUN_TRIGGER_ENV  # noqa: PLC0415 — late: isolation loads the sandbox that loads this module
+    from clacoto_tools.tests_.tests_isolation import TESTS_RUN_TRIGGER_ENV  # noqa: PLC0415 — late: isolation loads the sandbox that loads this module
     if out['kind'] != TESTS_BUDGET_FULL:
         return
     if env.get(TESTS_RUN_TRIGGER_ENV) != TESTS_BUDGET_TRIGGER_INTEGRATE:

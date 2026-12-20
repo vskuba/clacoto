@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import clacoto.docker_.docker_compose_ops as ops
+import clacoto_tools.docker_.docker_compose_ops as ops
 
 
 # ————— the container and the journal —————
@@ -197,21 +197,21 @@ def test_restart_wait_restart_timeout_is_answer_not_exception(monkeypatch):
 def test_cli_logs_prints_filtered_lines(monkeypatch, capsys):
     """`logs svc --grep err`: the matching lines — to stdout, the exit without a code."""
     fake, _ = _docker(cid='cid\n', logs=_ns(stdout='err a\nok b\nerr c\n'))
-    sys.modules.pop('clacoto.docker_.docker_compose_ops', None)
+    sys.modules.pop('clacoto_tools.docker_.docker_compose_ops', None)
     monkeypatch.setattr(subprocess, 'run', fake)
     monkeypatch.setattr(sys, 'argv', ['ops', 'logs', 'svc', '--grep', 'err'])
-    runpy.run_module('clacoto.docker_.docker_compose_ops', run_name='__main__')
+    runpy.run_module('clacoto_tools.docker_.docker_compose_ops', run_name='__main__')
     assert capsys.readouterr().out == 'err a\nerr c\n'
 
 
 def test_cli_logs_missing_container_exits_one(monkeypatch, capsys):
     """No such service — a word to stderr and code 1, not an empty silent output."""
     fake, _ = _docker(cid='')
-    sys.modules.pop('clacoto.docker_.docker_compose_ops', None)
+    sys.modules.pop('clacoto_tools.docker_.docker_compose_ops', None)
     monkeypatch.setattr(subprocess, 'run', fake)
     monkeypatch.setattr(sys, 'argv', ['ops', 'logs', 'ghost'])
     with pytest.raises(SystemExit) as ex:
-        runpy.run_module('clacoto.docker_.docker_compose_ops', run_name='__main__')
+        runpy.run_module('clacoto_tools.docker_.docker_compose_ops', run_name='__main__')
     assert ex.value.code == 1
     assert 'ghost' in capsys.readouterr().err
 

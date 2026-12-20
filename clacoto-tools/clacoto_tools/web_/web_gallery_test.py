@@ -9,7 +9,7 @@ import json
 import httpx
 import pytest
 
-from clacoto.web_ import web_gallery
+from clacoto_tools.web_ import web_gallery
 
 
 # ————— squeezing the suffix —————

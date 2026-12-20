@@ -51,9 +51,9 @@ import sys
 import tokenize
 from pathlib import Path
 
-from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
-from clacoto.sql_.sql_split import sql_split_masked
-from clacoto.text_.text_cyrillic import TEXT_CYRILLIC_RE
+from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto_tools.sql_.sql_split import sql_split_masked
+from clacoto_tools.text_.text_cyrillic import TEXT_CYRILLIC_RE
 
 # Kana, hanzi, hangul, CJK punctuation and fullwidth ASCII — the same set
 # tool_typo judges by: a CJK character in code is always a paste trace.

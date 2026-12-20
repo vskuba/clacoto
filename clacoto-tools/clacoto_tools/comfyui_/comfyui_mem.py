@@ -112,7 +112,7 @@ if __name__ == '__main__':
             raise SystemExit
         if not (ns.workflow and ns.files and ns.persona):
             raise SystemExit('train needs --workflow, --files and --persona')
-        from clacoto.comfyui_.comfyui_gen import comfyui_gen_train
+        from clacoto_tools.comfyui_.comfyui_gen import comfyui_gen_train
         w, h = (int(v) for v in ns.budget.lower().split('x'))
         got = comfyui_mem_probe(
             lambda: comfyui_gen_train(ns.workflow, ns.files, base=ns.base,

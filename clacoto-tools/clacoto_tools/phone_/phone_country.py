@@ -13,7 +13,7 @@ numbers also get a canon, just without a code.
 import argparse
 import random
 
-from clacoto.json_.json_out import json_out
+from clacoto_tools.json_.json_out import json_out
 
 # Ukrainian mobile: 12 digits with +380, the operator code is digits 3-4.
 PHONE_UA_COUNTRY = '380'

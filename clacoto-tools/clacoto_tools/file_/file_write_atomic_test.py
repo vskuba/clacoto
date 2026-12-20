@@ -9,7 +9,7 @@ import stat
 
 import pytest
 
-from clacoto.file_.file_write_atomic import file_write_atomic
+from clacoto_tools.file_.file_write_atomic import file_write_atomic
 
 
 def test_file_write_atomic_creates_a_new_file(tmp_path):
@@ -71,13 +71,13 @@ def test_file_write_atomic_leaves_no_temp_when_the_write_stumbles(tmp_path, monk
 
 def test_file_replace_alias_still_writes_atomic(tmp_path, monkeypatch):
     """`file_replace._text_write_atomic` is the old name over the same mechanics."""
-    from clacoto.file_.file_replace import _text_write_atomic
+    from clacoto_tools.file_.file_replace import _text_write_atomic
 
     target = tmp_path / 'cfg.sh'
     target.write_text('old\n', encoding='utf-8')
     os.chmod(target, 0o700)
     calls = []
-    monkeypatch.setattr('clacoto.file_.file_replace.file_write_atomic',
+    monkeypatch.setattr('clacoto_tools.file_.file_replace.file_write_atomic',
                         lambda path, text: calls.append((path, text)))
     _text_write_atomic(str(target), 'new\n')
     assert calls == [(str(target), 'new\n')]

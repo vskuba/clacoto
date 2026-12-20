@@ -9,7 +9,7 @@ import httpx
 from pathlib import Path
 from pythonjsonlogger.json import JsonFormatter
 
-from clacoto.config_.config_ import config_get
+from clacoto_tools.config_.config_ import config_get
 
 level = logging.INFO
 logger: logging.Logger = logging.getLogger()

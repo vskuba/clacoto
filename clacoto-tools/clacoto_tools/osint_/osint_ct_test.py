@@ -4,8 +4,8 @@ Network and pauses are off; checked are root normalization, multi-SAN parsing,
 www collapse, cutting foreign names, backoff, and one root's error staying
 independent.
 """
-import clacoto.osint_.osint_ct as ct
-from clacoto.osint_.osint_ct import osint_ct_names
+import clacoto_tools.osint_.osint_ct as ct
+from clacoto_tools.osint_.osint_ct import osint_ct_names
 
 ERR_MARK = 'crt.sh: empty, HTML error or a root ban'
 

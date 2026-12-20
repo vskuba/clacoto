@@ -40,8 +40,8 @@ import argparse
 import sys
 import time
 
-from clacoto.circleci_.circleci_api import circleci_api_latest_jobs, circleci_api_slug
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.circleci_.circleci_api import circleci_api_latest_jobs, circleci_api_slug
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 # Rarer — you learn of a failure a step late; more often — you knock in vain:
 # pipelines run for minutes.

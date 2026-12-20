@@ -7,7 +7,7 @@ and the ok/ask/dead classification boundaries with the connect-error repeats.
 import httpx
 import pytest
 
-from clacoto.web_ import web_links
+from clacoto_tools.web_ import web_links
 
 
 # ————— the link extract from the text —————

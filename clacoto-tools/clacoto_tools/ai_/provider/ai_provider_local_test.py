@@ -29,9 +29,9 @@ from PIL import Image
 
 import httpx
 
-from clacoto.ai_.ai_local import AI_LOCAL_SHAPE
-from clacoto.config_.config_local import config_local_default
-import clacoto.ai_.ai_local as ai_local
+from clacoto_tools.ai_.ai_local import AI_LOCAL_SHAPE
+from clacoto_tools.config_.config_local import config_local_default
+import clacoto_tools.ai_.ai_local as ai_local
 
 
 def test_raw_model_other_provider_passthrough():
@@ -210,7 +210,7 @@ def test_generic_default_in_the_machine_file_does_not_mask_legacy(tmp_path, monk
     """A file written by setup only states the defaults; stating a default is not choosing
     it: the old machine's config keeps answering, while a real edit in the same file wins."""
     _clean_env(monkeypatch)
-    from clacoto.config_.config_local import config_local_ensure
+    from clacoto_tools.config_.config_local import config_local_ensure
     config_local_ensure(tmp_path)                     # a fresh project: every key at its default
     (tmp_path / '.claude').mkdir()
     (tmp_path / '.claude' / 'xx9.env').write_text(
@@ -354,12 +354,12 @@ def _local_modules():
     """
     global AiFrameworkModel, local, AI_PROVIDER_LOCAL_THINKING_BUDGET
     global ai_vision, ai_provider_registry_get, tr
-    from clacoto.ai_.framework.ai_framework_model import AiFrameworkModel
-    import clacoto.ai_.provider.ai_provider_local as local
-    from clacoto.ai_.provider.ai_provider_local import AI_PROVIDER_LOCAL_THINKING_BUDGET
-    from clacoto.ai_.vision import ai_vision
-    from clacoto.ai_.provider.ai_provider_registry import ai_provider_registry_get
-    import clacoto.translate_.translate_review as tr
+    from clacoto_tools.ai_.framework.ai_framework_model import AiFrameworkModel
+    import clacoto_tools.ai_.provider.ai_provider_local as local
+    from clacoto_tools.ai_.provider.ai_provider_local import AI_PROVIDER_LOCAL_THINKING_BUDGET
+    from clacoto_tools.ai_.vision import ai_vision
+    from clacoto_tools.ai_.provider.ai_provider_registry import ai_provider_registry_get
+    import clacoto_tools.translate_.translate_review as tr
     yield
 
 

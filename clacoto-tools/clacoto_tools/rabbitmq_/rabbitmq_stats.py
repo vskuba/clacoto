@@ -47,8 +47,8 @@ Read-only: nothing is published, taken or deleted.
 import argparse
 import urllib.parse
 
-from clacoto.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_get
-from clacoto.rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
+from clacoto_tools.rabbitmq_.rabbitmq_ import rabbitmq_mgmt_get
+from clacoto_tools.rabbitmq_.rabbitmq_fleet import rabbitmq_fleet_conf
 
 RABBITMQ_STATS_DLQ_SUFFIX = '_dl'
 RABBITMQ_STATS_COUNTERS = ('publish', 'get', 'deliver', 'ack', 'redeliver')

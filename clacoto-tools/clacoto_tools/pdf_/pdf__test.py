@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-import clacoto.pdf_.pdf_ as mod
-from clacoto.pdf_.pdf_ import (
+import clacoto_tools.pdf_.pdf_ as mod
+from clacoto_tools.pdf_.pdf_ import (
     _chrome_print, _image_load, _stats, pdf_chrome, pdf_crop, pdf_diff,
     pdf_diff_multi, pdf_fonts_extract, pdf_info, pdf_print_html, pdf_render,
     pdf_seed_page, pdf_text, pdf_whiteout, main,
@@ -330,7 +330,7 @@ def test_image_load_detaches_pixels_from_file(tmp_path):
 # ————— chrome: binary search, flags, refusal —————
 
 def test_pdf_chrome_returns_path_or_none(tmp_path, monkeypatch):
-    import clacoto.web_.web_shot as ws
+    import clacoto_tools.web_.web_shot as ws
     monkeypatch.setattr(ws, 'web_shot_browser', lambda: '/bin/chrome')
     assert pdf_chrome() == '/bin/chrome'
 
@@ -522,5 +522,5 @@ def _with_font(writer, font_key, font_obj):
 # ————— CLI parsing —————
 
 def _main(monkeypatch, *argv):
-    monkeypatch.setattr(sys, 'argv', ['clacoto.pdf_.pdf_', *argv])
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.pdf_.pdf_', *argv])
     main()

@@ -25,7 +25,7 @@ The whole topic — `docs/vision_llm.md`.
 
 import asyncio
 
-from clacoto.ai_.vision.ai_vision import ai_vision_describe
+from clacoto_tools.ai_.vision.ai_vision import ai_vision_describe
 
 # The format requirement is appended to the caller's request. A separate constant,
 # because it is part of the contract, not part of the question: the question is changed by the caller,
@@ -72,7 +72,7 @@ async def ai_vision_json(image: bytes, prompt: str, model_name: str = '',
     unclear answer, and if such come in a row, the trouble is in the request, not the
     model: name the fields more precisely.
     """
-    from clacoto.json_.json_ import json_from_string
+    from clacoto_tools.json_.json_ import json_from_string
 
     ask = f'{prompt}\n\n{AI_VISION_JSON_DEMAND}'
     answer = await ai_vision_describe(image, ask, model_name, max_tokens, timeout, out)

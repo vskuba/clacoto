@@ -155,14 +155,14 @@ def _fastapi_modules():
     from fastapi import FastAPI
     from fastapi.openapi.utils import get_openapi
     from fastapi.routing import APIRoute, APIWebSocketRoute
-    import clacoto.browser.browser_api as api
-    import clacoto.browser.browser_api_page as api_page
-    import clacoto.browser.browser_record as record
-    import clacoto.browser.browser_router as browser_router
-    import clacoto.browser.browser_snapshot as snapshot
-    import clacoto.browser.browser_view as view
-    import clacoto.browser.browser_ws as ws
-    from clacoto.browser.scenario.browser_scenario_run import router as scenario_run_router
+    import clacoto_tools.browser.browser_api as api
+    import clacoto_tools.browser.browser_api_page as api_page
+    import clacoto_tools.browser.browser_record as record
+    import clacoto_tools.browser.browser_router as browser_router
+    import clacoto_tools.browser.browser_snapshot as snapshot
+    import clacoto_tools.browser.browser_view as view
+    import clacoto_tools.browser.browser_ws as ws
+    from clacoto_tools.browser.scenario.browser_scenario_run import router as scenario_run_router
     # The parts are router objects — they exist only once the modules above are imported.
     PARTS = {
         'sessions': api.router,

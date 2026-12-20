@@ -7,8 +7,8 @@ is checked, not the fact of a mock call.
 """
 import pytest
 
-import clacoto.adb_.adb_doc as doc_mod
-from clacoto.adb_.adb_doc import adb_doc_save
+import clacoto_tools.adb_.adb_doc as doc_mod
+from clacoto_tools.adb_.adb_doc import adb_doc_save
 
 
 # ————— the directory snapshot —————

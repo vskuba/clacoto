@@ -9,8 +9,8 @@ import asyncio
 
 import pytest
 
-import clacoto.browser.scenario.browser_scenario_net as net_mod
-from clacoto.browser.scenario.browser_scenario_net import (BROWSER_SCENARIO_NET_BODY_LIMIT,
+import clacoto_tools.browser.scenario.browser_scenario_net as net_mod
+from clacoto_tools.browser.scenario.browser_scenario_net import (BROWSER_SCENARIO_NET_BODY_LIMIT,
                                                    browser_scenario_net_dump,
                                                    browser_scenario_net_new,
                                                    browser_scenario_net_start,

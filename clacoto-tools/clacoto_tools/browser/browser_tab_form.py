@@ -35,10 +35,10 @@ import json
 import re
 import time
 
-from clacoto.adb_.adb_ws import adb_ws_open
+from clacoto_tools.adb_.adb_ws import adb_ws_open
 # The CDP primitives come from the leaf `browser_tab_cdp`, not from `browser_tab`: its CLI
 # imports THIS module late, so reaching for it back would close the ring.
-from clacoto.browser.browser_tab_cdp import (BROWSER_TAB_CDP, BROWSER_TAB_TIMEOUT, _call,
+from clacoto_tools.browser.browser_tab_cdp import (BROWSER_TAB_CDP, BROWSER_TAB_TIMEOUT, _call,
                                              browser_tab_cdp_find as browser_tab_find)
 
 # The form parse inside the page: Python cannot see what of the markup is really on screen.

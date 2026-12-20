@@ -1,7 +1,7 @@
 """Tests for `image_fix_blur` — offline, on PIL images without external data."""
 from PIL import Image
 
-from clacoto.image_.image_fix import image_fix_blur
+from clacoto_tools.image_.image_fix import image_fix_blur
 
 
 def test_image_fix_blur_softens_edge_and_keeps_clean_area(tmp_path):

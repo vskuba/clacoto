@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from clacoto.git_ import git_command as m
+from clacoto_tools.git_ import git_command as m
 
 
 def test_run_keeps_the_return_code_and_both_streams(tmp_path):

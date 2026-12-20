@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from clacoto.git_ import git_commit as m
+from clacoto_tools.git_ import git_commit as m
 
 
 def test_ahead_carries_identity_and_message(repo):

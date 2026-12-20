@@ -11,7 +11,7 @@ the restart will not help, the edit was not live.
 The matches — are not strings but counters: the answer must be a number that is visible
 by eye in the list, not yet another trace.
 """
-from clacoto.docker_.compose_x import compose_x
+from clacoto_tools.docker_.compose_x import compose_x
 
 
 def docker_echo(path, must, *, service, app_dir='/app') -> dict:

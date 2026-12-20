@@ -6,7 +6,7 @@ state `comfyui_collection_status` gathers is checked.
 """
 import json
 
-from clacoto.comfyui_.comfyui_collection import comfyui_collection_status
+from clacoto_tools.comfyui_.comfyui_collection import comfyui_collection_status
 
 
 def test_all_passed_scenes_closed_without_warnings(tmp_path):

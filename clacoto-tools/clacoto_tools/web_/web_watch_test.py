@@ -11,9 +11,9 @@ import sys
 
 import pytest
 
-import clacoto.web_.web_drive_page as page_mod
-import clacoto.web_.web_watch as mod
-from clacoto.web_.web_watch import web_watch
+import clacoto_tools.web_.web_drive_page as page_mod
+import clacoto_tools.web_.web_watch as mod
+from clacoto_tools.web_.web_watch import web_watch
 
 
 @pytest.fixture
@@ -170,7 +170,7 @@ def _sel_json(script):
 
 def _run_cli(monkeypatch, capsys, *argv):
     # drop the already imported module, otherwise runpy warns about a double import
-    monkeypatch.delitem(sys.modules, 'clacoto.web_.web_watch', raising=False)
-    monkeypatch.setattr(sys, 'argv', ['clacoto.web_.web_watch', *argv])
-    runpy.run_module('clacoto.web_.web_watch', run_name='__main__')
+    monkeypatch.delitem(sys.modules, 'clacoto_tools.web_.web_watch', raising=False)
+    monkeypatch.setattr(sys, 'argv', ['clacoto_tools.web_.web_watch', *argv])
+    runpy.run_module('clacoto_tools.web_.web_watch', run_name='__main__')
     return capsys.readouterr().out

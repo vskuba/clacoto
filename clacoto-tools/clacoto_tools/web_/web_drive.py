@@ -35,8 +35,8 @@ import subprocess
 import tempfile
 import time
 
-from clacoto.adb_.adb_ws import adb_ws_open, adb_ws_send, adb_ws_recv
-from clacoto.web_.web_shot import web_shot_serve, web_shot_argv, web_shot_browser
+from clacoto_tools.adb_.adb_ws import adb_ws_open, adb_ws_send, adb_ws_recv
+from clacoto_tools.web_.web_shot import web_shot_serve, web_shot_argv, web_shot_browser
 
 # The ceiling of waiting for one CDP call's answer without its own await, seconds.
 WEB_DRIVE_TIMEOUT = 15.0

@@ -12,7 +12,7 @@ import bcrypt
 import pytest
 from starlette.datastructures import Headers
 
-from clacoto.auth_.auth_primitive import (AUTH_DUMMY_HASH, AUTH_TOKEN_HEADERS, AUTH_TOKEN_PREFIX,
+from clacoto_tools.auth_.auth_primitive import (AUTH_DUMMY_HASH, AUTH_TOKEN_HEADERS, AUTH_TOKEN_PREFIX,
                                   auth_password_hash, auth_token_new, auth_token_of,
                                   auth_token_user)
 

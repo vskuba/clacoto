@@ -73,7 +73,7 @@ def uvicorn_mirror(page: str, base: str = '', user: str = '',
 async def _body_and_origin(page: str, base: str, user: str = '',
                            password: str = '') -> tuple[str, str, httpx.Cookies]:
     """A fresh copy of the page and the panel's address with the login cookie — in one go."""
-    from clacoto.uvicorn_.uvicorn_panel import uvicorn_panel_client
+    from clacoto_tools.uvicorn_.uvicorn_panel import uvicorn_panel_client
     client = await uvicorn_panel_client(base=base, user=user, password=password)
     origin = str(client.base_url).rstrip('/')
     body = (await client.request('GET', page)).text
@@ -209,7 +209,7 @@ if __name__ == '__main__':
     ns = ap.parse_args()
     with uvicorn_mirror(ns.page, ns.base) as url:
         if ns.shot:
-            from clacoto.web_.web_drive import web_drive_eval
+            from clacoto_tools.web_.web_drive import web_drive_eval
 
             width, _, height = ns.size.partition('x')
             got = web_drive_eval(url, _script(ns.js, ns.settle), shot=ns.shot,
@@ -228,7 +228,7 @@ if __name__ == '__main__':
             for one in bad:
                 print('console:', one['text'][:160])
         elif ns.probe:
-            from clacoto.web_.web_drive import web_drive_eval
+            from clacoto_tools.web_.web_drive import web_drive_eval
             print(json.dumps(web_drive_eval(url, _script(ns.probe, ns.settle),
                                             wait_ms=10000)['value'],
                              ensure_ascii=False))

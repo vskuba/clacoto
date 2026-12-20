@@ -24,8 +24,8 @@ import os
 import re
 import time
 
-from clacoto.config_.config_ import config_get
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.config_.config_ import config_get
+from clacoto_tools.logging_.logging_ import logger_info
 
 # Where downloads land. Its own folder, not the system `/tmp`: files live between
 # scenario steps, and a system-dir cleaner would sweep them out from under our feet.

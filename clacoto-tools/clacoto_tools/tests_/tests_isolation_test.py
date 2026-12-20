@@ -49,7 +49,7 @@ _CHILD_CONFTEST = '''
 import pytest
 from pathlib import Path
 
-pytest_plugins = ['clacoto.tests_.tests_isolation']
+pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
 
 
 @pytest.fixture(scope='session')
@@ -76,7 +76,7 @@ def test_temp_home_child_writes_nothing_real(tmp_path):
 
     Search: temp home child writes nothing real, tests run synthetic child proof.
     """
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
     real_journal = Path(iso._REAL_HOME) / '.cache' / 'clacoto' / 'journal' / 'events.jsonl'
 
     def child_attributable():
@@ -112,14 +112,14 @@ def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     Search: tests run emission one event, suite run counts trigger journal write, fast marker,
     slot wait marker child env.
     """
-    from clacoto.tests_ import tests_isolation as iso
-    from clacoto.tests_ import tests_seam
+    from clacoto_tools.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_seam
     if not tests_seam.tests_seam_discover():
         pytest.skip('the journal subscriber is core-side; a tools-only run has none')
     journal = tmp_path / 'events.jsonl'
     foreign = tmp_path / 'proj'
     foreign.mkdir()
-    (foreign / 'conftest.py').write_text("pytest_plugins = ['clacoto.tests_.tests_isolation']\n",
+    (foreign / 'conftest.py').write_text("pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n",
                                          encoding='utf-8')
     (foreign / 'test_x.py').write_text('def test_a():\n    assert True\n', encoding='utf-8')
     env = {**os.environ, 'HOME': str(iso._REAL_HOME), 'PYTHONPATH': str(SRC),
@@ -148,7 +148,7 @@ def test_slot_wait_marker_parses_junk_and_absence_to_zero(monkeypatch):
 
     Search: slot wait env parse fallback, run payload slot wait omission zero.
     """
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
     monkeypatch.delenv(iso.TESTS_SLOT_WAIT_ENV, raising=False)
     assert iso._clacoto_tests_env_seconds(iso.TESTS_SLOT_WAIT_ENV) == 0.0
     monkeypatch.setenv(iso.TESTS_SLOT_WAIT_ENV, 'soon')
@@ -188,7 +188,7 @@ def test_synthetic_home_detection(tmp_path):
 
     Search: synthetic home detection, tests run child home skip.
     """
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
     assert iso._clacoto_tests_synthetic_home(tmp_path / 'home')
     assert iso._clacoto_tests_synthetic_home(Path('/tmp/pytest-of-x/pytest-1/test_0/home'))
     assert not iso._clacoto_tests_synthetic_home(Path('/home/someone'))
@@ -199,7 +199,7 @@ def test_suite_kind_and_workers_and_slowest():
 
     Search: tests run suite kind workers slowest helpers.
     """
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
 
     class Opt:
         file_or_dir = []
@@ -236,7 +236,7 @@ def test_suite_kind_and_workers_and_slowest():
 
 def test_memory_watch_keeps_the_biggest_growths_bounded(monkeypatch):
     """The watch keeps only the top-N retained RSS growths, biggest first; a shrink is not growth."""
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
     monkeypatch.setattr(iso, '_TESTS_MEM_TOP', [])
     for i in range(12):
         iso._tests_isolation_mem_record(f'a::t{i}', float(i))
@@ -258,7 +258,7 @@ def test_memory_watch_rss_ignores_a_test_sysconf_stub(monkeypatch):
     two reads under an xdist load (background threads, heap churn, page reclaim), and a comparison
     of two samples flakes under `-n` while passing alone.
     """
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
     monkeypatch.setattr(iso, '_tests_isolation_rss_pages', lambda: 4096)   # 16 MiB of real pages
     monkeypatch.setattr(os, 'sysconf', lambda name: 16384)   # 4x the real page size, standing idle
     assert iso._tests_isolation_rss_mib() == 4096 * iso._TESTS_MEM_PAGE_SIZE / 1048576.0
@@ -267,7 +267,7 @@ def test_memory_watch_rss_ignores_a_test_sysconf_stub(monkeypatch):
 def test_memory_payload_is_the_flat_record_the_report_reads(tmp_path):
     """The `tests.memory` payload: run id, repo, suite kind, timestamp, per-worker peak MiB, the
     worker sum, the fast marker, the run's cap, top tests."""
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
     from types import SimpleNamespace
 
     class Cfg:
@@ -302,7 +302,7 @@ def test_mem_cap_reads_the_run_cgroup(tmp_path):
 
     Search: cgroup memory cap read, memory max mib conversion, no cap sentinel zero.
     """
-    from clacoto.tests_ import tests_isolation as iso
+    from clacoto_tools.tests_ import tests_isolation as iso
     proc = tmp_path / 'cgroup'
     scope = tmp_path / 'cg' / 'user.slice' / 'run-x.scope'
     scope.mkdir(parents=True)
@@ -372,7 +372,7 @@ def test_xdist_workers_live_under_the_run_basetemp(tmp_path):
     home = tmp_path / 'home'
     home.mkdir()
     (foreign / 'conftest.py').write_text(
-        "pytest_plugins = ['clacoto.tests_.tests_isolation']\n", encoding='utf-8')
+        "pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n", encoding='utf-8')
     (foreign / 'test_w.py').write_text('def test_w0():\n    assert True\n'
                                        'def test_w1():\n    assert True\n', encoding='utf-8')
     env = {key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
@@ -393,7 +393,7 @@ def test_xdist_workers_live_under_the_run_basetemp(tmp_path):
 _MODULE_CACHE_CHILD_TEST = '''
 import sys
 
-import clacoto.config_.config_root as cr
+import clacoto_tools.config_.config_root as cr
 
 
 def test_a_fakes_the_installed_layout_on_the_layer_module(tmp_path, monkeypatch):
@@ -402,7 +402,7 @@ def test_a_fakes_the_installed_layout_on_the_layer_module(tmp_path, monkeypatch)
 
 
 def test_b_the_layer_module_is_still_the_one_the_suite_imported():
-    assert sys.modules.get('clacoto.config_.config_root') is cr
+    assert sys.modules.get('clacoto_tools.config_.config_root') is cr
 '''
 
 
@@ -418,7 +418,7 @@ def test_a_patched_module_file_does_not_evict_the_layer_module(tmp_path):
     home = tmp_path / 'home'
     home.mkdir()
     (foreign / 'conftest.py').write_text(
-        "pytest_plugins = ['clacoto.tests_.tests_isolation']\n", encoding='utf-8')
+        "pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n", encoding='utf-8')
     (foreign / 'test_cache.py').write_text(_MODULE_CACHE_CHILD_TEST, encoding='utf-8')
     env = {key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
                                             'CLACOTO_TESTS_SANDBOX_REAL_HOME',
@@ -497,8 +497,8 @@ def test_scoped_dict_cache_purges_only_the_run_tree(monkeypatch):
 
     Search: basetemp scoped purge, static inventory survives reset.
     """
-    from clacoto.tests_ import tests_isolation
-    from clacoto.tests_ import tests_seam
+    from clacoto_tools.tests_ import tests_isolation
+    from clacoto_tools.tests_ import tests_seam
     _seed_fake_caches(monkeypatch, tests_seam,
                       (('fake.scoped.caches', 'scoped', 'basetemp'),
                        ('fake.scoped.caches', 'plain')))
@@ -516,8 +516,8 @@ def test_scoped_dict_cache_clears_whole_without_basetemp(monkeypatch):
 
     Search: reset without basetemp clears scoped cache, doubt is the reason to clear.
     """
-    from clacoto.tests_ import tests_isolation
-    from clacoto.tests_ import tests_seam
+    from clacoto_tools.tests_ import tests_isolation
+    from clacoto_tools.tests_ import tests_seam
     _seed_fake_caches(monkeypatch, tests_seam, (('fake.scoped.caches', 'scoped', 'basetemp'),))
 
     cleared = tests_isolation.tests_isolation_cache_reset()
@@ -533,8 +533,8 @@ def test_contextvar_caches_reset_to_the_declared_value(monkeypatch):
     Search: contextvar reset between tests, process-wide search rank leak, reset declared value.
     """
     import contextvars
-    from clacoto.tests_ import tests_isolation
-    from clacoto.tests_ import tests_seam
+    from clacoto_tools.tests_ import tests_isolation
+    from clacoto_tools.tests_ import tests_seam
     rank = contextvars.ContextVar('fake_last_rank')
     status = contextvars.ContextVar('fake_cache_status', default='miss')
     monkeypatch.setattr(_CacheHost, '_LAST', rank, raising=False)
@@ -555,7 +555,7 @@ def test_the_module_sweep_and_the_reset_share_the_basetemp(request, tmp_path):
 
     Search: run basetemp helper trailing separator, module sweep and cache purge one root.
     """
-    from clacoto.tests_ import tests_isolation
+    from clacoto_tools.tests_ import tests_isolation
     root = tests_isolation.tests_isolation_basetemp(request)
     assert root and root.endswith(os.sep)
     assert str(tmp_path).startswith(root)          # the test's own tree lives under it
@@ -575,7 +575,7 @@ def test_the_real_journal_is_watched_per_test_and_out_of_the_session_sweep(tmp_p
     `tests.run` line there at the very end, after every per-test window has closed.
     """
     import pytest
-    from clacoto.tests_.tests_isolation import (
+    from clacoto_tools.tests_.tests_isolation import (
         CLACOTO_HOME_GUARD_FILES, CLACOTO_HOME_JOURNAL_FILE, CLACOTO_HOME_SESSION_FILES,
         CLACOTO_HOME_STRICT_FILES, tests_isolation_home_check, tests_isolation_home_diff,
         tests_isolation_home_state)
@@ -683,7 +683,7 @@ def _retention_child(tmp_path, args=()):
     home = tmp_path / 'home'
     home.mkdir()
     (foreign / 'conftest.py').write_text(
-        "pytest_plugins = ['clacoto.tests_.tests_isolation']\n", encoding='utf-8')
+        "pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n", encoding='utf-8')
     (foreign / 'test_retention.py').write_text(_RETENTION_CHILD_TEST, encoding='utf-8')
     env = {key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
                                             'CLACOTO_TESTS_SANDBOX_REAL_HOME',

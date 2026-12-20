@@ -28,7 +28,7 @@ import os
 import re
 import tempfile
 
-from clacoto.uvicorn_.uvicorn_panel import uvicorn_panel_client
+from clacoto_tools.uvicorn_.uvicorn_panel import uvicorn_panel_client
 
 # ⚠ A `//host/path` link is not root but another host (the protocol is taken from the
 # page): `(?!/)` does not let origin be substituted in front of it — otherwise the resource

@@ -16,11 +16,11 @@ from pathlib import Path
 import pytest
 from Crypto.Hash import keccak
 
-from clacoto.evm_.evm_eip3009 import (EVM_EIP3009_FUNCS, EVM_EIP3009_TYPES,
+from clacoto_tools.evm_.evm_eip3009 import (EVM_EIP3009_FUNCS, EVM_EIP3009_TYPES,
                               evm_eip3009_authorize, evm_eip3009_calldata)
-from clacoto.evm_.evm_keys import evm_keys_address
+from clacoto_tools.evm_.evm_keys import evm_keys_address
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[2]
 
 PRIV = 0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318
 ADDR = '0x2c7536E3605D9C16a7a3D7b1898e529396a65c23'
@@ -137,7 +137,7 @@ def test_calldata_packs_real_signature_r_and_s_at_full_width():
 def test_cli_signs_authorization_with_selfcheck():
     """CLI smoke: signs an authorization and prints JSON with matching signer/recovered and the typeHash."""
     proc = subprocess.run(
-        [sys.executable, '-m', 'clacoto.evm_.evm_eip3009', hex(PRIV), '--token',
+        [sys.executable, '-m', 'clacoto_tools.evm_.evm_eip3009', hex(PRIV), '--token',
          '{"name": "USD Coin", "version": "2", "contract": "' + TOKEN['contract'] + '"}',
          '--chain', str(CHAIN), '--to', TO, '--value', str(VALUE), '--nonce', NONCE,
          '--before', str(BEFORE)],

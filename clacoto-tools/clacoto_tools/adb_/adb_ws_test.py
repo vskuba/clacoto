@@ -10,8 +10,8 @@ import struct
 
 import pytest
 
-import clacoto.adb_.adb_ws as ws
-from clacoto.adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
+import clacoto_tools.adb_.adb_ws as ws
+from clacoto_tools.adb_.adb_ws import adb_ws_open, adb_ws_recv, adb_ws_send
 
 # A correct server answer to the handshake; the accept line — from the RFC 6455 example.
 H101 = (b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n'

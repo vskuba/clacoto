@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 import yaml
-from clacoto.comfyui_.trainer.comfyui_trainer_base import comfyui_trainer_wrap
+from clacoto_tools.comfyui_.trainer.comfyui_trainer_base import comfyui_trainer_wrap
 
 
 COMFYUI_TRAINER_TIMEOUT = 36000.0  # 4000 steps on snapshots — hours, not minutes

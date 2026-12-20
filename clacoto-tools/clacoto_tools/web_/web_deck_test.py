@@ -8,7 +8,7 @@ phantom / a navigation failure / a slide's error.
 import os
 import re
 
-from clacoto.web_ import web_deck
+from clacoto_tools.web_ import web_deck
 
 
 # ————— the refusal paths —————

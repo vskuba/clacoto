@@ -16,7 +16,7 @@ in the "data" BLOBs of `storage/default/<origin>/ls/data.sqlite`.
 import os
 import sqlite3
 
-from clacoto.sqlite3_.sqlite3_ import sqlite3_connect_readonly, sqlite3_localstorage_read, \
+from clacoto_tools.sqlite3_.sqlite3_ import sqlite3_connect_readonly, sqlite3_localstorage_read, \
     sqlite3_readonly_copy, sqlite3_blob_scan
 
 # ── constants ──

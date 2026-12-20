@@ -17,7 +17,7 @@ version, the type and the path do not.
 
 from __future__ import annotations
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # fastapi (~60 MB RSS, logfire and requests behind it) at call time, not at import:
 # Request and RequestValidationError live in annotations only (strings, via __future__);

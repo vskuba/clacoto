@@ -4,8 +4,8 @@ import os
 
 import pytest
 
-from clacoto.pdf_ import pdf_report as m
-from clacoto.pdf_.pdf_report import _md_html, pdf_report_build, pdf_report_check
+from clacoto_tools.pdf_ import pdf_report as m
+from clacoto_tools.pdf_.pdf_report import _md_html, pdf_report_build, pdf_report_check
 
 
 def test_build_from_markdown_is_clean(tmp_path):
@@ -170,7 +170,7 @@ def test_empty_page_reason_points_to_the_figure(tmp_path):
 
 def test_summary_names_the_file_every_problem_and_the_verdict():
     """The summary says the PDF is built, lists the problems one by one and gives a verdict."""
-    from clacoto.pdf_.pdf_report import pdf_report_summary
+    from clacoto_tools.pdf_.pdf_report import pdf_report_summary
 
     bad = {'pdf': 'out/r.pdf', 'pages': ['p1.png', 'p2.png'], 'ok': False,
            'issues': [{'page': 2, 'kind': 'empty', 'detail': 'the picture did not load'}],
@@ -187,7 +187,7 @@ def test_summary_names_the_file_every_problem_and_the_verdict():
 
 def test_missing_image_is_named_by_file(tmp_path):
     """A layout picture without a file — a problem naming the file; with a file or an external link — silence."""
-    from clacoto.pdf_.pdf_report import _missing_images
+    from clacoto_tools.pdf_.pdf_report import _missing_images
 
     (tmp_path / 'ok.png').write_bytes(b'png')
     html = tmp_path / 'report.html'

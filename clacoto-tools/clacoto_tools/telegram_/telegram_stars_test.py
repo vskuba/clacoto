@@ -11,8 +11,8 @@ import sys
 import httpx
 import pytest
 
-import clacoto.telegram_.telegram_stars as m
-from clacoto.http_.http_mock import http_mock_guard
+import clacoto_tools.telegram_.telegram_stars as m
+from clacoto_tools.http_.http_mock import http_mock_guard
 
 
 # ————— updates: what the user decided and what the money decided —————

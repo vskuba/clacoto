@@ -8,8 +8,8 @@ import urllib.request
 
 import pytest
 
-import clacoto.browser.browser_tab as tab
-import clacoto.browser.browser_tab_cdp as cdp
+import clacoto_tools.browser.browser_tab as tab
+import clacoto_tools.browser.browser_tab_cdp as cdp
 
 
 def test_tab_is_found_by_a_piece_of_address(monkeypatch):

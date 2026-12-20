@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-import clacoto.gnome.gnome_window as gw
+import clacoto_tools.gnome.gnome_window as gw
 
 
 # ————— the command build —————
@@ -143,7 +143,7 @@ def test_cli_without_arguments_prints_manual_and_exits_2(monkeypatch, capsys):
     with pytest.raises(SystemExit) as raised:
         _run_cli()
     assert raised.value.code == 2
-    assert 'clacoto.gnome.gnome_window activate' in capsys.readouterr().out
+    assert 'clacoto_tools.gnome.gnome_window activate' in capsys.readouterr().out
 
 
 def test_cli_list_prints_aligned_columns(monkeypatch, capsys):
@@ -170,13 +170,13 @@ def test_cli_activate_exits_by_verdict(monkeypatch, canned, code):
 
 def _run_cli():
     """Run the module as `__main__` with a fresh copy: temporarily drop the cache entry from sys.modules."""
-    saved = sys.modules.pop('clacoto.gnome.gnome_window', None)
+    saved = sys.modules.pop('clacoto_tools.gnome.gnome_window', None)
     try:
-        return runpy.run_module('clacoto.gnome.gnome_window', run_name='__main__', alter_sys=True)
+        return runpy.run_module('clacoto_tools.gnome.gnome_window', run_name='__main__', alter_sys=True)
     finally:
-        sys.modules.pop('clacoto.gnome.gnome_window', None)
+        sys.modules.pop('clacoto_tools.gnome.gnome_window', None)
         if saved is not None:
-            sys.modules['clacoto.gnome.gnome_window'] = saved
+            sys.modules['clacoto_tools.gnome.gnome_window'] = saved
 
 
 def _fake_run(canned=''):

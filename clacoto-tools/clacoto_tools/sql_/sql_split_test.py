@@ -4,7 +4,7 @@ The parse is pure text, no network, no database: statement boundaries are checke
 (`;` inside strings, names and comments), the `\\'` escape pair, dropping comments
 and preserving line numbers in the mask.
 """
-from clacoto.sql_.sql_split import sql_split_masked, sql_split_statements
+from clacoto_tools.sql_.sql_split import sql_split_masked, sql_split_statements
 
 
 # ————— splitting into statements —————

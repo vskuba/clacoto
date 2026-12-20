@@ -61,7 +61,7 @@ a single dead selector would erase the measurements of all other areas.
 
 import json
 
-from clacoto.web_.web_drive import web_drive_eval
+from clacoto_tools.web_.web_drive import web_drive_eval
 
 # Budget reserve beyond what the case asks with its steps: for measurements, the frame and
 # for the panel page fetching data by requests.

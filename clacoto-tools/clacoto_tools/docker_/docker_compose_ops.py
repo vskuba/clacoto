@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 import time
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 
 def docker_compose_restart_wait(service: str, ready: str = '', timeout: float = 90.0,

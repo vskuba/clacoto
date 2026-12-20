@@ -13,7 +13,7 @@ the object it installs — a service — §1 rule 4 keeps the action off a new f
 """
 from pathlib import Path
 
-from clacoto.systemd_.systemd_unit import systemd_unit_install
+from clacoto_tools.systemd_.systemd_unit import systemd_unit_install
 
 
 def systemd_service_install(dest, text: str, service: str, *, dry_run: bool = False, now=None,

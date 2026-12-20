@@ -74,7 +74,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 LT_URL_DEFAULT = os.environ.get("LANGUAGETOOL_URL", "http://localhost:8010")
 LT_IMAGE = "erikvl87/languagetool"

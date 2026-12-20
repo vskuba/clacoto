@@ -34,9 +34,9 @@ import re
 import sys
 from urllib.parse import urljoin, urlsplit
 
-from clacoto.http_.http_pool import http_pool_client
-from clacoto.web_.web_ledger import web_ledger_get
-from clacoto.web_.web_wall import WEB_WALL_UA, web_wall_scan
+from clacoto_tools.http_.http_pool import http_pool_client
+from clacoto_tools.web_.web_ledger import web_ledger_get
+from clacoto_tools.web_.web_wall import WEB_WALL_UA, web_wall_scan
 
 # the words of re-registration: "there already is such" — neither a refusal nor a success
 WEB_SIGNUP_DUP = re.compile(

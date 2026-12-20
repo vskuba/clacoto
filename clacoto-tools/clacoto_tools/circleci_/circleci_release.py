@@ -83,11 +83,11 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from clacoto.circleci_.circleci_api import (CircleCiNotFound, circleci_api_job, circleci_api_jobs,
+from clacoto_tools.circleci_.circleci_api import (CircleCiNotFound, circleci_api_job, circleci_api_jobs,
                                     circleci_api_latest_jobs, circleci_api_pipeline,
                                     circleci_api_slug, circleci_api_workflows)
-from clacoto.circleci_.circleci_board import CIRCLECI_BOARD_LAG_NOTE
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.circleci_.circleci_board import CIRCLECI_BOARD_LAG_NOTE
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 # semver tags like v1.2.3 (the project has no release tag suffixes)
 _TAG_RX = re.compile(r'^refs/tags/(v?)(\d+)\.(\d+)\.(\d+)\^?$')

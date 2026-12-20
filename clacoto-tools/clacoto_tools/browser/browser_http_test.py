@@ -11,7 +11,7 @@ import urllib.error
 
 import pytest
 
-import clacoto.browser.browser_http as bh
+import clacoto_tools.browser.browser_http as bh
 
 
 class _Resp:

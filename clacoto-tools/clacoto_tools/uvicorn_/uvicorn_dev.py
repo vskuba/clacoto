@@ -29,10 +29,10 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays hooks/, scripts/ and src/ onto the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.http_.http_pool import http_pool_client
+from clacoto_tools.http_.http_pool import http_pool_client
 
 
 async def uvicorn_dev_health(base: str = '', timeout: float = 30) -> str:
@@ -46,7 +46,7 @@ async def uvicorn_dev_health(base: str = '', timeout: float = 30) -> str:
     Raises:
         TimeoutError: within `timeout` the panel did not answer 2xx — the start did not finish.
     """
-    from clacoto.uvicorn_.uvicorn_panel import uvicorn_panel_base
+    from clacoto_tools.uvicorn_.uvicorn_panel import uvicorn_panel_base
     base = (base or await uvicorn_panel_base()).rstrip('/')
     deadline = asyncio.get_running_loop().time() + timeout
     last = ''
@@ -81,8 +81,8 @@ async def uvicorn_dev_up(service: str = 'uvicorn', restart: bool = True,
     Raises:
         RuntimeError: compose did not find the service; TimeoutError — did not wait it out.
     """
-    from clacoto.config_.config_root import config_root_main_root
-    from clacoto.uvicorn_.uvicorn_panel import uvicorn_panel_base
+    from clacoto_tools.config_.config_root import config_root_main_root
+    from clacoto_tools.uvicorn_.uvicorn_panel import uvicorn_panel_base
     root = config_root_main_root()
     done = subprocess.run(['docker', 'compose', 'ps', '--format', 'json'],
                           cwd=str(root), capture_output=True, text=True,

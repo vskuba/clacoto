@@ -11,10 +11,10 @@ from pathlib import Path
 # way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
-from clacoto.journal_.journal_key import journal_key, JOURNAL_KEY_MESSAGE_MAX
+from clacoto_tools.journal_.journal_key import journal_key, JOURNAL_KEY_MESSAGE_MAX
 
 UUID_A = '3f2504e0-4f89-11d3-9a0c-0305e82c3301'
 UUID_B = '2c1b3d4e-5f6a-7b8c-9d0e-1f2a3b4c5d6e'

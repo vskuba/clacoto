@@ -72,25 +72,25 @@ import os
 import re
 import sys
 
-from clacoto.config_.config_ import config_env
+from clacoto_tools.config_.config_ import config_env
 
-from clacoto.browser.browser_pool import (
+from clacoto_tools.browser.browser_pool import (
     browser_pool_session_close,
     browser_pool_session_get,
     browser_pool_session_open,
     browser_pool_start,
     browser_pool_stop,
 )
-from clacoto.browser.scenario.browser_scenario import BrowserScenario, BrowserScenarioStep
-from clacoto.function_.function_lazy_importer import function_lazy_importer
-from clacoto.image_.image_arrow import image_arrows
-from clacoto.image_.image_fix import image_fix_blur
+from clacoto_tools.browser.scenario.browser_scenario import BrowserScenario, BrowserScenarioStep
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.image_.image_arrow import image_arrows
+from clacoto_tools.image_.image_fix import image_fix_blur
 
 # browser_scenario_run builds a fastapi router at import (~60 MB RSS, logfire and requests
 # behind it) — at call time, not here: every pytest worker collects every test file. The
 # test's monkeypatch of `browser_scenario_run` is kept: ensure never replaces a cached name.
 __getattr__, _lazy = function_lazy_importer(globals(), {
-    'browser_scenario_run': ('clacoto.browser.scenario.browser_scenario_run', 'browser_scenario_run'),
+    'browser_scenario_run': ('clacoto_tools.browser.scenario.browser_scenario_run', 'browser_scenario_run'),
 })
 
 BROWSER_LOGIN_SHOTS_WAIT_MS = 6000

@@ -48,10 +48,10 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.git_.git_command import git_command_run
+from clacoto_tools.git_.git_command import git_command_run
 
 # Git questions are local and fast; a hang must not hold the integration loop.
 GIT_CONFLICT_TIMEOUT = 60.0

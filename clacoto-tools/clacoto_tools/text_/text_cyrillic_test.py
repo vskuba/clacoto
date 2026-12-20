@@ -6,7 +6,7 @@ letters, the block does not.
 """
 import re
 
-from clacoto.text_.text_cyrillic import TEXT_CYRILLIC_RE, text_cyrillic_has
+from clacoto_tools.text_.text_cyrillic import TEXT_CYRILLIC_RE, text_cyrillic_has
 
 
 def test_text_cyrillic_has_catches_yo_which_a_ya_range_misses():

@@ -14,7 +14,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-import clacoto.apk_.apk_ as mod
+import clacoto_tools.apk_.apk_ as mod
 
 
 # ————— apk_entries: the list and filters —————

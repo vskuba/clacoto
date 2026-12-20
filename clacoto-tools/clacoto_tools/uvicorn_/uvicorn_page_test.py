@@ -9,8 +9,8 @@ import asyncio
 import httpx
 import pytest
 
-import clacoto.uvicorn_.uvicorn_page as page_mod
-from clacoto.uvicorn_.uvicorn_page import uvicorn_page_capture, uvicorn_page_serves
+import clacoto_tools.uvicorn_.uvicorn_page as page_mod
+from clacoto_tools.uvicorn_.uvicorn_page import uvicorn_page_capture, uvicorn_page_serves
 
 ORIGIN = 'http://127.0.0.1:8011'
 

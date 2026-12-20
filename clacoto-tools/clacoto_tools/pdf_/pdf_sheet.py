@@ -42,8 +42,8 @@ def pdf_contact_sheet(pdf_path: str, out_png: str, dpi: int = PDF_SHEET_DPI,
     """
     import tempfile
 
-    from clacoto.image_.image_sheet import image_sheet
-    from clacoto.pdf_.pdf_ import pdf_render
+    from clacoto_tools.image_.image_sheet import image_sheet
+    from clacoto_tools.pdf_.pdf_ import pdf_render
 
     with tempfile.TemporaryDirectory(prefix='pdf-sheet-') as tmp:
         files = pdf_render(pdf_path, tmp, dpi=dpi)

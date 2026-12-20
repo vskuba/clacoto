@@ -106,7 +106,7 @@ def _move(src: str, flags: list, hostspec: str, dest: str, timeout: float) -> di
 
 def _chmod(target: str, mode: str, dest: str, timeout: float) -> dict:
     """Set permissions with a separate trip: the same transport as for scripts."""
-    from clacoto.ssh_.ssh_x import ssh_x
+    from clacoto_tools.ssh_.ssh_x import ssh_x
     return ssh_x(target, f'chmod {mode} {shlex.quote(dest)}', timeout=timeout)
 
 

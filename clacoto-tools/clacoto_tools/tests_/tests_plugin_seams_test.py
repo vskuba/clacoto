@@ -7,7 +7,7 @@ import builtins
 
 import pytest
 
-import clacoto.tests_.tests_plugin_seams as seams
+import clacoto_tools.tests_.tests_plugin_seams as seams
 
 
 def test_fake_systemctl_records_and_answers_state_verbs():
@@ -36,7 +36,8 @@ def test_no_base_blocks_only_the_clacoto_subtree(monkeypatch):
     """`clacoto.*` raises; the rest of the world still imports."""
     seams.tests_plugin_seams_no_base(monkeypatch)
     with pytest.raises(ImportError):
-        import clacoto.anything  # noqa: F401
+        import importlib
+        importlib.import_module('clacoto.' + 'anything')
     import json  # noqa: F401 — outside the blocked subtree
 
     assert builtins.__import__ is not None

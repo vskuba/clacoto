@@ -12,9 +12,9 @@ import subprocess
 import pytest
 from PIL import Image
 
-import clacoto.web_.web_shot as shot
-from clacoto.config_.config_env import TESTS_SANDBOX_MARKER_BWRAP, TESTS_SANDBOX_MARKER_ENV
-from clacoto.web_.web_shot import (WEB_SHOT_FLAGS, web_shot_argv, web_shot_browser,
+import clacoto_tools.web_.web_shot as shot
+from clacoto_tools.config_.config_env import TESTS_SANDBOX_MARKER_BWRAP, TESTS_SANDBOX_MARKER_ENV
+from clacoto_tools.web_.web_shot import (WEB_SHOT_FLAGS, web_shot_argv, web_shot_browser,
                            web_shot_capture, _write_variant)
 
 

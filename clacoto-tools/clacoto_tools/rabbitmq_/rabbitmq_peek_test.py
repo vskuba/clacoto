@@ -13,7 +13,7 @@ import urllib.request
 
 import pytest
 
-import clacoto.rabbitmq_.rabbitmq_peek as peek
+import clacoto_tools.rabbitmq_.rabbitmq_peek as peek
 
 CONF = {'prod': {'host': 'rb.example.com', 'user': 'u', 'password': 'p', 'port': 443}}
 
@@ -133,9 +133,9 @@ def test_cli_peek_prints_deaths_and_pretty_json(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_peek', '--env', 'prod', '--vhost', 'vh',
                                       '--queue', 'dlq', '--count', '1', '--config', cfg])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_peek', None)  # otherwise runpy complains about the second entry
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_peek', None)  # otherwise runpy complains about the second entry
     with pytest.raises(SystemExit) as exc:
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_peek', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_peek', run_name='__main__')
 
     assert exc.value.code == 0
     out = capsys.readouterr().out
@@ -151,9 +151,9 @@ def test_cli_peek_empty_queue_says_pusto(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['rabbitmq_peek', '--env', 'prod', '--vhost', 'vh',
                                       '--queue', 'dlq', '--config', cfg])
 
-    sys.modules.pop('clacoto.rabbitmq_.rabbitmq_peek', None)
+    sys.modules.pop('clacoto_tools.rabbitmq_.rabbitmq_peek', None)
     with pytest.raises(SystemExit):
-        runpy.run_module('clacoto.rabbitmq_.rabbitmq_peek', run_name='__main__')
+        runpy.run_module('clacoto_tools.rabbitmq_.rabbitmq_peek', run_name='__main__')
 
     assert 'empty' in capsys.readouterr().out
 

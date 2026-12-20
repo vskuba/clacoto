@@ -1,5 +1,5 @@
 """Login-check tests — offline: the verdict by address and the cookie expiry, no browser."""
-from clacoto.browser.browser_login_check import (
+from clacoto_tools.browser.browser_login_check import (
     _chrome_cookie,
     browser_login_check_cookies,
     browser_login_check_verdict,

@@ -10,9 +10,9 @@ import json
 import random
 import re
 
-import clacoto.useragent_.useragent_make as make_mod
-from clacoto.useragent_.useragent_ import USERAGENT_COMMON_HEADERS
-from clacoto.useragent_.useragent_make import (
+import clacoto_tools.useragent_.useragent_make as make_mod
+from clacoto_tools.useragent_.useragent_ import USERAGENT_COMMON_HEADERS
+from clacoto_tools.useragent_.useragent_make import (
     _BUILDERS, _pick,
     USERAGENT_MAKE_DESKTOP_VIEW, USERAGENT_MAKE_FAMILIES, USERAGENT_MAKE_IOS,
     USERAGENT_MAKE_LANGUAGES, USERAGENT_MAKE_MOBILE_VIEW, USERAGENT_MAKE_TIMEZONES,

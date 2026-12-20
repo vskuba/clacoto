@@ -11,7 +11,7 @@ import urllib.request
 
 import pytest
 
-import clacoto.tiktok.tiktok as tiktok
+import clacoto_tools.tiktok.tiktok as tiktok
 
 PROFILE_URL = 'https://www.tiktok.com/@naoami'
 SEARCH_URL = 'https://www.tiktok.com/search/user?q=naoami'

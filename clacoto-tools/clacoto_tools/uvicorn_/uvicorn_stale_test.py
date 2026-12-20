@@ -10,8 +10,8 @@ import os
 import subprocess
 from datetime import datetime, timedelta, timezone
 
-import clacoto.uvicorn_.uvicorn_stale as stale_mod
-from clacoto.uvicorn_.uvicorn_stale import uvicorn_stale_check
+import clacoto_tools.uvicorn_.uvicorn_stale as stale_mod
+from clacoto_tools.uvicorn_.uvicorn_stale import uvicorn_stale_check
 
 STARTED = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 

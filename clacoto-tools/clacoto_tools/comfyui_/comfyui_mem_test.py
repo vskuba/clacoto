@@ -9,8 +9,8 @@ import time
 import httpx
 import pytest
 
-import clacoto.comfyui_.comfyui_mem as mem_mod
-from clacoto.comfyui_.comfyui_mem import comfyui_mem_fits, comfyui_mem_probe
+import clacoto_tools.comfyui_.comfyui_mem as mem_mod
+from clacoto_tools.comfyui_.comfyui_mem import comfyui_mem_fits, comfyui_mem_probe
 
 
 def test_probe_peak_is_worst_moment(monkeypatch):

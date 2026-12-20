@@ -1,4 +1,4 @@
-from clacoto.http_.http_graphql_script import http_graphql_script_operations, \
+from clacoto_tools.http_.http_graphql_script import http_graphql_script_operations, \
     http_graphql_script_operations_from_path
 
 JS = '''const x = require('x');

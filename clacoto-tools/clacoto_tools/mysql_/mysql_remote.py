@@ -38,11 +38,11 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import clacoto_tools.path  # noqa: F401
 
-from clacoto.ssh_.ssh_x import ssh_x
-from clacoto.sql_.sql_split import sql_split_statements
+from clacoto_tools.ssh_.ssh_x import ssh_x
+from clacoto_tools.sql_.sql_split import sql_split_statements
 
 # The first words of a reading query — the same as `MYSQL_QUERY_READ_ONLY` in
 # `mysql_query`; the copy is kept by it (code_rules.md, §4.2): a shared file for the sake

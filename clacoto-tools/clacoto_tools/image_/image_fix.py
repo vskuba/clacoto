@@ -38,7 +38,7 @@ import os
 import numpy as np
 from PIL import Image
 
-from clacoto.image_.image_layout import image_layout_alpha
+from clacoto_tools.image_.image_layout import image_layout_alpha
 
 
 # Width of the edge band the median is taken from: 4-8 px is enough for the

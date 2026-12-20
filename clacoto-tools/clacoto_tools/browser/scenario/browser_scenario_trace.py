@@ -20,7 +20,7 @@ import asyncio
 import json
 import urllib.parse
 
-from clacoto.browser.scenario.browser_scenario_store import browser_scenario_runs
+from clacoto_tools.browser.scenario.browser_scenario_store import browser_scenario_runs
 
 
 async def browser_scenario_trace(run_id: int = 0, scenario_id: int = 0) -> dict:
@@ -42,7 +42,7 @@ async def browser_scenario_trace(run_id: int = 0, scenario_id: int = 0) -> dict:
     if run_id:
         # The row is taken by number, not by combing the journal: the runs of old
         # cards must not vanish because they did not fit into the limit.
-        from clacoto.mysql_.mysql_ import mysql_get_db_async
+        from clacoto_tools.mysql_.mysql_ import mysql_get_db_async
         async with mysql_get_db_async() as db:
             await db.execute(
                 'SELECT r.*, s.name AS scenario_name FROM browser_scenario_run r'
@@ -142,8 +142,8 @@ if __name__ == '__main__':
         # The CLI may run from the host: the container's name from `.env` is not visible from here, and the pool
         # starts once per process — we start it with a working address before the first
         # request, further the common layer takes exactly that one.
-        from clacoto.mysql_.mysql_ import mysql_pool_get
-        from clacoto.mysql_.mysql_host import mysql_host_address
+        from clacoto_tools.mysql_.mysql_ import mysql_pool_get
+        from clacoto_tools.mysql_.mysql_host import mysql_host_address
         await mysql_pool_get(*mysql_host_address())
 
 
@@ -161,7 +161,7 @@ if __name__ == '__main__':
         finally:
             # the pool lives longer than this run: not closing — the connections reach the
             # garbage collector after the loop's end and shout "Event loop is closed"
-            from clacoto.mysql_.mysql_ import mysql_pool_close
+            from clacoto_tools.mysql_.mysql_ import mysql_pool_close
             await mysql_pool_close()
 
 

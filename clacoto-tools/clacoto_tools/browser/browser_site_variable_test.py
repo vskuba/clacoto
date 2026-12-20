@@ -10,8 +10,8 @@ import asyncio
 import pytest
 from cryptography.fernet import Fernet
 
-import clacoto.browser.browser_site_variable as sv
-import clacoto.browser.browser_secret as secret
+import clacoto_tools.browser.browser_site_variable as sv
+import clacoto_tools.browser.browser_secret as secret
 
 
 @pytest.fixture

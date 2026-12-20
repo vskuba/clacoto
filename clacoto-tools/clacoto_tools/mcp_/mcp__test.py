@@ -13,14 +13,14 @@ from pathlib import Path
 # the sibling `mcp_.py`; we unfold the paths the way the layer modules do.
 _here = str(Path(__file__).resolve().parent)
 sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import clacoto_tools.path  # noqa: F401
 
 import pytest
 from pydantic import ValidationError
 
-import clacoto.mcp_.mcp_ as mod
-from clacoto.mcp_.mcp_ import (McpConfig, McpTool, McpToolInputSchema,
+import clacoto_tools.mcp_.mcp_ as mod
+from clacoto_tools.mcp_.mcp_ import (McpConfig, McpTool, McpToolInputSchema,
                        McpToolInputSchemaProperty, mcp_config_delete,
                        mcp_config_get, mcp_config_list_get, mcp_config_save,
                        mcp_config_tools_json_get)

@@ -10,8 +10,8 @@ import re
 
 import pytest
 
-import clacoto.browser.browser_flow as flow
-from clacoto.browser.browser_flow import (browser_flow_chain_table, browser_flow_clean,
+import clacoto_tools.browser.browser_flow as flow
+from clacoto_tools.browser.browser_flow import (browser_flow_chain_table, browser_flow_clean,
                                    browser_flow_click_text, browser_flow_redirect_chain,
                                    browser_flow_steps, browser_flow_url_matches,
                                    browser_flow_wait_url)

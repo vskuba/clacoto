@@ -7,7 +7,7 @@ file, the masks (docstrings, SQL literals, code in markdown), the skips
 """
 import pytest
 
-from clacoto.text_.text_charset import text_charset
+from clacoto_tools.text_.text_charset import text_charset
 
 CJK = '\u6f22'          # an ordinary CJK ideograph (U+6F22)
 

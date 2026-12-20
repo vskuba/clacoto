@@ -1,6 +1,6 @@
 import pytest
 
-from clacoto.http_.http_graphql_schema import (http_graphql_schema_find, http_graphql_schema_parse,
+from clacoto_tools.http_.http_graphql_schema import (http_graphql_schema_find, http_graphql_schema_parse,
                                         http_graphql_schema_from_introspection,
                                         http_graphql_schema_show)
 

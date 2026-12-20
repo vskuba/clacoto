@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-import clacoto.browser.browser as cli
+import clacoto_tools.browser.browser as cli
 
 
 # ————— writing a data: string to disk —————

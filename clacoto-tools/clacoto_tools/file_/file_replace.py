@@ -21,7 +21,7 @@ import shutil
 import sys
 from datetime import datetime
 
-from clacoto.file_.file_write_atomic import file_write_atomic
+from clacoto_tools.file_.file_write_atomic import file_write_atomic
 
 
 def file_replace(path: str, pairs: list, *, count: int = 1,

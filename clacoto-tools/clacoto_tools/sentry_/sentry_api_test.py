@@ -10,7 +10,7 @@ import urllib.error
 
 import pytest
 
-import clacoto.sentry_.sentry_api as api
+import clacoto_tools.sentry_.sentry_api as api
 
 _ORG = 'acme-corp'
 _REGION = 'https://us.sentry.io/api/0'

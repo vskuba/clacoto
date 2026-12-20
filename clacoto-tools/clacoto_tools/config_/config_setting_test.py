@@ -9,8 +9,8 @@ import json
 import os
 import stat
 
-from clacoto.config_ import config_setting as cs
-from clacoto.config_.config_setting import (CLACOTO_SETTINGS_BASE, ConfigSetting,
+from clacoto_tools.config_ import config_setting as cs
+from clacoto_tools.config_.config_setting import (CLACOTO_SETTINGS_BASE, ConfigSetting,
                                             ConfigSettingError, config_setting_cli,
                                             config_setting_get, config_setting_legacy_import,
                                             config_setting_migrated, config_setting_path,

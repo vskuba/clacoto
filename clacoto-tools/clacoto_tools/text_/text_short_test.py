@@ -4,7 +4,7 @@ The module's promise is the fold-then-cut order and the bound itself: the answer
 never grows past the limit, a text that fits comes back whole, and the marks —
 the default `'…'` or a passed one — cost room out of the limit, not on top of it.
 """
-from clacoto.text_.text_short import text_short
+from clacoto_tools.text_.text_short import text_short
 
 
 def test_text_short_folds_whitespace_and_keeps_short_text_whole():

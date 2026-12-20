@@ -47,8 +47,8 @@ import re
 import time
 from urllib.parse import urlsplit
 
-from clacoto.config_.config_ import config_get
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.config_.config_ import config_get
+from clacoto_tools.logging_.logging_ import logger_info
 
 # Where login states go. A separate directory, not shared with uploads:
 # the files differ in price (see the warning above), and shouldn't be mixed.

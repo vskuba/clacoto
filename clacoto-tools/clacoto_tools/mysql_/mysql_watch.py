@@ -51,7 +51,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from clacoto.mysql_.mysql_log import mysql_log_args
+from clacoto_tools.mysql_.mysql_log import mysql_log_args
 
 # The query text length we keep. Longer is truncated: a query kind is recognized
 # by its beginning, and in full it lives in the code.

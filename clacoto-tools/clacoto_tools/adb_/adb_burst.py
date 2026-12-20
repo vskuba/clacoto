@@ -40,7 +40,7 @@ import time
 import numpy as np
 from PIL import Image
 
-from clacoto.adb_.adb_ import _screencap_png, adb_run
+from clacoto_tools.adb_.adb_ import _screencap_png, adb_run
 
 # Thresholds of a «dead» frame: the mean tone and the spread over the channels. A screen sleep —
 # almost black and uniform; a dark application theme is dark, but its pixels
@@ -144,7 +144,7 @@ def adb_burst_launch(package: str, n: int = 10, interval: float = 0.3,
     Raises:
         RuntimeError: the application did not come up / adb failed.
     """
-    from clacoto.adb_.adb_app import adb_app_stop  # the import cycle does not breed: adb_app does not know about burst
+    from clacoto_tools.adb_.adb_app import adb_app_stop  # the import cycle does not breed: adb_app does not know about burst
     adb_app_stop(package, serial=serial)
     start = (f'am start -n {package}/{activity}' if activity else
              f'monkey -p {package} -c android.intent.category.LAUNCHER 1')

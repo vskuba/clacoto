@@ -10,7 +10,7 @@ failed/errored/canceled, deploy's log is never asked.
 """
 import pytest
 
-import clacoto.circleci_.circleci_blame as blame
+import clacoto_tools.circleci_.circleci_blame as blame
 
 _BEHAT_LOG = """
 Application booted

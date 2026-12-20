@@ -16,7 +16,7 @@ reads the name as it always has — and a test's monkeypatch of `GoogleTranslato
 """
 import functools
 
-from clacoto.function_.function_lazy_importer import function_lazy_importer
+from clacoto_tools.function_.function_lazy_importer import function_lazy_importer
 
 # deep_translator at call time, not at import. The test's monkeypatch of `GoogleTranslator`
 # is kept by ensure: a name already in the globals is never overwritten.
@@ -24,7 +24,7 @@ __getattr__, _lazy = function_lazy_importer(globals(), {
     'GoogleTranslator': ('deep_translator', 'GoogleTranslator'),
 })
 
-from clacoto.logging_.logging_ import logger_info
+from clacoto_tools.logging_.logging_ import logger_info
 
 
 def translate_engine_lazy(fn):
