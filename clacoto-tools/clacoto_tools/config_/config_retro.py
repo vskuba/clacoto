@@ -191,6 +191,35 @@ def config_retro_matured_create(decision: dict) -> bool:
     return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
 
 
+def config_retro_universal_thresholds() -> tuple:
+    """The universal maturity thresholds, resolved: a universal setting wins, 0 follows create.
+
+    Search: universal maturity thresholds resolve, universal thresholds follow create.
+    """
+    min_occurrences = int(config_setting_get('loop.universal_min_occurrences', default=0))
+    if min_occurrences <= 0:
+        min_occurrences = int(config_setting_get('loop.create_min_occurrences', default=3))
+    min_sessions = int(config_setting_get('loop.universal_min_sessions', default=0))
+    if min_sessions <= 0:
+        min_sessions = int(config_setting_get('loop.create_min_sessions', default=2))
+    min_days = int(config_setting_get('loop.universal_min_days', default=0))
+    if min_days <= 0:
+        min_days = int(config_setting_get('loop.create_min_days', default=2))
+    return min_occurrences, min_sessions, min_days
+
+
+def config_retro_matured_universal(decision: dict) -> bool:
+    """Whether a CREATE decision has reached the universal-tool maturity thresholds.
+
+    Search: universal decision maturity, universal tool candidate matured, universal thresholds.
+    """
+    occurrences = int(decision.get('occurrences') or 0)
+    sessions = int(decision.get('sessions') or 0)
+    days = int(decision.get('days') or 0)
+    min_occurrences, min_sessions, min_days = config_retro_universal_thresholds()
+    return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
+
+
 def config_retro_matured_improve(decision: dict) -> bool:
     """Whether a shown-but-not-used IMPROVE candidate has reached its repetition threshold.
 

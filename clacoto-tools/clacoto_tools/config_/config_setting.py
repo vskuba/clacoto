@@ -269,6 +269,31 @@ CLACOTO_SETTINGS_BASE: tuple = (
                   help='Days without a new signal before a decision is archived.',
                   bounds=(1, 3650), step=1, unit='d', tab='retro', group='creation', order=110,
                   owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.universal_checkout', label='Universal-tools checkout', kind='text',
+                  default='',
+                  help='Path to a writable checkout of the universal-tools repo; a git checkout '
+                       'that declares universal_tools.json. Empty — no universal candidates, '
+                       'every need is offered as a project tool.',
+                  tab='retro', group='creation', order=120,
+                  owner='tool_/tool_loop_universal.py'),
+    ConfigSetting(key='loop.universal_min_occurrences', label='Universal maturity: occurrences',
+                  kind='int', default=0,
+                  help='UNIVERSAL candidates need at least this many occurrences; 0 — follow '
+                       'loop.create_min_occurrences.',
+                  bounds=(0, 1000), step=1, tab='retro', group='creation', order=130,
+                  owner='tool_/tool_loop_universal.py'),
+    ConfigSetting(key='loop.universal_min_sessions', label='Universal maturity: sessions',
+                  kind='int', default=0,
+                  help='UNIVERSAL candidates need this many sessions, or loop.universal_min_days '
+                       'distinct days; 0 — follow loop.create_min_sessions.',
+                  bounds=(0, 1000), step=1, tab='retro', group='creation', order=140,
+                  owner='tool_/tool_loop_universal.py'),
+    ConfigSetting(key='loop.universal_min_days', label='Universal maturity: days', kind='int',
+                  default=0,
+                  help='UNIVERSAL candidates need this many distinct days, or '
+                       'loop.universal_min_sessions sessions; 0 — follow loop.create_min_days.',
+                  bounds=(0, 1000), step=1, tab='retro', group='creation', order=150,
+                  owner='tool_/tool_loop_universal.py'),
 )
 
 
