@@ -438,7 +438,9 @@ neutralized so a data string cannot close the script block or read as an unfille
 renderers escape every text node at draw time. A widget spec names a `metric` (or `num`/`den` for a
 rate, or `stat: median|p95` for a duration quantile), an `items` map, an optional `source` section
 (the Overview's tiles and flags read their sections through it), an optional
-`cap` (a table's top-N with a "show all" toggle), an optional `filter: true` (a live filter box over
+`cap` (a table's top-N with a "show all" toggle), an optional `place: {h, fit}` (the renderer's
+preferred grid height and its permission to size the card to its content instead of a fixed pane —
+the Overview's verdict, health tiles, flags and projects table), an optional `filter: true` (a live filter box over
 the table rows), an optional `tabs` (value tabs over one table field — `{key, all, order?, labels?}`
 names the column/item field, the "everything" tab label, the tab order and the per-value labels; the
 dashboard draws a tab strip in place of the table title, one tab per value in `order` plus any other

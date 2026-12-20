@@ -1718,6 +1718,9 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     """
     goals = {one: dict(TOOL_STATS_OVERVIEW_GOALS[one], **((goals or {}).get(one) or {}))
              for one in TOOL_STATS_OVERVIEW_GOALS}
+    # A goal tile answers in five lines — label + state, value, counts, delta, the page link —
+    # so it asks the renderer to grow with its content instead of a fixed pane.
+    _TILE_PLACE = {'fit': True}
     return [
         {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1,
          'description': 'Verdict, health tiles, flags, the daily load, projects',
@@ -1731,6 +1734,12 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['activity'],
                     'below': ['proj_table']},
          'widgets': [
+            # The verdict line (block 1, f7): the renderer derives it from the flags evaluation —
+            # "N areas need you", the red/amber/clear pills and a sentence built from the red
+            # rules' titles. It sits above the tiles, full width, and the same evaluation dots
+            # the sidebar links, so the state reads from every page.
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True}},
             # (f)3 — SIX health KPIs (§b block 2). Each tile carries its `goal` (the merged
             # per-installation thresholds), links to its `page`, and states itself by goal +
             # trend: the renderer draws the state word + icon, the "x of y · goal" sub line, the
@@ -1738,28 +1747,29 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # the source journal has no previous window (f)4. `spark` names a per-day ratio
             # (num/den over the tile's own source) the tile draws as a tiny bar row; `sub` names
             # extra metrics for the sub line ("of 154 searches · 17 weak").
-            {'type': 'kpi', 'id': 'integrate_ok', 'label': 'Integrate runs OK',
+            {'type': 'kpi', 'id': 'integrate_ok', 'label': 'Integrate runs OK', 'place': _TILE_PLACE,
              'num': 'ok_runs', 'den': 'runs', 'format': 'pct', 'source': 'deploy',
              'page': 'deploy', 'page_label': 'Deploy / integrate',
              'goal': goals['integrate_ok']},
             {'type': 'kpi', 'id': 'denies_converted', 'label': 'Denies → search',
-             'num': 'converted', 'den': 'denies', 'format': 'pct', 'source': 'hooks',
+             'place': _TILE_PLACE, 'num': 'converted', 'den': 'denies', 'format': 'pct', 'source': 'hooks',
              'invert': True, 'page': 'hooks', 'page_label': 'Hooks & gates',
              'goal': goals['denies_converted']},
             {'type': 'kpi', 'id': 'tests_full_ok', 'label': 'Full test runs OK',
-             'num': 'full_pass', 'den': 'runs_full', 'format': 'pct', 'source': 'clacoto',
+             'place': _TILE_PLACE, 'num': 'full_pass', 'den': 'runs_full', 'format': 'pct', 'source': 'clacoto',
              'page': 'clacoto', 'page_label': 'Tests', 'goal': goals['tests_full_ok']},
             {'type': 'kpi', 'id': 'tool_fails', 'label': 'Tool runs failing',
-             'num': 'failures', 'den': 'runs', 'format': 'pct', 'invert': True,
+             'place': _TILE_PLACE, 'num': 'failures', 'den': 'runs', 'format': 'pct', 'invert': True,
              'spark': {'num': 'failures', 'den': 'runs'},
              'page': 'tools', 'page_label': 'Tools', 'goal': goals['tool_fails']},
-            {'type': 'kpi', 'id': 'not_found', 'label': 'Not found', 'metric': 'miss_events',
+            {'type': 'kpi', 'id': 'not_found', 'label': 'Not found', 'place': _TILE_PLACE,
+             'metric': 'miss_events',
              'source': 'search', 'invert': True, 'page': 'search', 'page_label': 'Search',
              'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
              'goal': goals['not_found']},
-            {'type': 'kpi', 'id': 'human_wait', 'label': 'Human wait',
+            {'type': 'kpi', 'id': 'human_wait', 'label': 'Human wait', 'place': _TILE_PLACE,
              'num': 'hr_human', 'den': 'hr_total', 'format': 'pct', 'invert': True,
-             'sub_format': 'hour', 'page': 'time', 'page_label': 'Time',
+             'source': 'time', 'sub_format': 'hour', 'page': 'time', 'page_label': 'Time',
              'goal': goals['human_wait']},
             # (f)5/6 — the `flags` widget: the rule list declared here, evaluated by the renderer
             # over the window's buckets and item maps so it re-slices with the interval and the
@@ -1771,13 +1781,13 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # rate), {wt} {wd} {wp} (the previous window), {name} (the named culprit), {top}
             # (the other rows' line), {day} (the window's first data day).
             {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
-             'info': 'worst first · each line opens its page', 'clear': 'All clear',
+             'place': {'h': 10, 'fit': True}, 'info': 'worst first · each line opens its page', 'clear': 'All clear',
              'rules': [
                 {'id': 'integrate', 'tile': 'integrate_ok', 'page': 'deploy',
                  'page_label': 'Deploy', 'short': 'integrate',
                  'source': 'deploy', 'num': 'fail_runs', 'den': 'runs',
                  'text': '{t} of {d} integrate runs failed ({p} %)',
-                 'clear': 'Integrate: {p} % of {d} runs landed',
+                 'clear': 'Integrate: {op} % of {d} runs landed',
                  'culprits': [{'items': 'repos', 'slot': 2, 'label': 'Most failures'},
                                {'items': 'steps', 'slot': 1, 'label': 'failing step'}]},
                 {'id': 'failing_tool', 'page': 'tools', 'page_label': 'Tools',
@@ -1849,6 +1859,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # `outcome_used/finds` replaces Hit rate (always ~100 % — owner decision 3), and
             # Search cards shown went back to the Search page.
             {'type': 'table', 'id': 'proj_table', 'title': 'Projects', 'items': 'projects',
+             'place': {'h': 11, 'fit': True},
              'info': 'this window · (previous) · sparkline = runs per day since {day}',
              'hide_zero': ['runs', 'searches'], 'groups': True, 'idle_line': True,
              'columns': [{'label': 'Project', 'key': 'key', 'status': True},

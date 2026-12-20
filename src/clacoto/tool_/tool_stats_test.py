@@ -1654,14 +1654,18 @@ def test_overview_spec_carries_the_redesign_data(tmp_path, monkeypatch):
     ov = secs['overview']
     assert ov.get('no_area_titles') and 'kpi_list' not in json.dumps(ov)
     widgets = {w['id']: w for w in ov['widgets']}
-    assert set(widgets) == {'integrate_ok', 'denies_converted', 'tests_full_ok', 'tool_fails',
-                            'not_found', 'human_wait', 'flags', 'activity', 'proj_table'}
+    assert set(widgets) == {'verdict', 'integrate_ok', 'denies_converted', 'tests_full_ok',
+                            'tool_fails', 'not_found', 'human_wait', 'flags', 'activity',
+                            'proj_table'}
     section_ids = set(secs)
     for kid in ('integrate_ok', 'denies_converted', 'tests_full_ok', 'tool_fails', 'not_found',
                 'human_wait'):
         tile = widgets[kid]
         assert tile['page'] in section_ids and tile['page_label']
         assert {'good', 'bad', 'dir'} <= set(tile['goal']), kid
+    verdict = widgets['verdict']
+    assert verdict['type'] == 'verdict' and verdict['flags'] == 'flags'
+    assert widgets['human_wait']['source'] == 'time'
     flags = widgets['flags']
     assert flags['type'] == 'flags' and len(flags['rules']) == 8
     for rule in flags['rules']:
