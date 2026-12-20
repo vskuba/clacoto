@@ -280,6 +280,13 @@ CONFIG_ENV_VARS = (
                  owner='hooks/claude_hook/gate/'),
     ConfigEnvVar('CLAUDE_GATE_TOOL_SHADOW_PASS', 'release valve: skip the tool-shadow gate once',
                  owner='hooks/claude_hook/gate/'),
+    ConfigEnvVar('CLAUDE_GATE_RETRO_OUT_PASS', 'release valve: skip the retro OUT hook once',
+                 owner='hooks/claude_hook/gate/'),
+    ConfigEnvVar('CLAUDE_GATE_LOOP_PASS', 'release valve: skip the creation-hook ask once',
+                 owner='hooks/claude_hook/gate/'),
+    ConfigEnvVar('CLACOTO_RETRO_OUT', 'the retro contract the OUT hook put on a shell channel\'s '
+                 'command environment; empty — no configured channel marked the call',
+                 owner='clacoto/clacoto_retro.py'),
     ConfigEnvVar('CLACOTO_HOOK_TIMING', 'the hook dispatcher timing: unset — journal the '
                  'hook.timing events (default on), 0 — off, any other value — also print '
                  'the timing line on stderr',
@@ -548,6 +555,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'CLAUDE_GATE_SPOT_DIR', 'CLAUDE_GATE_CODE_REVIEW_PASS', 'CLAUDE_GATE_DEPLOY_PASS',
     'CLAUDE_GATE_FIND_FIRST_PASS', 'CLAUDE_GATE_STRAY_FILE_PASS',
     'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS', 'CLAUDE_GATE_TOOL_SHADOW_PASS',
+    'CLAUDE_GATE_RETRO_OUT_PASS', 'CLAUDE_GATE_LOOP_PASS',
     'CLAUDE_GATE_TEST_SANDBOX_PASS', 'CLAUDE_GATE_SHARED_TMP_PASS',
     'CLACOTO_TESTS_SANDBOX', 'CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_SANDBOX_REAL_HOME',
     'CLACOTO_TESTS_FULL', 'CLACOTO_TESTS_BUDGET_OFF', 'CLACOTO_TESTS_SLOTS',

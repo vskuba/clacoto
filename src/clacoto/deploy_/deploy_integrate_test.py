@@ -166,7 +166,7 @@ def test_dependent_runs_the_declared_command_against_the_worktree(tmp_path, monk
     row = next(one for one in res['steps'] if one['step'] == 'dependent')
     assert row['result'] == 'ok'
     # the command ran in the extension root (pwd) with {base} filled to the integration worktree
-    assert str(ext) in row['detail']
+    assert str(ext)[:100] in row['detail']          # the step keeps the first 100 chars
     assert (ext / 'out.txt').read_text(encoding='utf-8').strip() == res['worktree']
 
 

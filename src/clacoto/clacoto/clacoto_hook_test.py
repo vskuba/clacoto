@@ -49,7 +49,7 @@ def test_is_target_answers_only_for_registered_rows():
 
 def test_target_checks_and_names():
     """The checks of a target come in the table's order; the names are the wiring strings."""
-    assert ch.clacoto_hook_target_checks('Stop') == ('stray_file', 'outcome_draft', 'outcome')
+    assert ch.clacoto_hook_target_checks('Stop') == ('stray_file', 'outcome_draft', 'outcome', 'loop')
     assert ch.clacoto_hook_target_checks('SessionEnd') == ()
     assert set(ch.clacoto_hook_target_names()) == \
         {f'{event}:{matcher}' if matcher else event for event, matcher in ch.CLACOTO_HOOK_EVENTS}
@@ -80,6 +80,21 @@ def test_merge_keeps_one_form_pretooluse_denies_inside():
     assert merged == {'hookSpecificOutput': {
         'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
         'permissionDecisionReason': 'search first'}}
+
+
+def test_merge_carries_the_updated_input_and_deny_wins():
+    """A PreToolUse check's updatedInput reaches the merged answer; a deny drops it."""
+    merged = ch.clacoto_hook_answer_merge('PreToolUse', [
+        {'hookSpecificOutput': {'hookEventName': 'PreToolUse',
+                                'updatedInput': {'prompt': 'x', 'model': 'm'}}},
+        {'hookSpecificOutput': {'hookEventName': 'PreToolUse',
+                                'updatedInput': {'prompt': 'y'}}}])
+    assert merged['hookSpecificOutput']['updatedInput'] == {'prompt': 'y', 'model': 'm'}
+    denied = ch.clacoto_hook_answer_merge('PreToolUse', [
+        {'hookSpecificOutput': {'updatedInput': {'prompt': 'x'}}},
+        {'permissionDecision': 'deny', 'permissionDecisionReason': 'no'}])
+    assert 'updatedInput' not in denied['hookSpecificOutput']
+    assert denied['hookSpecificOutput']['permissionDecision'] == 'deny'
 
 
 def test_merge_other_events_carry_the_top_level_decision():

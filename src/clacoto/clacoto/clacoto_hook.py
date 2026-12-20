@@ -217,6 +217,28 @@ CLACOTO_HOOK_CHECKS = {
                 'tools': (), 'kind': 'gate', 'budget_ms': 100,
                 'valve': 'CLAUDE_GATE_OUTCOME_PASS',
                 'asks': 'confirm or skip the outcome drafts', 'follow': 'tool_find'},
+    # The tool loop's two sides of the one retro contract: OUT appends the contract instruction
+    # to a configured subagent channel's input, IN parses the block from a configured channel's
+    # answer and ingests it as decision signals. Empty `tools` means every tool; the channel
+    # settings decide which calls are watched (the base names no subagent system).
+    'retro_out': {'file': 'hooks/claude_hook/gate/claude_hook_gate_retro_out.py',
+                  'module': 'claude_hook.gate.claude_hook_gate_retro_out',
+                  'func': 'claude_hook_gate_retro_out',
+                  'tools': (), 'kind': 'gate', 'budget_ms': 100,
+                  'valve': 'CLAUDE_GATE_RETRO_OUT_PASS'},
+    'retro_in': {'file': 'hooks/claude_hook/claude_hook_retro_in.py',
+                 'module': 'claude_hook.claude_hook_retro_in',
+                 'func': 'claude_hook_retro_in',
+                 'tools': (), 'kind': 'record', 'budget_ms': 100},
+    # The creation hook: at a turn end it offers matured PROJECT CREATE decisions, at most once
+    # per loop.ask_every and loop.daily_max times a day; universal candidates are never offered.
+    'loop': {'file': 'hooks/claude_hook/gate/claude_hook_gate_loop.py',
+             'module': 'claude_hook.gate.claude_hook_gate_loop',
+             'func': 'claude_hook_gate_loop',
+             'tools': (), 'kind': 'gate', 'budget_ms': 200,
+             'valve': 'CLAUDE_GATE_LOOP_PASS',
+             'asks': 'answer the project-tool candidates yes / later / never',
+             'follow': 'tool-new'},
 }
 
 # The wiring: (event, matcher) → the checks of the event, in order. A row is a migrated
@@ -229,10 +251,12 @@ CLACOTO_HOOK_EVENTS = {
     ('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit'): ('find_first', 'tool_exists',
                                                           'tool_shadow'),
     ('PreToolUse', 'Bash'): ('shared_tmp', 'find_first', 'test_sandbox', 'deploy', 'stray_file'),
+    ('PreToolUse', ''): ('retro_out',),
     ('PostToolUse', 'Bash'): ('recipe_show', 'tool_usage'),
     ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
+    ('PostToolUse', ''): ('retro_in',),
     ('UserPromptSubmit', ''): ('stray_file', 'tool_stats', 'stats_refresh', 'outcome_draft'),
-    ('Stop', ''): ('stray_file', 'outcome_draft', 'outcome'),
+    ('Stop', ''): ('stray_file', 'outcome_draft', 'outcome', 'loop'),
 }
 
 # The event target of the launcher argument: `Event`, or `Event:matcher`.
@@ -331,6 +355,7 @@ def clacoto_hook_answer_merge(event: str, answers: list) -> dict:
     The first deny wins: a later deny or block is dropped with its reason.
     """
     context, messages, said = [], [], ''
+    updated = {}
 
     for answer in answers or []:
         if not isinstance(answer, dict):
@@ -342,6 +367,9 @@ def clacoto_hook_answer_merge(event: str, answers: list) -> dict:
                 context.append(str(piece))
         if answer.get('systemMessage'):
             messages.append(str(answer['systemMessage']))
+        updated_input = specific.get('updatedInput') or answer.get('updatedInput')
+        if isinstance(updated_input, dict):
+            updated.update(updated_input)
         if not said and (answer.get('permissionDecision') == 'deny'
                          or answer.get('decision') == 'block'):
             said = str(answer.get('permissionDecisionReason') or answer.get('reason') or '')
@@ -352,6 +380,8 @@ def clacoto_hook_answer_merge(event: str, answers: list) -> dict:
         if said:
             specific['permissionDecision'] = 'deny'
             specific['permissionDecisionReason'] = said
+        elif updated:
+            specific['updatedInput'] = updated
     elif said:
         out['decision'] = 'block'
         out['reason'] = said
@@ -609,7 +639,8 @@ def _clacoto_hook_check_one(entry: dict, event: str, kind: str, data: dict, gate
     if entry.get('valve') and gate_off is not None and gate_off(entry['valve'], command=command):
         return {}, f'valve {entry["valve"]} is open', (time.monotonic() - began) * 1000
 
-    if event in CLACOTO_HOOK_TOOL_EVENTS and wanted is not None and not wanted(data, entry['tools']):
+    if (event in CLACOTO_HOOK_TOOL_EVENTS and wanted is not None and entry.get('tools')
+            and not wanted(data, entry['tools'])):
         return {}, 'not its tool', (time.monotonic() - began) * 1000
 
     cap_ms = _clacoto_hook_record_cap(kind)

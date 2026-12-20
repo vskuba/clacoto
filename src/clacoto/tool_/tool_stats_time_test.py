@@ -1,7 +1,7 @@
 """Tests for the Time section: the rule table, the segment timeline, the overlaps, the buckets.
 
 The classifier is a DATA table, so most of what is pinned here is the table read on fixtures: a
-pytest command is `tests`, `dsh-board wait` is `subagent`, `git status` is `vcs`, a bare `ls` is
+pytest command is `tests`, a configured subagent command is `subagent`, `git status` is `vcs`, a bare `ls` is
 `shell`, an unknown tool is `other` — never dropped. The Bash rows are searched over the CLASSIFY
 head — the command with its setup prefixes (`cd X &&`, `VAR=…;`, `timeout N`) cut — so a launch
 that hides behind a scratchpad path still reads as what it is. The timeline is what makes the
@@ -31,6 +31,10 @@ DAY = '2026-12-10'
 
 def test_classify_the_named_shapes():
     """Every row of the table answers on its own fixture; unknown tools fall to `other`."""
+    from clacoto.config_.config_setting import config_setting_set
+    config_setting_set({'retro.channels': [
+        {'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
+         'in': '^toytask (wait|answer)'}]})
     cases = [
         ('Read', '/home/u/proj/src/a.py', 'files'),
         ('Grep', 'pattern', 'files'),
@@ -58,7 +62,7 @@ def test_classify_the_named_shapes():
         ('Bash', 'sed -n 1,30p py_modules/deploy_/deploy_wait.py', 'shell'),
         ('Bash', 'bin/cai find "дождаться выкладки пайплайн CircleCI" | sed -n 3,1p',  # cyrillic-key: Russian search query as classifier data (stats_time)
          'tools'),
-        ('Bash', 'dsh-board wait card-7 --timeout 600', 'subagent'),
+        ('Bash', 'toytask wait card-7 --timeout 600', 'subagent'),
         ('Bash', 'PYTHONPATH=. python -m clacoto.tool_.job_output job-3', 'subagent'),
         ('Bash', 'python3 -m claude_.session.claude_session_goal round 80503a4e', 'subagent'),
         ('Bash', 'sleep 30; journalctl --user --since "-35s" --no-pager', 'tools'),
@@ -93,12 +97,16 @@ def test_classify_the_named_shapes():
 
 def test_classify_reaches_through_the_setup_prefixes():
     """What the command DOES sits after `cd …&&`, `S=…;` and `timeout N` — the rules see it there."""
+    from clacoto.config_.config_setting import config_setting_set
+    config_setting_set({'retro.channels': [
+        {'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
+         'in': '^toytask (wait|answer)'}]})
     hidden = [
         # the scratchpad pattern: cd to a deep path, then the real work
         ('cd /tmp/claude-1000/-home-u-proj/80503a4e-0b02-4d5f-80aa-123a7ec4dfaa/scratchpad/wt && '
          'git push -q origin master', 'land'),
         # an env assignment chain, then a board launch whose --ask text is prose
-        ('S=/tmp/claude-1000/proj/sess/scratchpad && dsh-board new "$PWD" "recon" '
+        ('S=/tmp/claude-1000/proj/sess/scratchpad && toytask new "$PWD" "recon" '
          '--ask "Run the pytest suite and report"', 'subagent'),
         # a timeout wrapper over the sandbox test run
         ('cd ~/proj; set -a; . ./.env; set +a; timeout 1500 .venv/bin/pytest tests/ -q 2>&1 | tail',
@@ -107,7 +115,7 @@ def test_classify_reaches_through_the_setup_prefixes():
         ('cd /var/www/cashier-ai && timeout 900 bin/cai circleci_.circleci_board --wait 2>&1 | tail',
          'land'),
         # mkdir the scratchpad dir, then the board launch
-        ('mkdir -p /tmp/claude-1000/proj/sess/scratchpad/dsh && dsh-board new /var/www "x" --ask y',
+        ('mkdir -p /tmp/claude-1000/proj/sess/scratchpad/toy && toytask new /var/www "x" --ask y',
          'subagent'),
         # the CI poll loop hides behind the cd and answers land, not vcs, not wait
         ('cd ~/proj && for i in $(seq 1 60); do s=$(gh run list --limit 1 '
@@ -122,6 +130,9 @@ def test_cls_head_cuts_the_segments_keeps_the_rest():
     """The classify head: setup segments off (cd/env/wrapper), cut at 400 — an echo stays put."""
     assert tool_stats_time_cls_head({'command': 'cd /x && S=1 && timeout 9 pytest -q'}) == 'pytest -q'
     assert tool_stats_time_cls_head({'command': 'ls -la'}) == 'ls -la'
+    assert tool_stats_time_cls_head(
+        {'command': "export CLACOTO_RETRO_OUT='x; y'; cd /x && toytask new y"}) \
+        == 'toytask new y'
     assert tool_stats_time_cls_head({'file_path': '/x/y.py'}, '/x/y.py') == '/x/y.py'   # fallback
     long_head = tool_stats_time_cls_head({'command': 'cd /x && ' + 'a ' * 300})
     assert len(long_head) == TOOL_STATS_TIME_CLS_HEAD_LEN
@@ -129,9 +140,13 @@ def test_cls_head_cuts_the_segments_keeps_the_rest():
 
 def test_norm_head_the_grouping_key():
     """The top-N normaliser: prefixes off, first word(s), a subcommand kept for the named tools."""
+    from clacoto.config_.config_setting import config_setting_set
+    config_setting_set({'retro.channels': [
+        {'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
+         'in': '^toytask (wait|answer)'}]})
     assert tool_stats_time_norm_head('cd /home/u/proj && git status -sb') == 'git status'
-    assert tool_stats_time_norm_head('cd X 2>/dev/null || mkdir -p /t; dsh-board wait c1') \
-        == 'dsh-board wait'
+    assert tool_stats_time_norm_head('cd X 2>/dev/null || mkdir -p /t; toytask wait c1') \
+        == 'toytask wait'
     assert tool_stats_time_norm_head(
         'S=/tmp/scratch; PYTHONPATH=. python3 -m net_.net_who sweep') == 'python3 -m net_.net_who'
     assert tool_stats_time_norm_head('gh pr merge 41 --squash') == 'gh pr merge'
@@ -146,8 +161,8 @@ def test_classify_table_is_data_and_first_match_wins():
     assert {row[2] for row in TOOL_STATS_TIME_RULES} <= set(TOOL_STATS_TIME_ORDER)
     assert TOOL_STATS_TIME_RULES[-1] == ('', '', 'other')      # the catch-all stands last
     # a backgrounded pytest is TEST work, not a subagent wait: the launch line names pytest and
-    # nothing of the board — only a line that IS a board call (`dsh-board new … --ask "pytest…"`)
-    # reads as subagent, and there the board row stands before the tests rows
+    # nothing of the configured channel — only a line that IS a configured subagent call
+    # (`toytask new … --ask "pytest…"`) reads as subagent, and that row stands before tests
     assert (TOOL_STATS_TIME_ORDER.index('tests')
             < TOOL_STATS_TIME_ORDER.index('subagent'))
     assert tool_stats_time_classify('Bash', 'pytest -q') == 'tests'

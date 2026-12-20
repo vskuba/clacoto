@@ -1,0 +1,32 @@
+"""Stop hook: offer matured project tool candidates at a turn end, at most hourly.
+
+Search: creation hook Stop gate, project tool candidate ask, tool-new nudge hook.
+
+The work is `tool_loop_creation_nudge` (settings-driven, failure-soft); this module is the thin
+hook floor and the `HOOK` card. It blocks the stop with a short yes / later / never question and
+the ready task, never mid-task and never for a universal candidate.
+"""
+HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
+        'valve': 'CLAUDE_GATE_LOOP_PASS'}
+
+
+def claude_hook_gate_loop(event: dict) -> dict:
+    """The creation hook's Stop answer: a block with the ask, or `{}`.
+
+    Search: creation hook Stop entry, ask about project tool candidates at turn end.
+    """
+    from clacoto.tool_.tool_loop_creation import tool_loop_creation_nudge
+    return tool_loop_creation_nudge(event)
+
+
+if __name__ == '__main__':
+    import sys                                                      # noqa: E402 — stdlib, and only for the shim
+    from pathlib import Path                                        # noqa: E402
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))    # the layer root, when no launcher laid it
+    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+
+    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+
+    raise SystemExit(claude_hook_cli(claude_hook_gate_loop, HOOK))

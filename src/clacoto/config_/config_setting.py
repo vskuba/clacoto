@@ -69,7 +69,7 @@ CLACOTO_SETTINGS_WHO_MIGRATION = 'migration'
 # doorway still writes for one release (the change log merges both kinds).
 SETTING_SET_KIND = 'setting.set'
 # The kinds a row may declare; validation and the page control key on these.
-CONFIG_SETTING_KINDS = ('bool', 'int', 'float', 'enum')
+CONFIG_SETTING_KINDS = ('bool', 'int', 'float', 'enum', 'text', 'json')
 # The shape of a key: a lowercase namespace plus at least one lowercase member.
 _KEY_SHAPE = re.compile(r'^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$')
 # The sidecar walk of path-installed plugins (the dirs the channel ledger already documents).
@@ -97,7 +97,7 @@ class ConfigSetting:
     """One knob as the whole layer sees it: a declaration, never a stored value.
 
     key: the namespaced id (`memory.similarity`); the first segment is the owner namespace.
-    kind: `bool` / `int` / `float` / `enum`; it decides parsing, bounds and the page control.
+    kind: `bool` / `int` / `float` / `enum` / `text` / `json`; it decides parsing, bounds and the page control.
     bounds: the inclusive `(low, high)` pair for numbers; choices: the allowed spellings for `enum`.
     env: the variable that shadows the stored value (its name stands registered in `config_env`).
     tab/group/order: where the settings page shows the row (a plugin's tabs carry its own ids).
@@ -177,6 +177,70 @@ CLACOTO_SETTINGS_BASE: tuple = (
                        'the background spawn off.',
                   bounds=(300, 7200), step=60, unit='s', tab='report', order=10,
                   env='CLACOTO_STATS_REFRESH', owner='clacoto/clacoto_stats_cache.py'),
+    # The tool loop: subagent retro channels and the project-tool creation hook. A channel is
+    # data, never a name in the base: the default is the native Agent tool, the owner adds
+    # other tools and the command/path patterns that recognize their calls.
+    ConfigSetting(key='retro.channels', label='Subagent retro channels', kind='json',
+                  default=[{'name': 'native', 'tool': 'Agent', 'out': '', 'in': '',
+                            'out_field': 'prompt'}],
+                  help='Channels the retro contract rides: {tool, out, in} with a regular '
+                       'expression for the OUT command and the IN command or answer path; the '
+                       'default is the native Agent tool.',
+                  tab='retro', group='subagents', order=10,
+                  check='config_.config_retro:config_retro_channels_error',
+                  owner='clacoto/clacoto_retro.py'),
+    ConfigSetting(key='loop.enabled', label='Offer project tools at turn end', kind='bool',
+                  default=True,
+                  help='The creation hook asks about matured project-scope candidates at the '
+                       'end of a turn, at most every loop.ask_every minutes.',
+                  tab='retro', group='creation', order=20,
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.ask_every', label='Ask at most every', kind='int', default=60,
+                  help='Minutes between two creation-hook questions in one project session.',
+                  bounds=(1, 1440), step=5, unit='min', tab='retro', group='creation', order=30,
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.daily_max', label='Questions per day', kind='int', default=3,
+                  help='How many times one project session may be asked in a local day.',
+                  bounds=(1, 100), step=1, tab='retro', group='creation', order=40,
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.min_weight', label='Minimum candidate weight', kind='float',
+                  default=1.0,
+                  help='A CREATE candidate must reach this weight before the hook offers it.',
+                  bounds=(0.0, 1000.0), step=0.1, tab='retro', group='creation', order=50,
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.quiet_hours', label='Quiet hours', kind='text', default='',
+                  help='Local hours when the hook stays silent, e.g. 22:00-07:00; empty — no '
+                       'quiet window.',
+                  tab='retro', group='creation', order=60,
+                  check='config_.config_retro:config_retro_quiet_error',
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.create_min_occurrences', label='Create maturity: occurrences',
+                  kind='int', default=3,
+                  help='CREATE candidates need at least this many occurrences.',
+                  bounds=(1, 1000), step=1, tab='retro', group='creation', order=70,
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.create_min_sessions', label='Create maturity: sessions',
+                  kind='int', default=2,
+                  help='CREATE candidates need this many sessions, or loop.create_min_days '
+                       'distinct days, across the occurrences.',
+                  bounds=(1, 1000), step=1, tab='retro', group='creation', order=80,
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.create_min_days', label='Create maturity: days', kind='int',
+                  default=2,
+                  help='CREATE candidates need this many distinct days, or '
+                       'loop.create_min_sessions sessions.',
+                  bounds=(1, 1000), step=1, tab='retro', group='creation', order=90,
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.improve_min_occurrences', label='Improve maturity: occurrences',
+                  kind='int', default=3,
+                  help='IMPROVE candidates need at least this many occurrences.',
+                  bounds=(1, 1000), step=1, tab='retro', group='creation', order=100,
+                  owner='tool_/tool_loop_creation.py'),
+    ConfigSetting(key='loop.archive_days', label='Archive silent decisions after', kind='int',
+                  default=30,
+                  help='Days without a new signal before a decision is archived.',
+                  bounds=(1, 3650), step=1, unit='d', tab='retro', group='creation', order=110,
+                  owner='tool_/tool_loop_creation.py'),
 )
 
 
@@ -666,6 +730,13 @@ def _config_setting_env_value(row: ConfigSetting, env: dict) -> tuple:
     if row.kind == 'enum':
         fits = raw in (row.choices or ())
         return (raw if fits else None), raw, not fits
+    if row.kind == 'text':
+        return raw, raw, False
+    if row.kind == 'json':
+        try:
+            return json.loads(raw), raw, False
+        except ValueError:
+            return None, raw, True
     try:
         value = float(raw) if row.kind == 'float' else int(raw)
     except ValueError:
@@ -712,9 +783,29 @@ def _config_setting_coerce(row: ConfigSetting, value) -> tuple:
             fits = (isinstance(value, (int, float)) and not isinstance(value, bool)
                     and _config_setting_inside(row, got))
             return got, fits
+        if row.kind == 'text':
+            return value, isinstance(value, str)
+        if row.kind == 'json':
+            if isinstance(value, str):
+                value = json.loads(value)
+            json.dumps(value)
+            expected = type(row.default)
+            return value, (value is None or isinstance(value, expected))
         return value, value in (row.choices or ())
     except (TypeError, ValueError):
         return value, False
+
+
+def _config_setting_check(row: ConfigSetting, value) -> tuple:
+    """The optional cross-field `check` hook: (ok, message) with the row key in front."""
+    if not row.check:
+        return True, ''
+    try:
+        module_name, _, attr = row.check.partition(':')
+        message = getattr(importlib.import_module(module_name), attr)(value, {})
+    except Exception as err:                               # noqa: BLE001 — a broken check refuses
+        return False, f'{row.key}: the validator stumbled: {err}'
+    return (False, f'{row.key}: {message}') if message else (True, '')
 
 
 def _config_setting_validate(row: ConfigSetting, value) -> tuple:
@@ -723,14 +814,30 @@ def _config_setting_validate(row: ConfigSetting, value) -> tuple:
         return True, ''
     if row.kind == 'bool':
         if isinstance(value, bool):
-            return True, ''
+            return _config_setting_check(row, value)
         if isinstance(value, str) and value.strip().lower() in ('true', 'false', '1', '0',
                                                                 'yes', 'no', 'on', 'off'):
-            return True, ''
+            return _config_setting_check(row, value)
         return False, f'{row.key}: on or off expected, got {value!r}'
     if row.kind == 'enum':
-        return (True, '') if str(value) in (row.choices or ()) else \
-            (False, f'{row.key}: one of {" ".join(str(c) for c in row.choices or ())} expected')
+        if str(value) in (row.choices or ()):
+            return _config_setting_check(row, str(value))
+        return False, f'{row.key}: one of {" ".join(str(c) for c in row.choices or ())} expected'
+    if row.kind == 'text':
+        if not isinstance(value, str):
+            return False, f'{row.key}: text expected, got {value!r}'
+        return _config_setting_check(row, value)
+    if row.kind == 'json':
+        try:
+            if isinstance(value, str):
+                value = json.loads(value)
+            json.dumps(value)
+        except (TypeError, ValueError):
+            return False, f'{row.key}: JSON expected, got {value!r}'
+        expected = type(row.default)
+        if value is not None and not isinstance(value, expected):
+            return False, f'{row.key}: a JSON {expected.__name__} expected, got {type(value).__name__}'
+        return _config_setting_check(row, value)
     text = value.strip() if isinstance(value, str) else value
     try:
         if row.kind == 'float':
@@ -746,15 +853,7 @@ def _config_setting_validate(row: ConfigSetting, value) -> tuple:
         low, high = row.bounds
         return False, f'{row.key}: between {low} and {high}' \
                       f'{(" " + row.unit) if row.unit else ""} expected, got {got}'
-    if row.check:
-        try:
-            module_name, _, attr = row.check.partition(':')
-            message = getattr(importlib.import_module(module_name), attr)(value, {})
-        except Exception as err:                           # noqa: BLE001 — a broken check refuses
-            return False, f'{row.key}: the validator stumbled: {err}'
-        if message:
-            return False, f'{row.key}: {message}'
-    return True, ''
+    return _config_setting_check(row, got)
 
 
 def _config_setting_typed(row: ConfigSetting, value):
@@ -768,12 +867,20 @@ def _config_setting_typed(row: ConfigSetting, value):
     if row.kind == 'int':
         text = value.strip() if isinstance(value, str) else value
         return int(float(text)) if isinstance(text, float) else int(text)
+    if row.kind == 'text':
+        return str(value)
+    if row.kind == 'json':
+        return json.loads(value) if isinstance(value, str) else value
     return str(value)
 
 
 def _setting_spelling(value, kind: str) -> str:
     """The value as a human reads it on the CLI: bools answer on/off, the rest is itself."""
-    return {True: 'on', False: 'off'}.get(value, value) if kind == 'bool' else value
+    if kind == 'bool':
+        return {True: 'on', False: 'off'}.get(value, value)
+    if kind == 'json':
+        return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+    return value
 
 
 def _setting_line(key: str, row: dict) -> str:

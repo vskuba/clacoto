@@ -44,6 +44,9 @@ import sys
 # Level 5 added the read-only accessor seam the pickers read without importing the private
 # constants (`file_walk_defaults`, `image_font_pick_defaults`, `clacoto_report_dir`) and the
 # one public bootstrap an extension calls to put the base on the path (`clacoto_path_bootstrap`).
+# Level 14 added the tool-loop retro contract: the instruction, the parser, the content hash and
+# the OUT env reader (`clacoto_retro_*`), so a subagent plugin imports the one contract instead of
+# keeping a copy of its own.
 # Level 6 added the shared loopback-server gate (`http_guard_token`, `http_guard_allow` — the
 # token-file and origin-allowlist mechanics the extension page servers copied between
 # themselves) and the subscription same-account sign (`claude_subscription_same` — the
@@ -75,7 +78,7 @@ import sys
 # settings store (key registry, precedence, the sparse file) answers through the core side, so a
 # settings page reads every knob with its source and stores a validated change as one
 # `setting.set` journal event (`config_/config_setting.py`, the universal store beneath).
-CLACOTO_API_LEVEL = 13
+CLACOTO_API_LEVEL = 14
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -116,6 +119,14 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_slots_set',
     'clacoto.clacoto.clacoto_report:clacoto_report_summary',
     'clacoto.clacoto.clacoto_report:clacoto_report_usage_apply',
+    'clacoto.clacoto.clacoto_retro:CLACOTO_RETRO_ASK',
+    'clacoto.clacoto.clacoto_retro:CLACOTO_RETRO_KEYS',
+    'clacoto.clacoto.clacoto_retro:clacoto_retro_extract',
+    'clacoto.clacoto.clacoto_retro:clacoto_retro_hash',
+    'clacoto.clacoto.clacoto_retro:clacoto_retro_instruction',
+    'clacoto.clacoto.clacoto_retro:clacoto_retro_normalize',
+    'clacoto.clacoto.clacoto_retro:clacoto_retro_out_instruction',
+    'clacoto.clacoto.clacoto_retro:clacoto_retro_parse',
     'clacoto.clacoto.clacoto_settings:clacoto_settings_set',
     'clacoto.clacoto.clacoto_settings:clacoto_settings_state',
     'clacoto.clacoto.clacoto_stats_cache:clacoto_report_dir',

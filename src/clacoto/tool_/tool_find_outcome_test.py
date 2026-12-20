@@ -73,6 +73,10 @@ def test_late_different_tool_is_unclear(tmp_path):
 
 def test_transcript_categories(transcripts, tmp_path):
     """No tool ran → the transcript's next actions classify the outcome, one category per kind."""
+    from clacoto.config_.config_setting import config_setting_set
+    config_setting_set({'retro.channels': [
+        {'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
+         'in': '^toytask (wait|answer)'}]})
     cases = [
         ([_use('Edit', NOW - 3500)], 'own_code'),
         ([_use('Write', NOW - 3500)], 'own_code'),
@@ -81,7 +85,7 @@ def test_transcript_categories(transcripts, tmp_path):
         ([_use('WebSearch', NOW - 3500)], 'web'),
         ([_use('Agent', NOW - 3500)], 'subagent'),
         ([_use('Task', NOW - 3500)], 'subagent'),
-        ([_use('Bash', NOW - 3500, {'command': 'dsh-board new'})], 'subagent'),
+        ([_use('Bash', NOW - 3500, {'command': 'toytask new'})], 'subagent'),
         ([_text(NOW - 3500)], 'answer'),
         ([], 'nothing'),
     ]

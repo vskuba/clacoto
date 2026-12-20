@@ -783,6 +783,31 @@ def _gather_signals() -> tuple:
             seen.add(key)
             out.append(normalized)
         row['rows'] = count
+    # The core's own retro store: the IN hook ingests subagent retro blocks as decision
+    # signals, never as trusted memory. It rides beside the plugins' providers and is deduped
+    # by the same record key below.
+    try:
+        from clacoto.tool_.tool_retro_signal import tool_retro_signal_rows
+        batch = tool_retro_signal_rows()
+    except Exception:  # noqa: BLE001 — a broken core store contributes nothing
+        batch = []
+    if batch:
+        row = {'name': 'retro', 'mode': 'core store', 'ref': 'tool_/tool_retro_signal.py',
+               'rows': 0, 'call_ok': True, 'error': ''}
+        report.append(row)
+        count = 0
+        for record in batch:
+            normalized = _signal_normalize(record)
+            if normalized is None:
+                continue
+            count += 1
+            key = (normalized['source'], normalized['ts'], normalized['kind'],
+                   normalized['what'], normalized['card'], normalized['minutes'])
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(normalized)
+        row['rows'] = count
     if not providers:
         # The fallback for a checkout that lays the floors on the path: the harness walk.
         rows, harness_report = _gather_signals_harness(seen)

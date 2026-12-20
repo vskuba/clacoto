@@ -21,7 +21,9 @@ regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`../../doc
 | [`claude_hook_gate_code_review.py`](claude_hook_gate_code_review.md) | `Write`, `Edit`, `MultiEdit` | Checkpoint for review after an edit: the code is cut into three files — compare it with the rules. |
 | [`claude_hook_gate_deploy.py`](claude_hook_gate_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let it through with failed checks. |
 | [`claude_hook_gate_find_first.py`](claude_hook_gate_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" gate: code is not written and prod is not visited until the session asked the search. |
+| `claude_hook_gate_loop.py` | — | Stop hook: offer matured project tool candidates at a turn end, at most hourly. |
 | `claude_hook_gate_outcome.py` | — | The search-memory confirmation gate on Stop: an unconfirmed outcome draft holds the turn once, |
+| `claude_hook_gate_retro_out.py` | — | PreToolUse OUT hook: append the one retro contract to a configured subagent channel. |
 | [`claude_hook_gate_shared_tmp.py`](claude_hook_gate_shared_tmp.md) | `Bash` | The gate before deleting from the shared temp roots: `rm -rf /tmp/...` that sweeps other sessions' live roots is refused, and the session's own scratch is shown. |
 | [`claude_hook_gate_stray_file.py`](claude_hook_gate_stray_file.md) | `Bash` | The stray-file gate: temp output belongs in /tmp, not in the project root. |
 | [`claude_hook_gate_test_sandbox.py`](claude_hook_gate_test_sandbox.md) | `Bash` | The gate before a test run: a pytest command that does not go through the sandbox is held, and the right command is shown. |

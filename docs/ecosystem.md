@@ -602,7 +602,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **13**.
+API level: **14**.
 
 | Name | Address |
 |---|---|
@@ -640,6 +640,14 @@ API level: **13**.
 | `clacoto_report_slots_set` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_summary` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_usage_apply` | `clacoto.clacoto.clacoto_report` |
+| `CLACOTO_RETRO_ASK` | `clacoto.clacoto.clacoto_retro` |
+| `CLACOTO_RETRO_KEYS` | `clacoto.clacoto.clacoto_retro` |
+| `clacoto_retro_extract` | `clacoto.clacoto.clacoto_retro` |
+| `clacoto_retro_hash` | `clacoto.clacoto.clacoto_retro` |
+| `clacoto_retro_instruction` | `clacoto.clacoto.clacoto_retro` |
+| `clacoto_retro_normalize` | `clacoto.clacoto.clacoto_retro` |
+| `clacoto_retro_out_instruction` | `clacoto.clacoto.clacoto_retro` |
+| `clacoto_retro_parse` | `clacoto.clacoto.clacoto_retro` |
 | `clacoto_settings_set` | `clacoto.clacoto.clacoto_settings` |
 | `clacoto_settings_state` | `clacoto.clacoto.clacoto_settings` |
 | `clacoto_report_dir` | `clacoto.clacoto.clacoto_stats_cache` |

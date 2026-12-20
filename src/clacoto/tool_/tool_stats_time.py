@@ -24,7 +24,7 @@ label and its palette kind. `model` and `human` are gaps; the rest are tool call
 | `human`    | human wait — a gap that ends at a real human prompt, counted up to the cap |
 | `tests`    | the suite: pytest, `tests_.tests_sandbox`, `deploy_integrate`'s test step, phpunit/jest/go test |
 | `land`     | landing, integrate and deploy: `deploy_integrate` outside the test step, `deploy_*`/`release_*` scripts, `git push`/`merge`/`worktree`, `gh pr merge`, `gh run watch`, `circleci_*` |
-| `subagent` | waiting on another agent: the `Agent`/`Task` tool, `dsh-board` (wait/working/new/ask), `job_output`, a board goal read |
+| `subagent` | waiting on another agent: the `Agent`/`Task` tool, a configured subagent command, `job_output`, a session goal read |
 | `poll`     | a bare wait: `sleep`, an `until`/poll loop, `tail -f`, a `*watch*.sh` / `*wait*.py` script |
 | `vcs`      | the rest of version control: `git status`/`diff`/`log`/`add`/`commit`/`fetch`, `gh pr view`, `gh auth` |
 | `tools`    | a Clacoto tool run: `cct …`, `bin/cai`, a `python -m <pkg>_…` module, db/logs/redis queries |
@@ -48,7 +48,7 @@ that reads it, and `tool_stats_time_test.py` pins it on fixtures.
 
 The Bash rows are searched over the CLASSIFY head (`tool_stats_time_cls_head`), not the 72-character
 display head the ops table carries: the real work of a session command usually hides behind a
-prefix — `cd /tmp/claude-1000/<project>/<session>/scratchpad && dsh-board new …`, `S=…; for i in
+prefix — `cd /tmp/claude-1000/<project>/<session>/scratchpad && <subagent command> …`, `S=…; for i in
 …; do gh run list …` — so the prefixes are stripped and a longer slice is searched, or 80 % of the
 board launches, CI watches and test suites would read as anonymous `cd`/`S=` shell work.
 
@@ -59,7 +59,7 @@ consecutive rows is credited to exactly one category — never to a tool AND to 
 
 * **Parallel tool calls** in one assistant row share the gap to their results: it is split evenly
   between them, so the sum of the parts is the wall time, not twice of it.
-* **A background task** (`run_in_background`, a `dsh-board wait`, a subagent) is never counted for
+* **A background task** (`run_in_background`, a configured subagent wait, a subagent) is never counted for
   the whole time it was alive — only for the stretch the session actually waited on it: the gap that
   ends at its completion (the `tool_result`, or the `<task-notification>` row naming its
   `tool-use-id`). What the session did while it ran is credited to THAT work.
@@ -86,6 +86,7 @@ from datetime import datetime
 from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_index
+from clacoto.config_.config_retro import config_retro_channel_command_match
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_project_for_cwd,
                                            _tool_stats_slot, _tool_stats_top_words)
 
@@ -131,6 +132,10 @@ TOOL_STATS_TIME_COLS = len(TOOL_STATS_TIME_ORDER) + 2
 TOOL_STATS_TIME_SPAN = len(TOOL_STATS_TIME_ORDER)       # the counted seconds
 TOOL_STATS_TIME_IDLE = len(TOOL_STATS_TIME_ORDER) + 1   # the seconds past the cap
 
+# The argument pattern that stands for the user's configured subagent channels: a shell call
+# whose command matches any `retro.channels` row is a SUBAGENT launch (the base names no system).
+TOOL_STATS_TIME_CHANNEL_ARGS = '__clacoto_retro_channel__'
+
 # The classifier: rows `(tool pattern, argument pattern, category)`, checked IN ORDER, first match
 # wins. The tool pattern is a full match of the transcript's tool name, the argument pattern is
 # searched over the CLASSIFY head of a Bash call (`tool_stats_time_cls_head`: prefix segments
@@ -152,10 +157,10 @@ TOOL_STATS_TIME_RULES = (
     ('WebFetch|WebSearch', '', 'web'),
     ('Task|Agent', '', 'subagent'),
     ('AskUserQuestion', '', 'human'),
-    # the board first of all command rows: a launch line carries a whole task brief in `--ask`,
-    # and that prose must not be mistaken for the work of the line itself
-    ('Bash|bash', r'\bdsh[- _]board\b|\bjob_output\b|\bjob (?:output|kill)\b|\bdsh job\b'
-                  r'|\bdsh_wait\b|claude_session_goal', 'subagent'),
+    # configured channels and background jobs first of all command rows: a launch line carries
+    # a whole task brief in `--ask`, and that prose must not be mistaken for the work of the line
+    ('Bash|bash', TOOL_STATS_TIME_CHANNEL_ARGS, 'subagent'),
+    ('Bash|bash', r'\bjob_output\b|\bjob (?:output|kill)\b|claude_session_goal', 'subagent'),
     ('Bash|bash', r'(?:^|[\s;&(])(?:\S*/)?pytest\b|tests_\.tests_sandbox|clacoto\.tests_'
                   r'|\bpytest_sandbox\b|-m\s+unittest\b', 'tests'),
     ('Bash|bash', r'\bphpunit\b|\bpest\b|artisan test|\bgo test\b|\bjest\b'
@@ -190,7 +195,9 @@ TOOL_STATS_TIME_RULES = (
 )
 # The compiled view of the table (built once at import): (tool regex, argument regex, category).
 _TIME_RULES_COMPILED = tuple(
-    (re.compile(tool) if tool else None, re.compile(args, re.I) if args else None, cat)
+    (re.compile(tool) if tool else None,
+     TOOL_STATS_TIME_CHANNEL_ARGS if args == TOOL_STATS_TIME_CHANNEL_ARGS
+     else (re.compile(args, re.I) if args else None), cat)
     for tool, args, cat in TOOL_STATS_TIME_RULES)
 
 # A wait longer than this counts up to the cap; the rest is nobody's work (`hr_wait`). A session
@@ -201,7 +208,7 @@ TOOL_STATS_TIME_MODEL_CAP = 3600.0
 # The argument head the op table shows (and the cache stores): one line, cut short.
 TOOL_STATS_TIME_HEAD_LEN = 72
 # The CLASSIFY head of a Bash call: longer than the display head and with the setup prefixes cut
-# off, so the keyword rows reach the work a command actually does (`cd <scratchpad> && dsh-board
+# off, so the keyword rows reach the work a command actually does (`cd <scratchpad> && subagent command
 # new …`, `S=…; timeout 900 bin/cai …`). It is matched, never stored — the privacy line above the
 # cache is the display head, not this one.
 TOOL_STATS_TIME_CLS_HEAD_LEN = 400
@@ -212,10 +219,13 @@ _TIME_SETUP_SEGMENT = re.compile(r'^(?:(?:mkdir|touch|rm)\s+(?:-\S+\s+)*(?:"[^"]
                                  r'[^\s;&|]+)(?:\s+[^\s;&|]+)?\s*(?:&&|\|\||;)\s*)+')
 _TIME_ENV_SEGMENT = re.compile(r'^(?:[A-Za-z_]\w*=(?:"[^"]*"|\'[^\']*\'|\$[({][^)}]*[)}]|'
                                r'[^\s;&|]*)(?:\s*[;&|]+\s*|\s+))+')
+# The OUT hook exports the retro marker before the real command; `export` is setup too.
+_TIME_EXPORT_SEGMENT = re.compile(r'^export\s+(?:[A-Za-z_]\w*(?:=(?:"[^"]*"|\'[^\']*\'|'
+                                  r'\$[({][^)}]*[)}]|[^\s;&|]*))?\s*)+(?:[;&|]+\s*|\s+)')
 _TIME_WRAP_SEGMENT = re.compile(r'^(?:time|timeout\s+\S+|nohup|nice|setsid|env|command)'
                                 r'\s+(?:--?\S+\s+)*')
 # The first words whose subcommand belongs in the group key of the top-N table.
-_TIME_NORM_TWO = ('git', 'gh', 'dsh-board', 'dsh', 'cct', 'cargo', 'docker', 'npm', 'npx', 'uv',
+_TIME_NORM_TWO = ('git', 'gh', 'cct', 'cargo', 'docker', 'npm', 'npx', 'uv',
                   'pip', 'pip3', 'poetry', 'kubectl', 'systemctl', 'service', 'composer', 'make')
 # Ops kept per session in the cache — the page's table takes the longest of these over the window.
 TOOL_STATS_TIME_OPS_PER_SESSION = 8
@@ -245,7 +255,7 @@ def tool_stats_time_cls_head(input_value, fallback: str = '') -> str:
 
     Search: classify head of a bash command, strip cd prefix, what did this compound command do.
 
-    A session command names its real work AFTER its setup (`cd <scratchpad> && dsh-board new …`,
+    A session command names its real work AFTER its setup (`cd <scratchpad> && <subagent command> …`,
     `S=…; timeout 900 bin/cai …`); the display head (72 characters) hides it. The result is a
     classifier input, not a page value — only the display head is cached, so nothing longer ships.
     """
@@ -255,7 +265,8 @@ def tool_stats_time_cls_head(input_value, fallback: str = '') -> str:
     text = ' '.join(command.split())[:2 * TOOL_STATS_TIME_CLS_HEAD_LEN]
     for _ in range(8):                       # segments come in runs: cd A && B=1 && timeout 9 cmd
         before = text
-        for pattern in (_TIME_CD_SEGMENT, _TIME_SETUP_SEGMENT, _TIME_ENV_SEGMENT, _TIME_WRAP_SEGMENT):
+        for pattern in (_TIME_CD_SEGMENT, _TIME_SETUP_SEGMENT, _TIME_ENV_SEGMENT,
+                        _TIME_EXPORT_SEGMENT, _TIME_WRAP_SEGMENT):
             match = pattern.match(text)
             if match and match.end() < len(text):
                 text = text[match.end():]
@@ -269,11 +280,12 @@ def tool_stats_time_norm_head(command: str) -> str:
 
     Search: normalise bash command for grouping, first word of a command, git/gh subcommand key.
 
-    `cd X && pytest -q …` → `pytest`; `git -c … commit -m …` → `git commit`; `dsh-board wait …` →
-    `dsh-board wait`; a `.venv/bin/python -m tool_.tool_find` keeps its module. A leading `/` or a
+    `cd X && pytest -q …` → `pytest`; `git -c … commit -m …` → `git commit`; a configured
+    subagent command keeps its first two words; a `.venv/bin/python -m tool_.tool_find` keeps its module. A leading `/` or a
     path is cut to its basename so the same tool groups together across repositories.
     """
-    words = tool_stats_time_cls_head({'command': command}).split(' ')
+    head = tool_stats_time_cls_head({'command': command})
+    words = head.split(' ')
     if not words or not words[0]:
         return ''
     first = words[0].split('/')[-1] if '/' in words[0] else words[0]
@@ -284,6 +296,8 @@ def tool_stats_time_norm_head(command: str) -> str:
         keep.append(words[1])
         if first == 'gh' and words[1] in ('pr', 'run', 'repo') and len(words) > 2:
             keep.append(words[2])
+    elif len(words) > 1 and config_retro_channel_command_match(head):
+        keep.append(words[1])
     elif first == 'bash' and words[1:2] in (['-c'], ['-lc']) and len(words) > 2:
         keep = [first, words[2].strip('"\'|;&')]
     return ' '.join(keep)
@@ -306,6 +320,10 @@ def tool_stats_time_classify(tool: str, args: str = '') -> str:
     args = str(args or '')
     for tool_re, arg_re, cat in _TIME_RULES_COMPILED:
         if tool_re and not tool_re.fullmatch(tool):
+            continue
+        if arg_re == TOOL_STATS_TIME_CHANNEL_ARGS:
+            if config_retro_channel_command_match(args):
+                return cat
             continue
         if arg_re and not arg_re.search(args):
             continue

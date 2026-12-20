@@ -300,14 +300,32 @@ def test_the_apply_hook_is_the_journaling_entrance(tmp_path, monkeypatch, capsys
 # ------------------------------------------------------------------------- the shipped registry
 
 def test_the_base_rows_are_the_seams_the_card_named():
-    """The three base rows: the keys, env names, defaults and tabs the proposal fixes."""
+    """The base rows: the original three seams and the tool-loop settings."""
     rows = {row.key: row for row in CLACOTO_SETTINGS_BASE}
-    assert set(rows) == {'memory.similarity', 'tests.slots', 'report.refresh_s'}
+    assert set(rows) == {'memory.similarity', 'tests.slots', 'report.refresh_s',
+                         'retro.channels', 'loop.enabled', 'loop.ask_every',
+                         'loop.daily_max', 'loop.min_weight', 'loop.quiet_hours',
+                         'loop.create_min_occurrences', 'loop.create_min_sessions',
+                         'loop.create_min_days', 'loop.improve_min_occurrences',
+                         'loop.archive_days'}
     assert rows['memory.similarity'].env == 'CLACOTO_MEMORY_SIMILARITY'
     assert rows['memory.similarity'].default == 0.80
     assert rows['tests.slots'].tab == 'tests'
     assert rows['report.refresh_s'].env == 'CLACOTO_STATS_REFRESH'
     assert rows['report.refresh_s'].default == 900
+    assert rows['retro.channels'].kind == 'json'
+    assert rows['retro.channels'].default == [{'name': 'native', 'tool': 'Agent', 'out': '',
+                                               'in': '', 'out_field': 'prompt'}]
+    assert rows['loop.enabled'].default is True
+    assert rows['loop.ask_every'].default == 60
+    assert rows['loop.daily_max'].default == 3
+    assert rows['loop.min_weight'].default == 1.0
+    assert rows['loop.quiet_hours'].kind == 'text'
+    assert rows['loop.create_min_occurrences'].default == 3
+    assert rows['loop.create_min_sessions'].default == 2
+    assert rows['loop.create_min_days'].default == 2
+    assert rows['loop.improve_min_occurrences'].default == 3
+    assert rows['loop.archive_days'].default == 30
 
 
 def _spy(seen, unused):

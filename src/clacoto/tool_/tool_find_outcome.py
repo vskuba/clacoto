@@ -14,7 +14,7 @@ task NEXT in the same session, from the find until the next find or a gap
 * a different tool ran but fails that time/affinity test → ``unclear`` (?) — grey, NOT a ranking miss;
 * no tool ran → the Claude transcript's next actions classify it: Edit/Write of code → ``own_code``,
   a Bash not through cct/clacoto → ``shell``, WebFetch/WebSearch → ``web``, a subagent
-  (Agent/Task/dsh-board) → ``subagent``, only assistant text → ``answer``, nothing at all → ``nothing``.
+  (Agent/Task/a configured subagent command) → ``subagent``, only assistant text → ``answer``, nothing at all → ``nothing``.
 
 Only ``used`` (the found tool itself ran) is a verified outcome. ``other`` is an inference — a
 different tool that ran soon and in the same namespace might have solved the task, but the journal
@@ -30,7 +30,7 @@ not read again — that cache holds categories and timestamps, never a learned o
 masks into Do/Look before anything is stored. The classification stays here, one source of truth.
 
 Privacy: only the category, the tool names and the timestamps leave this module in the persisted
-cache. A Bash command is inspected to tell cct/clacoto and dsh-board from ordinary shell work, but
+cache. A Bash command is inspected to tell cct/clacoto and a configured subagent command from ordinary shell work, but
 only the resulting category is cached — never a command body, a file content or a transcript text.
 The window-actions reader returns inputs in memory only; its caller masks values to placeholders
 before any storage (design P6, `docs/search_memory.md`).
@@ -45,6 +45,8 @@ from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import (claude_session_transcript_index,
                                                                claude_session_transcript_path)
+from clacoto.config_.config_retro import config_retro_channel_command_match
+from clacoto.tool_.tool_stats_time import tool_stats_time_cls_head
 from clacoto.tool_.tool_usage import tool_usage_name_key
 
 # The window after a find: until the next find of the session or this many minutes, whichever first.
@@ -317,8 +319,9 @@ def _outcome_read(path: str) -> list:
 def _outcome_tool_category(name: str, tool_input: dict) -> str:
     """An assistant tool_use → its outcome category, or '' for a read-only/other tool that solves nothing.
 
-    A Bash command is inspected only to classify it: dsh-board → a subagent, a cct/clacoto invocation
-    → '' (a tool run, journaled elsewhere), anything else → shell. The command text is never stored.
+    A Bash command is inspected only to classify it: a configured subagent channel → a subagent,
+    a cct/clacoto invocation → '' (a tool run, journaled elsewhere), anything else → shell. The
+    command text is never stored.
     """
     if name in _OUTCOME_CODE_TOOLS:
         return 'code'
@@ -327,8 +330,8 @@ def _outcome_tool_category(name: str, tool_input: dict) -> str:
     if name in _OUTCOME_AGENT_TOOLS:
         return 'agent'
     if name == 'Bash':
-        command = str(tool_input.get('command') or '')
-        if 'dsh-board' in command:
+        command = tool_stats_time_cls_head(tool_input)
+        if config_retro_channel_command_match(command):
             return 'agent'
         if _outcome_is_clacoto_command(command):
             return ''
