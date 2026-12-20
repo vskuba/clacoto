@@ -1477,9 +1477,13 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
                 runs[p] = runs.get(p, 0) + (by_proj.get(p) or {}).get('runs', 0)
         return sum(1 for v in runs.values() if v > 0)
     if w.get('agg') == 'keys':
+        # the keys of an item map whose row slot is positive: slot 0 by default (a row that is
+        # a bare number counts as its own slot 0), `slot` names another position — the Deploy
+        # landed-branches tile counts the `ok` slot of `branches`, not the `runs` one
         merged = agg['items'].get(w.get('items'), {})
+        slot = int(w.get('slot') or 0)
         return sum(1 for row in merged.values()
-                   if (row[0] if isinstance(row, list) else row) > 0)
+                   if (((row[slot] if slot < len(row) else 0) if isinstance(row, list) else row) or 0) > 0)
     if w.get('agg') == 'candidates':
         # executed sequences whose interval count reaches the threshold, that the search does not
         # assemble (the static `assembled` flag) and that the person has not marked "not needed"
@@ -3253,6 +3257,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'info': 'carried forward — a repo not measured again keeps its last height',
              'style': 'stack', 'empty': True,
              'series_by': {'metric': 'lint_debt_total', 'top': 5, 'rest': 'other repos'},
+             'sum_note': 'debt summed over days (area), not the current debt',
              'totals': [{'label': 'Debt now', 'metric': 'lint_debt_total', 'agg': 'last',
                          'delta': 'abs'}]},
             # Who pays it off: each repo's line starts at 0 on its first measurement day; a flat
@@ -3382,9 +3387,13 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                      'each gate’s own declared rule — delegate, wait and deploy ask for their '
                      'own action'},
             {'type': 'table', 'id': 'gates_table', 'title': 'Gates', 'items': 'gates',
-             'groups': 'kind', 'info': 'grouped by what the gate asks the agent to do',
+             'groups': 'kind',
+             'info': 'grouped by what the gate asks the agent to do · Asks counts gate decisions '
+                     'with verdict=ask only; a hook block (the loop gate) is journaled as a '
+                     'deny or a cancel-once — the deny reads under Denies, the cancel-once '
+                     'under Cancel-once (a cancel is not a deny), never under Asks',
              'columns': [{'label': 'Gate', 'key': 'key'},
-                         {'label': 'Asks', 'key': 1},
+                         {'label': 'Gate asks', 'key': 1},
                          {'label': 'Denies', 'key': 0, 'delta': True},
                          {'label': 'Cancel-once', 'key': 2, 'phone_hide': True},
                          {'label': 'Valves', 'key': 4},
@@ -3418,6 +3427,9 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                 'is followed when the delegation happened, not when someone searched',
                 'Searched within 10 min is shown as the sub-line only: it is the right measure '
                 'for search gates, the wrong promise for the rest',
+                'Asks counts gate decisions with verdict=ask only; a hook block (the creation '
+                'loop gate) is journaled as a deny or a cancel-once (a cancel is not a deny) '
+                '— it reads in the loop row under Denies or Cancel-once, never under Asks',
                 'Valve right after a deny: an allow released within 10 min of a deny of the same '
                 'gate in the same session — the false-positive signal the owner asked to see',
                 'Budgets: checks are measured against the budget the registry declares; p50/p95 '
@@ -3458,8 +3470,14 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'sub': {'and': 'fail_plain', 'and_label': 'without a reason'},
              'anchor': 'reasons_bars', 'goal': goals['fail_reasoned']},
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'place': _TILE_PLACE,
-             'metric': 'runs', 'sub': {'of': 'lands', 'of_label': 'landed heads'},
+             'metric': 'runs', 'sub': {'and': 'lands', 'and_label': 'land steps'},
              'spark': {'metric': 'runs'}, 'anchor': 'runs_day'},
+            {'type': 'kpi', 'id': 'landed_branches', 'label': 'Landed branches',
+             'place': _TILE_PLACE, 'agg': 'keys', 'items': 'branches', 'slot': 1,
+             'sub': {'and': 'lands', 'and_label': 'land steps'},
+             'tip': 'distinct branch names carried by OK runs — one branch once, however many '
+                    'runs landed it',
+             'anchor': 'branches_table'},
             {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
              'place': {'h': 10, 'fit': True}, 'info': 'worst first · a line opens its block',
              'clear': 'All clear',
@@ -3473,7 +3491,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                               {'items': 'reasons', 'slot': 0, 'label': 'Top reason'}]},
                 {'id': 'stuck', 'page': 'deploy', 'short': 'a repo that never lands',
                  'check': 'no_lands', 'min_runs': 3,
-                 'text': '{name}: {t} integrate runs in the window, none landed a head',
+                 'text': '{name}: {t} integrate runs in the window, no land step succeeded',
                  'clear': 'every repo that runs also lands'},
                 {'id': 'reasons', 'tile': 'fail_reasoned', 'page': 'deploy',
                  'short': 'failures without a reason', 'num': 'fail_plain', 'den': 'steps_fail',
@@ -3487,7 +3505,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'compare': True, 'empty': True,
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
                         {'label': 'Failed', 'metric': 'fail_runs', 'kind': 'failure'}],
-             'tip_extra': {'metric': 'lands', 'label': 'landed heads'},
+             'tip_extra': {'metric': 'lands', 'label': 'land steps'},
              'totals': [{'label': 'Runs', 'metric': 'runs', 'delta': 'pct'},
                         {'label': 'Landed', 'num': 'ok_runs', 'den': 'runs', 'format': 'pct',
                          'delta': 'pp'}]},
@@ -3517,6 +3535,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                          {'label': 'p95 sec', 'stat': 'p95', 'format': 'sec'},
                          {'label': 'Runs per day', 'spark': 0}]},
             {'type': 'table', 'id': 'branches_table', 'title': 'Branches', 'items': 'branches',
+             'info': 'distinct branch names the runs named · OK counts the runs of that branch '
+                     'that landed',
              'columns': [{'label': 'Branch', 'key': 'key'}, {'label': 'Runs', 'key': 0},
                          {'label': 'OK', 'key': 1}, {'label': 'Failed', 'key': 2}]},
             {'type': 'console', 'id': 'faillog', 'title': 'Failing steps · reason + error tail',
@@ -3529,9 +3549,12 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                 'A run is the step rows of one deploy_integrate call (the run id the journal '
                 'carries since the data fix of 20.12); it is OK when no step failed; skipped '
                 'steps are counted but carry no duration',
-                'Landed heads count successful land steps. Whether a landed commit was later '
-                'pushed is not journaled, so the page never claims it; a repo whose runs never '
-                'land reads on the stuck flag — a dry/probe profile is a legitimate reason',
+                'Land steps count the OK rows of the land step — a batch run can land more than '
+                'one head, so land steps can exceed runs; Landed branches counts the distinct '
+                'branch names carried by OK runs (the Branches table). Whether a landed commit '
+                'was later pushed is not journaled, so the page never claims it; a repo whose '
+                'runs never land reads on the stuck flag — a dry/probe profile is a legitimate '
+                'reason',
                 'Canonical landing runs through deploy_integrate only; the retired dsh-board '
                 'land route left no journal, so it is simply not counted anywhere']},
         ]},

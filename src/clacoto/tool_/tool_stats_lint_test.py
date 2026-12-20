@@ -76,6 +76,11 @@ def test_code_lint_section_carries_the_total_trend(tmp_path, monkeypatch):
     cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
     trend = next(w for w in cl['widgets'] if w['id'] == 'debt_day')
     assert trend['style'] == 'stack' and trend['series_by']['metric'] == 'lint_debt_total'
+    # the legend's window sums are an area, labelled as such; the CURRENT debt rides the totals
+    # row (the last value per repo, `agg: 'last'`) and the Lint debt now tile
+    assert 'summed over days' in trend['sum_note']
+    assert trend['totals'] == [{'label': 'Debt now', 'metric': 'lint_debt_total',
+                                'agg': 'last', 'delta': 'abs'}]
     day = sorted(cl['data'])[-1]
     assert cl['data'][day]['clacoto']['lint_debt_total'] == 642 + 1955
 

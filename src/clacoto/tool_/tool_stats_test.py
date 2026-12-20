@@ -969,6 +969,36 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     assert meta['deploy']['follow'] == 'deploy_integrate' and meta['deploy']['kind'] == 'redirect'
 
 
+def test_hooks_page_names_gate_asks_and_puts_a_hook_block_under_denies(tmp_path):
+    """The ask column counts gate decisions with verdict=ask only — the creation hook's block is
+    journaled deny/cancel-once and stands in the loop row's Denies / Cancel-once, never as an
+    ask; the column label, the table info and the goals say so."""
+    model = _model_j(tmp_path)
+    hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
+    table = next(w for w in hooks['widgets'] if w.get('id') == 'gates_table')
+    assert {'label': 'Gate asks', 'key': 1} in table['columns']
+    assert not any(c.get('label') == 'Asks' for c in table['columns'])
+    assert 'verdict=ask' in table['info'] and 'loop' in table['info']
+    assert 'cancel-once' in table['info'] and 'Denies' in table['info']
+    goals = next(w for w in hooks['widgets'] if w.get('id') == 'hooks_goals')
+    assert any('verdict=ask' in line and 'loop' in line for line in goals['lines'])
+
+    def gate(name, verdict, t):
+        return {'v': 1, 't': t, 'kind': 'gate.decision', 'session': 's1', 'project': 'proj',
+                'cwd': str(tmp_path / 'proj'),
+                'payload': {'gate': name, 'verdict': verdict, 'event': 'Stop', 'key': '',
+                            'valve_used': ''}}
+
+    journal = _write(tmp_path, 'loop_journal.jsonl', [
+        gate('loop', 'deny', NOW - 300),
+        gate('loop', 'cancel_once', NOW - 200)])
+    model = _model_j(tmp_path, journal_path=journal)
+    agg = _tool_stats_aggregate(model, 'hooks', model['days'])
+    # model 34: a cancel-once is the gate's one cancel, not a deny — it never joins slot 0.
+    assert agg['items']['gates']['loop'][:3] == [1, 0, 1]     # deny, ask, cancel-once
+    assert agg['metrics'].get('asks', 0) == 0
+
+
 def test_model_deploy_run_ids_split_back_to_back_runs(tmp_path):
     """Data bug 9: steps sharing a `run` id group as one integration; two ids are two runs —
     even a minute apart. The legacy rows (no id) keep the old gap rule untouched."""
@@ -1055,6 +1085,54 @@ def test_model_deploy_branches(tmp_path):
     assert agg['items']['branches']['dsh/card-7'] == [1, 1, 0]
     assert agg['items']['branches']['feature'] == [1, 0, 1]
     assert agg['metrics']['lands'] == 1
+    # the landed-branches tile counts the distinct branch names carried by OK runs — `agg: 'keys'`
+    # reads slot 1 (`ok`) of the `branches` rows, not their `runs` slot — while the raw `lands`
+    # stay every OK land step; the labels name land steps, never "landed heads"
+    kpi = next(w for w in deploy['widgets'] if w.get('id') == 'landed_branches')
+    assert kpi['items'] == 'branches' and kpi['agg'] == 'keys' and kpi['slot'] == 1
+    assert tool_stats_kpi_value(model, 'deploy', kpi, model['days']) == 1
+    runs_tile = next(w for w in deploy['widgets'] if w.get('id') == 'runs')
+    assert runs_tile['sub'] == {'and': 'lands', 'and_label': 'land steps'}
+    runs_day = next(w for w in deploy['widgets'] if w.get('id') == 'runs_day')
+    assert runs_day['tip_extra'] == {'metric': 'lands', 'label': 'land steps'}
+    goals = next(w for w in deploy['widgets'] if w.get('id') == 'deploy_goals')
+    assert any('land steps' in line for line in goals['lines'])
+    assert not any('landed heads' in line for line in goals['lines'])
+
+
+def test_model_deploy_landed_branches_are_unique_and_ignore_failed_runs(tmp_path):
+    """The landed-branches metric is the distinct branch names carried by OK runs: one branch on
+    two landed runs counts once, a branch a failed run named never counts, and the raw land
+    steps still count every OK land-step row (two here against two branches)."""
+    cwd = str(tmp_path / 'proj')
+
+    def ev(run, branches, step, result, seconds, t):
+        return {'v': 1, 't': t, 'kind': 'deploy.integrate', 'session': 's1', 'project': 'proj',
+                'cwd': cwd, 'payload': {
+                    'repo': 'clacoto', 'run': run, 'step': step, 'result': result,
+                    'seconds': seconds, 'ok': result == 'ok', 'log': '',
+                    'branches': branches}}
+
+    journal = _write(tmp_path, 'journal.jsonl', [
+        ev('run-1', ['dsh/card-7'], 'worktree', 'ok', 1.0, NOW - 5001),
+        ev('run-1', ['dsh/card-7'], 'land', 'ok', 2.0, NOW - 5000),
+        ev('run-2', ['dsh/card-7', 'dsh/card-8'], 'worktree', 'ok', 1.0, NOW - 1001),
+        ev('run-2', ['dsh/card-7', 'dsh/card-8'], 'land', 'ok', 2.0, NOW - 1000),
+        ev('run-3', ['feature'], 'worktree', 'ok', 1.0, NOW - 501),
+        ev('run-3', ['feature'], 'test', 'fail', 30.0, NOW - 500)])
+    model = _model(tmp_path, journal_path=journal)
+    deploy = next(s for s in model['sections'] if s['id'] == 'deploy')
+    kpi = next(w for w in deploy['widgets'] if w.get('id') == 'landed_branches')
+    agg = _tool_stats_aggregate(model, 'deploy', model['days'])
+    assert agg['items']['branches']['dsh/card-7'] == [2, 2, 0]
+    assert agg['items']['branches']['dsh/card-8'] == [1, 1, 0]
+    assert agg['items']['branches']['feature'] == [1, 0, 1]
+    assert agg['metrics']['lands'] == 2
+    assert tool_stats_kpi_value(model, 'deploy', kpi, model['days']) == 2
+    # a sole repo bucket answers the same union as the Branches table
+    assert tool_stats_kpi_value(model, 'deploy', kpi, model['days'], project='clacoto') == 2
+    # the land-step count itself stays the raw OK land rows — the uniqueness lives in the tile
+    assert tool_stats_kpi_value(model, 'deploy', {'metric': 'lands'}, model['days']) == 2
 
 
 def test_model_summary_gains_three_lines(tmp_path):
