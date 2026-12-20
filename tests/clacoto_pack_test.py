@@ -20,6 +20,7 @@ The whole file is end-to-end by nature — real sdist, real wheel, real venvs �
 `e2e` marker: land's runs deselect it (the budget plan adds `-m "not e2e"` — see `tests_budget`);
 every other full run builds the package and checks it.
 """
+import importlib.metadata
 import json
 import os
 import shutil
@@ -45,7 +46,6 @@ PACK_COPY_IGNORE = shutil.ignore_patterns(
 # and the path bootstrap are NOT part of the pip package and must not appear.
 PACK_DATA_FILES = (
     'clacoto/cct.py',
-    'clacoto/__init__.py',
     'clacoto/project/bin/cct_setup',
     # The entry of the old name (`bin/project_ai_setup`) is a door of the alias registry, not a
     # path this guard pins: `bin.sh.tmpl` is what the shipped setup reads at runtime.
@@ -54,12 +54,11 @@ PACK_DATA_FILES = (
     'clacoto/tool_/tool_find_synonyms.txt',
     'clacoto/tool_/tool_find_ru_en.txt',
     'clacoto/tool_/tool_find_cyrillic_allow.txt',
-    'clacoto/opensearch_/logwatch_known.example.txt',
-    'clacoto/translate_/translate_falsefriend_ru_uk.json',
-    'clacoto/whatsapp/bridge/package.json',
-    'clacoto/whatsapp/bridge/listen.mjs',
     'clacoto/code_/code_overengineering_php_dump.php',
 )
+# The core package directories the base wheel ships; the universal ones come from clacoto-tools.
+PACK_CORE_PACKAGES = {'clacoto', 'claude_', 'code_', 'commit_', 'deploy_', 'docs_',
+                      'project', 'tool_'}
 # The import check from an unrelated cwd: the package must import and every module must
 # resolve into the install, not into a checkout.
 PACK_IMPORT_CHECK = '''
@@ -72,7 +71,8 @@ import clacoto.config_.config_
 print(json.dumps({'clacoto_file': clacoto.__file__,
                   'query_file': clacoto.mysql_.mysql_query.__file__,
                   'find_file': clacoto.tool_.tool_find.__file__,
-                  'project_file': clacoto.project.project.__file__}))
+                  'project_file': clacoto.project.project.__file__,
+                  'config_file': clacoto.config_.config_.__file__}))
 '''
 # The fake project's tool: prints which `config` package the entry resolved.
 PACK_PROBE_TOOL = '''"""Print which config package the entry resolved."""
@@ -118,14 +118,14 @@ def pack(tmp_path_factory):
     _run([sys.executable, '-m', 'venv', '--system-site-packages', str(venv)], cwd=tmp)
     python = venv / 'bin' / 'python'
     _run([str(python), '-m', 'pip', 'install', '--no-deps', '--no-index', str(wheel)], cwd=tmp)
+    sp = venv / 'lib' / f'python{sys.version_info.major}.{sys.version_info.minor}' / 'site-packages'
+    _install_tools(sp)
     # The child environment: no inherited PYTHONPATH/CLACOTO_* (the wheel needs none);
     # HOME stays real so the declared third-party deps resolve from the user site.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(('PYTHONPATH', 'CLACOTO_', 'PROJECT_AI_'))}
     return {'tmp': tmp, 'repo': repo, 'sdist': sdist, 'wheel': wheel, 'venv': venv,
-            'python': python, 'cct': venv / 'bin' / 'cct', 'env': env,
-            'sp': venv / 'lib' / f'python{sys.version_info.major}.{sys.version_info.minor}'
-            / 'site-packages'}
+            'python': python, 'cct': venv / 'bin' / 'cct', 'env': env, 'sp': sp}
 
 
 def test_wheel_ships_the_package_without_tests_or_floors(pack):
@@ -150,7 +150,7 @@ def test_wheel_ships_the_package_without_tests_or_floors(pack):
     for floor in ('hooks', 'scripts', 'docs', 'config', 'tools'):
         assert f'clacoto/{floor}/' not in names, f'the {floor} floor must not ship'
     pkgs = {n.split('/')[1] for n in names if n.startswith('clacoto/') and len(n.split('/')) > 2}
-    assert len(pkgs) >= 90, f'the packages did not all ship: {len(pkgs)}'
+    assert pkgs == PACK_CORE_PACKAGES, f'the wheel packages are not the core set: {sorted(pkgs)}'
 
 
 def test_sdist_excludes_tests_and_carries_the_build_inputs(pack):
@@ -178,7 +178,8 @@ def test_installed_package_imports_from_unrelated_cwd(pack):
     """From a foreign cwd the package imports and every module resolves into the install."""
     done = _pack_child(pack, [str(pack['python']), '-c', PACK_IMPORT_CHECK], cwd=pack['tmp'])
     got = json.loads(done.stdout)
-    for key in ('clacoto_file', 'query_file', 'find_file', 'project_file'):
+    assert got['clacoto_file'] is None           # the shared namespace package has no __init__
+    for key in ('query_file', 'find_file', 'project_file', 'config_file'):
         assert got[key].startswith(str(pack['sp'] / 'clacoto')), f'{key} escapes the install: {got[key]}'
 
 
@@ -214,9 +215,37 @@ def test_editable_install_imports_from_source(pack):
     python = venv / 'bin' / 'python'
     _run([str(python), '-m', 'pip', 'install', '--no-deps', '--no-index',
           '--no-build-isolation', '-e', str(pack['repo'])], cwd=pack['tmp'])
+    sp = venv / 'lib' / f'python{sys.version_info.major}.{sys.version_info.minor}' / 'site-packages'
+    _install_tools(sp)
     done = _pack_child(pack, [str(python), '-c',
-                              'import clacoto; print(clacoto.__file__)'], cwd=pack['tmp'])
-    assert done.stdout.strip() == str(pack['repo'] / 'src' / 'clacoto' / '__init__.py')
+                              'import clacoto, clacoto.project.project as p; '
+                              'print(clacoto.__file__); print(p.__file__)'], cwd=pack['tmp'])
+    first, second = done.stdout.strip().splitlines()
+    assert first == 'None', first
+    assert second.startswith(str(pack['repo'] / 'src' / 'clacoto')), second
+
+
+def _install_tools(sp):
+    """Put the installed clacoto-tools distribution into a fresh venv's site-packages.
+
+    The base wheel declares clacoto-tools as a dependency; a hermetic pack test has no index,
+    so it copies the dependency already installed in the running interpreter (files + dist-info)
+    and leaves the base wheel's own files untouched.
+    """
+    try:
+        dist = importlib.metadata.distribution('clacoto-tools')
+    except importlib.metadata.PackageNotFoundError:
+        pytest.skip('clacoto-tools is not installed in this interpreter')
+    if not dist.files:
+        pytest.skip('clacoto-tools has no installed file list')
+    root = Path(sp)
+    for rel in dist.files:
+        source = Path(dist.locate_file(rel))
+        if source.is_dir():
+            continue
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
 
 
 def _tooling(python) -> bool:

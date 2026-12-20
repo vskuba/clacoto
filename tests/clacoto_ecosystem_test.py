@@ -17,7 +17,8 @@ from clacoto.clacoto.code_.code_domain import CODE_DOMAINS
 
 ECO_REPO = Path(__file__).resolve().parents[1]
 # An extension distribution is named `clacoto-<domain>`; the base itself is plain `clacoto`.
-ECO_EXTENSION_NAME = re.compile(r'clacoto-[a-z0-9_]+')
+# `clacoto-tools` is the base's universal-tools dependency, not an extension.
+ECO_EXTENSION_NAME = re.compile(r'clacoto-(?!tools(?:[^a-z0-9_]|$))[a-z0-9_]+')
 
 
 def test_base_plugin_manifest_has_no_dependencies():
@@ -55,8 +56,7 @@ def test_domain_declaration_names_no_extension_plugin():
 
 def test_discovery_module_hardcodes_no_extension_name():
     """The discovery sides name no extension: they only read entry-point groups."""
-    for rel in (Path('src') / 'clacoto' / 'clacoto' / 'clacoto_extensions.py',
-                Path('src') / 'clacoto' / 'config_' / 'config_env.py'):
+    for rel in (Path('src') / 'clacoto' / 'clacoto' / 'clacoto_extensions.py',):
         source = (ECO_REPO / rel).read_text(encoding='utf-8')
         assert not ECO_EXTENSION_NAME.search(source), f'extension name in {rel}'
 

@@ -141,8 +141,12 @@ def test_recipes_relevant_live_and_at_most_two(monkeypatch, tmp_path):
     assert 'shot-dead' not in block and 'mysql' not in block
 
 
-def test_map_skips_test_modules_and_non_namespace_files(tmp_path):
+def test_map_skips_test_modules_and_non_namespace_files(tmp_path, monkeypatch):
     """The namespace map lists real namespace directories only — no test modules, no loose files."""
+    from clacoto.tool_ import tool_find_roots as roots_mod
+    monkeypatch.setattr('clacoto.clacoto.clacoto_versions.clacoto_tools_state',
+                        lambda: {'source': 'missing', 'version': ''})
+    roots_mod.tool_find_roots_tools_layer.cache_clear()
     base = tmp_path / 'core'
     _put(base / 'ns_/ns_tool.py', 'def ns_tool(x):\n    """A tool."""\n')
     _put(base / 'ns_/ns_tool_test.py', 'def ns_tool_test(x):\n    """A test."""\n')
@@ -150,9 +154,12 @@ def test_map_skips_test_modules_and_non_namespace_files(tmp_path):
     _put(base / 'loose_tool.py', 'def loose_tool(x):\n    """Not in a namespace."""\n')
     _put(base / 'hooks/loose_hook.py', 'def loose_hook(x):\n    """Not in a namespace."""\n')
 
-    chart = tf_module.tool_find_map(root=base)
+    try:
+        chart = tf_module.tool_find_map(root=base)
 
-    assert chart['namespaces'] == [('ns_', 1, 0)]
+        assert chart['namespaces'] == [('ns_', 1, 0)]
+    finally:
+        roots_mod.tool_find_roots_tools_layer.cache_clear()
 
 
 def _run_cli(monkeypatch, catalog, capsys, argv):

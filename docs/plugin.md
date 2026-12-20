@@ -26,7 +26,7 @@ machine; connecting a project via `/clacoto:setup` — 90 s.
 | `cct find` from any directory | yes (`cct`) | yes (`cct` in the PATH, item 3 below)    |
 | gates ("search first", recipe, tool_usage) | in the project settings | across all projects at once |
 | the tools of **this project** (`.clacoto/tools/<ns>_/`, `.env`) | yes | no — only the submodule brings them |
-| edits of the universal tools | in the submodule | no: the plugin cache is read-only |
+| edits of the universal tools | in the `clacoto-tools` repository | no: the plugin cache is read-only; universal tools install from `clacoto-tools` |
 
 The entry point `bin/cct` in the plugin searches upward from the cwd: the nearest directory
 with `.clacoto/` is the project root — the walk stops there and does not climb to an outer
@@ -62,9 +62,11 @@ The plugin installs nothing at install time. SessionStart keeps the plugin's ven
 the first run (and after a change of `requirements-tools.txt` / `requirements-doc.txt` —
 the requirements hash lies in `venv-requirements.sha256` right there) a background
 installation is raised, `python -m venv ~/.claude/plugins/data/clacoto*/venv` with
-`requirements-tools.txt` (the log — `venv-install.log` right there; a lock file against parallel sessions). Until the installation finishes
-`cct find` works on a bare python3 — the search does not need dependencies, they are needed
-by the tools and the gates with dotenv/PIL. The interpreter is chosen the same way everywhere:
+`requirements-tools.txt` (the log — `venv-install.log` right there; a lock file against parallel
+sessions). That file is `clacoto-tools[tools]>=1.0,<2`, so the plugin venv receives the universal
+tools and their dependencies; until the background installation finishes, a search reports the
+missing `clacoto-tools` instead of silently using a partial tree. The interpreter is chosen the
+same way everywhere:
 the `python` userConfig (`CLAUDE_PLUGIN_OPTION_PYTHON`) → `CLACOTO_PYTHON` → the project's `.venv` →
 the plugin's venv → python3.
 
@@ -115,8 +117,9 @@ in this repository there is only a pointer string about it.
 ## Pitfalls
 
 * **The plugin cache is read-only** and is overwritten by an update: the universal tools are
-  edited only in the layer's git copy (the project's submodule or a repository checkout), not in
-  `~/.claude/plugins/cache/...`.
+  edited only in the `clacoto-tools` repository and installed as that distribution; the base
+  checkout keeps the core and the plugin plumbing. Never edit the installed files in
+  `~/.claude/plugins/cache/...` or in a venv's site-packages.
 * The cache paths change at every update — that is why in the hook commands only
   `${CLAUDE_PLUGIN_ROOT}`, and in the venv — only a relative path inside the data directory.
 * The `CLAUDE.md` of a Claude Code plugin is **not read**: a short knowledge about the layer is delivered

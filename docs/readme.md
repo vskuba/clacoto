@@ -8,6 +8,12 @@
 > is connected into the project with a symlink `.claude/docs-common -> ../clacoto/docs`. An edit
 > is made here once and arrives in all projects with a submodule update; there are no longer
 > copies that diverge.
+>
+> **Universal tools documentation lives in its own repository.** The universal packages are
+> shipped as the separate `clacoto-tools` distribution and maintained in
+> <https://github.com/vskuba/clacoto-tools>; its README is the upstream reference for the
+> package inventory, installation and compatibility contract. This index covers the topics
+> that remain in the base repository.
 
 ## How to separate `docs-common/` and `docs/`
 
@@ -233,23 +239,27 @@ month that was two different documents with one name.
 The libraries of common modules are declared next to them, and are not guessed in a project:
 
 ```bash
-pip install -r .clacoto/core/requirements.txt          # the core: pictures and measurements (Pillow, numpy)
-pip install -r .clacoto/core/requirements-tools.txt    # + agent tools (dotenv, http, mysql, pytest…) without torch
-pip install -r .clacoto/core/requirements-vision.txt   # + vision through ai_vision (pydantic-ai)
-pip install -r .clacoto/core/requirements-doc.txt      # + documents: pdf_ and font_
+pip install -r .clacoto/core/requirements.txt          # base dependency: clacoto-tools floor + httpx
+pip install -r .clacoto/core/requirements-tools.txt    # clacoto-tools[tools]: agent tools (dotenv, http, mysql, pytest…) without torch
+pip install -r .clacoto/core/requirements-vision.txt   # clacoto-tools[vision]: vision through ai_vision (pydantic-ai)
+pip install -r .clacoto/core/requirements-doc.txt      # clacoto-tools[doc]: documents: pdf_ and font_
 ```
+
+The universal tools and their runtime floor (Pillow, numpy, cryptography, pycryptodome) come from
+the `clacoto-tools` distribution; the base requirements add `httpx>=0.28` for core. The extras
+are `clacoto-tools` extras, not separate base packages.
 
 The project must install nothing by hand: `.clacoto/core/src/clacoto/project/bin/cct_setup`
 sets up the project's `.venv` and puts `requirements-tools.txt` into it itself
 (`docs/project_tools.md`, §0). In the project's application requirements — still
-one line `-r .clacoto/core/requirements.txt`: then the venv installs together with
-the common modules' dependencies, and does not top the packages up in a separate session; the needed
-half the project tops up with its own line.
+one line `-r .clacoto/core/requirements.txt`: then the venv installs the tools dependency
+together with the common modules' dependencies, and does not top the packages up in a separate
+session; the needed extra the project tops up with its own line.
 
-The core is thin deliberately, and the halves are separate for one reason: `adb_` works without
-the LLM stack, and a screen measurement must not drag either `pydantic-ai` or PDF parsing. The halves
-connect their own lazily, inside functions, therefore **importing a module does not check
-dependencies** — a function call falls, not the `import`.
+The split exists for one reason: `adb_` works without the LLM stack, and a screen measurement
+must not drag either `pydantic-ai` or PDF parsing. The halves connect their own lazily, inside
+functions, therefore **importing a module does not check dependencies** — a function call
+falls, not the `import`.
 
 ## The rules of this folder itself
 

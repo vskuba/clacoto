@@ -3,9 +3,9 @@
 The package itself is declared in `pyproject.toml` (standard src layout, `packages.find`
 under `src/`); this hook only feeds the dynamic `dependencies` / `optional-dependencies`:
 `requirements.txt` → dependencies, the four halves → extras (`tools`, `doc`, `vision`,
-`rerank`), `-r` includes resolved and the core pins not repeated. The requirements files
-stay in the repository beside this one — a project's docker still installs them by path
-(`-r .clacoto/core/requirements.txt`), so they are the source, not a generated copy.
+`rerank`), `-r` includes resolved and duplicate pins dropped. The base requirements map onto
+the `clacoto-tools` distribution and its extras; the requirements files stay beside this one
+so a project's docker can still install them by path.
 """
 import os
 import re

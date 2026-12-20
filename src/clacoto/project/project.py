@@ -474,7 +474,7 @@ def project_python() -> Path:
     Returns:
         Path to the interpreter executable.
     """
-    if config_root_in_pip():
+    if _project_in_pip():
         # The layer is installed into the project's own environment: the running
         # interpreter IS that environment's python — no probe under a foreign root.
         return Path(sys.executable)
@@ -514,7 +514,7 @@ def project_env(extra: dict | None = None, strip: tuple = ()) -> dict:
     """
     root = config_root_project_root()
     layer = str(CLACOTO_MODULES_DIR)                  # submodule/checkout — where we lie ourselves
-    if config_root_in_pip():
+    if _project_in_pip():
         # The layer is a plain installed package (`site-packages/clacoto`); putting that
         # directory on PYTHONPATH would only re-add its `config/` shadow over the project's.
         parts = [str(root)]
@@ -569,6 +569,7 @@ def _project_text(path: Path) -> str:
     except OSError:
         return ''
 
+
 def _project_in_consumer() -> bool:
     """The layer runs from a consumer project: a submodule (`.clacoto/core`) or a pip install.
 
@@ -576,7 +577,7 @@ def _project_in_consumer() -> bool:
     the project root is the consumer's — not the layer's own folder.
     """
     return (f'/{CLACOTO_SUBMODULE_HOME}/' in CLACOTO_MODULES_DIR.as_posix() + '/'
-            or config_root_in_pip())
+            or _project_in_pip())
 
 
 def _project_in_plugin() -> bool:
@@ -609,6 +610,22 @@ def _project_package_name(name: str, distribution: bool = False) -> str:
     else:
         value = value.split('*', 1)[0].split('.', 1)[0].strip().lower()
     return value if value.isidentifier() else ''
+
+
+def _project_layer_is_base_checkout() -> bool:
+    """The base checkout around this core is the active layer, not an installed tools wheel."""
+    root = os.environ.get('CLACOTO_PATH_ROOT', '').strip()
+    if not root:
+        return False
+    try:
+        return Path(__file__).resolve().is_relative_to(Path(root).resolve())
+    except (OSError, ValueError):
+        return False
+
+
+def _project_in_pip() -> bool:
+    """Whether the layer is installed — a base checkout around this core is not."""
+    return False if _project_layer_is_base_checkout() else config_root_in_pip()
 
 
 if __name__ == '__main__':

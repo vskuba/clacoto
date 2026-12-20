@@ -820,8 +820,10 @@ def _clacoto_hook_ceiling(cap_ms: int):
 
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
+    _layer_root = str(Path(__file__).resolve().parents[3])
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    sys.path.insert(0, _layer_root)
+    os.environ.setdefault('CLACOTO_PATH_ROOT', _layer_root)  # the base root around the installed tools
     import clacoto_path  # noqa: F401,E402  — it lays the layer floors on the path itself
 
 if __name__ == '__main__':

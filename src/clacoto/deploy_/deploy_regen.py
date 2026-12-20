@@ -242,20 +242,23 @@ def _regen_env(root: Path) -> dict:
 
     The inherited `PYTHONPATH`/`PYTHONHOME`/`VIRTUAL_ENV` never reach a generator — a path
     pointing at another checkout would render the wrong tree. When the worktree carries the
-    layer package (`src/clacoto/__init__.py`), its `src` is the ONLY layer on the path: the
-    `clacoto_path` bootstrap reorders `sys.path` at startup, and a running-layer `src` left on
-    the path as a fallback lands ABOVE the worktree's demoted `src`, so the generator would
-    import the pre-merge running code and render the wrong registry (the alias-page drift the
-    integrate loop hit). Only a repo WITHOUT the package — a namespace-only fake tree — falls
-    back to the running layer, the same trick the layer's default check commands use.
+    core package (`src/clacoto/clacoto` or `src/clacoto/cct.py`; the PEP 420 namespace has no
+    `src/clacoto/__init__.py`), its `src` is the ONLY layer on the path: the `clacoto_path`
+    bootstrap reorders `sys.path` at startup, and a running-layer `src` left on the path as a
+    fallback lands ABOVE the worktree's demoted `src`, so the generator would import the
+    pre-merge running code and render the wrong registry (the alias-page drift the integrate
+    loop hit). Only a repo WITHOUT the core — a namespace-only fake tree — falls back to the
+    running layer, the same trick the layer's default check commands use. The installed tools
+    distribution stays importable through the interpreter's own site-packages.
     """
     env = {key: value for key, value in os.environ.items()
-           if key not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV')}
-    if (root / 'src' / 'clacoto' / '__init__.py').is_file():
+           if key not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'CLACOTO_PATH_ROOT')}
+    if ((root / 'src' / 'clacoto' / 'clacoto').is_dir()
+            or (root / 'src' / 'clacoto' / 'cct.py').is_file()):
         env['PYTHONPATH'] = f'{root / "src"}:{root}'
         return env
     layer_src = str(Path(__file__).resolve().parents[1].parent)
-    env['PYTHONPATH'] = f'{root / "src"}:{root}:{layer_src}'
+    env['PYTHONPATH'] = f'{layer_src}:{root / "src"}:{root}'
     return env
 
 

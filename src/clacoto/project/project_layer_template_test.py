@@ -113,7 +113,7 @@ def test_generated_resolver_stays_silent_without_any_layer(tmp_path):
     path = plugin / 'scripts/demo_layer.py'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(files['scripts/demo_layer.py'], encoding='utf-8')
-    answer = subprocess.run([sys.executable, '-I', str(path), str(plugin)],
+    answer = subprocess.run([sys.executable, '-I', '-S', str(path), str(plugin)],
                             capture_output=True, text=True,
                             env={'HOME': str(tmp_path / 'no-home'), 'CLAUDE_CONFIG_DIR': str(tmp_path / 'no-cfg')})
     assert answer.returncode == 1 and answer.stdout == ''

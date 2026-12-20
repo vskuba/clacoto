@@ -67,6 +67,11 @@ except Exception:                        # a tools-only checkout has no core ali
 pytest_plugins = ['clacoto.tests_.tests_isolation']
 
 
+def pytest_sessionstart(session):
+    """Keep the base checkout root visible after the isolation plugin drops the launcher env."""
+    os.environ.setdefault('CLACOTO_PATH_ROOT', _HERE)
+
+
 def pytest_configure(config):
     """One file per xdist worker: a heavy import is paid by the worker that owns the file."""
     # Whole files to one worker: a heavy run-time import (cv2, qdrant, pydantic_ai) is

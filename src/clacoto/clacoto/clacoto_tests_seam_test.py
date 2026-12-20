@@ -169,6 +169,7 @@ def test_sandboxed_suite_events_reach_the_launch_journal(tmp_path, monkeypatch):
     env = {key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX_OFF')
            if key in os.environ}
     env.update({'HOME': str(launch), 'PYTHONPATH': str(SRC), 'PYTHONDONTWRITEBYTECODE': '1',
+                'CLACOTO_PATH_ROOT': str(SRC.parent),
                 'CLACOTO_TESTS_SANDBOX': os.environ.get('CLACOTO_TESTS_SANDBOX') or 'bwrap',
                 'CLACOTO_TESTS_TRIGGER': 'integrate'})
     try:

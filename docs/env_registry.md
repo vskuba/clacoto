@@ -83,7 +83,7 @@ extension installed (`docs/ecosystem.md`).
 | `CLAUDE_PLUGIN_OPTION_EVERYWHERE` | the userConfig option: checkpoints on in all folders | `(empty)` | no | scripts/claude_plugin.py | no | — |
 | `CLACOTO_PLUGIN_EVERYWHERE` | deprecated everywhere env the plugin still reads | `(empty)` | no | scripts/claude_plugin.py | no | `CLAUDE_PLUGIN_OPTION_EVERYWHERE` |
 | `CLAUDE_RECIPE_SHOW_COLOR` | color the recipe-show hook output | `1` | no | hooks/claude_hook.py | no | — |
-| `CLAUDE_SESSION_TRANSCRIPT_HOMES` | the home globs whose transcripts the session reads | `~/projects/*,/var/www/*,~/*` | no | claude_/session/claude_session_transcript.py | no | — |
+| `CLAUDE_SESSION_TRANSCRIPT_HOMES` | the home globs whose transcripts the session reads | `~/projects/*,/srv/www/*,~/*` | no | claude_/session/claude_session_transcript.py | no | — |
 | `CLAUDE_SESSION_SCRATCH_DIR` | the scratch dir the stray-file gate blesses | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `CLAUDE_GATE_SPOT_DIR` | where the gate keeps its checkpoint spots | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `CLAUDE_GATE_CODE_REVIEW_PASS` | release valve: skip the code-review gate once | `(empty)` | no | hooks/claude_hook/gate/ | no | — |

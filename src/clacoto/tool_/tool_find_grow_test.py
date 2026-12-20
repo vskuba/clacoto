@@ -46,8 +46,12 @@ def test_propose_drops_words_not_in_list():
     assert proposal['lines'] == ['bureaucratic; plain']
 
 
-def test_propose_none_when_ranking_unchanged(tmp_path):
+def test_propose_none_when_ranking_unchanged(tmp_path, monkeypatch):
     """A line that shifted neither coverage nor the first tool — no proposal."""
+    from clacoto.tool_ import tool_find_roots as roots_mod
+    monkeypatch.setattr('clacoto.clacoto.clacoto_versions.clacoto_tools_state',
+                        lambda: {'source': 'missing', 'version': ''})
+    roots_mod.tool_find_roots_tools_layer.cache_clear()
     (tmp_path / 'ns_').mkdir()
     (tmp_path / 'ns_' / 'a.py').write_text(
         'def show():\n    """Показать расписание и список."""\n    return None\n',
@@ -60,9 +64,12 @@ def test_propose_none_when_ranking_unchanged(tmp_path):
         asked.append(prompt)
         return '{"единорог": ["файлы"]}'
 
-    assert tool_find_grow_propose('расписание список единорог', call=call,
-                                  root=tmp_path) is None
-    assert asked and 'единорог' in asked[0] and 'файлы' in asked[0]
+    try:
+        assert tool_find_grow_propose('расписание список единорог', call=call,
+                                      root=tmp_path) is None
+        assert asked and 'единорог' in asked[0] and 'файлы' in asked[0]
+    finally:
+        roots_mod.tool_find_roots_tools_layer.cache_clear()
 
 
 def test_synonyms_state_restored(tmp_path, monkeypatch):

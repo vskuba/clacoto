@@ -8,7 +8,8 @@
 
 ## 1. The dependency rule: base ← extensions
 
-The base plugin `clacoto` keeps **only the core and the universal tools**:
+The base plugin `clacoto` keeps **the core** and depends on the **universal tools** distribution
+`clacoto-tools` (both install into the shared `clacoto` namespace):
 
 * **core** — what Clacoto does to itself: tool search/catalog/usage (`tool_`), the project
   environment and `cct` dispatcher (`project`, `cct`), code checks (`code_`), deploy
@@ -23,7 +24,10 @@ The base plugin `clacoto` keeps **only the core and the universal tools**:
   are **core-in-place** during the transition — core where they stand, not universal tools.
 * **universal** — useful to any project **without domain knowledge**: storage clients,
   config/logging/time/json/file, HTTP, git/ssh/docker, the AI framework base, text quality,
-  and the root path/registry/bootstrap (`clacoto_path`).
+  and the root path/registry/bootstrap (`clacoto_path`). They live in the separate public
+  `clacoto-tools` repository and ship as the `clacoto-tools` distribution, which the base
+  declares as a dependency (`clacoto-tools>=1.0,<2`); the base checkout does not carry their
+  source.
 
 Everything that needs application-domain knowledge is a **domain**: it incubates inside the
 base as a marked package (§6) and **graduates** into an extension plugin once the domain has
@@ -608,10 +612,9 @@ the repositories' versions.
   brought no commits does not bump; a repo that declares no version skips; nothing is pushed.
 * `cct status` (`clacoto.clacoto.clacoto_versions`) prints the installed version and API
   level of the base and every extension on this machine — read-only — and flags mismatches.
-  The second line names the universal tools half: while they are bundled it says
-  `clacoto-tools: bundled (same tree)`; once `clacoto-tools` installs as its own distribution,
-  the line carries its version and the range the core declares, and an installed pair outside
-  that range counts as a mismatch.
+  The second line names the universal tools half: it carries the installed `clacoto-tools`
+  version and the range the core declares (`clacoto-tools>=1.0,<2`); an installed pair outside
+  that range counts as a mismatch, and a missing tools distribution is reported as missing.
 
 **The API level.**
 

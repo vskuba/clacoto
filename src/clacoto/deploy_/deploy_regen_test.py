@@ -7,6 +7,7 @@ rendered by the real `docs_blocks_regenerate`, so the conflict is the real one: 
 changed the same glance line from their own code.
 """
 import os
+from importlib.util import find_spec
 import shutil
 import subprocess
 import sys
@@ -291,14 +292,18 @@ def _alias_layer_repo(tmp_path) -> Path:
     """
     layer = Path(_regen_mod.__file__).resolve().parents[3]
     repo = _repo(tmp_path)
-    for rel in ('clacoto_path.py', 'sitecustomize.py',
-                'src/clacoto/__init__.py', 'src/clacoto/clacoto/__init__.py',
-                'src/clacoto/clacoto/clacoto_alias.py',
-                'src/clacoto/clacoto/clacoto_alias_path.py',
-                'src/clacoto/config_/__init__.py', 'src/clacoto/config_/config_env.py'):
+    tools_path = Path(find_spec('clacoto_path').origin)
+    tools_env = Path(find_spec('clacoto.config_.config_env').origin)
+    for rel, source in (
+            ('clacoto_path.py', tools_path),
+            ('sitecustomize.py', layer / 'sitecustomize.py'),
+            ('src/clacoto/clacoto/clacoto_alias.py', layer / 'src/clacoto/clacoto/clacoto_alias.py'),
+            ('src/clacoto/clacoto/clacoto_alias_path.py',
+             layer / 'src/clacoto/clacoto/clacoto_alias_path.py'),
+            ('src/clacoto/config_/config_env.py', tools_env)):
         dest = repo / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(layer / rel, dest)
+        shutil.copyfile(source, dest)
     (repo / '.gitignore').write_text('__pycache__/\n*.pyc\n', encoding='utf-8')
     (repo / 'docs').mkdir(parents=True, exist_ok=True)
     (repo / 'docs' / 'alias_registry.md').write_text(_alias_page_of(repo), encoding='utf-8')

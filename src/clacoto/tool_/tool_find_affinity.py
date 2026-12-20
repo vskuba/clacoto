@@ -173,19 +173,31 @@ def _resolve(name: str, table: dict) -> str:
     return name + '_' if name not in known and name + '_' in known else name
 
 
+def _catalog_layer_dirs(base) -> list:
+    """Layer package directories for a root; the shared layer only when the root is the catalog root.
+
+    An explicit project or toy root lists its own packages, never the installed tools layer —
+    the split wheel merges its universal packages into `clacoto_path_layer_dirs` for every
+    explicit root, which would turn a project's foreign import into an internal one.
+    """
+    try:
+        from clacoto_path import clacoto_path_layer_dirs
+    except ImportError:
+        return _pip_layer_dirs(base)
+    if Path(base).resolve() == Path(TOOL_CATALOG_ROOT).resolve():
+        return clacoto_path_layer_dirs(base)
+    return _pip_layer_dirs(base)
+
+
 @lru_cache(maxsize=8)
 def _imports(bases: tuple) -> Counter:
     """Import lines between different areas of all roots, per pair."""
     from clacoto.file_.file_walk import file_walk
-    try:
-        from clacoto_path import clacoto_path_layer_dirs, clacoto_path_owner
-    except ImportError:
-        clacoto_path_layer_dirs, clacoto_path_owner = _pip_layer_dirs, _pip_owner
-    known = {p.name for base in bases for p in clacoto_path_layer_dirs(base)}
+    known = {p.name for base in bases for p in _catalog_layer_dirs(base)}
     found = Counter()
     for base in bases:
         for path in file_walk(base, suffixes=('.py',)):
-            own = clacoto_path_owner(base, path)
+            own = _pip_owner(base, path)
             if own not in known or len(path.relative_to(base).parts) < 2:
                 continue
             try:
@@ -222,16 +234,12 @@ def _wraps(bases: tuple) -> dict:
     land on equal terms and do not interfere: the search inventory does not have them.
     """
     from clacoto.file_.file_walk import file_walk
-    try:
-        from clacoto_path import clacoto_path_layer_dirs, clacoto_path_owner
-    except ImportError:
-        clacoto_path_layer_dirs, clacoto_path_owner = _pip_layer_dirs, _pip_owner
     found = {}
     for base in bases:
-        known = {p.name for p in clacoto_path_layer_dirs(base)}
+        known = {p.name for p in _pip_layer_dirs(base)}
         for path in sorted(file_walk(base, suffixes=('.py',))):
             rel = path.relative_to(base)
-            if len(rel.parts) < 2 or clacoto_path_owner(base, path) not in known:
+            if len(rel.parts) < 2 or _pip_owner(base, path) not in known:
                 continue
             try:
                 tree = ast.parse(path.read_text(encoding='utf-8', errors='replace'))

@@ -24,20 +24,23 @@ caution with signatures and names (§5).
 
 ## 1.1 The four layers and the nine rules
 
-The base is **core + universal tools**; everything domain-specific lives in extensions.
+The base repository is **core**; the **universal tools** are the separate `clacoto-tools`
+distribution it depends on. Everything domain-specific lives in extensions.
 Four layers, one-way dependency arrow (owner, 2026-12-18):
 
 | Layer | Where | May depend on |
 |---|---|---|
-| **core** | the nested `clacoto.clacoto.*` plus the core-in-place packages | universal tools |
-| **universal tools** | the base `src/clacoto/<pkg>/` namespaces | each other, top-down floors only; nothing else |
+| **core** | this repository: the nested `clacoto.clacoto.*` plus the core-in-place packages | universal tools |
+| **universal tools** | the installed `clacoto-tools` distribution (`src/clacoto/<pkg>/` in its own repository) | each other, top-down floors only; nothing else |
 | **plugins** | extensions on top of the base (`clacoto-dsh`, `-session`, `-dashboard`, `-patterns`, …) | core + universal tools; never another plugin by import |
 | **project tools** | a consumer app's `.clacoto/tools/` | universal tools; core only via its public API; never a plugin |
 
 The **core package list is stated once** in `docs/ecosystem.md` §1 (the nested namespace
 plus `tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `docs_`
 and the `claude_hook`/`claude_plugin` floors — core-in-place during the transition).
-`code_deps.CODE_DEPS_CORE` is its mechanical mirror; keep the three in step.
+`code_deps.CODE_DEPS_CORE` is its mechanical mirror; keep the three in step. The universal
+packages and the path bootstrap (`clacoto_path`) come from the `clacoto-tools` distribution;
+the base repository no longer carries their source.
 
 The nine rules:
 
@@ -75,11 +78,11 @@ git submodule update --init --recursive     # the first pull
 
 | Where | How it is set |
 |-----|--------------|
-| application container | `PYTHONPATH=/app:/app/.clacoto/core` |
+| application container | `PYTHONPATH=/app:/app/.clacoto/core` (the image installs `clacoto-tools`, e.g. `requirements-tools.txt`) |
 | tests | `pythonpath = [".", ".clacoto/core"]` in `pyproject.toml` |
 
 Both paths in `PYTHONPATH` are not by chance: the root is needed for the project's code, `.clacoto/core` — so
-the layer's path bootstrap (`clacoto_path`) lays out `src/` and the hook floors. The canonical
+the layer's path bootstrap (`clacoto_path`, installed from `clacoto-tools`) lays out `src/` and the hook floors. The canonical
 import is `from clacoto.mysql_.mysql_ import …`; the short `from mysql_.mysql_ import …` still
 works during the transition and resolves to the very same module object (see below).
 In not-yet-migrated projects the submodule may still lie at the root as `clacoto/` or
@@ -113,21 +116,24 @@ the plain package.
 
 ### pip install — the layer as a package
 
-The submodule mode above stays; a venv can also take the layer as a pip package — the same
-runtime, no `PYTHONPATH` lines:
+The submodule mode above stays; a venv can also take the base as a pip package — the same
+runtime, no `PYTHONPATH` lines. The base declares `clacoto-tools>=1.0,<2`, so the shared
+namespace is populated by both distributions:
 
 ```bash
 pip install "clacoto @ git+https://github.com/vskuba/clacoto@<sha>"          # a pin, like the submodule sha
-pip install "clacoto[tools] @ git+https://github.com/vskuba/clacoto@<sha>"   # with the agent-tools half
+pip install "clacoto[tools] @ git+https://github.com/vskuba/clacoto@<sha>"   # with the agent-tools extra
 ```
 
 | What lands | What it does |
 |-----|--------------|
-| `site-packages/clacoto/` | the single importable package: the 92 packages flat under it (`clacoto/mysql_/`, `clacoto/tool_/`, …) plus `cct.py` — a plain src-layout install, no path bootstrap |
+| `site-packages/clacoto/` | the shared PEP 420 namespace: the base's 8 core packages (the nested `clacoto/`, `claude_`, `code_`, `commit_`, `deploy_`, `docs_`, `project`, `tool_`) plus `cct.py`, and the 84 universal packages installed by `clacoto-tools` — plain src-layout installs, no path bootstrap at import time |
+| `site-packages/clacoto_path.py`, `clacoto_tools_api.py` | the path bootstrap and the frozen tools face, owned by `clacoto-tools` |
 | `<venv>/bin/cct` | the console twin of `bin/cct` (`clacoto.cct:cct_main`): finds the project by cwd, puts the project root FIRST on `sys.path` (a console script has no cwd there — otherwise the layer's `config` would win), runs `clacoto.project.project_tools`; the plugin's `bin/cct` in a pip project — without `.clacoto/core` — execs this script |
 
-The extras map to the requirements halves: `[tools]`, `[doc]`, `[vision]`, `[rerank]`; the core
-(Pillow, numpy, cryptography, pycryptodome) installs always. The project root under pip comes
+The extras map to the `clacoto-tools` extras: `[tools]`, `[doc]`, `[vision]`, `[rerank]`; the
+tools runtime floor (Pillow, numpy, cryptography, pycryptodome) installs with every
+`clacoto-tools` install, and core's own requirements add `httpx>=0.28`. The project root under pip comes
 from cwd — `CLACOTO_PROJECT_ROOT` override, then the `.clacoto/` and `.git` markers up the tree,
 never a directory inside site-packages (`clacoto.project.project_root()`).
 
@@ -144,12 +150,22 @@ the layer is a plain src-layout package (PEP 660):
 pip install -e <checkout>          # edits live at the next start, no reinstall
 ```
 
+The checkout still needs `clacoto-tools` in the same venv: `pyproject.toml` pins the tools
+repository and revision in `[tool.uv.sources]` for `uv sync --extra tools`; with pip, install a
+matching `clacoto-tools` wheel/sdist first (or let the declared range resolve from the index).
+Universal tool edits go to the `clacoto-tools` repository, not into the base checkout.
+
 The tests are excluded from the distribution: it is built sdist-first (`setup.py sdist`, then
 `pip wheel <sdist>`), and `MANIFEST.in`'s `global-exclude *_test.py` drops them from the sdist the
 wheel is built from. The requirements files stay in the repository — a project's docker still
-installs them by path (`-r .clacoto/core/requirements.txt`).
+installs them by path (`-r .clacoto/core/requirements.txt`), and they resolve to `clacoto-tools`
+plus its extras.
 
 ## 3. What is inside
+
+The universal modules listed in this section now ship in the `clacoto-tools` repository and are
+installed from its distribution; the base owns the core packages named in §1.1. The tables below
+describe the shared tools layer's public topics and remain the reference for their module names.
 
 ### Storage and data
 

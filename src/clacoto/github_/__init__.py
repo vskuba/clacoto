@@ -1,1 +1,0 @@
-# GitHub tool package: page publishing, repositories, Pages.

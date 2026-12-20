@@ -8,6 +8,7 @@ Only the model encoder (the test model guard's deterministic fake), the clock an
 fake; no real model is ever named.
 """
 import calendar
+import importlib.util
 import json
 import os
 import re
@@ -365,13 +366,15 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     # The core loop modules name no subagent system; the IN hook only stores signals, never a
     # trusted outcome or a direct decision feed.
     for rel in ('src/clacoto/clacoto/clacoto_retro.py',
-                'src/clacoto/config_/config_retro.py',
                 'src/clacoto/tool_/tool_retro_signal.py',
                 'src/clacoto/tool_/tool_loop_creation.py',
                 'hooks/claude_hook/claude_hook_retro_in.py',
                 'hooks/claude_hook/gate/claude_hook_gate_retro_out.py',
                 'hooks/claude_hook/gate/claude_hook_gate_loop.py'):
         assert 'dsh' not in (WORKTREE / rel).read_text(encoding='utf-8').lower(), rel
+    retro_spec = importlib.util.find_spec('clacoto.config_.config_retro')
+    assert retro_spec and retro_spec.origin
+    assert 'dsh' not in Path(retro_spec.origin).read_text(encoding='utf-8').lower(), retro_spec.origin
     in_hook = (WORKTREE / 'hooks/claude_hook/claude_hook_retro_in.py').read_text(encoding='utf-8')
     assert 'outcome_from_retro' not in in_hook and 'usage_signals' not in in_hook
 

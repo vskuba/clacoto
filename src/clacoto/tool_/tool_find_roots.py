@@ -20,12 +20,13 @@ The order of the bases is the ranking order (project roots first, the shared lay
 the inventory of one root is taken once per process — the cache is `TOOL_FIND_ROOTS_SCAN`, a
 plain dict: whoever clears it clears the same object for the hub and for these consumers.
 
-The shared layer itself grew two-sided ahead of the split (contract.md, plan §4.6): the universal
-tools are either the core's own tree (today — one physical root) or the installed `clacoto-tools`
-distribution (a separate root discovered through `importlib.metadata` and the `clacoto` namespace
-`__path__`). `tool_find_roots_tools_layer` is the ONE resolver of that question; every base of the
-shared layer carries a `layer` tag (`kind` + `version`), and a root inside a root stays one base —
-the shared `site-packages/clacoto` of a split install is inventoried once, not twice.
+The shared layer is two-sided after the split (contract.md, plan §4.6): the core is one package
+slice and the universal tools live in the installed `clacoto-tools` distribution (a separate
+root discovered through `importlib.metadata` and the `clacoto` namespace `__path__`).
+`tool_find_roots_tools_layer` is the ONE resolver of that question; every base of the shared layer
+carries a `layer` tag (`kind` + `version`), and a root inside a root stays one base — the shared
+`site-packages/clacoto` of a split install is inventoried once, not twice. A missing tools
+distribution names no extra root and the core root is tagged as the core alone.
 """
 import os
 from functools import lru_cache
@@ -80,8 +81,7 @@ Search: search roots of a project, which folders the search looks at, resolve th
     # Installed extensions are machine-wide, like the layer itself: their tool roots are
     # searched even when the human named project roots (docs/ecosystem.md, base ← extensions).
     todo += [(item, False) for item in tool_find_roots_extensions()]
-    # After the split the universal tools live in their own installed distribution; until
-    # then the resolver names no extra root and the shared layer stays the core's own tree.
+    # After the split the universal tools live in their own installed distribution.
     tools_roots, tools_meta = tool_find_roots_tools_layer()
     todo += [(item, False) for item in tools_roots]
     todo.append((default, False))
@@ -127,8 +127,8 @@ def tool_find_roots_layer_text(layer: dict) -> str:
     Search: layer tag wording, which distribution carries this root, tools version per row.
     """
     kind = layer.get('kind', '')
-    if kind == 'bundled' or not kind:
-        return 'clacoto-tools: bundled (same tree)'
+    if not kind:
+        return 'clacoto-tools: not installed'
     parts = []
     if kind in ('clacoto', 'shared'):
         parts.append(f"clacoto {layer['core']}".strip())
@@ -141,24 +141,24 @@ def tool_find_roots_layer_text(layer: dict) -> str:
 def tool_find_roots_tools_layer() -> tuple[list[Path], dict]:
     """Where the universal tools live: the installed `clacoto-tools` roots and the layer meta.
 
-    Search: tools distribution root, where the universal tools live, bundled same tree layer,
+    Search: tools distribution root, where the universal tools live, missing tools layer,
     namespace path discovery, tools version for the search roots.
 
-    Until the split lands no distribution answers and the resolver says `bundled` — the shared
-    layer is the core's own tree, one root. After it the distribution's own directory names the
-    version and the place, and the `clacoto` namespace `__path__` is the second look (an install
-    puts both halves beside each other). A root equal to the core's or inside another is not
-    filtered here — `tool_find_roots` dedups roots the way it always did. Failure-soft: a broken
-    metadata degrades to `bundled`, never raises. Answered once per process (`lru_cache` —
-    the same rule as the root inventory; a test that installs a fake distribution clears it).
+    The distribution's own directory names the version and the place, and the `clacoto`
+    namespace `__path__` is the second look (an install puts both halves beside each other).
+    Without the distribution the resolver names no extra root and answers `missing`. A root
+    equal to the core's or inside another is not filtered here — `tool_find_roots` dedups roots
+    the way it always did. Failure-soft: a broken metadata backend degrades to `missing`, never
+    raises. Answered once per process (`lru_cache` — the same rule as the root inventory; a test
+    that installs a fake distribution clears it).
     """
     try:
         from clacoto.clacoto.clacoto_versions import (CLACOTO_TOOLS_DIST, clacoto_tools_state)
         state = clacoto_tools_state()
-    except Exception:  # noqa: BLE001 — the reader out of reach: the same-tree answer stands
-        return [], {'source': 'bundled', 'version': ''}
+    except Exception:  # noqa: BLE001 — the reader out of reach: no tools root answers
+        return [], {'source': 'missing', 'version': ''}
     if state['source'] != 'installed':
-        return [], {'source': 'bundled', 'version': ''}
+        return [], {'source': 'missing', 'version': ''}
 
     dirs: list[Path] = []
     seen: set[str] = set()
@@ -327,26 +327,25 @@ Search: short root label, tag a search root, project tools root shown in the out
 def _layers(bases: list, tools_roots: list, tools_meta: dict, default: Path) -> None:
     """The `layer` tag of the shared-layer bases: which distribution carries each root's files.
 
-    `bundled` — today's state, the universal tools are the core's own tree; `clacoto-tools` —
-    a base discovered as the installed tools distribution; `clacoto` — the core root when the
-    tools live apart; `shared` — one physical root carrying both halves (the split wheel shares
-    `site-packages/clacoto`, so it stays one base with both versions). Project and extension
-    floors carry no tag: their rows belong to no distribution.
+    `clacoto-tools` — a base discovered as the installed tools distribution; `clacoto` — the
+    core root (alone or beside a separate tools root); `shared` — one physical root carrying
+    both halves (the combined wheel shares `site-packages/clacoto`, so it stays one base with
+    both versions). Project and extension floors carry no tag: their rows belong to no
+    distribution. A missing tools distribution leaves the core root tagged `clacoto`.
     """
     tool_keys = {os.path.realpath(str(item)) for item in tools_roots}
     core_key = os.path.realpath(str(default))
     core_version = ''
-    if tools_meta['source'] == 'installed':
-        try:
-            from clacoto.clacoto.clacoto_extensions import _base_version
-            core_version = _base_version()
-        except Exception:  # noqa: BLE001 — the tag degrades to the name, never stops the search
-            pass
+    try:
+        from clacoto.clacoto.clacoto_extensions import _base_version
+        core_version = _base_version()
+    except Exception:  # noqa: BLE001 — the tag degrades to the name, never stops the search
+        pass
     for base in bases:
         key = os.path.realpath(str(base['base']))
         if key == core_key:
             if tools_meta['source'] != 'installed':
-                base['layer'] = {'kind': 'bundled', 'version': '', 'core': ''}
+                base['layer'] = {'kind': 'clacoto', 'version': '', 'core': core_version}
             elif tool_keys and not tool_keys - {core_key}:
                 base['layer'] = {'kind': 'shared', 'version': tools_meta['version'],
                                  'core': core_version}

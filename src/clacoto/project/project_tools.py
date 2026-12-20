@@ -255,9 +255,16 @@ def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
         pool.add(record['module'])
     if records is None:
         layer = _project_tools_layer(root)
-        pkg_dir = _project_tools_layer_pkg_dir(layer)
-        for pkg in _project_tools_pkg_dirs(layer):
-            prefix = 'clacoto.' if pkg_dir and pkg.parent == pkg_dir else ''
+        bases = _project_tools_layer_pkg_bases(layer)
+        for pkg in _project_tools_pkg_dirs(layer, layer=True):
+            prefix = ''
+            for base in bases:
+                try:
+                    rel = pkg.relative_to(base)
+                except ValueError:
+                    continue
+                prefix = '.'.join(('clacoto', *rel.parts)) + '.'
+                break
             for file in sorted(pkg.glob('*.py')):
                 if file.stem not in PROJECT_TOOLS_SKIP and not file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
                     pool.add(f'{prefix}{file.parent.name}.{file.stem}')
@@ -2282,6 +2289,27 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
 
 
 
+def _project_tools_layer_pkg_bases(layer) -> tuple:
+    """The package directories whose children the combined layer lists (base and installed tools)."""
+    raw = [Path(layer) / 'src' / 'clacoto', Path(layer), Path(CLACOTO_MODULES_DIR)]
+    bases = []
+    for base in raw:
+        if base.is_dir() and base not in bases:
+            bases.append(base)
+    return tuple(bases)
+
+
+def _project_tools_layer_module(file, layer) -> str:
+    """The canonical `clacoto.` address of a file found in the combined layer, or the short one."""
+    for base in _project_tools_layer_pkg_bases(layer):
+        try:
+            rel = file.parent.relative_to(base)
+        except ValueError:
+            continue
+        return '.'.join(('clacoto', *rel.parts, file.stem))
+    return f'{file.parent.name}.{file.stem}'
+
+
 def _project_tools_short(flat: str, root) -> str:
     """A short name — `pkg.mod` by the `/*/flat.py` file in the tool directories, then `flat_.py`; then the layer directory.
 
@@ -2291,22 +2319,17 @@ def _project_tools_short(flat: str, root) -> str:
     a package of the nested core answers as `clacoto.clacoto.pkg.mod`.
     """
     layer = _project_tools_layer(root)
-    pkg_dir = _project_tools_layer_pkg_dir(layer)
     for base in (*clacoto_tool_dirs(root), layer):
-        for pkg in _project_tools_pkg_dirs(base):
+        is_layer = base == layer
+        for pkg in _project_tools_pkg_dirs(base, layer=is_layer):
             for suffix in ('.py', '_.py'):
                 for file in sorted(pkg.glob(f'{flat}{suffix}')):
                     if file.stem in PROJECT_TOOLS_SKIP:
                         continue
                     if base.name == CLACOTO_DIR and pkg.name in CLACOTO_ARTIFACT_DIRS:
                         continue                               # a layer exit, not a tool
-                    if pkg_dir:
-                        try:
-                            rel = pkg.relative_to(pkg_dir)     # a layer package, nested ones too
-                        except ValueError:
-                            rel = None
-                        if rel is not None:
-                            return '.'.join(('clacoto', *rel.parts, file.stem))
+                    if is_layer:
+                        return _project_tools_layer_module(file, layer)
                     return f'{file.parent.name}.{file.stem}'
     return ''
 

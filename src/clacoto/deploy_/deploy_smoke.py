@@ -480,7 +480,8 @@ def _deploy_smoke_probe_imports(base: Path, tmp: Path, timeout: float) -> list:
     stop finding listing every failed import.
     """
     pkgs = sorted(one.name for one in (base / 'src' / 'clacoto').iterdir()
-                  if one.is_dir() and (one / '__init__.py').is_file())
+                  if one.is_dir() and not one.name.startswith('_')
+                  and any(one.rglob('*.py')))
     env = deploy_smoke_env_clean({'PYTHONPATH': f'{base / "src"}:{base}'})
     result = deploy_smoke_probe('imports',
                                 [sys.executable, '-c', _DEPLOY_SMOKE_IMPORTS_CODE,

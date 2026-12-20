@@ -1,9 +1,5 @@
-# Clacoto dependencies: pictures and pixel measurements (adb_, ai_vision without an LLM).
-# The core is lean and stays so deliberately: a screen snapshot works without the LLM stack.
-# In a project's venv — one line: -r clacoto/requirements.txt
-Pillow>=11
-numpy>=2.1
-
-# evm_: pure secp256k1/keccak without eth libraries (a lazy import — a call, not an import)
-cryptography>=44
-pycryptodome>=3.21
+# Clacoto core dependencies. The universal tools and their runtime dependencies come from the
+# clacoto-tools distribution (Pillow, numpy, cryptography, pycryptodome); core only adds what
+# its own packages import directly.
+clacoto-tools>=1.0,<2
+httpx>=0.28

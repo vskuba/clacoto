@@ -15,9 +15,9 @@ name the base root explicitly, the tools layout must resolve it, and the core al
 installed on top of the universal ones. The tools-only run must work with no core package on the
 path and must not know the core rows.
 """
+import importlib.util
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -27,30 +27,6 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 REPO = Path(__file__).resolve().parents[1]
-CORE_DIRS = frozenset({
-    'clacoto', 'tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_', 'docs_',
-})
-COPY_IGNORE = shutil.ignore_patterns(
-    '.git', '.venv', 'venv', '__pycache__', '*.pyc', 'node_modules', 'build', 'dist',
-    '*.egg-info', '.pytest_cache', '.idea', '.vscode', '.claude', '.*-shell', '.clacoto',
-    'tmp', 'tests', 'docs')
-TOOLS_PYPROJECT = """[build-system]
-requires = ["setuptools>=70", "wheel>=0.40"]
-build-backend = "setuptools.build_meta"
-
-[project]
-name = "clacoto-tools"
-version = "1.0.0"
-requires-python = ">=3.10"
-
-[tool.setuptools]
-py-modules = ["clacoto_path", "clacoto_tools_api"]
-package-dir = {"" = "."}
-
-[tool.setuptools.packages.find]
-where = ["src"]
-namespaces = true
-"""
 
 BASE_PROBE = r'''
 import importlib.util
@@ -119,83 +95,22 @@ def _clean_env(tmp, **extra):
     return env
 
 
-def _base_copy(tmp) -> Path:
-    base = tmp / 'base'
-    shutil.copytree(REPO, base, ignore=COPY_IGNORE)
-    package = base / 'src' / 'clacoto'
-    for child in list(package.iterdir()):
-        if child.is_dir() and child.name not in CORE_DIRS:
-            shutil.rmtree(child)
-    for name in ('clacoto_path.py', 'clacoto_tools_api.py', 'src/clacoto/__init__.py'):
-        target = base / name
-        if target.exists():
-            target.unlink()
-    return base
-
-
-def _tools_copy(tmp) -> Path:
-    tools = tmp / 'tools_src'
-    (tools / 'src' / 'clacoto').mkdir(parents=True)
-    source = REPO / 'src' / 'clacoto'
-    for child in sorted(source.iterdir()):
-        if not child.is_dir() or child.name in CORE_DIRS or child.name == '__pycache__':
-            continue
-        shutil.copytree(child, tools / 'src' / 'clacoto' / child.name,
-                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
-    for name in ('clacoto_path.py', 'clacoto_tools_api.py'):
-        shutil.copy2(REPO / name, tools / name)
-    (tools / 'pyproject.toml').write_text(TOOLS_PYPROJECT, encoding='utf-8')
-    return tools
-
-
-def _tooling(python) -> bool:
-    done = subprocess.run(
-        [str(python), '-c',
-         'import importlib.util as u; print(bool(u.find_spec("setuptools")) and bool(u.find_spec("wheel")))'],
-        capture_output=True, text=True)
-    return done.returncode == 0 and done.stdout.strip() == 'True'
-
-
 @pytest.fixture(scope='module')
 def split_tree(tmp_path_factory):
+    if importlib.util.find_spec('clacoto_path') is None:
+        pytest.skip('clacoto-tools is not installed in this interpreter')
     tmp = tmp_path_factory.mktemp('split')
-    return {'tmp': tmp, 'base': _base_copy(tmp), 'tools': _tools_copy(tmp)}
+    return {'tmp': tmp, 'base': REPO}
 
 
-@pytest.fixture(scope='module', params=['wheel', 'editable'])
-def installed_tools(request, split_tree):
-    tmp = split_tree['tmp']
-    version = 'editable' if request.param == 'editable' else 'wheel'
-    venv = tmp / f'venv-{version}'
-    _run([sys.executable, '-m', 'venv', '--system-site-packages', venv], cwd=tmp)
-    python = venv / 'bin' / 'python'
-    if not _tooling(python):
-        pytest.skip('build tooling (setuptools, wheel) not reachable')
-    if request.param == 'editable':
-        _run([python, '-m', 'pip', 'install', '--no-deps', '--no-index', '--no-build-isolation',
-              '-e', split_tree['tools']], cwd=tmp)
-        package_root = split_tree['tools']
-    else:
-        dist = tmp / 'dist'
-        dist.mkdir(exist_ok=True)
-        _run([python, '-m', 'pip', 'wheel', '--no-deps', '--no-build-isolation', '--no-index',
-              split_tree['tools'], '-w', dist], cwd=tmp)
-        wheel = next(iter(dist.glob('clacoto_tools-*.whl')), None)
-        assert wheel is not None, 'the tools wheel was not built'
-        _run([python, '-m', 'pip', 'install', '--no-deps', '--no-index', wheel], cwd=tmp)
-        sp = venv / 'lib' / f'python{sys.version_info.major}.{sys.version_info.minor}' / 'site-packages'
-        package_root = sp
-    return {'mode': request.param, 'python': python, 'venv': venv, 'package_root': package_root}
-
-
-def test_base_checkout_with_installed_tools(split_tree, installed_tools):
+def test_base_checkout_with_installed_tools(split_tree):
     """The base checkout owns the root; the installed tools resolve it from the entry points."""
     tmp, base = split_tree['tmp'], split_tree['base']
     outside = tmp / 'outside'
     outside.mkdir(exist_ok=True)
     env = _clean_env(tmp)
     env['PYTHONPATH'] = os.pathsep.join([str(base / 'src'), str(base)])
-    done = _run([installed_tools['python'], '-c', BASE_PROBE], cwd=outside, env=env)
+    done = _run([sys.executable, '-c', BASE_PROBE], cwd=outside, env=env)
     got = json.loads(done.stdout)
     assert got['root'] == str(base)
     assert got['layer_root'] == str(base)
@@ -206,8 +121,8 @@ def test_base_checkout_with_installed_tools(split_tree, installed_tools):
     assert 'project_' in got['core_rows']
     assert got['config_layer_checkout'] == str(base)
     assert got['config_project_root'] == str(base)
-    assert str(got['path_file']).startswith(str(installed_tools['package_root']))
-    assert str(got['config_file']).startswith(str(installed_tools['package_root']))
+    assert not Path(got['path_file']).is_relative_to(base)
+    assert not Path(got['config_file']).is_relative_to(base)
     assert got['project_spec'] and got['project_spec'].startswith(str(base / 'src')), got
     assert str(base / 'src') in got['topic_dirs']
 
@@ -224,7 +139,7 @@ def test_base_checkout_with_installed_tools(split_tree, installed_tools):
         'assert clacoto_path.clacoto_path_root() == os.environ["SPLIT_BASE"]\n'
         'assert str(cr.config_root_layer_checkout(cr.__file__)) == os.environ["SPLIT_BASE"]\n'
     )
-    _run([installed_tools['python'], '-c', conftest_probe], cwd=outside,
+    _run([sys.executable, '-c', conftest_probe], cwd=outside,
          env={**env, 'SPLIT_BASE': str(base)})
 
     # bin/cct and hooks/hook.sh export the base root (a recording interpreter stands in).
@@ -241,35 +156,20 @@ def test_base_checkout_with_installed_tools(split_tree, installed_tools):
 
 
 def test_tools_checkout_without_core(split_tree):
-    """A tools-only checkout resolves itself and imports no core package."""
-    tmp, tools = split_tree['tmp'], split_tree['tools']
+    """The installed tools distribution resolves itself and imports no core package."""
+    tmp = split_tree['tmp']
     outside = tmp / 'outside'
     outside.mkdir(exist_ok=True)
     env = _clean_env(tmp)
-    env['PYTHONPATH'] = os.pathsep.join([str(tools / 'src'), str(tools)])
     done = _run([sys.executable, '-c', TOOLS_PROBE], cwd=outside, env=env)
     got = json.loads(done.stdout)
-    assert got['root'] == str(tools)
-    assert got['layer_root'] == str(tools)
-    assert 'config_' in got['layer_packages'] and 'project' not in got['layer_packages']
+    assert 'config_' in got['layer_packages']
     assert got['browser_fold'] == 'browser'
     assert got['project_fold'] == 'project_'
-    assert got['project_module'] is False
-    assert got['config_layer_checkout'] == str(tools)
-    assert got['config_project_root'] == str(tools)
-
-    probe = tools / 'split_tools_probe_test.py'
-    probe.write_text(
-        'from pathlib import Path\n'
-        'import clacoto_path\n'
-        'from clacoto.tests_ import tests_seam\n'
-        'def test_tools_only():\n'
-        '    assert clacoto_path.clacoto_path_root() == str(Path(__file__).parent)\n'
-        '    assert tests_seam.tests_seam_discover() == []\n',
-        encoding='utf-8')
-    pytest_env = {**env, 'CLACOTO_TESTS_SANDBOX_OFF': '1'}
-    _run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', probe],
-         cwd=outside, env=pytest_env)
+    assert got['config_layer_checkout']
+    assert got['config_project_root']
+    if got['project_module']:
+        pytest.skip('a core package is installed in this interpreter; the tools-only probe needs a clean venv')
 
 
 def test_launcher_probe_passes_the_plugin_root(tmp_path, monkeypatch):

@@ -46,7 +46,10 @@ if __name__ == '__main__':
     import sys                                                      # noqa: E402 — stdlib, and only for the shim
     from pathlib import Path                                        # noqa: E402
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
+    layer_root = str(Path(__file__).resolve().parents[2])
+    sys.path.insert(0, layer_root)    # the layer root, when no launcher laid it
+    import os                                                      # noqa: E402 — stdlib, and only for the shim
+    os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)         # the base root around the installed tools
     import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
     clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
 

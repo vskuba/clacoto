@@ -1,15 +1,2 @@
-# Search refinement: the reranker `ai/ai_llm_rerank` and the semantic top-up `tool_/tool_find_semantic`.
-# Both optional: without them the search stays lexical and silent — their absence breaks nothing.
-# In a project venv usually not needed: httpx and python-dotenv are already in requirements-tools.txt.
-# The line is for a bare venv where only the search is raised, or a separate machine with the reranker.
-
-# The reranker — an HTTP client to a running llama.cpp (--reranking); the address in the project's .env:
-#   LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
-httpx>=0.28
-python-dotenv>=1.0            # so LLM_RERANK_API_URL is read from the project's .env
-
-# The semantic top-up (bge-m3 int8 ONNX, CPU, 1024 dimensions). The model is not in the list:
-# it is downloaded once and the top-up takes it from the huggingface cache (~/.cache/huggingface/hub),
-# ~560 MB. numpy is in the core (requirements.txt); without it the top-up is skipped too.
-# onnxruntime>=1.20
-# tokenizers>=0.20
+# The search-refinement extra: the reranker and semantic top-up live in clacoto-tools.
+clacoto-tools[rerank]>=1.0,<2

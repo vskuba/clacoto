@@ -7,6 +7,7 @@ changed code owes the pattern, the old code only hears about it.
 
 Search: code_lint tests, tool pattern checks tests, lint rules fixtures.
 """
+import importlib.util
 import json
 import os
 import subprocess
@@ -2152,8 +2153,12 @@ def test_alias_registration_same_prefix_constant_rebind_still_stops(tmp_path):
 def test_alias_rules_exempt_the_registry_and_the_env_registry():
     """The registry and config_env hold the old names on purpose — no alias findings there."""
     root = Path(__file__).resolve().parents[3]
-    for rel in ('src/clacoto/clacoto/clacoto_alias.py', 'src/clacoto/config_/config_env.py'):
-        assert [one for one in code_lint(root / rel)
+    paths = [root / 'src/clacoto/clacoto/clacoto_alias.py']
+    spec = importlib.util.find_spec('clacoto.config_.config_env')
+    if spec and spec.origin:
+        paths.append(Path(spec.origin))
+    for path in paths:
+        assert [one for one in code_lint(path)
                 if one['kind'] in (CODE_LINT_ALIAS_USE, CODE_LINT_ALIAS_REGISTRATION)] == []
 
 

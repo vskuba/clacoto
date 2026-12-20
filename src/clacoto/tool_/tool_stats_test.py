@@ -426,7 +426,7 @@ def test_model_meta_carries_the_tools_row(tmp_path):
     """Model 33: the universal tools row rides in meta — pages show it without reading the core."""
     tools = _model(tmp_path)['meta']['tools']
     assert tools['name'] == 'clacoto-tools'
-    assert tools['source'] in ('bundled', 'installed')
+    assert tools['source'] in ('missing', 'installed')
     assert bool(tools['problem']) == (not tools['fits'])
 
 

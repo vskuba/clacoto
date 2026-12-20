@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "clacoto"
 version = "0.1.107"
-description = "The shared library layer: universal tools as one importable package, clacoto"
+description = "The Clacoto core: hooks, journal, registry, stats, settings, cct and docs"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.10"
@@ -13,14 +13,6 @@ dynamic = ["dependencies", "optional-dependencies"]
 
 [project.scripts]
 cct = "clacoto.cct:cct_main"
-
-# The shared test isolation plugin loads itself in any pytest run where clacoto is
-# pip-installed; a project that runs from a checkout declares it instead with
-# `pytest_plugins = ["clacoto.tests_.tests_isolation"]` in its conftest.
-[project.entry-points.pytest11]
-# Named by the module path on purpose: a conftest that also lists it in pytest_plugins then
-# registers the same name and pytest skips the duplicate instead of refusing to start.
-"clacoto.tests_.tests_isolation" = "clacoto.tests_.tests_isolation"
 
 # The core's subscription to the universal test-isolation seam (tests_.tests_seam): the shared
 # isolation is a universal tool and names no core module, so the core declares here how it records
@@ -42,6 +34,9 @@ clacoto = "clacoto.clacoto.clacoto_tests_seam:clacoto_tests_seam_subscription"
 # logfire. They only add observability, never change test results, so the suite blocks them
 # to keep the duplicated collection floor small. Production keeps its logfire integration.
 [tool.pytest.ini_options]
+# The distribution is a PEP 420 namespace package shared with clacoto-tools: test modules
+# keep their dotted `clacoto.<pkg>.<module>` names under the namespace root.
+consider_namespace_packages = true
 addopts = "-p no:logfire -p no:pytest_logfire"
 # The `e2e` marker: tests end-to-end by nature — real sdist/wheel/venv packaging, the live
 # smoke of this checkout, real git + setup subprocesses. Land's full-suite run deselects them:
@@ -53,9 +48,9 @@ markers = [
     "e2e: end-to-end by nature; deselected from land runs only (see tests_budget)",
 ]
 
-# Standard src layout: the 92 packages sit flat under src/clacoto and ship as the single
-# importable package `clacoto`. No path bootstrap, no floors — a plain installed package.
-# namespaces=true: a third of the packages are namespace dirs (no __init__.py).
+# Standard src layout: the core packages sit under src/clacoto and ship in the shared PEP 420
+# namespace `clacoto`; the universal tools live in the separate clacoto-tools distribution.
+# namespaces=true: both distributions share the namespace without an `__init__.py` at its root.
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = true
@@ -78,3 +73,9 @@ clacoto = [
 # `global-exclude *_test.py` drops them from the sdist the wheel is built from. (Setuptools
 # has no declarative per-module exclude for a direct `pip wheel .`, so the sdist step is the
 # mechanism — see tests/clacoto_pack_test.py.)
+
+# clacoto-tools is not on PyPI yet. The dependency range stays in metadata; the git source
+# pins the revision uv resolves that range against. pip users install the tools wheel or the
+# same git revision first (docs/clacoto.md, "pip install").
+[tool.uv.sources]
+clacoto-tools = { git = "https://github.com/vskuba/clacoto-tools", rev = "060a48fd0e39af843b1a6b8e46455c066f2588ab" }

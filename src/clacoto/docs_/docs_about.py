@@ -99,8 +99,9 @@ def docs_about_glance(root) -> str:
 
     Search: about page counts, layer size numbers, stat cards renderer
 
-    Counts namespaces, modules and tests under `src/clacoto`, the hook checks and event rows
-    of the dispatcher, and the skills. A tree without `src/clacoto` degrades to a note row.
+    Counts core namespaces, modules and tests under `src/clacoto`, the installed tools
+    namespaces from `clacoto-tools`, the hook checks and event rows of the dispatcher, and the
+    skills. A tree without `src/clacoto` degrades to a note row.
     """
     src = Path(root) / 'src' / 'clacoto'
     if not src.is_dir():
@@ -114,7 +115,9 @@ def docs_about_glance(root) -> str:
                 modules += 1
                 if name.endswith('_test.py'):
                     tests += 1
-    stats = [('namespaces', len(namespaces)), ('modules', modules), ('tests', tests)]
+    stats = [('namespaces', len(namespaces)),
+             ('tools namespaces', len(_about_tools_namespaces())),
+             ('modules', modules), ('tests', tests)]
     hook_tables = _about_hook_tables(root)
     if hook_tables is not None:
         checks, events = hook_tables
@@ -159,7 +162,9 @@ def docs_about_namespaces(root) -> str:
     all_chips = ''.join(_about_ns_chip(name, subjects.get(name)) for name, _ in namespaces)
     show_all = (f'<details class="showall"><summary>Show all {len(namespaces)} namespaces '
                 f'(alphabetical)</summary><div class="fam-chips">{all_chips}</div></details>')
-    return (_about_caption(caption) + '<div class="fammap">' + ''.join(blocks) + '</div>' + show_all)
+    tools_note = _about_tools_note()
+    return (_about_caption(caption) + tools_note + '<div class="fammap">' + ''.join(blocks)
+            + '</div>' + show_all)
 
 
 def docs_about_hooks(root) -> str:
@@ -406,13 +411,15 @@ def docs_about_html(folder: str = '') -> str:
 
 
 def docs_about_package_count(root) -> int:
-    """How many packages the tree holds: the namespace directories under `src/clacoto`.
+    """How many core packages the tree holds: the namespace directories under `src/clacoto`.
 
     Search: package count of the tree, how many packages src/clacoto holds, the number a doc states
 
-    The same count the About page shows (`_about_namespaces` below), so a figure written into
-    prose can be checked against the tree instead of typed by hand: `docs_blocks_prose_numbers`
-    compares a stated number with this one and stops on a drift.
+    The same count the About page shows for the core (`_about_namespaces` below), so a figure
+    written into prose can be checked against the tree instead of typed by hand:
+    `docs_blocks_prose_numbers` compares a stated number with this one and stops on a drift.
+    Universal tool packages come from the installed `clacoto-tools` distribution and are counted
+    separately (`_about_tools_namespaces`), never as if they lived under this tree.
     """
     return len(_about_namespaces(root))
 
@@ -421,13 +428,67 @@ def docs_about_package_count(root) -> int:
 
 def _about_namespaces(root):
     """The namespace directories under `src/clacoto` that hold Python files, sorted, as (name, path) pairs."""
-    src = Path(root) / 'src' / 'clacoto'
+    return _about_namespaces_in(Path(root) / 'src' / 'clacoto')
+
+
+def _about_namespaces_in(src):
+    """Namespace directories with Python files directly inside, sorted, as (name, path) pairs."""
+    src = Path(src)
     if not src.is_dir():
         return []
     # a directory with no .py of its own (a leftover __pycache__ of a removed package) is not one
     found = [(d.name, d) for d in src.iterdir()
              if d.is_dir() and not d.name.startswith('_') and any(d.glob('*.py'))]
     return sorted(found, key=lambda pair: pair[0])
+
+
+def _about_tools_namespaces():
+    """The universal namespace directories installed from the `clacoto-tools` distribution."""
+    try:
+        from clacoto.clacoto.clacoto_versions import CLACOTO_TOOLS_DIST, clacoto_tools_state
+        if clacoto_tools_state()['source'] != 'installed':
+            return []
+        import clacoto
+        core = Path(__file__).resolve().parents[1]
+        candidates = []
+        try:
+            import importlib.metadata
+            located = Path(importlib.metadata.distribution(CLACOTO_TOOLS_DIST)
+                           .locate_file('clacoto')).resolve()
+            if located.is_dir():
+                candidates.append(located)
+        except Exception:  # noqa: BLE001 — editable install: the namespace path answers below
+            pass
+        if not candidates:
+            for one in getattr(clacoto, '__path__', ()):
+                path = Path(one).resolve()
+                if path != core and path.is_dir():
+                    candidates.append(path)
+        found = []
+        seen = set()
+        for package in candidates:
+            if package in seen:
+                continue
+            seen.add(package)
+            found.extend(_about_namespaces_in(package))
+        return sorted(found, key=lambda pair: pair[0])
+    except Exception:  # noqa: BLE001 — no tools distribution: no extra namespaces to count
+        return []
+
+
+def _about_tools_note():
+    """A short line naming the installed tools namespaces, or empty when the tools are absent."""
+    namespaces = _about_tools_namespaces()
+    if not namespaces:
+        return ''
+    try:
+        from clacoto.clacoto.clacoto_versions import CLACOTO_TOOLS_DIST, clacoto_tools_state
+        state = clacoto_tools_state()
+        version = state.get('version') or '?'
+    except Exception:  # noqa: BLE001
+        version = '?'
+    return (_about_caption(f'{len(namespaces)} universal namespaces come from the installed '
+                           f'`{CLACOTO_TOOLS_DIST}` {version} distribution'))
 
 
 def _about_ns_subject(namespace_dir):

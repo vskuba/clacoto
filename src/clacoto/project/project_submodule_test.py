@@ -6,12 +6,15 @@ no network: we do not call fetch, the branches arrive with the clone. Exactly wh
 05.12.2026 is checked: a PYTHONPATH at the standalone checkout must not pull `state` or `bump`
 into it (`docs/project_submodule.md`, §4).
 """
+import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 import clacoto.project.project_submodule as psm
 
@@ -117,13 +120,18 @@ def test_cli_project_flag_and_printed_target(tmp_path):
     # path bootstrap, so `PYTHONPATH=<standalone>` lays the floors out exactly as in life.
     shutil.copytree(repo / 'src' / 'clacoto' / 'project',
                     standalone / 'src' / 'clacoto' / 'project')
-    # project.py re-exports the resolver from config_ — the scene needs that package too
-    shutil.copytree(repo / 'src' / 'clacoto' / 'config_',
+    # project.py re-exports the resolver from config_ — a universal package now installed
+    # from clacoto-tools; the scene copies it from the running interpreter's tools package.
+    spec = importlib.util.find_spec('clacoto.config_')
+    if not spec or not spec.submodule_search_locations:
+        pytest.skip('clacoto-tools is not installed in this interpreter')
+    shutil.copytree(Path(next(iter(spec.submodule_search_locations))),
                     standalone / 'src' / 'clacoto' / 'config_')
-    shutil.copy(repo / 'src' / 'clacoto' / '__init__.py',
-                standalone / 'src' / 'clacoto' / '__init__.py')
-    for name in ('clacoto_path.py', 'sitecustomize.py'):
-        shutil.copy(repo / name, standalone / name)
+    path_spec = importlib.util.find_spec('clacoto_path')
+    if not path_spec or not path_spec.origin:
+        pytest.skip('clacoto-tools is not installed in this interpreter')
+    shutil.copy(path_spec.origin, standalone / 'clacoto_path.py')
+    shutil.copy(repo / 'sitecustomize.py', standalone / 'sitecustomize.py')
     outside = tmp_path / 'outside'
     outside.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}

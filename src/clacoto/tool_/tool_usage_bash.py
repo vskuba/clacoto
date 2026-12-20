@@ -333,13 +333,14 @@ def _tool_usage_bash_canonical(module: str, bases: list) -> str:
     """
     if module.startswith('clacoto.'):
         return module
-    parts = module.split('.')
+    try:
+        from clacoto_path import clacoto_path_module_path
+    except ImportError:
+        return module
     for base, project in bases:
         if project != 'clacoto':
             continue
-        pkg = Path(base) / 'src' / 'clacoto'
-        if pkg.joinpath(*parts).with_suffix('.py').is_file() \
-                or (pkg.joinpath(*parts) / '__init__.py').is_file():
+        if clacoto_path_module_path(module, core=base):
             return f'clacoto.{module}'
     return module
 

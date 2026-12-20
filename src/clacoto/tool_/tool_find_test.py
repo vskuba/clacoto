@@ -573,7 +573,7 @@ def test_pytest_named_test_file_stays_out(tmp_path):
 # ————— live wordings on the real repository: the search was fixed for them —————
 
 
-def test_stuck_tab_query_leads_to_the_real_closer():
+def test_stuck_tab_query_leads_to_the_real_closer(real_tools):
     """«Закрыть зависшую вкладку браузера» leads to the function, not the test about it."""
     hits = tool_find('закрыть зависшую вкладку браузера')
 
@@ -582,7 +582,7 @@ def test_stuck_tab_query_leads_to_the_real_closer():
                 or h['where'].endswith('_test.py')]
 
 
-def test_cdp_connect_query_covers_unstick_and_meet():
+def test_cdp_connect_query_covers_unstick_and_meet(real_tools):
     """«Подключиться к Chrome по CDP и прочитать страницу» is about the browser, not adb.
 
     Both parts of the query are in the top three: the CDP connection — `browser_cdp_unstick`, reading
@@ -600,13 +600,13 @@ def test_cdp_connect_query_covers_unstick_and_meet():
     assert any(h['where'].endswith('browser/browser_meet.py') for h in hits)
 
 
-def test_meet_query_leads_with_join():
+def test_meet_query_leads_with_join(real_tools):
     """«Войти в Google Meet и включить субтитры» — the join itself goes first."""
     hits = tool_find('войти в Google Meet и включить субтитры')
     assert hits[0]['name'] == 'browser_meet_join'
 
 
-def test_whisper_query_stays_honest_about_a_missing_tool():
+def test_whisper_query_stays_honest_about_a_missing_tool(real_tools):
     """There is no Whisper recognition in the layer: the query must not confidently (≥90%) find a foreign thing; a microphone without recognition does not enter the top three."""
     hits = tool_find('распознавание речи whisper')
 
@@ -1098,16 +1098,17 @@ def tools_site(tmp_path, monkeypatch):
     roots_module.tool_find_roots_tools_layer.cache_clear()
 
 
-def test_bundled_tools_layer_tags_the_shared_root(layer, monkeypatch):
-    """Today: no distribution answers, the shared root is tagged `bundled`, the header says so."""
+def test_missing_tools_layer_leaves_the_core_root_tagged(layer, monkeypatch):
+    """Without the distribution the shared root is still the core's own — tagged `clacoto`."""
     import clacoto.clacoto.clacoto_versions as cv_module
     monkeypatch.setattr(cv_module, 'clacoto_tools_state',
-                        lambda: {'source': 'bundled', 'version': ''})
+                        lambda: {'source': 'missing', 'version': ''})
     roots_module.tool_find_roots_tools_layer.cache_clear()
     bases, _ = tf_module._roots([], root=layer)
     shared = [base for base in bases if base['default']]
-    assert shared and shared[0]['layer']['kind'] == 'bundled'
-    assert 'clacoto-tools: bundled (same tree)' in tf_module._roots_line(bases)
+    assert shared and shared[0]['layer']['kind'] == 'clacoto'
+    assert roots_module.tool_find_roots_layer_text({'kind': ''}) == 'clacoto-tools: not installed'
+    assert 'clacoto-tools: not installed' not in tf_module._roots_line(bases)
 
 
 def test_installed_tools_layer_gets_its_own_root_and_tag(tools_site, layer):
@@ -1139,17 +1140,36 @@ def test_shared_install_is_one_root_tagged_with_both_versions(tmp_path, monkeypa
         def ns_thing(x):
             """Exactly nothing useful."""
     ''')
-    dist = site / 'clacoto_tools-1.2.3.dist-info'
-    dist.mkdir(parents=True)
-    (dist / 'METADATA').write_text(
-        'Metadata-Version: 2.1\nName: clacoto-tools\nVersion: 1.2.3\n', encoding='utf-8')
-    monkeypatch.syspath_prepend(str(site))
-    roots_module.tool_find_roots_tools_layer.cache_clear()
+    monkeypatch.setattr(roots_module, 'tool_find_roots_tools_layer',
+                        lambda: ([core.resolve()], {'source': 'installed', 'version': '1.2.3'}))
     bases, _ = tf_module._roots([], root=core)
     shared = [base for base in bases if base['default']]
     assert shared[0]['layer']['kind'] == 'shared' and shared[0]['layer']['version'] == '1.2.3'
     assert sum(1 for base in bases if base['base'] == core.resolve()) == 1   # inventoried once
-    roots_module.tool_find_roots_tools_layer.cache_clear()
+
+
+@pytest.fixture
+def real_tools():
+    """Opt in to the installed universal tools for a live query."""
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_layer_has_no_installed_tools(request, monkeypatch):
+    """A synthetic corpus is the whole world; only the licensed tests see installed tools."""
+    if 'real_tools' in request.fixturenames or 'tools_site' in request.fixturenames:
+        yield
+        return
+    import clacoto.clacoto.clacoto_versions as cv_module
+    monkeypatch.setattr(cv_module, 'clacoto_tools_state',
+                        lambda: {'source': 'missing', 'version': ''})
+    clear = getattr(roots_module.tool_find_roots_tools_layer, 'cache_clear', None)
+    if clear:
+        clear()
+    yield
+    clear = getattr(roots_module.tool_find_roots_tools_layer, 'cache_clear', None)
+    if clear:
+        clear()
 
 
 @pytest.fixture(autouse=True)

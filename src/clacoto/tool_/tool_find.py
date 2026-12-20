@@ -939,8 +939,8 @@ def _head(item: dict) -> str:
 def _roots_line(bases: list[dict]) -> str:
     """The output header: which roots really went through the search, in ranking order.
 
-    Once per run the line names the universal tools too — the installed version after the
-    split, `bundled (same tree)` until it lands — so the reader sees what really answered
+    Once per run the line names the universal tools too — the installed `clacoto-tools`
+    version, or `clacoto-tools: not installed` — so the reader sees what really answered
     without opening the status report.
     """
     line = 'Search roots: ' + ', '.join(f"[{base['tag']}]" for base in bases)

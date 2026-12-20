@@ -117,8 +117,8 @@ def test_cli_json_round_trips(monkeypatch, capsys):
 # ------------------------------------------------------------------- the tools row (the split)
 
 
-def test_tools_row_bundled_says_the_same_tree(monkeypatch):
-    """Before the split no distribution answers: the row names the same tree, never a problem."""
+def test_tools_row_missing_names_the_install(monkeypatch):
+    """After the split no distribution answers: the row names the missing install as a problem."""
     import importlib.metadata
 
     def _missing(name):
@@ -126,9 +126,10 @@ def test_tools_row_bundled_says_the_same_tree(monkeypatch):
 
     monkeypatch.setattr(importlib.metadata, 'version', _missing)
     row = cv.clacoto_tools_state()
-    assert row['source'] == 'bundled' and row['version'] == ''
-    assert row['fits'] and not row['problem']
-    assert 'clacoto-tools: bundled (same tree)' in cv.clacoto_tools_line(row)
+    assert row['source'] == 'missing' and row['version'] == ''
+    assert not row['fits'] and 'is not installed' in row['problem']
+    line = cv.clacoto_tools_line(row)
+    assert 'clacoto-tools: missing' in line and 'clacoto-tools is not installed' in line
 
 
 def test_tools_row_installed_carries_the_version(tmp_path, monkeypatch):

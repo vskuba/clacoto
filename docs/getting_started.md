@@ -61,9 +61,9 @@ rm -rf .git/modules/.clacoto/core
 ```
 
 The unfolded `.clacoto/` stays — it is yours, delamination decides it itself;
-search and most tools are callable afterward with bare `python3` too
-(the heavy halves — `ai_vision`, `pdf_` — need their dependencies and
-load lazily, see `docs/readme.md`, §Dependencies).
+search and most tools stay callable through the project's `.venv/bin/python`, which holds the
+`clacoto-tools` dependency installed by `cct_setup` (the heavy halves — `ai_vision`, `pdf_` —
+need their optional extras and load lazily, see `docs/readme.md`, §Dependencies).
 
 ## 2. Search over your own modules: `ToolFindProject` + `cct`
 

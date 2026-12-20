@@ -701,30 +701,37 @@ def _project_files_layer_pkg_dir(layer):
     src = Path(layer) / 'src' / 'clacoto'
     if src.is_dir():
         return src
-    if Path(layer).name == 'clacoto' and (Path(layer) / '__init__.py').is_file():
-        return Path(layer)                  # a wheel install: site-packages/clacoto
+    if Path(layer).name == 'clacoto':
+        return Path(layer)                  # a wheel install: site-packages/clacoto (PEP 420 too)
     return None
 
 
-def _project_files_pkg_dirs(base) -> list:
-    """Package directories of a root: the layout listing, or a plain child listing without `clacoto_path` (wheel)."""
-    try:
-        from clacoto_path import clacoto_path_layer_dirs
-        return clacoto_path_layer_dirs(base)
-    except ImportError:
+def _project_files_pkg_dirs(base, layer=False) -> list:
+    """Package directories of a root or a layer; a project's tool directory lists its own children only.
+
+    `layer=True` asks the combined layer listing (`src/clacoto` plus the installed tools
+    slice). A project's `.clacoto/tools/` is not the layer: the installed tools packages
+    must not leak into its inventory or name resolution.
+    """
+    if layer:
         try:
-            dirs = sorted((p for p in Path(base).iterdir()
-                           if p.is_dir() and not p.name.startswith(('__', '.'))),
-                          key=lambda p: p.name)
-            nested = Path(base) / 'clacoto'
-            if Path(base).name == 'clacoto' and nested.is_dir():
-                dirs = [d for d in dirs if d != nested]        # a wheel: the nested core flattens
-                dirs.extend(sorted((p for p in nested.iterdir()
-                                   if p.is_dir() and not p.name.startswith(('__', '.'))),
-                                  key=lambda p: p.name))
-            return dirs
-        except OSError:
-            return []
+            from clacoto_path import clacoto_path_layer_dirs
+            return clacoto_path_layer_dirs(base)
+        except ImportError:
+            pass
+    try:
+        dirs = sorted((p for p in Path(base).iterdir()
+                       if p.is_dir() and not p.name.startswith(('__', '.'))),
+                      key=lambda p: p.name)
+        nested = Path(base) / 'clacoto'
+        if Path(base).name == 'clacoto' and nested.is_dir():
+            dirs = [d for d in dirs if d != nested]        # a wheel: the nested core flattens
+            dirs.extend(sorted((p for p in nested.iterdir()
+                               if p.is_dir() and not p.name.startswith(('__', '.'))),
+                              key=lambda p: p.name))
+        return dirs
+    except OSError:
+        return []
 
 
 @lru_cache(maxsize=1)

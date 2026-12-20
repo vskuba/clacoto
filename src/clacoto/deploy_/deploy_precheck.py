@@ -35,7 +35,7 @@ every deploy, and it is needed exactly every time.
 | `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
 | `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/ecosystem.md` §1.1 rule 9, §3.6); `look` is existing debt, `stop` is a new line |
 | `surface`     | `code_surface`      | an import of the base off its public face — a private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` (`docs/ecosystem.md` §8, guard iii); `look` is existing debt, `stop` is a new line |
-| `tools_face`  | `clacoto_tools_api` | a production core import of a universal name/module absent from the frozen tools face, or a face removal without a major bump |
+| `tools_face`  | installed `clacoto_tools_api` | a production core import of a universal name/module absent from the frozen tools face, or a face removal without a major bump |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
 | `collate`     | `mysql_collate_risks` | different collations in prod and locally — failure on prod |
@@ -779,13 +779,27 @@ def _check_alias(base: Path, going) -> list[dict]:
 
 
 def _alias_where_path(base: Path, where: str):
-    """Resolve a row's `where` (`package/module.py:line`) to a file: root-relative, then src/clacoto.
+    """Resolve a row's `where` (`package/module.py:line`) to a file.
+
+    Core rows live under `base`, tools-owned rows live in the installed `clacoto-tools`
+    distribution (`clacoto_path.py` at the site root, universal packages under its `clacoto/`
+    slice). The row still names the one file that owns the alias, wherever that file now ships.
 
     Returns the Path when the file exists and the line (if given) is within it; None otherwise.
     """
     found = re.match(r'^(.*?):(\d+)$', where)
     rel, line = (found.group(1), int(found.group(2))) if found else (where, 0)
-    for spot in (base / rel, base / 'src' / 'clacoto' / rel):
+    spots = [base / rel, base / 'src' / 'clacoto' / rel]
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec('clacoto_path')
+        tools_root = Path(spec.origin).parent if spec and spec.origin else None
+    except Exception:  # noqa: BLE001 — a missing tools distribution leaves only core rows
+        tools_root = None
+    if tools_root is not None:
+        spots += [tools_root / rel, tools_root / 'clacoto' / rel,
+                  tools_root / 'src' / 'clacoto' / rel]
+    for spot in spots:
         if spot.is_file():
             if line:
                 try:
@@ -1035,41 +1049,73 @@ def _tools_face_refs(path: Path, base: Path, fold, universal_heads: set, known_m
 def _check_tools_face(base: Path, going) -> list[dict]:
     """The frozen tools face: core reaches the universal side only at its public names.
 
-    The names and modules come from `clacoto_tools_api.py` (parsed with `ast`). The scan
-    covers production core code and core tests in this repository. A production core file
-    importing a universal name/module absent from the face is `stop`; a test file is `look`.
-    The face may only grow inside one tools major: a name or module removed from the base
-    copy without a major bump is `stop`. The repository without a face file is skipped with
-    a note (a standalone repository or a pre-face checkout).
+    After the split the face ships in the installed `clacoto-tools` distribution, so the
+    declarations are read from the installed `clacoto_tools_api` module (its spec origin),
+    never from a file in the base tree. A checkout carrying a local `clacoto_tools_api.py`
+    (the combined layout and the packaging test fixtures) is read directly. A missing face
+    or a missing tools distribution is `stop` — it must not hide an unresolved dependency.
+
+    The scan covers production core code and core tests in this repository. A production
+    core file importing a universal name/module absent from the face is `stop`; a test file
+    is `look`. The face may only grow inside one tools major: when the base branch still
+    carries the previous face file, a major drop or a removed name/module without a bump is
+    `stop`; the tools repository's own face test holds the same baseline outside this tree.
     """
     rel = _TOOLS_FACE_FILE
     spot = base / rel
-    if not spot.is_file():
-        return [_note('tools_face', f'no {rel} — skipped')]
-    now = _tools_face_decl(spot.read_text(encoding='utf-8'))
+    local_face = spot.is_file()
+    face_path = spot
+    if local_face:
+        face_text = spot.read_text(encoding='utf-8')
+    else:
+        try:
+            import importlib.util
+            spec = importlib.util.find_spec('clacoto_tools_api')
+        except Exception:  # noqa: BLE001 — a broken path finder is a missing face
+            spec = None
+        if spec is None or not spec.origin:
+            return [{'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
+                     'where': 'clacoto-tools',
+                     'what': 'clacoto_tools_api is not importable — install clacoto-tools>=1.0,<2'}]
+        face_path = Path(spec.origin)
+        face_text = face_path.read_text(encoding='utf-8')
+    now = _tools_face_decl(face_text)
     if now is None:
-        return [_note('tools_face', 'the tools-face declarations did not parse — skipped')]
+        return [{'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
+                 'where': _short(base, face_path),
+                 'what': 'the tools-face declarations did not parse'}]
     face_names = set(now['names'])
     face_modules = set(now['modules'])
     out = []
+    if not local_face:
+        try:
+            from clacoto.clacoto.clacoto_versions import clacoto_tools_state
+            state = clacoto_tools_state()
+        except Exception:  # noqa: BLE001 — the face answered; the version guard degrades alone
+            state = None
+        if state is not None and not state.get('fits', True):
+            out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
+                        'where': _short(base, face_path),
+                        'what': state.get('problem') or 'clacoto-tools is outside the core range'})
     got = subprocess.run(['git', '-C', str(base), 'show', f'{DEPLOY_PRECHECK_BASE}:{rel}'],
                          capture_output=True, text=True, check=False)
     if got.returncode == 0:
         before = _tools_face_decl(got.stdout)
         if before is not None:
             if now['major'] < before['major']:
-                out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP, 'where': rel,
+                out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
+                            'where': _short(base, face_path),
                             'what': f'CLACOTO_TOOLS_API_MAJOR went down '
                                     f'({before["major"]} -> {now["major"]}) — the major only moves up'})
             elif now['major'] == before['major']:
                 for old in sorted(set(before['names']) - face_names):
                     out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
-                                'where': rel,
+                                'where': _short(base, face_path),
                                 'what': f'tools face name `{old}` was removed without a '
                                         f'CLACOTO_TOOLS_API_MAJOR bump — the list only grows'})
                 for old in sorted(set(before['modules']) - face_modules):
                     out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
-                                'where': rel,
+                                'where': _short(base, face_path),
                                 'what': f'tools face module `{old}` was removed without a '
                                         f'CLACOTO_TOOLS_API_MAJOR bump — the list only grows'})
     try:

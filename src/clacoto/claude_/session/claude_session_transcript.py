@@ -29,7 +29,7 @@ CLAUDE_SESSION_TRANSCRIPT_ROOT = '~/.claude/projects'
 # A machine may add its own as a comma-separated list in `CLAUDE_SESSION_TRANSCRIPT_HOMES` in the environment.
 CLAUDE_SESSION_TRANSCRIPT_HOMES = tuple(filter(None, (
     item.strip() for item in os.environ.get(
-        'CLAUDE_SESSION_TRANSCRIPT_HOMES', '~/projects/*,/var/www/*,~/*').split(','))))
+        'CLAUDE_SESSION_TRANSCRIPT_HOMES', '~/projects/*,/srv/www/*,~/*').split(','))))
 
 # The index of the current pass: None outside a pass, inside — {'map': None until built, then {sid: path}}.
 # A context variable: the click server answers requests in threads, each pass keeps its own index.

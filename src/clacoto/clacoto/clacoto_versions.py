@@ -11,13 +11,12 @@ extension's version, declared `min_api_level` and verdict. It reads only: the pi
 the installed-plugins registry and the plugin manifests; nothing is written, no install is
 refreshed.
 
-The universal side rides along (the tools row of the report, contract.md): today the universal
-tools are the core's own tree — the row says `clacoto-tools: bundled (same tree)` and takes its
-major from the tools face (`clacoto_tools_api`); after the split the `clacoto-tools` distribution
-is discovered in the metadata, and the row carries its version, the range the core declares
-(the core's own metadata wins, a constant answers for a checkout) and an in-range verdict — a
-tools install outside the core's range is one honest line, never a hidden skew. Tools know
-nothing of core; core is the one reading tools metadata.
+The universal side rides along (the tools row of the report, contract.md): the core no longer
+carries the tools tree, so the `clacoto-tools` distribution is discovered in the metadata and
+the row carries its version, the range the core declares (the core's own metadata wins, a
+constant answers for a checkout) and an in-range verdict — a tools install outside the core's
+range or a missing distribution is one honest line, never a hidden skew. Tools know nothing of
+core; core is the one reading tools metadata.
 
 Two discovery sources, merged by name (the pip entry point wins — the pip install is
 canonical, the same rule as the report sections):
@@ -133,29 +132,30 @@ def clacoto_versions_text(report: dict) -> str:
 def clacoto_tools_state() -> dict:
     """The universal tools as the core sees them: where they live, their version, the verdict.
 
-    Search: clacoto-tools version, tools range verdict, bundled same tree, installed tools
+    Search: clacoto-tools version, tools range verdict, installed tools, missing tools
     distribution, out of range warning.
 
     The ONE reader of the tools side (contract.md: tools know nothing of core, core is the one
-    reading tools metadata). Before the split the universal packages are the core's own tree —
-    `source` is `bundled`, no version answers, and the major comes from the tools face module.
-    After it the `clacoto-tools` distribution is discovered in the pip metadata — `source` is
-    `installed` and the range the core declares decides `fits`: metadata first, the floor
-    constant plus the face major as the checkout fallback.
+    reading tools metadata). The `clacoto-tools` distribution is discovered in the pip
+    metadata — `source` is `installed`, and the range the core declares decides `fits`:
+    metadata first, the floor constant plus the face major as the checkout fallback. Without
+    the distribution `source` is `missing`, `fits` is False and `problem` names the install —
+    the base no longer carries the universal packages itself.
 
     Returns:
         dict: `{'name', 'source', 'version', 'range', 'major', 'fits', 'problem'}`. `source` is
-        `bundled` or `installed`; `version` is '' while bundled; `range` is the specifier part
-        of what the core declares (`>=1.0,<2`); `fits` is False only for an installed tools
-        outside that range; `problem` is '' or the one line saying what to update. Failure-soft
-        throughout: a broken metadata backend degrades to the bundled shape, never raises.
+        `installed` or `missing`; `version` is '' while missing; `range` is the specifier part
+        of what the core declares (`>=1.0,<2`); `fits` is False for a missing distribution or
+        an installed tools outside that range; `problem` is '' or the one line saying what to
+        update. Failure-soft throughout: a broken metadata backend degrades to the missing
+        shape, never raises.
     """
     version, installed = '', False
     try:
         import importlib.metadata
         version = importlib.metadata.version(CLACOTO_TOOLS_DIST)
         installed = True
-    except Exception:  # noqa: BLE001 — no distribution: the same tree carries the tools
+    except Exception:  # noqa: BLE001 — no distribution: the base carries no tools tree
         pass
     major = _tools_face_major()
     spec = _core_declared_tools_range() or f'>={CLACOTO_TOOLS_FLOOR},<{major + 1}'
@@ -165,18 +165,22 @@ def clacoto_tools_state() -> dict:
         if not fits:
             problem = (f'{CLACOTO_TOOLS_DIST} {version} is outside the range the core declares '
                        f'({CLACOTO_TOOLS_DIST}{spec}) — update the tools or the core')
-    return {'name': CLACOTO_TOOLS_DIST, 'source': 'installed' if installed else 'bundled',
+    else:
+        fits = False
+        problem = (f'{CLACOTO_TOOLS_DIST} is not installed — install '
+                   f'{CLACOTO_TOOLS_DIST}{spec}')
+    return {'name': CLACOTO_TOOLS_DIST, 'source': 'installed' if installed else 'missing',
             'version': version, 'range': spec, 'major': major, 'fits': fits, 'problem': problem}
 
 
 def clacoto_tools_line(tools: dict, verbose: bool = True) -> str:
     """The tools row in one line: what `cct status` and the find header print.
 
-    Search: tools line for status, find header tools version, bundled (same tree) wording.
+    Search: tools line for status, find header tools version, missing tools wording.
     """
     if tools['source'] != 'installed':
         face = f' — face major {tools["major"]}' if verbose else ''
-        return f'{CLACOTO_TOOLS_DIST}: bundled (same tree){face}'
+        return f'{CLACOTO_TOOLS_DIST}: missing{face} — {tools.get("problem") or "not installed"}'
     warn = '' if tools['fits'] else f' — MISMATCH: {tools["problem"]}'
     return (f'{CLACOTO_TOOLS_DIST} {tools["version"]} (installed) — '
             f'core range {CLACOTO_TOOLS_DIST}{tools["range"]}{warn}')

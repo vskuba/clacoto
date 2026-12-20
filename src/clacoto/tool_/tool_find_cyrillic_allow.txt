@@ -19,10 +19,6 @@ hooks/claude_hook/claude_hook_tool_stats.py:*  # the 'статистика ин�
 hooks/claude_hook/claude_hook_tool_stats_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
 
 # ── src/clacoto ──
-src/clacoto/json_/json_out_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
-src/clacoto/mysql_/migration/mysql_migration_check.py:*  # Cyrillic regexes and quoted Russian stage labels
-src/clacoto/mysql_/migration/mysql_migration_check_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
-src/clacoto/mysql_/mysql_rehearse_test.py:*  # Cyrillic passthrough / SQL / journal fixtures
 
 # ── src/clacoto ──
 src/clacoto/code_/code_cyrillic.py:*  # the Cyrillic-identifier detector: range data and quoted examples
@@ -32,7 +28,6 @@ src/clacoto/commit_/commit_style.py:*рефакторинг*  # Russian commit-s
 src/clacoto/deploy_/deploy_precheck.py:*  # comments and docstring quoting the deliberate Russian migration labels
 src/clacoto/project/project_files.py:*Инструменты*  # the legacy CLAUDE.md section heading — data matched literally
 src/clacoto/project/project_tools_test.py:*  # project-tool fixtures: RU queries and names
-src/clacoto/tests_/e2e/tests_e2e_rule.py:*  # docstring quoting the retired Russian rule names (history)
 src/clacoto/tool_/recipe/tool_recipe_save.py:*ё*  # the slug regex а-яё and the ё→е fold
 src/clacoto/tool_/recipe/tool_recipe_save_test.py:*  # recipe fixtures: RU tasks, fake docstrings, expected output
 src/clacoto/tool_/tool_catalog.py:*  # the legacy «Ищут словами» marker regex and references to it
@@ -57,82 +52,11 @@ src/clacoto/tool_/tool_usage_weak.py:*  # the docstring quotes RU→EN token-fol
 src/clacoto/tool_/tool_usage_weak_test.py:*  # search fixtures: RU weak queries
 
 # ── src/clacoto ──
-src/clacoto/dictionary_/dictionary_spell_check_ru.py:*  # the Russian spell-check tool: dictionary probes and quoted examples
-src/clacoto/dictionary_/dictionary_spell_check_ru_test.py:*  # Russian spell-check fixtures: corpus and typo samples
-src/clacoto/docx_/docx_.py:*  # Ukrainian heading examples (ЗМІСТ/ВСТУП/РОЗДІЛ)
-src/clacoto/docx_/docx_page.py:*  # Ukrainian heading examples (ВСТУП/РОЗДІЛ)
-src/clacoto/docx_/docx_paragraph.py:*  # Ukrainian heading examples (ВСТУП/РОЗДІЛ)
-src/clacoto/docx_/docx_toc.py:*  # Ukrainian heading markers and examples (ВСТУП/РОЗДІЛ/ЗМІСТ)
-src/clacoto/docx_/docx_toc_test.py:*  # Ukrainian heading fixtures
-src/clacoto/i18n_/i18n_.py:*  # the transliteration table and Ukrainian examples
-src/clacoto/i18n_/i18n__test.py:*  # transliteration fixtures: Ukrainian inputs and expected ASCII
-src/clacoto/image_/body_/body_.py:*  # legacy ru-to-en read map: the old Russian values are its keys (BODY_LEGACY_VALUES)
-src/clacoto/image_/body_/body__test.py:*  # legacy read-map fixtures: the old Russian dictionaries are the data under test
-src/clacoto/image_/body_/body_compare_test.py:*  # legacy read-map fixtures: the old Russian dictionaries are the data under test
-src/clacoto/image_/image_.py:*  # quoted Cyrillic example in a docstring
-src/clacoto/image_/image_film.py:*Ц*  # comment quoting Cyrillic glyph examples (ascenders/descenders)
-src/clacoto/media_/image_/image_sbi.py:*  # Russian/Ukrainian search-site UI markers matched literally
-src/clacoto/media_/image_/image_sbi_test.py:*  # RU/UK image-search and body-passport fixtures
-src/clacoto/image_/image_scan.py:*  # quoted Cyrillic glyph example in a docstring
-src/clacoto/pdf_/pdf_toc.py:*  # the pypdf letter-spacing example is Cyrillic by nature («С К У Б А»)
-src/clacoto/text_/text_charset.py:*  # non-Latin glyph examples in docstrings
-src/clacoto/text_/text_charset_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
-src/clacoto/text_/text_cyrillic.py:*  # Cyrillic range tables and examples
-src/clacoto/text_/text_cyrillic_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
-src/clacoto/text_/text_grammar.py:*  # number-word agreement examples in the docstring
-src/clacoto/text_/text_grammar_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
-src/clacoto/text_/text_humanize.py:*  # Russian filler-phrase regexes
-src/clacoto/text_/text_humanize_test.py:*  # RU/UK text fixtures: queries, typo samples, expected output
-src/clacoto/translate_/translate_falsefriend.py:*  # ru→uk false-friend data references
-src/clacoto/translate_/translate_falsefriend_test.py:*  # ru→uk translation fixtures: false friends, defects, expected output
-src/clacoto/translate_/translate_fixes.py:*  # docstring quoting Ukrainian defect examples
-src/clacoto/translate_/translate_fixes_test.py:*  # ru→uk translation fixtures: false friends, defects, expected output
-src/clacoto/translate_/translate_review.py:*  # docstring quoting Ukrainian defect examples
-src/clacoto/translate_/translate_review_test.py:*  # ru→uk translation fixtures: false friends, defects, expected output
 
 # ── src/clacoto ──
-src/clacoto/email_/email_address_test.py:*  # service fixtures: RU/UK inputs and expected output
-src/clacoto/geo_/geo_address_style.py:*  # Ukrainian address forms and examples
-src/clacoto/geo_/geo_address_style_test.py:*  # Ukrainian address fixtures
-src/clacoto/geo_/geo_osm_address.py:*  # Ukrainian address tags and examples
-src/clacoto/geo_/geo_osm_address_test.py:*  # Ukrainian address fixtures
-src/clacoto/geo_/geo_osm_dump.py:*  # Ukrainian address examples in docstrings
-src/clacoto/geo_/geo_osm_dump_test.py:*  # Ukrainian address fixtures
-src/clacoto/mail_/mail_wait.py:*подтверд*  # the confirmation-subject regex (RU/UK stems)
-src/clacoto/osint_/osint_flavor.py:*  # site flavor markers matched literally
-src/clacoto/osint_/osint_flavor_test.py:*  # RU/UK OSINT fixtures
-src/clacoto/osint_/osint_twin.py:*  # Cyrillic site-marker regexes and quoted examples
-src/clacoto/person/person_ua.py:*  # Ukrainian name data: endings, stress, transliteration examples
-src/clacoto/person/person_ua_postcode.py:*  # Ukrainian postcode settlement data
-src/clacoto/person/person_ua_postcode_test.py:*  # Ukrainian name/postcode fixtures
-src/clacoto/person/person_ua_test.py:*  # Ukrainian name/postcode fixtures
-src/clacoto/telegram_/telegram_public.py:*создан*  # the 'создан' date regex
-src/clacoto/whatsapp/whatsapp_inbox_test.py:*  # RU/UK WhatsApp fixtures
 
 # ── src/clacoto ──
-src/clacoto/adb_/adb_doc.py:*  # Ukrainian/English save-button UI labels matched literally
-src/clacoto/adb_/adb_doc_test.py:*  # Ukrainian UI-label fixtures
-src/clacoto/function_/function_pace.py:*лимит*  # the 'лимит' trigger word
-src/clacoto/function_/function_pace_test.py:*  # system fixtures: RU/UK inputs and expected output
 
 # ── src/clacoto ──
-src/clacoto/browser/browser_file.py:*отчёт*  # comment quoting a Cyrillic download filename
-src/clacoto/browser/browser_file_test.py:*  # web fixtures: RU/UK UI labels and expected output
-src/clacoto/browser/browser_meet.py:*  # meeting UI labels (RU/UA/EN) matched literally
-src/clacoto/browser/browser_probe.py:*  # docstring quoting UI label examples
-src/clacoto/browser/browser_tab_form.py:*'нет'*  # the 'нет' answer match
-src/clacoto/page_/page_contract.py:*а-яё*  # the Cyrillic key-matching regexes
-src/clacoto/page_/page_contract_test.py:*  # web fixtures: RU/UK UI labels and expected output
-src/clacoto/uvicorn_/uvicorn_sweep.py:*  # the 'Загрузка…' loading caption and its docstring references
-src/clacoto/uvicorn_/uvicorn_sweep_test.py:*  # web fixtures: RU/UK UI labels and expected output
-src/clacoto/web_/web_signup.py:*  # Russian/Ukrainian signup-wall regexes
-src/clacoto/web_/web_signup_test.py:*  # web fixtures: RU/UK UI labels and expected output
-src/clacoto/web_/web_wall.py:*  # Russian/Ukrainian wall/rate-limit regexes
-src/clacoto/web_/web_wall_test.py:*  # web fixtures: RU/UK UI labels and expected output
 
 # ── uppercase Cyrillic, missed by the old lowercase-only guard ──
-src/clacoto/json_/json_out.py:15:*  # docstring quoting the 'A' the output must keep readable
-src/clacoto/mysql_/mysql_rehearse.py:101:*  # docstring quoting the before/after migration markers
-src/clacoto/mysql_/mysql_rehearse.py:201:*  # same markers in the tally docstring
-src/clacoto/mysql_/mysql_rehearse.py:2[012][0-9]:*  # the marker strings the tally greps for — data
-src/clacoto/pdf_/pdf_spans.py:1:*  # docstring sample of spaced-out Cyrillic extraction garbage

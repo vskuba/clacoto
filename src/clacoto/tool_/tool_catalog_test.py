@@ -6,6 +6,7 @@ hold the wording of the defects the mark was reworked for, and the search lines 
 (06.12.2026 — «Ищут словами» with a typo in `acme-service-ai`: six such lines silently fell
 out of the output).
 """
+import importlib.util
 import sys
 import textwrap
 from pathlib import Path
@@ -109,7 +110,11 @@ def test_subs_are_declared_vocabulary(layer):
 
 def test_repo_cli_marker_is_per_function():
     """The live repository, that very defect: `issue-create` is not in the CLI, `issue-text` — is."""
-    got = {r['name']: r for r in tool_catalog(REPO)
+    spec = importlib.util.find_spec('clacoto.jira_.jira_api')
+    if not spec or not spec.origin:
+        pytest.skip('clacoto-tools is not installed in this interpreter')
+    root = Path(spec.origin).parents[1]
+    got = {r['name']: r for r in tool_catalog(root)
            if r['kind'] == 'func' and r['where'].endswith('jira_/jira_api.py')}
     assert got['jira_api_issue_create']['cli'] is False
     assert got['jira_api_issue_describe']['cli'] is False

@@ -67,9 +67,9 @@ its own tools without leading arguments. The first printed line is the list of r
 really searched (`Search roots: [acme-service-ai/.clacoto/tools], [clacoto]`): blindness to the
 project layer is visible at once, not an hour later over a silently rebuilt bicycle. No git, or
 no namespaces in it — silence, not a warning: cwd can be anything. Behind the list rides the
-universal tools layer, named once for the whole search: `— clacoto-tools: bundled (same tree)`
-while the tools live in the core tree, `— clacoto-tools 1.2.3` once the distribution
-`clacoto-tools` is installed (its directory then joins the list as a root of its own).
+universal tools layer, named once for the whole search: `— clacoto-tools 1.0.0` from the
+installed `clacoto-tools` distribution (its directory joins the list as a root of its own);
+when that distribution is missing the line says `— clacoto-tools: not installed`.
 
 A root is a directory whose subdirectories are namespaces (like `clacoto` itself: the `ci_/`
 package with `ci_*.py` files). The root inventory is built by the same `tool_catalog` — there
@@ -108,6 +108,9 @@ Two halves, because one is searched for and another is called.
 |------|------|---------|
 | functions | docstrings of module-level public functions | "what does it do" |
 | topics | the "Contents" table of `docs/readme.md` | "how it is built and what tripped people up" |
+
+Documentation topics are read from a checkout carrying `docs/readme.md`; installed wheels ship
+code only, so their topic index is absent (the same is true of the base and tools distributions).
 
 The inventory is built by `tool_catalog` — by parsing the syntax tree, **without importing**:
 heavy dependencies are not loaded, the code of files is not executed. The price of the approach —
@@ -322,7 +325,7 @@ The output where the local index adds what the shared layer does not see — the
 is scored on the same scale and sorts by its weight, no special place at the top:
 
 ```
-Search roots: [acme-service-ai/.clacoto], [clacoto] — clacoto-tools: bundled (same tree)
+Search roots: [acme-service-ai/.clacoto], [clacoto] — clacoto-tools 1.0.0
 
   📄 report_/report_query.py            [acme-service-ai/.clacoto]  (100%)
       run: cct report_.report_query
@@ -898,7 +901,7 @@ without tokens. The device, visibility areas, and pitfalls — `tool_report.md`.
    also in parentheses; one word with a fragment kinship over the whole top of the list will no
    longer climb.
 6. **`--root` is a directory of namespaces, not the root of the repository.** Point at `.clacoto`,
-   not at `/var/www/acme-service-ai`: the root is the directory whose subdirectories are namespaces
+   not at `/srv/www/acme-service-ai`: the root is the directory whose subdirectories are namespaces
    (§2); with the whole repository the service and foreign branches get into the inventory, which
    are usually searched separately. The auto-search (§2) does not break this boundary: it takes the
    existing tool directories (`.clacoto`, `src`) and only when its own roots are not named at all.

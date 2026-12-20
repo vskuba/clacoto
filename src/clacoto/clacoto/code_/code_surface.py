@@ -27,6 +27,7 @@ inside the internals it should already have left. In a test file the stop/look s
 
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_surface [root] [--base REF]
 """
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -46,25 +47,35 @@ CODE_SURFACE_UNFROZEN = 'unfrozen'
 # Anything else named `clacoto_something` is a sibling extension — not this contract.
 CODE_SURFACE_ROOTS = ('clacoto', 'clacoto_path')
 
-# The base package directory: `clacoto.<pkg>` lives under it — the package's own place,
-# the same in a source tree (`src/clacoto`) and installed (`site-packages/clacoto`), so
-# the module lookups below need no climb from this file's own floors.
-CODE_SURFACE_PKG = Path(clacoto.__file__).resolve().parent
+# The core package directory: `clacoto.<pkg>` lives under it. In a PEP 420 namespace
+# `clacoto.__file__` is None and `__path__` holds every distribution's slice (core first,
+# tools second when both are installed), so the core slice is taken from this module's own
+# place and the namespace paths are kept separately for module existence lookups.
+CODE_SURFACE_PKG = Path(__file__).resolve().parent.parent.parent
+CODE_SURFACE_PACKAGES = tuple(dict.fromkeys(
+    (CODE_SURFACE_PKG, *(Path(one).resolve() for one in getattr(clacoto, '__path__', ())))))
 
-# Layer roots where `clacoto_path.py` stands beside the package: the repo root of a source
-# tree (with `{base}` on the path), the site-packages directory of an installed one.
-CODE_SURFACE_LAYER = (CODE_SURFACE_PKG.parent, CODE_SURFACE_PKG.parent.parent)
+
+# Layer roots: the checkout roots or site-packages directories around the namespace slices.
+CODE_SURFACE_LAYER = tuple(dict.fromkeys(
+    [path for package in CODE_SURFACE_PACKAGES
+     for path in (package.parent, package.parent.parent)]
+    + ([Path(spec.origin).resolve().parent]
+       if (spec := importlib.util.find_spec('clacoto_path')) is not None and spec.origin
+       else [])))
 
 # The frozen names as they are declared now — one set for lookups, never a copied list.
 CODE_SURFACE_FROZEN = frozenset(CLACOTO_API_NAMES)
 
-# The floors where the core-in-place packages stand top-level in a checkout layout: the package
-# directory itself (`src/clacoto/project`) and, on a layer root — a directory with
-# `clacoto_path.py` beside the package — its `hooks/` and `scripts/` floors. An installed wheel
-# ships none of them top-level, so a top-level core import there is a phantom, which is the truth.
-CODE_SURFACE_FLOORS = (CODE_SURFACE_PKG, *(
+# The floors where the core-in-place packages stand top-level: the package slices themselves
+# (`src/clacoto/project`) and, on a checkout root, its `hooks/` and `scripts/` floors. An
+# installed wheel ships none of them top-level, so a top-level core import there is a phantom,
+# which is the truth. The base root keeps its floors even though `clacoto_path.py` now comes
+# from the tools distribution beside them.
+CODE_SURFACE_FLOORS = (*CODE_SURFACE_PACKAGES, *(
     layer / name
-    for layer in CODE_SURFACE_LAYER if (layer / 'clacoto_path.py').is_file()
+    for layer in CODE_SURFACE_LAYER
+    if (layer / 'hooks').is_dir() or (layer / 'scripts').is_dir()
     for name in ('hooks', 'scripts')))
 
 
@@ -209,13 +220,7 @@ def _module_on_base(dotted: str) -> bool:
         if parts[0] not in CODE_DEPS_CORE:
             return False
         return any(_steps_to(one, parts) for one in CODE_SURFACE_FLOORS)
-    spot = CODE_SURFACE_PKG
-    for index, one in enumerate(parts[1:], 1):
-        spot = spot / one
-        if spot.is_dir():
-            continue
-        return index == len(parts) - 1 and spot.with_suffix('.py').is_file()
-    return True
+    return any(_steps_to(package, parts[1:]) for package in CODE_SURFACE_PACKAGES)
 
 
 def _steps_to(floor: Path, parts) -> bool:

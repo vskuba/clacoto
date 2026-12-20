@@ -1,10 +1,2 @@
-# Documents: PDF (pdf_) and fonts (font_). "doc" — about a document, not about documentation.
-# Installed on top of the core: rendering and comparison go through Pillow, it is in requirements.txt.
-# Neither adb_ nor ai_ needs this — a separate half for the same reason as vision.
-# Floors from a verified run (pdf_info/render/diff/fonts_extract, font_info/compare/
-# text_diff). The call set is narrow and long stable — PdfReader, PdfDocument, TTFont,
-# RecordingPen: a project whose version is lower has the right to lower the floor on its side.
--r requirements.txt
-pypdf>=6.17
-pypdfium2>=5.13
-fonttools>=4.64
+# The document extra: PDF and font tooling lives in clacoto-tools.
+clacoto-tools[doc]>=1.0,<2

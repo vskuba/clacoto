@@ -18,6 +18,7 @@ The transition promise: a short layer name (`pkg_b.mod`) imports the SAME module
 package of the same name wins; its missing submodules fall back to the layer's aliases; the
 `pkgutil.extend_path` glue keeps working. Importing `clacoto` itself installs no finder.
 """
+import importlib.util
 import json
 import os
 import shutil
@@ -28,8 +29,12 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]    # the repo root: this file lives in `tests/`
+_TOOLS_SPEC = importlib.util.find_spec('clacoto_path')
+TOOLS_PATH_PY = Path(_TOOLS_SPEC.origin) if _TOOLS_SPEC and _TOOLS_SPEC.origin else REPO / 'clacoto_path.py'
+if not TOOLS_PATH_PY.is_file():
+    pytest.skip('clacoto-tools is not installed in this interpreter', allow_module_level=True)
 
-CLEAN = {'PATH': '/usr/bin:/bin', 'HOME': '/tmp'}
+CLEAN = {'PATH': '/usr/bin:/bin', 'HOME': '/tmp', 'CLACOTO_TESTS_SANDBOX_OFF': '1'}
 
 
 # ————— (a) PYTHONPATH —————
@@ -275,7 +280,7 @@ def test_bootstrap_is_noop_for_old_flat_layer(tmp_path):
     flat = tmp_path / 'flat'
     (flat / 'pkg_f').mkdir(parents=True)
     (flat / 'pkg_f' / '__init__.py').write_text('MARK = "f"\n', encoding='utf-8')
-    shutil.copyfile(REPO / 'clacoto_path.py', flat / 'clacoto_path.py')
+    shutil.copyfile(TOOLS_PATH_PY, flat / 'clacoto_path.py')
     env = {**CLEAN, 'PYTHONPATH': str(flat)}
     done = _run('import pkg_f\n'
                 f'flat_core = {str(flat)!r}\n'
@@ -302,6 +307,7 @@ def test_pytest_ini_mode(tmp_path):
                                       '    assert pkg_b.mod.MARK == "b"\n', encoding='utf-8')
     env = dict(CLEAN)
     env.pop('PYTHONPATH', None)
+    env['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'   # the scene tests the ini path, not the suite plugin
     done = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                            'test_use.py'],
                           env=env, cwd=proj, capture_output=True, text=True, timeout=120)
@@ -593,7 +599,7 @@ def test_no_bootstrap_code_adds_the_package_dir():
     directory (`[ -d …/src/clacoto ]`) is not a path addition and passes.
     """
     import re
-    files = [REPO / 'clacoto_path.py', REPO / 'sitecustomize.py', REPO / 'conftest.py',
+    files = [TOOLS_PATH_PY, REPO / 'sitecustomize.py', REPO / 'conftest.py',
              REPO / 'bin' / 'cct', REPO / 'hooks' / 'hook.sh',
              REPO / 'scripts' / 'claude_plugin' / 'claude_plugin_launcher.py']
     files += sorted((REPO / 'hooks').glob('*.py'))
@@ -896,7 +902,7 @@ def _layer(base: Path) -> Path:
     (pkg / 'pkg_m').mkdir(parents=True)
     (pkg / 'pkg_m' / '__init__.py').write_text('', encoding='utf-8')
     (pkg / 'pkg_m' / 'mod.py').write_text('print("ran-m")\n', encoding='utf-8')
-    shutil.copyfile(REPO / 'clacoto_path.py', core / 'clacoto_path.py')
+    shutil.copyfile(TOOLS_PATH_PY, core / 'clacoto_path.py')
     shutil.copyfile(REPO / 'sitecustomize.py', core / 'sitecustomize.py')
     return core
 

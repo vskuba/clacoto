@@ -32,10 +32,10 @@ REPO_SRC = REPO_ROOT / 'src'
 
 
 def test_the_imported_clacoto_is_this_checkout_own():
-    """The package under test resolves to this checkout's `src/`, not a parent checkout's."""
-    import clacoto
+    """The core package under test resolves to this checkout's `src/`, not a parent checkout's."""
+    import clacoto.project.project
 
-    clacoto_file = Path(clacoto.__file__).resolve()
+    clacoto_file = Path(clacoto.project.project.__file__).resolve()
     assert clacoto_file.is_relative_to(REPO_SRC), (
         f'the suite imported clacoto from {clacoto_file}, not from this checkout ({REPO_SRC}). '
         'A parent checkout pytest config won the rootdir discovery: keep '
@@ -43,15 +43,16 @@ def test_the_imported_clacoto_is_this_checkout_own():
         'stay inside it and only this checkout conftest loads.')
 
 
-def test_the_imported_clacoto_path_lays_out_this_checkout():
-    """The layout module is this checkout's, so the topic dirs a test run sees are this checkout's."""
+def test_the_imported_clacoto_path_comes_from_installed_tools():
+    """The layout module comes from the installed tools distribution, not the base checkout."""
     import clacoto_path
 
     path_file = Path(clacoto_path.__file__).resolve()
-    assert path_file.is_relative_to(REPO_ROOT), (
-        f'the suite imported clacoto_path from {path_file}, not from this checkout ({REPO_ROOT}). '
-        'The parent checkout conftest loaded first and its clacoto_path won the sys.modules race; '
-        'keep [tool.pytest.ini_options] in this checkout pyproject.toml to stop the walk-up.')
+    assert path_file.name == 'clacoto_path.py'
+    assert not path_file.is_relative_to(REPO_ROOT), (
+        f'the suite imported clacoto_path from {path_file}, inside the base checkout ({REPO_ROOT}). '
+        'The base carries no clacoto_path.py after the split: its bootstrap must come from the '
+        'installed clacoto-tools distribution.')
 
 
 def test_pytest_rootdir_is_this_checkout(pytestconfig):
