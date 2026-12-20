@@ -194,7 +194,7 @@ def clacoto_tests_seam_relay(child_home, context) -> None:
 
 
 def clacoto_tests_seam_caches() -> tuple:
-    """The core's process-lifetime caches for the per-test reset: `(dict, lru, singleton)` tables.
+    """The core's process-lifetime caches for the per-test reset: `(dict, lru, singleton, ctx)` tables.
 
     Search: core cache table for the test reset, path keyed core caches declaration.
 
@@ -203,14 +203,17 @@ def clacoto_tests_seam_caches() -> tuple:
     universal reset clears these after every test so the next test recomputes against its own cwd.
 
     Returns:
-        tuple: `(dict_table, lru_table, singleton_table)` in the shapes `tests_isolation_cache_reset`
-        walks — `(module, attr)`, `(module, (attrs...))`, `(module, attr)` respectively; a dict entry
-        may add a purge scope as its third element (`(module, attr, 'basetemp')` — a self-verifying
-        cache keyed by tree paths: entries under the run's temp tree are purged, the rest survives).
+        tuple: `(dict_table, lru_table, singleton_table, contextvar_table)` in the shapes
+        `tests_isolation_cache_reset` walks — `(module, attr)`, `(module, (attrs...))`,
+        `(module, attr)`, `(module, attr[, value])` respectively; a dict entry may add a purge
+        scope as its third element (`(module, attr, 'basetemp')` — a self-verifying cache keyed by
+        tree paths: entries under the run's temp tree are purged, the rest survives); a contextvar
+        entry names the reset value third, its declared default.
     """
     return (_CLACOTO_TESTS_SEAM_DICT_CACHES,
             _CLACOTO_TESTS_SEAM_LRU_CACHES,
-            _CLACOTO_TESTS_SEAM_SINGLETON_CACHES)
+            _CLACOTO_TESTS_SEAM_SINGLETON_CACHES,
+            _CLACOTO_TESTS_SEAM_CONTEXTVAR_CACHES)
 
 
 def clacoto_tests_seam_select(context) -> dict:
@@ -320,6 +323,16 @@ _CLACOTO_TESTS_SEAM_LRU_CACHES = (
     ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
     ('clacoto.project.project_tools', ('_project_tools_scan',)),
     ('clacoto.tool_.tool_find_memory', ('tool_find_memory_code_version',)),
+)
+# Process-wide ContextVars: the worker thread runs the whole suite in ONE context, so a value a
+# test set is the NEXT test's starting value. The search-memory pair is exactly this hazard: the
+# land failure of 20.12 saw an M4 test's merged ranking — its `learned:` row and its weight — ride
+# into a later test's faked CLI card, because `tool_find_memory_rows` reads the var and the faked
+# search never overwrites it. An entry names the value the reset puts back — each var's declared
+# default; every test then stands in its own search context.
+_CLACOTO_TESTS_SEAM_CONTEXTVAR_CACHES = (
+    ('clacoto.tool_.tool_find_memory', '_LAST_RANK'),
+    ('clacoto.tool_.tool_find_memory', '_CACHE_STATUS', 'miss'),
 )
 # Singletons cached by assignment (a path or None): reset to None so the next test recomputes
 # against its own cwd instead of inheriting a dead tmp_path root.

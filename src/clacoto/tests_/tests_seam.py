@@ -30,9 +30,11 @@ with any of these optional keys:
   to be deleted; the subscriber moves them into the real machine journal (the target captured at
   configure, else the live launch environment). `context` carries ``home`` (the REAL home the
   sandbox protects) and ``cwd`` (the launch directory). Failure-soft like the other hooks.
-* ``caches`` — a ``(dict_table, lru_table, singleton_table)`` triple declaring the core's
-  process-lifetime caches for the per-test reset (the same shapes `tests_isolation_cache_reset`
-  walks). The universal side merges its own universal caches with these.
+* ``caches`` — a ``(dict_table, lru_table, singleton_table[, contextvar_table])`` tuple declaring
+  the core's process-lifetime caches for the per-test reset (the same shapes
+  `tests_isolation_cache_reset` walks; the fourth table — ``(module, attr)`` ContextVars reset to
+  their default — is optional, a subscriber may keep answering with the old triple). The universal
+  side merges its own universal caches with these.
 * ``select(context)`` — called by the sandbox wrapper's run planner (`tests_budget`) before a
   bare whole-suite pytest run: the core answers with its test-selection decision — a dict
   carrying ``tests`` (the affected test files), ``full``/``mode``, ``reasons``, ``test_files``
@@ -158,29 +160,33 @@ def tests_seam_relay(child_home, context) -> None:
 
 
 def tests_seam_caches() -> tuple:
-    """The merged core cache declarations of every subscriber: `(dict, lru, singleton)` tables.
+    """The merged core cache declarations of every subscriber: `(dict, lru, singleton, ctx)` tables.
 
     Search: tests seam core caches, merge subscriber cache tables for the reset.
 
-    Each subscriber's `caches` value is a `(dict_table, lru_table, singleton_table)` triple in the
-    shapes `tests_isolation_cache_reset` walks. The tables are concatenated across subscribers;
-    a subscriber without `caches` contributes nothing. Cached per process.
+    Each subscriber's `caches` value is a triple `(dict_table, lru_table, singleton_table)` or the
+    same plus a fourth `contextvar_table` — `(module, attr)` entries of process-wide ContextVars
+    (a last-search ranking, a last-cache status) the reset puts back to their default. In the shapes
+    `tests_isolation_cache_reset` walks. The tables are concatenated across subscribers; a
+    subscriber without `caches` contributes nothing. Cached per process.
 
     Returns:
-        tuple: three tuples of cache declarations, empty when nothing subscribes.
+        tuple: four tuples of cache declarations, the contextvars empty when nobody declares them.
     """
     global _TESTS_SEAM_CACHES
     if _TESTS_SEAM_CACHES is not None:
         return _TESTS_SEAM_CACHES
-    dict_table, lru_table, singleton_table = [], [], []
+    dict_table, lru_table, singleton_table, ctx_table = [], [], [], []
     for sub in tests_seam_discover():
         caches = sub.get('caches')
-        if not isinstance(caches, (tuple, list)) or len(caches) != 3:
+        if not isinstance(caches, (tuple, list)) or not 3 <= len(caches) <= 4:
             continue
         dict_table.extend(caches[0] or ())
         lru_table.extend(caches[1] or ())
         singleton_table.extend(caches[2] or ())
-    _TESTS_SEAM_CACHES = (tuple(dict_table), tuple(lru_table), tuple(singleton_table))
+        ctx_table.extend(caches[3] or () if len(caches) > 3 else ())
+    _TESTS_SEAM_CACHES = (tuple(dict_table), tuple(lru_table), tuple(singleton_table),
+                          tuple(ctx_table))
     return _TESTS_SEAM_CACHES
 
 

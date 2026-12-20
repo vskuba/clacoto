@@ -275,11 +275,23 @@ def test_the_catalog_memo_is_declared_scoped():
     cache without content marks of its own (the scan index) is cleared whole — it cannot tell a
     moved tree from a still one, so doubt stays the reason to clear.
     """
-    dict_table, _lru, _single = seam.clacoto_tests_seam_caches()
+    dict_table, _lru, _single, ctx_table = seam.clacoto_tests_seam_caches()
     memo = [entry for entry in dict_table if entry[0] == 'clacoto.tool_.tool_catalog']
     assert memo == [('clacoto.tool_.tool_catalog', '_CATALOG_MEMO', 'basetemp')]
     scan = [entry for entry in dict_table if entry[1] == '_ROOTS_SCAN']
     assert scan and all(len(entry) == 2 for entry in scan)
+
+
+def test_the_search_memory_contexts_are_declared_for_the_reset():
+    """The last-rank and cache-status context vars ride the whole worker unless declared: the
+    land failure of 20.12 (an M4 test's learned row printed inside another test's fake card)
+    is pinned here — the core declares both, the status entry carries its 'miss' default.
+
+    Search: memory contextvars declared for the per-test reset.
+    """
+    _dict, _lru, _single, ctx = seam.clacoto_tests_seam_caches()
+    assert ('clacoto.tool_.tool_find_memory', '_LAST_RANK') in ctx
+    assert ('clacoto.tool_.tool_find_memory', '_CACHE_STATUS', 'miss') in ctx
 
 
 def test_the_catalog_memo_survives_the_real_reset(monkeypatch, request):
