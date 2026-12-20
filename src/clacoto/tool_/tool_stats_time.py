@@ -231,6 +231,14 @@ _TIME_NORM_TWO = ('git', 'gh', 'cct', 'cargo', 'docker', 'npm', 'npx', 'uv',
 TOOL_STATS_TIME_OPS_PER_SESSION = 8
 # Ops kept in the model at all (the top table is 10 rows; the interval switch needs a reserve).
 TOOL_STATS_TIME_OPS_KEEP = 60
+# The normalized command heads kept per session day and category (model 32): the top rows per
+# day×project×category are 5, the cache keeps a small reserve so a later window can re-rank.
+TOOL_STATS_TIME_HEADS_KEEP = 20
+# A background loop ("watcher"): a session whose counted time is at least 6 h and whose polling
+# share is at least 70 %. Its hours ride the `hr_loop`/`loops` metrics and stay out of the lead
+# totals, the cut-next ranking and the heat map (lead decision 20.12).
+TOOL_STATS_TIME_WATCHER_MIN_H = 6.0
+TOOL_STATS_TIME_WATCHER_SHARE = 0.7
 # The parse cache: keyed per transcript by device/inode/mtime/size + the read offset, so an
 # unchanged file is never parsed again and a grown one continues from the last byte (the pattern of
 # `tool_stats_tokens`). It also holds the segment state (the open calls) of the tail of the file.
@@ -241,7 +249,9 @@ TOOL_STATS_TIME_CACHE = '~/.cache/clacoto/stats-time.json'
 #    rows are searched over the classify head (prefixes cut), and the land/board rows widened.
 # 9: the project rule (model 22) — the cached `project` of a session is now the bucket the selector
 #    lists: the layer and its plugins, the old-core projects, and 'Other' read as themselves before.
-TOOL_STATS_TIME_CACHE_V = 9
+# 10: bug B1/B2 (model 32) — the session carries its cwd counts and a normalized-command head tally;
+#     the project is re-resolved from the majority cwd on every read through the current bucket rule.
+TOOL_STATS_TIME_CACHE_V = 10
 
 # The fields a call's head is read from, in the order that reads best.
 _HEAD_FIELDS = ('command', 'description', 'file_path', 'path', 'pattern', 'query', 'url',
@@ -397,10 +407,18 @@ def tool_stats_time_collect(since: float = 0.0, cache_path: str = '', project: s
         hours = {hour: row for hour, row in (state.get('hours') or {}).items()
                  if not since_day or hour[:10] >= since_day}
         ops = [op for op in (state.get('ops') or []) if not since or float(op[0]) >= since]
-        proj = state.get('project') or TOOL_STATS_OTHER_BUCKET
+        # B2 (model 32): the cached project is never trusted as a label — re-resolve it from the
+        # majority cwd through the CURRENT bucket rule on every read. A re-resolved value is
+        # written back, so the next read is cheap and an old raw label never resurfaces.
+        proj = _time_cached_project(state, root)
+        if state.get('project') != proj:
+            state = dict(state, project=proj)
+            cache[path] = state
         if project and proj != project:
             continue
         out[sid] = {'project': proj, 'rows': rows, 'hours': hours, 'ops': ops,
+                    'heads': {k: dict(v) for k, v in (state.get('heads') or {}).items()
+                              if not since_day or k[:10] >= since_day},
                     'first_t': float(state.get('first_t') or 0.0),
                     'last_t': float(state.get('last_t') or 0.0)}
     live = set(index.values())
@@ -413,22 +431,64 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
                             show_queries: bool = True) -> None:
     """Fill the Time section's per-day×project buckets and the item metadata (in place).
 
-    Search: time section buckets, per day seconds by category, hour of day buckets, longest ops.
+    Search: time section buckets, per day seconds by category, hour of day buckets, longest ops,
+    command heads, background loop sessions.
 
     The day buckets carry additive HOURS (`hr_<category>`, plus `hr_total`, `hr_active` —
-    the counted time without the human wait — and `hr_wait`), so the per-day chart and the donut
-    read in the unit the page is about; the interval switch and the project filter sum them exactly
-    as the layout's `aggregate` does. The item maps keep their column meaning across days: `profile`
-    is hour-of-day → the HOURS of each category by the positions of `TOOL_STATS_TIME_ORDER` (the
-    shape the 24h window reads), `ops` is one operation → its seconds. The static metadata (when,
+    the counted time without the human wait — and `hr_wait`), so the per-day chart and the hbars
+    read in the unit the page is about; the interval switch and the project filter sum them
+    exactly as the layout's `aggregate` does. The item maps keep their column meaning across days:
+    `profile` is hour-of-day → the HOURS of each category by the positions of
+    `TOOL_STATS_TIME_ORDER` (the shape the 24h window reads), `ops` is one operation → its seconds,
+    `heads` is one `category|normalized command head` → its summed seconds (top five per
+    day×project×category), `loops` is one watcher session → its hours. The static metadata (when,
     which project, which category, the command head) rides in `items`. `tool_durs` carries the
     measured land and test op seconds, so the median land time is a duration quantile exactly like
     the Tools page's median run time.
+
+    A watcher (background loop) session — at least 6 h counted and at least 70 % polling — is
+    kept OUT of the lead totals, the profile, the ops and the heads; its hours land in the
+    `hr_loop` and `loops` day metrics and its session row in the `loops` item map (lead decision
+    20.12). The lead view then ranks real work, and the loop still shows what it costs.
     """
     longest = _time_longest(sessions)
     metas = items.setdefault('ops', {})
+    heads_meta = items.setdefault('heads', {})
+    loops_meta = items.setdefault('loops_map', {})
+    poll_i = TOOL_STATS_TIME_ORDER.index('poll')
+    human_i = TOOL_STATS_TIME_ORDER.index('human')
+
+    def _is_watcher(info: dict) -> bool:
+        counted = poll = 0.0
+        for row in (info.get('rows') or {}).values():
+            counted += float(row[TOOL_STATS_TIME_SPAN] or 0)
+            poll += float(row[poll_i] or 0)
+        return (counted >= TOOL_STATS_TIME_WATCHER_MIN_H * 3600.0
+                and counted > 0 and poll / counted >= TOOL_STATS_TIME_WATCHER_SHARE)
+
     for sid, info in sessions.items():
         proj = info['project']
+        watcher = _is_watcher(info)
+        if watcher:
+            loop_hours = 0.0
+            share = 0.0
+            for day, row in (info.get('rows') or {}).items():
+                counted = float(row[TOOL_STATS_TIME_SPAN] or 0)
+                if counted <= 0:
+                    continue
+                hours = counted / 3600.0
+                share = float(row[poll_i] or 0) / max(1.0, counted)
+                loop_hours += hours
+                bucket = _tool_stats_slot(data, day, proj)
+                bucket['hr_loop'] = round(bucket.get('hr_loop', 0.0) + hours, 4)
+                bucket['loops'] = bucket.get('loops', 0) + 1
+                bucket.setdefault('loops_map', {})[sid] = [
+                    round(hours, 2), round(100 * share, 1)]
+            if loop_hours > 0:
+                loops_meta[sid] = {'short': proj + ' · ' + sid[:8],
+                                   'project': proj, 'hours': round(loop_hours, 2),
+                                   'poll_pct': round(100 * share, 1)}
+            continue
         for day, row in (info.get('rows') or {}).items():
             bucket = _tool_stats_slot(data, day, proj)
             for i, cat in enumerate(TOOL_STATS_TIME_ORDER):
@@ -444,7 +504,7 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
             # the machine's own clock: everything counted except the time spent waiting for a person
             bucket['hr_active'] = round(
                 bucket.get('hr_active', 0.0)
-                + (float(row[TOOL_STATS_TIME_SPAN] or 0) - float(row[1] or 0)) / 3600.0, 4)
+                + (float(row[TOOL_STATS_TIME_SPAN] or 0) - float(row[human_i] or 0)) / 3600.0, 4)
             sess = bucket.setdefault('sessions', [])
             if sid not in sess:
                 sess.append(sid)
@@ -452,8 +512,42 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
             bucket = _tool_stats_slot(data, hour[:10], proj)
             slot = bucket.setdefault('profile', {}).setdefault(hour[11:],
                                                                [0.0] * len(TOOL_STATS_TIME_ORDER))
-            for i in range(len(TOOL_STATS_TIME_ORDER)):
+            counted = float(row[TOOL_STATS_TIME_SPAN] or 0) / 3600.0
+            hkey = hour[:10] + 'T' + hour[11:13]
+            hbucket = _tool_stats_slot(data, hkey, proj)
+            hbucket['hr_total'] = round(hbucket.get('hr_total', 0.0) + counted, 4)
+            hbucket['hr_wait'] = round(
+                hbucket.get('hr_wait', 0.0) + float(row[TOOL_STATS_TIME_IDLE] or 0) / 3600.0, 4)
+            hbucket['hr_active'] = round(
+                hbucket.get('hr_active', 0.0)
+                + (float(row[TOOL_STATS_TIME_SPAN] or 0) - float(row[human_i] or 0)) / 3600.0, 4)
+            if counted > 0:
+                sess = hbucket.setdefault('sessions', [])
+                if sid not in sess:
+                    sess.append(sid)
+            for i, cat in enumerate(TOOL_STATS_TIME_ORDER):
                 slot[i] = round(float(slot[i] or 0) + float(row[i] or 0) / 3600.0, 4)
+                sec = float(row[i] or 0) / 3600.0
+                if sec > 0:
+                    key = 'hr_' + cat
+                    hbucket[key] = round(hbucket.get(key, 0.0) + sec, 4)
+        for key, heads in (info.get('heads') or {}).items():
+            day, _sep, cat_id = key.partition('|')
+            if not day or not cat_id:
+                continue
+            bucket = _tool_stats_slot(data, day, proj)
+            hmap = bucket.setdefault('heads', {})
+            for head, sec in heads.items():
+                head = str(head or '')
+                if not head or float(sec or 0) <= 0:
+                    continue
+                shown = (head if show_queries else _tool_stats_top_words(head))
+                hkey = cat_id + '|' + shown
+                row = hmap.setdefault(hkey, [0.0])
+                row[0] = round(row[0] + float(sec or 0), 1)
+                heads_meta.setdefault(hkey, {
+                    'cat_id': cat_id, 'head': shown, 'short': shown, 'project': proj,
+                    'cat': TOOL_STATS_TIME_CATEGORIES.get(cat_id, {}).get('label', cat_id)})
         for t, sec, index, head in longest.get(sid, ()):
             t, sec, index = float(t), float(sec), int(index)
             day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
@@ -470,9 +564,67 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
             cat_id = TOOL_STATS_TIME_ORDER[index]
             if cat_id in ('land', 'tests'):
                 bucket.setdefault('tool_durs', {}).setdefault(cat_id, []).append(round(sec, 1))
+    # The heads item map is top-5 per day×project×category: drop the long tail of every bucket
+    # (the cache kept a reserve so a changed window can still re-rank).
+    for day_map in data.values():
+        for bucket in day_map.values():
+            hmap = bucket.get('heads')
+            if not hmap:
+                continue
+            by_cat = {}
+            for k, row in hmap.items():
+                by_cat.setdefault(k.split('|', 1)[0], []).append((k, row))
+            kept = []
+            for rows in by_cat.values():
+                rows.sort(key=lambda one: -float(one[1][0] or 0))
+                kept.extend(rows[:5])
+            bucket['heads'] = dict(kept)
 
 
 # ── one transcript: rows → segments → categories ────────────────────────────────────────────────
+
+def _time_majority_cwd(cwds: dict, fallback: str = '') -> str:
+    """The cwd that decides a session's project: the most frequent one (ties keep the first seen).
+
+    The transcript's first row is a poor witness (B1, model 32): a session that starts in another
+    repository and then lives in this one was attributed to the first cwd forever. The majority
+    answers the repository the work actually happened in; the folder is the fallback when no row
+    names a cwd at all.
+    """
+    best, count = '', -1
+    for cwd, n in (cwds or {}).items():
+        cwd = str(cwd or '')
+        if not cwd:
+            continue
+        n = int(n or 0)
+        if n > count:
+            best, count = cwd, n
+    return best or fallback
+
+
+def _time_cached_project(state: dict, root: str = '') -> str:
+    """Resolve a cached session's project through the CURRENT bucket rule (B1+B2, model 32).
+
+    Every cwd the session carried is tried; a folder that resolves to a real project wins over
+    one that resolves to the leftover bucket or nowhere. The result is never cached as a label
+    for good — the caller re-resolves on every read, so a changed project rule (the legacy bucket)
+    applies to the whole history at once.
+    """
+    cwds = state.get('cwds') or {}
+    if not cwds and state.get('cwd'):
+        cwds = {str(state.get('cwd')): 1}
+    ranked = sorted(((str(k), int(v or 0)) for k, v in cwds.items() if k),
+                    key=lambda one: (-one[1], one[0]))
+    for cwd, _count in ranked:
+        proj = _tool_stats_project_for_cwd(cwd, root)
+        if proj and proj != TOOL_STATS_OTHER_BUCKET:
+            return proj
+    for cwd, _count in ranked:
+        proj = _tool_stats_project_for_cwd(cwd, root)
+        if proj:
+            return proj
+    return str(state.get('project') or TOOL_STATS_OTHER_BUCKET)
+
 
 def _time_longest(sessions: dict) -> dict:
     """The op keys worth shipping: the `TOOL_STATS_TIME_OPS_KEEP` longest calls, by session."""
@@ -509,9 +661,12 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
         mode = str(state.get('mode') or 'open')
         first_t = float(state.get('first_t') or 0.0)
         cwd_seen = str(state.get('cwd') or '')
+        cwds = {str(k): int(v or 0) for k, v in (state.get('cwds') or {}).items() if k}
+        heads = {k: dict(v) for k, v in (state.get('heads') or {}).items()}
     else:
         rows, hours, ops, open_calls, background = {}, {}, [], {}, {}
         last_t, first_t, cwd_seen, mode = 0.0, 0.0, '', 'open'
+        cwds, heads = {}, {}
     project = str(state.get('project') or '')
     try:
         with open(path, 'rb') as handle:
@@ -521,7 +676,7 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
         if state:
             return dict(state)     # a file that vanished mid-read keeps what was already counted
         return _time_state(info, 0, rows, hours, ops, open_calls, background, last_t, 'open',
-                           first_t, project, cwd_seen)
+                           first_t, project, cwd_seen, cwds, heads)
     end = chunk.rfind(b'\n') + 1        # an unfinished tail line waits for the next pass
     for line in chunk[:end].splitlines():
         # Two byte filters keep the giant rows out of the parser: the api-request blobs carry whole
@@ -545,8 +700,11 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
             continue
         if not first_t or moment < first_t:
             first_t = moment
+        row_cwd = str(entry.get('cwd') or '')
+        if row_cwd:
+            cwds[row_cwd] = cwds.get(row_cwd, 0) + 1
         if not cwd_seen:
-            cwd_seen = str(entry.get('cwd') or '')
+            cwd_seen = row_cwd
         blocks = _time_blocks(entry)
         if last_t and moment > last_t:
             _time_segment(rows, hours, open_calls, background, mode, entry, blocks,
@@ -564,7 +722,10 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
                     # the classifier reads the prefix-stripped command; the stored head stays 72
                     index = TOOL_STATS_TIME_ORDER.index(tool_stats_time_classify(
                         name, tool_stats_time_cls_head(block.get('input'), args)))
-                    call = [moment, index, name, args]
+                    norm_head = (tool_stats_time_norm_head(str(
+                        (block.get('input') or {}).get('command') or ''))
+                        if name in ('Bash', 'bash') else name)
+                    call = [moment, index, name, args, norm_head]
                     open_calls[block.get('id')] = call
                     if isinstance(block.get('input'), dict) and block['input'].get('run_in_background'):
                         background[block.get('id')] = index   # its wait closes at the notification
@@ -574,30 +735,36 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
         elif kinds['tool_result']:
             for block in blocks:
                 if isinstance(block, dict) and block.get('type') == 'tool_result':
-                    _time_close(ops, open_calls, block.get('tool_use_id'), moment)
+                    _time_close(ops, open_calls, block.get('tool_use_id'), moment, heads)
             mode = 'open' if open_calls else 'result'
         last_t = moment
-    if not project:
-        # the same attribution every other section uses: the cwd resolved to its MAIN repo (a
-        # linked worktree counts under its project); `root` keeps the report's own tree alive
-        project = (_tool_stats_project_for_cwd(cwd_seen, root) if cwd_seen else '') or ''
+    # B1 (model 32): the majority cwd decides, never the first row. The transcript folder is the
+    # fallback when no row names a cwd; `_time_cached_project` also re-resolves it on every read.
+    cwd_seen = _time_majority_cwd(cwds, cwd_seen)
+    project = (_tool_stats_project_for_cwd(cwd_seen, root) if cwd_seen else '') or ''
+    # Keep the head tally bounded per session; the model trims to top-5 per bucket.
+    for key, hmap in heads.items():
+        if len(hmap) > TOOL_STATS_TIME_HEADS_KEEP:
+            heads[key] = dict(sorted(hmap.items(), key=lambda kv: -float(kv[1] or 0))
+                              [:TOOL_STATS_TIME_HEADS_KEEP])
     ops.sort(key=lambda o: -float(o[1]))
     del ops[TOOL_STATS_TIME_OPS_PER_SESSION:]
     if len(background) > 256:
         background = {k: v for k, v in list(background.items())[-256:]}
     return _time_state(info, offset + end, rows, hours, ops, open_calls, background, last_t, mode,
-                       first_t, project, cwd_seen)
+                       first_t, project, cwd_seen, cwds, heads)
 
 
 def _time_state(info, offset: int, rows: dict, hours: dict, ops: list, open_calls: dict,
                 background: dict, last_t: float, mode: str, first_t: float, project: str,
-                cwd_seen: str) -> dict:
+                cwd_seen: str, cwds: dict | None = None, heads: dict | None = None) -> dict:
     """The cache record of one transcript (JSON on disk, positions per `TOOL_STATS_TIME_ORDER`)."""
     return {'v': TOOL_STATS_TIME_CACHE_V, 'dev': info.st_dev, 'ino': info.st_ino,
             'mtime': info.st_mtime, 'size': info.st_size,
             'offset': offset, 'rows': rows, 'hours': hours, 'ops': ops, 'open': open_calls,
             'background': background, 'last_t': last_t, 'mode': mode, 'first_t': first_t,
-            'project': project or TOOL_STATS_OTHER_BUCKET, 'cwd': cwd_seen}
+            'project': project or TOOL_STATS_OTHER_BUCKET, 'cwd': cwd_seen,
+            'cwds': dict(cwds or {}), 'heads': {k: dict(v) for k, v in (heads or {}).items()}}
 
 
 def _time_segment(rows: dict, hours: dict, open_calls: dict, background: dict, mode: str,
@@ -670,8 +837,14 @@ def _time_idle(rows: dict, start: float, seconds: float) -> None:
     rows.setdefault(day, [0.0] * TOOL_STATS_TIME_COLS)[TOOL_STATS_TIME_IDLE] += seconds
 
 
-def _time_close(ops: list, open_calls: dict, tool_use_id, moment: float) -> None:
-    """One answered tool call: its op row for the longest-operations table, and it stops being open."""
+def _time_close(ops: list, open_calls: dict, tool_use_id, moment: float,
+                heads: dict | None = None) -> None:
+    """One answered tool call: its op row for the longest-operations table, and it stops being open.
+
+    The normalized command head also earns the call's seconds in the session's head tally
+    (`YYY-MM-DD|category` → head → seconds, model 32); a non-Bash call is keyed by its tool name
+    — a prompt or a file path never becomes a top-command label.
+    """
     call = open_calls.pop(tool_use_id, None)
     if not call:
         return
@@ -680,6 +853,13 @@ def _time_close(ops: list, open_calls: dict, tool_use_id, moment: float) -> None
     if sec < 1.0:
         return                    # a sub-second call is noise, not an operation
     ops.append([round(started, 1), round(sec, 1), index, head])
+    if heads is not None:
+        norm = str(call[4] if len(call) > 4 else '') or str(head or '')
+        if norm:
+            day = datetime.fromtimestamp(started).strftime('%Y-%m-%d')
+            cat_id = TOOL_STATS_TIME_ORDER[index]
+            bucket = heads.setdefault(day + '|' + cat_id, {})
+            bucket[norm] = round(bucket.get(norm, 0.0) + sec, 1)
     if len(ops) > 4 * TOOL_STATS_TIME_OPS_PER_SESSION:
         ops.sort(key=lambda o: -o[1])
         del ops[TOOL_STATS_TIME_OPS_PER_SESSION:]

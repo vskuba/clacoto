@@ -490,6 +490,11 @@ def _collect_section(reg: dict, window: dict) -> dict:
     head = {'id': reg['id'], 'title': reg['title'], 'group': reg['group'], 'order': reg['order'],
             'description': str(reg.get('description') or ''),
             'plugin': str(reg.get('plugin') or '')}
+    if reg.get('answers'):
+        # The capability keys this section answers (model 31): a base page may link to `cards`
+        # or `sessions` without naming any extension; the renderer resolves the key to the one
+        # installed section that declared it and drops the button when nobody answers.
+        head['answers'] = list(reg['answers'])
     result, error = _collect_timeboxed(reg['collect'], window, CLACOTO_STATS_SECTION_TIMEOUT_S)
     if error is not None:
         return {**head, 'data': {},
@@ -585,6 +590,8 @@ def _normalize(registration, fallback_name: str, plugin: str = '') -> dict | Non
             'group': str(registration.get('group') or CLACOTO_STATS_SECTIONS_GROUP_DEFAULT),
             'order': order,
             'plugin': str(plugin or registration.get('plugin') or ''),
+            'answers': [str(one) for one in (registration.get('answers') or [])
+                        if isinstance(one, str) and one],
             'contract': CLACOTO_STATS_SECTIONS_CONTRACT,
             'collect': collect,
             'widgets': widgets}

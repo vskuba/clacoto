@@ -319,6 +319,7 @@ subagents_section = {
     "id": "subagents",                   # unique section id (the menu anchor)
     "title": "Subagents",
     "description": "Cards the robot agents ran",  # optional one-line page summary (§ below)
+    "answers": ["cards"],                # capability keys a page answers for (optional, model 32)
     "group": "Extensions",               # menu group heading (default "Extensions")
     "order": 9,                          # sort order (base sections are 1..12; default 100)
     "collect": collect,                  # callable(window) -> {"data", "items"}
@@ -336,6 +337,12 @@ same line as the page title (it took the place of the dropped `Reset layout` but
 declare `description` in the registration and discovery folds it into the model section unchanged.
 The field is optional and additive, so the registration contract stays version 1: a registration
 that names no description renders the title alone.
+
+**`answers` — capability keys (model 32).** A section may declare a list of capability keys it
+answers for, e.g. `["cards"]`. Base pages link to another page by capability key (`target: "cards"`);
+the renderer resolves the key to the first section declaring it, and drops the link when no
+extension answers — the base and the renderer never name a plugin or a section id. The key is
+passed through `_normalize` / `_collect_section` unchanged (a missing key is omitted).
 
 The folded section carries one more field the extension does **not** declare: `plugin` — the
 distribution name discovery found (the entry point's dist, the sidecar's plugin registry name).

@@ -158,7 +158,7 @@ chain never widens the page.
 | Recipes | chains-assembled-by-search / executed-chains (distinct + total) / saved-recipes / candidates KPIs, a console-style list of chains the search assembled (per-step verdict, "saved ✓", ×N, newest first), a console-style list of chains actually executed (count, projects, "after search ✓", most frequent first), the save candidates with the search phrases behind each chain (distinct queries most frequent first, ×N per phrase, top 5 with "+N more"; "no search before this chain" when none preceded it) and copyable `tool_recipe_save` commands (refs resolved to an existing file:function, else "needs manual refs"), the saved `.recipe` chains (honest empty state at zero) and a "how to read this" note | the find show journal (`recipes.jsonl`, 2+ steps — assembled chains) + the usage runs (the Tools source, deduped with the unified journal's `tool.run`; a new find cuts a chain) + the real `.recipe/*.jsonl` stores of every known project root (read-only) |
 | Hooks & gates | fires / denies / asks / cancel-once / valves / budget-overruns / record-cap-cuts / converted / valve-after-deny / stray-facts KPIs, an effectiveness funnel (denies → searched → converted), a fires-and-denies timeseries, fires-per-event bars, sortable event/check tables with p50/p95 ms columns, a gate-verdict table, a valves bar and a stray-facts table | the unified journal `hook.timing`, `gate.decision`, `gate.stray_file` (+ `find.show`/`tool.run` for the funnel) |
 | Deploy / integrate | runs / ok-runs / failed-runs / lands / steps-ok / steps-failed KPIs, a runs-per-day timeseries, runs-per-repo bars, sortable repo and step tables with p50/p95 sec columns (a step that only ever skipped is hidden), and a branches table with the raw source branch and the run counts | the unified journal `deploy.integrate` (the raw source `branch`/`branches` included) |
-| Time (Usage, between Recipes and Retro) | the **donut** of where the counted time went (one slice per category, the legend carries the value and the percent, the hole the total), a **stacked per-day** chart of the same categories, an **hour-of-day profile** (`hourbars`, one stacked bar per hour of the day summed over the window — the reading a 24h window asks for), a **donut per project**, the **ten longest single operations** table (when, project, category, command head, duration) and the KPIs session hours / active hours / % in tests / % human wait / median land time / left open | the Claude Code transcripts (`~/.claude/projects/*/*.jsonl`), read through `claude_session_transcript_index` and cached by device/inode/mtime/size + offset (`~/.cache/clacoto/stats-time.json`): every `tool_use` closes at its `tool_result`, every gap between two rows belongs to one owner — see § 2.5 |
+| Time (Usage, between Recipes and Retro) | the redesign (owner 20.12, model 32): a **verdict** line naming the first cut (`Cut next: <label> — <over> h above goal`), **five tiles** (counted hours + poll / subagent / human / land, each goal in data — `TOOL_STATS_TIME_GOALS` merged with `report_goals.json`), a **Needs attention** feed whose rules name the culprit heads (the over-goal category ranked by hours above goal), **hbars** of the category hours with goal marks and the previous window, a **stacked per-day** window chart (five groups + Rest, previous window faded), a **projects** table in metric mode (counted hours, biggest category, per-day sparkline, quiet projects in one line), a **heat map** of the top-ranked category by day×hour with three facts, the **ops** table with category tabs, a **background loops** table (long polling sessions shown apart), and the **knobs** row (goals read-only, Settings →). The donut, the hour-profile bars and the old note are retired | the Claude Code transcripts (`~/.claude/projects/*/*.jsonl`), read through `claude_session_transcript_index` and cached by device/inode/mtime/size + offset (`~/.cache/clacoto/stats-time.json`): the session's project is the **majority cwd** of its rows resolved to its repo (B1), and a cached raw label is re-resolved on read (B2); every `tool_use` closes at its `tool_result`, every gap between two rows belongs to one owner — see § 2.5 |
 | Tests (Quality group) | tests-now / suite-runs / fast-runs / pass-rate / coverage / median / p95 / failing / run-peak / worker-peak KPIs, a **memory** timeseries (the summed worker peaks and the top worker per full-suite run, with dashed `refs` reference lines for the run's `MemoryMax` cap and its 85 % look share), a runs-per-day chart plotting the total against the `fast`-started subset, a runs-by-trigger stacked chart, a **coverage** timeseries (a `num`/`den` ratio — tool modules with a co-located `*_test.py` over all of them, pooled per day), a duration and a test-count chart, a heaviest-runs table (per run: summed total + worker), a "how to read this" note, plus the kept failing-run console and slowest-test tables | the unified journal `tests.run` / `tests.memory` / `tests.coverage` events (+ the `deploy.integrate` test-step backfill); coverage is counted from the repo's own `.py` tree; the repo of a row or of a root is the
 checkout rule's answer, never the folder name (a tool floor is its repository, not a repo of its
 own), and each repo's last snapshot CARRIES forward over the days it was not re-recorded (owner
@@ -253,7 +253,12 @@ partition of the session's counted span, never a sum of overlapping intervals:
   count their own clock — the tile reads SESSION hours.
 
 **The buckets** are per day×project, additive: `hr_<category>` hours, plus `hr_total`, `hr_active`
-(the counted time without the human wait) and `hr_wait`. `tool_durs` carries the measured `land`
+(the counted time without the human wait), `hr_wait`, and `hr_loop` / `loops` for watcher sessions.
+A session is a **background loop** when it counted at least six hours and at least 70 % of that was
+`poll`: it leaves the lead metrics, the heads, ops, profile and sessions, lands in `loops_map` and is
+shown on the Time page apart, because a watcher is not work the owner cut. `heads` is the per-day
+top-five `<category>|<normalised head>` map (more on the item metadata) naming the command behind a
+category; `TOOL_STATS_TIME_CACHE_V` is 10 because `cwds` and `heads` joined the parse cache. `tool_durs` carries the measured `land`
 and `tests` op seconds, so the median land tile is a duration quantile exactly like the Tools page's
 median run time. The item maps keep their column meaning across days: `profile` is hour-of-day
 (`'00'`…`'23'`) → the tuple of `TOOL_STATS_TIME_ORDER` in hours — **the shape a 24h window reads**
@@ -266,11 +271,16 @@ are capped to the `TOOL_STATS_TIME_OPS_KEEP` longest of the window; each transcr
 text, no answer text, no command body, no file content; `--hide-queries` reduces the heads to top
 words like every other text widget.
 
-**Two widget kinds arrived with the page** (`donut`, `hourbars`): a closed taxonomy is coloured by
-TAXONOMY SLOT, not by verdict, so the layout carries a categorical ramp (`--cat-7`…`--cat-10`,
-theme-aware like the rest) and one category keeps its colour in the ring, the day stack and the
-profile. The donut's legend states the value and the percent of every slice; the hole states the
-counted total.
+**Widget kinds.** A closed taxonomy is coloured by TAXONOMY SLOT, not by verdict, so the layout
+carries a categorical ramp (`--cat-7`…`--cat-10`, theme-aware like the rest) and one category keeps
+its colour in the hbars, the day stack and the heat map. The Time spec now uses the generic `hbars`,
+`heatmap`, `pipeline`, `hourstrip`, `checklist` and `knobs` contracts from the kit — the base names
+no widget of a page and the renderer only dispatches the type. A stacked `timeseries` may name an
+item map (`series_items: {slot, top}`) to draw one series per top key — the plugin's per-model day
+chart, with the model names in the map metadata rather than in the renderer. Goals are data: `time_poll` ≤ 10,
+`time_subagent` ≤ 20, `time_human` ≤ 30, `time_land` ≤ 5, and tests / shell / build / vcs ≤ 5, each
+with an amber value at 1.5×, merged with the per-installation `report_goals.json`
+(`tool_stats_overview_goals`).
 
  — since 20.12 every step
 row of one `deploy_integrate` call shares the writer's `run` id and the rows group by it, so

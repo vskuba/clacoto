@@ -406,29 +406,56 @@ def test_model_shape_and_sections(tmp_path):
 
 
 def test_model_time_section_ships_the_category_split(tmp_path):
-    """Owner 19.12: the Time page is generated from the category table, not written per chart.
+    """Model 31: the Time page answers "what should I cut next" with the approved blocks.
 
-    The donut answers the whole category set, the day chart stacks the same rows, the hour profile
-    reads the item map the collector fills, and the ops table is the longest single operations."""
+    The verdict, one volume + four goal tiles, the cut-next flag ranked by hours over goal, the
+    hbars with goal marks, the stacked window, the projects table, the heat map, the ops table,
+    the thresholds and the background loops — the donut and the old notes are gone.
+    """
     section = next(s for s in _tool_stats_sections() if s['id'] == 'time')
     widgets = {w['id']: w for w in section['widgets']}
     assert section['group'] == 'Usage' and section['order'] == 5
-    donut = widgets['time_share']
-    assert donut['type'] == 'donut'
-    from clacoto.tool_.tool_stats_time import TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_SERIES
-    assert [m['metric'] for m in donut['metrics']] == ['hr_' + c for c in TOOL_STATS_TIME_ORDER]
-    assert len({m['kind'] for m in donut['metrics']}) == len(TOOL_STATS_TIME_ORDER)
-    day = widgets['time_day']
-    assert day['style'] == 'stack' and [s['metric'] for s in day['series']] == [
-        m['metric'] for m in TOOL_STATS_TIME_SERIES]
-    assert widgets['time_hour']['type'] == 'hourbars' and widgets['time_hour']['items'] == 'profile'
-    # the unit rides the FORMAT ('hour' prints "11 h"): a spec that also names `unit` would read
-    # "11 h h" in the tooltip — the tile says the unit once
-    assert not any(w.get('unit') for w in section['widgets'] if w['type'] == 'donut')
-    assert len(widgets['time_hour']['cats']) == len(TOOL_STATS_TIME_ORDER)
+    assert widgets['time_verdict']['type'] == 'verdict'
+    assert widgets['time_verdict']['flags'] == 'time_flags'
     tiles = {w['id']: w for w in section['widgets'] if w['type'] == 'kpi'}
-    assert tiles['in_tests']['num'] == 'hr_tests' and tiles['human_wait']['format'] == 'pct'
-    assert tiles['median_land']['dur_key'] == 'land'      # the duration quantile seam
+    assert set(tiles) == {'counted_hours', 'time_poll', 'time_subagent', 'time_human',
+                          'time_land'}
+    assert tiles['counted_hours']['metric'] == 'hr_total'
+    assert tiles['time_poll']['num'] == 'hr_poll' and tiles['time_poll']['den'] == 'hr_total'
+    assert tiles['time_poll']['goal']['good'] == 10
+    assert tiles['time_subagent']['goal']['good'] == 20
+    assert tiles['time_human']['goal']['good'] == 30
+    assert tiles['time_land']['goal']['good'] == 5 and tiles['time_land']['dur_tip'] == 'land'
+    flags = widgets['time_flags']
+    rule = flags['rules'][0]
+    assert rule['check'] == 'over_goal' and rule['den'] == 'hr_total'
+    from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_ORDER,
+                                               TOOL_STATS_TIME_SERIES)
+    assert [m['metric'] for m in rule['metrics']] == ['hr_' + c for c in TOOL_STATS_TIME_ORDER]
+    hbars = widgets['time_cats']
+    assert hbars['type'] == 'hbars' and hbars['den'] == 'hr_total'
+    assert [m['metric'] for m in hbars['metrics']] == ['hr_' + c for c in TOOL_STATS_TIME_ORDER]
+    day = widgets['time_day']
+    assert day['style'] == 'stack' and day['compare'] is True
+    assert len(day['series']) == 6                  # five groups + Rest
+    assert day['series'][-1]['metrics'] and 'metric' not in day['series'][-1]
+    projects = widgets['time_projects']
+    assert projects['type'] == 'table' and projects['items'] == 'projects'
+    assert projects['metric_mode'] and projects['groups'] and projects['idle_line']
+    assert projects['columns'][-1]['spark'] == 'hr_total'
+    heat = widgets['time_heat']
+    assert heat['type'] == 'heatmap' and heat['items'] == 'profile'
+    assert heat['category'] == 'first' and heat['den'] == 'hr_total'
+    assert all(c.get('goal') for c in heat['categories'] if c['id'] in (
+        'human', 'poll', 'subagent', 'land', 'tests', 'shell', 'build', 'vcs'))
+    assert heat['category'] == 'first' and len(heat['categories']) == len(TOOL_STATS_TIME_ORDER)
+    assert widgets['time_ops']['tabs']['order'] == list(TOOL_STATS_TIME_ORDER)
+    assert widgets['time_knobs']['type'] == 'knobs'
+    assert widgets['time_loops']['items'] == 'loops_map'
+    assert not [w for w in section['widgets'] if w['type'] in ('donut', 'hourbars')]
+    assert 'time_note' not in widgets
+    # the day chart stacks the same rows
+    assert [m['metric'] for m in TOOL_STATS_TIME_SERIES][0] == 'hr_model'
     # Retro moved behind Time
     retro = next(s for s in _tool_stats_sections() if s['id'] == 'retro')
     assert retro['order'] == 6
@@ -1686,6 +1713,7 @@ def test_overview_goals_are_settings_with_base_defaults(tmp_path, monkeypatch):
     monkeypatch.setenv('CLACOTO_REPORT_GOALS', str(spot))
     goals = tool_stats.tool_stats_overview_goals(str(tmp_path))
     assert goals['integrate_ok']['good'] == 92 and goals['integrate_ok']['bad'] == 75  # merged
+    assert goals['time_poll']['good'] == 10 and goals['time_human']['good'] == 30
     assert goals['human_wait']['good'] == 40       # a plain number answers the `good` threshold
     assert 'unknown_tile' not in goals             # a name the spec has no tile for is unread
     spot.write_text('{ not json', encoding='utf-8')

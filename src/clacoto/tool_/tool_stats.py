@@ -72,7 +72,8 @@ from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
 from clacoto.tool_.tool_stats_retro import tool_stats_retro_collect
-from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATS, TOOL_STATS_TIME_SERIES,
+from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATEGORIES, TOOL_STATS_TIME_CATS,
+                                          TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_SERIES,
                                           tool_stats_time_buckets, tool_stats_time_collect)
 from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
@@ -103,7 +104,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 31  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 32  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -300,6 +301,9 @@ TOOL_STATS_MODEL_VERSION = 31  # 5: the All tools table declares value `tabs` (o
                               #     each page carries a read-only `knobs` block; the base's own
                               #     legacy renderers skip a widget type they do not know — the
                               #     dashboard draws them all through the kit's component set
+                              # 32: the Time page answers 'what to cut next' — per-category goal flags with a gain
+                              #     bar, watcher loops excluded, hours over goal ranking, command heads;
+                              #     extension sections declare the capability keys they answer.
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
@@ -320,6 +324,19 @@ TOOL_STATS_OVERVIEW_GOALS = {
     'tool_fails': {'good': 5, 'bad': 10, 'dir': 'down', 'rise_red_pp': 2},
     'not_found': {'good': 0, 'bad': 4, 'dir': 'down', 'red_items': {'map': 'misses', 'min': 2}},
     'human_wait': {'good': 30, 'bad': 50, 'dir': 'down'},
+}
+# The Time page's per-category share goals (model 32): a share of the lead COUNTED time. `good`
+# is the approved starting threshold, `bad` the red line (1.5 × good by default); the same merged
+# installation file overrides these as the Overview's (`tool_stats_overview_goals`).
+TOOL_STATS_TIME_GOALS = {
+    'time_human': {'good': 30, 'bad': 45, 'dir': 'down'},
+    'time_poll': {'good': 10, 'bad': 15, 'dir': 'down'},
+    'time_subagent': {'good': 20, 'bad': 30, 'dir': 'down'},
+    'time_land': {'good': 5, 'bad': 7.5, 'dir': 'down'},
+    'time_tests': {'good': 5, 'bad': 7.5, 'dir': 'down'},
+    'time_shell': {'good': 5, 'bad': 7.5, 'dir': 'down'},
+    'time_build': {'good': 5, 'bad': 7.5, 'dir': 'down'},
+    'time_vcs': {'good': 5, 'bad': 7.5, 'dir': 'down'},
 }
 TOOL_STATS_GOALS_FILE = 'report_goals.json'         # inside CLACOTO_DIR, beside the report folder
 TOOL_STATS_GOALS_ENV = 'CLACOTO_REPORT_GOALS'       # explicit path override (tests, another box)
@@ -356,6 +373,7 @@ def tool_stats_overview_goals(root: str = '') -> dict:
         dict: {tile_id: goal} — a fresh copy, safe to embed in a model.
     """
     goals = {k: dict(v) for k, v in TOOL_STATS_OVERVIEW_GOALS.items()}
+    goals.update({k: dict(v) for k, v in TOOL_STATS_TIME_GOALS.items()})
     path = str(os.environ.get(TOOL_STATS_GOALS_ENV) or '').strip()
     if not path and root:
         path = os.path.join(root, CLACOTO_DIR, TOOL_STATS_GOALS_FILE)
@@ -1765,6 +1783,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     """
     goals = {one: dict(TOOL_STATS_OVERVIEW_GOALS[one], **((goals or {}).get(one) or {}))
              for one in TOOL_STATS_OVERVIEW_GOALS}
+    goals.update({one: dict(TOOL_STATS_TIME_GOALS[one], **((goals or {}).get(one) or {}))
+                  for one in TOOL_STATS_TIME_GOALS})
     # A goal tile answers in five lines — label + state, value, counts, delta, the page link —
     # so it asks the renderer to grow with its content instead of a fixed pane.
     _TILE_PLACE = {'fit': True}
@@ -2421,67 +2441,144 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
         # category columns; `ops` is the longest single operations with their seconds.
         {'id': 'time', 'title': 'Time', 'group': 'Usage', 'order': 5,
          'description': 'Where session time goes: tools, tests, waits, thinking',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'time_share',
-                    'left_below': ['time_projects'], 'right': ['time_hour'],
-                    'below': ['time_day', 'time_ops', 'time_note']},
+         # The Time redesign (group 3, model 32): the page answers "where does the lead's time go,
+         # and what should I cut next?" in the approved order — verdict, one volume + four goal
+         # tiles, the cut-next flags with a gain bar, ranked hbars with previous tick and goal
+         # mark, the stacked window, the projects table with sparklines, the heat map of the
+         # top-ranked category, the longest operations, the current thresholds and the background
+         # loops shown apart (watcher sessions excluded from the cut ranking and lead totals).
+         'no_area_titles': True,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'time_flags',
+                    'right': ['time_cats'],
+                    'below': ['time_day', 'time_projects', 'time_heat', 'time_ops',
+                              'time_loops', 'time_knobs']},
          'widgets': [
-            {'type': 'kpi', 'id': 'session_hours', 'label': 'Session hours',
-             'metric': 'hr_total', 'format': 'hour'},
-            {'type': 'kpi', 'id': 'active_hours', 'label': 'Active hours',
-             'metric': 'hr_active', 'format': 'hour'},
-            {'type': 'kpi', 'id': 'in_tests', 'label': 'In tests', 'num': 'hr_tests',
-             'den': 'hr_total', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'human_wait', 'label': 'Human wait', 'num': 'hr_human',
-             'den': 'hr_total', 'format': 'pct', 'invert': True},
-            {'type': 'kpi', 'id': 'median_land', 'label': 'Median land time', 'stat': 'median',
-             'dur_key': 'land', 'format': 'dur', 'invert': True},
-            # the time nobody spent: sessions that stayed open past the wait cap
-            {'type': 'kpi', 'id': 'left_open', 'label': 'Left open', 'metric': 'hr_wait',
-             'format': 'hour', 'invert': True},
-            # (1) the round chart: the biggest slice IS the answer to "what eats the time".
-            {'type': 'donut', 'id': 'time_share', 'title': 'Where the time goes',
-             'metrics': TOOL_STATS_TIME_SERIES, 'format': 'hour', 'center': 'counted'},
-            # (2) the same split over the window: one stacked bar per day, categories stacked.
-            {'type': 'timeseries', 'id': 'time_day', 'title': 'Time per day by category',
-             'style': 'stack', 'format': 'hour', 'series': [
-                 {'label': s['label'], 'metric': s['metric'], 'kind': s['kind']}
-                 for s in TOOL_STATS_TIME_SERIES]},
-            # (2b) the same split by hour of day — the reading a 24h window asks for.
-            {'type': 'hourbars', 'id': 'time_hour', 'title': 'Time by hour of day',
-             'items': 'profile', 'cats': TOOL_STATS_TIME_CATS, 'format': 'hour'},
-            # (4) which project the time went to.
-            {'type': 'donut', 'id': 'time_projects', 'title': 'Share per project',
-             'items': 'projects', 'value': 'hr_total', 'format': 'hour',
-             'center': 'all projects'},
-            # (3) the longest single operations the window held.
+            {'type': 'verdict', 'id': 'time_verdict', 'flags': 'time_flags',
+             'head': 'Cut next: {name} — {over} h above goal'},
+            {'type': 'kpi', 'id': 'counted_hours', 'label': 'Counted time',
+             'metric': 'hr_total', 'format': 'hour',
+             'goal': {'good': 1000000000, 'bad': 1000000000, 'dir': 'down'},
+             'sub': {'sessions': True, 'left_open': 'hr_wait',
+                     'left_open_label': 'h left open, not counted'},
+             'spark': {'num': 'hr_total', 'den': 'hr_total'}, 'page': 'time',
+             'page_label': 'Time'},
+            {'type': 'kpi', 'id': 'time_poll', 'label': 'Waits / polling',
+             'num': 'hr_poll', 'den': 'hr_total', 'format': 'pct', 'invert': True,
+             'sub_format': 'hour', 'goal': TOOL_STATS_TIME_GOALS['time_poll'],
+             'page': 'time', 'page_label': 'Heat map'},
+            {'type': 'kpi', 'id': 'time_subagent', 'label': 'Blocked on subagents',
+             'num': 'hr_subagent', 'den': 'hr_total', 'format': 'pct', 'invert': True,
+             'sub_format': 'hour', 'goal': TOOL_STATS_TIME_GOALS['time_subagent'],
+             'page': 'cards', 'page_label': 'Subagents'},
+            {'type': 'kpi', 'id': 'time_human', 'label': 'Human wait',
+             'num': 'hr_human', 'den': 'hr_total', 'format': 'pct', 'invert': True,
+             'sub_format': 'hour', 'goal': TOOL_STATS_TIME_GOALS['time_human'],
+             'page': 'sessions', 'page_label': 'Sessions'},
+            {'type': 'kpi', 'id': 'time_land', 'label': 'Landing / integrate',
+             'num': 'hr_land', 'den': 'hr_total', 'format': 'pct', 'invert': True,
+             'sub_format': 'hour', 'goal': TOOL_STATS_TIME_GOALS['time_land'],
+             'dur_tip': 'land', 'page': 'deploy', 'page_label': 'Deploy / integrate'},
+            # The one decision line: rank by HOURS over goal (`over(c)`), name the culprit from
+            # the command heads and the top project, and carry the gain bar in the kit feed.
+            {'type': 'flags', 'id': 'time_flags', 'title': 'Cut next', 'clear': 'Within goal',
+             'rules': [
+                {'id': 'time_cut', 'check': 'over_goal', 'short': 'Cut next',
+                 'text': '{name}: {h} h ({p} %) — {over} h above the {goal} % goal',
+                 'clear': 'Every category is within its goal',
+                 'metrics': [
+                    {'id': c, 'label': TOOL_STATS_TIME_CATEGORIES[c]['label'],
+                     'metric': 'hr_' + c,
+                     'goal': TOOL_STATS_TIME_GOALS.get('time_' + c)}
+                    for c in TOOL_STATS_TIME_ORDER],
+                 'den': 'hr_total',
+                 'culprits': {'map': 'heads', 'filter_by': 'cat_id', 'strip': True, 'top': 2},
+                 'projects': {'num': 'hr_poll', 'den': 'hr_total'},
+                 'page_map': {'poll': 'time', 'subagent': 'cards', 'human': 'sessions',
+                              'land': 'deploy', 'tests': 'clacoto', 'shell': 'tools',
+                              'build': 'tools', 'vcs': 'tools'},
+                 'page_labels': {'cards': 'Subagents', 'sessions': 'Sessions',
+                                 'deploy': 'Deploy / integrate', 'clacoto': 'Tests',
+                                 'tools': 'Tools', 'time': 'Time'}},
+             ]},
+            # Every category: hours, share, previous tick, goal mark; the long tail collapses.
+            {'type': 'hbars', 'id': 'time_cats', 'title': 'Where the time goes',
+             'metrics': [{'id': c, 'label': TOOL_STATS_TIME_CATEGORIES[c]['label'],
+                          'metric': 'hr_' + c, 'kind': TOOL_STATS_TIME_CATEGORIES[c]['kind'],
+                          'goal': TOOL_STATS_TIME_GOALS.get('time_' + c)}
+                         for c in TOOL_STATS_TIME_ORDER],
+             'den': 'hr_total', 'format': 'hour', 'min_cur': 0.5, 'min_prev': 2.0,
+             'rest_label': 'Rest (smaller categories)'},
+            {'type': 'timeseries', 'id': 'time_day', 'title': 'Time across the window',
+             'style': 'stack', 'compare': True, 'format': 'hour', 'source': 'time',
+             'series': [
+                {'label': 'Subagents & waits', 'metric': 'hr_subagent', 'kind': 'neutral4'},
+                {'label': 'Waits / polling', 'metric': 'hr_poll', 'kind': 'cat11'},
+                {'label': 'Human wait', 'metric': 'hr_human', 'kind': 'neutral2'},
+                {'label': 'Model', 'metric': 'hr_model', 'kind': 'neutral'},
+                {'label': 'Landing / integrate', 'metric': 'hr_land', 'kind': 'success'},
+                {'label': 'Rest', 'kind': 'neutral3', 'metrics': [
+                    'hr_tests', 'hr_build', 'hr_vcs', 'hr_tools', 'hr_files', 'hr_web',
+                    'hr_shell', 'hr_other']}],
+             'totals': [
+                {'label': 'Counted', 'metric': 'hr_total', 'format': 'hour'},
+                {'label': 'Polling', 'metric': 'hr_poll', 'format': 'hour'},
+                {'label': 'Subagents', 'metric': 'hr_subagent', 'format': 'hour'}]},
+            {'type': 'table', 'id': 'time_projects', 'title': 'Projects', 'items': 'projects',
+             'source': 'time', 'groups': True, 'idle_line': True, 'metric_mode': True,
+             'activity_metric': 'hr_total', 'sort_metric': 'hr_total',
+             'biggest_metrics': [{'metric': 'hr_' + c,
+                                  'label': TOOL_STATS_TIME_CATEGORIES[c]['label']}
+                                 for c in TOOL_STATS_TIME_ORDER],
+             'place': {'w': 7},
+             'columns': [
+                {'label': 'Project', 'key': 'key'},
+                {'label': 'Counted', 'key': 'hr_total', 'format': 'hour', 'delta': True,
+                 'better': 'down'},
+                {'label': 'Polling', 'key': 'hr_poll', 'format': 'hour', 'delta': True,
+                 'better': 'down'},
+                {'label': 'Subagent waits', 'key': 'hr_subagent', 'format': 'hour'},
+                {'label': 'Human wait', 'key': 'hr_human', 'per': 'hr_total',
+                 'format': 'pct', 'phone_hide': True},
+                {'label': 'Counted per day', 'key': 'spark', 'spark': 'hr_total'}]},
+            {'type': 'heatmap', 'id': 'time_heat', 'title': 'When the top cut happens',
+             'items': 'profile', 'category': 'first', 'unit': 'hour', 'facts': True,
+             'den': 'hr_total',
+             'categories': [
+                {'id': c, 'label': TOOL_STATS_TIME_CATEGORIES[c]['label'],
+                 'metric': 'hr_' + c, 'goal': TOOL_STATS_TIME_GOALS.get('time_' + c)}
+                for c in TOOL_STATS_TIME_ORDER],
+             'place': {'w': 5}},
             {'type': 'table', 'id': 'time_ops', 'title': 'The longest single operations',
-             'items': 'ops', 'cap': 10,
+             'items': 'ops', 'cap': 12, 'place': {'w': 12},
+             'tabs': {'key': 'cat_id', 'all': 'All categories',
+                      'order': list(TOOL_STATS_TIME_ORDER),
+                      'labels': {c: TOOL_STATS_TIME_CATEGORIES[c]['label']
+                                 for c in TOOL_STATS_TIME_ORDER}},
              'columns': [{'label': 'When', 'key': 'when'}, {'label': 'Project', 'key': 'project'},
-                         {'label': 'Category', 'key': 'cat'}, {'label': 'Operation', 'key': 'head'},
+                         {'label': 'Category', 'key': 'cat'},
+                         {'label': 'Operation', 'key': 'head', 'mono': True},
                          {'label': 'Duration', 'key': 0, 'format': 'dur'}]},
-            {'type': 'list', 'id': 'time_note', 'title': 'How to read this', 'lines': [
-                'One timeline per session: every second between two transcript rows is credited to '
-                'exactly one category, so nothing is counted twice. A tool call owns the gap until '
-                'its result lands (parallel calls split it); a gap that ends at a human prompt is '
-                'the human wait; a gap that ends at a task notification is the session waiting on '
-                'the background job it names; anything else is the model thinking and writing.',
-                'A background task, a subagent and a `dsh-board wait` count ONLY for the stretch the '
-                'session blocked on them — never for the whole time they were alive. A subagent\u2019s '
-                'own rows are skipped: the parent\u2019s wait on the Agent tool is the one segment that '
-                'covers them.',
-                'A session left open stops the clock: a human wait counts up to 30 minutes per gap, a '
-                'model gap up to an hour, and the rest is nobody\u2019s work (`hr_wait`, the "Left '
-                'open" tile) — so `Session hours` is the time the session SPENT, not the time its '
-                'window stayed open. Two sessions running at once each count their own clock: the '
-                'tile reads SESSION hours.',
-                'The categories come from one data table in the base (`tool_stats_time.'
-                'TOOL_STATS_TIME_RULES`: pattern \u2192 category, first match wins, unknown \u2192 other). '
-                'Move a shape of work by editing a row there; the page follows.',
-                'Source: the Claude Code transcripts (~/.claude/projects/*/*.jsonl) \u2014 timestamps, '
-                'tool names and a 72-character command head, nothing else. No prompt text, no '
-                'command body, no file content; `--hide-queries` reduces the heads to top words.'],
-            },
-        ]},
+            {'type': 'table', 'id': 'time_loops', 'title': 'Background loops (not in the ranking)',
+             'items': 'loops_map', 'cap': 8, 'place': {'w': 12},
+             'columns': [{'label': 'Loop session', 'key': 'key'},
+                         {'label': 'Hours', 'key': 0, 'format': 'hour'},
+                         {'label': 'Polling share', 'key': 1, 'format': 'pct'}]},
+            {'type': 'knobs', 'id': 'time_knobs', 'title': 'Current thresholds',
+             'place': {'w': 12},
+             'items': [
+                {'label': 'Human wait', 'value': '\u2264 30 %',
+                 'title': 'share of counted time'},
+                {'label': 'Waits / polling', 'value': '\u2264 10 %'},
+                {'label': 'Subagents & waits', 'value': '\u2264 20 %'},
+                {'label': 'Landing / integrate', 'value': '\u2264 5 %'},
+                {'label': 'Tests / shell / build / git', 'value': '\u2264 5 % each'},
+                {'label': 'Human wait cap', 'value': '30 min',
+                 'title': 'an open gap waiting for a person stops counting here'},
+                {'label': 'Model gap cap', 'value': '1 h',
+                 'title': 'an open gap of model work stops counting here'},
+             ],
+             'settings': {'href': '#settings', 'label': 'Settings \u2192'}},
+         ]},
         {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 6,
          'description': 'Ranked candidates to create or improve tools',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'retro_day',

@@ -386,6 +386,65 @@ def test_collect_is_failure_soft(tmp_path):
 
 # ── the fixtures below, so every public test stands above the private helpers ────────────────
 
+
+def test_project_uses_the_majority_cwd_not_the_first_row(tmp_path):
+    """B1: a session that starts in repo A and lives in repo B counts under B."""
+    a = tmp_path / 'proj-a'; a.mkdir(); (a / '.git').mkdir()
+    b = tmp_path / 'proj-b'; b.mkdir(); (b / '.git').mkdir()
+    rows = [_prompt('go', NOW), _assistant('Bash', {'command': 'ls'}, NOW + 5, 'c1'),
+            _result('c1', NOW + 15)]
+    rows[0]['cwd'] = str(a)                       # the first row is the poor witness
+    for row in rows[1:]:
+        row['cwd'] = str(b)
+    records, cache = _collect(tmp_path, rows, sid='sess-majority', project_root=str(tmp_path))
+    assert records['sess-majority']['project'] == 'proj-b'
+    # B2: a cached raw label is re-resolved through the CURRENT bucket rule on the next read
+    raw = json.loads(open(cache, encoding='utf-8').read())
+    one = next(iter(raw.values()))
+    one['project'] = 'Legacy (old core)'
+    open(cache, 'w', encoding='utf-8').write(json.dumps(raw))
+    records, _ = _collect(tmp_path, rows, sid='sess-majority', project_root=str(tmp_path),
+                          cache='cache.json')
+    assert records['sess-majority']['project'] == 'proj-b'
+    assert TOOL_STATS_TIME_CACHE_V == 10
+
+
+def test_heads_map_and_the_watcher_loop_stay_apart(tmp_path):
+    """Model 31: the top command heads name the culprit; a 7 h polling session is a loop."""
+    root = tmp_path / 'proj'; root.mkdir(); (root / '.git').mkdir()
+    # a lead session: a 120 s pytest call (tests, head pytest)
+    lead = [_prompt('go', NOW), _assistant('Bash', {'command': 'pytest -q'}, NOW + 10, 'c1'),
+            _result('c1', NOW + 130)]
+    for row in lead:
+        row['cwd'] = str(root)
+    records, _ = _collect(tmp_path, lead, sid='sess-lead', project_root=str(tmp_path))
+    data, items = {}, {}
+    tool_stats_time_buckets(records, data, items)
+    day = time.strftime('%Y-%m-%d', time.localtime(NOW))
+    b = data[day]['proj']
+    assert b['hr_tests'] > 0 and b['hr_total'] > 0
+    heads = b['heads']
+    assert any(k.startswith('tests|pytest') and row[0] >= 100 for k, row in heads.items())
+    assert items['heads'][next(k for k in heads if k.startswith('tests|pytest'))]['cat_id'] == 'tests'
+    # a 7 h polling session: counted >= 6 h and poll share >= 70 % → background loop
+    loop = [_prompt('watch', NOW), _assistant('Bash', {'command': 'sleep 30'}, NOW + 10, 'c9'),
+            _result('c9', NOW + 7 * 3600 + 10)]
+    for row in loop:
+        row['cwd'] = str(root)
+    records2, _ = _collect(tmp_path, loop, sid='sess-loop', project_root=str(tmp_path),
+                           cache='loop.json')
+    data2, items2 = {}, {}
+    tool_stats_time_buckets(records2, data2, items2)
+    bl = data2[day]['proj']
+    assert bl['hr_loop'] >= 6.9 and bl['loops'] == 1
+    assert not bl.get('hr_poll') and 'sess-loop' not in (bl.get('sessions') or [])
+    assert 'sess-loop' in items2['loops_map']
+    # the lead metrics exclude the loop when both sessions are in one model
+    records.update(records2)
+    data3, items3 = {}, {}
+    tool_stats_time_buckets(records, data3, items3)
+    assert abs(data3[day]['proj']['hr_total'] - b['hr_total']) < 0.001
+
 def _cls(command: str) -> str:
     """Classify a Bash command exactly as the collector does: over the prefix-stripped head."""
     return tool_stats_time_classify('Bash', tool_stats_time_cls_head({'command': command}))
@@ -451,3 +510,6 @@ def _totals(records):
             for i, value in enumerate(row):
                 tot[i] += float(value or 0)
     return tot
+
+
+# ── model 32: majority cwd, re-resolved cache, heads, watcher loops ───────────────────────────
