@@ -28,6 +28,9 @@ resolving to a registration dict (contract 1), or a callable returning one:
         "order": 9,                        # sort order within the report (base sections are 1..12)
         "collect": collect,                # callable(window) -> {"data": {...}, "items": {...}}
         "widgets": [ ... ],                # render specs in the report's fixed widget vocabulary
+        "containers": [                    # optional default containers (see below)
+            {"id": "charts", "title": "", "w": 6, "blocks": ["runs_day", "fail_tools"]}
+        ],
     }
 
 `description` is optional: the dashboard shows it, muted, next to the page title (the line the
@@ -38,6 +41,16 @@ still receives the block in the model (its data is never deleted) and lists it u
 **Add block**; the viewer can show it and the choice persists in that browser's layout store. The
 field is optional and additive inside the version 1 contract, so a widget without it is visible by
 default exactly as before.
+
+A section may declare `"containers"` — the default page-constructor containers, in display order:
+`[{id, title, w, blocks}]`. `id` is unique, `w` is the width in the 12-column grid (default 12,
+clamped 1..12), `blocks` names widget ids of the same section. An empty `title` means a titleless
+container: the frame, menu and resize handle stay, only the header row is absent. The dashboard
+starts the page from these containers and keeps every viewer change (hide, move, resize, rename)
+in its layout store; the model itself stays the default. The base's own sections declare their
+areas this way, so the base ships today's layout as the default. `containers` is optional and
+additive inside contract 1 — an older registration without it still renders with the renderer's
+kind fallback.
 
 `collect(window)` reads the extension's own stores and returns the section's per-day buckets in the
 report model's shapes: `data[day][project]` holds the day's numeric metrics (`day` is `YYYY-MM-DD`),
@@ -257,8 +270,8 @@ def clacoto_stats_sections_collect(window: dict, registrations: list | None = No
 
     Returns:
         list: one `{id, title, description, group, order, plugin, data, items, widgets}` per
-        section, in
-        discovery order, deduplicated by id (first wins). A section whose collect raises, returns
+        section (plus `containers` when the registration declares them), in discovery order,
+        deduplicated by id (first wins). A section whose collect raises, returns
         a wrong shape or overruns the timeout becomes ONE "unavailable" line naming the error
         class — never a crash, never a broken report.
     """
@@ -520,6 +533,8 @@ def _collect_section(reg: dict, window: dict) -> dict:
     head = {'id': reg['id'], 'title': reg['title'], 'group': reg['group'], 'order': reg['order'],
             'description': str(reg.get('description') or ''),
             'plugin': str(reg.get('plugin') or '')}
+    if reg.get('containers'):
+        head['containers'] = reg['containers']
     if reg.get('answers'):
         # The capability keys this section answers (model 31): a base page may link to `cards`
         # or `sessions` without naming any extension; the renderer resolves the key to the one
@@ -624,7 +639,36 @@ def _normalize(registration, fallback_name: str, plugin: str = '') -> dict | Non
                         if isinstance(one, str) and one],
             'contract': CLACOTO_STATS_SECTIONS_CONTRACT,
             'collect': collect,
-            'widgets': widgets}
+            'widgets': widgets,
+            **({'containers': _normalize_containers(registration.get('containers'))}
+               if registration.get('containers') is not None else {})}
+
+
+def _normalize_containers(raw) -> list:
+    """The optional default containers: `[{id, title, w, blocks}]`, in declaration order.
+
+    A container id is unique (first wins), `w` is a column count in the 12-column grid (default
+    12, clamped 1..12), and `blocks` names widget ids the section carries. An absent/empty `title`
+    means a titleless container: the renderer still draws its frame, menu and resize handle.
+    """
+    out, seen = [], set()
+    for one in raw if isinstance(raw, list) else []:
+        if not isinstance(one, dict):
+            continue
+        cid = str(one.get('id') or '').strip()
+        if not cid or cid in seen:
+            continue
+        seen.add(cid)
+        try:
+            width = int(one.get('w', 12))
+        except (TypeError, ValueError):
+            width = 12
+        out.append({'id': cid,
+                    'title': str(one.get('title') or '').strip(),
+                    'w': max(1, min(12, width)),
+                    'blocks': [str(block) for block in (one.get('blocks') or [])
+                               if isinstance(block, str) and block]})
+    return out
 
 
 def _main(argv) -> int:

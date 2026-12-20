@@ -351,6 +351,20 @@ low-value planned blocks name it only where the visual review explicitly calls t
 (`fast_cmp`, `stop_look`, `top_files`, `second_try`). Hidden state persists per page and per
 browser in the same layout store the block placement and chart type use, never in the model.
 
+**`containers` — default container layout.** A section may declare its page-constructor
+containers as `[{id, title, w, blocks}]`: `id` is unique, `w` the width in the 12-column grid
+(default 12), `blocks` the widget ids the container holds, and an empty `title` gives a titleless
+container (frame, menu and resize handle, no header row). The dashboard starts the page from
+these containers and keeps every viewer change — hide, move, resize, rename, added or deleted
+containers — in the layout store, so the spec stays the default. The section's own areas are
+declared this way today (base sections ship today's layout as the default), so the renderer no
+longer needs to infer an area from a widget kind. The field is optional and additive inside
+contract 1; the `dashboard.layout.project` and `dashboard.layout.global` settings keys
+(`src/clacoto/config_/config_setting.py`) are the server truth behind that store, with
+localStorage only as the offline cache. The project key holds `{projects: {<project id>:
+{pages: {<page>: layout}}}}` and the global key `{pages: {<page>: layout}}`, so the scope switch
+keeps one project's changes out of another and global changes visible everywhere.
+
 **`answers` — capability keys (model 32).** A section may declare a list of capability keys it
 answers for, e.g. `["cards"]`. Base pages link to another page by capability key (`target: "cards"`);
 the renderer resolves the key to the first section declaring it, and drops the link when no

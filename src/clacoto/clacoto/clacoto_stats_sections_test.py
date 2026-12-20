@@ -66,6 +66,38 @@ def test_widget_hidden_default_rides_the_seam(monkeypatch):
     assert sec['data']          # the hidden block's buckets are still in the model
 
 
+def test_containers_ride_the_seam(monkeypatch):
+    """A section's default containers pass discovery into the collected model, normalized:
+    unique ids, trimmed titles (empty means titleless), a clamped 12-column width and widget ids."""
+    reg = _registration(widgets=[{'type': 'kpi', 'metric': 'runs', 'title': 'Runs', 'id': 'runs'},
+                                 {'type': 'list', 'title': 'Notes', 'id': 'notes'}],
+                        containers=[
+                            {'id': ' charts ', 'title': ' Charts ', 'w': 99,
+                             'blocks': ['runs', 'notes']},
+                            {'id': 'charts', 'title': 'duplicate', 'w': 4, 'blocks': ['runs']},
+                            {'id': '', 'title': 'no id', 'blocks': ['runs']},
+                            {'id': 'notes', 'w': 'bad', 'blocks': ['notes', '', 7]},
+                        ])
+    _points(monkeypatch, [_Point('subagents', reg)])
+    found = cs.clacoto_stats_sections()
+    assert found[0]['containers'] == [
+        {'id': 'charts', 'title': 'Charts', 'w': 12, 'blocks': ['runs', 'notes']},
+        {'id': 'notes', 'title': '', 'w': 12, 'blocks': ['notes']},
+    ]
+    sec = cs.clacoto_stats_sections_collect({'now': time.time()}, [found[0]])[0]
+    assert sec['containers'] == found[0]['containers']
+
+
+def test_containers_are_optional_and_not_in_collect_without_them(monkeypatch):
+    """An older registration without containers keeps its exact shape; the renderer's fallback
+    still lays out the page."""
+    _points(monkeypatch, [_Point('subagents', _registration())])
+    found = cs.clacoto_stats_sections()
+    assert 'containers' not in found[0]
+    sec = cs.clacoto_stats_sections_collect({'now': time.time()}, [found[0]])[0]
+    assert 'containers' not in sec
+
+
 def test_description_rides_the_seam(monkeypatch):
     """Model 17 (owner 19.12): a declared one-line description passes discovery into the collected
     report-model section — the page reads it next to the title (the dropped `Reset layout` place)."""

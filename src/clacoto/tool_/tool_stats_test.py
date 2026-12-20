@@ -523,7 +523,6 @@ def test_model_time_buckets_from_a_transcript(tmp_path, monkeypatch):
     assert 'go on' not in json.dumps(section)
 
 
-
     """A section layout names widget ids per slot; every slot resolves to a real widget of that section."""
     model = _model(tmp_path)
     laid = {s['id'] for s in model['sections'] if s.get('layout')}
@@ -542,6 +541,29 @@ def test_model_time_buckets_from_a_transcript(tmp_path, monkeypatch):
                  + list(layout.get('right', [])) + list(layout.get('below', [])))
         assert all(slot in ids for slot in slots)
         assert len(slots) == len(set(slots))  # a widget sits in one slot only
+
+
+def test_sections_declare_default_containers_that_cover_every_block_once():
+    """The base ships today's areas as the spec's default containers: every widget is in exactly
+    one container (hidden ones too, so Show returns them to their default home), the Overview
+    keeps the paired charts/detail widths and titleless frames, and the layout order is the
+    dashboard's previous area order."""
+    sections = {s['id']: s for s in _tool_stats_sections()}
+    for sid, section in sections.items():
+        blocks = [block for container in section['containers']
+                  for block in container['blocks']]
+        ids = [w['id'] for w in section['widgets']]
+        assert set(blocks) == set(ids), sid
+        assert len(blocks) == len(set(blocks)), sid
+        assert all(container['id'] and 1 <= container['w'] <= 12
+                   for container in section['containers']), sid
+        assert all(container['title'] == '' for container in section['containers']), sid
+    overview = sections['overview']['containers']
+    assert [container['id'] for container in overview] == ['kpis', 'charts', 'side', 'wide']
+    assert {container['id']: container['w'] for container in overview} == {
+        'kpis': 12, 'charts': 6, 'side': 6, 'wide': 12}
+    assert 'fast_cmp' in [b for c in sections['clacoto']['containers'] for b in c['blocks']]
+    assert 'stop_look' in [b for c in sections['code_lint']['containers'] for b in c['blocks']]
 
 
 def test_overview_activity_chart_splits_runs_into_work_kinds():

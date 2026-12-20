@@ -205,6 +205,24 @@ CLACOTO_SETTINGS_BASE: tuple = (
                        'the background spawn off.',
                   bounds=(300, 7200), step=60, unit='s', tab='report', order=10,
                   env='CLACOTO_STATS_REFRESH', owner='clacoto/clacoto_stats_cache.py'),
+    # The dashboard page constructor's server store. The two keys are one family by scope:
+    # `dashboard.layout.project` holds the layouts per project and `dashboard.layout.global`
+    # the layouts shared by all projects; each value is JSON keyed by page id. The browser
+    # keeps only an offline cache; the server rows are the truth, so a layout survives a
+    # browser or machine change.
+    ConfigSetting(key='dashboard.layout.project', label='Dashboard layout — this project',
+                  kind='json', default={},
+                  help='Saved page-constructor layouts per project: JSON '
+                       '{projects: {<project id>: {pages: {<page id>: layout state}}}}; the '
+                       'dashboard reads and writes it through the settings action, '
+                       'localStorage is only the offline cache.',
+                  tab='report', group='layout', order=20),
+    ConfigSetting(key='dashboard.layout.global', label='Dashboard layout — all projects',
+                  kind='json', default={},
+                  help='Saved page-constructor layouts shared by all projects: JSON '
+                       '{pages: {<page id>: layout state}}; the dashboard reads and writes it '
+                       'through the settings action, localStorage is only the offline cache.',
+                  tab='report', group='layout', order=30),
     # The tool loop: subagent retro channels and the project-tool creation hook. A channel is
     # data, never a name in the base: the default is the native Agent tool, the owner adds
     # other tools and the command/path patterns that recognize their calls.

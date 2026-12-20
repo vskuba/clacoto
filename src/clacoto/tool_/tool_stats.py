@@ -2009,6 +2009,89 @@ def _tool_stats_default_interval(data_first: str, days: list) -> str:
             return '7d'
     return TOOL_STATS_DEFAULT_INTERVAL
 
+# The default page-constructor containers are the areas the dashboard used to infer from each
+# section's layout and widget kinds. The declaration now lives in the spec (`containers`), so the
+# renderer no longer carries the mapping and an extension can name its own containers. The base
+# keeps this table only to convert its existing sections once, at spec-build time.
+_AREA_SLOT = {'left': 'charts', 'left_below': 'charts', 'right': 'side', 'above': 'top',
+              'below': 'wide'}
+_AREA_TITLE = {'kpis': 'Key numbers', 'top': 'The loop', 'charts': 'Charts', 'side': 'Detail',
+               'tables': 'Tables', 'wide': 'Everything else', 'logs': 'Logs'}
+_AREA_RANK = {'kpis': 0, 'top': 1, 'charts': 2, 'side': 3, 'tables': 4, 'logs': 5, 'wide': 6}
+_AREA_HALF = {'charts', 'side'}
+_AREA_KIND = {
+    'kpi': 'kpis', 'kpilist': 'side', 'timeseries': 'charts', 'eventbars': 'charts',
+    'bar': 'charts', 'flags': 'side', 'verdict': 'kpis', 'failtable': 'charts',
+    'changes': 'wide', 'needs': 'wide', 'assembled': 'charts', 'share': 'side',
+    'usebands': 'charts', 'donut': 'charts', 'hourbars': 'charts', 'funnel': 'charts',
+    'list': 'side', 'table': 'tables', 'searchlog': 'logs', 'console': 'logs',
+    'recipelog': 'logs', 'chainlog': 'logs', 'execlog': 'logs', 'candidates': 'logs',
+    'memory': 'logs', 'hbars': 'charts', 'heatmap': 'charts', 'pipeline': 'charts',
+    'hourstrip': 'charts', 'checklist': 'side', 'settings': 'wide', 'facts': 'charts',
+    'decisions_states': 'charts', 'settled_days': 'charts', 'tools_changed': 'charts',
+    'decisions': 'wide', 'gauge': 'charts', 'stagepipe': 'wide', 'planned': 'wide',
+}
+
+
+def _tool_stats_default_containers(section: dict) -> list:
+    """The section's default containers, mirroring the dashboard's pre-constructor areas.
+
+    A widget's home is its own `area` hint, else the section's `areas` declaration, else the
+    section's reusable `layout` slots, else the kind fallback (`_AREA_KIND`). The result keeps
+    the dashboard's area order and its paired-column widths: Charts and Detail share a row as
+    two six-column containers when both carry blocks; every other container is full width.
+    An empty title is deliberate for `no_area_titles` pages (Overview) — the blocks title
+    themselves, so the header row would be new chrome.
+    """
+    widgets = [w for w in (section.get('widgets') or [])
+               if isinstance(w, dict) and w.get('id')]
+    folded = set()
+    for widget in widgets:
+        if widget.get('type') != 'kpilist':
+            continue
+        ids = widget.get('ids') or [w.get('id') for w in widgets if w.get('type') == 'kpi']
+        folded.update(str(one) for one in ids)
+    named, declared = {}, []
+    areas = section.get('areas') or []
+    for area in areas:
+        if not isinstance(area, dict) or not area.get('id'):
+            continue
+        declared.append(area['id'])
+        for block in area.get('widgets') or []:
+            named[str(block)] = area['id']
+    layout = section.get('layout')
+    if isinstance(layout, dict) and layout.get('kind') == 'chart-left-stack-right':
+        for slot, area_id in _AREA_SLOT.items():
+            ids = [layout.get(slot)] if slot == 'left' else (layout.get(slot) or [])
+            for block in ids:
+                if block:
+                    named[str(block)] = area_id
+        for area_id in ('kpis', 'charts', 'side', 'wide'):
+            if area_id not in declared:
+                declared.append(area_id)
+    buckets = {}
+    for widget in widgets:
+        wid = str(widget['id'])
+        if widget.get('type') == 'kpi' and wid in folded:
+            continue
+        area_id = str(widget.get('area') or named.get(wid)
+                      or _AREA_KIND.get(widget.get('type')) or 'wide')
+        buckets.setdefault(area_id, []).append(wid)
+    names = [name for name in declared if buckets.get(name)]
+    names += [name for name in buckets if name not in declared]
+    names.sort(key=lambda name: (declared.index(name) if name in declared else 1,
+                                 _AREA_RANK.get(name, 9)))
+    paired = sum(1 for name in names if name in _AREA_HALF) > 1
+    titleless = bool(section.get('no_area_titles'))
+    area_titles = {str(a.get('id')): str(a.get('title') or '') for a in areas
+                   if isinstance(a, dict) and a.get('id')}
+    return [{'id': name,
+             'title': '' if titleless else (area_titles.get(name) or _AREA_TITLE.get(name, name)),
+             'w': 6 if paired and name in _AREA_HALF else 12,
+             'blocks': buckets[name]}
+            for name in names]
+
+
 def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -> list:
     """The section registry: id, title, description, group, order and the widget specs — data only,
     no template code.
@@ -2115,7 +2198,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     # A goal tile answers in five lines — label + state, value, counts, delta, the page link —
     # so it asks the renderer to grow with its content instead of a fixed pane.
     _TILE_PLACE = {'fit': True}
-    return [
+    sections = [
         {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1,
          'description': 'Verdict, health tiles, flags, the daily load, projects',
          # The redesign (owner 20.12): the page answers four questions in order — anything red?
@@ -3649,6 +3732,9 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
         ]},
 
     ]
+    for section in sections:
+        section.setdefault('containers', _tool_stats_default_containers(section))
+    return sections
 
 
 # cwd → project resolution cache: many records share a cwd; git is asked once per folder.

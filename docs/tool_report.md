@@ -439,7 +439,12 @@ One layout serves two data shapes:
   `layout` naming widget ids per slot — `{kind: 'chart-left-stack-right', left, left_below?, right?,
   below?}` puts one compact chart left (cards named in `left_below` stack under it in both flows), a
   card stack right and full-width widgets below; the dashboard balances the two columns on wide
-  content. `data[day][project]`
+  content. A section also carries `containers` — its default page-constructor containers, in
+  display order: `[{id, title, w, blocks}]` with a unique `id`, `w` in 12-column grid steps
+  (default 12), `blocks` naming widget ids, and an empty `title` for a titleless frame; the base's
+  sections ship their current areas as the default, the dashboard stores viewer changes under the
+  `dashboard.layout.project` / `dashboard.layout.global` settings keys (JSON: per-project pages
+  and shared pages) and keeps localStorage only as its offline cache. `data[day][project]`
   holds the day's additive metrics (sums, counts, session-id lists, per-item tuples, per-item
   duration lists); `items` the static item metadata; `widgets` the render specs. A timeseries
   series names either a `metric` or a `num`/`den` pair (a per-day **ratio**, pooled across the
