@@ -308,6 +308,54 @@ def test_from_retro_carries_the_card_session(repo):
     assert D.outcome_draft_show(root=repo, session='orchestrator') == []
 
 
+def test_retro_not_found_never_becomes_trusted(repo):
+    """Lead 21.12.2026: a searched_not_found retro entry is decisions signal, never a trusted
+    committed record — the own-code variant and the empty answer-only one, however often it repeats."""
+    retro = {'searched_not_found': [
+        {'query': 'alert watch loop script scheduled'},
+        {'query': 'transcript scanner pair stderr window',
+         'what_i_did_instead': 'transcript scanner pairing tool_use commands with tool_result stderr'}]}
+    ids = outcome_from_retro(repo, retro)
+    assert len(ids) == 2
+    for intent in ids:
+        assert S.outcome_store_trusted_one(repo, intent) is None
+        state = S.outcome_store_local_load(repo, intent)
+        assert state['signal'] is True and state['repeats'] == 1
+        assert not (repo / '.clacoto' / 'memory' / f'{intent}.json').exists()   # committed memory stays clean
+    outcome_from_retro(repo, {'searched_not_found': [{'query': 'alert watch loop script scheduled'}]})
+    state = S.outcome_store_local_load(repo, ids[0])
+    assert state['repeats'] == 2                       # the repeats still count for the decisions feed
+    assert S.outcome_store_trusted_one(repo, ids[0]) is None
+
+
+def test_retro_hand_written_statement_still_becomes_trusted(repo):
+    """The law bites the not-found signal, not the retro whole: a hand_written statement names an
+    answer and keeps the stated-at-once trust (the store's own heal paths unchanged)."""
+    (repo / 'scripts').mkdir(parents=True)
+    (repo / 'scripts' / 'csv_clean.py').write_text('def clean():\n    """Clean a csv."""\n', encoding='utf-8')
+    ids = outcome_from_retro(repo, {'hand_written': [{'what': 'csv cleaner for the export fix',
+                                                      'where': 'scripts/csv_clean.py'}]})
+    intent = outcome_intent_id('csv cleaner for the export fix')
+    assert ids == [intent]
+    trusted = S.outcome_store_trusted_one(repo, intent)
+    assert trusted and trusted['kind'] == 'own-code' and trusted['look'] == ['scripts/csv_clean.py']
+
+
+def test_empty_stated_claim_is_uncommittable(repo):
+    """A stated answer-only/own-code record with no Do and no Look is the query re-cased: a
+    machine-local draft at most, even without the signal mark — the settle floor under the bar."""
+    empty = {'outcome': 'What does the flag mean', 'kind': 'answer-only', 'do': [], 'look': [],
+             'avoid': '', 'guard': ''}
+    intent = D.outcome_draft_explicit(repo, 'what does the flag mean', empty, source='retro')
+    assert intent and S.outcome_store_trusted_one(repo, intent) is None
+    state = S.outcome_store_local_load(repo, intent)
+    assert 'trust' not in state and 'signal' not in state        # the floor held on its own law
+    filled = {'outcome': 'What does the flag mean', 'kind': 'answer-only',
+              'do': ['read the argparse block in tool_find.py'], 'look': [], 'avoid': '', 'guard': ''}
+    again = D.outcome_draft_explicit(repo, 'what does the flag mean', filled, source='retro')
+    assert S.outcome_store_trusted_one(repo, again) is not None  # with content the stated law stands
+
+
 def test_worktree_writes_main(repo, tmp_path):
     """A find whose cwd is a linked worktree drafts into the MAIN checkout's local store."""
     work = tmp_path / 'work'

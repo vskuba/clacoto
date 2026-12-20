@@ -105,11 +105,26 @@ OUTCOME_DRAFT_PROMOTE = 2
 # outcome can mislead until it is healed, rather than nothing ever being trusted. The healing paths
 # all stay: the promotion lints (a STOP never writes), a restated correction replaces the record, a
 # `--note` confirms over it, drift demotes after three differing finalized drafts, and the dashboard
-# forgets it by id (`tool_usage_memory` forget).
+# forgets it by id (`tool_usage_memory` forget). The bar serves statements that NAME an answer: a
+# retro `searched_not_found` entry says nothing was found — it is recorded as a signal and never
+# auto-promotes at all (21.12.2026), and an empty answer-only/own-code claim is uncommittable
+# (`OUTCOME_DRAFT_EMPTY_KINDS`, `_outcome_draft_committable`).
 OUTCOME_DRAFT_PROMOTE_STATED = 1
 
 # Draft sources whose outcome is a statement, not an inference (see OUTCOME_DRAFT_PROMOTE_STATED).
 OUTCOME_DRAFT_STATED_SOURCES = ('retro',)
+
+# The stated-at-once law serves an ANSWER the solver named — never a not-found signal. A
+# `searched_not_found` retro entry records a query nothing solved: it is create material for the
+# decisions feed, not something the trusted store should commit and later print as learned
+# (lead's law 21.12.2026, from three stray records a card's retro pushed through). Such drafts
+# carry `signal: True` in their local state: repeats count, promotion never.
+
+# A trusted record must state something beyond the query. An `answer-only` or `own-code` record
+# with no Do and no Look lines is the raw query re-cased — nothing an earlier search did not already
+# show — so it stays a machine-local draft at most, whatever the source (the same 21.12.2026 law;
+# a human `--note` confirmation is the solver's word and still commits through its own path).
+OUTCOME_DRAFT_EMPTY_KINDS = ('answer-only', 'own-code')
 
 # The finalized drafts kept for the drift test (the last three, design P3).
 OUTCOME_DRAFT_LAST = 3
@@ -673,17 +688,22 @@ def outcome_base_store_local_ignore(root) -> bool:
 
 
 
-def outcome_base_draft_explicit(root, query: str, record, source='retro', session='') -> str:
+def outcome_base_draft_explicit(root, query: str, record, source='retro', session='',
+                                signal: bool = False) -> str:
     """Record an explicit draft (a retro statement, a solver's own words) — finalized at once.
 
     Search: record an explicit outcome draft, retro draft, solver stated outcome, stated retro
-    trusted at once.
+    trusted at once, retro not-found signal stays a draft.
 
     The draft is successful and final by construction (the solver said it): a statement is trusted
     at its first finalization (`OUTCOME_DRAFT_PROMOTE_STATED`, the lint still gates the write) — an
     inference built by `outcome_draft_refresh` is not, it must repeat (`OUTCOME_DRAFT_PROMOTE`).
     A restated correction of the same intent replaces the trusted record; drift, a `--note` edit over
     it and the dashboard forget remain the ways back.
+
+    `signal=True` marks a statement that names no answer — a `searched_not_found` retro entry says
+    the search FAILED, which is decisions material, not a learned outcome: such a draft stays
+    machine-local forever (repeats count, the trusted store never takes it — lead's law 21.12.2026).
     `session` — the owning session the statement belongs to (a card's id when the retro feed
     hands a card's answer): the draft is shown only under that session, so a card-born statement
     never blocks the orchestrator's Stop gate (item 3). Empty — keep the stored session, or none.
@@ -701,6 +721,10 @@ def outcome_base_draft_explicit(root, query: str, record, source='retro', sessio
                           'session': session or state.get('session') or '', 'worked': True, 'final': True,
                           'shown': False, 'source': source,
                           'queries': queries[:OUTCOME_QUERIES_MAX], 't': now})
+            if signal:
+                state['signal'] = True           # a restatement of the same intent keeps the mark:
+            else:                                # a fresh statement must not inherit a signal's ban
+                state.pop('signal', None)
             event_kind = _outcome_draft_settle(root, intent, state) or 'memory.draft'
             outcome_base_store_local_save(root, intent, state)
     except OSError:
@@ -813,6 +837,14 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
     correction replaces the trusted record directly; an inferred draft must repeat identically
     (`OUTCOME_DRAFT_PROMOTE`). All three paths lint first — a STOP keeps the draft, never writes.
 
+    Two floors stand under the proof (lead's law 21.12.2026, from three stray records a card's
+    retro pushed into a consumer's committed memory): a SIGNAL draft (a `searched_not_found` retro
+    entry — the statement is "nothing answered this", decisions material, not an answer) never
+    enters the trusted store, by any bar — its repeats still count for the create feed; and a
+    record with no content (`answer-only`/`own-code` with empty Do and Look — the raw query
+    re-cased) is not committable either, whatever its source. The human paths are untouched: a
+    `--note` confirmation commits through `outcome_draft_note`, the dashboard forgets by id.
+
     Returns the journal kind to emit ('memory.trusted' / 'memory.demoted') or '' — the caller
     journals once.
     """
@@ -823,6 +855,9 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
         state['repeats'] = 1
     state['last_sig'] = sig
     state['last'] = ((state.get('last') or []) + [sig])[-OUTCOME_DRAFT_LAST:]
+    if state.get('signal'):
+        return ''                             # a not-found signal: repeats for the decisions feed,
+        # never the trusted store — not promoted, and never a drift voice against a real record
     stated = state.get('source') in OUTCOME_DRAFT_STATED_SOURCES
     trusted = outcome_base_store_trusted_one(root, intent)
     if trusted is not None:
@@ -836,7 +871,8 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
         if stated and sig and sig != tsig and state.get('worked'):
             record = state.get('record') or {}                  # the solver corrected their statement
             stops = [f for f in outcome_base_lint(record, root=root) if f['level'] == 'stop']
-            if not stops and outcome_base_store_trusted_save(root, intent, record):
+            if not stops and _outcome_draft_committable(record) \
+                    and outcome_base_store_trusted_save(root, intent, record):
                 state['trust'] = 'stated'
                 return 'memory.trusted'
             return ''
@@ -845,10 +881,28 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
     if state.get('worked') and int(state.get('repeats') or 0) >= need:
         record = state.get('record') or {}
         stops = [f for f in outcome_base_lint(record, root=root) if f['level'] == 'stop']
-        if not stops and outcome_base_store_trusted_save(root, intent, record):
+        if not stops and _outcome_draft_committable(record) and outcome_base_store_trusted_save(root, intent, record):
             state['trust'] = 'stated' if stated else 'repeats'  # the page tells an assertion from an inference
             return 'memory.trusted'
     return ''
+
+def _outcome_draft_committable(record) -> bool:
+    """Whether a settle may commit this record at all: an empty hand-solve claim states nothing.
+
+    Search: empty answer-only record never becomes trusted, own-code draft without content stays
+    local, what must a record hold to commit
+
+    `answer-only` / `own-code` with no Do and no Look lines is the raw query re-cased — an answer
+    only in name, the shape a failed `searched_not_found` statement leaves behind. It stays a
+    machine-local draft (the decisions' create feed still reads its repeats); every other record
+    shape is committable, and a human `--note` confirmation is the solver's own word and bypasses
+    the settle law entirely (its path never comes through here).
+    """
+    data = record.to_dict() if isinstance(record, OutcomeRecord) else dict(record or {})
+    if str(data.get('kind') or '') not in OUTCOME_DRAFT_EMPTY_KINDS:
+        return True
+    return any(str(x).strip() for x in (data.get('do') or [])) \
+        or any(str(x).strip() for x in (data.get('look') or []))
 
 def _outcome_draft_sig(record) -> str:
     """The pattern signature of a record (the query keys excluded — they grow, the pattern repeats)."""

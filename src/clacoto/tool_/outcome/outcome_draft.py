@@ -155,6 +155,9 @@ def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=
                               'worked': worked, 'queries': queries[:OUTCOME_QUERIES_MAX],
                               'source': (state.get('source') if same_record else '') or 'auto',
                               't': now})
+                if not same_record:
+                    state.pop('signal', None)     # the signal ban belongs to the record too: a new
+                    # (inferred) record for the intent is no longer the not-found statement (21.12.2026)
                 if created:
                     event_kind = 'memory.draft'
                 if closed and not state.get('final'):
@@ -316,6 +319,8 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
                           'sig': _outcome_draft_sig(record.to_dict()), 'find_t': now,
                           'session': state.get('session') or '', 'worked': True, 'final': True,
                           'shown': True, 'source': 'written', 'queries': record.queries, 't': now})
+            state.pop('signal', None)     # a confirmed note is the solver's own word: the intent's
+            # not-found signal is spent (the record it forbade is now a human-committed answer)
             outcome_store_local_save(root, intent, state)
     except OSError:
         return False, 'the local store could not be locked or written'
