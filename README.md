@@ -1,6 +1,6 @@
 # Clacoto
 
-**Clacoto — a shared layer of helper libraries and tools for development.** Hundreds of functions
+**Clacoto — a Claude Code plugin: a shared layer of tools and intent search for AI coding agents.** Hundreds of functions
 by namespace (`tool_`, `web_`, `mysql_`, `ai`, `adb_`…) and intent-based search:
 `cct find "send a message to telegram"` answers with candidates — path, description,
 ready-to-run command line. Search runs on plain `python3`: no pip, no venv, no configuration.
