@@ -103,7 +103,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 29  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 30  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -264,6 +264,12 @@ TOOL_STATS_MODEL_VERSION = 29  # 5: the All tools table declares value `tabs` (o
                               #    column, a `status` column, prev sub-values and bucket `groups`;
                               #    meta gains `buckets` (the not-a-project entries) and `data_first`
                               #    (the first day any journal carries — the no-baseline note)
+                              # 30: `deploy.integrate` carries the raw source `branch`/`branches`
+                              #    — empty on a commit-only run; old rows without them still read
+                              #    and count exactly as before. The Deploy page gains
+                              #    `items['deploy']['branches']` (per-branch [runs, ok, failed]
+                              #    rows) and the `branches_table`; repo item meta carries its
+                              #    branches
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
@@ -2463,9 +2469,10 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                 'find.show, tool.run); live events only.']},
         ]},
         {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8,
-         'description': 'Deploy and integrate runs, steps and timings per repo',
+         'description': 'Deploy and integrate runs, steps, branches, timings',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'deploy_day',
-                    'right': ['repos_bar'], 'below': ['repos_table', 'steps_table', 'deploy_note']},
+                    'right': ['repos_bar'],
+                    'below': ['repos_table', 'steps_table', 'branches_table', 'deploy_note']},
          'widgets': [
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
             {'type': 'kpi', 'id': 'ok_runs', 'label': 'OK runs', 'metric': 'ok_runs'},
@@ -2491,12 +2498,16 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                          {'label': 'Fail', 'key': 1}, {'label': 'Skip', 'key': 2},
                          {'label': 'p50 sec', 'stat': 'median', 'format': 'sec'},
                          {'label': 'p95 sec', 'stat': 'p95', 'format': 'sec'}]},
+            {'type': 'table', 'id': 'branches_table', 'title': 'Branches', 'items': 'branches',
+             'columns': [{'label': 'Branch', 'key': 'key'},
+                         {'label': 'Runs', 'key': 0}, {'label': 'OK', 'key': 1},
+                         {'label': 'Failed', 'key': 2}]},
             {'type': 'list', 'id': 'deploy_note', 'title': 'How to read this', 'lines': [
                 'A run is a batch of deploy.integrate step events of one repo (consecutive steps '
                 'within 10 min); it is OK when no step failed. p50/p95 are over the per-run and '
                 'per-step seconds.',
-                'Lands: successful land steps. Whether a landed commit was pushed is not in the '
-                'journal payload (no commit/branch fields), so the report does not claim it.',
+                'Lands: successful land steps. The raw source branch is in the payload; whether '
+                'a landed commit was pushed is not, so the report does not claim it.',
                 'A step that only ever skipped (no ok/fail) is hidden from the steps table; '
                 'skipped steps carry no measured duration and stay out of p50/p95.',
                 'Source: the unified event journal (deploy.integrate); live events only.']},
@@ -3287,8 +3298,17 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             rrow = bucket.setdefault('repos', {}).setdefault(repo, [0, 0, 0])
             rrow[0] += 1
             rrow[1 if ok else 2] += 1
-            ditems.setdefault('repos', {}).setdefault(repo, {})
+            repo_meta = ditems.setdefault('repos', {}).setdefault(repo, {})
             bucket.setdefault('tool_durs', {}).setdefault(repo, []).append(round(seconds, 2))
+            for branch in _deploy_branches(rn):
+                ditems.setdefault('branches', {}).setdefault(branch, {})
+                brow = bucket.setdefault('branches', {}).setdefault(branch, [0, 0, 0])
+                brow[0] += 1
+                brow[1 if ok else 2] += 1
+                known = repo_meta.setdefault('branches', [])
+                if branch not in known:
+                    known.append(branch)
+                repo_meta.setdefault('branch', branch)
         for event in evs:
             t = float(event.get('t') or 0)
             day = _key(t)
@@ -3310,6 +3330,29 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 bucket[metric] = bucket.get(metric, 0) + 1
             if step == 'land' and result == 'ok':
                 bucket['lands'] = bucket.get('lands', 0) + 1
+
+
+def _deploy_branches(events: list) -> list:
+    """The raw source branches a deploy run names; rows written before the fields give [].
+
+    Search: deploy source branch from journal, branches per land, legacy deploy rows.
+
+    The writer stores the raw branch list and the joined `branch` string; either reads, and old
+    rows without a branch stay untouched (no invented branch row).
+    """
+    branches = []
+    for event in events:
+        payload = event.get('payload') or {}
+        names = payload.get('branches')
+        if isinstance(names, list) and names:
+            found = [str(one) for one in names if str(one)]
+        else:
+            found = [one.strip() for one in str(payload.get('branch') or '').split(',')
+                     if one.strip()]
+        for name in found:
+            if name not in branches:
+                branches.append(name)
+    return branches
 
 
 def _deploy_runs(events: list) -> list:

@@ -959,10 +959,44 @@ def test_model_deploy_runs_steps_lands(tmp_path):
     m = agg['metrics']
     assert m['runs'] == 2 and m['ok_runs'] == 1 and m['fail_runs'] == 1
     assert m['steps_ok'] == 4 and m['steps_fail'] == 1 and m['lands'] == 1
-    assert 'held_pushes' not in m   # the journal carries no commit/branch — pushed/held is not claimed
+    assert 'held_pushes' not in m   # the journal carries no pushed flag — pushed/held is not claimed
     assert agg['items']['repos']['clacoto'] == [2, 1, 1]
     assert agg['items']['steps']['land'] == [1, 0, 0]
     assert agg['tool_durs']['clacoto'] == [43.0, 31.0]  # per-run seconds: 1+40+2 and 1+30
+    assert 'branches' not in agg['items']  # rows written before the branch fields render as-is
+    deploy = next(s for s in model['sections'] if s['id'] == 'deploy')
+    assert deploy['items']['repos']['clacoto'] == {}
+
+
+def test_model_deploy_branches(tmp_path):
+    """The model carries the raw source branch in the branches map and table data."""
+    cwd = str(tmp_path / 'proj')
+
+    def ev(run, branch, step, result, seconds, t):
+        return {'v': 1, 't': t, 'kind': 'deploy.integrate', 'session': 's1', 'project': 'proj',
+                'cwd': cwd, 'payload': {
+                    'repo': 'clacoto', 'run': run, 'step': step, 'result': result,
+                    'seconds': seconds, 'ok': result == 'ok', 'log': '',
+                    'branch': branch, 'branches': [branch]}}
+
+    journal = _write(tmp_path, 'journal.jsonl', [
+        ev('run-1', 'dsh/card-7', 'worktree', 'ok', 1.0, NOW - 5000),
+        ev('run-1', 'dsh/card-7', 'test', 'ok', 40.0, NOW - 4900),
+        ev('run-1', 'dsh/card-7', 'land', 'ok', 2.0, NOW - 4800),
+        ev('run-2', 'feature', 'worktree', 'ok', 1.0, NOW - 1000),
+        ev('run-2', 'feature', 'test', 'fail', 30.0, NOW - 900)])
+    model = _model(tmp_path, journal_path=journal)
+    deploy = next(s for s in model['sections'] if s['id'] == 'deploy')
+    table = next(w for w in deploy['widgets'] if w.get('id') == 'branches_table')
+    assert table['items'] == 'branches' and {'key': 'key', 'label': 'Branch'} in table['columns']
+    assert all(one.get('key') != 'card' for one in table['columns'])
+    assert deploy['items']['branches'] == {'dsh/card-7': {}, 'feature': {}}
+    assert deploy['items']['repos']['clacoto']['branches'] == ['dsh/card-7', 'feature']
+    assert 'cards' not in deploy['items']['repos']['clacoto']
+    agg = _tool_stats_aggregate(model, 'deploy', model['days'])
+    assert agg['items']['branches']['dsh/card-7'] == [1, 1, 0]
+    assert agg['items']['branches']['feature'] == [1, 0, 1]
+    assert agg['metrics']['lands'] == 1
 
 
 def test_model_summary_gains_three_lines(tmp_path):

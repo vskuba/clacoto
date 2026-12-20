@@ -229,7 +229,6 @@ DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
     'smoke': 'PYTHONPATH=src:.:{layer_src} {python} -m clacoto.deploy_.deploy_smoke .',
 }
 
-
 def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=True,
                      no_bump=False, batch=None) -> dict:
     """Run the whole integration loop over `repo`; the first failure stops it with a report.
@@ -290,10 +289,12 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
     base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
     res = {'ok': False, 'repo': name, 'run': _run_id(),
            'main': str(main), 'worktree': str(base / f'{name}-integrate'),
-           'branch': f'{name}-integrate', 'default': '', 'picked': [], 'kept': [], 'ahead': [],
+           'branch': f'{name}-integrate', 'source_branches': [],
+           'default': '', 'picked': [], 'kept': [], 'ahead': [],
            'head': '', 'steps': [], 'error': '', 'log': '', 'batch': False, 'skipped': [],
            'culprits': [], 'runs': 1, 'bisect': []}
     try:
+        res['source_branches'] = _source_branches(main, refs)
         res['default'] = git_ref_default_branch(main)
         base_tip = _git(main, 'rev-parse', res['default'])
         profile = deploy_integrate_profile(main)
@@ -366,9 +367,11 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
     base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
     res = {'ok': False, 'batch': True, 'repo': main.name, 'run': _run_id(), 'main': str(main),
            'worktree': str(base / f'{main.name}-integrate'), 'branch': f'{main.name}-integrate',
-           'default': '', 'picked': [], 'kept': [], 'ahead': [], 'head': '', 'steps': [],
-           'error': '', 'log': '', 'skipped': [], 'culprits': [], 'runs': 0, 'bisect': []}
+           'source_branches': [], 'default': '', 'picked': [], 'kept': [], 'ahead': [],
+           'head': '', 'steps': [], 'error': '', 'log': '', 'skipped': [], 'culprits': [],
+           'runs': 0, 'bisect': []}
     try:
+        res['source_branches'] = _source_branches(main, refs)
         res['default'] = git_ref_default_branch(main)
         base_tip = _git(main, 'rev-parse', res['default'])
         profile = deploy_integrate_profile(main)
@@ -773,6 +776,9 @@ def _batch_cycle(res: dict, main: Path, groups: list, notes: list, profile: dict
             git_ref_reset_hard(wt, mark)               # the group's own picks of this attempt go
             res['skipped'].append({'ref': grp['ref'], 'reason': str(err)})
     res['picked'] = picked
+    skipped_refs = {one['ref'] for one in res['skipped']}
+    res['source_branches'] = [grp['ref'] for grp in groups
+                              if grp.get('branch') and grp['ref'] not in skipped_refs]
     detail = f'{len(picked)} commit(s) from {len([g for g in groups if g["shas"]])} branch(es)'
     _row(res, 'pick', started, 'fail' if len(res['skipped']) > skipped_before else 'ok',
          '; '.join([detail, *notes,
@@ -1327,6 +1333,22 @@ def _git(repo, *args, env=None) -> str:
 _run_seq = itertools.count(1)
 
 
+def _source_branches(repo: Path, refs: list) -> list:
+    """The requested refs that are local branches, in order, without duplicates.
+
+    Search: source branch names for journal, requested branches, branch refs in a land.
+
+    A bare commit sha names no branch — the journal still carries the field, empty, so an old
+    reader and a new commit-only run answer the same shape.
+    """
+    found = []
+    for ref in refs:
+        name = str(ref)
+        if name and name not in found and git_ref_exists(repo, f'refs/heads/{name}'):
+            found.append(name)
+    return found
+
+
 def _run_id() -> str:
     """One integration loop's journal identity: the stats group steps by it (data bug 3 of
     the guard-rail review: two runs of one repo closer than the gap rule merged into one).
@@ -1348,18 +1370,21 @@ def _row(res: dict, step: str, started: float, result: str, detail: str = '',
 def _journal_run(res: dict) -> None:
     """The run's step rows to the unified journal, one `deploy.integrate` event each.
 
-    What lands: the step, its result, its seconds, the repo's name, the test step's `fast` mark
-    and the PATH of the failing check's log — never the log text, never the row's prose detail:
-    a check output is people's test talk, the journal stores where it is, not what it says. The
-    one exception is the test step's `summary`: pytest's own machine counts line ('8204 passed …
-    in 112 s'), the backfill source for suite-run history — numbers, not people's words.
-    Failure-soft: the journal must not break the integration report.
+    What lands: the step, its result, its seconds, the repo's name, the raw source branch,
+    the test step's `fast` mark and the PATH of the failing check's log — never the log text,
+    never the row's prose detail: a check output is people's test talk, the journal stores
+    where it is, not what it says. The one exception is the test step's `summary`: pytest's own
+    machine counts line ('8204 passed … in 112 s'), the backfill source for suite-run history —
+    numbers, not people's words. The branch fields stay present (empty on a commit-only run)
+    so old readers keep their shape. Failure-soft: the journal must not break the report.
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        branches = [str(one) for one in res.get('source_branches') or [] if str(one)]
         batch = {'batch': bool(res.get('batch')), 'runs': int(res.get('runs') or 0),
                  'culprits': ','.join(res.get('culprits') or [])[:200],
                  'skipped': ','.join(one['ref'] for one in res.get('skipped') or [])[:200]}
+        source = {'branch': ','.join(branches), 'branches': branches}
         for row in res['steps']:
             clacoto_journal_append('deploy.integrate',
                                    {'repo': res['repo'], 'run': str(res.get('run') or ''),
@@ -1369,7 +1394,7 @@ def _journal_run(res: dict) -> None:
                                     'fast': bool(row.get('fast')),
                                     'reason': row.get('reason', ''),
                                     'error': row.get('error', ''),
-                                    'summary': row.get('summary', ''), **batch})
+                                    'summary': row.get('summary', ''), **source, **batch})
     except Exception:                                       # noqa: BLE001 — the journal must not break the report
         pass
 

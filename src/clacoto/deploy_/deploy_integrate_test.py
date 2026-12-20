@@ -486,6 +486,84 @@ def test_the_journal_gets_one_event_per_step_row(tmp_path, monkeypatch):
                for one in events)
 
 
+def test_the_journal_records_the_source_branch(tmp_path, monkeypatch):
+    """The raw source branch rides every `deploy.integrate` row."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'dsh/card-7')
+    _commit(repo, 'a.py', 'one\n', 'first')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, ['dsh/card-7'], tmp_path)
+
+    assert res['ok'], res['error']
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    assert events and all(one['payload']['branch'] == 'dsh/card-7'
+                          and one['payload']['branches'] == ['dsh/card-7']
+                          and 'card' not in one['payload'] for one in events)
+
+
+def test_a_plain_branch_journals_raw(tmp_path, monkeypatch):
+    """A plain branch stores the raw branch verbatim with no derived fields."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.py', 'one\n', 'first')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    assert events and all(one['payload']['branch'] == 'feature'
+                          and one['payload']['branches'] == ['feature']
+                          and 'card' not in one['payload'] for one in events)
+
+
+def test_a_commit_only_run_journals_empty_branch_fields(tmp_path, monkeypatch):
+    """A bare sha names no source branch: the fields stay present, empty, for every step row."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.py', 'one\n', 'only')
+    sha = config_root_git(repo, 'rev-parse', 'HEAD')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, [sha], tmp_path)
+
+    assert res['ok'], res['error']
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    assert events and all(one['payload']['branch'] == ''
+                          and one['payload']['branches'] == []
+                          and 'card' not in one['payload'] for one in events)
+
+
+def test_a_batch_journals_every_source_branch(tmp_path, monkeypatch):
+    """A batch row names all raw branches it integrated."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    repo = _repo(tmp_path)
+    for branch, name in (('dsh/card-7', 'a'), ('feature', 'b')):
+        _git(repo, 'checkout', '-qb', branch, 'master')
+        _commit(repo, f'{name}.py', f'{name}\n', name)
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, ['dsh/card-7', 'feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    assert events and all(one['payload']['branches'] == ['dsh/card-7', 'feature']
+                          and one['payload']['branch'] == 'dsh/card-7,feature'
+                          and 'card' not in one['payload'] for one in events)
+
+
 def test_a_failing_check_journals_the_reason_tail_not_the_whole_output(tmp_path, monkeypatch):
     """The fail row carries the machine reason code, the LAST output line and the log PATH.
 
