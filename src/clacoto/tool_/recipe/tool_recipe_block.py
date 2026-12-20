@@ -1,11 +1,12 @@
 """
 The recipe block for the search output: a header, recipes, steps; any failure — a quiet skip.
 
-Recipes are printed ABOVE the lexical output of `tool_find` and above "by meaning:": a ready
-chain for the task is worth more than a list of candidates — a person sees the answer first,
-the alternatives second. The block is an addition: any of its failures (no recipes, the search
-crashed, no numpy) must not sink the search itself, so all failures are swallowed here: one
-line in `stderr` per process and an empty output line.
+Recipes are printed AFTER the lexical output of `tool_find` (and after "by meaning:" in a
+flat search): a saved chain is an addition to the ranked answer, never the first thing that
+hides it. Only a relevant recipe (its lexical confidence at or above the found floor), with at
+least one live step, is shown, and at most two (`TOOL_RECIPE_MAX`). The block is an addition:
+any of its failures (no recipes, the search crashed, no numpy) must not sink the search itself,
+so all failures are swallowed here: one line in `stderr` per process and an empty output line.
 
 The block looks like:
 
@@ -17,7 +18,8 @@ The block looks like:
 
 The header names the ordering: "recipes:" for the RRF merge of the lexical and semantic lists.
 No external reranker is called. A dead step is marked
-"⚠ step is outdated" (see `tool_recipe_live`), a recipe with no live step at all is not hidden.
+"⚠ step is outdated" (see `tool_recipe_live`); a recipe whose every step is outdated is not
+shown at all.
 
 The ℞ sign by a recipe is the same as in the ℞ column of the session table: every shown recipe
 is counted (`tool_usage_log('recipe', …)`), and a counting failure does not break the block —
@@ -28,7 +30,7 @@ The search takes not only the block text but also the top hit (the journal recor
 
     print(tool_recipe_block('take a screenshot of a page and send it to telegram'))
 
-Search: recipe block output; show recipes above search; recipe print format; recipe display.
+Search: recipe block output; show recipes after search; recipe print format; recipe display.
 """
 import sys
 from pathlib import Path
@@ -42,7 +44,9 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
     import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path
 
-from clacoto.tool_.recipe.tool_recipe_search import TOOL_RECIPE_TOP, tool_recipe_enabled, tool_recipe_search_hits
+from clacoto.tool_.recipe.tool_recipe_search import (TOOL_RECIPE_MAX, TOOL_RECIPE_TOP,
+                                                   tool_recipe_enabled, tool_recipe_search_hits)
+from clacoto.tool_.tool_find_score import tool_find_score_found_min_percent
 
 TOOL_RECIPE_HEADER = 'recipes:'                           # the RRF merge of the two lists
 TOOL_RECIPE_DEAD_MARK = '⚠ step is outdated'              # the step function no longer exists
@@ -54,22 +58,23 @@ _BLOCK_WARNED = False
 
 def tool_recipe_block_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                            encoder=None) -> tuple:
-    """The recipes of a task — both the block text and the top hit: printing and the journal take the same thing.
+    """The relevant live recipes of a task — both the block text and the top hit: printing and the journal take the same thing.
 
     Search: recipes of a task for printing and journal, show the recipe block and top hit, what recipes match this run
 
     Args:
         query: the task in human words.
         roots: the search roots like `tool_find`; empty — auto-roots.
-        limit: how many recipes to show.
+        limit: how many recipes to show (clamped to `TOOL_RECIPE_MAX` — two).
         encoder: the semantic-list encoder (in tests); empty — the shared `bge-m3`.
 
     Returns:
         tuple[str, dict]: `(block, hit)` — the block for printing (the header and the recipes
         with steps; on the `TOOL_RECIPE=0` switch, on an empty list and on any failure — an empty
-        line, the failure — one line in stderr) and the top hit of `tool_recipe_search_hits` whole (its
-        header and similarity go into the search journal as a "saved recipe"); on the same switch,
-        empty list and failure — `None` instead of the hit.
+        line, the failure — one line in stderr) and the first shown hit of
+        `tool_recipe_search_hits` whole (its header, confidence and similarity go into the
+        search journal as a "saved recipe"); on the same switch, an empty relevant list and
+        failure — `None` instead of the hit.
 
     ⚠ Printing and the journal must take the same answer, so the search calls this once and
     takes both the text and the hit from it.
@@ -80,8 +85,26 @@ def tool_recipe_block_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
         hits = tool_recipe_search_hits(query, roots=roots, limit=limit, encoder=encoder)
         if not hits:
             return '', None
-        _tool_recipe_log_shown(hits)
-        return '\n'.join(_tool_recipe_lines(hits)), hits[0]
+        floor = tool_find_score_found_min_percent()
+        cap = min(max(0, int(limit)), TOOL_RECIPE_MAX)
+        if cap <= 0:
+            return '', None
+        shown = []
+        for hit in hits:
+            try:
+                confidence = float(hit.get('confidence') or 0.0)
+            except (TypeError, ValueError):
+                confidence = 0.0
+            steps = hit.get('steps') or []
+            if confidence < floor or not steps or all(step.get('dead') for step in steps):
+                continue
+            shown.append(hit)
+            if len(shown) >= cap:
+                break
+        if not shown:
+            return '', None
+        _tool_recipe_log_shown(shown)
+        return '\n'.join(_tool_recipe_lines(shown)), shown[0]
     except Exception as exc:
         _tool_recipe_warn(exc)
         return '', None
@@ -89,14 +112,14 @@ def tool_recipe_block_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
 
 def tool_recipe_block(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                       encoder=None) -> str:
-    """The recipe block for printing above the output; an empty line — nothing to show.
+    """The recipe block for printing after the output; an empty line — nothing to show.
 
-    Search: recipe block printed above the output, the recipe banner for a run, recipe text to show above results
+    Search: recipe block printed after the output, the recipe banner for a run, recipe text to show after results
 
     Args:
         query: the task in human words.
         roots: the search roots like `tool_find`; empty — auto-roots.
-        limit: how many recipes to show.
+        limit: how many recipes to show (clamped to `TOOL_RECIPE_MAX` — two).
         encoder: the semantic-list encoder (in tests); empty — the shared `bge-m3`.
 
     Returns:

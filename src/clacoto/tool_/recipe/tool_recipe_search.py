@@ -46,7 +46,8 @@ from clacoto.tool_.recipe.tool_recipe_store import (
 )
 
 TOOL_RECIPE_ENV = 'TOOL_RECIPE'              # recipe block switch: `TOOL_RECIPE=0` — silence
-TOOL_RECIPE_TOP = 3                          # recipes in the block: the top three most fitting
+TOOL_RECIPE_MAX = 2                          # recipes in the block at most: the two most fitting
+TOOL_RECIPE_TOP = TOOL_RECIPE_MAX            # compatibility name for the block's default
 TOOL_RECIPE_LIST_TOP = 5                     # RRF pass: a recipe must be in the top-5 of its list
 TOOL_RECIPE_RRF_K = 60                       # classic RRF constant: smooths the ranks
 TOOL_RECIPE_SEMANTIC_MIN = 0.20              # cosine threshold of the semantic list (like "by meaning")
@@ -67,7 +68,7 @@ def tool_recipe_enabled() -> bool:
 
 def tool_recipe_search_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
                             encoder=None) -> list[dict]:
-    """Recipes for a query: a list of `{…recipe, score, via, lists}`, the best first.
+    """Recipes for a query: a list of `{…recipe, score, via, lists, confidence}`, the best first.
 
     Search: recipes matching a query ranked best first, find recipes for a task, recipe search hits with score
 
@@ -82,8 +83,9 @@ def tool_recipe_search_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP
 
     Returns:
         list[dict]: recipes with `_root`/`_area` filled in (from the liveness — with
-        `dead` on the steps), `score` (the RRF points), `via` (`'rrf'`) and `lists` — in
-        which lists the candidate was. An empty
+        `dead` on the steps), `score` (the RRF points), `via` (`'rrf'`), `lists` — in
+        which lists the candidate was — and `confidence`, its lexical coverage as a
+        percent (the same 0–100 scale as a tool finding). An empty
         list — there are no recipes for the query, the block is off (`TOOL_RECIPE=0`) or
         the project `.recipe/` folder has no files at all: then we exit right away,
         reading and loading nothing — the empty case costs not a second.
@@ -190,6 +192,7 @@ def _tool_recipe_rrf_rank(recipes, lexical, semantic, limit):
     The output takes the recipes that made at least the top-`LIST_TOP` of their list:
     the lists tail is noise that must not take space in the block.
     """
+    coverage = {recipe['id']: float(score) for recipe, score in lexical}
     fused: dict[str, dict] = {}
     for name, ranked in (('lexical', lexical), ('semantic', semantic)):
         for rank, (recipe, _score) in enumerate(ranked, 1):
@@ -207,7 +210,8 @@ def _tool_recipe_rrf_rank(recipes, lexical, semantic, limit):
     for row in picked[:limit]:
         recipe = row['recipe']
         hits.append({**recipe, 'score': row['score'], 'via': 'rrf',
-                     'lists': list(dict.fromkeys(row['lists']))})
+                     'lists': list(dict.fromkeys(row['lists'])),
+                     'confidence': round(coverage.get(recipe['id'], 0.0) * 100.0, 2)})
     return hits
 
 

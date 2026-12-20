@@ -269,14 +269,17 @@ def test_local_noise_hit_sinks_below_the_shared_answer(project, monkeypatch):
     assert hits[1]['weight'] < 1.0                      # noise weighs less than a single name hit
 
 
-def test_show_says_no_fitting_tool_on_a_weak_query(project, monkeypatch):
-    """An irrelevant query answered by fragment matches gets an honest verdict: the output says
-    "No fitting tool found" and points at the map instead of presenting the candidates as an answer."""
+def test_show_speaks_the_hook_verdict_on_a_weak_query(project, monkeypatch):
+    """An irrelevant query answered by fragment matches gets the hook's weak verdict: `?`, the
+    numbered choices and the instruction — never the old second `match quality` number."""
     _layer(monkeypatch, [dict(_shared('confluence_apm', 'wiki_/confluence_apm.py', weight=4.95), coverage=0.31)])
 
-    text = _Finder([project]).show(_Finder([project]).search('resolve git merge conflict markers'))
+    finder = _Finder([project])
+    text = finder.show(finder.search('resolve git merge conflict markers'))
 
-    assert 'No fitting tool found' in text
+    assert 'Search: "resolve git merge conflict markers" → confluence_apm ? (100%)' in text
+    assert 'pick one of these and run it, or reply that none fits' in text
+    assert 'match quality' not in text and 'No fitting tool found' not in text
 
 
 def test_cli_flat_journal_records_the_weak_verdict(project, monkeypatch, tmp_path):

@@ -86,6 +86,8 @@ from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
+from clacoto.tool_.tool_find_verdict import (tool_find_verdict_choices, tool_find_verdict_head,
+                                             tool_find_verdict_json)
 
 # The depth of the step's extra probe for the wrapper (`_wrapped`): in a short list a wrapper
 # with an average docstring does not surface, and the link "the project calls through it" is not a word.
@@ -277,13 +279,13 @@ class ToolFindProject(ABC):
 
         return probe
 
-    def show(self, hits: list[dict], full: bool = True) -> str:
+    def show(self, hits: list[dict], full: bool = True, verbose: bool = False) -> str:
         """The found output as text — in the same format the `tool_find` CLI prints.
 
-        A local finding is now a record like the rest — same fields, the same weight column —
-        so the whole list prints in the one shared format, nothing in a side block; only the
-        reason the shared layer was silent is added above it. The query and that reason the
-        line takes from the last `search()`: `show()` sees only the list.
+        A local finding is now a record like the rest — same fields, the same confidence
+        column — so the whole list prints in the one shared format, nothing in a side block;
+        only the reason the shared layer was silent is added above it. The query and that
+        reason the line takes from the last `search()`: `show()` sees only the list.
 
         Args:
             hits: what `search()` returned (or part of it — the output is built by the list).
@@ -292,17 +294,17 @@ class ToolFindProject(ABC):
 
         Returns:
             str: the header `Search roots: …` (local roots first, the shared layer last), below —
-            the stored-recipes block (if any were found, `tool_recipe_block_show`), below — the reason
-            the shared layer kept silent (when there was one), below — the ranked list, all rows
-            by one weight. A weak query, like in the shared layer, ends with an honest warning
-            and a map of namespaces and topics. On the way it remembers the top recipe in
-            `_saved_recipe`.
+            the reason the shared layer kept silent (when there was one), the hook verdict line
+            with the confidence percent and the numbered choices, the ranked list all rows by
+            one weight, the relevant live recipes (at most two, `tool_recipe_block_show`) after
+            the list, and on a weak query the filtered namespace map. On the way it remembers
+            the top recipe in `_saved_recipe`.
         """
         query, failed = self._ask
         bases = _roots(self._roots_all())[0]
         blocks = [_roots_line(bases)]
 
-        # The learned memory — FIRST, above the recipes and the ranking (search memory M3): a trusted
+        # The learned memory — FIRST, above the verdict and the ranking (search memory M3): a trusted
         # record for this intent prints its Outcome block marked "✓ learned"; a draft — one grey line.
         # The ranking below is still computed fresh; the flag is remembered for the shows journal.
         from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups
@@ -318,33 +320,38 @@ class ToolFindProject(ABC):
         # never above a confident real finding; the journal and the weak check keep the real list.
         shown = tool_find_memory_rows(read, hits, verdict)
 
-        # Recipes above the ranked list: roots both local and shared, so the project chain is found
-        # before the shared-layer chain at an equal measure. The top finding stays in `_saved_recipe`
-        # — the shows journal (`main`) takes it from there.
-        recipe_block, self._saved_recipe = tool_recipe_block_show(query, roots=self._roots_all())
-        if recipe_block:
-            blocks.append(recipe_block)
-
         if failed is not None:  # the reason must not stay silent: the list looks complete
             blocks.append(f'⚠ shared search did not answer ({failed}) — '
                           + ('below only what the local index sees:' if hits
                              else 'the local index has nothing to search with either'))
 
+        blocks.append(tool_find_verdict_head(query, hits, verdict))
+        choices = tool_find_verdict_choices(query, hits, verdict)
+        if choices:
+            blocks.append('\n'.join(choices))
+
         if shown:
-            blocks.append(tool_find_text(shown) if full
-                          else tool_find_card(shown, top=min(self.limit, TOOL_FIND_CARD_TOP)))
+            blocks.append(tool_find_text(shown, verbose=verbose) if full
+                          else tool_find_card(shown, top=min(self.limit, TOOL_FIND_CARD_TOP),
+                                              verbose=verbose))
+
+        # Recipes AFTER the tools: a saved chain is an addition to the ranked answer. Roots both
+        # local and shared, so the project chain is found before the shared-layer chain at an equal
+        # measure. The top finding stays in `_saved_recipe` — the shows journal takes it from there.
+        recipe_block, self._saved_recipe = tool_recipe_block_show(query, roots=self._roots_all())
+        if recipe_block:
+            blocks.append(recipe_block)
 
         # When the shared layer did not answer, the reason is already named by the line above;
-        # coverage on those records is the scorer's too — the warning reads it like any other.
-        best = max((hit.get('coverage', 0.0) for hit in hits), default=0.0)
+        # the weak map is the same filtered namespace map the shared CLI prints.
         if tool_find_weak(hits, words=len(tool_find_query_groups(query))):
             chart = tool_find_map(roots=self._roots_all(), warn=False)
-            blocks.append(self._weak_note(query, best) + '\n\n' + tool_find_map_text(chart))
+            blocks.append(tool_find_map_text(chart))
 
         return '\n\n'.join(blocks)
 
     def main(self, argv=None) -> None:
-        """CLI: `<entry> "intent" [--limit N] [--map] [--flat] [--all] [--sem] [--probe] [--note]` — the base parses the words and the flags.
+        """CLI: `<entry> "intent" [--limit N] [--map] [--flat] [--all] [--json] [--verbose] [--sem] [--probe] [--note]` — the base parses the words and the flags.
 
         The project entry point: `cct find` needs only
         `tool_find_project_main(ClacotoFind)`.
@@ -382,6 +389,10 @@ class ToolFindProject(ABC):
         ap.add_argument('--all', action='store_true',
                         help='show the whole findings list, not a short card '
                              'of the top ones (default — a card)')
+        ap.add_argument('--json', action='store_true',
+                        help='print the machine answer: query, verdict, confidence and candidates as JSON')
+        ap.add_argument('--verbose', action='store_true',
+                        help='show the raw weight beside the confidence percent of each candidate')
         ap.add_argument('--sem', action='store_true',
                         help='call the semantic top-up even when the lexicon answered confidently '
                              '(by default it is called only on a weak output)')
@@ -469,6 +480,14 @@ class ToolFindProject(ABC):
 
         query = ' '.join(ns.query)
 
+        if ns.json:
+            from clacoto.tool_.tool_find import tool_find_confidence
+            found = self.search(query, limit=ns.limit)
+            verdict, _confidence = tool_find_confidence(
+                found, words=len(tool_find_query_groups(query)))
+            print(tool_find_verdict_json(query, found, verdict))
+            return
+
         if not ns.flat:
             chain = self.chain(query)
             if chain is not None:
@@ -482,7 +501,7 @@ class ToolFindProject(ABC):
                 return
 
         found = self.search(query, limit=ns.limit)
-        print(self.show(found, full=ns.all))
+        print(self.show(found, full=ns.all, verbose=ns.verbose))
 
         # The semantic top-up — after the flat output, without reordering it: the project local
         # findings and the shared layer are already in the list, the block appends the embedding
@@ -705,14 +724,6 @@ class ToolFindProject(ABC):
     def _cap(self, limit) -> int:
         """How many candidates to search: the passed `limit` or the class `limit`."""
         return self.limit if limit is None else limit
-
-    def _weak_note(self, query: str, best: float) -> str:
-        """An honest "no fitting tool found": instead of an invented output — the miss, a hint and the map below."""
-        about = f' "{query}"' if query else ''
-        return (f'⚠ No fitting tool found for{about} (match quality {best:.0%}) — '
-                'the words matched in pieces, not whole; the candidates above are a starting point, not an answer.\n'
-                '  Take a namespace or a topic from the map below and ask again with the '
-                f'words the module is described by; the full list — `{self.entry()} --map`.')
 
 
 def tool_find_project_main(cls: type, argv=None) -> None:

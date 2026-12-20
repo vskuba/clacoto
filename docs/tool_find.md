@@ -24,9 +24,12 @@ cct find "one-off database query"  # the same in a project, with its own modules
 
 A normal call answers with a short card: the top three findings by line (the reason for the
 call is the first line of the docstring; on the line too — `[CLI]`, the root, and ⚠ dependencies)
-and an honest counter of the rest — "N more — `--all`". The top findings are set apart from the
-tail by the weight of their ranks; the tail only smears the eye; `--all` returns the old full
-list. `cct find` has the same flags.
+and an honest counter of the rest — "N more — `--all`". Each candidate shows its confidence
+percent (`(NN%)`); the raw weight is diagnostic and appears only under `--verbose`. The head line
+speaks the hook's verdict — `✓`, the numbered weak choices with the instruction, or
+`not found ⚠ (closest: …)` — from the same one confidence law. The tail only smears the eye;
+`--all` returns the old full list. `cct find` has the same flags, plus `--json` for the machine
+answer (`verdict` and `confidence` at the top, the candidate records below).
 
 From code — one function:
 
@@ -34,7 +37,7 @@ From code — one function:
 from tool_.tool_find import tool_find
 
 for hit in tool_find('one-off database query'):
-    print(hit['where'], hit['name'], hit['weight'])
+    print(hit['where'], hit['name'], hit['confidence'])
 ```
 
 ## 2. Search layers: shared layer and project roots
@@ -82,7 +85,7 @@ the tests into the output as they are.
 Every hit's output says where it is from and how to call it:
 
 ```
-🔧 ci_/acme_ci_which.py:acme_ci_which  [acme-service-ai/.clacoto/tools]  (weight 6.0)
+🔧 ci_/acme_ci_which.py:acme_ci_which  [acme-service-ai/.clacoto/tools]  (100%)
     run: cct ci_.acme_ci_which
 ```
 
@@ -137,7 +140,7 @@ import it — the whole import tree costs a few milliseconds. If something from 
 in the environment, the finding gets an honest mark:
 
 ```
-🔧 src/clacoto/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ missing pypdf  (weight 6.2)
+🔧 src/clacoto/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ missing pypdf  (100%)
 ```
 
 The code is there; it will work after `pip install` — better to learn it before the call, than
@@ -224,8 +227,9 @@ marker «Ищут словами: …» is still indexed too.
 The rank is **weight multiplied by coverage**, not a sum. Otherwise one word that hit the function
 name outweighs three words that hit the topic description: on the query "one-off database query"
 it happened just so — the topic `project_runtime.md` with 95% coverage was pushed under the
-functions with 33%. The same number, `weight`, is printed in parentheses: whichever number is on
-top, that one is bigger — "67% third after 64%" an agent reads as a broken sort.
+functions with 33%. The ordering key is `weight`; the candidate line prints `confidence`, the
+weight as a percent of a perfect hit for the same query, so "67% third after 64%" still reads as
+a broken sort. The raw weight is printed only under `--verbose`.
 
 Each match's contribution is also weighted by the rarity of the query word in the inventory
 (`_idf`: ≈1 for a word living in √N records, ceiling `TOOL_FIND_RARE`): a frequent word is
@@ -239,9 +243,11 @@ inventory stays silent.
 
 ## 5. When search failed — the map
 
-`coverage` is counted by the quality of the matches, not by their number. Below `TOOL_FIND_WEAK`
-the output admits itself weak, and instead of it the map is printed: a namespace with a function
-counter and documentation topics in one line.
+`coverage` is counted by the quality of the matches, not by their number. The head line speaks
+the one verdict law — an underscored weak answer shows the numbered choices and the instruction,
+a miss shows `not found ⚠ (closest: …)` — and the filtered map is printed below: a namespace with
+a function counter and documentation topics in one line. Test modules and non-namespace files do
+not appear in the map.
 
 This is not a stub, but a working path. "I want to log in" does not find the panel, because the
 word `login` is nowhere near it — but the map shows `uvicorn_panel`, and the second query already
@@ -306,7 +312,7 @@ heir there should be no own copy of these lines:
 |--------------------|-----|
 | shared layer | `search()` calls `tool_find()` **in process**, with the project roots as `roots` — not a subprocess, the ranking is one |
 | header | `show()` prints `Search roots: …` — the same line the CLI prints, with its own roots first |
-| output | one ranked list, `tool_find_text()` as usual: local rows stand by their weight among the shared rows, each with `(weight …)` like every other row |
+| output | one ranked list, `tool_find_text()` as usual: local rows stand by their weight among the shared rows, each with its confidence percent `(NN%)` like every other row (`--verbose` adds the raw weight) |
 | merging | one scorer, not a second ranker: `tool_find_score` runs the local records through the same `_tool_find_rank` as the shared corpus (their summary and `Search:` line join the vocabulary), and the two halves are sorted by `weight`; a local row that duplicates a shared row of the same module stays only when it weighs more than every shared row of that module — a module the shared scan does not see always joins |
 | fallback | the shared layer did not answer (no `clacoto`, import fell) — the answer remains the local index, with the reason, in the local score order |
 | chain | multi-step query (§6.1) — `tool_find_steps` on top of its own search: steps are searched separately, its own modules take part in steps on equal with shared; a step that chose a shared-layer function the project imports is moved to the project wrapper with the `wraps:` mark |
@@ -318,11 +324,11 @@ is scored on the same scale and sorts by its weight, no special place at the top
 ```
 Search roots: [acme-service-ai/.clacoto], [clacoto] — clacoto-tools: bundled (same tree)
 
-  📄 report_/report_query.py            [acme-service-ai/.clacoto]  (weight 6.9)
+  📄 report_/report_query.py            [acme-service-ai/.clacoto]  (100%)
       run: cct report_.report_query
       One-off database query.
 
-  🔧 db_/db_query.py:db_query  [acme-service-ai/.clacoto]  (weight 6.0)
+  🔧 db_/db_query.py:db_query  [acme-service-ai/.clacoto]  (100%)
       run: cct db_.db_query
       One-off database query.
 ```
@@ -370,9 +376,9 @@ Chain of 2 steps:
   ⚠ The chain is approximate, not binding: steps are cut by the query words, a step tool is the
     closest match, not necessarily the best one. Read the docstring and the "more:" lines; if not
     right — search the step on its own.
-  1. "wake the phone screen | turn on the device screen" → adb_input_wake  (weight 5.2)  in 2/2 wordings
+  1. "wake the phone screen | turn on the device screen" → adb_input_wake  ✓ (92%)  in 2/2 wordings
        run: cct adb_.adb_input_wake
-  2. "take a screenshot | screen capture of the device" → screenshot  (weight 6.0)
+  2. "take a screenshot | screen capture of the device" → screenshot  ✓ (96%)
        more: browser_.browser_page_capture
 ```
 
@@ -435,7 +441,7 @@ Not visible in the follow-up query either — the choice stays as is: a confiden
 than silence about it (07.12.2026).
 
 ```
-  2. "deploy" → logs_rollout  [CLI]  (weight 9.0)
+  2. "deploy" → logs_rollout  ✓ (93%)  [CLI]
        run: cct logs_.logs_rollout
        wraps: src/clacoto/circleci_/circleci_release.py:circleci_release_deploy_times
        more: src/clacoto/circleci_/circleci_release.py:circleci_release_deploy_times
@@ -484,7 +490,8 @@ be decided: each loses its own step. A bigger set of steps is needed.
 
 Hence the rule of reading the output: **look at both findings of a step**, not only the first. The
 chain is still rebuilt for each query, and for frequent tasks on top of this recipes are stored
-(§6.4): the recipe block is printed on top of the output and does not interfere with picking a new one.
+(§6.4): the relevant live recipe block is printed after the tools and does not interfere with
+picking a new one.
 
 ## 6.2. Synonyms from misses: `tool_find_grow`
 
@@ -576,9 +583,10 @@ A recipe is a task in human words and an ordered chain of functions for it, **wh
 itself does not derive** (the storage rule below). An example on a choice by context: "open a Jira
 task, check in memory what is known about it, add a comment" — "memory" at the layer comes in five
 different ones (emulator, GPU, farm, Redis, MySQL), and what is needed here is the agent memory in
-Redis does not follow from the words of the task. Recipes are searched **first**: the block is
-printed on top of the `tool_find` output — and of the flat search, and of the chain (§6.1), and of
-the project entry (§6); the lexical output and the semantic top-up (§6.3) stay below as they were.
+Redis does not follow from the words of the task. Recipes are searched but printed **after** the
+`tool_find` output — and after the flat search, the chain (§6.1), and the project entry (§6); the
+lexical output and the semantic top-up (§6.3) stay above them. Only a relevant recipe (lexical
+confidence at or above the found floor) with at least one live step is shown, at most two.
 
 ```text
 recipes:
@@ -632,10 +640,11 @@ searched under each root; the step is marked dead when it is found nowhere.
 The search — the union of two lists (deduplication by `id`): lexical — by the task, phrases, and
 step texts (the same tokenizer, IDF, and synonyms as `tool_find`); semantic — `bge-m3` embeddings
 of the task with phrases (the model and cache — as in §6.3, cache `~/.cache/tool_recipe/recipes.npz`).
-Order: RRF-merge of the two lists (k=60). The top-3 go into the output (`TOOL_RECIPE_TOP`) with a
-threshold: presence in the top-5 of any of the lists. The header is `recipes:`; there is no
-external reranker in the recipe path (the Claude Code agent chooses from numbered tool choices,
-§6.5).
+Order: RRF-merge of the two lists (k=60). The top-2 go into the output (`TOOL_RECIPE_TOP`,
+`TOOL_RECIPE_MAX`) with two thresholds: presence in the top-5 of any list and lexical coverage
+at or above `search.found_min_percent`; a recipe whose every step is outdated is not shown. The
+header is `recipes:`; there is no external reranker in the recipe path (the Claude Code agent
+chooses from numbered tool choices, §6.5).
 
 Writing — through the CLI; it prints the path of the trusted record in the memory store:
 

@@ -70,6 +70,8 @@ from clacoto.tool_.tool_catalog import (tool_catalog, tool_catalog_cli_mark, too
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
+from clacoto.tool_.tool_find_verdict import (tool_find_verdict_choices, tool_find_verdict_head,
+                                             tool_find_verdict_json, tool_find_verdict_tail)
 from clacoto.clacoto.clacoto_alias import clacoto_alias_rows, clacoto_alias_warn
 from clacoto.tool_.tool_find_score import (TOOL_FIND_CONFIDENT_COVERAGE, TOOL_FIND_CONFIDENT_MARGIN,
                                    TOOL_FIND_CONFIDENT_MIN_COVERAGE, TOOL_FIND_CONFIDENT_SOLO_MARGIN,
@@ -156,8 +158,9 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
 
     Returns:
         list[dict]: inventory records (see `tool_catalog`) with added `score`,
-        `coverage` and `weight` = `score × coverage` — that is the ordering key, the CLI
-        prints it. Empty — nothing was found. With several roots a record gets `root`
+        `coverage`, `weight` = `score × coverage` — the ordering key — and `confidence`,
+        its percent of a perfect hit that the CLI prints by default (`--verbose` adds the
+        raw weight). Empty — nothing was found. With several roots a record gets `root`
         (the root label) and functions of a foreign root get `run` (a run line); with a
         single shared layer there are no such records — the output is exactly as without
         this feature.
@@ -359,6 +362,10 @@ def tool_find_main(argv: list[str] | None = None) -> None:
     ap.add_argument('--all', action='store_true',
                     help='show the full list of findings, not the short card '
                          'of the top ones (by default — the card)')
+    ap.add_argument('--json', action='store_true',
+                    help='print the machine answer: query, verdict, confidence and candidates as JSON')
+    ap.add_argument('--verbose', action='store_true',
+                    help='show the raw weight beside the confidence percent of each candidate')
     ap.add_argument('--sem', action='store_true',
                     help='call the semantic top-up even when the lexis answered '
                          'confidently (by default the top-up is called only on weak output)')
@@ -390,7 +397,7 @@ def tool_find_main(argv: list[str] | None = None) -> None:
     _tool_find_search(ns)
 
 
-def tool_find_text(found: list[dict]) -> str:
+def tool_find_text(found: list[dict], verbose: bool = False) -> str:
     """The output as one ranked list — the same text the CLI prints it with.
 
     Search: find output as one ranked list, the text the find cli prints, render search results as text
@@ -411,7 +418,7 @@ def tool_find_text(found: list[dict]) -> str:
     lines = []
 
     for item in found:
-        lines.append(f"  {_head(item)}  (weight {item['weight']:.1f})")
+        lines.append(f"  {_head(item)}{tool_find_verdict_tail(item, verbose=verbose)}")
         if item.get('run'):
             lines.append(f"      run: {item['run']}")
         if item['summary']:
@@ -424,7 +431,8 @@ def tool_find_text(found: list[dict]) -> str:
     return '\n'.join(lines)
 
 
-def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP) -> str:
+def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP,
+                   verbose: bool = False) -> str:
     """A short card of the output: the top `top` findings by line, the rest — one line.
 
     Search: short card of the find output, top findings by line rest one line, compact search result card
@@ -446,7 +454,7 @@ def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP) -> str:
     lines = []
 
     for item in found[:top]:
-        line = f"  {_head(item)}  (weight {item['weight']:.1f})"
+        line = f"  {_head(item)}{tool_find_verdict_tail(item, verbose=verbose)}"
         if item.get('run'):                      # a foreign root without a run line — not a hint
             line += f"  ({item['run']})"
         line += f" — {item['summary']}" if item['summary'] else ''
@@ -762,6 +770,12 @@ def _tool_find_search(ns) -> None:
 
     query = ' '.join(ns.query)
     bases = _roots(ns.root)[0]
+    if ns.json:
+        found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
+        verdict, _confidence = tool_find_confidence(
+            found, words=len(tool_find_query_groups(query)))
+        print(tool_find_verdict_json(query, found, verdict))
+        return
     print(_roots_line(bases))  # what is really searched — the blindness is seen at once
     if TOOL_FIND_CYRILLIC.search(query):
         # Cyrillic is allowed as input — but the hint teaches to ask in English
@@ -794,25 +808,29 @@ def _tool_find_search(ns) -> None:
     # the weak check — still speaks about the real tools alone.
     shown = tool_find_memory_rows(memory, found, verdict)
 
-    # The recipes — above the ranked list: a ready chain for the task is worth more than a
-    # list of candidates, the human sees the answer first. In the chain branch the block rides
-    # inside `tool_find_steps_text` — here it is printed only for the flat output. The top
-    # find goes into the search journal as a "saved recipe" — computed once per query.
-    from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
-    block, saved = tool_recipe_block_show(query, roots=ns.root)
-    if block:
-        print()
-        print(block)
-
-    best = max((f['coverage'] for f in found), default=0.0)
     _log(query, found, verdict)
+
+    print()
+    print(tool_find_verdict_head(query, found, verdict))
+    for line in tool_find_verdict_choices(query, found, verdict):
+        print(line)
 
     if shown:
         print()
         # A card instead of a list: the top three finds are separated from the rest by the
         # weight of the orders, the lower ones are noise. `--all` (or `--limit` under three) — the old list.
-        print(tool_find_text(shown) if ns.all
-              else tool_find_card(shown, top=min(ns.limit, TOOL_FIND_CARD_TOP)))
+        print(tool_find_text(shown, verbose=ns.verbose) if ns.all
+              else tool_find_card(shown, top=min(ns.limit, TOOL_FIND_CARD_TOP),
+                                  verbose=ns.verbose))
+
+    # The recipes — AFTER the tools: a saved chain is an addition to the ranked answer,
+    # never the first thing that hides it. The top find goes into the search journal as a
+    # "saved recipe" — computed once per query.
+    from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
+    block, saved = tool_recipe_block_show(query, roots=ns.root)
+    if block:
+        print()
+        print(block)
 
     # The semantic top-up — after the lexical output, not re-ranking it: the "by meaning:"
     # block appends the embedding finds that the query words did not show. It is printed even
@@ -839,10 +857,7 @@ def _tool_find_search(ns) -> None:
                            cache=cache_flag, memory=memory['memory'])
 
     if weak:
-        print(f'\n⚠ No fitting tool found for "{query}" (match quality {best:.0%}) — the words '
-              'matched by fragments, not whole; the candidates above are a starting point, not an answer.')
-        print('  Take a namespace or topic from the map below and ask again'
-              ' using the words the module is described with.\n')
+        print()
         print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
 
 
@@ -987,9 +1002,17 @@ def _namespaces(records: list[dict]) -> list[tuple]:
     """The namespaces of the inventory: `(name, functions, of them with a CLI)` in decreasing size."""
     counts: dict[str, list] = {}
     for record in records:
-        if record['kind'] != 'func':
+        if record['kind'] != 'func' or _is_test(record):
             continue
-        space = tool_catalog_namespace(record['where'])  # the package, not the floor
+        where = str(record.get('where') or '')
+        space = tool_catalog_namespace(where)  # the package, not the floor
+        # A namespace is a directory of tools: a bare root file, a test module or a
+        # file sitting directly on a layout floor is not one, and only adds map noise.
+        if '/' not in where or not space or space.endswith('.py'):
+            continue
+        parent = where.rsplit('/', 1)[0].rsplit('/', 1)[-1]
+        if space == parent and space in ('hooks', 'scripts', 'harness', 'plugin', 'tools', 'src'):
+            continue
         row = counts.setdefault(space, [0, 0])
         row[0] += 1
         row[1] += 1 if record['cli'] else 0

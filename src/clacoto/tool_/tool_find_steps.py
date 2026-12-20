@@ -72,6 +72,8 @@ from clacoto.tool_.tool_find_affinity import tool_find_affinity, tool_find_affin
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
+from clacoto.tool_.tool_find_verdict import (tool_find_verdict_choices, tool_find_verdict_confidence,
+                                             tool_find_verdict_tail)
 from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
 
 TOOL_FIND_STEPS_PER_STEP = 4        # findings per step in the output: 2→4 gave +5 pp of visibility on dev for one line (07.12.2026);
@@ -327,26 +329,25 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
             from the findings.
         roots: extra project roots — for the semantic top-up "by meaning:" block
             (`tool_find_semantic_hits`); empty — the top-up takes only the shared layer.
-        query: the original query as a whole — for the stored-recipes block on top
+        query: the original query as a whole — for the stored-recipes block after the tools
             (`tool_recipe_block_show`); empty — the recipes are searched by the glued step texts.
         sem: an explicit call of the top-up on every step (`--sem`, like `--all`); by default the
             top-up is called lazily (`tool_find_semantic_needed`) — weak steps only.
 
     Returns:
-        str: the recipes block (`tool_recipe_block_show`, if any found) and under it the header
-        "Chain of N steps:" with `TOOL_FIND_STEPS_CAVEAT` — an honest warning that the chain is a
-        sketch, not a plan; per step — a line with the chosen finding (weight, CLI mark, "in K/N
-        wordings"), below — a run line when the finding has a `run` field (project roots), and
-        "wraps: …" when the finding wraps a found function; further below — "more:" lines for the
-        rest; a weak step — "⚠ weak — ask differently", an empty one — "— nothing found", a choice
-        by affinity — "↺ by affinity with neighbouring steps". Under each step — the "by meaning:"
-        block (`tool_find_semantic_block`): up to three embedding findings the step's lexical output
-        did not show; with project roots the block splits in halves — local (up to three) and layer
-        (up to two). The top-up is called lazily: a step with confident lexicon does not warm the
-        encoder, and instead of the skipped blocks one line "by meaning — `--sem`" is printed under
-        the chain.
-            No external reranker is called: a weak or ambiguous step leads the hook to list its
-            numbered choices for the agent (`tool_find_choices`).
+        str: the header "Chain of N steps:" with `TOOL_FIND_STEPS_CAVEAT` — an honest warning that
+        the chain is a sketch, not a plan; per step — a line with the chosen finding (confidence
+        percent, hook verdict mark, CLI mark, "in K/N wordings"), below — a run line when the
+        finding has a `run` field (project roots), and "wraps: …" when the finding wraps a found
+        function; further below — "more:" lines for the rest; an empty step — "— nothing found",
+        a choice by affinity — "↺ by affinity with neighbouring steps". A weak or ambiguous step
+        prints the numbered choices and the instruction (`tool_find_choices`). Under each step —
+        the "by meaning:" block (`tool_find_semantic_block`): up to three embedding findings the
+        step's lexical output did not show; with project roots the block splits in halves — local
+        (up to three) and layer (up to two). The top-up is called lazily: a step with confident
+        lexicon does not warm the encoder, and instead of the skipped blocks one line "by meaning
+        — `--sem`" is printed under the chain. After all steps and before the semantic hint — the
+        relevant live recipes (`tool_recipe_block_show`), at most two.
 
     ⚠ Printing enriches `result` with data (`saved_recipe` at the chain level): the search
     journal (`tool_/tool_find_journal.py`) reads it after printing and computes the choices from
@@ -360,12 +361,10 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
     from clacoto.tool_.tool_find_memory import tool_find_memory_lines
     bases = _roots(roots)[0]
 
-    # The recipes block — above the chain: a ready chain for the whole task is worth more
-    # than a sketch of steps. An empty string (no recipes or the switch off) — nothing is printed.
+    # The recipes are searched once, but printed AFTER the chain's tools: a saved chain is an
+    # addition to the ranked sketch, never the first thing that hides it.
     whole = query or ' '.join(step['text'] for step in steps)
-    block, saved = tool_recipe_block_show(whole, roots=roots)
-    if block:
-        lines.append(block)
+    recipe_block, saved = tool_recipe_block_show(whole, roots=roots)
     result['saved_recipe'] = saved  # the best recipe — data for the journal, the print does not show it
 
     lines.append(f'Chain of {len(steps)} {_count_form(len(steps))}:')
@@ -390,17 +389,22 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
             lines.append(f'  {number}. "{label}" — nothing found')
         else:
             top = step['found'][0]
-            head = f"  {number}. \"{label}\" → {top['name']}"
-            if top['kind'] == 'func':
-                head += tool_catalog_cli_mark(top)
-            head += f"  (weight {top.get('weight', 0.0):.1f})"
+            if verdict == 'none':
+                confidence = tool_find_verdict_confidence(top)
+                closest = f' {confidence:.0f}%' if confidence is not None else ''
+                head = f'  {number}. "{label}" → not found ⚠ (closest: {top["name"]}{closest})'
+            else:
+                head = f"  {number}. \"{label}\" → {top['name']}"
+                if top['kind'] == 'func':
+                    head += tool_catalog_cli_mark(top)
+                mark = '✓' if verdict == 'confident' else '?'
+                head += f' {mark} {tool_find_verdict_tail(top).strip()}'
             if len(step.get('variants') or []) > 1:
                 head += f"  in {step.get('seen', 0)}/{len(step['variants'])} wordings"
             if step.get('moved'):
                 head += '  ↺ by affinity with neighbouring steps'
-            if step['weak']:
-                head += '  ⚠ weak — ask differently'
             lines.append(head)
+            lines.extend(tool_find_verdict_choices(query_text, step['found'], verdict))
 
             # the run command — when there is one: the `run` field is carried by project-root
             # records, the shared layer has none, and `python3 -m …` under every other step is noise.
@@ -431,6 +435,9 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
         hint = tool_find_semantic_hint()
         if hint:
             lines.append(hint)
+
+    if recipe_block:
+        lines.append(recipe_block)
 
     return '\n'.join(lines)
 

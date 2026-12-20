@@ -684,11 +684,11 @@ def test_dot_dir_copies_are_not_indexed(layer):
     assert not any('.claude' in h['where'] for h in hits)
 
 
-def test_cli_from_project_without_root_prints_roots_and_weights(project):
+def test_cli_from_project_without_root_prints_roots_and_confidence(project):
     """The retro-log contract: from a project without `--root` its own `src` is visible, the roots are in the header.
 
-    The numbers in parentheses are `weight`, also the order key: it must go descending, otherwise
-    «67% third after 64%» reads as broken sorting.
+    The numbers in parentheses are confidence percent, the same one verdict law the hook speaks; the
+    raw weight stays behind `--verbose`.
     """
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.tool_.tool_find', 'какой репозиторий CI'],
@@ -701,8 +701,11 @@ def test_cli_from_project_without_root_prints_roots_and_weights(project):
     assert head.startswith('Search roots:') and '[proj/src]' in head
     assert 'ci_/acme_ci_which.py' in proc.stdout
     assert 'python3 -m ci_.acme_ci_which' in proc.stdout
-    weights = [float(n) for n in re.findall(r'\(weight ([\d.]+)\)', proc.stdout)]
-    assert weights and weights == sorted(weights, reverse=True)
+    assert '(weight ' not in proc.stdout
+    confidence = [float(n) for line in proc.stdout.splitlines()
+                  if '🔧' in line
+                  for n in re.findall(r'\((\d+)%\)', line)]
+    assert confidence and confidence == sorted(confidence, reverse=True)
 
 
 def test_weight_orders_the_hits(layer, tmp_path):

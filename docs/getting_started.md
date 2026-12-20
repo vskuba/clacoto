@@ -214,8 +214,9 @@ The rules worth knowing before the first save:
 - **`--force`** — save even if the check against search said "it will be found anyway";
   otherwise such a case is exit code 1 without a record.
 
-A recipe shows itself: `cct find` finds the task — the best recipe
-prints above the finds; dead steps are marked but not hidden (`src/clacoto/tool_/recipe/`).
+A recipe shows itself: `cct find` finds the task — the relevant live recipes (at most two)
+print after the finds; a dead step is marked, and a recipe whose every step is outdated is not
+shown (`src/clacoto/tool_/recipe/`).
 
 ## 5. The agent chooses: numbered choices instead of a reranker
 

@@ -551,8 +551,10 @@ def test_text_lists_steps_votes_weak_and_move():
     assert '→ text_humanize' in text and 'more: docs/text_humanize.md' in text
     assert 'in 2/2 wordings' in text
     assert '↺ by affinity with neighbouring steps' in text
-    assert '⚠ weak — ask differently' in text
+    assert '? (100%)' in text
+    assert 'pick one of these and run it, or reply that none fits' in text
     assert '— nothing found' in text
+    assert '(weight ' not in text
 
 
 def test_text_one_step_grammar():
