@@ -195,20 +195,21 @@ def test_note_no_project(tmp_path):
 
 
 def test_explicit_draft_promotes_at_once(repo, tmp_path, monkeypatch):
-    """Item (fix 4): a STATED (retro) outcome is trusted at its first statement — the lint gates it."""
+    """Item (fix 4, law 21.12.2026): a stated MAIN-SESSION outcome is trusted at its first statement
+    — the lint gates it. (A card's retro statement is not this bar: see the retro tests below.)"""
     journal = _journal(monkeypatch, tmp_path)
     record = {'outcome': 'Capture a screen', 'kind': 'own-code', 'do': ['wrote a helper by hand'],
               'look': [], 'avoid': '', 'guard': ''}
-    first = D.outcome_draft_explicit(repo, 'capture a screen', record, source='retro')
+    first = D.outcome_draft_explicit(repo, 'capture a screen', record, source='stated')
     assert first
     trusted = S.outcome_store_trusted_one(repo, first)
     assert trusted is not None and trusted['kind'] == 'own-code'
     state = S.outcome_store_local_load(repo, first)
-    assert state['repeats'] == 1 and state['source'] == 'retro' and state['trust'] == 'stated'
+    assert state['repeats'] == 1 and state['source'] == 'stated' and state['trust'] == 'stated'
     bad = D.outcome_draft_explicit(repo, 'broken claim',
                                    {'outcome': 'Do the broken claim', 'kind': 'nonsense',
                                     'do': ['by hand'], 'look': [], 'avoid': '', 'guard': ''},
-                                   source='retro')
+                                   source='stated')
     assert bad and S.outcome_store_trusted_one(repo, bad) is None
     # one event per statement: a promoted statement journals `memory.trusted`, a STOPped one — `memory.draft`
     assert _kinds(journal) == ['memory.trusted', 'memory.draft']
@@ -218,11 +219,11 @@ def test_stated_restatement_replaces_the_trusted_record(repo):
     """A corrected statement of the same intent replaces the trusted record it wrote before."""
     record = {'outcome': 'Capture a screen', 'kind': 'own-code', 'do': ['wrote a helper by hand'],
               'look': [], 'avoid': '', 'guard': ''}
-    intent = D.outcome_draft_explicit(repo, 'capture a screen', record, source='retro')
+    intent = D.outcome_draft_explicit(repo, 'capture a screen', record, source='stated')
     assert S.outcome_store_trusted_one(repo, intent)['outcome'] == 'Capture a screen'
     corrected = {'outcome': 'Grab the window image', 'kind': 'own-code',
                  'do': ['used the screenshot helper'], 'look': [], 'avoid': '', 'guard': ''}
-    again = D.outcome_draft_explicit(repo, 'capture a screen', corrected, source='retro')
+    again = D.outcome_draft_explicit(repo, 'capture a screen', corrected, source='stated')
     assert again == intent
     trusted = S.outcome_store_trusted_one(repo, intent)
     assert trusted['outcome'] == 'Grab the window image'
@@ -234,7 +235,7 @@ def test_auto_capture_does_not_replace_a_stated_record(repo):
     and loses the stated provenance — only the solver's own restatement (or --note) heals it."""
     record = {'outcome': 'Capture a screen', 'kind': 'own-code', 'do': ['wrote a helper by hand'],
               'look': [], 'avoid': '', 'guard': ''}
-    intent = D.outcome_draft_explicit(repo, 'capture a screen', record, source='retro')
+    intent = D.outcome_draft_explicit(repo, 'capture a screen', record, source='stated')
     assert S.outcome_store_trusted_one(repo, intent) is not None
     events = [_find('capture a screen', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1990)]
     D.outcome_draft_refresh(root=repo, now=NOW, events=events)
@@ -251,7 +252,7 @@ def test_stated_record_demotes_on_drift(repo, tmp_path, monkeypatch):
     journal = _journal(monkeypatch, tmp_path)
     record = {'outcome': 'Capture a screen', 'kind': 'own-code', 'do': ['wrote a helper by hand'],
               'look': [], 'avoid': '', 'guard': ''}
-    intent = D.outcome_draft_explicit(repo, 'capture a screen', record, source='retro')
+    intent = D.outcome_draft_explicit(repo, 'capture a screen', record, source='stated')
     assert S.outcome_store_trusted_one(repo, intent) is not None
     events = []
     for i, mod in enumerate(['clacoto.demo_.demo_a', 'clacoto.demo_.demo_b',
@@ -280,8 +281,8 @@ def test_refresh_skips_probe_and_card_searches(repo):
 def test_retro_draft_stays_with_its_card(repo):
     """Item 3: a retro statement carries its card's session — shown only under that card, never to
     the orchestrator; a session-less retro draft (a legacy card statement) is never shown at all.
-    (A statement that passes the lint is trusted at once and silent everywhere — fix 4; this one
-    breaks the `kind_unknown` STOP, so it stays an unconfirmed draft for its owner to correct.)"""
+    (Since 21.12.2026 a retro draft stays an unconfirmed signal whatever it holds — fix 4's
+    stated-at-once bar moved to main-session statements only; this one breaks `kind_unknown` too.)"""
     record = {'outcome': 'Retry the payment callback', 'kind': 'nonsense', 'do': [],
               'look': [], 'avoid': '', 'guard': ''}
     intent = D.outcome_draft_explicit(repo, 'retry payment callback', record,
@@ -328,17 +329,72 @@ def test_retro_not_found_never_becomes_trusted(repo):
     assert S.outcome_store_trusted_one(repo, ids[0]) is None
 
 
-def test_retro_hand_written_statement_still_becomes_trusted(repo):
-    """The law bites the not-found signal, not the retro whole: a hand_written statement names an
-    answer and keeps the stated-at-once trust (the store's own heal paths unchanged)."""
+def test_retro_hand_written_never_becomes_trusted(repo):
+    """Lead's law 21.12.2026 (the stray bf3733ce): a retro `hand_written` entry is decisions signal
+    too — however clean it lints and however often it repeats, it never commits by itself. The
+    paths that commit the intent stay: a `--note`, a main-session statement, real-search repeats."""
     (repo / 'scripts').mkdir(parents=True)
     (repo / 'scripts' / 'csv_clean.py').write_text('def clean():\n    """Clean a csv."""\n', encoding='utf-8')
-    ids = outcome_from_retro(repo, {'hand_written': [{'what': 'csv cleaner for the export fix',
-                                                      'where': 'scripts/csv_clean.py'}]})
+    retro = {'hand_written': [{'what': 'csv cleaner for the export fix',
+                               'where': 'scripts/csv_clean.py'}]}
+    ids = outcome_from_retro(repo, retro)
     intent = outcome_intent_id('csv cleaner for the export fix')
     assert ids == [intent]
-    trusted = S.outcome_store_trusted_one(repo, intent)
-    assert trusted and trusted['kind'] == 'own-code' and trusted['look'] == ['scripts/csv_clean.py']
+    assert S.outcome_store_trusted_one(repo, intent) is None
+    assert not (repo / '.clacoto' / 'memory' / f'{intent}.json').exists()
+    state = S.outcome_store_local_load(repo, intent)
+    assert state['signal'] is True and state['source'] == 'retro'
+    outcome_from_retro(repo, retro)                        # a restatement: repeats count, never trust
+    state = S.outcome_store_local_load(repo, intent)
+    assert state['repeats'] == 2 and S.outcome_store_trusted_one(repo, intent) is None
+    ok, _ = D.outcome_draft_note('csv cleaner for the export fix',
+                                 'Outcome: Clean a csv for the export fix\nKind: own-code\n'
+                                 'Do: ran the cleaner helper\nLook: scripts/csv_clean.py', root=repo)
+    assert ok and S.outcome_store_trusted_one(repo, intent) is not None   # the human path is intact
+
+
+def test_stray_retro_replay_commits_nothing(repo):
+    """The exact 20.12.2026 retro replay (the four strays found in a consumer's committed memory):
+    none of the four intent ids may land a committed file — the `hand_written` entry names a code
+    identifier as its query, the three `searched_not_found` ones are not-found signals."""
+    (repo / '.clacoto' / 'tools' / 'consumer_').mkdir(parents=True)
+    (repo / '.clacoto' / 'tools' / 'consumer_' / 'consumer_watch.py').write_text(
+        '"""A demo tool."""\n\n\ndef consumer_watch_run():\n    """Watch."""\n', encoding='utf-8')
+    retro = {'searched_not_found': [
+                 {'query': 'alert watch loop script scheduled'},
+                 {'query': 'tool.run events stderr tail args shape journal'},
+                 {'query': 'transcript scanner pairing tool_use commands with tool_result stderr '
+                            'for a time window',
+                  'what_i_did_instead': 'transcript scanner pairing tool_use commands with '
+                                        'tool_result stderr for a time window'}],
+             'hand_written': [{'what': '_is_auth_401 text probe reusing logs_auth._HTTP_401_RE',
+                               'where': '.clacoto/tools/consumer_/consumer_watch.py'}]}
+    ids = outcome_from_retro(repo, retro, session='continuous-card')
+    # the same intents the strays were committed under (their on-disk ids, evidence 20.12.2026)
+    assert ids == ['eb885640851e4726', '3ffb0e2d4a55db9a', '8c2ab0e3b7ab20db', 'bf3733ce40431caa']
+    for intent in ids:
+        assert S.outcome_store_trusted_one(repo, intent) is None
+        assert not (repo / '.clacoto' / 'memory' / f'{intent}.json').exists()
+        assert S.outcome_store_local_load(repo, intent)['signal'] is True
+
+
+def test_code_shaped_query_is_refused_at_the_stated_bar(repo):
+    """A query that is not a natural-language need (identifier- or path-shaped) never commits by an
+    automatic bar — even under the stated bar with a content-complete, lint-clean record. A human
+    `--note` is the solver's own word and still commits."""
+    claim = {'outcome': 'Probe a 401 auth line in text', 'kind': 'own-code',
+             'do': ['matched the line against the auth log regex'], 'look': [],
+             'avoid': '', 'guard': ''}
+    intent = D.outcome_draft_explicit(repo, '_is_auth_401 probe reuses logs_auth._HTTP_401_RE',
+                                      claim, source='stated')
+    assert intent and S.outcome_store_trusted_one(repo, intent) is None
+    again = D.outcome_draft_explicit(repo, 'src/clacoto/tool_/outcome/outcome.py lint', claim,
+                                     source='stated')
+    assert again and S.outcome_store_trusted_one(repo, again) is None   # a path-shaped query too
+    ok, _ = D.outcome_draft_note('_is_auth_401 probe reuses logs_auth._HTTP_401_RE',
+                                 'Outcome: Probe a 401 auth line in text\nKind: own-code\n'
+                                 'Do: matched the line against the auth log regex', root=repo)
+    assert ok and S.outcome_store_trusted_one(repo, intent) is not None
 
 
 def test_empty_stated_claim_is_uncommittable(repo):
@@ -346,13 +402,13 @@ def test_empty_stated_claim_is_uncommittable(repo):
     machine-local draft at most, even without the signal mark — the settle floor under the bar."""
     empty = {'outcome': 'What does the flag mean', 'kind': 'answer-only', 'do': [], 'look': [],
              'avoid': '', 'guard': ''}
-    intent = D.outcome_draft_explicit(repo, 'what does the flag mean', empty, source='retro')
+    intent = D.outcome_draft_explicit(repo, 'what does the flag mean', empty, source='stated')
     assert intent and S.outcome_store_trusted_one(repo, intent) is None
     state = S.outcome_store_local_load(repo, intent)
     assert 'trust' not in state and 'signal' not in state        # the floor held on its own law
     filled = {'outcome': 'What does the flag mean', 'kind': 'answer-only',
               'do': ['read the argparse block in tool_find.py'], 'look': [], 'avoid': '', 'guard': ''}
-    again = D.outcome_draft_explicit(repo, 'what does the flag mean', filled, source='retro')
+    again = D.outcome_draft_explicit(repo, 'what does the flag mean', filled, source='stated')
     assert S.outcome_store_trusted_one(repo, again) is not None  # with content the stated law stands
 
 
@@ -442,7 +498,7 @@ def test_block_reason_and_once_only(repo):
     """The gate reason carries the draft line, the --note command and the confirm/skip instruction;
     the drafts are marked shown, so a second call is empty (once per draft). A retro draft belongs
     to its card (item 3) — the gate speaks under that card's own session, never the orchestrator's.
-    (The statement breaks the `do_body` STOP — a clean one would be trusted at once and stay silent.)"""
+    (A retro statement is a signal draft since 21.12.2026 — never trusted by itself, always asked.)"""
     outcome_from_retro(repo, {'searched_not_found': [
         {'query': 'block task', 'what_i_did_instead': 'ran cct clacoto.demo_.demo_tool by hand'}]},
         session='continuous-card1')
@@ -463,7 +519,7 @@ def test_block_empty_when_nothing_and_tool_silent(repo):
 
 def test_skip_marks_seen_not_trusted(repo):
     """`skip` marks the draft shown without writing a trusted record; the gate is silent afterwards.
-    (The statement breaks the `do_body` STOP — a clean one would be trusted at once, not a draft.)"""
+    (A retro statement is a signal draft since 21.12.2026 — never trusted by itself, stays a draft.)"""
     outcome_from_retro(repo, {'searched_not_found': [
         {'query': 'skip task', 'what_i_did_instead': 'ran cct clacoto.demo_.demo_tool by hand'}]})
     intent = outcome_intent_id('skip task')

@@ -56,25 +56,28 @@ Trust (design P2):
 - **confirmation** — `cct find --note "<query>" "<Field>: ..."` (a bare text is `Outcome:`) merges
   the fields over the draft, lints, and writes the trusted record; a STOP prints why, writes nothing.
   `cct find --note "<query>" skip` dismisses a draft: marked seen, never trusted;
-- **statement** — an outcome the solver SAID (a retro `hand_written` entry, `source: retro`) is
-  trusted at its first finalization (`OUTCOME_DRAFT_PROMOTE_STATED`): card-driven
-  work produces no LIVE repeats, so an inference-only bar pins its memory empty forever. The trade-off
-  is one wrong statement misleading until it is healed, rather than nothing ever being trusted; the
-  lint gates the write, and a restated correction, `--note`, drift (§ below) or the dashboard forget
-  are the ways back. Two floors stand under the bar (lead's law 21.12.2026, after a card's retro
-  committed three stray records that stated only failed searches): a retro `searched_not_found` entry
-  is recorded as a **signal** (local `state['signal']`) — "nothing answered this" is decisions
-  material, not an answer, so no automatic bar promotes it, however often it repeats (the repeats
-  still count for the create feed); and an empty claim — `answer-only`/`own-code` with no Do and no
-  Look lines, the query re-cased — is uncommittable through any automatic bar. A human `--note`
-  confirmation is the solver's own word and commits through its own path;
+- **statement** — an outcome the solver SAID **in the main session** (`source: stated`, the
+  explicit recorder's own default) is trusted at its first finalization
+  (`OUTCOME_DRAFT_PROMOTE_STATED`): a person's quiet project may produce no repeats, and here the
+  trust is one person's assertion they can heal — the lint gates the write, and a restated
+  correction, `--note`, drift (§ below) or the dashboard forget are the ways back. A card's RETRO
+  statement is NOT this bar (lead's law 21.12.2026, after a card's retro committed stray records —
+  three that stated only failed searches, then a `hand_written` entry whose query was a code
+  identifier): every retro-sourced entry, `searched_not_found` AND `hand_written` alike, records
+  with the **signal** mark (local `state['signal']`) and never promotes to a committed record by
+  itself, however clean it lints and however often it repeats — its repeats still count for the
+  create feed. Two floors stand under every automatic bar besides: an empty claim —
+  `answer-only`/`own-code` with no Do and no Look lines, the query re-cased — and a query that is
+  not a natural-language need (`OUTCOME_NEED_CODE_SHAPED`: an identifier, a module address or a
+  path — the shape of an answer pasted into the query slot). A human `--note` confirmation is the
+  solver's own word and commits through its own path, over all of them;
 - **repetition** — two identical successful drafts of one intent (`OUTCOME_DRAFT_PROMOTE`) promote
-  automatically — this bar stays for INFERRED drafts: what the classifier read must be seen twice.
-  Both bars promote only after the lint passes.
+  automatically — this bar stays for INFERRED drafts from real searches: what the classifier read
+  must be seen twice. Both bars promote only after the lint passes.
 
 Demotion (design P3): a trusted record is dropped when the last three finalized drafts all differ
-from it (drift); a restated retro correction replaces it at once, a `--note` overwrites it. The
-lifecycle journals `memory.draft` / `memory.trusted` / `memory.demoted`.
+from it (drift); a restated main-session correction replaces it at once, a `--note` overwrites it.
+The lifecycle journals `memory.draft` / `memory.trusted` / `memory.demoted`.
 
 ## 4. The confirmation gate
 
@@ -97,13 +100,15 @@ journal marks DSH shells (`tool_usage`'s synthetic origin: a `continuous-` board
 ## 5. The retro bridge
 
 A subagent answer carries a `retro` block (`searched_not_found`, `hand_written`).
-`outcome_from_retro(project, retro_dict)` records explicit drafts from it: a searched-not-found
-entry becomes an `own-code` draft (or `answer-only` when nothing was done instead) **marked as a
-signal** — a not-found query stays a machine-local draft at most: its repeats feed the decisions'
-create proposal, the trusted committed store never takes it (lead's law 21.12.2026); a hand-written
-entry becomes an `own-code` draft with the helper's place as a Look reference and keeps the
-statement bar (an empty claim is uncommittable all the same; a `--note` confirmation of any draft
-still commits by the solver's word). Wiring the
+`outcome_from_retro(project, retro_dict)` records SIGNAL drafts from it: a searched-not-found
+entry becomes an `own-code` draft (or `answer-only` when nothing was done instead), a hand-written
+entry becomes an `own-code` draft with the helper's place as a Look reference — and BOTH lists
+record with the `signal` mark (lead's law 21.12.2026, second half: the stray `bf3733ce` came
+through the `hand_written` line, a code identifier promoted by the old statement bar). A
+retro-sourced entry feeds the decisions' create proposals with its repeats and never becomes a
+trusted committed record by itself: the paths that commit an intent are a `--note` confirmation, a
+main-session statement, or two identical repeats from real searches (an empty claim and a
+code-shaped query are refused at the automatic bars on top of that). Wiring the
 retro reader into the agent host is a later card; this is the function it will call.
 
 ## 6. Storage and safety

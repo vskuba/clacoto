@@ -35,22 +35,22 @@ from clacoto.tool_.outcome.outcome_base import (
 
 
 def outcome_from_retro(project, retro_dict: dict, session: str = '') -> list:
-    """Record explicit drafts from a subagent retro block — the solver's own outcome statements.
+    """Record SIGNAL drafts from a subagent retro block — decisions material, never answers alone.
 
     Search: outcome from a retro block, record a subagent retro, searched_not_found hand_written.
 
     A dsh answer carries a ```retro {searched_not_found, hand_written, ...}``` block (design §7.3):
     `searched_not_found` entries ({query, what_i_did_instead}) become own-code drafts (answer-only
     when nothing was done instead), `hand_written` entries ({what, where}) become own-code drafts
-    with the helper's place as a Look reference. These are explicit drafts (source `retro`), but the
-    two lists carry DIFFERENT law (lead 21.12.2026, after a card's retro committed three stray
-    "records" that stated nothing but a failed search): a `hand_written` statement names an answer
-    and is trusted at its first finalization (the lint gates the write, a restatement, `--note`,
-    drift or the dashboard forget heal it); a `searched_not_found` entry is recorded with the
-    `signal` mark — the statement is "nothing answered this", decisions create material, NEVER a
-    trusted committed record: it stays a machine-local draft however often it repeats. An inference
-    earns trust by repetition only; the empty claim (`answer-only`/`own-code` with no Do/Look) is
-    uncommittable by any automatic bar. Wiring the retro reader into dsh is a later card; this is
+    with the helper's place as a Look reference. The two lists carry ONE law (lead 21.12.2026,
+    after a card's retro committed stray "records" — first three that stated nothing but a failed
+    search, then a `hand_written` entry whose query was a code identifier): a RETRO-sourced entry
+    is SIGNAL material for the decisions, recorded with the `signal` mark — its repeats count for
+    the create feed, and NONE of the retro entries ever promotes to a trusted committed record by
+    itself. What commits an intent is a real search plus a `--note` confirmation, the solver's own
+    statement in the MAIN session (`source: stated`), or two identical repeats from real searches;
+    on top of that, a query that is not a natural-language need (identifier- or path-shaped) is
+    refused at the automatic bars. Wiring the retro reader into dsh is a later card; this is
     the function it will call.
 
     Args:
@@ -87,6 +87,8 @@ def outcome_from_retro(project, retro_dict: dict, session: str = '') -> list:
         look = [where] if where and ('/' in where or '.' in where) else []
         record = OutcomeRecord(outcome=outcome_phrase(what), kind='own-code',
                                do=[what], look=look, queries=[what])
-        out.append(outcome_draft_explicit(root, what, record.to_dict(),
-                                         source='retro', session=session))
+        # a hand-written helper is a retro entry too: decisions signal, never a committed record
+        # by itself (lead's law 21.12.2026 — the stray bf3733ce came through this exact line)
+        out.append(outcome_draft_explicit(root, what, record.to_dict(), source='retro',
+                                         session=session, signal=True))
     return out

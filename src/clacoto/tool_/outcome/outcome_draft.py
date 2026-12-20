@@ -1,8 +1,8 @@
 """The outcome draft lifecycle: auto-capture after a find, promotion, demotion, confirmation.
 
 Search: outcome draft after a find, build a draft from the classifier, promote a draft to trusted,
-promote a stated retro outcome at once, demote on drift, confirm with --note, the Stop-hook record
-check, the Stop confirmation gate block.
+promote a stated main-session outcome at once, a retro entry never commits by itself, demote on
+drift, confirm with --note, the Stop-hook record check, the Stop confirmation gate block.
 
 After each find the window closes at the next find of the session, a new user prompt, or 15
 minutes (design §8, the classifier's own window). The cheap Stop-hook record check
@@ -12,14 +12,18 @@ builds a DRAFT — Do (the run argv masked to `<snake_case>` placeholders), Look
 worked (rc 0, no re-search) — and writes it to the project's local store. Heavy transcript
 parsing happens only for the finds the watermark has not closed yet.
 
-Trust (design P2): a draft becomes a trusted record when the solver confirms it
+Trust (design P2, law 21.12.2026): a draft becomes a trusted record when the solver confirms it
 (`outcome_draft_note`, `cct find --note`), when two identical successful drafts repeat for one
-intent (`OUTCOME_DRAFT_PROMOTE`), or when a STATED outcome — a retro statement, the solver's own
-words (`OUTCOME_DRAFT_PROMOTE_STATED`) — finalizes once: card-driven work produces no LIVE repeats,
-so an inference-only bar would pin its memory empty forever; the statement is trusted as said,
-and a restated correction, a `--note`, drift or the dashboard forget all heal it. A trusted record
-is demoted when the last three finalized drafts all differ from it (drift, design P3). Promotion
-lints first — a STOP never writes. Journal events: `memory.draft` / `memory.trusted` /
+intent (`OUTCOME_DRAFT_PROMOTE`), or when a STATED outcome — the solver's own main-session words
+(`source: stated`, `OUTCOME_DRAFT_PROMOTE_STATED`) — finalizes once. A card's RETRO entry is none of
+these: whatever the retro list (a `searched_not_found`, a `hand_written` helper), it records with
+the `signal` mark and never promotes by itself — its repeats count for the decisions' create feed
+only, the trusted store takes the intent by a confirmation, a main-session statement or real-search
+repeats (lead's law 21.12.2026, from stray records a card's retro pushed through the stated bar).
+Two floors stand under every automatic bar besides: an empty `answer-only`/`own-code` claim and a
+query that is not a natural-language need (identifier- or path-shaped) never commit. A trusted
+record is demoted when the last three finalized drafts all differ from it (drift, design P3).
+Promotion lints first — a STOP never writes. Journal events: `memory.draft` / `memory.trusted` /
 `memory.demoted` (stats later).
 
 The record, the store and the builder of an explicit (stated) draft live in `outcome_base.py`:

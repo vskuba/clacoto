@@ -3,10 +3,9 @@ turn once with the exact `--note` commands and the confirm/skip instruction, so 
 (a Stop `systemMessage` would reach the human only). Silent on stop_hook_active, in a DSH subagent/card
 session, outside a .clacoto/ project, under TOOL_USAGE_OFF and under its valve; failure-soft.
 
-The draft is put into the store by hand (a retro statement that breaks the lint — a clean statement
-is trusted at once and never reaches the gate, the stated bar of fix 4): the gate is responsible for
-the block shape and the silence conditions, not for the capture (that is `outcome_draft_refresh`'s
-test).
+The draft is put into the store by hand (a retro statement — since 21.12.2026 any retro entry is a
+signal draft that never trusts by itself, whatever its lint): the gate is responsible for the block
+shape and the silence conditions, not for the capture (that is `outcome_draft_refresh`'s test).
 """
 import pytest
 
@@ -15,8 +14,8 @@ from clacoto.tool_.outcome.outcome import outcome_from_retro
 from clacoto.tool_.outcome.outcome_draft import outcome_draft_note
 
 QUERY = 'capture a screen'
-# A words-only own-code Do must not carry a command body: this statement breaks the `do_body` STOP,
-# so the draft stays unconfirmed — the population the gate asks about.
+# The statement's own-code Do carries a command body (a `do_body` STOP), and a retro entry is a
+# signal either way — so the draft stays unconfirmed: the population the gate asks about.
 INSTEAD = 'ran cct clacoto.demo_.demo_tool by hand'
 
 
