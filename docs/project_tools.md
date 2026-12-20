@@ -63,7 +63,7 @@ Flags (the same in `python3 -m clacoto.project.project_tools setup [--root .]`):
 |------|-------|
 | `--claude-hooks[=project\|user]` | append the missing Claude Code hooks (§14) to the project's `.claude/settings.local.json` (not in git: the commands carry this machine's absolute paths), with `=user` — to `~/.claude/settings.json`; the commands are written with the project's interpreter (`.venv/bin/python`), your own stale entries are refreshed by a rerun, not duplicated; foreign keys and hooks are preserved, the file is copied with a timestamp before the edit |
 | `--force-bin` | overwrite `cct` if it diverged from the layer's template |
-| `--with-rerank` | install the reranker into the chosen interpreter (`requirements-rerank.txt`, into a venv only) and make its check mandatory |
+| `--with-rerank` | install the universal reranker into the chosen interpreter (`requirements-rerank.txt`, into a venv only) and make its check mandatory |
 | `--no-venv` | do not create `.venv` and install nothing: the checklist only (what the environment lacks — a red line will say) |
 | `--json` | for scripts: `{ok, root, init, venv, hooks, checks}` instead of text |
 

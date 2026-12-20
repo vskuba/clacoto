@@ -265,7 +265,7 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
         hint='write CLACOTO_NAME into .clacoto/.env if the directory name and the project '
              'name disagree'))
     checks.append(DoctorCheck(
-        name='the search reranker', group='options',
+        name='the universal reranker', group='options',
         run=lambda: _project_setup_rerank(with_rerank),
         hint=f'{_project_setup_requirements_cmd("requirements-rerank.txt", "rerank")} (in a venv only) '
              '+ llama-server --reranking, the address is LLM_RERANK_API_URL in .clacoto/.env; '
@@ -1087,7 +1087,7 @@ def _project_setup_rerank(with_rerank: bool):
     except ImportError as exc:
         if with_rerank:
             return False, f'it does not import after installing: {exc.name}'
-        return None, 'not installed — search works without it too'
+        return None, 'not installed — optional; search never calls it'
     try:
         from clacoto.config_.config_ import config_get
         url = str(config_get('LLM_RERANK_API_URL') or '')
@@ -1096,10 +1096,10 @@ def _project_setup_rerank(with_rerank: bool):
     verdict = rerank.ai_llm_rerank('test', ['text'])    # the module never raises
     if url:
         detail = f'the address {url}: ' + ('answers, reranking is alive' if verdict else
-                                          'did not answer — search runs without reranking')
+                                          'did not answer — the universal client stays off')
         return True, detail
     return True, ('it imports; the address is unset (LLM_RERANK_API_URL is empty) — '
-                  'search works, reranking is off')
+                  'the universal client is off')
 
 
 def _project_setup_rerank_install() -> None:
