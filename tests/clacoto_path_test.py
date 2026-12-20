@@ -610,20 +610,20 @@ def test_no_bootstrap_code_adds_the_package_dir():
 
 
 def test_alias_old_short_name_of_a_renamed_package(tmp_path):
-    """A package that dropped its underscore still answers to the old short name: `project_` and
-    `project_.project_` alias `clacoto.project` and `clacoto.project.project` — the same objects."""
+    """A universal package that dropped its underscore still answers to the old short name:
+    `browser_` and `browser_.browser_` alias `clacoto.browser` and `clacoto.browser.browser` — the same objects."""
     core = _layer(tmp_path)
-    _src_pkg(core, 'project', {'__init__.py': '', 'project.py': 'MARK = "ns"\n',
-                               'project_tools.py': 'MARK = "tools"\n'})
+    _src_pkg(core, 'browser', {'__init__.py': '', 'browser.py': 'MARK = "ns"\n',
+                               'browser_tab.py': 'MARK = "tab"\n'})
     env = {**CLEAN, 'PYTHONPATH': str(core)}
-    code = ('import project_, clacoto.project\n'
-            'import project_.project_, clacoto.project.project\n'
-            'import project_.project_tools, clacoto.project.project_tools\n'
-            'import project.project_tools\n'
-            'print(project_ is clacoto.project,\n'
-            '      project_.project_ is clacoto.project.project,\n'
-            '      project_.project_tools is clacoto.project.project_tools,\n'
-            '      project.project_tools is clacoto.project.project_tools)\n')
+    code = ('import browser_, clacoto.browser\n'
+            'import browser_.browser_, clacoto.browser.browser\n'
+            'import browser_.browser_tab, clacoto.browser.browser_tab\n'
+            'import browser.browser_tab\n'
+            'print(browser_ is clacoto.browser,\n'
+            '      browser_.browser_ is clacoto.browser.browser,\n'
+            '      browser_.browser_tab is clacoto.browser.browser_tab,\n'
+            '      browser.browser_tab is clacoto.browser.browser_tab)\n')
     done = _run(code, env)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ['True', 'True', 'True', 'True']
@@ -705,9 +705,17 @@ def test_fold_renamed_longest_prefix_and_saturation():
     assert fold('ai_.ai_thread') == 'ai_.framework.ai_framework_dispatch'
     # the old bare package head chains through the underscore add, then the module move
     assert fold('ai.ai_thread') == 'ai_.framework.ai_framework_dispatch'
-    # a namesake module still folds with its package
-    assert fold('project_.project_') == 'project.project'
-    assert fold('project_.project_tools') == 'project.project_tools'
+    # a universal namesake module still folds with its package
+    assert fold('browser_.browser_') == 'browser.browser'
+    assert fold('browser_.browser_tab') == 'browser.browser_tab'
+    # core-specific rows moved to the core table and are merged by the core fold
+    assert fold('project_.project_') == 'project_.project_'
+    from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_fold_renamed
+    core_fold = clacoto_alias_path_fold_renamed
+    assert core_fold('project_.project_') == 'project.project'
+    assert core_fold('project_.project_tools') == 'project.project_tools'
+    assert core_fold('clacoto.clacoto_model_guard') == 'tests_.tests_model_guard'
+    assert core_fold('browser_.browser_tab') == 'browser.browser_tab'
     # an unregistered address passes through unchanged
     assert fold('mysql_.mysql_query') == 'mysql_.mysql_query'
     # a consolidated namespace chains: bare head, underscore add, then the engine move

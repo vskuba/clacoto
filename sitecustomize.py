@@ -15,10 +15,20 @@ carries on loading as best it can.
 import os
 import sys
 
+_here = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+# The tools bootstrap may live in an installed wheel; the base checkout still owns its floors.
+os.environ.setdefault('CLACOTO_PATH_ROOT', _here)
+
 try:
     import clacoto_path  # noqa: F401  — lays out the layers itself on import
 except Exception:
     pass
+else:
+    try:
+        from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_install
+        clacoto_alias_path_install()
+    except Exception:
+        pass
 
 try:
     # Check that this is the sitecustomize site sees: call the next one on the path, skipping ourselves.

@@ -112,7 +112,8 @@ def _route(arg: str, payload: bytes) -> int:
     if not py:                                          # no venv — the checkpoint has no way to work
         return 0
     argv = ([py, '-m', 'clacoto.clacoto.clacoto_hook', event] if event else [py, target])
-    code = subprocess.run(argv, input=payload).returncode
+    env = {**os.environ, 'CLACOTO_PATH_ROOT': str(CLAUDE_PLUGIN_ROOT)}
+    code = subprocess.run(argv, input=payload, env=env).returncode
     if code == 2:
         return 2                                      # a real block — pass as is
     if code:

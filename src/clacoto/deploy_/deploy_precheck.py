@@ -1074,7 +1074,7 @@ def _check_tools_face(base: Path, going) -> list[dict]:
                                 'what': f'tools face module `{old}` was removed without a '
                                         f'CLACOTO_TOOLS_API_MAJOR bump — the list only grows'})
     try:
-        from clacoto_path import clacoto_path_fold_renamed as fold  # noqa: PLC0415 — the face fold
+        from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_fold_renamed as fold  # noqa: PLC0415 — the core fold
     except Exception:  # noqa: BLE001 — a broken/absent bootstrap leaves the raw addresses
         fold = lambda name: name
     src = base / 'src' / 'clacoto'

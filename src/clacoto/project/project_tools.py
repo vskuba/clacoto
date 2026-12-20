@@ -2317,10 +2317,10 @@ def _project_tools_fold_renamed(name: str) -> str:
     without it leaves the name as it is.
     """
     try:
-        from clacoto_path import clacoto_path_fold_renamed
+        from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_fold_renamed
     except ImportError:
         return name
-    return clacoto_path_fold_renamed(name)
+    return clacoto_alias_path_fold_renamed(name)
 
 
 def _project_tools_layer_full(name: str, root) -> str:

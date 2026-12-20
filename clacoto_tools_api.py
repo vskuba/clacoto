@@ -323,6 +323,7 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto.web_.web_probe:web_probe',
     'clacoto.web_.web_shot:web_shot_capture',
     'clacoto_path:CLACOTO_PATH_RENAMED',
+    'clacoto_path:clacoto_path_alias_install',
     'clacoto_path:clacoto_path_ancestors',
     'clacoto_path:clacoto_path_bootstrap',
     'clacoto_path:clacoto_path_conflicts',

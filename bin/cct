@@ -98,6 +98,7 @@ fi                                                 # without it — the plugin's
 if [ -z "$PROOT" ] && [ -z "${CLAUDE_PLUGIN_OPTION_PYTHON:-${CLACOTO_PLUGIN_PYTHON:-${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}}}" ]; then
     ENTRY="$PLUGIN/.venv/bin/cct"                  # the venv next to the resolved entry
     if [ -x "$ENTRY" ] && [ "$(readlink -f "$ENTRY")" != "$SELF" ]; then
+        export CLACOTO_PATH_ROOT="$PLUGIN"
         exec "$ENTRY" "$@"                         # the installed layer resolves itself
     fi
 fi
@@ -116,6 +117,7 @@ fi
 [ -n "$PY" ] || PY=python3
 if [ -n "$PROOT" ]; then                 # project: its own tools first, the layer is the base
     [ -d "$CORE" ] || CORE="$PLUGIN"     # a transition project without .clacoto/core: take the layer from the plugin
+    export CLACOTO_PATH_ROOT="$CORE"     # the tools bootstrap may be installed; the base root is this layer
     if [ -d "$CORE/src/clacoto" ]; then  # the src layout: the package is imported by its full name
         export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/src${PYTHONPATH:+:$PYTHONPATH}"
         exec "$PY" -m clacoto.project.project_tools --root "$PROOT" "$@"
@@ -124,10 +126,12 @@ if [ -n "$PROOT" ]; then                 # project: its own tools first, the lay
     exec "$PY" -m project_.project_tools --root "$PROOT" "$@"
 fi
 if [ -d "$PLUGIN/src/clacoto" ]; then    # no project: the layer this entry lives in answers in place
+    export CLACOTO_PATH_ROOT="$PLUGIN"
     export PYTHONPATH="$PLUGIN/src:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
     exec "$PY" -m clacoto.project.project_tools --root "$PLUGIN" "$@"
 fi
 if [ -d "$PLUGIN/tools/dev" ]; then      # the former layout of the same layer
+    export CLACOTO_PATH_ROOT="$PLUGIN"
     export PYTHONPATH="$PLUGIN/tools/dev:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
     exec "$PY" -m project_.project_tools --root "$PLUGIN" "$@"
 fi

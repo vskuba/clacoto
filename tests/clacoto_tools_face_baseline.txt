@@ -305,6 +305,7 @@ name clacoto.web_.web_peek:web_peek
 name clacoto.web_.web_probe:web_probe
 name clacoto.web_.web_shot:web_shot_capture
 name clacoto_path:CLACOTO_PATH_RENAMED
+name clacoto_path:clacoto_path_alias_install
 name clacoto_path:clacoto_path_ancestors
 name clacoto_path:clacoto_path_bootstrap
 name clacoto_path:clacoto_path_conflicts

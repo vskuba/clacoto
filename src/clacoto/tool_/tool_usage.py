@@ -260,8 +260,8 @@ def tool_usage_key(hit: dict) -> str:
     """
     if hit.get('module'):
         try:
-            from clacoto_path import clacoto_path_module_alias
-            return clacoto_path_module_alias(hit['module'])   # former names — to the current keys
+            from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_module_alias
+            return clacoto_alias_path_module_alias(hit['module'])   # former names — to the current keys
         except ImportError:
             return hit['module']                              # a wheel: the keys are already canonical
     where = str(hit.get('where') or '')

@@ -37,8 +37,8 @@ def test_no_foreign_label_in_the_environment():
 
 
 def test_the_tree_under_test_answers_the_name(foreign):
-    from clacoto.project.project import clacoto_env_value
-    assert clacoto_env_value('CLACOTO_NAME') == ''
+    assert os.environ.get('CLACOTO_NAME', '') == ''
+    assert os.environ.get('PROJECT_AI_NAME', '') == ''
 
 
 def test_the_session_stands_away_from_the_launch_tree(foreign):
@@ -113,6 +113,9 @@ def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     slot wait marker child env.
     """
     from clacoto.tests_ import tests_isolation as iso
+    from clacoto.tests_ import tests_seam
+    if not tests_seam.tests_seam_discover():
+        pytest.skip('the journal subscriber is core-side; a tools-only run has none')
     journal = tmp_path / 'events.jsonl'
     foreign = tmp_path / 'proj'
     foreign.mkdir()

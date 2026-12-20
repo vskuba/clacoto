@@ -50,8 +50,16 @@ os.environ.setdefault('PYDANTIC_DISABLE_PLUGINS', '1')
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+# The tools bootstrap may be installed while this checkout owns the base floors and core.
+os.environ.setdefault('CLACOTO_PATH_ROOT', _HERE)
 
 import clacoto_path  # noqa: E402,F401  — lays out the layers itself on import
+
+try:
+    from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_install
+    clacoto_alias_path_install()
+except Exception:                        # a tools-only checkout has no core alias rows
+    pass
 
 # The shared session-isolation plugin: the temporary home, the console environment drops, the
 # real-home report, the per-test memory discipline and the per-worker memory watch live there

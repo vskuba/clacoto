@@ -59,6 +59,9 @@ import sys
 
 # Root of this layer checkout: the file lies in it itself. A string, not a Path — startup is cheaper.
 CLACOTO_PATH_CORE = os.path.dirname(os.path.abspath(__file__))
+# The explicit base root of a checkout whose floors live elsewhere (the tools wheel decides the
+# bootstrap, the base entry points decide where that base is).
+CLACOTO_PATH_ROOT_ENV = 'CLACOTO_PATH_ROOT'
 
 # Layout directories of this checkout — layer names, not inherited by projects.
 CLACOTO_PATH_SRC = 'src'
@@ -75,18 +78,18 @@ CLACOTO_PATH_PLUGIN = 'harness'
 # Former plugins directory inside the layer — only for old-year addresses and old projects.
 CLACOTO_PATH_PLUGINS = 'plugins'
 
-# TRANSITION: packages and modules whose name changed (docs/naming_rules.md). A consumer's old
-# short name still aliases the renamed package, in both directions: the underscore dropped
-# (`project_.project_tools` → `clacoto.project.project_tools`) and the underscore added because
-# the bare name is taken on PyPI (`config.config` → `clacoto.config_.config_`). The namesake
-# module renames too (`project_.project_` → `clacoto.project.project`). A new name may be a
-# dotted path — a package that moved into another one (`tests_e2e.tests_e2e_run` →
+# TRANSITION: universal packages and modules whose name changed (docs/naming_rules.md). A
+# consumer's old short name still aliases the renamed package, in both directions: the underscore
+# added because the bare name is taken on PyPI (`config.config` → `clacoto.config_.config_`) and
+# the underscore dropped (`browser_.browser_tab` → `clacoto.browser.browser_tab`). A new name may
+# be a dotted path — a package that moved into another one (`tests_e2e.tests_e2e_run` →
 # `clacoto.tests_.e2e.tests_e2e_run`). An old key may itself be dotted — a module that moved or
 # was renamed inside its namespace (`ai_.ai_thread` → `ai_.framework.ai_framework_dispatch`).
+# Core-specific rows live in the core alias registry, never here (rule 6: tools know no core).
 # Remove together with the alias finder once consumers migrate.
 CLACOTO_PATH_RENAMED = {
     'browser_': 'browser', 'gnome_': 'gnome', 'gpu_': 'gpu',
-    'jetbrains_': 'jetbrains', 'person_': 'person', 'project_': 'project',
+    'jetbrains_': 'jetbrains', 'person_': 'person',
     'qdrant_': 'qdrant', 'symfony_': 'symfony', 'tiktok_': 'tiktok', 'tmux_': 'tmux',
     'video_': 'video', 'whatsapp_': 'whatsapp', 'x11_': 'x11',
     'ai': 'ai_', 'config': 'config_', 'microphone': 'microphone_',
@@ -106,9 +109,6 @@ CLACOTO_PATH_RENAMED = {
     'http_.http_card': 'media_.http_.http_card',
     'image_.image_sbi': 'media_.image_.image_sbi',
     'web_.web_rpc': 'media_.web_.web_rpc',
-    # the no-real-model guard moved into the universal test isolation (rule 8): the old core
-    # address `clacoto.clacoto.clacoto_model_guard` folds to `clacoto.tests_.tests_model_guard`.
-    'clacoto.clacoto_model_guard': 'tests_.tests_model_guard',
 }
 
 
@@ -140,9 +140,117 @@ def clacoto_path_fold_renamed(name: str) -> str:
         else:
             parts = new_parts + parts[best_len:]
 
+def clacoto_path_root(root=None) -> str:
+    """The base root this process lays out: explicit argument, `CLACOTO_PATH_ROOT`, or this file's directory.
+
+    Search: explicit base root, CLACOTO_PATH_ROOT environment root, which layer root is laid out
+
+    The tools wheel can live in `site-packages` while the base floors still stand in a checkout;
+    every entry point of the base names that checkout here. An explicit argument always wins, the
+    environment variable is the process-wide answer, and the old `__file__` root stays the
+    fallback for a standalone tools checkout or a shared-tree test.
+
+    Args:
+        root: the base root supplied by a caller; empty — read the environment, else this file's root.
+
+    Returns:
+        str: an absolute directory path.
+    """
+    if root is not None and str(root):
+        return os.path.abspath(str(root))
+    env = os.environ.get(CLACOTO_PATH_ROOT_ENV, '').strip()
+    if env:
+        return os.path.abspath(env)
+    return CLACOTO_PATH_CORE
+
+
+def _clacoto_path_package_dir(root: str) -> str:
+    """The directory whose children are the packages: `src/clacoto` in a checkout, `clacoto` in a wheel."""
+    src = os.path.join(root, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
+    if os.path.isdir(src):
+        return src
+    return os.path.join(root, CLACOTO_PATH_PACKAGE)
+
+
+def _clacoto_path_is_base_root(root) -> bool:
+    """Whether `root` holds the core half of the layer, not only the universal tools."""
+    package = _clacoto_path_package_dir(str(root))
+    if not os.path.isdir(package):
+        return False
+    core_marks = ('clacoto', 'tool_', 'project', 'project_', 'code_', 'deploy_', 'docs_',
+                  'commit_', 'claude_', 'cct.py')
+    return any(os.path.exists(os.path.join(package, name)) for name in core_marks)
+
+
+def _clacoto_path_self_is_tools() -> bool:
+    """Whether this module's own install is the tools half, not a combined base checkout."""
+    package = _clacoto_path_package_dir(CLACOTO_PATH_CORE)
+    return os.path.isdir(package) and not _clacoto_path_is_base_root(CLACOTO_PATH_CORE)
+
+
+def _clacoto_path_package_dirs(root=None, include_self=True) -> list:
+    """Package directories of the combined layer (or of one root only, `include_self=False`).
+
+    The layout has two halves after the split: the base checkout carries core packages and floors,
+    while this tool module (with the universal packages) may live in `site-packages` or a tools
+    checkout. Both package directories answer for aliases and path lookups; one shared tree is
+    one directory. A combined base checkout never leaks its packages into an explicit toy root.
+    """
+    out = []
+    seen = set()
+    explicit = clacoto_path_root(root)
+    candidates = [explicit]
+    same_tree = os.path.realpath(explicit) == os.path.realpath(CLACOTO_PATH_CORE)
+    if include_self and (same_tree or _clacoto_path_self_is_tools()):
+        candidates.append(CLACOTO_PATH_CORE)
+    for candidate in candidates:
+        package = _clacoto_path_package_dir(candidate)
+        real = os.path.realpath(package)
+        if real not in seen and os.path.isdir(package):
+            seen.add(real)
+            out.append(package)
+    return out
+
+
+def _clacoto_path_package_names(root=None, include_self=False) -> set:
+    """Top-level package names under the package directories of `root` (and optionally this install)."""
+    names = set()
+    for base in _clacoto_path_package_dirs(root, include_self=include_self):
+        try:
+            with os.scandir(base) as it:
+                for entry in it:
+                    if entry.name.startswith(('__', '.')):
+                        continue
+                    if entry.is_dir():
+                        names.add(entry.name)
+                    elif entry.name.endswith('.py'):
+                        names.add(entry.name[:-3])
+        except OSError:
+            pass
+    return names
+
+
 # Layer checkout markers: new — these files, old — the flat layout before the move.
 _MARKER_NEW = 'clacoto_path.py'
 _MARKER_OLD = ('requirements.txt', 'project_/project_.py')
+
+
+def _clacoto_path_is_checkout(base: str) -> bool:
+    """Whether `base` is a checkout root rather than an installed wheel's site-packages.
+
+    The split tools wheel ships `clacoto_path.py` beside the `clacoto` package in site-packages —
+    the same file name as the former flat checkout. A package directory under `src/`, the old
+    `requirements.txt` + `project_/project_.py` pair, or the former tools marker proves a checkout;
+    a bare `clacoto_path.py` beside `clacoto/` is the wheel.
+    """
+    if os.path.isdir(os.path.join(base, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)):
+        return True
+    if all(os.path.exists(os.path.join(base, part)) for part in _MARKER_OLD):
+        return True
+    if os.path.isfile(os.path.join(base, 'tools', 'dev', 'project_', 'project_.py')):
+        return True
+    return (os.path.isfile(os.path.join(base, _MARKER_NEW))
+            and not os.path.isdir(os.path.join(base, CLACOTO_PATH_PACKAGE)))
 
 _SETUP_DONE = '_clacoto_path_done'
 
@@ -172,7 +280,7 @@ def clacoto_path_expand(core=None) -> list:
     Returns:
         list: sys.path strings added by this call (empty — everything was already standing).
     """
-    core_entry = str(core) if core else CLACOTO_PATH_CORE
+    core_entry = clacoto_path_root(core)
     added = []
     # The directory of the launched file (`sys.path[0]` under `python <file>`) must not stand
     # above the floors: a `claude_hook.py` file next to `hooks/claude_hook/claude_hook_dispatch.py`
@@ -216,13 +324,15 @@ def clacoto_path_package_guard(core=None) -> list:
     Returns:
         list: the sys.path strings removed (empty — the rule already held).
     """
-    core_entry = str(core) if core else CLACOTO_PATH_CORE
-    package = os.path.realpath(os.path.join(core_entry, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE))
+    core_entry = clacoto_path_root(core)
+    packages = [os.path.realpath(one) for one in _clacoto_path_package_dirs(core_entry)]
+    if not packages:
+        packages = [os.path.realpath(os.path.join(core_entry, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE))]
     removed = []
     kept = []
     for entry in sys.path:
         real = os.path.realpath(entry) if entry else entry
-        if real == package or real.startswith(package + os.sep):
+        if any(real == package or real.startswith(package + os.sep) for package in packages):
             removed.append(entry)
         else:
             kept.append(entry)
@@ -232,63 +342,79 @@ def clacoto_path_package_guard(core=None) -> list:
 
 
 def clacoto_path_layer_packages(core=None) -> set:
-    """The layer's top-level package names: the children of `src/clacoto/` (dirs and modules).
+    """The layer's top-level package names: children of each package directory (`src/clacoto` or installed `clacoto`).
 
     Search: list the layer top-level package names, which packages exist in src clacoto, layer package name set
 
     The alias finder's name set and the dispatcher's «is this a layer name» question share
-    this one listing. An old checkout without `src/clacoto/` gives the empty set.
+    this one listing. The combined layer has two package directories after the split — the base
+    checkout and the tools installation — so both are read. An old checkout without
+    `src/clacoto/` or `clacoto/` gives the empty set.
     """
-    base = os.path.join(str(core) if core else CLACOTO_PATH_CORE,
-                        CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
-    names = set()
-    try:
-        with os.scandir(base) as it:
-            for entry in it:
-                if entry.name.startswith(('__', '.')):
-                    continue
-                if entry.is_dir():
-                    names.add(entry.name)
-                elif entry.name.endswith('.py'):
-                    names.add(entry.name[:-3])
-    except OSError:
-        pass
-    return names
+    return _clacoto_path_package_names(core, include_self=True)
 
 
-def clacoto_path_alias_install(core=None) -> bool:
+def clacoto_path_alias_install(core=None, renamed=None) -> bool:
     """Put the short-name alias finder at the front of `sys.meta_path`, once per process.
 
     Search: install the short-name alias finder, old short module names keep importing, alias finder at the front of meta path
 
-    Returns True when the finder was added by this call. The check is by the marker on the
-    finder itself, not by a flag in this module: different copies of `clacoto_path` (a
-    checkout and a plugin clone) import as separate modules, and each would install a
-    second finder.
+    Returns True when the finder was added by this call. An existing finder is extended when a
+    later caller supplies extra rename rows (the core registers its own rows this way) and stays
+    one finder per process. The check is by the marker on the finder itself, not by a flag in
+    this module: different copies of `clacoto_path` (a checkout and a plugin clone) import as
+    separate modules, and each would install a second finder.
+
+    Args:
+        core: base root; empty — `clacoto_path_root()`.
+        renamed: extra `old -> new` rows the caller owns (the core's package rows); empty — the
+            universal table alone.
 
     TRANSITION: remove together with the finder once the consumers import `clacoto.<pkg>`
     themselves. Importing `clacoto` never calls this — the wheel stays plain.
     """
-    for finder in sys.meta_path:
-        if getattr(finder, '_clacoto_alias_finder', False):
-            return False
-    core_entry = str(core) if core else CLACOTO_PATH_CORE
-    package_dir = os.path.join(core_entry, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
-    names = clacoto_path_layer_packages(core_entry)
+    rows = dict(CLACOTO_PATH_RENAMED)
+    if renamed:
+        rows.update(renamed)
+    package_dirs = _clacoto_path_package_dirs(core, include_self=True)
+    names = _clacoto_path_package_names(core, include_self=True)
     if not names:
         return False                    # an old flat checkout: nothing to alias
     # the old short names of the renamed packages stay intercepted, so a consumer that still
-    # says `project_.project_tools` reaches `clacoto.project.project_tools`; a dotted new name
-    # is intercepted by its first component (`tests_e2e` — moved under `tests_/e2e/`), and a
-    # dotted old key by its head (`sqllite3.sqllite3_llm_short_memory` — by `sqllite3`). The
-    # head is claimed when its **saturated** fold lands on a real package, so a chained rename
-    # keeps answering too (`translator` → `translator_` → `translate_`: the bare `translator`
-    # is still intercepted even though `translator_` itself no longer exists)
-    names |= {old.split('.')[0] for old in CLACOTO_PATH_RENAMED
-              if clacoto_path_fold_renamed(old).split('.')[0] in names}
-    sys.meta_path.insert(0, _ClacotoAliasFinder(names, package_dir))
+    # says `browser_.browser_tab` reaches `clacoto.browser.browser_tab`; a dotted new name is
+    # intercepted by its first component (`tests_e2e` — moved under `tests_/e2e/`), and a dotted
+    # old key by its head. The head is claimed when its **saturated** fold lands on a real
+    # package, so a chained rename keeps answering too.
+    names |= {old.split('.')[0] for old in rows
+              if _fold_renamed_in(old, rows).split('.')[0] in names}
+    for finder in sys.meta_path:
+        if getattr(finder, '_clacoto_alias_finder', False):
+            merged = dict(getattr(finder, '_renamed', {}))
+            merged.update(rows)
+            dirs = list(dict.fromkeys([*package_dirs, *getattr(finder, '_package_dirs', ())]))
+            names = set(names) | set(getattr(finder, '_names', ()))
+            finder.update(names, dirs, merged)
+            return False
+    sys.meta_path.insert(0, _ClacotoAliasFinder(names, package_dirs, rows))
     return True
 
+
+def _fold_renamed_in(name: str, rows: dict) -> str:
+    """Fold one module address through an explicit rename table, to saturation."""
+    parts = name.split('.')
+    while True:
+        best, best_len = '', 0
+        for old in rows:
+            old_parts = old.split('.')
+            if len(old_parts) > best_len and parts[:len(old_parts)] == old_parts:
+                best, best_len = old, len(old_parts)
+        if not best:
+            return '.'.join(parts)
+        new_parts = rows[best].split('.')
+        if '.' not in best and len(parts) > 1 and parts[1] == best:
+            parts = new_parts + new_parts + parts[2:]
+        else:
+            parts = new_parts + parts[best_len:]
 
 def clacoto_path_conflicts(roots) -> list:
     """Where same-named packages from different path directories still lose content: a report.
@@ -410,15 +536,27 @@ def clacoto_path_layer_root(start=None):
     from pathlib import Path    # lazily: this path does not occur at startup
 
     if not start:
-        return Path(CLACOTO_PATH_CORE)
+        return Path(clacoto_path_root())
     here = os.path.abspath(str(start))
     if os.path.isfile(here):
         here = os.path.dirname(here)
+    explicit = clacoto_path_root()
+    self_tree = os.path.realpath(CLACOTO_PATH_CORE)
+    here_real = os.path.realpath(here)
+    if (here_real == self_tree or here_real.startswith(self_tree + os.sep)):
+        if (os.path.realpath(explicit) != self_tree
+                and _clacoto_path_is_checkout(explicit)
+                and _clacoto_path_is_base_root(explicit)):
+            return Path(explicit)                 # the installed tools half answers with the base around it
     for base in clacoto_path_ancestors(here):
-        if os.path.isfile(os.path.join(base, _MARKER_NEW)):
+        if _clacoto_path_is_checkout(base):
             return Path(base)
-        if all(os.path.exists(os.path.join(base, part)) for part in _MARKER_OLD):
-            return Path(base)
+    if explicit != CLACOTO_PATH_CORE:
+        explicit_real = os.path.realpath(explicit)
+        if here_real == explicit_real or here_real.startswith(explicit_real + os.sep):
+            return Path(explicit)
+        if os.path.isdir(os.path.join(explicit, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)):
+            return Path(explicit)
     return Path(CLACOTO_PATH_CORE)
 
 
@@ -438,7 +576,7 @@ def clacoto_path_topic_dirs(core=None) -> list:
     back to the layer's alias — the `pkgutil.extend_path` glue does not need the package dir on
     the path. `clacoto_path_package_guard` enforces the rule at runtime.
     """
-    core = str(core) if core else CLACOTO_PATH_CORE
+    core = clacoto_path_root(core)
     dirs = []
     for name in CLACOTO_PATH_FLOORS:
         floor = os.path.join(core, name)
@@ -447,6 +585,8 @@ def clacoto_path_topic_dirs(core=None) -> list:
     package = os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
     if os.path.isdir(package):
         dirs.append(os.path.join(core, CLACOTO_PATH_SRC))
+    elif os.path.isdir(os.path.join(core, CLACOTO_PATH_PACKAGE)):
+        dirs.append(core)                       # an installed wheel: site-packages already roots it
     tools = os.path.join(core, CLACOTO_PATH_TOOLS)
     if os.path.isdir(tools):
         try:
@@ -471,12 +611,12 @@ def clacoto_path_layer_dirs(core=None) -> list:
     """
     from pathlib import Path    # lazily: the package list is needed by listings, not startup
 
-    core = Path(str(core) if core else CLACOTO_PATH_CORE)
+    core = Path(clacoto_path_root(core))
     dirs = _child_dirs(core)
     floors = (CLACOTO_PATH_SRC, CLACOTO_PATH_TOOLS, *CLACOTO_PATH_FLOORS,
-              CLACOTO_PATH_PLUGIN, CLACOTO_PATH_PLUGINS)
+              CLACOTO_PATH_PLUGIN, CLACOTO_PATH_PLUGINS, CLACOTO_PATH_PACKAGE)
     if any((core / name).is_dir() for name in (CLACOTO_PATH_SRC, CLACOTO_PATH_TOOLS,
-                                               *CLACOTO_PATH_FLOORS)):
+                                               *CLACOTO_PATH_FLOORS, CLACOTO_PATH_PACKAGE)):
         dirs = [d for d in dirs if d.name not in floors]
         for base in _package_bases(str(core)):
             dirs.extend(_child_dirs(Path(base)))
@@ -484,6 +624,9 @@ def clacoto_path_layer_dirs(core=None) -> list:
     if nested.is_dir():                       # the nested core: its packages answer for it
         dirs = [d for d in dirs if d != nested]
         dirs.extend(_child_dirs(nested))
+    if _clacoto_path_self_is_tools():
+        for package in _clacoto_path_package_dirs(core, include_self=True):
+            dirs.extend(_child_dirs(Path(package)))
     return sorted(set(dirs), key=lambda p: p.name)
 
 
@@ -503,7 +646,17 @@ def clacoto_path_module_name(where, core=None) -> str:
     Returns:
         str: a dot-name; without `.py` at the end.
     """
-    text = str(where).replace(os.sep, '/')
+    text = str(where)
+    if os.path.isabs(text):
+        roots = [clacoto_path_root(core), CLACOTO_PATH_CORE] if core is not None else \
+            [clacoto_path_root(), CLACOTO_PATH_CORE]
+        for root in roots:
+            real_root = os.path.realpath(root)
+            real_text = os.path.realpath(text)
+            if real_text == real_root or real_text.startswith(real_root + os.sep):
+                text = os.path.relpath(text, root)
+                break
+    text = text.replace(os.sep, '/')
     if text.endswith('.py'):
         text = text[:-3]
     parts = [p for p in text.split('/') if p not in ('', '.')]
@@ -522,6 +675,8 @@ def clacoto_path_module_name(where, core=None) -> str:
         parts = [CLACOTO_PATH_PACKAGE] + parts[2:]   # src/clacoto/<pkg>/… → clacoto.<pkg>.…
     elif parts[:2] == [CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE]:
         parts = [CLACOTO_PATH_PACKAGE]               # the package's own __init__
+    elif parts and parts[0] == CLACOTO_PATH_PACKAGE and len(parts) > 2:
+        pass                                          # installed wheel: clacoto/<pkg>/… already an address
     elif len(parts) > 2 and parts[0] == CLACOTO_PATH_TOOLS:
         parts = parts[2:]
     else:
@@ -547,10 +702,13 @@ def clacoto_path_module_path(module: str, core=None):
     parts = _legacy_module_parts(str(module).split('.'))
     if not parts or parts == ['']:
         return None
-    core = str(core) if core else CLACOTO_PATH_CORE
+    core = clacoto_path_root(core)
     floors = clacoto_path_topic_dirs(core)
-    bases = [core, os.path.join(core, CLACOTO_PATH_SRC),
-             os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE), *floors]
+    package_dirs = _clacoto_path_package_dirs(core)
+    bases = [core, os.path.join(core, CLACOTO_PATH_SRC)]
+    bases += package_dirs
+    bases += [str(Path(one).parent) for one in package_dirs]
+    bases += floors
     for base in bases:
         target = os.path.join(base, *parts)
         if os.path.isfile(target + '.py'):
@@ -574,6 +732,13 @@ def clacoto_path_owner(base, path) -> str:
     """
     text = str(path).replace(os.sep, '/')
     rel = os.path.relpath(text, str(base)).replace(os.sep, '/')
+    if rel.startswith('..'):
+        text_real = os.path.realpath(text)
+        for package in _clacoto_path_package_dirs(base, include_self=True):
+            parent = os.path.realpath(os.path.dirname(str(package)))
+            if (text_real == parent or text_real.startswith(parent + os.sep)):
+                rel = os.path.relpath(text, parent).replace(os.sep, '/')
+                break
     parts = [p for p in rel.split('/') if p not in ('', '.')]
     if parts and parts[0] == CLACOTO_PATH_PLUGINS and parts[2:3] == [CLACOTO_PATH_PLUGIN]:
         # The former plugin floor — not part of the address: the area is the package under it.
@@ -583,6 +748,8 @@ def clacoto_path_owner(base, path) -> str:
         parts = parts[3:]                # a new-layout plugin floor — also not an area
     if len(parts) > 2 and parts[0] == CLACOTO_PATH_SRC and parts[1] == CLACOTO_PATH_PACKAGE:
         return parts[2]                  # src/clacoto/<pkg>/… → the package
+    if parts and parts[0] == CLACOTO_PATH_PACKAGE and len(parts) > 1:
+        return parts[1]                  # installed wheel: clacoto/<pkg>/… → the package
     if parts and parts[0] == CLACOTO_PATH_TOOLS:
         return parts[2] if len(parts) > 3 else ''
     folded = _FLOOR_PACKAGES.get(parts[0] if parts else '', ())
@@ -715,6 +882,8 @@ def clacoto_path_bootstrap(settings_dir=None, root=None):
     """
     card = _plugin_clacoto_card(settings_dir)
     if root is None:
+        root = os.environ.get(CLACOTO_PATH_ROOT_ENV, '').strip() or None
+    if root is None:
         if card is None:
             return None
         root = card['installPath']
@@ -807,10 +976,18 @@ class _ClacotoAliasFinder:
     _path_finder = None             # `importlib.machinery.PathFinder`, primed once
     _loading = False                # re-entry guard for the priming import
 
-    def __init__(self, names, package_dir):
+    def __init__(self, names, package_dirs, renamed=None):
+        self.update(names, package_dirs, renamed)
+
+    def update(self, names, package_dirs, renamed=None):
+        """Replace the finder's names, package roots and rename table (idempotent re-install)."""
+        dirs = package_dirs if isinstance(package_dirs, (list, tuple)) else [package_dirs]
         self._names = frozenset(names)
-        self._package_dir = os.path.realpath(package_dir)
-        self._renamed = CLACOTO_PATH_RENAMED
+        self._package_dirs = tuple(os.path.realpath(one) for one in dirs)
+        self._package_dir = self._package_dirs[0] if self._package_dirs else ''
+        self._renamed = dict(CLACOTO_PATH_RENAMED)
+        if renamed:
+            self._renamed.update(renamed)
         # the heads a fold can start from: a package name, or the namespace of a moved module
         self._renamed_heads = {old.split('.')[0] for old in self._renamed}
 
@@ -852,7 +1029,8 @@ class _ClacotoAliasFinder:
         return self._alias_spec(fullname)   # missing in the project — the layer's, if it exists
 
     def _under_layer(self, where: str) -> bool:
-        return os.path.realpath(where).startswith(self._package_dir + os.sep)
+        real = os.path.realpath(where)
+        return any(real.startswith(directory + os.sep) for directory in self._package_dirs)
 
     def _canonical(self, fullname: str) -> str:
         """A short address with its renamed components folded to the new names.
@@ -862,7 +1040,7 @@ class _ClacotoAliasFinder:
         `ai_.ai_thread` → `ai_.framework.ai_framework_dispatch`. A name that did not
         rename passes through unchanged. The fold itself is `clacoto_path_fold_renamed`.
         """
-        return clacoto_path_fold_renamed(fullname)
+        return _fold_renamed_in(fullname, self._renamed)
 
     def _alias_spec(self, fullname: str, real: str = ''):
         import importlib.util
@@ -1018,7 +1196,7 @@ def _package_bases(core: str) -> list:
         floor = os.path.join(core, name)
         if os.path.isdir(floor):
             bases.append(floor)
-    package = os.path.join(core, CLACOTO_PATH_SRC, CLACOTO_PATH_PACKAGE)
+    package = _clacoto_path_package_dir(core)
     if os.path.isdir(package):
         bases.append(package)
     tools = os.path.join(core, CLACOTO_PATH_TOOLS)
@@ -1029,7 +1207,15 @@ def _package_bases(core: str) -> list:
                                     if entry.is_dir() and not entry.name.startswith(('__', '.'))))
         except OSError:
             pass
-    return bases
+    # one directory may stand as both the checkout package and its tools half: keep order, no copies
+    out = []
+    seen = set()
+    for base in bases:
+        real = os.path.realpath(base)
+        if real not in seen:
+            seen.add(real)
+            out.append(base)
+    return out
 
 
 def _real_paths() -> set:

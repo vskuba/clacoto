@@ -294,6 +294,7 @@ def _alias_layer_repo(tmp_path) -> Path:
     for rel in ('clacoto_path.py', 'sitecustomize.py',
                 'src/clacoto/__init__.py', 'src/clacoto/clacoto/__init__.py',
                 'src/clacoto/clacoto/clacoto_alias.py',
+                'src/clacoto/clacoto/clacoto_alias_path.py',
                 'src/clacoto/config_/__init__.py', 'src/clacoto/config_/config_env.py'):
         dest = repo / rel
         dest.parent.mkdir(parents=True, exist_ok=True)

@@ -224,7 +224,8 @@ def claude_plugin_launcher_python_ready(py: str, timeout=CLAUDE_PLUGIN_LAUNCHER_
     """
     if not py:
         return False
-    env = {**os.environ, 'PYTHONPATH': str(CLAUDE_PLUGIN_ROOT)
+    env = {**os.environ, 'CLACOTO_PATH_ROOT': str(CLAUDE_PLUGIN_ROOT),
+           'PYTHONPATH': str(CLAUDE_PLUGIN_ROOT)
            + os.pathsep + os.environ.get('PYTHONPATH', '')}
     try:
         return subprocess.run([py, '-c', 'import project.project_tools, dotenv'],

@@ -79,6 +79,8 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+from clacoto.clacoto.clacoto_alias_path import (CLACOTO_ALIAS_LEGACY_PREFIXES,
+                                                                    CLACOTO_ALIAS_PATH_RENAMED)
 from clacoto.config_.config_env import CONFIG_ENV_VARS
 
 # The kinds a row may carry. `constant` covers the re-exported constant rebinds; `layout` the
@@ -120,10 +122,7 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'web_.web_rpc': '2026-12-18',
                                    'clacoto.clacoto_model_guard': '2026-12-18'}
 
-# Former module addresses (old-year statistics lines) — core data, kept by the core alias reader.
-CLACOTO_ALIAS_LEGACY_PREFIXES = {('claude_', 'hook'): ('claude_hook',),
-                                 ('claude_', 'plugin'): ('claude_plugin',),
-                                 ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext')}
+# Former module addresses and core package rows are core data in `clacoto_alias_path`.
 
 # The removal dates of the derived `clacoto_path` rows, one per fold family.
 #
@@ -744,13 +743,23 @@ def _clacoto_alias_path_rows() -> list:
                                    note + '; the fold table goes with the finder, once the consumer '
                                           'copies bump past the rename and one release logs no '
                                           'alias line'))
+    for old, new in CLACOTO_ALIAS_PATH_RENAMED.items():
+        since = _CLACOTO_ALIAS_PATH_SINCE_EXTRA.get(old, _CLACOTO_ALIAS_PATH_SINCE)
+        note = ('module move; the core alias finder and cct dispatch fold it' if '.' in old
+                else 'package rename; the core alias finder and cct dispatch fold it')
+        out.append(DeprecatedAlias(old, new, 'module', 'clacoto/clacoto_alias_path.py:10', since,
+                                   _CLACOTO_ALIAS_PATH_UNTIL,
+                                   note + '; the fold table goes with the finder, once the consumer '
+                                          'copies bump past the rename and one release logs no '
+                                          'alias line'))
         if old == 'project_':
             out.append(DeprecatedAlias('project_.project_', 'project.project', 'module',
-                                       'clacoto_path.py:92', since, _CLACOTO_ALIAS_PATH_UNTIL,
+                                       'clacoto/clacoto_alias_path.py:10', since,
+                                       _CLACOTO_ALIAS_PATH_UNTIL,
                                        'the namesake module folds with its package'))
     for old_parts, new_parts in CLACOTO_ALIAS_LEGACY_PREFIXES.items():
         out.append(DeprecatedAlias('.'.join(old_parts), '.'.join(new_parts), 'module',
-                                   'clacoto/clacoto_alias.py:124', '2026-12-12', _CLACOTO_ALIAS_STATS_UNTIL,
+                                   'clacoto/clacoto_alias_path.py:16', '2026-12-12', _CLACOTO_ALIAS_STATS_UNTIL,
                                    'former address folded for statistics keys (clacoto_path_module_alias); '
                                    'the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the '
                                    'last record written under the old address by 2027-03-13'))

@@ -47,5 +47,7 @@ fi
 
 # The plugin root in PYTHONPATH: the logic is called by file, and it needs the floor packages
 # `hooks/` and `scripts/` (the same paths are picked up by the child hooks later — PYTHONPATH is inherited).
+# The tools bootstrap may come from an installed wheel; the base root is still this plugin checkout.
+export CLACOTO_PATH_ROOT="$ROOT"
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PY" "$ROOT/scripts/claude_plugin/claude_plugin_hook.py" "$@" || exit 0
