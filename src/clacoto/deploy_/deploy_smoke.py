@@ -19,9 +19,10 @@ environment and a timeout.
 ## What runs, and where
 
 Every probe is a subprocess with a timeout, from a fresh temp dir under a `/tmp`-like `TMPDIR`,
-with a clean environment (`PYTHONPATH`, `CLACOTO_*` and the session-id names dropped, the probe
-mark `CLACOTO_USAGE_PROBE=1` set — a probe sets what it needs itself and is not attributed to the
-human's session), inside a total budget of 60 seconds:
+with a clean environment (`PYTHONPATH`, `PYTEST_CURRENT_TEST`, `CLACOTO_*` and the session-id
+names dropped, the test model guard kept when the caller has it, the probe mark
+`CLACOTO_USAGE_PROBE=1` set — a probe sets what it needs itself and is not attributed to the
+human's session), inside a total budget of 120 seconds:
 
 | Probe                | What it pins                                                          |
 |----------------------|-----------------------------------------------------------------------|
@@ -67,16 +68,17 @@ from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_stale
 DEPLOY_SMOKE_CHECK = 'smoke'
 DEPLOY_SMOKE_STOP = 'stop'
 
-# The whole smoke fits in a minute: the gate stands before the deploy of the layer itself.
-DEPLOY_SMOKE_BUDGET = 60.0
+# The whole smoke is generous for a loaded machine, with two slow probes still fitting.
+DEPLOY_SMOKE_BUDGET = 120.0
 # One probe gets at most this; the remaining budget of the whole run caps it further.
-DEPLOY_SMOKE_PROBE_TIMEOUT = 20.0
+DEPLOY_SMOKE_PROBE_TIMEOUT = 45.0
 # The structural signs of the layer repository — no git, no manifest: the shape alone.
 DEPLOY_SMOKE_MARKERS = ('src/clacoto/cct.py', 'hooks/claude_hook')
 # The structural sign of any Claude Code plugin repository — the smoke applies there too.
 DEPLOY_SMOKE_PLUGIN_MARKER = '.claude-plugin/plugin.json'
-# The env names a probe starts from a clean place: exact name or prefix.
-DEPLOY_SMOKE_CLEAN_DROP = ('PYTHONPATH', 'CLACOTO_')
+# The env names a probe starts from a clean place: exact names, then the `CLACOTO_` prefix.
+DEPLOY_SMOKE_CLEAN_DROP_EXACT = ('PYTHONPATH', 'PYTEST_CURRENT_TEST')
+DEPLOY_SMOKE_CLEAN_DROP_PREFIX = 'CLACOTO_'
 # The env `bin/cct` and `hooks/hook.sh` honour for the interpreter — the probe pins it.
 DEPLOY_SMOKE_PYTHON_ENV = 'CLAUDE_PLUGIN_OPTION_PYTHON'
 # A hook answers 0 (a pass, including "we could not manage it") or 2 (a real block); anything else broke.
@@ -151,11 +153,17 @@ def deploy_smoke_probe(name: str, argv, cwd, env=None, timeout=DEPLOY_SMOKE_PROB
 
 
 def deploy_smoke_env_clean(extra=None) -> dict:
-    """The environment for a probe: the caller's, minus `PYTHONPATH`, `CLACOTO_*` and the session-id
-    names, plus the probe mark, plus `extra`.
+    """The environment for a probe: the caller's, minus `PYTHONPATH`, `PYTEST_CURRENT_TEST`,
+    `CLACOTO_*` and the session-id names, plus the probe mark, plus `extra`.
 
     A probe must see what an outside caller sees, not what the gate happens to carry: the env
     names a probe needs (a `PYTHONPATH`, the interpreter env) it sets itself through `extra`.
+
+    `PYTEST_CURRENT_TEST` is dropped so a probe is an outside caller, not a test process: the tool
+    catalog reaches its disk cache under the suite's temporary home instead of rebuilding the layer
+    inventory on every probe. The test model guard (`CLACOTO_TESTS_NO_REAL_MODEL`) is the one
+    `CLACOTO_*` name restored: a suite probe must never spawn the real encoder daemon or load a
+    model; an outside caller has no guard to restore.
 
     Two things keep a probe's searches out of the human's journals, and both live here — the one
     place every probe builds its env:
@@ -168,12 +176,16 @@ def deploy_smoke_env_clean(extra=None) -> dict:
 
     Search: clean probe environment, drop session id from smoke env, mark a smoke probe.
     """
+    from clacoto.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV  # noqa: PLC0415 — the guard's one name
     from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV  # noqa: PLC0415 — the names' one source
     session_names = set(TOOL_USAGE_SESSION_ENV)
+    guard = os.environ.get(CLACOTO_TESTS_NO_REAL_MODEL_ENV)
     env = {key: value for key, value in os.environ.items()
-           if key != DEPLOY_SMOKE_CLEAN_DROP[0]
-           and not key.startswith(DEPLOY_SMOKE_CLEAN_DROP[1])
+           if key not in DEPLOY_SMOKE_CLEAN_DROP_EXACT
+           and not key.startswith(DEPLOY_SMOKE_CLEAN_DROP_PREFIX)
            and key not in session_names}
+    if guard is not None:
+        env[CLACOTO_TESTS_NO_REAL_MODEL_ENV] = guard
     env[TOOL_USAGE_PROBE_ENV] = '1'
     env.update(extra or {})
     return env

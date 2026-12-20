@@ -252,7 +252,7 @@ hf download gpahal/bge-m3-onnx-int8   # or huggingface-cli download, whichever i
 ```
 
 The check is the search output itself: until the extra pass turns on, the first line in stderr
-is `tool_find: semantic pass skipped: <reason>`; when the model and the
+is `tool_find: semantic top-up skipped: <reason>`; when the model and the
 packages are in place, the line is gone, and a `by meaning:` block appears under the finds.
 
 ```bash

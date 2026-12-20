@@ -72,6 +72,28 @@ def test_encode_none_when_nothing_is_reachable(monkeypatch, tmp_path):
     assert svc.tool_semantic_encoder_encode(['a query']) is None
 
 
+def test_missing_service_gives_up_within_the_bounded_wait_and_says_so(monkeypatch, tmp_path):
+    """No daemon answers: the client spends at most the bounded wait, returns None, and leaves
+    the honest note for the find top-up to print next to its lexical answer."""
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_SOCK_ENV, str(tmp_path / 'absent.sock'))
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_WAIT_ENV, '0.2')
+    monkeypatch.setattr(guard, 'clacoto_model_guard_active', lambda: False)
+    monkeypatch.setattr(svc, '_service_python', lambda: '/bin/true')
+    monkeypatch.setattr(svc, '_spawn', lambda py: None)
+    monkeypatch.setattr(svc, '_deps_importable', lambda: False)
+    started = time.monotonic()
+    assert svc.tool_semantic_encoder_encode(['a query']) is None
+    assert time.monotonic() - started < 2.0
+    note = svc.tool_semantic_encoder_miss_note()
+    assert 'did not answer' in note and 'lexical' in note
+
+
+def test_default_service_wait_is_short(monkeypatch):
+    """The default wait stays a short bound: an absent service cannot stall a find for half a minute."""
+    monkeypatch.delenv(svc.TOOL_SEMANTIC_SERVICE_WAIT_ENV, raising=False)
+    assert svc._service_wait() == svc.TOOL_SEMANTIC_SERVICE_WAIT_DEFAULT <= 5.0
+
+
 def test_available_needs_socket_or_deps(monkeypatch, tmp_path):
     """The hint's precondition: a live socket or importable deps or the plugin venv — anything else is off."""
     monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_ENV, '0')   # the service is switched off

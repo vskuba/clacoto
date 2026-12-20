@@ -6,7 +6,9 @@ live entry point: the synthetic projects and the synthetic layer are built here,
 the real one. The end-to-end part runs the whole smoke over the current checkout and expects zero
 `stop` findings. The five tests that pay for a real entry point carry the `e2e` marker: land's
 runs deselect them (the budget plan adds `-m "not e2e"` — see `tests_budget`), and land's own
-`smoke` step runs the same probes; every other full run keeps them.
+`smoke` step runs the same probes; every other full run keeps them. Check the e2e smoke itself
+serially (no `-n`): the budget is generous for a loaded machine, but parallel xdist workers are
+exactly the load that made the live entry points miss their old timeout.
 """
 import os
 import shutil
@@ -18,7 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_STOP, _deploy_smoke_probe_cct_no_project,
+from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_PROBE_TIMEOUT, DEPLOY_SMOKE_STOP,
+                                          _deploy_smoke_probe_cct_no_project,
                                           _deploy_smoke_probe_cct_pip_entry,
                                           _deploy_smoke_probe_cct_pip_nested,
                                           _deploy_smoke_probe_cct_status, _deploy_smoke_verdict,
@@ -61,6 +64,17 @@ def test_clean_env_drops_the_callers_names_and_keeps_the_rest(monkeypatch):
     env = deploy_smoke_env_clean({'PYTHONPATH': '/fresh'})
     assert env['PYTHONPATH'] == '/fresh' and 'CLACOTO_PLUGIN_PYTHON' not in env
     assert env['HOME'] == '/home/x'
+
+
+def test_clean_env_drops_the_pytest_marker_and_keeps_the_model_guard(monkeypatch):
+    """A probe is an outside caller, not a pytest process: the catalog cache works under its
+    temp home; the test model guard still reaches the child so no real encoder is spawned."""
+    from clacoto.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV
+    monkeypatch.setenv('PYTEST_CURRENT_TEST', 'deploy_smoke_test.py::test_x (call)')
+    monkeypatch.setenv(CLACOTO_TESTS_NO_REAL_MODEL_ENV, '1')
+    env = deploy_smoke_env_clean({'PYTHONPATH': '/fresh'})
+    assert 'PYTEST_CURRENT_TEST' not in env
+    assert env[CLACOTO_TESTS_NO_REAL_MODEL_ENV] == '1'
 
 
 def test_clean_env_marks_probe_and_drops_every_session_name(monkeypatch, tmp_path):
@@ -259,25 +273,25 @@ def test_entry_without_project_and_without_layer_hints_and_exits_two(tmp_path):
 @pytest.mark.e2e
 def test_probe_cct_pip_entry_is_green_on_the_live_entry_point(tmp_path):
     """The smoke probe itself, run against this checkout's `bin/cct`: no findings."""
-    assert _deploy_smoke_probe_cct_pip_entry(REPO, tmp_path, 20) == []
+    assert _deploy_smoke_probe_cct_pip_entry(REPO, tmp_path, DEPLOY_SMOKE_PROBE_TIMEOUT) == []
 
 
 @pytest.mark.e2e
 def test_probe_cct_pip_nested_is_green_on_the_live_entry_point(tmp_path):
     """The nested probe itself, run against this checkout's `bin/cct`: no findings."""
-    assert _deploy_smoke_probe_cct_pip_nested(REPO, tmp_path, 20) == []
+    assert _deploy_smoke_probe_cct_pip_nested(REPO, tmp_path, DEPLOY_SMOKE_PROBE_TIMEOUT) == []
 
 
 @pytest.mark.e2e
 def test_probe_cct_no_project_is_green_on_the_live_entry_point(tmp_path):
     """The no-project probe itself: straight from the checkout and through a link — no findings."""
-    assert _deploy_smoke_probe_cct_no_project(REPO, tmp_path, 30) == []
+    assert _deploy_smoke_probe_cct_no_project(REPO, tmp_path, DEPLOY_SMOKE_PROBE_TIMEOUT) == []
 
 
 @pytest.mark.e2e
 def test_probe_cct_status_is_green_on_the_live_entry_point(tmp_path):
     """The status probe itself, run against this checkout's `bin/cct`: no findings."""
-    assert _deploy_smoke_probe_cct_status(REPO, tmp_path, 30) == []
+    assert _deploy_smoke_probe_cct_status(REPO, tmp_path, DEPLOY_SMOKE_PROBE_TIMEOUT) == []
 
 
 @pytest.mark.e2e

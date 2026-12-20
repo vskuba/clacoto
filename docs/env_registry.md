@@ -124,7 +124,7 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_SEMANTIC_SERVICE_IDLE_MIN` | idle minutes before the encoder service exits | `15` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_SEMANTIC_SERVICE_SOCK` | the service unix socket path (tests, overrides) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_SEMANTIC_SERVICE_PY` | the interpreter the encoder service spawns from; empty — the first candidate with onnxruntime and tokenizers (the base plugin venv first) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
-| `TOOL_SEMANTIC_SERVICE_WAIT` | seconds a spawned encoder service gets to answer; empty — 30 | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
+| `TOOL_SEMANTIC_SERVICE_WAIT` | seconds a spawned encoder service gets to answer; empty — 2 (bounded wait, then lexical-only with a note) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_FIND_JOURNAL_FILE` | the search-journal file | `(empty)` | no | tool_/tool_find_journal.py | no | — |
 | `TOOL_FIND_MEASURE_DEV` | the blind-dev measure file of the search | `~/.cache/tool-find/blind-dev.json` | no | tool_/tool_find_semantic_measure.py | no | — |
 | `TOOL_FIND_MEASURE_ROOT` | the root the search measure runs over | `(empty)` | no | tool_/tool_find_semantic_measure.py | no | — |

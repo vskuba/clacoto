@@ -530,8 +530,9 @@ first docstring line and per "Search:" phrase, cache on disk (`~/.cache/tool_fin
 by text hash — only changed docstrings are re-encoded. The model is multilingual (XLM-RoBERTa, over
 100 languages including Russian), so a Russian query is encoded directly: the semantic path needs
 no ru→en dictionary — the dictionary only feeds the lexical one. The top-up is optional: no
-dependencies or model, or something fell on load — the block is silently skipped (one line in
-stderr per process), the search works as before. Turn off: `TOOL_FIND_SEMANTIC=0` — the top-up is
+dependencies or model, or something fell on load — the block is skipped after the encoder's
+bounded wait, with one line in stderr per process saying the answer is lexical-only, and the search
+works as before. Turn off: `TOOL_FIND_SEMANTIC=0` — the top-up is
 off, the search is only lexical. The top-up itself can be called manually:
 `python3 -m clacoto.tool_.tool_find_semantic "grab a picture from the phone"`.
 
@@ -542,11 +543,13 @@ in `~/.cache/clacoto-semantic/`, spawned lazily on the first need, idle-exit aft
 in any project, the recipe search — asks it through a small client instead of loading its own copy:
 the service keeps one model in memory for all processes, and a project without onnxruntime/tokenizers
 still gets the semantic block. The client falls back to the in-process model where the deps happen
-to be importable, and answers `None` quietly when nothing is there — the lexical search stands on
-its own either way. Service knobs: `TOOL_SEMANTIC_SERVICE=0` (service off — everyone encodes
-in-process), `TOOL_SEMANTIC_SERVICE_PY` (the interpreter it spawns from), `TOOL_SEMANTIC_SERVICE_SOCK`
-(path override, tests). Manage by hand: `python3 -m clacoto.tool_.tool_semantic_encoder --status`
-(ping) / `--stop` (ask it to exit).
+to be importable, and returns `None` when nothing is there — after at most
+`TOOL_SEMANTIC_SERVICE_WAIT` seconds (default 2) of waiting for an absent service, with the reason
+left for the top-up's note; the lexical search stands on its own either way. Service knobs:
+`TOOL_SEMANTIC_SERVICE=0` (service off — everyone encodes in-process),
+`TOOL_SEMANTIC_SERVICE_PY` (the interpreter it spawns from), `TOOL_SEMANTIC_SERVICE_SOCK`
+(path override, tests), `TOOL_SEMANTIC_SERVICE_WAIT` (the spawn wait bound, default 2 s). Manage by
+hand: `python3 -m clacoto.tool_.tool_semantic_encoder --status` (ping) / `--stop` (ask it to exit).
 
 ⚠ Lazy call. The model and index cost ~1.8 s on a warm process, and they warm up even when the
 lexis already answered confidently. Therefore the top-up is called **conditionally**

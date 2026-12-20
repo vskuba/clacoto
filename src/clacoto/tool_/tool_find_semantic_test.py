@@ -281,12 +281,24 @@ def test_real_semantic_encoder_is_forbidden_in_tests(no_real_semantic_model):
 
 def test_none_encoder_degrades_to_no_hits(tmp_path, tree, monkeypatch):
     """An encoder that answers None — the service is unreachable and there are no local deps:
-    the index builds empty, hits and the block are empty; the top-up skips quietly, no crash."""
+    the index builds empty, hits and the block are empty; the top-up skips with a note, no crash."""
     monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tree)   # hermetic: the shared layer is this tree
     index = ToolFindSemanticIndex([tree], encoder=lambda texts: None, cache=tmp_path / 'none.npz')
     assert index.hits('screen screenshot') == []
     monkeypatch.setattr(sem, '_SEMANTIC_ENCODER', lambda texts: None)
     assert tool_find_semantic_block('screen screenshot', roots=[tree]) == ''
+
+
+def test_unreachable_encoder_prints_one_lexical_note(tree, monkeypatch, capsys):
+    """An encoder that answers None: the top-up prints one stderr note saying the answer is
+    lexical-only, and repeats do not spam the process."""
+    monkeypatch.setattr(sem, 'TOOL_CATALOG_ROOT', tree)   # hermetic: the shared layer is this tree
+    monkeypatch.setattr(sem, '_SEMANTIC_ENCODER', lambda texts: None)
+    assert tool_find_semantic_hits('screen screenshot', roots=[tree]) == []
+    err = capsys.readouterr().err
+    assert 'tool_find: semantic top-up skipped' in err and 'lexical' in err
+    assert tool_find_semantic_hits('screen screenshot', roots=[tree]) == []
+    assert capsys.readouterr().err == ''
 
 
 @pytest.fixture(autouse=True)

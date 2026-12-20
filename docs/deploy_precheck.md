@@ -139,7 +139,7 @@ missing-`Search:`-line debt): every missing line stops the deploy, not just the 
 ## 5. The two live checks: `smoke` and `hooks`
 
 The other checks parse files; `smoke` **runs** the layer's entry points the way outside callers
-run them — in a subprocess, with a clean environment, from a temp dir, inside a 60-second budget.
+run them — in a subprocess, with a clean environment, from a temp dir, inside a 120-second budget (one probe at most 45 s).
 It applies when the pushed repository IS the layer itself (structural signs: `src/clacoto/cct.py`
 and `hooks/claude_hook`) or any Claude Code plugin repo (`.claude-plugin/plugin.json`); elsewhere
 it is skipped with a note, like every check that finds nothing to look at. A plugin repo runs the

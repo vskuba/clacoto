@@ -21,8 +21,9 @@ called at all — instead of the block one line "by meaning — `--sem`" is prin
 forced by the `--sem` flag (like `--all`).
 
 Gently: no onnxruntime/tokenizers, no model in `~/.cache`, or encoding failures — the block is
-silently skipped (no more than one debug line to stderr), `tool_find` works as before. Disabled with
-`TOOL_FIND_SEMANTIC=0`. Vectors are cached to disk by the hash of each unit's text
+skipped after the encoder's bounded wait, with one note on stderr saying the answer is lexical-only;
+`tool_find` works as before. Disabled with `TOOL_FIND_SEMANTIC=0`. Vectors are cached to disk by
+the hash of each unit's text
 (`~/.cache/tool_find_semantic/`), so only changed docstrings are re-encoded — there is no "stale
 index".
 
@@ -161,10 +162,14 @@ def tool_find_semantic_hits(query: str, shown=(), roots=None,
     if not _semantic_enabled() or not (query or '').strip():
         return []
     try:
-        return _semantic_index(roots, encoder).hits(query, shown, limit)
-    except Exception as exc:    # any top-up failure — silence; the search works lexically
+        index = _semantic_index(roots, encoder)
+        hits = index.hits(query, shown, limit)
+    except Exception as exc:    # any top-up failure — one note; the search works lexically
         _semantic_debug(exc)
         return []
+    if not hits and index.miss_note:
+        _semantic_debug(index.miss_note)
+    return hits
 
 
 class ToolFindSemanticIndex:
@@ -190,6 +195,7 @@ class ToolFindSemanticIndex:
         self._cache = Path(cache) if cache is not None else TOOL_FIND_SEMANTIC_CACHE
         self._units: list[dict] = []
         self._matrix = np.zeros((0, 0), dtype=np.float32)
+        self.miss_note = ''       # why the last encode missed; empty — no miss
         self._build(roots)
 
     def hits(self, query: str, shown=(), limit: int = TOOL_FIND_SEMANTIC_TOP) -> list[dict]:
@@ -206,7 +212,9 @@ class ToolFindSemanticIndex:
         np = self._np
         vectors = self._encoder([query.strip()])
         if vectors is None:
+            self.miss_note = _semantic_miss_note(self._encoder)
             return []   # the encoder is unreachable — the top-up degrades to no semantic hits
+        self.miss_note = ''
         query_vector = np.asarray(vectors[0], dtype=np.float32)
         norm = float(np.linalg.norm(query_vector))
         if norm:
@@ -235,6 +243,7 @@ class ToolFindSemanticIndex:
     def _build(self, roots) -> None:
         """Describe the roots, gather the description units, fill in the cache vectors and save the cache."""
         np = self._np
+        self.miss_note = ''
         # The record predicates live in the scoring leaf; the late line keeps the index build
         # free of a top-level dependency on the find family.
         from clacoto.tool_.tool_find_score import _is_test, tool_find_score_is_self
@@ -274,7 +283,8 @@ class ToolFindSemanticIndex:
         if fresh:
             vectors = self._encoder(fresh)
             if vectors is None:
-                return   # the encoder is unreachable — no index this run; the top-up skips quietly
+                self.miss_note = _semantic_miss_note(self._encoder)
+                return   # the encoder is unreachable — no index this run; the note says why
             encoded = {text: np.asarray(vector, dtype=np.float32)
                        for text, vector in zip(fresh, vectors)}
         vectors = [encoded.get(text) if key not in cached else np.asarray(cached[key], dtype=np.float32)
@@ -410,6 +420,20 @@ _SEMANTIC_INDEXES: dict = {}     # roots key → the ready index; the process li
 _SEMANTIC_ENCODER = None         # one encoder per process: the model load is ~1.3 s
 _SEMANTIC_NP = None              # one numpy per process
 _SEMANTIC_WARNED = False         # the debug line about a skipped top-up — no more than one
+
+
+def _semantic_miss_note(encoder) -> str:
+    """Why the encoder returned `None`: the shared client's own reason, or a generic line for a test seam."""
+    try:
+        from clacoto.tool_.tool_semantic_encoder import (tool_semantic_encoder_encode,
+                                                         tool_semantic_encoder_miss_note)
+    except Exception:
+        return 'encoder unreachable — showing lexical results only'
+    if encoder is tool_semantic_encoder_encode:
+        note = tool_semantic_encoder_miss_note()
+        if note:
+            return note
+    return 'encoder unreachable — showing lexical results only'
 
 
 def _semantic_debug(reason) -> None:

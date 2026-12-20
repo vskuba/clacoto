@@ -53,7 +53,7 @@ TOOL_SEMANTIC_PLUGIN_PY = Path.home() / '.claude/plugins/data/clacoto-clacoto/ve
 
 TOOL_SEMANTIC_SERVICE_BATCH = 64
 TOOL_SEMANTIC_SERVICE_IDLE_DEFAULT = 15.0
-TOOL_SEMANTIC_SERVICE_WAIT_DEFAULT = 30.0
+TOOL_SEMANTIC_SERVICE_WAIT_DEFAULT = 2.0
 TOOL_SEMANTIC_SERVICE_PING_TIMEOUT = 2.0
 TOOL_SEMANTIC_SERVICE_REQUEST_TIMEOUT = 120.0
 
@@ -64,6 +64,23 @@ TOOL_FIND_SEMANTIC_MAXLEN = 96   # tokenizer truncation: a description unit is a
 TOOL_FIND_SEMANTIC_BATCH = 32    # encoder batch size
 TOOL_FIND_SEMANTIC_THREADS = 8   # onnxruntime threads inside one operation
 
+# Why the last `tool_semantic_encoder_encode` returned `None` — one short line for the caller's
+# note; empty when there was no miss. The encoder module owns the reason, the find module owns
+# the wording it shows the human, so the two never drift.
+_ENCODER_MISS_NOTE = ''
+
+
+def tool_semantic_encoder_miss_note() -> str:
+    """Why the last encode returned `None` — a short line; empty when no encode missed.
+
+    Search: why did encoding return nothing, encoder miss reason for the lexical fallback note,
+    semantic encoder unavailable note
+
+    The client owns the reason (bounded service wait, in-process failure, no encoder at all), so
+    every consumer prints the same honest line next to its lexical answer.
+    """
+    return _ENCODER_MISS_NOTE
+
 
 def tool_semantic_encoder_encode(texts: list) -> list | None:
     """`encode(texts) -> vectors` for every consumer: the service first, the in-process model as the fallback.
@@ -71,11 +88,15 @@ def tool_semantic_encoder_encode(texts: list) -> list | None:
     Search: encode texts to vectors, semantic encode client entry point, encode with a service fallback.
 
     The return is a list of vectors (one per text) or `None` when no encoder is reachable — a
-    quiet miss, never an error: the caller's lexical branch stands on its own. Under the test
-    guard the answer is the guard's fake encoder; otherwise the service is tried first (spawned
-    lazily when off) and the in-process model only when this interpreter can import it.
+    miss, never an error: the caller's lexical branch stands on its own, and
+    `tool_semantic_encoder_miss_note` says why in one line. Under the test guard the answer is
+    the guard's fake encoder; otherwise the service is tried first (spawned lazily when off, with
+    the bounded `TOOL_SEMANTIC_SERVICE_WAIT`) and the in-process model only when this interpreter
+    can import it.
     """
+    global _ENCODER_MISS_NOTE
     texts = list(texts)
+    _ENCODER_MISS_NOTE = ''
     if not texts:
         return []
     if _service_enabled():
@@ -88,9 +109,15 @@ def tool_semantic_encoder_encode(texts: list) -> list | None:
         return [list(vector) for vector in clacoto_model_guard_fake_encoder(texts)]
     if _deps_importable():
         try:
-            return [list(vector) for vector in _semantic_encoder()(texts)]
-        except Exception:
+            vectors = [list(vector) for vector in _semantic_encoder()(texts)]
+        except Exception as exc:
+            _ENCODER_MISS_NOTE = (f'in-process encoder failed: {type(exc).__name__}: {exc} — '
+                                  'showing lexical results only')
             return None
+        _ENCODER_MISS_NOTE = ''      # the in-process fallback answered: the earlier service miss is moot
+        return vectors
+    if not _ENCODER_MISS_NOTE:
+        _ENCODER_MISS_NOTE = 'no encoder service or in-process model is available — showing lexical results only'
     return None
 
 
@@ -381,7 +408,7 @@ def _service_python() -> str | None:
             continue
         try:
             probe = subprocess.run([candidate, '-c', 'import onnxruntime, tokenizers'],
-                                   capture_output=True, timeout=60)
+                                   capture_output=True, timeout=_service_wait())
         except (OSError, subprocess.SubprocessError):
             continue
         if probe.returncode == 0:
@@ -420,18 +447,22 @@ def _deps_importable() -> bool:
 
 def _encode_service(texts: list) -> list | None:
     """The vectors from the service, or `None` when it is not reachable and may not be spawned."""
+    global _ENCODER_MISS_NOTE
     from clacoto.tests_.tests_model_guard import clacoto_model_guard_active
     sock_path = _service_socket_path()
     if not _ping(sock_path, timeout=1.0):
         if clacoto_model_guard_active():
             return None  # a test never spawns the service — the fake socket or the fallback answers
         if not tool_semantic_encoder_service_start():
+            _ENCODER_MISS_NOTE = (f'encoder service did not answer within {_service_wait():g} s — '
+                                  'showing lexical results only')
             return None
     vectors = []
     for start in range(0, len(texts), TOOL_SEMANTIC_SERVICE_BATCH):
         chunk = texts[start:start + TOOL_SEMANTIC_SERVICE_BATCH]
         reply = _request(sock_path, {'texts': chunk}, TOOL_SEMANTIC_SERVICE_REQUEST_TIMEOUT)
         if not reply or 'vectors' not in reply:
+            _ENCODER_MISS_NOTE = 'encoder service returned no vectors — showing lexical results only'
             return None  # the service fell over mid-way — the caller falls back in-process
         vectors += reply['vectors']
     return vectors

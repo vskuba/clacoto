@@ -212,7 +212,9 @@ deliberate machine-facing run; the per-test allowance is the marker.
 **The smoke probes are covered by the same plugin**: `deploy_smoke_env_clean` keeps the caller's
 `HOME`, so under the suite every probe inherits the temporary home and its `~/.cache` writes land
 there — the leak where a probe wrote into the real `~/.cache` journals is closed by the plugin, not
-by a change in `deploy_smoke`.
+by a change in `deploy_smoke`. The clean env also drops `PYTEST_CURRENT_TEST` (so a probe reaches
+the catalog disk cache instead of rebuilding the layer inventory) and restores the test model guard
+when the caller has it (so a probe never spawns the real encoder daemon or loads a model).
 
 The plugin is the second line of defence. The first is an **OS-level sandbox**: a plain `pytest` or
 `python -m pytest` re-execs itself under `bwrap` before any test code runs, with the real home bound

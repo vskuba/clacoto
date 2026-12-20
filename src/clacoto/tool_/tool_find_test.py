@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -425,6 +426,20 @@ def test_contract_cli_from_project_dir(project, tmp_path):
     assert 'ci_/acme_ci_which.py' in proc.stdout
     assert '[proj/src]' in proc.stdout
     assert 'python3 -m ci_.acme_ci_which' in proc.stdout
+
+
+def test_lexical_find_fits_the_budget_on_a_fixture_catalog(project, layer, monkeypatch):
+    """The lexical path over a fixture catalog stays under the two-second budget: the find
+    builds the inventory and ranks it without the semantic/recipe/memory top-ups or the cache."""
+    monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
+    monkeypatch.setenv('TOOL_RECIPE', '0')
+    monkeypatch.setenv('TOOL_FIND_MEMORY', '0')
+    monkeypatch.setenv('TOOL_CATALOG_CACHE', '0')
+    started = time.monotonic()
+    hits = tool_find('which repository', root=layer, roots=[project])
+    elapsed = time.monotonic() - started
+    assert any(hit['name'] == 'acme_ci_which' for hit in hits)
+    assert elapsed < 2.0, f'lexical find took {elapsed:.2f} s on a fixture catalog'
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='no /dev/zero')
