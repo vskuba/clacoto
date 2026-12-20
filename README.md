@@ -43,7 +43,7 @@ descriptions.
 
 - [`docs/getting_started.md`](docs/getting_started.md) — the full path: search over your own
   modules (`ToolFindProject` + `cct`), your tools side by side, recipes, statistics,
-  Claude Code hooks, reranker, and semantic search.
+  Claude Code hooks and semantic search.
 - [`docs/plugin.md`](docs/plugin.md) — plugins: `clacoto` (this layer) and the extension
    mechanism for plugins that depend on clacoto.
 - [`docs/ecosystem.md`](docs/ecosystem.md) — the base ← extensions architecture: the extension
