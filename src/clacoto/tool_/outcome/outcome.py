@@ -22,6 +22,7 @@ from clacoto.tool_.outcome.outcome_base import (
     OUTCOME_LOOK_MAX, OUTCOME_MODULE_TOKEN, OUTCOME_NOTE_FIELDS, OUTCOME_PLACEHOLDER,
     OUTCOME_PHRASE_MAX, OUTCOME_QUERIES_MAX, OUTCOME_TOOL_KINDS, OUTCOME_VALUE_PATTERNS,
     OutcomeRecord, outcome_base_avoid_tool as outcome_avoid_tool,
+    outcome_base_confirm as outcome_confirm,
     outcome_base_draft_explicit as outcome_draft_explicit,
     outcome_base_store_dirs as outcome_store_dirs,
     outcome_base_avoid_tool_keys as outcome_avoid_tool_keys,
@@ -46,9 +47,11 @@ def outcome_from_retro(project, retro_dict: dict, session: str = '') -> list:
     after a card's retro committed stray "records" — first three that stated nothing but a failed
     search, then a `hand_written` entry whose query was a code identifier): a RETRO-sourced entry
     is SIGNAL material for the decisions, recorded with the `signal` mark — its repeats count for
-    the create feed, and NONE of the retro entries ever promotes to a trusted committed record by
-    itself. What commits an intent is a real search plus a `--note` confirmation, the solver's own
-    statement in the MAIN session (`source: stated`), or two identical repeats from real searches;
+    the create feed, and no retro entry promotes to a trusted committed record by itself UNLESS
+    the line already names the solving tool (then `outcome_confirm` records the real tool run as a
+    confirmed kind-tool record through the normal settle path). Otherwise what commits an intent
+    is a real search plus a `--note` confirmation, the solver's own statement in the MAIN session
+    (`source: stated`), a later confirmed tool run, or two identical repeats from real searches;
     on top of that, a query that is not a natural-language need (identifier- or path-shaped) is
     refused at the automatic bars. Wiring the retro reader into dsh is a later card; this is
     the function it will call.
@@ -68,11 +71,20 @@ def outcome_from_retro(project, retro_dict: dict, session: str = '') -> list:
         return []
     root = dirs[0]
     out = []
+    catalog_cache: dict = {}
     for item in retro_dict.get('searched_not_found') or []:
         if not isinstance(item, dict) or not str(item.get('query') or '').strip():
             continue
         query = str(item['query']).strip()
         instead = str(item.get('what_i_did_instead') or '').strip()
+        tool = _retro_tool_name(item, instead, catalog_cache)
+        if tool:
+            # the retro already names the tool that solved it: a real tool run confirms the
+            # intent through the producer seam (the draft becomes trusted kind tool)
+            confirmed = outcome_confirm(query, tool, root=root, query=query, session=session)
+            if confirmed:
+                out.append(confirmed)
+                continue
         record = OutcomeRecord(outcome=outcome_phrase(query),
                                kind='own-code' if instead else 'answer-only',
                                do=[instead] if instead else [], queries=[query])
@@ -92,3 +104,44 @@ def outcome_from_retro(project, retro_dict: dict, session: str = '') -> list:
         out.append(outcome_draft_explicit(root, what, record.to_dict(), source='retro',
                                          session=session, signal=True))
     return out
+
+
+def _retro_tool_name(item: dict, instead: str, cache=None) -> str:
+    """The catalog tool a retro not-found line already names, or ''.
+
+    Search: retro names solving tool, confirm tool from retro, tool hint in what_i_did_instead
+
+    An explicit `tool` / `used_tool` field wins; otherwise a `cct <module>` / `python -m <module>`
+    invocation or a dotted module token is the tool, and a bare module stem is accepted when the
+    catalog knows exactly one module with that stem. Never guesses from generic prose, paths or
+    file names.
+    """
+    import re  # noqa: PLC0415
+    explicit = str(item.get('tool') or item.get('used_tool') or '').strip()
+    if explicit:
+        return explicit
+    if not instead:
+        return ''
+    from clacoto.tool_.outcome.outcome_base import (  # noqa: PLC0415
+        OUTCOME_DO_MODULE, OUTCOME_MODULE_TOKEN, _outcome_catalog_modules, _outcome_module_known)
+    match = OUTCOME_DO_MODULE.search(instead)
+    if match:
+        return match.group(1)
+    if cache is not None and 'modules' not in cache:
+        cache['modules'] = _outcome_catalog_modules(None)
+    modules = cache['modules'] if cache is not None else _outcome_catalog_modules(None)
+    tokens = re.findall(r'[A-Za-z_][A-Za-z0-9_.]*', instead)
+    file_ext = ('.py', '.md', '.json', '.txt', '.sh', '.yaml', '.yml', '.toml', '.lock', '.log')
+    for token in tokens:
+        if not OUTCOME_MODULE_TOKEN.match(token) or token.lower().endswith(file_ext):
+            continue
+        if _outcome_module_known(token, modules) or '.' in token:
+            return token
+    stems: dict = {}
+    for module in modules:
+        if '.' in module:
+            stems.setdefault(module.rsplit('.', 1)[-1], set()).add(module)
+    for token in tokens:
+        if len(token) > 5 and token in stems and len(stems[token]) == 1:
+            return next(iter(stems[token]))
+    return ''

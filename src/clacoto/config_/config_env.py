@@ -390,7 +390,7 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_MEMORY_SIMILARITY', 'the memory.similarity cosine floor: how close a '
                  'stored outcome must be to a new query to answer it by meaning (the shared '
                  'encoder); <= 0 — matching by meaning off; a non-number — the default',
-                 default='0.80', owner='tool_/outcome/outcome_match.py'),
+                 default='0.70', owner='tool_/outcome/outcome_match.py'),
     ConfigEnvVar('CLACOTO_SEARCH_FOUND_MIN_PERCENT', 'the search.found_min_percent top-hit '
                  'confidence floor: from this percent of the perfect hit for the query a search '
                  'line reads found (the hook shows a check); below it the weak band offers '

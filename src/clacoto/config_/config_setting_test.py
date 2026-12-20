@@ -23,7 +23,7 @@ from clacoto.config_.config_setting import (CLACOTO_SETTINGS_BASE, ConfigSetting
 def test_a_fresh_machine_needs_no_file(tmp_path, monkeypatch):
     """Nothing stored: every row answers its declared default, and no file exists yet."""
     path = _store(tmp_path, monkeypatch)
-    assert config_setting_get('memory.similarity', env={}) == 0.80
+    assert config_setting_get('memory.similarity', env={}) == 0.70
     row = config_setting_state(env={})['rows']['memory.similarity']
     assert row['source'] == 'default' and row['stored'] is None
     assert not path.exists()                       # sparse: defaults need no file at all
@@ -70,7 +70,7 @@ def test_a_stored_value_out_of_bounds_reads_the_default_and_flags(tmp_path, monk
                                 'values': {'memory.similarity': 5.0},
                                 'meta': {'memory.similarity': {'t': 1.0, 'who': 'junk'}}}),
                     encoding='utf-8')
-    assert config_setting_get('memory.similarity', env={}) == 0.80
+    assert config_setting_get('memory.similarity', env={}) == 0.70
     row = config_setting_state(env={})['rows']['memory.similarity']
     assert row['valid'] is False and row['source'] == 'default'
 
@@ -117,7 +117,7 @@ def test_a_batch_is_all_or_nothing(tmp_path, monkeypatch):
 def test_the_file_is_sparse_private_and_survives_unknown_keys(tmp_path, monkeypatch):
     """Only non-default values are stored, the file is 0600, and unknown keys keep their place."""
     path = _store(tmp_path, monkeypatch)
-    config_setting_set({'memory.similarity': 0.80}, env={})       # equal to the default
+    config_setting_set({'memory.similarity': 0.70}, env={})       # equal to the default
     assert json.loads(path.read_text(encoding='utf-8'))['values'] == {}   # ... so nothing stores
     path.unlink()
     path.write_text(json.dumps({'schema': 1, 'values': {'gone.plugin.mode': 'loud'},
@@ -192,7 +192,7 @@ def test_reset_lands_on_the_default_and_resets_the_meta(tmp_path, monkeypatch):
     answer = config_setting_reset('memory.similarity', who='dashboard', env={})
     assert answer['ok'] and answer['changed'][0]['reset'] is True
     assert answer['changed'][0]['source_after'] == 'default'
-    assert config_setting_get('memory.similarity', env={}) == 0.80
+    assert config_setting_get('memory.similarity', env={}) == 0.70
     assert 'memory.similarity' not in json.loads(path.read_text(encoding='utf-8'))['meta']
 
 
@@ -257,7 +257,7 @@ def test_the_cli_lists_gets_sets_and_resets(tmp_path, monkeypatch, capsys):
     _store(tmp_path, monkeypatch)
     assert config_setting_cli(['list'], apply=_spy([], [])) == 0
     out = capsys.readouterr().out
-    assert 'memory.similarity = 0.8 [default]' in out
+    assert 'memory.similarity = 0.7 [default]' in out
     assert 'tests.slots = 2 [default]' in out
     assert config_setting_cli(['set', 'report.refresh_s', '1200'], apply=_spy([], [])) == 0
     assert config_setting_cli(['get', 'report.refresh_s'], apply=_spy([], [])) == 0
@@ -311,7 +311,7 @@ def test_the_base_rows_are_the_seams_the_card_named():
                          'loop.create_min_days', 'loop.improve_min_occurrences',
                          'loop.archive_days'}
     assert rows['memory.similarity'].env == 'CLACOTO_MEMORY_SIMILARITY'
-    assert rows['memory.similarity'].default == 0.80
+    assert rows['memory.similarity'].default == 0.70
     assert rows['search.found_min_percent'].env == 'CLACOTO_SEARCH_FOUND_MIN_PERCENT'
     assert rows['search.found_min_percent'].default == 80.0
     assert rows['search.found_min_percent'].tab == 'memory'

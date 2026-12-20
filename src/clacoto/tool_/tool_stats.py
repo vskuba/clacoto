@@ -106,7 +106,10 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 35  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 36  # 36: memory rows in the Search report label by their own store
+                              #     project and include every configured project checkout with a
+                              #     memory store; drafts never count in `memory_answered`.
+                              # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines

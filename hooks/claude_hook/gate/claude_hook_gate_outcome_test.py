@@ -14,9 +14,9 @@ from clacoto.tool_.outcome.outcome import outcome_from_retro
 from clacoto.tool_.outcome.outcome_draft import outcome_draft_note
 
 QUERY = 'capture a screen'
-# The statement's own-code Do carries a command body (a `do_body` STOP), and a retro entry is a
-# signal either way — so the draft stays unconfirmed: the population the gate asks about.
-INSTEAD = 'ran cct clacoto.demo_.demo_tool by hand'
+# The statement stays a plain retro signal draft (it names no catalog tool, so it is not confirmed
+# away); the gate asks about this unconfirmed population.
+INSTEAD = 'wrote a script by hand'
 
 
 @pytest.fixture

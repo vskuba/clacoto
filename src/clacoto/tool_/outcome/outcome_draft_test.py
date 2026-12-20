@@ -500,7 +500,7 @@ def test_block_reason_and_once_only(repo):
     to its card (item 3) — the gate speaks under that card's own session, never the orchestrator's.
     (A retro statement is a signal draft since 21.12.2026 — never trusted by itself, always asked.)"""
     outcome_from_retro(repo, {'searched_not_found': [
-        {'query': 'block task', 'what_i_did_instead': 'ran cct clacoto.demo_.demo_tool by hand'}]},
+        {'query': 'block task', 'what_i_did_instead': 'wrote a script by hand'}]},
         session='continuous-card1')
     reason = D.outcome_draft_block(root=repo, session='continuous-card1')
     assert 'block task' in reason and 'cct find --note' in reason
@@ -517,11 +517,39 @@ def test_block_empty_when_nothing_and_tool_silent(repo):
     assert D.outcome_draft_block(root=repo) == ''
 
 
+def test_confirm_promotes_a_signal_draft_to_trusted_tool(repo):
+    """A later real tool run confirms the searched_not_found need: kind tool, trusted, signal spent."""
+    query = 'find the demo tool by intent'
+    outcome_from_retro(repo, {'searched_not_found': [
+        {'query': query, 'what_i_did_instead': 'wrote a script by hand'}]})
+    intent = outcome_intent_id(query)
+    assert S.outcome_store_trusted_one(repo, intent) is None
+    assert D.outcome_confirm(query, 'demo_.demo_tool', root=repo) == intent
+    record = S.outcome_store_trusted_one(repo, intent)
+    assert record and record['kind'] == 'tool' and record['do'] == ['cct demo_.demo_tool']
+    state = S.outcome_store_local_load(repo, intent)
+    assert state['source'] == 'confirmed' and state.get('trust') == 'confirmed'
+    assert not state.get('signal')
+
+
+def test_retro_naming_the_solving_tool_confirms_itself(repo):
+    """A retro line that already names the tool uses the same confirm seam instead of a stuck draft."""
+    query = 'run the demo tool now'
+    ids = outcome_from_retro(repo, {'searched_not_found': [
+        {'query': query, 'what_i_did_instead': 'ran cct demo_.demo_tool by hand'}]})
+    assert len(ids) == 1
+    record = S.outcome_store_trusted_one(repo, ids[0])
+    assert record and record['kind'] == 'tool'
+    assert record['do'] == ['cct demo_.demo_tool']
+    state = S.outcome_store_local_load(repo, ids[0])
+    assert state['source'] == 'confirmed' and not state.get('signal')
+
+
 def test_skip_marks_seen_not_trusted(repo):
     """`skip` marks the draft shown without writing a trusted record; the gate is silent afterwards.
     (A retro statement is a signal draft since 21.12.2026 — never trusted by itself, stays a draft.)"""
     outcome_from_retro(repo, {'searched_not_found': [
-        {'query': 'skip task', 'what_i_did_instead': 'ran cct clacoto.demo_.demo_tool by hand'}]})
+        {'query': 'skip task', 'what_i_did_instead': 'wrote a script by hand'}]})
     intent = outcome_intent_id('skip task')
     ok, text = D.outcome_draft_note('skip task', 'skip', root=repo)
     assert ok and 'skip' in text.lower()

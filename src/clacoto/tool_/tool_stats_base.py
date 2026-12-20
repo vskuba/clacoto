@@ -943,6 +943,57 @@ def _tool_stats_known_roots(root: str = '') -> list:
     return out
 
 
+def _tool_stats_memory_project_roots(root: str = '') -> list:
+    """Configured project checkouts that carry a `.clacoto/memory` store — the memory scope.
+
+    Search: configured project roots with memory, every project memory store, memory report scope
+
+    The registry (`_tool_stats_project_index`) knows the machine's checkouts; this keeps those
+    with a memory store (plus an explicit `CLACOTO_PROJECT_ROOT` and the collection root), resolved
+    by path so ten worktrees of one repository contribute one store. The collector labels each
+    row by its own store project, not by the layer/plugin bucket a plugin checkout may resolve to.
+    """
+    candidates = []
+    override = str(os.environ.get('CLACOTO_PROJECT_ROOT', '')).strip()
+    if override:
+        candidates.append(Path(override))
+    if root:
+        candidates.append(Path(root))
+    try:
+        index = _tool_stats_project_index(root or '')
+    except Exception:                      # noqa: BLE001 — discovery is context, never fatal
+        index = {}
+    candidates.extend(Path(path) for path, _state in index.values())
+    out, seen = [], set()
+    for one in candidates:
+        try:
+            path = Path(one).expanduser().resolve()
+        except OSError:
+            continue
+        key = str(path)
+        if key in seen or not (path / '.clacoto' / 'memory').is_dir():
+            continue
+        seen.add(key)
+        out.append(path)
+    return sorted(out, key=str)
+
+
+def _tool_stats_store_project_label(owner, root: str = '') -> str:
+    """The project bucket of a memory store: the store root's own folder name, never its layout.
+
+    Search: memory row project label, label memory by store project, plugin memory store label
+
+    The universal pool and the layer/plugin bucket are about machinery; a row listed from
+    `dashboard/.clacoto/memory` belongs to `dashboard` in the table even though the checkout is a
+    plugin (audit item 6). A home folder or an unreadable name falls back to the leftover bucket.
+    """
+    path = os.path.realpath(os.path.expanduser(str(owner or '').strip()))
+    name = os.path.basename(path.rstrip(os.sep))
+    if not name or name == os.sep or _tool_stats_is_home_label(name):
+        return TOOL_STATS_OTHER_BUCKET
+    return name
+
+
 def _tool_stats_root(root: str = '', project: str = '') -> str:
     """Project root: explicit, or the git top of the current folder; a worktree climbs to the main folder."""
     if root:

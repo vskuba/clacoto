@@ -6,9 +6,11 @@ learned memory virtual entry, wording variant finds the learned outcome, similar
 
 M1 wrote the OUTCOME pattern, M2 captured drafts and promoted the proven ones to trusted
 records. This is the read side: a search normalizes its query to the same intent id M1 uses,
-and when the project holds a trusted record for that intent the Outcome block is printed
-FIRST — marked "✓ learned", with Do/Look/Avoid/Guard — above the normal ranking. A draft only
-(the intent was seen but not proven) earns one grey line "last time (unconfirmed): …". The
+and when the project holds a trusted record for that intent the answer is printed
+FIRST — a tool/other-tool record as "from memory: <tool> ✓", an own-code/shell record honestly
+as "solved by hand before: <do>" — with Do/Look/Avoid/Guard above the normal ranking. A draft only
+(the intent was seen but not proven) earns one dimmed "prior attempt (draft): …" line and never
+counts as answered. The
 search never auto-executes anything: the block is advice, the ranking below is still computed
 fresh. No `.clacoto/` at the project root — nothing changes (the design's no-op).
 
@@ -34,8 +36,9 @@ M4 adds the wording variants (design §1 P1): every TRUSTED record becomes a vir
 of the SAME ranking corpus — its `Outcome:` phrase and all the query keys that led to it act as one
 Search line, scored by the normal scorer and judged by the normal verdict rules. No separate
 similarity engine, no new threshold. When the learned entry is the confident top hit and no exact
-(L1) record answers the query, the Outcome block prints first marked "✓ learned (similar: '…')" —
-the stored wording it reached. When the entry ranks but is not confident, one row "learned: <Outcome>"
+(L1) record answers the query, the Outcome block prints first with the answer label (a tool:
+`from memory: <tool> ✓`, a hand solve: `solved by hand before: <do>`) and the stored wording it
+reached noted; when the entry ranks but is not confident, one row "learned: <Outcome>"
 sits among the tools, never above a confident real tool. Drafts are not indexed (unproven), a record
 whose Do tool is gone is not indexed either, and the result-cache key carries the trusted records,
 so learning or forgetting invalidates the cache. The trusted records join the corpus inside
@@ -46,11 +49,14 @@ Card 2 (tool-loop, 21.12.2026) adds the meaning half of L2: when no exact intent
 lexical variant answers, `outcome_match_best` measures the query against the stored wordings of the
 trusted records through the ONE machine-wide search encoder (bge-m3, no second model), on a
 `memory.similarity` threshold (env `CLACOTO_MEMORY_SIMILARITY`, tiny accessor, the settings-store
-seam). Hand-solved outcomes (own-code/shell) never answer a repeat search by themselves — they feed
-retro and decisions. Memory stays per project; only outcomes solved with universal (layer) tools
-are mirrored into the machine pool and may answer in another project — project-tool ones never.
-The lexical key remains the fast exact path (L1), and the matcher is silent when no encoder
-answers: every old behaviour stands untouched.
+seam). Trusted hand-solved outcomes (own-code/shell) answer a repeated need too, labelled honestly
+`solved by hand before: <do>` and still feeding retro/decisions; drafts never answer as trusted.
+A short query also has a separate lexical/subset fallback (`outcome_match_subset`) for a one-two
+word need contained in a longer stored wording. Memory stays per project; only outcomes solved
+with universal (layer) tools are mirrored into the machine pool (scratch/sandbox roots never) and
+may answer in another project — project-tool ones never. The lexical key remains the fast exact
+path (L1), and the matcher is silent when no encoder answers and no short-query fallback hits:
+every old behaviour stands untouched.
 
 M5 makes the learned outcomes improve the tools (design §1 P5). Two read-side effects live here:
 * Redundancy — once the tool an other-tool record points at ranks confident for the record's queries
@@ -81,7 +87,9 @@ from clacoto.tool_.outcome.outcome import (OutcomeRecord, outcome_avoid_tool, ou
                                            outcome_intent_id, outcome_query_norm, outcome_render,
                                            outcome_stale_tools, outcome_stale_tools_all)
 from clacoto.tool_.outcome.outcome_match import (outcome_match_answers, outcome_match_best,
-                                                 outcome_match_pool_load, outcome_match_texts)
+                                                 outcome_match_pool_load,
+                                                 outcome_match_similarity, outcome_match_subset,
+                                                 outcome_match_texts)
 from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_ignore,
                                                  outcome_store_local_load, outcome_store_local_save,
                                                  outcome_store_lock, outcome_store_trusted_load,
@@ -467,11 +475,13 @@ def tool_find_memory_read(query, bases=None) -> dict:
     the top of the merged ranking AND the normal verdict calls it confident. When nothing lexical is
     confident, L2 also runs BY MEANING (tool-loop card 2): the shared embedding matcher
     (`outcome_match_best`, threshold `memory.similarity`) measures the query against every fresh,
-    non-redundant trusted record and against the machine's universal-outcome pool — a hit answers
-    `memory: 'similar'` with `score` and `pool` (the row came from another project's universal
-    outcome). No encoder, matching off, or nothing close → the lexical result stands. A draft only →
-    `memory: 'draft'` (the `record` still carries it, the row rendering does not hide it). No
-    `.clacoto/`, the off switch, or nothing found → `memory: 'none'`. `learn_fp` is the inventory
+    non-redundant trusted record (hand-solved ones included — they answer as `solved by hand
+    before`) and against the machine's universal-outcome pool — a hit answers `memory: 'similar'`
+    with `score`, `pool` and the short-query `fallback` flag. No encoder, matching off, or nothing
+    close → the lexical result stands (unless the separate short-query subset fallback hits). A
+    draft only → `memory: 'draft'` (the `record` still carries it, rendered as a dimmed prior
+    attempt, never counted as answered). No `.clacoto/`, the off switch, or nothing found →
+    `memory: 'none'`. `learn_fp` is the inventory
     fingerprint stored at learning (baselined on the first read when absent).
 
     Every answer counts one read of the record that spoke (M6): `_mark_read` writes the counters into
@@ -526,19 +536,19 @@ def tool_find_memory_read(query, bases=None) -> dict:
 
 
 def tool_find_memory_lines(read, found=(), verdict='', bases=None) -> list:
-    """The lines to print above the ranking: the learned block, the draft hint, the new-tool notice.
+    """The lines to print above the ranking: the learned answer, the draft hint, the new-tool notice.
 
-    Search: render the learned block, outcome block first, draft unconfirmed line, memory print,
+    Search: render the learned block, outcome block first, draft prior attempt line, memory print,
     learned similar block.
 
-    A trusted record → "✓ learned (search memory):" then `outcome_render` (Outcome/Kind/Do/Look/
+    A trusted record → `from memory: <tool> ✓` for a tool/other-tool answer, or `solved by hand
+    before: <do>` for an own-code/shell answer, then `outcome_render` (Outcome/Kind/Do/Look/
     Avoid/Guard), with a "new since last time" line first when a confident new tool outranks it. A
-    confident similar (M4) → "✓ learned (similar: 'the stored wording')" and the same block; one
-    reached from the universal pool (another project's outcome of a universal tool — card 2) is
-    honest about it: "✓ learned (shared: 'the stored wording')". A similar that only ranked has no
-    block — its voice is the row inside the list (`tool_find_memory_rows`). A draft → one grey line
-    "last time (unconfirmed): <Outcome> (<kind>)". None → no lines: the search output is exactly
-    what it was before memory existed.
+    confident similar (M4 / meaning) → the same answer label and block; one reached from the
+    universal pool is noted as shared after the label. A similar that only ranked has no block —
+    its voice is the row inside the list (`tool_find_memory_rows`). A draft → one dimmed line
+    "prior attempt (draft): <Outcome> (<kind>)", never counted as answered. None → no lines: the
+    search output is exactly what it was before memory existed.
     """
     memory = read.get('memory')
     if memory == 'trusted':
@@ -547,7 +557,7 @@ def tool_find_memory_lines(read, found=(), verdict='', bases=None) -> list:
         new = _new_since_last_time(read, found, verdict, bases)
         if new:
             lines.append(new)
-        lines.append('✓ learned (search memory):')
+        lines.append(_memory_answer_label(record))
         lines.append(outcome_render(record))
         if read.get('source') == 'chosen' or _memory_chosen(read.get('root'), read.get('intent')):
             lines.append('(from memory)')
@@ -555,20 +565,26 @@ def tool_find_memory_lines(read, found=(), verdict='', bases=None) -> list:
     if memory == 'similar':
         similar = read.get('similar') or {}
         if similar.get('confident'):
+            record = OutcomeRecord.from_dict(similar.get('record') or {})
+            lines = [_memory_answer_label(record)]
             wording = similar.get('matched') or similar.get('outcome') or ''
-            lead = 'shared' if similar.get('pool') else 'similar'
-            lines = [f"✓ learned ({lead}: '{wording}'):",
-                     outcome_render(OutcomeRecord.from_dict(similar.get('record') or {}))]
+            if similar.get('pool'):
+                lines.append(f"shared wording: '{wording}'")
+            elif similar.get('fallback'):
+                lines.append(f"short-query match: '{wording}'")
+            elif wording:
+                lines.append(f"matched wording: '{wording}'")
+            lines.append(outcome_render(record))
             if _memory_chosen(read.get('root'), similar.get('intent')):
                 lines.append('(from memory)')
             return lines
         if read.get('record'):                # a draft of the exact intent still tells its line
             record = OutcomeRecord.from_dict(read['record'])
-            return [f'last time (unconfirmed): {record.outcome} ({record.kind})']
+            return [f'prior attempt (draft): {record.outcome} ({record.kind})']
         return []
     if memory == 'draft':
         record = OutcomeRecord.from_dict(read['record'])
-        return [f'last time (unconfirmed): {record.outcome} ({record.kind})']
+        return [f'prior attempt (draft): {record.outcome} ({record.kind})']
     return []
 
 
@@ -618,7 +634,8 @@ def tool_find_memory_bench(root, query: str = MEMORY_BENCH_QUERY, bases=None) ->
 
     Writes trusted records into `root`'s store (a temp project in tests) and reads them back from
     inside that project (run with the cwd at `root` — the store and the search resolve there):
-    a fresh record surfaces as the "✓ learned" block first; a record whose Do tool is gone must not.
+    a fresh record surfaces as its answer block (`from memory` / `solved by hand before`) first; a
+    record whose Do tool is gone must not.
     The M4 rows rank for real: a Russian paraphrase of a learned English query must reach the record
     (the same corpus, the same scorer), an unrelated query must not reach any record, and a query a
     confident real tool answers must keep the learned row below that tool, not above it. The M5 rows
@@ -637,7 +654,7 @@ def tool_find_memory_bench(root, query: str = MEMORY_BENCH_QUERY, bases=None) ->
     outcome_store_trusted_save(root, intent, fresh)
     read = tool_find_memory_read(query, bases)
     lines = tool_find_memory_lines(read)
-    ok = read['memory'] == 'trusted' and bool(lines) and lines[0].startswith('✓ learned')
+    ok = read['memory'] == 'trusted' and bool(lines) and lines[0].startswith('from memory:')
     rows.append({'name': 'trusted learned block printed first', 'ok': ok,
                  'detail': f"memory={read['memory']}, first line={lines[0] if lines else '(none)'!r}"})
     stale = OutcomeRecord(outcome='Search the layer by intent', kind='tool',
@@ -646,7 +663,9 @@ def tool_find_memory_bench(root, query: str = MEMORY_BENCH_QUERY, bases=None) ->
     outcome_store_trusted_save(root, intent, stale)
     read = tool_find_memory_read(query, bases)
     lines = tool_find_memory_lines(read)
-    ok = read['memory'] != 'trusted' and not any('✓ learned' in line for line in lines)
+    ok = (read['memory'] != 'trusted'
+          and not any(line.startswith(('from memory:', 'solved by hand before', '✓ learned'))
+                      for line in lines))
     rows.append({'name': 'stale record ignored (not learned)', 'ok': ok,
                  'detail': f"memory={read['memory']}, gone={read['gone']}"})
 
@@ -728,7 +747,8 @@ def tool_find_memory_bench(root, query: str = MEMORY_BENCH_QUERY, bases=None) ->
         tool_find_memory_redundant_mark(root, mintent)
         read = tool_find_memory_read(mquery, mbases)
         ok = (shown_before and read['memory'] != 'trusted' and read.get('redundant')
-              and not any('✓ learned' in line for line in tool_find_memory_lines(read)))
+              and not any(line.startswith(('from memory:', 'solved by hand before', '✓ learned'))
+                          for line in tool_find_memory_lines(read)))
         rows.append({'name': 'redundant learned record stops being shown first', 'ok': ok,
                      'detail': f"shown before={shown_before}, memory={read['memory']}, "
                                f"redundant={read.get('redundant')}"})
@@ -767,15 +787,16 @@ def _memory_meaning(out, query, bases=None) -> None:
 
     The lexical key is the fast exact path; this answers when the need returns in different words.
     The candidates are the project's fresh, non-redundant trusted records (the M4 corpus already
-    filters both, staleness and redundancy included) minus the hand-solved kinds — an own-code or
-    shell outcome never answers a repeat search by itself (owner law 20.12.2026, it is create
-    material for the decisions feed) — plus the machine's universal pool: trusted outcomes of
-    OTHER projects whose Do steps name layer tools only. A project-tool record can never reach
-    this list from another project (it is never mirrored into the pool). The match runs through
-    `outcome_match_best` — the same single function the decisions merge uses; the threshold is
-    the `memory.similarity` setting. No store, no candidates (the common case — an unlearned
-    project pays nothing, the encoder is not even asked), the matcher switched off, no encoder
-    reachable, or nothing close → the caller's lexical result stands untouched.
+    filters both, staleness and redundancy included) — including trusted own-code/shell records,
+    which answer honestly as "solved by hand before" and stay create material for the decisions
+    feed — plus the machine's universal pool: trusted outcomes of OTHER projects whose Do steps
+    name layer tools only. A project-tool record can never reach this list from another project
+    (it is never mirrored into the pool). The match runs through `outcome_match_best` — the same
+    single function the decisions merge uses; the threshold is the `memory.similarity` setting.
+    When the cosine misses, a separate short-query lexical/subset fallback
+    (`outcome_match_subset`) may answer a one-two word need contained in a stored wording. No
+    store, no candidates (the common case — an unlearned project pays nothing, the encoder is not
+    even asked), the matcher switched off, or nothing close → the caller's lexical result stands.
     """
     if tool_find_memory_off() or not str(query or '').strip():
         return
@@ -806,13 +827,16 @@ def _memory_meaning(out, query, bases=None) -> None:
                 candidates.append((iid, wordings))
                 meta[iid] = (data, True)
     hit = outcome_match_best(query, candidates)
+    if not hit and outcome_match_similarity() > 0:
+        hit = outcome_match_subset(query, candidates)
     if not hit:
         return
     record, pooled = meta[hit['key']]
     out['memory'] = 'similar'
     out['similar'] = {'intent': hit['key'], 'outcome': str(record.get('outcome') or ''),
                       'record': record, 'matched': hit['matched'], 'confident': True,
-                      'score': round(hit['score'], 3), 'pool': pooled}
+                      'score': round(hit['score'], 3), 'pool': pooled,
+                      'fallback': bool(hit.get('fallback'))}
 
 
 def _matched_wording(query, record: dict) -> str:
@@ -974,3 +998,29 @@ def _memory_chosen(root, intent) -> bool:
         return state.get('source') == 'chosen'
     except Exception:                                      # noqa: BLE001 — a read must not break the render
         return False
+
+
+def _memory_answer_label(record) -> str:
+    """The first-line answer label of a trusted record: tool vs hand-solved, honest on both.
+
+    Search: from memory label, solved by hand before label, learned answer first line
+
+    Tool/other-tool records answer as `from memory: <tool> ✓` (the Do module when present, else
+    the first Do step or the Outcome phrase). Own-code/shell records answer as `solved by hand
+    before: <do>` — they count as answered-by-memory and still feed the decisions/create side.
+    Other trusted kinds keep the older learned label.
+    """
+    if record.kind in ('tool', 'other-tool'):
+        from clacoto.tool_.outcome.outcome_base import OUTCOME_DO_MODULE  # noqa: PLC0415
+        tool = ''
+        for step in record.do:
+            match = OUTCOME_DO_MODULE.search(step)
+            if match:
+                tool = match.group(1)
+                break
+        tool = tool or (record.do[0] if record.do else '') or record.outcome or record.kind or 'tool'
+        return f'from memory: {tool} ✓'
+    if record.kind in ('own-code', 'shell'):
+        do = record.do[0] if record.do else (record.outcome or record.kind or 'hand-solved')
+        return f'solved by hand before: {do}'
+    return '✓ learned (search memory):'

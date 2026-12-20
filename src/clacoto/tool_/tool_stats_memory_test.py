@@ -27,6 +27,8 @@ def only_temp_roots(monkeypatch):
     """
     monkeypatch.setattr('clacoto.tool_.tool_stats_base._tool_stats_known_roots',
                         lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats_memory._tool_stats_memory_project_roots',
+                        lambda root='': [])
 
 
 def test_no_store_anywhere_is_no_rows(tmp_path, only_temp_roots):
@@ -36,6 +38,22 @@ def test_no_store_anywhere_is_no_rows(tmp_path, only_temp_roots):
     items = {'memory': {}}
     assert tool_stats_memory_collect([], str(proj), items) == 0
     assert items['memory'] == {}
+
+
+def test_configured_project_roots_with_memory_are_scanned_and_labelled(tmp_path, monkeypatch):
+    """A configured checkout with a memory store appears without any event, under its own project name."""
+    here, other = tmp_path / 'here', tmp_path / 'acme-dashboard'
+    other.mkdir(parents=True)
+    monkeypatch.setattr('clacoto.tool_.tool_stats_base._tool_stats_known_roots', lambda root='': [])
+    monkeypatch.setattr('clacoto.tool_.tool_stats_base._tool_stats_project_index',
+                        lambda root='': {'acme-dashboard': (str(other), 'machinery')})
+    _seed(other, 'compact the event store', outcome='Compact with store_compact',
+          do='clacoto.tool_.store.store_compact')
+    items = {'memory': {}}
+    assert tool_stats_memory_collect([], str(here), items) >= 1
+    row = next(iter(items['memory'].values()))
+    assert row['project'] == 'acme-dashboard' and row['root'] == str(other)
+    assert row['outcome'] == 'Compact with store_compact'
 
 
 def test_seeded_records_become_rows_with_their_own_root(tmp_path):
@@ -122,7 +140,7 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 35
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 36
     sections = [section['id'] for section in model['sections']]
     assert 'search_memory' not in sections
     section = next(one for one in model['sections'] if one['id'] == 'search')

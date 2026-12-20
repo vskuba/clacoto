@@ -54,8 +54,8 @@ def test_a_reset_is_journalled_as_a_reset(tmp_path, monkeypatch):
     clacoto_settings_set({'memory.similarity': 0.90}, who='cli', env={})
     assert clacoto_settings_reset('memory.similarity', who='dashboard', env={})['ok']
     last = _events(journal)[-1]['payload']
-    assert last['reset'] is True and last['new'] == 0.80 and last['source'] == 'default'
-    assert config_setting_get('memory.similarity', env={}) == 0.80
+    assert last['reset'] is True and last['new'] == 0.70 and last['source'] == 'default'
+    assert config_setting_get('memory.similarity', env={}) == 0.70
 
 
 def test_a_journal_that_cannot_be_written_never_cancels_the_save(tmp_path, monkeypatch):

@@ -12,9 +12,11 @@ actions, which take the record's own `root` — a record of another project is e
 never in the one the page's server happens to sit in.
 
 Which projects: the ones the report already knows — the cwds of the window's searches, the collection
-root and the development roots of this checkout, each resolved to its MAIN checkout (a linked worktree
-shares its repository's store, `outcome_store_root`). No `.clacoto/` store — the project contributes
-nothing. Nothing here writes: the page's actions do, through the facade.
+root, the development roots of this checkout AND every configured project checkout that carries a
+`.clacoto/memory` store, each resolved to its MAIN checkout (a linked worktree shares its
+repository's store, `outcome_store_root`). Rows are labelled by the store's own project folder
+(a plugin checkout no longer collapses into the layer bucket). No `.clacoto/` store — the project
+contributes nothing. Nothing here writes: the page's actions do, through the facade.
 
 How often is a record read? From its machine-local state (the read side's `_mark_read`): `reads` with
 the exact/similar/draft split and the day of the last read. A committed pattern carries no counters,
@@ -25,8 +27,8 @@ evidence a search recorded, not this collector's guess about the catalog.
 import os
 from datetime import datetime
 
-from clacoto.tool_.tool_stats_base import (_tool_stats_bucket_for_label, _tool_stats_cwd_bucket,
-                                           _tool_stats_top_words)
+from clacoto.tool_.tool_stats_base import (_tool_stats_memory_project_roots,
+                                           _tool_stats_store_project_label, _tool_stats_top_words)
 
 # A row's `queries` are cut to this many wordings — the list is a hint at what reached the record,
 # not a transcript; the store itself keeps at most OUTCOME_QUERIES_MAX.
@@ -38,12 +40,13 @@ def tool_stats_memory_roots(events, root='') -> list:
 
     Search: memory store roots machine wide, which projects have learned outcomes, outcome stores to list
 
-    Same discovery the Recipes section uses for its saved recipes, plus the development roots (a
-    project with memory but no search in this window still shows what it learned). Each cwd resolves
-    through the recipes' own resolver to the MAIN checkout, so ten worktrees of one repository
-    contribute one store, and the list is deduplicated by that root. A path that cannot be resolved
-    or no longer exists is dropped: this list is read straight into the stores, so it holds only
-    directories that could hold one.
+    Same discovery the Recipes section uses for its saved recipes, plus the development roots and
+    the configured project checkouts with a `.clacoto/memory` store (a project with memory but no
+    search in this window still shows what it learned). Each cwd resolves through the recipes' own
+    resolver to the MAIN checkout, so ten worktrees of one repository contribute one store, and the
+    list is deduplicated by that root. A path that cannot be resolved or no longer exists is
+    dropped: this list is read straight into the stores, so it holds only directories that could
+    hold one.
     """
     from clacoto.tool_.recipe.tool_recipe_store import tool_recipe_store_root_of  # noqa: PLC0415
     cwds = {str(e.get('cwd')) for e in events or [] if e.get('cwd')}
@@ -52,6 +55,10 @@ def tool_stats_memory_roots(events, root='') -> list:
     try:
         from clacoto.tool_.tool_stats_base import _tool_stats_known_roots  # noqa: PLC0415
         cwds |= {str(one) for one in _tool_stats_known_roots(root or None)}
+    except Exception:  # noqa: BLE001 — the discovery is a bonus; the cwds alone are enough
+        pass
+    try:
+        cwds |= {str(one) for one in _tool_stats_memory_project_roots(root or '')}
     except Exception:  # noqa: BLE001 — the discovery is a bonus; the cwds alone are enough
         pass
     roots: dict = {}
@@ -91,10 +98,9 @@ def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = 
             found = tool_usage_memory_records(owner)
         except Exception:  # noqa: BLE001 — one unreadable store must not empty the page
             continue
-        # The store lives in a project root: the selector's rule decides which bucket it reports as,
-        # so a plugin's store and a legacy checkout do not grow entries of their own.
-        project = _tool_stats_cwd_bucket(owner, owner) or _tool_stats_bucket_for_label(
-            os.path.basename(owner.rstrip(os.sep)), root)
+        # Label by the store's own project folder (audit item 6): a plugin/dashboard store is
+        # its project's row, not the machinery bucket the checkout resolves to.
+        project = _tool_stats_store_project_label(owner, root)
         for one in found:
             record, state = one.get('record'), one.get('state') or {}
             intent = str(one.get('intent') or '')

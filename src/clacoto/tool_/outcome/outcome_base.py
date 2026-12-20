@@ -125,6 +125,12 @@ OUTCOME_DRAFT_STATED_SOURCES = ('stated', 'chosen')
 # state: repeats count for the create feed, promotion never.
 OUTCOME_RETRO_SIGNAL_SOURCES = ('retro',)
 
+# A real later tool run (the agent-as-reranker `chosen` capture, or a retro line that already names
+# the tool) confirms an intent: the draft becomes kind tool and earns trust at its first settle —
+# the same bar as a stated main-session outcome, with its own provenance so the page can tell them
+# apart. It is not a human `.note`; the producing tool call is the proof.
+OUTCOME_DRAFT_CONFIRMED_SOURCES = ('confirmed',)
+
 # A query that states no natural-language need: a code identifier (`_is_auth_401`), a module or
 # attribute address (`logs_auth._HTTP_401_RE`, `tool.run`) or a file path (`docs/guide.md`) is the
 # ANSWER pasted into the query slot — the shape a retro's `what` field leaves behind, not a need
@@ -749,6 +755,74 @@ def outcome_base_draft_explicit(root, query: str, record, source='stated', sessi
     return intent
 
 
+def outcome_base_confirm(intent, tool, root=None, query: str = '', worked: bool = True,
+                         session: str = '', source: str = 'confirmed') -> str:
+    """Confirm a later tool run for a searched_not_found intent — the draft becomes trusted kind tool.
+
+    Search: confirm a searched_not_found tool, outcome confirm interface, promote draft from a real
+    tool run, agent reranker chosen capture, no human note needed
+
+    The producer seam for the agent-as-reranker capture (and for a retro line that already names
+    the solving tool): `intent` may be an intent id or a query wording, `tool` a module address or
+    a full invocation (`cct ...` / `python -m ...`). The existing draft (or trusted record) is
+    re-shaped to kind `tool`, its Do set to the confirmed invocation, its signal ban spent, and
+    settled through the normal settle law with source `confirmed` — or `chosen` for the
+    agent-as-reranker pick, which keeps that provenance while using the same confirm path
+    (trusted at once, lint-gated, and a correction replaces a differing trusted record). Worked
+    False records the tool draft but cannot promote. Returns the intent id, or '' when there was
+    no store or nothing to confirm.
+    """
+    text = str(intent or '').strip()
+    tool_text = str(tool or '').strip()
+    if not text or not tool_text:
+        return ''
+    intent_id = text if re.fullmatch(r'[0-9a-f]{16}', text) else outcome_base_intent_id(text)
+    q = str(query or '').strip() or ('' if re.fullmatch(r'[0-9a-f]{16}', text) else text)
+    dirs = outcome_base_store_dirs(root)
+    if dirs is None:
+        return ''
+    root = dirs[0]
+    if ' ' in tool_text or tool_text.startswith(('cct ', 'python ', 'python3 ', '/', './')):
+        do = outcome_base_placeholders(tool_text)
+    else:
+        do = outcome_base_placeholders(f'cct {tool_text}')
+    if not do:
+        return ''
+    now = time.time()
+    src = source if source in ('confirmed', 'chosen') else 'confirmed'
+    try:
+        with outcome_base_store_lock(root, intent_id):
+            state = outcome_base_store_local_load(root, intent_id) or {}
+            base = state.get('record') or outcome_base_store_trusted_one(root, intent_id) or {}
+            if not q:
+                q = str(state.get('query') or (base.get('queries') or [''])[0] or '')
+            record = OutcomeRecord.from_dict(base)
+            if not record.outcome:
+                record.outcome = outcome_base_phrase(q or tool_text)
+            record.kind = 'tool'
+            record.do = [do]
+            if q:
+                record.queries = list(dict.fromkeys(list(record.queries) + [q]))
+            data = record.to_dict()
+            queries = list(dict.fromkeys((state.get('queries') or []) + ([q] if q else [])))
+            state.update({'intent': intent_id, 'query': q or record.outcome, 'record': data,
+                          'sig': _outcome_draft_sig(data), 'find_t': state.get('find_t') or now,
+                          'worked': bool(worked), 'final': True, 'shown': state.get('shown', False),
+                          'source': src, 'queries': queries[:OUTCOME_QUERIES_MAX], 't': now})
+            if session:
+                state['session'] = session
+            state.pop('signal', None)             # a real tool run spent the not-found signal
+            event_kind = _outcome_draft_settle(root, intent_id, state)
+            if not event_kind and not outcome_base_store_trusted_one(root, intent_id):
+                event_kind = 'memory.draft'
+            outcome_base_store_local_save(root, intent_id, state)
+    except OSError:
+        return ''
+    if event_kind:
+        _outcome_draft_journal(event_kind, intent_id, q or record.outcome, data)
+    return intent_id
+
+
 # ── implementation details ──
 
 def _outcome_steps(values) -> list:
@@ -879,7 +953,8 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
         return ''                             # a retro-sourced or not-found statement: repeats for
         # the decisions feed only — never the trusted store by itself (21.12.2026), not promoted,
         # and never a drift voice against a real record
-    stated = state.get('source') in OUTCOME_DRAFT_STATED_SOURCES
+    stated = (state.get('source') in OUTCOME_DRAFT_STATED_SOURCES
+              or state.get('source') in OUTCOME_DRAFT_CONFIRMED_SOURCES)
     trusted = outcome_base_store_trusted_one(root, intent)
     if trusted is not None:
         tsig = _outcome_draft_sig(trusted)
@@ -894,7 +969,9 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
             stops = [f for f in outcome_base_lint(record, root=root) if f['level'] == 'stop']
             if not stops and _outcome_draft_committable(record, state.get('query') or '') \
                     and outcome_base_store_trusted_save(root, intent, record):
-                state['trust'] = 'stated'
+                state['trust'] = ('confirmed'
+                                  if state.get('source') in OUTCOME_DRAFT_CONFIRMED_SOURCES
+                                  else 'stated')
                 return 'memory.trusted'
             return ''
         return ''
@@ -904,7 +981,9 @@ def _outcome_draft_settle(root, intent: str, state: dict) -> str:
         stops = [f for f in outcome_base_lint(record, root=root) if f['level'] == 'stop']
         if not stops and _outcome_draft_committable(record, state.get('query') or '') \
                 and outcome_base_store_trusted_save(root, intent, record):
-            state['trust'] = 'stated' if stated else 'repeats'  # the page tells an assertion from an inference
+            state['trust'] = ('confirmed'
+                              if state.get('source') in OUTCOME_DRAFT_CONFIRMED_SOURCES
+                              else ('stated' if stated else 'repeats'))  # the page tells an assertion from an inference
             return 'memory.trusted'
     return ''
 

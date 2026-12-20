@@ -43,13 +43,13 @@ def test_no_clacoto_is_a_noop(tmp_path, monkeypatch):
 
 
 def test_trusted_record_prints_the_learned_block_first(proj):
-    """A trusted record whose Do tool exists: the Outcome block, marked '✓ learned', comes first."""
+    """A trusted record whose Do tool exists: the from-memory answer comes first."""
     query = 'find a tool by intent in words'
     store.outcome_store_trusted_save(proj, outcome_intent_id(query), _record())
     read = mem.tool_find_memory_read(query)
     assert read['memory'] == 'trusted'
     lines = mem.tool_find_memory_lines(read)
-    assert lines[0].startswith('✓ learned')
+    assert lines[0] == 'from memory: tool_.tool_find ✓'
     body = '\n'.join(lines)
     assert 'Outcome: Search the layer by intent' in body
     assert 'Do:' in body and 'Look:' in body and 'Avoid:' in body and 'Guard:' in body
@@ -63,21 +63,22 @@ def test_stale_record_is_not_learned_and_marked_for_relearning(proj):
     read = mem.tool_find_memory_read(query)
     assert read['memory'] != 'trusted'
     assert read['gone'] == ['tool_.no_such_module_xyz'] and read['relearn'] is True
-    assert not any('✓ learned' in line for line in mem.tool_find_memory_lines(read))
+    assert not any(line.startswith(('from memory:', 'solved by hand before:'))
+                   for line in mem.tool_find_memory_lines(read))
     state = store.outcome_store_local_load(proj, intent)
     assert state and state.get('relearn') is True
 
 
 def test_draft_only_prints_one_unconfirmed_line(proj):
-    """A draft only (no trusted record): one grey 'last time (unconfirmed)' line, no learned block."""
+    """A draft only (no trusted record): one grey prior-attempt line, no learned block."""
     query = 'find a tool by intent in words'
     intent = outcome_intent_id(query)
     store.outcome_store_local_save(proj, intent, {'record': _record().to_dict(), 'intent': intent})
     read = mem.tool_find_memory_read(query)
     assert read['memory'] == 'draft'
     lines = mem.tool_find_memory_lines(read)
-    assert len(lines) == 1 and lines[0].startswith('last time (unconfirmed):')
-    assert '✓ learned' not in lines[0]
+    assert len(lines) == 1 and lines[0].startswith('prior attempt (draft):')
+    assert '✓' not in lines[0]
 
 
 def test_new_since_last_time_announces_a_confident_new_tool(proj):
@@ -92,7 +93,7 @@ def test_new_since_last_time_announces_a_confident_new_tool(proj):
     found = [{'name': 'acme_widget', 'weight': 9.0, 'coverage': 1.0}]
     lines = mem.tool_find_memory_lines(read, found, 'confident', bases)
     assert lines[0].startswith('new since last time: acme_widget')
-    assert any(line.startswith('✓ learned') for line in lines)
+    assert any(line == 'from memory: tool_.tool_find ✓' for line in lines)
 
 
 def test_off_switch_disables_memory_and_cache(proj, monkeypatch):
@@ -474,14 +475,17 @@ def test_stats_buckets_count_cache_and_memory_hits():
         {'kind': 'find.show', 't': now, 'session': 's', 'cwd': '/tmp/x',
          'payload': {'steps': [{'verdict': 'confident'}], 'cache': 'miss', 'memory': 'similar'}},
         {'kind': 'find.show', 't': now, 'session': 's', 'cwd': '/tmp/x',
+         'payload': {'steps': [{'verdict': 'confident'}], 'cache': 'miss', 'memory': 'draft'}},
+        {'kind': 'find.show', 't': now, 'session': 's', 'cwd': '/tmp/x',
          'payload': {'steps': [{'verdict': 'confident'}]}},          # an old record: no flags
     ]
     stats._tool_stats_journal_buckets(journal_events, data, items, recipes_path='', root='')
     bucket = next(iter(next(iter(data['search'].values())).values()))
-    assert bucket['cache_total'] == 3 and bucket['cache_hits'] == 1
-    assert bucket['memory_total'] == 3 and bucket['memory_trusted'] == 1
+    assert bucket['cache_total'] == 4 and bucket['cache_hits'] == 1
+    assert bucket['memory_total'] == 4 and bucket['memory_trusted'] == 1
     assert bucket['memory_similar'] == 1                           # M4: the similar half, apart
-    assert bucket['shown'] == 4                                  # every show counts in the denominator
+    assert bucket['memory_answered'] == 2                        # trusted + similar; a draft never answers
+    assert bucket['shown'] == 5                                  # every show counts in the denominator
 
 
 # ── the memory bench rows ──
@@ -523,7 +527,8 @@ def test_paraphrase_reaches_the_learned_record(proj, monkeypatch):
     assert read['similar']['matched'] == stored
     assert read['similar']['outcome'] == learned
     lines = mem.tool_find_memory_lines(read)
-    assert lines[0] == f"✓ learned (similar: '{stored}'):"
+    assert lines[0] == 'from memory: acme_.acme_widget ✓'
+    assert f"matched wording: '{stored}'" in lines
     assert f'Outcome: {learned}' in '\n'.join(lines)
     # the block above the list is the row's voice — the list itself stays the tools, row hidden
     shown = mem.tool_find_memory_rows(read, found, 'confident')
@@ -625,7 +630,7 @@ def test_exact_record_wins_and_its_row_stays_hidden(proj, monkeypatch):
     read = mem.tool_find_memory_read(query)
     assert read['memory'] == 'trusted' and read.get('similar') is None
     lines = mem.tool_find_memory_lines(read)
-    assert lines[0].startswith('✓ learned (search memory):')
+    assert lines[0] == 'from memory: acme_.acme_widget ✓'
     shown = mem.tool_find_memory_rows(read, found, 'confident')
     assert all(row.get('kind') != 'memory' for row in shown)   # own row hidden: the block is its voice
 
@@ -729,7 +734,8 @@ def test_meaning_paraphrase_answers_a_repeat_search(proj, monkeypatch, fake_enco
     assert similar['confident'] and similar['score'] >= 0.6 and not similar['pool']
     assert similar['matched'] == stored
     lines = mem.tool_find_memory_lines(read)
-    assert lines[0].startswith("✓ learned (similar: 'export the sales chart to png weekly')")
+    assert lines[0] == 'from memory: tool_.tool_find ✓'
+    assert "matched wording: 'export the sales chart to png weekly'" in lines
     assert 'Outcome: Export the weekly sales chart' in '\n'.join(lines)
 
 
@@ -767,8 +773,8 @@ def test_meaning_threshold_edge_and_off_switch(proj, monkeypatch, fake_encoder):
     assert mem.tool_find_memory_read(query)['memory'] == 'none'
 
 
-def test_meaning_hand_solved_never_answers(proj, monkeypatch, fake_encoder):
-    """An own-code outcome is retro and decisions material — it does not answer a repeat search."""
+def test_meaning_hand_solved_answers_with_honest_label(proj, monkeypatch, fake_encoder):
+    """A trusted own-code outcome answers a repeated need as hand-solved and stays create material."""
     mem.tool_find_memory_rank([])
     _meaning_env(monkeypatch, fake_encoder, similarity='0.4')
     stored = 'export the sales chart to png weekly'
@@ -776,7 +782,10 @@ def test_meaning_hand_solved_never_answers(proj, monkeypatch, fake_encoder):
                          do=['wrote scripts/export_chart.py'], queries=[stored])
     store.outcome_store_trusted_save(proj, outcome_intent_id(stored), hand)
     read = mem.tool_find_memory_read('export sales diagram as png every week')
-    assert read['memory'] == 'none' and not read['similar']
+    assert read['memory'] == 'similar' and read['similar']['confident']
+    lines = mem.tool_find_memory_lines(read)
+    assert lines[0] == 'solved by hand before: wrote scripts/export_chart.py'
+    assert 'Outcome: Wrote an export script' in '\n'.join(lines)
 
 
 def test_meaning_cross_project_rules(proj, tmp_path, monkeypatch, fake_encoder):
@@ -796,10 +805,28 @@ def test_meaning_cross_project_rules(proj, tmp_path, monkeypatch, fake_encoder):
     read = mem.tool_find_memory_read('save the live browser tab as png now')
     assert read['memory'] == 'similar' and read['similar']['pool'] is True
     assert read['similar']['matched'] == universal
-    assert mem.tool_find_memory_lines(read)[0].startswith("✓ learned (shared: '")
+    lines = mem.tool_find_memory_lines(read)
+    assert lines[0] == 'from memory: tool_.tool_find ✓'
+    assert lines[1].startswith("shared wording: '")
     miss = mem.tool_find_memory_read('audit the widget registry snapshot list')  # would hit, but the
     # project-tool record was never mirrored: the cross-project door stays closed for it
     assert miss['memory'] == 'none' and not miss['similar']
+
+
+def test_meaning_short_query_fallback_answers_below_floor(proj, monkeypatch, fake_encoder):
+    """A one-word repeat ("precheck") reaches a longer stored wording through the separate fallback."""
+    mem.tool_find_memory_rank([])
+    _meaning_env(monkeypatch, fake_encoder, similarity='0.99')
+    stored = 'precheck stops before merge'
+    store.outcome_store_trusted_save(proj, outcome_intent_id(stored),
+                                     _record(outcome='Precheck stops before merge',
+                                             queries=[stored]))
+    read = mem.tool_find_memory_read('precheck')
+    assert read['memory'] == 'similar'
+    assert read['similar']['confident'] and read['similar']['fallback'] is True
+    lines = mem.tool_find_memory_lines(read)
+    assert lines[0] == 'from memory: tool_.tool_find ✓'
+    assert any(line.startswith("short-query match: '") for line in lines)
 
 
 def _record(do='cct tool_.tool_find "<query>"', outcome='Search the layer by intent', queries=None):
@@ -815,6 +842,7 @@ def _meaning_env(monkeypatch, fake_encoder, similarity='0.6', pool_dir=None):
     monkeypatch.setattr(match, '_ENCODER', fake_encoder)
     monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', similarity)
     if pool_dir is not None:
+        monkeypatch.setattr(match, 'outcome_match_pool_root_allowed', lambda root: True)
         monkeypatch.setenv(match.OUTCOME_MATCH_POOL_ENV, str(pool_dir))
 
 

@@ -50,6 +50,7 @@ from clacoto.tool_.outcome.outcome_base import (
     OUTCOME_DRAFT_LAST, OUTCOME_DRAFT_PROMOTE, OUTCOME_DRAFT_PROMOTE_STATED,
     OUTCOME_DRAFT_STATED_SOURCES, OUTCOME_LOOK_MAX, OUTCOME_QUERIES_MAX, OUTCOME_STORE_FOLDER,
     OutcomeRecord,
+    outcome_base_confirm as outcome_confirm,
     outcome_base_draft_explicit, outcome_base_draft_explicit as outcome_draft_explicit,
     outcome_base_intent_id as outcome_intent_id, outcome_base_lint as outcome_lint,
     outcome_base_note_fields as outcome_note_fields, outcome_base_phrase as outcome_phrase,

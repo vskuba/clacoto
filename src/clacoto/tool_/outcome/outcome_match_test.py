@@ -1,10 +1,12 @@
 """The meaning matcher: the one shared function, the `memory.similarity` accessor, the wording
-cache, the owner laws (hand-solved never answers, universal pool only for layer-tool outcomes).
+cache, the owner laws (trusted hand-solved answers honestly, drafts never answer, universal pool
+only for layer-tool outcomes from real project roots).
 
 Every test pins an encoder (the isolation's fake — a bag of words, no model) or an injected
 counting wrapper; the machine-wide client is never spawned here. The pool goes to a temp dir
 through `CLACOTO_MEMORY_POOL_DIR`; the threshold through `CLACOTO_MEMORY_SIMILARITY`.
 """
+import json
 import math
 
 import pytest
@@ -62,6 +64,19 @@ def test_threshold_edge_counts_as_a_hit(fake):
                                 threshold=first['score'] + 1e-4, encoder=fake) is None
 
 
+def test_encode_returns_one_vector_per_input_even_with_duplicates():
+    """A repeated wording keeps its place in the result while the encoder sees it once."""
+    calls = []
+
+    def enc(texts):
+        calls.append(list(texts))
+        return [[float(len(t)), 1.0] for t in texts]
+
+    vectors = M.outcome_match_encode(['dup-one-9f3', 'dup-one-9f3', 'dup-two-9f3'], encoder=enc)
+    assert len(vectors) == 3 and vectors[0] == vectors[1]
+    assert calls == [['dup-one-9f3', 'dup-two-9f3']]
+
+
 def test_candidate_answers_by_its_closest_wording(fake, monkeypatch):
     """A record with several wordings is judged by the nearest one (query keys count, not just Outcome)."""
     monkeypatch.setenv(M.OUTCOME_MATCH_SIMILARITY_ENV, '0.6')
@@ -84,6 +99,22 @@ def test_empty_inputs_need_no_encoder(fake):
     assert M.outcome_match_best('', {'k': ['words']}, encoder=fake) is None
     assert M.outcome_match_best('words', {}, encoder=fake) is None
     assert M.outcome_match_best('words', {'k': ['words']}, threshold=0, encoder=fake) is None
+
+
+# ── the short-query lexical/subset fallback ──
+
+
+def test_short_query_subset_fallback_is_separate_and_testable():
+    """A one-two word need contained in a longer wording answers without the encoder; longer queries do not."""
+    hit = M.outcome_match_subset('precheck', {'i': ['precheck stops before merge']})
+    assert hit and hit['fallback'] is True and hit['key'] == 'i'
+    assert hit['matched'] == 'precheck stops before merge'
+    assert M.outcome_match_subset('precheck stops before merge',
+                                  {'i': ['precheck stops before merge']}) is None
+    assert M.outcome_match_subset('precheck', {'i': ['merge the release branch']}) is None
+    assert M.outcome_match_subset('precheck', {'i': ['precheck stops', 'precheck stops before merge']}
+                                  )['matched'] == 'precheck stops'
+    assert M.outcome_match_subset('', {'i': ['precheck']}) is None
 
 
 # ── the setting seam ──
@@ -165,15 +196,16 @@ def test_embeddings_cached_until_the_text_changes():
 # ── the owner laws: what may answer, what may travel ──
 
 
-def test_hand_solved_records_never_answer_themselves():
-    """own-code / shell outcomes feed retro and decisions, they do not answer a repeat search."""
+def test_trusted_hand_solved_records_answer_a_repeat():
+    """Trusted own-code / shell outcomes answer too (honest label on the read side); no wording — no."""
     assert M.outcome_match_answers(OutcomeRecord(outcome='Do it', kind='tool',
                                                  do=['cct demo_.demo run'], queries=['do it']))
     assert M.outcome_match_answers({'kind': 'other-tool', 'outcome': 'Use the other',
                                     'queries': ['use the other tool']})
-    assert not M.outcome_match_answers(OutcomeRecord(outcome='Wrote code', kind='own-code',
-                                                     do=['wrote a script'], queries=['wrote code']))
-    assert not M.outcome_match_answers({'kind': 'shell', 'outcome': 'Ran a command'})
+    assert M.outcome_match_answers(OutcomeRecord(outcome='Wrote code', kind='own-code',
+                                                 do=['wrote a script'], queries=['wrote code']))
+    assert M.outcome_match_answers({'kind': 'shell', 'outcome': 'Ran a command',
+                                    'queries': ['ran a command']})
     assert not M.outcome_match_answers({'kind': 'tool'})          # no wording at all: nothing to match
 
 
@@ -195,6 +227,7 @@ def test_pool_mirror_lifecycle(tmp_path, monkeypatch):
     record never enters, and a project reading the pool never sees its own rows twice."""
     pool = tmp_path / 'pool'
     monkeypatch.setenv(M.OUTCOME_MATCH_POOL_ENV, str(pool))
+    monkeypatch.setattr(M, 'outcome_match_pool_root_allowed', lambda root: True)
     root_a, root_b = tmp_path / 'proj-a', tmp_path / 'proj-b'
     intent_u = outcome_intent_id('search by meaning')
     intent_p = outcome_intent_id('audit the widget')
@@ -225,6 +258,7 @@ def test_pool_keeps_another_projects_row(tmp_path, monkeypatch):
     """Project B forgetting its record must not delete the row project A mirrored under one intent."""
     pool = tmp_path / 'pool'
     monkeypatch.setenv(M.OUTCOME_MATCH_POOL_ENV, str(pool))
+    monkeypatch.setattr(M, 'outcome_match_pool_root_allowed', lambda root: True)
     root_a, root_b = tmp_path / 'proj-a', tmp_path / 'proj-b'
     intent = outcome_intent_id('search by meaning')
     record = OutcomeRecord(outcome='Search by meaning', kind='tool',
@@ -234,6 +268,30 @@ def test_pool_keeps_another_projects_row(tmp_path, monkeypatch):
     assert (pool / f'{intent}.json').is_file()
     outcome_store_trusted_drop(root_a, intent)
     assert not (pool / f'{intent}.json').exists()
+
+
+def test_pool_rejects_scratch_sandbox_and_probe_roots(tmp_path, monkeypatch):
+    """A /tmp, DSH-temporary, sandbox or probe root neither mirrors into nor reads from the universal pool."""
+    pool = tmp_path / 'pool'
+    monkeypatch.setenv(M.OUTCOME_MATCH_POOL_ENV, str(pool))
+    assert not M.outcome_match_pool_root_allowed('/tmp/c-123/proj')
+    assert not M.outcome_match_pool_root_allowed('/home/user/.dsh/tmp/card/proj')
+    assert not M.outcome_match_pool_root_allowed('/tmp/clacoto-tests-sandbox-x/project')
+    assert not M.outcome_match_pool_root_allowed('/home/user/projects/probe/checkout')
+    assert M.outcome_match_pool_root_allowed('/home/user/projects/real')
+    root = tmp_path / 'proj'
+    intent = outcome_intent_id('search by meaning')
+    record = OutcomeRecord(outcome='Search by meaning', kind='tool',
+                           do=['cct tool_.tool_find "<query>"'], queries=['search by meaning'])
+    assert outcome_store_trusted_save(root, intent, record)
+    assert not (pool / f'{intent}.json').exists()                 # scratch project never mirrored
+    pool.mkdir(parents=True)
+    leaked = OutcomeRecord(outcome='Leaked', kind='tool',
+                           do=['cct tool_.tool_find "<query>"'], queries=['leaked need'])
+    leak_id = outcome_intent_id('leaked need')
+    (pool / f'{leak_id}.json').write_text(json.dumps(
+        {'project': '/tmp/leak/proj', 'record': leaked.to_dict()}), encoding='utf-8')
+    assert leak_id not in M.outcome_match_pool_load()
 
 
 def _cos(fake, a: str, b: str) -> float:

@@ -107,9 +107,12 @@ record with the `signal` mark (lead's law 21.12.2026, second half: the stray `bf
 through the `hand_written` line, a code identifier promoted by the old statement bar). A
 retro-sourced entry feeds the decisions' create proposals with its repeats and never becomes a
 trusted committed record by itself: the paths that commit an intent are a `--note` confirmation, a
-main-session statement, or two identical repeats from real searches (an empty claim and a
-code-shaped query are refused at the automatic bars on top of that). Wiring the
-retro reader into the agent host is a later card; this is the function it will call.
+main-session statement, two identical repeats from real searches, or `outcome_confirm(intent, tool)`
+— the producer seam for a later real tool run that confirms the need (and a retro line that already
+names the solving tool calls it directly). A confirmed draft becomes kind `tool`, spends its signal,
+and settles at the stated bar through the normal lint/trusted-save path, with provenance
+`source: confirmed`; no human note is needed. Wiring the retro reader into the agent host is a later
+card; this is the function it will call.
 
 ## 6. Storage and safety
 
@@ -129,9 +132,12 @@ the automatic capture and the confirmation gate off (the usage journal's own swi
 the project's memory (`tool_find_memory_read`):
 
 - **trusted** — a record whose Do tools all still exist in the catalog: the Outcome block is printed
-  FIRST, marked `✓ learned (search memory):` (`outcome_render`: Outcome/Kind/Do/Look/Avoid/Guard),
-  above the recipes and the ranking. The ranking below is still computed fresh; nothing auto-runs.
-- **draft only** — one grey line `last time (unconfirmed): <Outcome> (<kind>)` above the ranking.
+  FIRST, labelled by kind — a tool/other-tool answer as `from memory: <tool> ✓`, a trusted
+  own-code/shell answer honestly as `solved by hand before: <do>` — with `outcome_render`
+  (Outcome/Kind/Do/Look/Avoid/Guard), above the recipes and the ranking. The ranking below is still
+  computed fresh; nothing auto-runs.
+- **draft only** — one dimmed grey line `prior attempt (draft): <Outcome> (<kind>)` above the
+  ranking, never counted as answered (`memory_answered` counts trusted + similar only).
 - **none** — no `.clacoto/`, the off switch, or no record: the output is exactly what it was before
   memory existed.
 
@@ -184,8 +190,9 @@ and the normal verdict rules. Drafts are not indexed (unproven), stale records a
 search must not remember a tool that no longer exists), and records are per project, so the entries come
 from the project's own store only.
 
-- **Confident top** for a query with no exact record: the learned block prints first,
-  `✓ learned (similar: '<the stored query>'):` + the Outcome block (`memory: similar`).
+- **Confident top** for a query with no exact record: the learned block prints first, with the
+  kind label (`from memory: <tool> ✓` / `solved by hand before: <do>`) and a `matched wording:
+  '<the stored query>'` note + the Outcome block (`memory: similar`).
 - **Ranked, not confident**: one row among the tools, `learned: <Outcome>`, placed by weight — never above
   a real tool the verdict calls confident.
 - **No shared word**: the row scores nothing and stays out; the tools list is the list it always was (a
@@ -204,24 +211,32 @@ exact intent and no confident lexical variant answers, the read side asks the ma
 encoder: `outcome_match_best` embeds the new query and the stored wordings of every fresh,
 non-redundant trusted record (the Outcome phrase plus the query keys — the same lines the corpus
 indexes) and the closest-wording score that reaches `memory.similarity` answers with the learned
-block, `✓ learned (similar: '<matched wording>')` (the `score` and the `pool` flag ride along).
+block (the `score`, `pool` and `fallback` flags ride along). Trusted hand-solved records
+(`own-code`/`shell`) are candidates too; drafts are not. When the cosine misses, a separate
+short-query lexical/subset fallback (`outcome_match_subset`) lets a one-two word need contained in
+a longer stored wording answer (for example `precheck` inside `precheck stops before merge`).
 
 - **The setting.** `memory.similarity` is read through ONE accessor — `outcome_match_similarity()`:
-  env `CLACOTO_MEMORY_SIMILARITY` over the calibrated default **0.80**; ≤ 0 switches the channel off.
+  env `CLACOTO_MEMORY_SIMILARITY` over the calibrated default **0.70**; ≤ 0 switches the channel off.
   The shared settings store (a later card) plugs into this single accessor, nowhere else.
-- **The calibration** (read-only, the live journal of 21.12.2026: 148 same-session reworded `find`
-  pairs against 50,906 cross-session low-overlap negatives, bge-m3 int8 through the service):
+- **The calibration** (read-only, bge-m3 int8 through the shared service):
+  - Retro-miss set: 176 `searched_not_found` entries from 106 retro records + 358 distinct later
+    `find` wordings after their timestamps (18,728 item×query pairs). The label proxy treats a
+    later search as a repeat when it shares at least half of the shorter query's non-generic stem
+    tokens (124 positive pairs, 18,604 negatives):
 
-  | threshold | precision | recall |
-  |---|---|---|
-  | 0.70 | 0.51 | 0.93 |
-  | 0.80 | 0.90 | 0.66 |
-  | 0.88 | 0.98 | 0.28 |
+    | threshold | precision | recall |
+    |---|---|---|
+    | 0.65 | 0.909 | 0.323 |
+    | 0.70 | 0.950 | 0.153 |
+    | 0.75 | 1.000 | 0.048 |
+    | 0.80 | 1.000 | 0.032 |
 
-  The 0.80 floor wins the answer's place (a block printed first must not mislead); the hand-read
-  band 0.80–0.90 says the lexical oracle mislabeled most of its "false positives" — they are the
-  same need in the other language ("объяснить код" ↔ "explain code", 0.90), which is the point of
-  the channel.
+    The owner chose **0.70** (precision 0.950 / recall 0.153 on this proxy) and keeps the separate
+    short-query subset fallback for the partial repeats below the floor (11 of 24 strict-subset
+    pairs, including `precheck` vs `precheck stops before merge` at cosine 0.708).
+  - Prior paraphrase study (148 same-session reworded `find` pairs against 50,906 cross-session
+    low-overlap negatives): 0.70 → 0.51/0.93, 0.80 → 0.90/0.66, 0.88 → 0.98/0.28.
 - **The cache.** Vectors are kept per wording, keyed by (model tag, text hash) under
   `~/.cache/clacoto/memory-match/` — a changed wording hashes apart and re-encodes; invalidation is
   by content, never by stamps. A test-pinned encoder never touches the disk. Cold cost measured on
@@ -229,13 +244,15 @@ block, `✓ learned (similar: '<matched wording>')` (the `score` and the `pool` 
   spawn + model load + the whole first batch — **2.6 s**; a warm batch of the same store 0.95 s; a
   warm read encodes the query alone in ~15 ms. The service stays up
   `TOOL_SEMANTIC_SERVICE_IDLE_MIN` (15) minutes, so a working session pays the cold path once.
-- **The owner laws** (design §2) ride inside the channel, not around it: a hand-solved outcome
-  (`own-code`, `shell`) never answers a repeat search by itself — it feeds the retro and the
-  decisions (§9); memory stays per project — the meaning match sees the project's own trusted store
-  plus the **universal pool** (`~/.cache/clacoto/memory/universal/`, override
+- **The owner laws** (design §2 + lead 22.12.2026) ride inside the channel, not around it: a
+  TRUSTED hand-solved outcome (`own-code`, `shell`) answers a repeat search too, labelled honestly
+  `solved by hand before: <do>`, counted as answered, and kept as create-proposal material (§9);
+  drafts never answer. Memory stays per project — the meaning match sees the project's own trusted
+  store plus the **universal pool** (`~/.cache/clacoto/memory/universal/`, override
   `CLACOTO_MEMORY_POOL_DIR`), mirrored at trusted-save with outcomes whose Do steps name layer
-  tools only; a project-tool record never leaves its project, and forgetting removes its mirror.
-  A pool answer prints honestly: `✓ learned (shared: '<wording>')`.
+  tools only; a project-tool record never leaves its project, and `/tmp`, `~/.dsh/tmp`,
+  sandbox/probe roots are rejected in both sync and load. Forgetting removes a record's mirror.
+  A pool answer prints honestly with a `shared wording: '<wording>'` note.
 - **The same matcher groups the decisions' signals.** `tool_usage_decisions._merge_signals` folds a
   contributed signal whose tokens find no home into the nearest CREATE row through the very
   `outcome_match_best` when the report is not the light pending path — one need asked in different

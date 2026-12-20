@@ -23,16 +23,17 @@ process); a disk fault is silence — the cache is speed, never the answer.
 Owner law (design §2, approved 20.12.2026): memory is per project; an outcome solved with a
 UNIVERSAL tool may answer a repeat search in another project (mirrored into the machine's
 universal pool when the trusted record is written — `outcome_match_pool_sync`, called from
-`outcome_base_store_trusted_save`), a project-tool outcome never leaves its project; a hand-solved
-outcome (`own-code`, `shell`) never answers a repeat search by itself — it feeds the retro and the
-decisions side instead. When the encoder is unreachable or the threshold is switched off
+`outcome_base_store_trusted_save`), a project-tool outcome never leaves its project. A TRUSTED
+hand-solved outcome (`own-code`, `shell`) answers too, labelled honestly `solved by hand before`;
+drafts never answer. Scratch, sandbox and probe roots never travel through the pool. When the
+encoder is unreachable or the threshold is switched off
 (`memory.similarity` ≤ 0), the answer is None and every caller's lexical path stands alone.
 
 The setting `memory.similarity`: read by the tiny accessor `outcome_match_similarity()` — env
-`CLACOTO_MEMORY_SIMILARITY` over the default calibrated on the real journal (21.12.2026,
-precision 0.90 / recall 0.66 on same-session reword pairs against a no-shared-intent negative
-pool). The accessor is the seam: the shared settings store (a later card) plugs in between the
-env and the constant here, and no caller reads the setting anywhere else.
+`CLACOTO_MEMORY_SIMILARITY` over the settings store over the default. The owner set the default
+to 0.70 on the retro-miss calibration (precision 0.95 / recall 0.15 on the token-overlap label
+proxy); the separate short-query subset fallback covers the partial repeats below the floor.
+The accessor is the seam: no caller reads the setting anywhere else.
 """
 import hashlib
 import json
@@ -42,24 +43,34 @@ import time
 from pathlib import Path
 
 from clacoto.tool_.outcome.outcome_base import (
-    OutcomeRecord, outcome_base_stale_tools_all)
+    OutcomeRecord, outcome_base_query_norm, outcome_base_stale_tools_all)
 
 # The env name of the knob — declared in the registry row `memory.similarity` (rule 9 names this
 # file the reader; the store reads the variable, the tests set it).
 OUTCOME_MATCH_SIMILARITY_ENV = 'CLACOTO_MEMORY_SIMILARITY'
 
-# The default `memory.similarity`, calibrated read-only on the machine's real journal 21.12.2026
-# (bge-m3 int8 via the shared client): at 0.80 precision 0.898 / recall 0.655 on same-session
-# reword pairs vs cross-session low-overlap negatives; the sampled false positives were mostly
-# label noise (the same need in the other language), so the true precision is higher.
-OUTCOME_MATCH_SIMILARITY_DEFAULT = 0.80
+# The default `memory.similarity`: owner decision 22.12.2026 after the retro-miss calibration
+# (176 retro-miss items + 358 later find wordings, bge-m3 int8 via the shared client, token-overlap
+# label proxy): at 0.70 precision 0.950 / recall 0.153. The separate short-query subset fallback
+# covers the partial repeats below the floor; 0.80 stays available through the setting.
+OUTCOME_MATCH_SIMILARITY_DEFAULT = 0.70
 
 # Where the universal pool lives (tests and measurement point it elsewhere); unset — the machine cache.
 OUTCOME_MATCH_POOL_ENV = 'CLACOTO_MEMORY_POOL_DIR'
 
-# The kinds whose solver worked by hand — they never answer a repeat search by themselves
-# (owner law 20.12.2026): they are create-proposal material for the decisions feed instead.
+# The kinds whose solver worked by hand — a trusted record of these kinds still answers (owner law
+# 22.12.2026: honest `solved by hand before` label and the create feed stays), while a draft of any
+# kind never answers as trusted.
 OUTCOME_MATCH_HAND_KINDS = ('own-code', 'shell')
+
+# The short-query lexical/subset fallback: the query's normalized tokens all appear in a stored
+# wording. It is separate from the cosine floor (`memory.similarity`) and judged on its own tests.
+OUTCOME_MATCH_SHORT_MAX_WORDS = 2
+
+# Pool hygiene: no scratch/sandbox/probe root may write to or be read from the universal pool.
+OUTCOME_MATCH_POOL_SKIP_PREFIXES = ('/tmp/', '/var/tmp/', '/dev/shm/', '/private/tmp/')
+OUTCOME_MATCH_POOL_SKIP_MARKERS = ('/.dsh/tmp/', 'clacoto-tests-sandbox', '/pytest-', 'pytest-of-',
+                                   '/sandbox/', '/probe/')
 
 # The vector cache file under the machine cache; the disk bound (entries, insertion-trimmed).
 OUTCOME_MATCH_VECTORS_REL = ('clacoto', 'memory-match', 'vectors.npz')
@@ -104,19 +115,20 @@ def outcome_match_texts(record) -> list[str]:
 
 
 def outcome_match_answers(record) -> bool:
-    """Whether this record may answer a repeat search by itself: a hand-solved outcome may not.
+    """Whether this record may answer a repeat search by meaning: any TRUSTED record with wording.
 
-    Search: own code outcome never answers a repeat search, which records answer by meaning,
-    hand-solved outcome feeds decisions only
+    Search: own code outcome answers a repeated need, which records answer by meaning,
+    hand-solved outcome solved by hand label, draft never answers
 
-    The owner law (20.12.2026): an `own-code` or `shell` outcome says the intent was solved by
-    hand — as a search answer that is a crutch, as retro and decisions material it is the create
-    signal. A tool / other-tool / web / subagent / answer-only record states an answer, so it may
-    speak again through a meaning match (a trusted record of its own exact intent is unaffected —
-    that is the L1 fast path, not a meaning match).
+    The owner law (22.12.2026): a TRUSTED `own-code` or `shell` outcome answers a repeated need
+    too — the read side labels it honestly `solved by hand before: <do>`, counts it as
+    answered-by-memory, and it remains create-proposal material for the decisions feed. Tool /
+    other-tool / web / subagent / answer-only records state an answer as before. Drafts are not
+    passed to this predicate at all (the corpus and pool hold trusted records only); a record
+    without any wording still cannot answer.
     """
     record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record or {})
-    return record.kind not in OUTCOME_MATCH_HAND_KINDS and bool(outcome_match_texts(record))
+    return bool(outcome_match_texts(record))
 
 
 def outcome_match_shareable(record) -> bool:
@@ -137,6 +149,32 @@ def outcome_match_shareable(record) -> bool:
         return False
     from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT
     return not outcome_base_stale_tools_all([data], [TOOL_CATALOG_ROOT])[0]
+
+
+def outcome_match_pool_root_allowed(root) -> bool:
+    """Whether a project root may mirror/read universal outcomes: no scratch, sandbox or probe root.
+
+    Search: universal pool rejects tmp project, pool hygiene sandbox root, never share scratch outcomes
+
+    The universal pool is machine-wide and read by every project; a record learned in `/tmp`,
+    the DSH temporary tree, a test sandbox or a probe tree is not a real project's knowledge and must never
+    travel. The check reads the resolved path's shape (it needs no file to exist), so callers can
+    apply it before any write.
+    """
+    raw = str(root or '').strip()
+    if not raw:
+        return False
+    path = os.path.realpath(os.path.expanduser(raw)).replace('\\', '/').rstrip('/') or '/'
+    home = os.path.realpath(os.path.expanduser('~')).replace('\\', '/').rstrip('/')
+    if path == '/' or path == home:
+        return False
+    for prefix in OUTCOME_MATCH_POOL_SKIP_PREFIXES:
+        if path == prefix.rstrip('/') or path.startswith(prefix):
+            return False
+    probe = path + '/'
+    if any(marker in probe or marker in path for marker in OUTCOME_MATCH_POOL_SKIP_MARKERS):
+        return False
+    return True
 
 
 def outcome_match_pool_dir() -> Path | None:
@@ -171,7 +209,7 @@ def outcome_match_pool_sync(root, intent: str, record=None) -> None:
     pattern is the fresher answer.
     """
     directory = outcome_match_pool_dir()
-    if directory is None or not intent:
+    if directory is None or not intent or not outcome_match_pool_root_allowed(root):
         return
     path = directory / f'{intent}.json'
     try:
@@ -227,8 +265,11 @@ def outcome_match_pool_load(exclude_root=None) -> dict:
             continue
         if not isinstance(payload, dict) or not payload.get('record'):
             continue
-        if own and str(payload.get('project') or '') == own:
+        owner = str(payload.get('project') or '')
+        if own and owner == own:
             continue
+        if not outcome_match_pool_root_allowed(owner):
+            continue                                  # a scratch/sandbox/probe row never travels
         out[path.stem] = payload['record']
     return out
 
@@ -252,12 +293,14 @@ def outcome_match_encode(texts, encoder=None) -> list | None:
     if enc is None:
         return None
     tag = str(getattr(enc, 'model_tag', 'anon'))
-    keep, missing = [], []
-    for text in dict.fromkeys(str(t or '') for t in texts or []):
+    keep, missing, queued = [], [], set()
+    for raw in texts or []:
+        text = str(raw or '')
         key = (tag, hashlib.sha1(text.encode('utf-8')).hexdigest())
-        if key not in _VECTORS:
-            missing.append((key, text))
         keep.append(key)
+        if key not in _VECTORS and key not in queued:
+            queued.add(key)
+            missing.append((key, text))
     if missing:
         if tag != 'anon' and _pool_uses_disk(enc):
             _load_disk(tag)
@@ -347,6 +390,44 @@ def outcome_match_best(query: str, candidates, threshold=None, encoder=None) -> 
         score = _cosine(vectors[0], vector)
         if score >= threshold and (best is None or score > best['score']):
             best = {'key': key, 'score': score, 'matched': text}
+    return best
+
+
+def outcome_match_subset(query: str, candidates) -> dict | None:
+    """The short-query lexical/subset fallback: every query word appears in a stored wording.
+
+    Search: short query memory match, subset fallback precheck, one word query stored phrase
+
+    Separate from the embedding cosine and its `memory.similarity` floor: a one- or two-word need
+    ("precheck") is a subset of a longer wording ("precheck stops before merge") even when the
+    cosine is 0.708, below the default 0.70 floor. The candidate shape is the same as `outcome_match_best`
+    ({key: text-or-[texts]}); the answer is `{key, score, matched, fallback: True}` or None. The
+    score is the share of the stored wording's tokens covered by the query (the shortest matching
+    wording wins), so a prompt with more context is still preferred. No encoder is called.
+    """
+    words = outcome_base_query_norm(query).split()
+    if not words or len(words) > OUTCOME_MATCH_SHORT_MAX_WORDS:
+        return None
+    if isinstance(candidates, dict):
+        items = list(candidates.items())
+    else:
+        items = [pair if isinstance(pair, (tuple, list)) and len(pair) == 2
+                 else (pair, '') for pair in candidates or []]
+    best: dict | None = None
+    for key, wordings in items:
+        one = [wordings] if isinstance(wordings, str) else list(wordings or [])
+        for text in one:
+            text = str(text or '').strip()
+            if not text:
+                continue
+            tokens = outcome_base_query_norm(text).split()
+            if not tokens or len(tokens) < len(words):
+                continue
+            if not all(word in tokens for word in words):
+                continue
+            score = len(words) / len(tokens)
+            if best is None or score > best['score']:
+                best = {'key': key, 'score': score, 'matched': text, 'fallback': True}
     return best
 
 

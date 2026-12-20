@@ -382,25 +382,8 @@ def _learn_chosen(pending: dict, choice: dict, session: str) -> str:
         return ''
     root = str(pending.get('cwd') or '').strip()
     try:
-        from clacoto.tool_.outcome.outcome import OutcomeRecord, outcome_phrase
-        from clacoto.tool_.outcome.outcome_draft import outcome_draft_explicit
-        from clacoto.tool_.outcome.outcome_store import outcome_store_dirs
-        dirs = outcome_store_dirs(root or None)
-        if dirs is None:
-            return ''
-        real_root = str(dirs[0])
-        record = OutcomeRecord(outcome=outcome_phrase(query), kind='tool',
-                               do=[f'cct {module}'], queries=[query])
-        previous = os.getcwd()
-        try:
-            if root and Path(root).is_dir():
-                os.chdir(root)
-            return outcome_draft_explicit(real_root, query, record.to_dict(),
-                                          source='chosen', session=session)
-        finally:
-            try:
-                os.chdir(previous)
-            except OSError:
-                pass
+        from clacoto.tool_.outcome.outcome import outcome_confirm
+        return outcome_confirm(query, module, root=root or None, query=query,
+                               session=session, source='chosen')
     except Exception:                                      # noqa: BLE001 — memory is an improvement, not a gate
         return ''
