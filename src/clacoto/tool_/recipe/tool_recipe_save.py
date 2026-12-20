@@ -428,8 +428,8 @@ def _tool_recipe_step(raw: str) -> dict | None:
 def _tool_recipe_search_finds(task: str, steps: list[dict], roots) -> bool:
     """Whether the current search finds this chain: every step function — in the top-3 of its step.
 
-    The task is run through `tool_find_steps` with a probe (tool_find plus the reranker if
-    it is on — a stricter order, an honest check): every recipe step is matched with the
+    The task is run through `tool_find_steps` with a probe (`tool_find` over the roots): every
+    recipe step is matched with the
     closest output step by word overlap, and the step function is looked for among the
     top-3 hits. All steps covered — the search does the recipe work itself, the write is
     only noise; any step outside the top-3 — the recipe carries something new and is saved.
@@ -451,35 +451,13 @@ def _tool_recipe_search_finds(task: str, steps: list[dict], roots) -> bool:
 
 
 def _tool_recipe_probe_search(roots) -> callable:
-    """The check probe: `tool_find` over the given roots and, if the reranker is on, its order."""
+    """The check probe: `tool_find` over the given roots."""
     from clacoto.tool_.tool_find import tool_find
 
     def search(text: str, limit: int = 8) -> list[dict]:
-        found = tool_find(text, limit=limit, roots=list(roots))
-        reranked = _tool_recipe_rerank_probe(text, found)
-        return reranked if reranked is not None else found
+        return tool_find(text, limit=limit, roots=list(roots))
 
     return search
-
-
-def _tool_recipe_rerank_probe(query: str, found: list[dict]) -> list[dict] | None:
-    """Reorder the probe hits with the reranker: on and available — a new order, otherwise `None`."""
-    try:
-        from clacoto.ai_.ai_llm_rerank import ai_llm_rerank, ai_llm_rerank_enabled
-        if not ai_llm_rerank_enabled() or not found:
-            return None
-        texts = [f"{item.get('name', '')} ({item.get('where', '')}) — {item.get('summary', '')}"
-                 for item in found]
-        scored = ai_llm_rerank(query, texts)
-    except Exception:
-        return None  # the reranker broke the probe — the check works on the lexical order
-    if scored is None:
-        return None
-    ordered = [found[index] for index, _ in sorted(scored, key=lambda pair: -pair[1])
-               if isinstance(index, int) and 0 <= index < len(found)]
-    seen = {id(item) for item in ordered}
-    ordered += [item for item in found if id(item) not in seen]  # in case of an incomplete answer
-    return ordered
 
 
 def _tool_recipe_match_step(text: str, result_steps: list[dict]) -> dict | None:

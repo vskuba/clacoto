@@ -574,7 +574,7 @@ printed on top of the `tool_find` output — and of the flat search, and of the 
 the project entry (§6); the lexical output and the semantic top-up (§6.3) stay below as they were.
 
 ```text
-recipes (reranker):
+recipes:
   ℞ jira-memory-comment  (score 0.98) — open a Jira task, check in memory what is known, add a comment
     1. open the task → src/clacoto/jira_/<file>.py:<function>
     2. what is known about the task — agent memory in Redis → <file>.py:<function>
@@ -625,10 +625,10 @@ searched under each root; the step is marked dead when it is found nowhere.
 The search — the union of two lists (deduplication by `id`): lexical — by the task, phrases, and
 step texts (the same tokenizer, IDF, and synonyms as `tool_find`); semantic — `bge-m3` embeddings
 of the task with phrases (the model and cache — as in §6.3, cache `~/.cache/tool_recipe/recipes.npz`).
-Order: if the reranker is on (`LLM_RERANK_API_URL`) — rerank by the line "Task: … Steps: …",
-otherwise RRF-merge of the two lists (k=60). The top-3 go into the output (`TOOL_RECIPE_TOP`) with
-a threshold: rerank ≥ 0.2; for RRF — presence in the top-5 of any of the lists. The header honestly
-names the order: "recipes (reranker):" or "recipes (without a reranker):".
+Order: RRF-merge of the two lists (k=60). The top-3 go into the output (`TOOL_RECIPE_TOP`) with a
+threshold: presence in the top-5 of any of the lists. The header is `recipes:`; there is no
+external reranker in the recipe path (the Claude Code agent chooses from numbered tool choices,
+§6.5).
 
 Writing — through the CLI; it prints the path of the trusted record in the memory store:
 
@@ -649,46 +649,69 @@ the file has no function with such a name; the file does not parse — the step 
 the recipe does not disappear silently — a broken link is visible and honest. The price of the
 check — one AST parse of the file per shown recipe, with a cache per process; the full catalog of
 the root is not built for liveness. Turn off the block entirely: `TOOL_RECIPE=0`. Any failure
-inside the block (liveness, embeddings, reranker) — the block is silently skipped, one line in
+inside the block (liveness, embeddings) — the block is silently skipped, one line in
 stderr; the search works as before. The project has no saved recipe (no `.clacoto/memory/` record and
 no legacy `.recipe/` file) — the block costs nothing: no code, no model, no walk.
 
-## 6.5. Reranker line: "best (reranker):"
+## 6.5. The agent chooses: numbered choices and outcomes
 
-The lexical order of the output is not reordered (the §6.3 rule) — but which of the already found
-candidates best fits the query, the reranker decides. Under each step line of the chain (§6.1),
-under the flat output of `tool_find`, and under the flat output of the project entry (§6) one
-additive line is printed:
+There is no external reranker in search. The Claude Code agent is the reranker: the hook prints a
+numbered choice list and captures the pick mechanically on the next tool call. The universal
+`ai_/ai_llm_rerank.py` client stays in the tree as an optional accelerator for other callers, but
+nothing in search or its journal imports it.
 
-```text
-  best (reranker): logs_/logs_rollout.py:logs_rollout  (score 1.00)
-  best (reranker): db_/db_query.py:db_query  (score 0.93)  = matches the first line
-```
+The choices are printed when the search result is **weak** or **ambiguous**, and never replace
+the result line: a confident, unambiguous answer lists nothing. Two settings on Settings →
+"Search & memory" control it:
 
-The line is **only an addition**: the output above it is printed as before; no order changes; the
-mark "= matches the first line" says that the reranker confirmed the lexical peak, did not replace
-it. The reranker's query — the text of the step (not the whole task); candidates — the already
-counted lexical findings of the caller (the top ten) and the semantic top-up of §6.3, merged
-without duplicates by name; there are no repeat searches. Steps are reranked in parallel: a
-measurement on a live run — ~0.2–0.3 s for the whole package of steps, the goal ≤ 0.5 s per step
-with room.
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `search.ambiguous_margin` | `1.5` | the lead ratio: a runner-up exists and `top_weight < margin × runner_up_weight` — ambiguous, even when the top passed the confident floor |
+| `search.choices_k` | `3` | how many top candidates are listed as numbered choices |
 
-The candidate document — "address:name. first docstring line. Search: …" (the same format the
-benchmark measures against): the address gives the file a name, the docstring — the meaning,
-"Search:" — the words by which the finding is called.
-
-Benchmark on 32 lines of DEV tasks: chain accuracy 72% → 88% with rerank per step (per step — the
-best of the three measured variants; the reranker over the whole chain at once gave 28%, the
-context of the whole task — 78%, both not taken). Settings — as the reranker service in general:
-`LLM_RERANK_API_URL`, `LLM_RERANK_API_KEY`, `LLM_RERANK_TIMEOUT` (default 3.0 s). Turn off the
-line: `TOOL_FIND_RERANK=0`; the service is not set or is down — there are no lines at all, any
-failure inside the line is silently skipped (one line in stderr); the search works as before.
-
-When the reranker believes nobody, the line honestly says so:
+A result below the found floor stays `→ not found ⚠` (never a ✓), but its candidates are still
+listed instead of a dead end. The block is compact: one line per choice — number, tool/function
+label, one-line description, and the ready run line (`cct <module>`) — followed by one instruction:
 
 ```text
-  best (reranker): no suitable tool  (best score 0.41)
+1. browser_capture_shot — take a page screenshot — run: cct browser_.browser_capture_shot
+2. browser_click — click an element — run: cct browser_.browser_click
+3. browser_open — open a page — run: cct browser_.browser_open
+pick one of these and run it, or reply that none fits
 ```
+
+The human sees the numbered lines in the `PostToolUse` hook `systemMessage` (indented under the
+search line); the agent gets the same block in `hookSpecificOutput.additionalContext` with
+`hookEventName: "PostToolUse"`. The hook does not pick on the agent's behalf, does not spawn a
+model or a subprocess, and makes no network call: the choice happens in the agent's normal next
+step.
+
+**Capture.** The hook writes a pending choice state for the session beside the show journal
+(`pending-<session>.json`, with the search id, query, cwd and choices). The next Bash call's tool
+usage reader (`tool_usage_bash.py`) parses the command's runs and imports, including
+`cct <module>` lines the normal run parser skips. When one names a listed choice (module,
+function, or its where/label), the pending state is closed with a `find.choice` journal event:
+
+```text
+payload: search_id, query, outcome: "chosen:<tool>", tool, name, run, cwd
+```
+
+The event shares the search's `search_id` with the `find.show` record, so one id threads the
+whole decision. A new search closes an older pending choice as `none_fit`; the Stop hook (and
+UserPromptSubmit) closes any still-open pending choice as `none_fit` when no listed tool was used
+— that is the miss signal for the tool loop. The miss registry (`tool_missing`, §6.7) also gets
+the `none_fit` step.
+
+**Memory.** A `chosen` outcome is trusted at once (`outcome_base.py`, `OUTCOME_DRAFT_STATED_SOURCES`)
+and stored as an outcome record whose Do is `cct <module>`. The next similar query reads it from
+memory: the learned block names that tool and says `(from memory)` (`tool_find_memory.py`). The
+`none_fit` outcome is a miss signal, not a learned answer.
+
+**Journal compatibility.** `find.show` steps now carry `choices` and `ambiguous` (and the record
+`search_id`, `choices`, `ambiguous`, `verdict`); no `reranker`, `reranker_score`, or
+`reranker_none` fields are written. Old journal records that still have those fields parse and
+render without them — the fields are ignored. Statistics (model version 33) counts `chosen` and
+`none_fit` per day and project and ships the per-search choice rows to the dashboard.
 
 ## 6.6. Show journal: search writes, hook shows
 
@@ -700,15 +723,16 @@ there is no parsing of someone else's output by regularities at all; the hook re
 - **Search writes** (`src/clacoto/tool_/tool_find_journal.py`): every real search — a chain of steps
   (§6.1, the project entry without `--flat`) or a flat output (`tool_find --flat`) — appends one
   JSON line to `~/.cache/claude_recipe_show/recipes.jsonl`. Fields: `t` (unix time), `session`
-  (session number of the console), `cwd`, `kind` (`chain`|`flat`), `query`, `steps` — `text` of the
-  step, `lexical` with weight `lexical_score` (the lexical peak), `reranker` and `reranker_score`
-  (or `null`), `reranker_none` (the reranker believed no candidate), `affinity_moved`, `weak`, `verdict` (`confident`|`weak`|`none` — the verdict of the top hit,
-   `tool_find_confidence` over the same weights the list shows);
+  (session number of the console), `cwd`, `kind` (`chain`|`flat`), `query`, `search_id`, `choices`,
+  `ambiguous`, `verdict`, `steps` — `text` of the step, `lexical` with weight `lexical_score`
+  (the lexical peak), `choices` (the numbered choices of a weak/ambiguous step) and `ambiguous`,
+  `affinity_moved`, `weak`, `verdict` (`confident`|`weak`|`none` — the verdict of the top hit,
+  `tool_find_confidence` over the same weights the list shows);
   `saved_recipe` — `title` + `similarity`, or `null`. The record is assembled from what the search
-  already counted: the reranker is not called a second time, the inventory is not rebuilt.
+  already counted: no external reranker is called, the inventory is not rebuilt.
   `TOOL_USAGE_OFF=1` — the journal does not write; a write failure is silent (the journal has no
   right to hold the search); the file — 0600. Read: `tool_find_journal_load(path=None, session='', since=0.0)`.
-  A step with `reranker_none` is also appended to the miss registry — `tool_missing`, §6.7.
+  A step with verdict `none` is also appended to the miss registry — `tool_missing`, §6.7.
 - **Hook shows** (`hooks/claude_hook/claude_hook_recipe_show.py`, `PostToolUse` on Bash): records
   of its own session, fresher than the cursor `~/.cache/claude_recipe_show/cursor-<session>`, in
   one `systemMessage` field (up to 8 recipes, beyond — `… N more`; a recipe — up to 15 lines, the
@@ -718,11 +742,11 @@ there is no parsing of someone else's output by regularities at all; the hook re
   the weight over the floor, and either the query words covered — for a one-word query, whose
   cover promises nothing, at a 1.1 lead — or at least half the words covered at a 1.5 lead
   over the runner-up), `?` yellow — **weak**, a candidate was shown but the query was not
-  answered, `— nothing found` red — **none**;
-  the first tool's `✓` is yellow when the reranker called another; `→` — the arrow to the
-  choice (orange); `↺` — the step moved by affinity; the reranker believed nobody —
-  `→ no suitable tool`; `(w 13.3)` — the weight of the top finding, `(w …; 0.95)` — with
-  the reranker score beside it. The show is one-shot: after the show the cursor at the time of the
+  answered, `— nothing found` red — **none**; `→ not found ⚠` when a candidate's weight is below
+  the found floor; `→` — the arrow to the choice (orange); `↺` — the step moved by affinity;
+  `(w 13.3)` — the weight of the top finding. A weak or ambiguous search adds the numbered
+  choices and the instruction (also in `hookSpecificOutput.additionalContext` for the agent,
+  §6.5). The show is one-shot: after the show the cursor at the time of the
   last shown record; the next call is silent; the exit code is always `0`; its own error — a silent
   skip. The color is turned off by `CLAUDE_RECIPE_SHOW_COLOR=0`; the color does not get into the
   journal. The session table that shows the recipes graduated with the session machinery —
@@ -737,9 +761,10 @@ not drop the reading; a cursor write failure is silent — the show will then re
 
 ## 6.7. Miss registry: `tool_missing` — what was searched and not found
 
-A search miss (`reranker_none`) drowns in the show journal: there a line per search, and "not found"
-is one field inside. Without context a miss is useless: "send a callback again" says nothing about
-what the human was doing. `src/clacoto/tool_/tool_missing.py` gives each miss step a separate line in
+A search miss (a step with verdict `none`, or a closed choice with `none_fit`) drowns in the show
+journal: there a line per search, and "not found" is one field inside. Without context a miss is
+useless: "send a callback again" says nothing about what the human was doing.
+`src/clacoto/tool_/tool_missing.py` gives each miss step a separate line in
 `~/.cache/tool_usage/missing.jsonl` — the same directory as the `tool_usage` journal, the same
 switch `TOOL_USAGE_OFF`; the path is changed by `TOOL_MISSING_FILE`:
 
@@ -749,8 +774,10 @@ switch `TOOL_USAGE_OFF`; the path is changed by `TOOL_MISSING_FILE`:
 | `project` | the project basename: git toplevel from cwd; no git — the cwd basename |
 | `query`, `step` | the whole query and the text of the miss step |
 | `lexical`, `lexical_score` | the lexical peak and its weight — **if** there were (an empty output — null) |
-| `reranker`, `reranker_score` | the reranker believed nobody; the score of the refusal |
 | `context` | the last human utterance before the search, ≤400 characters, in one line |
+
+Old registry rows with `reranker` / `reranker_score` still read; those fields are ignored and no
+new row writes them.
 
 The journal writes itself: `tool_find_journal_add` calls `tool_missing_add` only when the record
 has a miss. The transcript is read by the tail (`claude_hook_transcript_rows`); without a miss it

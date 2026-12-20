@@ -112,8 +112,9 @@ OUTCOME_DRAFT_PROMOTE = 2
 OUTCOME_DRAFT_PROMOTE_STATED = 1
 
 # Draft sources whose outcome is a main-session statement, not an inference and not a retro
-# signal (see OUTCOME_DRAFT_PROMOTE_STATED, OUTCOME_RETRO_SIGNAL_SOURCES).
-OUTCOME_DRAFT_STATED_SOURCES = ('stated',)
+# signal (see OUTCOME_DRAFT_PROMOTE_STATED, OUTCOME_RETRO_SIGNAL_SOURCES). `chosen` is the
+# agent's pick of a listed search choice — a main-session decision, trusted at once.
+OUTCOME_DRAFT_STATED_SOURCES = ('stated', 'chosen')
 
 # Draft sources whose provenance is a card's retro block. A RETRO-SOURCED entry is SIGNAL material
 # for the decisions — searched_not_found AND hand_written alike, with content or without: none of

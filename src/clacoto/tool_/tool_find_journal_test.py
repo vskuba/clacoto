@@ -1,12 +1,12 @@
 """Search journal tests: writing one search, reading by session and time, writing from the entries.
 
 The journal is data, not text: the hook shows the session the new lines and moves its cursor, so
-here the record shape is checked (the kind, the choice steps, the reranker, the saved recipe), the
-silence of the switch and of write failures, the read filters — and that every text entry of the
-search leaves the record itself, without a call to the hook.
+here the record shape is checked (the kind, the choice steps, the numbered choices, the saved
+recipe), the silence of the switch and of write failures, the read filters — and that every text
+entry of the search leaves the record itself, without a call to the hook.
 
-No network, no models and no live reranker are called: the record entries run under
-`TOOL_FIND_RERANK=0`, the journal — under `tmp_path`, and the tests do not touch the home cache at all.
+No network, no models and no reranker are called: the journal lives under `tmp_path`, and the
+tests do not touch the home cache at all.
 """
 import json
 import os
@@ -24,14 +24,12 @@ RECIPES = 'recipes.jsonl'  # the journal name in tests: the fixture below sets i
 
 
 def test_chain_record_holds_kind_query_steps_and_recipe():
-    """The chain record: the kind, the query, the choice steps (the top find, the reranker, the shift) and the top of the recipe."""
+    """The chain record: the kind, the query, the choice steps (the top find, the choices, the shift) and the top of the recipe."""
     result = {
         'steps': [
-            {'text': 'check the rollout in prod', 'found': [{'name': 'db_query', 'weight': 1.7}], 'moved': False,
-             'rerank': {'head': 'logs_/logs_rollout.py:logs_rollout', 'score': 1.0, 'none': False, 'same': True}},
-            {'text': 'look at errors in the logs', 'found': [{'name': 'logs_count'}], 'moved': True,
-             'rerank': {'head': 'logs_/logs_errors.py:logs_errors', 'score': 0.88, 'none': False, 'same': False}},
-            {'text': 'write a comment in Jira', 'found': [], 'moved': False, 'rerank': None},
+            {'text': 'check the rollout in prod', 'found': [{'name': 'db_query', 'weight': 1.7}], 'moved': False},
+            {'text': 'look at errors in the logs', 'found': [{'name': 'logs_count'}], 'moved': True},
+            {'text': 'write a comment in Jira', 'found': [], 'moved': False},
         ],
         'saved_recipe': {'title': 'check the rollout and write in Jira', 'similarity': 0.42}}
     query = 'check the rollout in prod, then look at errors in the logs'
@@ -44,52 +42,59 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert record['query'] == query
     assert record['session'] == 's-journal' and record['cwd'] == os.getcwd()
     assert abs(record['t'] - time.time()) < 60          # the write time is not a string and not a date
+    assert record['search_id']
     assert record['steps'][0] == {'text': 'check the rollout in prod', 'lexical': 'db_query',
-                                  'lexical_score': 1.7, 'reranker': 'logs_rollout', 'reranker_score': 1.0,
-                                  'reranker_none': False, 'affinity_moved': False, 'weak': True,
+                                  'lexical_score': 1.7, 'affinity_moved': False, 'weak': True,
                                   'verdict': 'none',      # weight 1.7 is below the weak/found floor
-                                  'cache': 'miss', 'memory': 'none'}
-    assert record['steps'][1]['reranker'] == 'logs_errors' and record['steps'][1]['affinity_moved'] is True
+                                  'cache': 'miss', 'memory': 'none',
+                                  'choices': [_choice('db_query')], 'ambiguous': False}
+    assert record['steps'][1]['affinity_moved'] is True
+    assert record['steps'][1]['choices'] == [_choice('logs_count')]
     assert record['steps'][2] == {'text': 'write a comment in Jira', 'lexical': None, 'lexical_score': None,
-                                  'reranker': None, 'reranker_score': None,
-                                  'reranker_none': False, 'affinity_moved': False, 'weak': True,
+                                  'affinity_moved': False, 'weak': True,
                                   'verdict': 'none',      # no findings at all
-                                  'cache': 'miss', 'memory': 'none'}
+                                  'cache': 'miss', 'memory': 'none',
+                                  'choices': [], 'ambiguous': False}
     assert record['cache'] == 'miss' and record['memory'] == 'none'   # record-level flags (M3)
+    assert record['choices'] == [_choice('db_query'), _choice('logs_count')]
+    assert record['verdict'] == 'none' and record['ambiguous'] is False
     assert record['saved_recipe'] == {'title': 'check the rollout and write in Jira', 'similarity': 0.42}
+    assert 'reranker' not in record['steps'][0] and 'reranker_score' not in record['steps'][0]
 
 
 def test_flat_record_is_one_step_holding_the_query():
-    """The flat search: the kind `flat`, one step — the query itself, the top of the finds and the reranker's pick for the same query."""
+    """The flat search: the kind `flat`, one step — the query itself, the top of the finds and the numbered choices."""
     hits = [{'name': 'browser_capture_shot'}, {'name': 'browser_open'}]
-    rerank = {'head': 'browser_/browser_capture_shot.py:browser_capture_shot', 'score': 0.95,
-              'none': False, 'same': True}
 
-    assert journal.tool_find_journal_flat('take a page screenshot', hits, rerank=rerank)
+    assert journal.tool_find_journal_flat('take a page screenshot', hits)
 
     record, = journal.tool_find_journal_load()
 
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_FLAT
     assert record['query'] == 'take a page screenshot'
     assert record['steps'] == [{'text': 'take a page screenshot', 'lexical': 'browser_capture_shot',
-                                'lexical_score': None, 'reranker': 'browser_capture_shot', 'reranker_score': 0.95,
-                                'reranker_none': False, 'affinity_moved': False, 'weak': True,
+                                'lexical_score': None, 'affinity_moved': False, 'weak': True,
                                 'verdict': 'weak',        # the fake top carries no weight — no reason to trust it
-                                'cache': 'miss', 'memory': 'none'}]
+                                'cache': 'miss', 'memory': 'none',
+                                'choices': [_choice('browser_capture_shot'), _choice('browser_open')],
+                                'ambiguous': False}]
+    assert record['choices'] == [_choice('browser_capture_shot'), _choice('browser_open')]
     assert record['saved_recipe'] is None                 # there was no recipe — null, not an empty dict
 
 
-def test_reranker_that_believed_no_one_is_remembered():
-    """The reranker believed no candidate: the choice is gone (`null`), but the mark and the score are in place."""
-    rerank = {'head': None, 'score': 0.05, 'none': True, 'same': False}
+def test_ambiguous_search_lists_its_choices():
+    """A close top and runner-up are ambiguous: the step lists them with the lead marker."""
+    hits = [{'name': 'first', 'weight': 30.0, 'coverage': 1.0},
+            {'name': 'second', 'weight': 25.0, 'coverage': 1.0}]
 
-    journal.tool_find_journal_flat('something new', [{'name': 'db_query'}], rerank=rerank)
+    journal.tool_find_journal_flat('choose a page tool', hits)
 
-    step, = journal.tool_find_journal_load()[0]['steps']
+    record, = journal.tool_find_journal_load()
+    step, = record['steps']
 
-    assert step == {'text': 'something new', 'lexical': 'db_query', 'lexical_score': None, 'reranker': None,
-                    'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False, 'weak': True,
-                    'verdict': 'weak', 'cache': 'miss', 'memory': 'none'}
+    assert step['ambiguous'] is True
+    assert [choice['name'] for choice in step['choices']] == ['first', 'second']
+    assert record['ambiguous'] is True
 
 
 def test_empty_flat_search_still_writes_its_query():
@@ -99,9 +104,9 @@ def test_empty_flat_search_still_writes_its_query():
     record, = journal.tool_find_journal_load()
 
     assert record['steps'] == [{'text': 'an unclear query', 'lexical': None, 'lexical_score': None,
-                                'reranker': None, 'reranker_score': None,
-                                'reranker_none': False, 'affinity_moved': False, 'weak': True,
-                                'verdict': 'none', 'cache': 'miss', 'memory': 'none'}]
+                                'affinity_moved': False, 'weak': True,
+                                'verdict': 'none', 'cache': 'miss', 'memory': 'none',
+                                'choices': [], 'ambiguous': False}]
 
 
 def test_weak_search_is_remembered_as_a_miss():
@@ -152,17 +157,19 @@ def test_step_fields_survive_junk():
     """A step is not a dict and the fields are wrong: the record keeps its shape, the extra bypasses, a missing field is empty."""
     journal.tool_find_journal_add('query', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
                                   ['junk', None, {'text': 42, 'lexical': 'a_:b_tool',
-                                                   'reranker_score': 'not a number', 'affinity_moved': 'yes'}])
+                                                  'reranker_score': 'not a number', 'affinity_moved': 'yes'}])
 
     steps = journal.tool_find_journal_load()[0]['steps']
-    empty = {'text': '', 'lexical': None, 'lexical_score': None, 'reranker': None, 'reranker_score': None,
-             'reranker_none': False, 'affinity_moved': False, 'weak': False, 'verdict': 'confident',
-             'cache': 'miss', 'memory': 'none'}
+    empty = {'text': '', 'lexical': None, 'lexical_score': None,
+             'affinity_moved': False, 'weak': False, 'verdict': 'confident',
+             'cache': 'miss', 'memory': 'none', 'choices': [], 'ambiguous': False}
 
     assert steps[0] == empty and steps[1] == empty       # not a dict — a step without a shape, but the line is there
-    assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'lexical_score': None, 'reranker': None,
-                        'reranker_score': None, 'reranker_none': False, 'affinity_moved': True, 'weak': False,
-                        'verdict': 'confident', 'cache': 'miss', 'memory': 'none'}
+    assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'lexical_score': None,
+                        'affinity_moved': True, 'weak': False,
+                        'verdict': 'confident', 'cache': 'miss', 'memory': 'none',
+                        'choices': [], 'ambiguous': False}
+    assert 'reranker' not in steps[2] and 'reranker_score' not in steps[2]
 
 
 def test_saved_recipe_without_title_is_dropped():
@@ -261,7 +268,7 @@ def test_load_skips_garbage_lines_and_missing_file(tmp_path):
 
 
 def test_flat_cli_writes_a_flat_record(monkeypatch):
-    """The flat entry (`--flat`) leaves the record itself: the kind `flat`, the query, the top of finds, the reranker off."""
+    """The flat entry (`--flat`) leaves the record itself: the kind `flat`, the query, the top of finds."""
     monkeypatch.setenv(tf_module.TOOL_FIND_ROOTS_ENV, str(_project(Path.cwd())))
 
     tf_module.tool_find_main(['one-off', 'database', 'query', '--flat'])
@@ -273,7 +280,7 @@ def test_flat_cli_writes_a_flat_record(monkeypatch):
     step, = record['steps']
 
     assert step['text'] == 'one-off database query' and step['lexical'] == 'db_query'
-    assert step['reranker'] is None and step['reranker_score'] is None   # the reranker is turned off by the measurement
+    assert 'reranker' not in step and 'reranker_score' not in step       # no external reranker in the record
     assert record['saved_recipe'] is None                                # no recipe found in the project
 
 
@@ -339,12 +346,11 @@ def test_load_merges_journal_with_legacy_fallback(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _journal_to_tmp(tmp_path, monkeypatch):
-    """The journal goes under tmp_path, into an empty directory and without a reranker: the home cache and the network bypass."""
+    """The journal goes under tmp_path, into an empty directory: the home cache and the network bypass."""
     path = tmp_path / RECIPES
     monkeypatch.setattr(journal, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(path))
     monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
-    monkeypatch.setenv('TOOL_FIND_RERANK', '0')            # the entries write without a trip to the service
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's-journal')
     monkeypatch.delenv(tf_module.TOOL_FIND_ROOTS_ENV, raising=False)
     monkeypatch.chdir(tmp_path)
@@ -352,6 +358,12 @@ def _journal_to_tmp(tmp_path, monkeypatch):
 
 
 # ── implementation details: below the public ones (code_rules.md, §3) ──
+
+def _choice(name: str) -> dict:
+    """The choice a bare fake finding becomes: name, label, tool, empty description and run line."""
+    return {'name': name, 'label': name, 'tool': name, 'where': '', 'summary': '',
+            'run': f'cct {name}'}
+
 
 def _project(base: Path) -> Path:
     """A project directory with `src/` and docstrings for the test queries: the inventory is small, the search is fast."""

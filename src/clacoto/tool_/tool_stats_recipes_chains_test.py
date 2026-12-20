@@ -421,9 +421,9 @@ def test_hide_queries_reduces_and_merges_search_phrases():
 # ── fixtures ──
 
 def _step(text, tool, score=None, verdict=None, weak=False):
-    s = {'text': text, 'lexical': tool, 'reranker': tool, 'weak': weak}
+    s = {'text': text, 'lexical': tool, 'weak': weak}
     if score is not None:
-        s['reranker_score'] = score
+        s['lexical_score'] = score
     if verdict is not None:
         s['verdict'] = verdict
     return s

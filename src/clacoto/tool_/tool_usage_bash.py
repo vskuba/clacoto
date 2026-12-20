@@ -56,6 +56,7 @@ _CD = re.compile(r'(?:^|[;&|(\s])cd\s+([^\s;&|)]+)')
 _BIN_PREFIX = '(?:' + '|'.join(re.escape(d) + '/' for d in (CLACOTO_DIR, CLACOTO_LEGACY_DIR)) + ')?'
 _BIN_CALL = re.compile(rf'(?:(?<=^)|(?<=[\s;&|(])){_BIN_PREFIX}bin/([\w.+-]+)')     # .clacoto/ and the former project_ai/
 _CCT_CALL = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))(?:\S*/)?cct(?=\s|$)')             # the `cct` entry — bare or with a path
+_CCT_MODULE = re.compile(r'(?:(?<=^)|(?<=[\s;&|(]))(?:\S*/)?cct\s+([A-Za-z_][\w.]*)')  # `cct <module>` — a listed search choice
 _SEGMENT = re.compile(r'(?:^|&&|\|\||[;|(\n])\s*((?:\w+=\S*\s+)*)([\w./~-]+)')
 _SCRIPT_IMPORT = re.compile(r'^from\s+([\w.]+)\s+import\s+main', re.M)
 _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
@@ -66,6 +67,18 @@ _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
 # bin script) stopped being seen by the python-shebang rule alone and vanished from the journal.
 _VENV_BIN_PATH = re.compile(r'^(.*)/\.?venv/bin/[^/]+$')
 _SHIM_EXEC = re.compile(r'(?m)^\s*(?:env\s+)?exec\s+\S')
+
+
+def tool_usage_bash_cct_modules(command: str) -> list:
+    """The modules a Bash command runs through the `cct` entry — for the search-choice capture.
+
+    Search: cct module names, modules run through cct, choice tool capture from cct
+
+    The normal run parser skips `cct` (the bin script writes its own run with an rc), so the
+    module names are read here separately; a non-module argument (`cct --help`) simply does not
+    match.
+    """
+    return list(dict.fromkeys(_CCT_MODULE.findall(str(command or ''))))
 
 
 def tool_usage_bash_runs(command: str, roots: list) -> list:
@@ -141,10 +154,18 @@ def tool_usage_bash_log(data: dict, path: str = '') -> int:
     roots = [TOOL_USAGE_BASH_SHARED] + ([Path(data['cwd'])] if data.get('cwd') else [])
     session = str(data.get('session_id') or '')
     written = 0
-    for run in tool_usage_bash_runs(command, roots):
+    runs = tool_usage_bash_runs(command, roots)
+    for run in runs:
         fields = {key: value for key, value in run.items() if key != 'project'}
         written += tool_usage_log('run', run['project'], path, src='bash',
                                   **({'session': session} if session else {}), **fields)
+    if session:
+        try:
+            from clacoto.tool_.tool_find_choices import tool_find_choices_capture
+            names = [run['name'] for run in runs] + tool_usage_bash_cct_modules(command)
+            tool_find_choices_capture(session, names)
+        except Exception:                                  # noqa: BLE001 — a choice capture must not stall the hook
+            pass
     return written
 
 

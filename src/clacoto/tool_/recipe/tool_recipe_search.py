@@ -1,5 +1,5 @@
 """
-Recipe search: lexical and semantic candidates, ordered by a reranker or by RRF.
+Recipe search: lexical and semantic candidates, ordered by RRF.
 
 Candidates are the union of two lists (duplicates by `id` removed) from the personal
 `.recipe/` folder of the current project:
@@ -11,18 +11,13 @@ Candidates are the union of two lists (duplicates by `id` removed) from the pers
   the same `bge-m3` encoder and npz vector cache as `tool_find_semantic`; the encoder
   is injected as an argument — the tests do not pull in ONNX.
 
-Ordering of the two branches:
-
-* the reranker is on (`ai_llm_rerank_enabled`) — every recipe is ranked by an
-  `ai_llm_rerank(query, texts)` call, the recipe text is "Task: …. Steps: … (fn); …";
-  below the `TOOL_RECIPE_RERANK_MIN` threshold a recipe does not pass;
-* there is no reranker (off, unavailable, crashed) — an honest fallback: the RRF merge
-  of the two lists (`1/(60+rank)`), the output takes the recipes that made at least the
-  top-5 of one of the lists; the block header shows it — "recipes (without a reranker):".
+Ordering of the two branches: the RRF merge of the two lists (`1/(60+rank)`), the output
+takes the recipes that made at least the top-5 of one of the lists. No external reranker is
+called — the Claude Code agent chooses among the search's numbered candidates.
 
 A failure of any branch does not sink the search: the lexical branch works without
-numpy, the semantic one without an encoder, the reranker without a network; the recipe
-block prints empty when everything is silent.
+numpy, the semantic one without an encoder; the recipe block prints empty when everything
+is silent.
 
     hits = tool_recipe_search_hits('take a screenshot of a page and send it to telegram')
 
@@ -54,7 +49,6 @@ TOOL_RECIPE_ENV = 'TOOL_RECIPE'              # recipe block switch: `TOOL_RECIPE
 TOOL_RECIPE_TOP = 3                          # recipes in the block: the top three most fitting
 TOOL_RECIPE_LIST_TOP = 5                     # RRF pass: a recipe must be in the top-5 of its list
 TOOL_RECIPE_RRF_K = 60                       # classic RRF constant: smooths the ranks
-TOOL_RECIPE_RERANK_MIN = 0.2                 # reranker score below which a recipe does not pass
 TOOL_RECIPE_SEMANTIC_MIN = 0.20              # cosine threshold of the semantic list (like "by meaning")
 TOOL_RECIPE_SEMANTIC_BATCH = 32              # texts per one encoder call
 TOOL_RECIPE_SEMANTIC_CACHE = Path.home() / '.cache' / 'tool_recipe' / 'recipes.npz'
@@ -72,7 +66,7 @@ def tool_recipe_enabled() -> bool:
 
 
 def tool_recipe_search_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
-                            encoder=None, rerank=None, use_rerank=None) -> list[dict]:
+                            encoder=None) -> list[dict]:
     """Recipes for a query: a list of `{…recipe, score, via, lists}`, the best first.
 
     Search: recipes matching a query ranked best first, find recipes for a task, recipe search hits with score
@@ -85,15 +79,11 @@ def tool_recipe_search_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP
         limit: how many recipes to return.
         encoder: the `(texts) -> vectors` encoder for the semantic list; empty — the
             shared `bge-m3`.
-        rerank: the reranker call `(query, texts) -> [(index, score)] | None`; empty —
-            the shared one.
-        use_rerank: the ordering branch; empty — decided by `ai_llm_rerank_enabled()`
-            on the spot.
 
     Returns:
         list[dict]: recipes with `_root`/`_area` filled in (from the liveness — with
-        `dead` on the steps), `score` (the reranker score or the RRF points), `via`
-        (`'rerank'` or `'rrf'`) and `lists` — in which lists the candidate was. An empty
+        `dead` on the steps), `score` (the RRF points), `via` (`'rrf'`) and `lists` — in
+        which lists the candidate was. An empty
         list — there are no recipes for the query, the block is off (`TOOL_RECIPE=0`) or
         the project `.recipe/` folder has no files at all: then we exit right away,
         reading and loading nothing — the empty case costs not a second.
@@ -110,15 +100,6 @@ def tool_recipe_search_hits(query: str, roots=None, limit: int = TOOL_RECIPE_TOP
 
     lexical = _lexical_rank(query, recipes)
     semantic = _semantic_rank(query, recipes, encoder)
-
-    if use_rerank is None:
-        use_rerank = _tool_recipe_rerank_available()
-    if use_rerank:
-        hits = _tool_recipe_rerank_rank(query, recipes, lexical, semantic,
-                                        rerank or _tool_recipe_rerank_call(), limit)
-        if hits is not None:
-            return hits
-        # the reranker is off at the service level (None) — an honest fallback to RRF, no silent fudging
 
     return _tool_recipe_rrf_rank(recipes, lexical, semantic, limit)
 
@@ -199,31 +180,6 @@ def _semantic_rank(query: str, recipes: list[dict], encoder=None) -> list[tuple[
         return sorted(ranked, key=lambda pair: -pair[1])
     except Exception:
         return []
-
-
-def _tool_recipe_rerank_rank(query, recipes, lexical, semantic, rerank, limit):
-    """Reranker ordering: `None` — the reranker is unavailable (RRF fallback), otherwise the list.
-
-    The recipe text for the reranker is the task and the steps in one line: the reranker
-    measures the query against the whole recipe, not against a single function, and the
-    "Task: …. Steps: …" wording gives it all that the recipe promises.
-    """
-    if rerank is None:
-        return None
-    scored = rerank(query, [_rerank_text(recipe) for recipe in recipes])
-    if scored is None:
-        return None
-
-    hits = []
-    for index, score in sorted(scored, key=lambda pair: -pair[1]):
-        if score < TOOL_RECIPE_RERANK_MIN or not 0 <= index < len(recipes):
-            continue
-        recipe = recipes[index]
-        hits.append({**recipe, 'score': float(score), 'via': 'rerank',
-                     'lists': _lists_of(recipe, lexical, semantic)})
-        if len(hits) >= limit:
-            break
-    return hits
 
 
 def _tool_recipe_rrf_rank(recipes, lexical, semantic, limit):
@@ -311,28 +267,6 @@ def _semantic_encoder():
         return None
 
 
-def _tool_recipe_rerank_available() -> bool:
-    """Whether the reranker is on: the same question as `ai_llm_rerank_enabled`, but without crashing.
-
-    `False` on any import failure — the RRF branch is then the only one, and it is not
-    an error: a reranker in recipes is an addition, not a dependency.
-    """
-    try:
-        from clacoto.ai_.ai_llm_rerank import ai_llm_rerank_enabled
-        return bool(ai_llm_rerank_enabled())
-    except Exception:
-        return False
-
-
-def _tool_recipe_rerank_call():
-    """The shared-layer reranker call or `None`: off/unavailable — the RRF fallback."""
-    try:
-        from clacoto.ai_.ai_llm_rerank import ai_llm_rerank
-        return ai_llm_rerank
-    except Exception:
-        return None
-
-
 def _lexical_text(recipe: dict) -> str:
     """The recipe text for the lexical branch: task, phrases, step texts and their functions."""
     parts = [recipe.get('task', ''), *recipe.get('phrases', [])]
@@ -344,23 +278,6 @@ def _lexical_text(recipe: dict) -> str:
 def _semantic_text(recipe: dict) -> str:
     """The recipe text for the semantic branch: the task and the phrases — what `bge-m3` encodes."""
     return ' '.join([recipe.get('task', ''), *recipe.get('phrases', [])])
-
-
-def _rerank_text(recipe: dict) -> str:
-    """The recipe text for the reranker: the task and the steps in one line, the function in brackets."""
-    steps = '; '.join(f"{step.get('text', '')} ({step.get('fn', '')})"
-                      for step in recipe.get('steps', []))
-    return f"Task: {recipe.get('task', '')}. Steps: {steps}."
-
-
-def _lists_of(recipe: dict, lexical: list, semantic: list) -> list[str]:
-    """In which lists the candidate was: `['lexical', 'semantic']` — for the block caption."""
-    lists = []
-    if any(item[0]['id'] == recipe['id'] for item in lexical):
-        lists.append('lexical')
-    if any(item[0]['id'] == recipe['id'] for item in semantic):
-        lists.append('semantic')
-    return lists
 
 
 def _vector_key(text: str) -> str:

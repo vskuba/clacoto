@@ -7,8 +7,8 @@ The `PostToolUse` hook used to guess from the Bash stdout what the search found:
 someone else's text is fragile (the output format changes — the parse silently misses) and
 depends on whether the output survived in the ribbon. Here the search leaves a record
 itself — data, not text: the query, the kind of search (a step chain or a flat output), the
-steps with their tool choice (the first lexical find, the reranker's pick and its score, the
-shift by the neighbour connection) and the best saved recipe. The hook reads the journal,
+steps with their tool choice (the first lexical find, its weight, the numbered choices and
+their ambiguity, the shift by the neighbour connection) and the best saved recipe. The hook reads the journal,
 shows the session the new lines and moves the session cursor — the show is one-shot: a
 repeated show of the same search does not happen.
 
@@ -21,16 +21,17 @@ inputs of the search write (`tool_find`, `tool_find_steps`, `ToolFindProject.mai
 calls, gates and benches do not multiply the journal. Every record is also dual-written to the
 unified event journal (`find.show`), and `tool_find_journal_load` is cut over to that stream:
 the legacy file stays the compat fallback (the legacy copy wins a dedupe tie while dual-write
-runs; `CLACOTO_JOURNAL_READ=0` reads legacy only), the hook's cursor semantics are unchanged. A step the reranker did not believe a
-single candidate for (`reranker_none`) is also appended to the miss registry (`tool_missing`,
-`docs/tool_find.md` §6.7).
+runs; `CLACOTO_JOURNAL_READ=0` reads legacy only), the hook's cursor semantics are unchanged. A step
+with verdict `none` is also appended to the miss registry (`tool_missing`, `docs/tool_find.md`
+§6.7), and a shown search links its later `find.choice` outcome by `search_id`.
 
     from clacoto.tool_.tool_find_journal import tool_find_journal_flat
-    tool_find_journal_flat('capture a page screenshot', hits, rerank=choice, saved_recipe=top)
+    tool_find_journal_flat('capture a page screenshot', hits, saved_recipe=top)
 """
 import json
 import os
 import time
+import uuid
 from pathlib import Path
 
 from clacoto.tool_.tool_usage import tool_usage_is_probe, tool_usage_session_id
@@ -52,7 +53,8 @@ TOOL_FIND_JOURNAL_KIND_FLAT = 'flat'
 TOOL_FIND_JOURNAL_ROUND = 3
 
 
-def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None, path=None) -> bool:
+def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None, path=None,
+                          search_id=None) -> bool:
     """Append one search record to the journal; never throws.
 
     The record is also dual-written to the unified event journal (`clacoto_journal_append`,
@@ -62,13 +64,15 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
         query: the human's query — what they asked; for a chain the query whole, for a flat
             search the same query (it is also the text of the single step).
         kind: `TOOL_FIND_JOURNAL_KIND_CHAIN` or `TOOL_FIND_JOURNAL_KIND_FLAT` — the kind of search.
-        steps: the search steps — a list of dicts; eleven choice fields are taken from each
-            (`text`, `lexical`, `lexical_score`, `reranker`, `reranker_score`, `reranker_none`,
-            `affinity_moved`, `weak`, `verdict`, `cache`, `memory`), the extra is dropped, the
-            missing — empty. An empty list still writes a record: the search happened, the output
-            did not. The record also carries record-level `cache`/`memory` aggregated from the steps.
+        steps: the search steps — a list of dicts; the choice fields are taken from each
+            (`text`, `lexical`, `lexical_score`, `affinity_moved`, `weak`, `verdict`, `cache`,
+            `memory`, `choices`, `ambiguous`), the extra is dropped, the missing — empty. An
+            empty list still writes a record: the search happened, the output did not. The record
+            also carries record-level `cache`/`memory` aggregated from the steps and the flattened
+            `choices` for the agent.
         saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
         path: the journal file; empty — `TOOL_FIND_JOURNAL_FILE` from the environment or the default.
+        search_id: the id that links a shown search to its later `find.choice` outcome.
 
     Returns:
         bool: True — written; False — turned off (`TOOL_USAGE_OFF=1`, or pytest runs without
@@ -79,9 +83,10 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
     session — is still written and shown: the show is per-session and reaches only that agent. A
     probe with no session (a deploy smoke check) is written for no session and shown to no one.
 
-    ⚠ The reranker is not called here: the caller passes the already-made choice, the record
-    has no right to cost a trip to the service (`tool_find_rerank_choice`). The name fields
-    are `None`, not an empty string: the record has no choice — that is null, not a name without letters.
+    ⚠ The search never calls an external reranker: the hook lists the numbered choices and the
+    agent chooses in its turn; a `find.choice` event later links the pick by `search_id`. The
+    name fields are `None`, not an empty string: the record has no choice — that is null, not a
+    name without letters.
 
     Search: append a search show record, journal a find for the session, skip a session-less probe.
     """
@@ -99,30 +104,31 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
     rows = [_step_of(step) for step in (steps or [])]
     record = {'t': time.time(), 'session': session,
               'cwd': os.getcwd(), 'kind': kind, 'query': str(query or ''),
+              'search_id': str(search_id or uuid.uuid4().hex[:16]),
               'steps': rows, 'saved_recipe': _saved_of(saved_recipe),
               # search memory M3, record-level: the cache hit only when every step hit; the memory
               # is the strongest any step read (trusted > draft > none) — the stats KPIs read these
               'cache': _record_cache(rows), 'memory': _record_memory(rows)}
+    record.update(_record_choices(rows))
     if not _write(target, record):
         return False
     _journal_note(record)                            # the unified journal's half of the dual-write
-    if any(step['reranker_none'] for step in record['steps']):
+    if any(step.get('verdict') == 'none' for step in record['steps']):
         _missing_note(record)                        # the miss also lives in the miss registry
     return True
 
 
-def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
-    """Record a search chain: the `tool_find_steps` steps with the reranker choice and the recipe.
+def tool_find_journal_chain(query: str, result: dict, path=None, search_id=None) -> bool:
+    """Record a search chain: the `tool_find_steps` steps, their choices and the recipe.
 
-    Search: record a search chain with steps and reranker, journal a multi step search, log the find step chain
+    Search: record a search chain with steps and choices, journal a multi step search, log the find step chain
 
     Args:
         query: the query whole — the title of the human's show.
         result: what `tool_find_steps()` returned after printing `tool_find_steps_text()`: a step —
-            `{'text', 'found', 'moved', 'rerank'}`, where `rerank` is the `tool_find_rerank_choice`
-            pick (or empty when the reranker did not run), and `result['saved_recipe']` — the top
-            recipe find (or empty).
+            `{'text', 'found', 'moved'}`, and `result['saved_recipe']` — the top recipe find (or empty).
         path: the journal file; empty — the default.
+        search_id: the id that links the shown search to its later choice outcome.
 
     Returns:
         bool: True — written (see `tool_find_journal_add`).
@@ -130,11 +136,12 @@ def tool_find_journal_chain(query: str, result: dict, path=None) -> bool:
     result = result if isinstance(result, dict) else {}
     return tool_find_journal_add(query, TOOL_FIND_JOURNAL_KIND_CHAIN,
                                  [_chain_step(step) for step in result.get('steps') or []],
-                                 saved_recipe=result.get('saved_recipe'), path=path)
+                                 saved_recipe=result.get('saved_recipe'), path=path,
+                                 search_id=search_id)
 
 
-def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, weak=None, path=None,
-                           cache='miss', memory='none') -> bool:
+def tool_find_journal_flat(query: str, hits, saved_recipe=None, weak=None, path=None,
+                           cache='miss', memory='none', search_id=None) -> bool:
     """Record a flat search: one output under the query, without a step chain.
 
     Search: record a flat search one output under query, journal a single search, log a flat find
@@ -142,19 +149,19 @@ def tool_find_journal_flat(query: str, hits, rerank=None, saved_recipe=None, wea
     Args:
         query: the human's query — it is also the text of the record's single step.
         hits: the flat-output findings of `tool_find` (the first — the chosen one); empty — there was no output.
-        rerank: the reranker's choice for the same query — `tool_find_rerank_choice` or empty.
         saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
         weak: the output is weak (`tool_find_weak`) — the hook shows the miss instead of a check.
         path: the journal file; empty — the default.
         cache: the result-cache status of the search — 'hit' or 'miss' (search memory M3).
         memory: the memory the search read — 'trusted', 'similar', 'draft' or 'none' (search memory M3, M4).
+        search_id: the id that links the shown search to its later choice outcome.
 
     Returns:
         bool: True — written (see `tool_find_journal_add`).
     """
     return tool_find_journal_add(query, TOOL_FIND_JOURNAL_KIND_FLAT,
-                                 [_flat_step(query, hits, rerank, weak, cache, memory)],
-                                 saved_recipe=saved_recipe, path=path)
+                                 [_flat_step(query, hits, weak, cache, memory)],
+                                 saved_recipe=saved_recipe, path=path, search_id=search_id)
 
 
 def tool_find_journal_load(path=None, session: str = '', since: float = 0.0) -> list:
@@ -288,7 +295,8 @@ def _journal_note(record: dict) -> None:
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
         payload = {key: record[key] for key in ('kind', 'query', 'steps', 'saved_recipe',
-                                                'cache', 'memory')}
+                                                'cache', 'memory', 'search_id', 'choices',
+                                                'ambiguous', 'verdict')}
         clacoto_journal_append('find.show', payload, session=str(record.get('session') or ''),
                                ts=record.get('t'))
     except Exception:                                          # noqa: BLE001 — the dual-write must not break the show
@@ -296,12 +304,13 @@ def _journal_note(record: dict) -> None:
 
 
 def _step_of(step) -> dict:
-    """One step of the record: nine choice fields; the extra — pass by, a missing field — empty (the record is read differently)."""
+    """One step of the record: the choice fields; the extra — pass by, a missing field — empty."""
     step = step if isinstance(step, dict) else {}
     verdict = str(step.get('verdict') or '')
     if verdict not in ('confident', 'weak', 'none'):
         score = _score_of(step.get('lexical_score'))
-        fallback = 'weak' if step.get('weak') else 'confident'
+        fallback = ('none' if step.get('reranker_none')
+                    else 'weak' if step.get('weak') else 'confident')
         if score is None:
             verdict = fallback
         else:
@@ -312,8 +321,7 @@ def _step_of(step) -> dict:
                 verdict = 'weak' if step.get('weak') else 'confident'
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
             'lexical_score': _score_of(step.get('lexical_score')),
-            'reranker': _tool_name(step.get('reranker')), 'reranker_score': _score_of(step.get('reranker_score')),
-            'reranker_none': bool(step.get('reranker_none')), 'affinity_moved': bool(step.get('affinity_moved')),
+            'affinity_moved': bool(step.get('affinity_moved')),
             'weak': verdict != 'confident',
             # the verdict of the top hit — `tool_find_score_confidence` over the step's findings; a step
             # built without one is clamped to the same weight floors, and a step without a weight keeps
@@ -322,36 +330,77 @@ def _step_of(step) -> dict:
             # search memory M3, M4: the result-cache status of the step ('hit' | 'miss') and the
             # memory it read ('trusted' | 'similar' | 'draft' | 'none'); an old caller without
             # them reads miss / none
-            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none')}
+            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
+            'choices': _choices_of(step.get('choices')), 'ambiguous': bool(step.get('ambiguous'))}
 
 
 def _chain_step(step) -> dict:
-    """A chain step in the record: the text, the first lexical find with its weight, the reranker's choice, the shift by connection."""
+    """A chain step in the record: the text, the first lexical find with its weight, the choices, the shift by connection."""
     step = step if isinstance(step, dict) else {}
-    found = step.get('found') or []
-    top = found[0] if found and isinstance(found[0], dict) else {}
-    rerank = step.get('rerank') if isinstance(step.get('rerank'), dict) else {}
+    found = [hit for hit in (step.get('found') or []) if isinstance(hit, dict)]
+    top = found[0] if found else {}
     verdict = _verdict_of(found, str(step.get('text') or ''))
+    plan = _plan_of(str(step.get('text') or ''), found, verdict)
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
-            'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
-            'reranker_none': bool(rerank.get('none')), 'affinity_moved': bool(step.get('moved')),
+            'affinity_moved': bool(step.get('moved')),
             'weak': verdict != 'confident', 'verdict': verdict,
-            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none')}
+            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
+            'choices': plan['choices'], 'ambiguous': plan['ambiguous']}
 
 
-def _flat_step(query: str, hits, rerank=None, weak=None, cache='miss', memory='none') -> dict:
-    """A flat-search step in the record: the step is one — the query and its output (the top findings with weight and the choice)."""
+def _flat_step(query: str, hits, weak=None, cache='miss', memory='none') -> dict:
+    """A flat-search step in the record: the step is one — the query and its output (the top findings with weight and the choices)."""
     hits = [hit for hit in (hits or []) if isinstance(hit, dict)]
     top = hits[0] if hits else {}
-    rerank = rerank if isinstance(rerank, dict) else {}
     verdict = _verdict_of(hits, str(query or ''))
+    plan = _plan_of(str(query or ''), hits, verdict)
     return {'text': str(query or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
-            'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
-            'reranker_none': bool(rerank.get('none')), 'affinity_moved': False,
+            'affinity_moved': False,
             'weak': verdict != 'confident', 'verdict': verdict,
-            'cache': str(cache or 'miss'), 'memory': str(memory or 'none')}
+            'cache': str(cache or 'miss'), 'memory': str(memory or 'none'),
+            'choices': plan['choices'], 'ambiguous': plan['ambiguous']}
+
+
+def _plan_of(query: str, hits, verdict: str) -> dict:
+    """The numbered choices of a weak or ambiguous step; empty when the step is confident."""
+    try:
+        from clacoto.tool_.tool_find_choices import tool_find_choices_limits, tool_find_choices_plan
+        margin, count = tool_find_choices_limits()
+        return tool_find_choices_plan(query, hits, verdict=verdict, k=count, margin=margin)
+    except Exception:                                       # noqa: BLE001 — a record without choices must still be written
+        return {'choices': [], 'ambiguous': False, 'verdict': verdict}
+
+
+def _choices_of(value) -> list:
+    """The record's choices, sanitized: each a name, a description and a run line."""
+    out = []
+    for choice in value if isinstance(value, (list, tuple)) else ():
+        if not isinstance(choice, dict):
+            continue
+        out.append({'name': str(choice.get('name') or ''),
+                    'label': str(choice.get('label') or choice.get('name') or ''),
+                    'tool': str(choice.get('tool') or choice.get('name') or ''),
+                    'where': str(choice.get('where') or ''),
+                    'summary': str(choice.get('summary') or ''),
+                    'run': str(choice.get('run') or '')})
+    return out
+
+
+def _record_choices(steps: list) -> dict:
+    """The record-level choices, ambiguity and verdict: the first step's verdict, all choices."""
+    choices, seen = [], set()
+    for step in steps or []:
+        for choice in step.get('choices') or []:
+            key = str(choice.get('tool') or choice.get('name') or '')
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            choices.append(choice)
+    return {'choices': choices,
+            'ambiguous': any(bool(step.get('ambiguous')) for step in (steps or [])),
+            'verdict': str((steps or [{}])[0].get('verdict') or 'none')}
 
 
 def _verdict_of(hits, query: str = '') -> str:
@@ -417,7 +466,7 @@ def _tool_name(value) -> str:
 
 
 def _score_of(value):
-    """A score (of the reranker or of the recipe similarity) as a number with rounding; no score — None."""
+    """A score (of the recipe similarity or a step weight) as a number with rounding; no score — None."""
     try:
         return round(float(value), TOOL_FIND_JOURNAL_ROUND)
     except (TypeError, ValueError):

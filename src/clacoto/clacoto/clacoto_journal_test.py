@@ -216,6 +216,7 @@ def test_kinds_returns_a_fresh_copy():
     """The base-owned kinds come back with their text policy; mutating the copy leaves the source."""
     kinds = clacoto_journal_kinds()
     assert set(kinds) == {'tool.run', 'tool.find', 'tool.recipe', 'find.show', 'find.miss',
+                          'find.choice',
                           'hook.timing', 'gate.decision', 'gate.stray_file', 'deploy.integrate',
                           'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
                           'tests.memory', 'tests.coverage', 'lint.debt',
@@ -285,13 +286,16 @@ def test_find_journal_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):
     monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
     fixed = 1765900000.9
     monkeypatch.setattr(time, 'time', lambda: fixed)
-    step = {'text': 'q', 'lexical': 'x_.x_y', 'lexical_score': 1.0, 'reranker': None,
-            'reranker_score': None, 'reranker_none': False, 'affinity_moved': False, 'weak': False,
-            'verdict': 'confident'}
-    norm = dict(step, cache='miss', memory='none')        # the search-memory M3 flags default in
+    monkeypatch.setattr('clacoto.tool_.tool_find_journal.uuid.uuid4',
+                        lambda: type('U', (), {'hex': '0123456789abcdef0123'})())
+    step = {'text': 'q', 'lexical': 'x_.x_y', 'lexical_score': 1.0, 'affinity_moved': False,
+            'weak': False, 'verdict': 'confident'}
+    norm = dict(step, cache='miss', memory='none', choices=[], ambiguous=False)
     assert tool_find_journal_add('q', 'flat', [step], saved_recipe=None, path=str(legacy))
     expected = {'t': fixed, 'session': 's1', 'cwd': os.getcwd(), 'kind': 'flat', 'query': 'q',
-                'steps': [norm], 'saved_recipe': None, 'cache': 'miss', 'memory': 'none'}
+                'search_id': '0123456789abcdef', 'steps': [norm], 'saved_recipe': None,
+                'cache': 'miss', 'memory': 'none', 'choices': [], 'ambiguous': False,
+                'verdict': 'confident'}
     assert legacy.read_text(encoding='utf-8') == json.dumps(expected, ensure_ascii=False) + '\n'
     event = json.loads(journal.read_text(encoding='utf-8'))
     assert event['kind'] == 'find.show' and event['t'] == fixed and event['session'] == 's1'
@@ -317,7 +321,7 @@ def test_missing_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr('clacoto.tool_.tool_missing._project_of', lambda *a, **k: 'app')
     assert tool_missing_add(record, path=str(legacy)) == 1
     expected = {'t': fixed, 'session': 's1', 'project': 'app', 'cwd': str(tmp_path), 'query': 'q',
-                'step': 'q', 'lexical': None, 'reranker': None, 'reranker_score': None,
+                'step': 'q', 'lexical': None,
                 'context': 'pw={"api_password": "hunter2"}'}
     assert legacy.read_text(encoding='utf-8') == json.dumps(expected, ensure_ascii=False) + '\n'
     event = json.loads(journal.read_text(encoding='utf-8'))
@@ -372,7 +376,6 @@ def test_reader_cutover_equivalence_scripted_dual_write(tmp_path, monkeypatch):
     tool_usage_log('find', 'app', query='paint fence', hits=['a_.a_x'], n=1, best=1.0, weak=False)
     clock[0] += 1
     tool_find_journal_flat('paint fence', [{'name': 'a_.a_x', 'weight': 1.0}],
-                           rerank={'head': 'a_.a_x', 'score': 0.9},
                            saved_recipe={'title': 'fence recipe', 'similarity': 0.8})
     clock[0] += 1
     miss_step = {'text': 'send a fax', 'lexical': None, 'lexical_score': None, 'reranker': None,
@@ -387,7 +390,7 @@ def test_reader_cutover_equivalence_scripted_dual_write(tmp_path, monkeypatch):
     clock[0] += 1
     with tool_usage.tool_usage_synthetic_scope():
         tool_usage_log('find', 'app', query='probe query', hits=[])
-    assert len(clacoto_journal_load()) == 8            # the journal really holds the sequence
+    assert len(clacoto_journal_load()) == 9            # the journal really holds the sequence (the chain miss adds find.miss)
 
     def _bytes(value):
         return json.dumps(value, ensure_ascii=False, sort_keys=True)
@@ -416,7 +419,7 @@ def test_reader_cutover_equivalence_scripted_dual_write(tmp_path, monkeypatch):
     _both(lambda: tool_find_journal_load(session='s1'))
     _both(lambda: tool_find_journal_load(since=shows[0]['t']))
     misses = _both(lambda: tool_missing_load())
-    assert [r['step'] for r in misses] == ['send a fax']
+    assert [r['step'] for r in misses] == ['paint fence', 'send a fax']
     assert misses[0]['context'] == 'the human remark'  # the legacy copy wins the tie — unscrubbed
     _both(lambda: tool_missing_load(days=1))
     _both(lambda: tool_missing_load(project='app'))

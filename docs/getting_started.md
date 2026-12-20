@@ -217,40 +217,22 @@ The rules worth knowing before the first save:
 A recipe shows itself: `cct find` finds the task — the best recipe
 prints above the finds; dead steps are marked but not hidden (`src/clacoto/tool_/recipe/`).
 
-## 5. The reranker: reshuffling candidates with a local model
+## 5. The agent chooses: numbered choices instead of a reranker
 
-Lexical search above the similarity threshold reshuffles candidates with a reranker —
-a standalone llama.cpp service. What is needed:
+Search does not ship a reranker model. When the top result is weak or ambiguous (the runner-up is
+within `search.ambiguous_margin`, default `1.5` of the top weight), the `PostToolUse` hook lists
+the top `search.choices_k` (default `3`) candidates as numbered choices — tool, one-line
+description, ready `cct <module>` run line — and tells the agent: "pick one of these and run it,
+or reply that none fits". The agent picks in its normal next step; the hook writes no separate
+model call, no subprocess and no network request.
 
-```bash
-pip install -r .clacoto/core/requirements-rerank.txt    # httpx + python-dotenv
-```
-
-The model — `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` (download once), the server:
-
-```bash
-llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
-```
-
-The address — in the project's `.env` (`src/clacoto/config_/config_.py` loads it itself):
-
-```
-LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
-```
-
-The code appends `/rerank` to the base; empty — reranking is off, search is lexical. The check
-that everything arrived:
-
-```bash
-PYTHONPATH=.clacoto/core/src python3 -c "from clacoto.ai_.ai_llm_rerank import ai_llm_rerank_enabled; print(ai_llm_rerank_enabled())"
-# True — the key was read, the client is alive (the import calls httpx — run after the install above);
-# in the search output the finds above the threshold are marked with reranker scores.
-```
-
-⚠ The service listens on `127.0.0.1` only. When the reranker is unavailable, search does not
-wait out a timeout each time: on a network error a marker
-`~/.cache/ai_llm_rerank/down-<address hash>` is set, and for the next 300 seconds (`AI_LLM_RERANK_DOWN_TTL`)
-the extra pass is skipped silently; a successful answer clears the marker.
+The choice is captured mechanically: the next Bash call that runs `cct <module>` or imports a
+listed tool journals `find.choice` with `outcome: chosen:<tool>` and the search's id, and the next
+similar query reads that tool from memory with `(from memory)`. A turn that ends without using a
+listed tool closes the pending choice as `none_fit` — the miss signal used by the tool loop and
+the dashboard's Search page. The full protocol and the two settings sit in `docs/tool_find.md`
+§6.5; the universal optional `ai_/ai_llm_rerank.py` client remains for other callers, but nothing
+in search imports or calls it.
 
 ## 6. Semantic search: the synonym extra pass
 
@@ -288,7 +270,6 @@ optional `.env.local` of your machine; the overlay beats everything). The files 
 
 ```bash
 # <your-project>/.env.local
-LLM_RERANK_API_URL=http://127.0.0.1:8080/v1
 TOOL_FIND_ROOTS=<your-project>/.clacoto/tools  # separator os.pathsep
 ```
 
@@ -297,8 +278,6 @@ the default):
 
 | Key | What it turns on |
 |------|--------------|
-| `LLM_RERANK_API_URL` | search's reranker (§5); empty — off |
-| `LLM_RERANK_API_KEY` | a bearer header if the reranker is closed |
 | `TOOL_FIND_ROOTS` | extra search roots, `os.pathsep` |
 | `TOOL_FIND_SEMANTIC` | `0` — kills the semantic extra pass (§6) |
 | `TOOL_USAGE_OFF` | `1` — kills the statistics journal (§8) |
@@ -502,6 +481,6 @@ tool_.tool_find "<what you need>"` (or `cct find`). Not found — write your own
   runs from) and the python in the command: project hooks use the project's
   `.venv/bin/python` (rerunning `setup --claude-hooks` refreshes it if the
   venv moved), user hooks — a python with the layer's dependencies.
-- **The reranker is silent with a live server** — `LLM_RERANK_API_URL` forgot `/v1`
-  or the server does not listen on `127.0.0.1`; the down marker (§5) is fixed by the server's answer
-  or by deleting the file from `~/.cache/ai_llm_rerank/`.
+- **No numbered choices appear** — the result may be confident and unambiguous; check
+  `search.ambiguous_margin` and `search.choices_k` on Settings → "Search & memory", and that the
+  `PostToolUse` Bash hook is installed (`docs/tool_find.md`, §6.5).

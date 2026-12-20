@@ -1,0 +1,171 @@
+"""Tests of the agent-as-reranker choices: plan, compact block, mechanical capture, memory, none_fit.
+
+Every test stands in a temp project and a temp journal; the real home, the real project memory and
+any model service are never touched. The search path makes no model subprocess or network call.
+"""
+import json
+import os
+import socket
+import subprocess
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+import clacoto.tool_.tool_find_choices as choices
+from clacoto.clacoto.clacoto_journal import clacoto_journal_load
+from clacoto.tool_.outcome import outcome_store as store
+from clacoto.tool_.outcome.outcome import outcome_intent_id
+from clacoto.tool_.tool_find_choices import (
+    tool_find_choices_capture,
+    tool_find_choices_close,
+    tool_find_choices_context,
+    tool_find_choices_lines,
+    tool_find_choices_pending_load,
+    tool_find_choices_pending_save,
+    tool_find_choices_plan,
+)
+from clacoto.tool_.tool_find_memory import tool_find_memory_lines, tool_find_memory_read
+from clacoto.tool_.tool_usage_bash import tool_usage_bash_cct_modules
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    """A temp project, temp journals, temp settings, and no model/setting env leakage."""
+    root = tmp_path / 'proj'
+    (root / '.clacoto' / 'memory' / 'local').mkdir(parents=True)
+    (root / '.git').write_text('gitdir: test\n', encoding='utf-8')
+    (root / 'src' / 'demo_').mkdir(parents=True)
+    (root / 'src' / 'demo_' / 'demo_do.py').write_text(
+        'def demo_do():\n    """Demo tool.\n\n    Search: demo tool choice; choose demo tool."""\n',
+        encoding='utf-8')
+    monkeypatch.chdir(root)
+    monkeypatch.setenv('TOOL_FIND_JOURNAL_FILE', str(tmp_path / 'recipes.jsonl'))
+    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 's-test')
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'events.jsonl'))
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    monkeypatch.setenv('TOOL_MISSING_FILE', str(tmp_path / 'missing.jsonl'))
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    for name in ('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT',
+                 'CLACOTO_SEARCH_AMBIGUOUS_MARGIN', 'CLACOTO_SEARCH_CHOICES_K'):
+        monkeypatch.delenv(name, raising=False)
+    return root
+
+
+def test_weak_and_ambiguous_plan_lists_numbered_choices_compactly():
+    """A weak or ambiguous search offers the top K as numbered described run lines, at most lines."""
+    weak = tool_find_choices_plan('demo tool', [_hit('a', 10.0), _hit('b', 9.0), _hit('c', 8.0)],
+                                  verdict='weak', k=3)
+    assert [c['name'] for c in weak['choices']] == ['a', 'b', 'c']
+    lines = tool_find_choices_lines(weak['choices'])
+    assert len(lines) == 4 and len(lines) <= 6
+    assert lines[0].startswith('1. ')
+    assert 'Useful tool.' in lines[0] and 'run: cct demo_.a' in lines[0]
+    assert lines[-1] == choices.TOOL_FIND_CHOICES_INSTRUCTION
+    assert tool_find_choices_context(weak['choices']).endswith(choices.TOOL_FIND_CHOICES_INSTRUCTION)
+
+    ambiguous = tool_find_choices_plan('demo tool', [_hit('a', 30.0), _hit('b', 25.0)],
+                                       verdict='confident')
+    assert ambiguous['ambiguous'] is True and [c['name'] for c in ambiguous['choices']] == ['a', 'b']
+
+    confident = tool_find_choices_plan('demo tool', [_hit('a', 40.0), _hit('b', 10.0)],
+                                       verdict='confident')
+    assert confident['choices'] == [] and confident['ambiguous'] is False
+
+
+def test_choice_limits_follow_env_over_setting_over_default(env, monkeypatch):
+    """The margin and K settings are read through the one setting registry."""
+    monkeypatch.setenv('CLACOTO_SEARCH_AMBIGUOUS_MARGIN', '2.0')
+    monkeypatch.setenv('CLACOTO_SEARCH_CHOICES_K', '2')
+    plan = tool_find_choices_plan('demo tool', [_hit('a', 30.0), _hit('b', 29.0), _hit('c', 1.0)],
+                                  verdict='confident')
+    assert plan['ambiguous'] is True and len(plan['choices']) == 2
+    assert choices.tool_find_choices_limits() == (2.0, 2)
+
+
+def test_capture_chosen_links_journal_and_learns_memory(env):
+    """A listed cct/import in the next call journals chosen:<tool> with the search id and trusts it."""
+    _pending(env)
+    session = 's-1'
+    outcome = tool_find_choices_capture(session, ['demo_.demo_do'])
+    assert outcome == 'chosen:demo_.demo_do'
+    assert tool_find_choices_pending_load(session) is None
+    events = [e for e in clacoto_journal_load(kind='find.choice')
+              if (e.get('payload') or {}).get('search_id') == 'sid-1']
+    assert events and events[-1]['payload']['outcome'] == 'chosen:demo_.demo_do'
+    assert events[-1]['session'] == session
+    state = store.outcome_store_local_load(env, outcome_intent_id('demo tool choice'))
+    assert state and state.get('record', {}).get('do') == ['cct demo_.demo_do']
+    read = tool_find_memory_read('demo tool choice')
+    assert read['memory'] == 'trusted' and read['source'] == 'chosen'
+    assert '(from memory)' in tool_find_memory_lines(read)
+
+
+def test_pending_closes_as_none_fit_when_no_listed_tool_runs(env):
+    """No listed choice before Stop is a none_fit miss signal linked to the same search id."""
+    _pending(env)
+    assert tool_find_choices_close('s-1') == 'none_fit'
+    assert tool_find_choices_pending_load('s-1') is None
+    events = [e for e in clacoto_journal_load(kind='find.choice')
+              if (e.get('payload') or {}).get('search_id') == 'sid-1']
+    assert events and events[-1]['payload']['outcome'] == 'none_fit'
+    assert Path(os.environ['TOOL_MISSING_FILE']).exists()
+
+
+def test_cct_module_capture_and_usage_hook_route(env):
+    """`cct <module>` is read as a listed choice, not just a normal tool run."""
+    assert tool_usage_bash_cct_modules('cd /tmp && cct demo_.demo_do --x') == ['demo_.demo_do']
+    _pending(env, session='s-2')
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_log
+    tool_usage_bash_log({'session_id': 's-2', 'cwd': str(env),
+                         'tool_input': {'command': 'cct demo_.demo_do'}})
+    events = [e for e in clacoto_journal_load(kind='find.choice')
+              if (e.get('payload') or {}).get('outcome') == 'chosen:demo_.demo_do']
+    assert events
+
+
+def test_search_path_makes_no_model_subprocess_or_network_call(env, monkeypatch):
+    """The agent is the only reranker: a search decision never spawns or calls a model."""
+    def refuse(*_args, **_kwargs):
+        raise AssertionError('the search path made a model subprocess/network call')
+    monkeypatch.setattr(subprocess, 'Popen', refuse)
+    monkeypatch.setattr(subprocess, 'run', refuse)
+    monkeypatch.setattr(urllib.request, 'urlopen', refuse)
+    monkeypatch.setattr(socket, 'socket', refuse)
+
+    plan = tool_find_choices_plan('demo tool', [_hit('a', 10.0), _hit('b', 9.0)], verdict='weak')
+    assert plan['choices']
+    from clacoto.tool_ import tool_find_journal as journal
+    assert journal.tool_find_journal_flat('demo tool', [_hit('a', 10.0)],
+                                          path=str(Path(os.environ['TOOL_FIND_JOURNAL_FILE'])))
+    root = Path(__file__).resolve().parents[3]
+    sources = [root / 'src/clacoto/tool_/tool_find.py',
+               root / 'src/clacoto/tool_/tool_find_steps.py',
+               root / 'src/clacoto/tool_/tool_find_project.py',
+               root / 'src/clacoto/tool_/tool_find_semantic.py',
+               root / 'src/clacoto/tool_/tool_find_journal.py',
+               root / 'src/clacoto/tool_/tool_find_choices.py',
+               root / 'src/clacoto/tool_/recipe/tool_recipe_search.py',
+               root / 'hooks/claude_hook/claude_hook_recipe_show.py']
+    for source in sources:
+        text = source.read_text(encoding='utf-8')
+        assert 'ai_llm_rerank' not in text, source
+        assert 'import subprocess' not in text and 'from subprocess' not in text, source
+        assert 'urlopen' not in text, source
+
+
+def _hit(name, weight, summary='Useful tool.'):
+    return {'name': name, 'weight': weight, 'kind': 'func', 'where': f'src/demo_/{name}.py',
+            'summary': summary, 'run': f'cct demo_.{name}'}
+
+
+def _choice(name='demo_do'):
+    return {'name': name, 'label': name, 'tool': f'demo_.{name}', 'where': f'src/demo_/{name}.py',
+            'summary': 'Demo tool.', 'run': f'cct demo_.{name}'}
+
+
+def _pending(root, session='s-1', search_id='sid-1', query='demo tool choice'):
+    record = {'t': 1.0, 'session': session, 'cwd': str(root), 'kind': 'flat',
+              'query': query, 'search_id': search_id, 'choices': [_choice()],
+              'steps': [{'text': query, 'choices': [_choice()], 'ambiguous': False}]}
+    assert tool_find_choices_pending_save(session, record)

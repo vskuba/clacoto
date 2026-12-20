@@ -1,8 +1,9 @@
 """
 Search miss registry: where we looked and did not find — with the project and the human's context.
 
-A search step with `reranker_none` — "there is no suitable tool" — sinks into the impressions
-journal (`tool_find_journal`): there it is a search line, and a miss is one field inside. Without
+A search step whose verdict is `none` — the result is below the found floor, or the agent chose
+"none fits" among the listed choices — sinks into the impressions journal
+(`tool_find_journal`): there it is a search line, and a miss is one field inside. Without
 context a miss is useless: "send a callback again" says nothing about what the human was doing.
 Here each such step gets its own line in `~/.cache/tool_usage/missing.jsonl` with the project and
 the last human remark before the search; `tool_missing_report` collapses the lines into a
@@ -63,13 +64,13 @@ TOOL_MISSING_ELLIPSIS = '…'
 
 
 def tool_missing_add(record, path=None) -> int:
-    """Record the search misses from one journal record: a line per step with `reranker_none`.
+    """Record the search misses from one journal record: a line per step whose verdict is `none`.
 
     Each written line is also dual-written to the unified event journal
     (`clacoto_journal_append`, kind `find.miss`) — failure-soft, the legacy line stays
     byte-identical, and the journal's copy of `context` gains the secret scrub.
 
-    Search: record search misses from a journal record, log a step with no reranker pick, add a search miss
+    Search: record search misses from a journal record, log a step with no tool pick, add a search miss
 
     Args:
         record: the impressions journal record (`tool_find_journal_add`) — `t`, `session`, `cwd`,
@@ -88,7 +89,7 @@ def tool_missing_add(record, path=None) -> int:
     if os.environ.get(TOOL_MISSING_OFF_ENV) == '1':
         return 0
     record = record if isinstance(record, dict) else {}
-    steps = [s for s in (record.get('steps') or []) if isinstance(s, dict) and s.get('reranker_none')]
+    steps = [s for s in (record.get('steps') or []) if isinstance(s, dict) and _is_miss(s)]
     if not steps:
         return 0                                     # no miss — the transcript is not touched
     target = _target(path)
@@ -136,7 +137,7 @@ def tool_missing_backfill(journal=None, path=None) -> int:
     seen = {_key(r) for r in tool_missing_load(path=target)}
     added = 0
     for record in records:
-        steps = [s for s in (record.get('steps') or []) if isinstance(s, dict) and s.get('reranker_none')]
+        steps = [s for s in (record.get('steps') or []) if isinstance(s, dict) and _is_miss(s)]
         session = str(record.get('session') or '')
         cwd = str(record.get('cwd') or '')
         stamp = _num(record.get('t'))
@@ -198,9 +199,9 @@ def tool_missing_report(days=None, project=None) -> list:
 
     Returns:
         list: rows `{'count', 'project', 'step', 'query', 'sessions', 'first_t',
-        'last_t', 'context', 'lexical', 'reranker', 'reranker_score'}` — the repeat count,
+        'last_t', 'context', 'lexical', 'lexical_score'}` — the repeat count,
         the number of distinct sessions, the times of the first and last miss, the context and
-        what the lexical and reranker offered — from the **last** record of the group. Order:
+        what the lexical search offered — from the **last** record of the group. Order:
         count descending, then the last time.
     """
     groups: dict = {}
@@ -222,8 +223,7 @@ def tool_missing_report(days=None, project=None) -> list:
                     'step': str(last.get('step') or ''), 'query': str(last.get('query') or ''),
                     'sessions': len(group['sessions']), 'first_t': group['first_t'],
                     'last_t': group['last_t'], 'context': str(last.get('context') or ''),
-                    'lexical': last.get('lexical'), 'lexical_score': last.get('lexical_score'),
-                    'reranker': last.get('reranker'), 'reranker_score': last.get('reranker_score')})
+                    'lexical': last.get('lexical'), 'lexical_score': last.get('lexical_score')})
     return sorted(out, key=lambda r: (-r['count'], -r['last_t']))
 
 
@@ -323,12 +323,16 @@ def _journal_note(row: dict) -> None:
         pass
 
 
+def _is_miss(step: dict) -> bool:
+    """Whether a step is a miss: verdict `none`, or the legacy reranker refusal field."""
+    return str(step.get('verdict') or '') == 'none' or bool(step.get('reranker_none'))
+
+
 def _row_of(record, step, session, cwd, project, context) -> dict:
     """The registry line from a journal record and its miss step; the scores — whatever there are."""
     row = {'t': _num(record.get('t')) or time.time(), 'session': session, 'project': project,
            'cwd': cwd, 'query': str(record.get('query') or ''), 'step': str(step.get('text') or ''),
-           'lexical': step.get('lexical'), 'reranker': step.get('reranker'),
-           'reranker_score': step.get('reranker_score'), 'context': context}
+           'lexical': step.get('lexical'), 'context': context}
     if step.get('lexical_score') is not None:
         row['lexical_score'] = step['lexical_score']
     return row
@@ -473,7 +477,7 @@ def _main(argv=None) -> int:
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=1))
     elif not rows:
-        print('No misses: either the reranker trusted everything, or the registry is empty — use `--backfill`.')
+        print('No misses: either the search was confident every time, or the registry is empty — use `--backfill`.')
     else:
         print(tool_missing_text(rows, limit=args.limit or None))
     return 0

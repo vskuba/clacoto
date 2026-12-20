@@ -373,10 +373,9 @@ def test_recipes_chain_marks(tmp_path):
     plain markdown chain for the terminal report.
     """
     data = _collect(tmp_path)
-    data['recipes'][0]['chain'] = [{'text': 'step', 'lexical': 'aaa', 'reranker': 'bbb',
-                                    'reranker_score': 0.9}]
+    data['recipes'][0]['chain'] = [{'text': 'step', 'lexical': 'aaa'}]
     report = tool_stats_report(data)
-    assert 'Tool chain' in report and 'aaa ✓ → bbb ✓' in report
+    assert 'Tool chain' in report and 'aaa ✓' in report and 'bbb' not in report
 
 
 def test_model_shape_and_sections(tmp_path):
@@ -1853,7 +1852,7 @@ def _journal(tmp_path):
                              'key': 'Write', 'valve_used': ''}, NOW - 2800),
         ev('find.show', {'kind': 'flat', 'query': 'deploy report',
                          'steps': [{'lexical': 'clacoto.deploy_.deploy_integrate',
-                                    'reranker': 'clacoto.tool_.tool_stats'}]}, NOW - 2700),
+                                    'lexical': 'clacoto.tool_.tool_stats'}]}, NOW - 2700),
         ev('tool.run', {'name': 'clacoto.tool_.tool_stats', 'rc': 0, 'sec': 1.2}, NOW - 2650),
         ev('gate.decision', {'gate': 'deploy', 'verdict': 'deny', 'event': 'PreToolUse',
                              'key': 'git', 'valve_used': ''}, NOW - 2000),
@@ -1907,7 +1906,7 @@ def _journals(tmp_path):
     missing = _write(tmp_path, 'missing.jsonl', [
         {'t': NOW - 7200, 'session': 's2', 'project': 'proj', 'cwd': str(tmp_path / 'proj'),
          'query': 'no such module xyz', 'step': 'No such module XYZ',
-         'lexical': 'clacoto.tool_.tool_find', 'reranker': None, 'reranker_score': None,
+         'lexical': 'clacoto.tool_.tool_find',
          'context': 'what is here?'},
     ])
     return usage, recipes, missing

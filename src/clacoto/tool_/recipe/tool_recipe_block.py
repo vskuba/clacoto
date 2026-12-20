@@ -9,15 +9,14 @@ line in `stderr` per process and an empty output line.
 
 The block looks like:
 
-    recipes (reranker):
+    recipes:
       ℞ page-screenshot-to-telegram  (score 0.42) — take a screenshot of a page…
         1. capture the page screenshot → web_/web_shot.py:web_shot_capture
         2. send the result to the bot → telegram_/telegram_ask.py:telegram_ask_send
         note: the screenshot is jpeg, the bot answers in text
 
-The header is honest about the ordering: "recipes (reranker):" when the ordering came from the
-reranker, and "recipes (without a reranker):" when the RRF fallback kicked in (the reranker is
-off or unavailable) — the person knows what the ordering was measured by. A dead step is marked
+The header names the ordering: "recipes:" for the RRF merge of the lexical and semantic lists.
+No external reranker is called. A dead step is marked
 "⚠ step is outdated" (see `tool_recipe_live`), a recipe with no live step at all is not hidden.
 
 The ℞ sign by a recipe is the same as in the ℞ column of the session table: every shown recipe
@@ -25,8 +24,7 @@ is counted (`tool_usage_log('recipe', …)`), and a counting failure does not br
 recipes are shown regardless of whether the journal write succeeded.
 
 The search takes not only the block text but also the top hit (the journal records it as a
-"saved recipe"): `tool_recipe_block_show` returns `(text, hit)` in one call — a repeated recipe search
-would cost a second trip to the reranker.
+"saved recipe"): `tool_recipe_block_show` returns `(text, hit)` in one call.
 
     print(tool_recipe_block('take a screenshot of a page and send it to telegram'))
 
@@ -46,8 +44,7 @@ if __package__ in (None, ''):
 
 from clacoto.tool_.recipe.tool_recipe_search import TOOL_RECIPE_TOP, tool_recipe_enabled, tool_recipe_search_hits
 
-TOOL_RECIPE_HEADER_RERANK = 'recipes (reranker):'         # the ordering came from the reranker
-TOOL_RECIPE_HEADER_RRF = 'recipes (without a reranker):'  # RRF fallback: no reranker
+TOOL_RECIPE_HEADER = 'recipes:'                           # the RRF merge of the two lists
 TOOL_RECIPE_DEAD_MARK = '⚠ step is outdated'              # the step function no longer exists
 
 # One warning in stderr per process: the block prints on every search run, and repeating the
@@ -56,7 +53,7 @@ _BLOCK_WARNED = False
 
 
 def tool_recipe_block_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
-                           encoder=None, rerank=None, use_rerank=None) -> tuple:
+                           encoder=None) -> tuple:
     """The recipes of a task — both the block text and the top hit: printing and the journal take the same thing.
 
     Search: recipes of a task for printing and journal, show the recipe block and top hit, what recipes match this run
@@ -66,8 +63,6 @@ def tool_recipe_block_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
         roots: the search roots like `tool_find`; empty — auto-roots.
         limit: how many recipes to show.
         encoder: the semantic-list encoder (in tests); empty — the shared `bge-m3`.
-        rerank: the reranker call (in tests); empty — the shared one.
-        use_rerank: the ordering branch; empty — decided on the spot (`ai_llm_rerank_enabled`).
 
     Returns:
         tuple[str, dict]: `(block, hit)` — the block for printing (the header and the recipes
@@ -76,15 +71,13 @@ def tool_recipe_block_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
         header and similarity go into the search journal as a "saved recipe"); on the same switch,
         empty list and failure — `None` instead of the hit.
 
-    ⚠ The recipe ordering is computed by the reranker: a repeated call for the same output —
-    another trip to the service. Printing and the journal must take the same answer, so the search
-    calls this once and takes both the text and the hit from it.
+    ⚠ Printing and the journal must take the same answer, so the search calls this once and
+    takes both the text and the hit from it.
     """
     if not tool_recipe_enabled():
         return '', None
     try:
-        hits = tool_recipe_search_hits(query, roots=roots, limit=limit, encoder=encoder,
-                                       rerank=rerank, use_rerank=use_rerank)
+        hits = tool_recipe_search_hits(query, roots=roots, limit=limit, encoder=encoder)
         if not hits:
             return '', None
         _tool_recipe_log_shown(hits)
@@ -95,7 +88,7 @@ def tool_recipe_block_show(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
 
 
 def tool_recipe_block(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
-                      encoder=None, rerank=None, use_rerank=None) -> str:
+                      encoder=None) -> str:
     """The recipe block for printing above the output; an empty line — nothing to show.
 
     Search: recipe block printed above the output, the recipe banner for a run, recipe text to show above results
@@ -105,25 +98,20 @@ def tool_recipe_block(query: str, roots=None, limit: int = TOOL_RECIPE_TOP,
         roots: the search roots like `tool_find`; empty — auto-roots.
         limit: how many recipes to show.
         encoder: the semantic-list encoder (in tests); empty — the shared `bge-m3`.
-        rerank: the reranker call (in tests); empty — the shared one.
-        use_rerank: the ordering branch; empty — decided on the spot (`ai_llm_rerank_enabled`).
 
     Returns:
         str: the header and the recipes with steps; on the `TOOL_RECIPE=0` switch, on an empty
         list and on any failure — an empty line (the failure — one line in stderr).
         The text and the hit — `tool_recipe_block_show`; the block — only its text.
     """
-    return tool_recipe_block_show(query, roots=roots, limit=limit, encoder=encoder,
-                                  rerank=rerank, use_rerank=use_rerank)[0]
+    return tool_recipe_block_show(query, roots=roots, limit=limit, encoder=encoder)[0]
 
 
 # ── implementation details ──
 
 def _tool_recipe_lines(hits: list[dict]) -> list[str]:
-    """The block lines: the header by the ordering branch, then each recipe with steps."""
-    header = (TOOL_RECIPE_HEADER_RERANK if hits[0].get('via') == 'rerank'
-              else TOOL_RECIPE_HEADER_RRF)
-    lines = [header]
+    """The block lines: the ordering header, then each recipe with steps."""
+    lines = [TOOL_RECIPE_HEADER]
 
     for recipe in hits:
         head = f"  ℞ {recipe['id']}"
@@ -143,9 +131,7 @@ def _tool_recipe_lines(hits: list[dict]) -> list[str]:
 
 
 def _tool_recipe_score(recipe: dict) -> str:
-    """The score caption: for the reranker — a score, for RRF — in which lists the candidate was."""
-    if recipe.get('via') == 'rerank':
-        return f"  (score {recipe.get('score', 0.0):.2f})"
+    """The score caption: in which RRF lists the candidate was."""
     lists = recipe.get('lists') or []
     return f"  ({' + '.join(lists)})" if lists else ''
 

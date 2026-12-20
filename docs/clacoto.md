@@ -182,7 +182,9 @@ steps and variables. The boundary runs by the same sign.
 
 Client of a standalone reranking service (llama.cpp with `--reranking`, a Qwen3-Reranker-0.6B-type
 model). It has nothing to do with Qdrant: it is a common LLM client that any caller puts
-over its own results.
+over its own results. Search no longer calls it — the Claude Code agent is the only reranker
+of search and picks from the hook's numbered choices (`docs/tool_find.md`, §6.5); this client
+stays as an optional accelerator for other callers and nothing in search imports it.
 
 | Setting | Meaning |
 |-----------|-------|

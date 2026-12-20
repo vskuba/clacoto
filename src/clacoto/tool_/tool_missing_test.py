@@ -22,9 +22,9 @@ import clacoto.tool_.tool_missing as missing
 
 
 def test_add_writes_one_row_per_miss_step(tmp_path):
-    """Every step with `reranker_none` is a registry line; steps where the reranker believed pass by."""
-    record = _record([{'text': 'find the payment', 'lexical': 'db_query', 'reranker': 'db_query',
-                       'reranker_score': 0.9, 'reranker_none': False}, _miss('send the callback again')])
+    """Every step with a miss verdict is a registry line; steps with a candidate pass by."""
+    record = _record([{'text': 'find the payment', 'lexical': 'db_query', 'verdict': 'confident'},
+                      _miss('send the callback again')])
 
     assert missing.tool_missing_add(record) == 1
 
@@ -32,7 +32,7 @@ def test_add_writes_one_row_per_miss_step(tmp_path):
     assert row['session'] == 's-1' and row['project'] == tmp_path.name     # git missed — the cwd name
     assert row['query'] == record['query'] and row['step'] == 'send the callback again'
     assert row['lexical'] == 'notify_send' and row['lexical_score'] == 3.2
-    assert row['reranker'] is None and row['reranker_score'] == 0.04
+    assert 'reranker' not in row and 'reranker_score' not in row
     assert abs(row['t'] - record['t']) < 0.01
 
 
@@ -89,8 +89,7 @@ def test_journal_miss_lands_in_registry(tmp_path, monkeypatch):
     """A flat-search miss: the journal wrote a line and appended the registry at the same place."""
     monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': '')
 
-    assert journal.tool_find_journal_flat('something rare', [{'name': 'a_tool'}],
-                                          rerank={'head': None, 'score': 0.02, 'none': True})
+    assert journal.tool_find_journal_flat('something rare', [{'name': 'a_tool', 'weight': 1.0}])
 
     row, = _registry(tmp_path / 'missing.jsonl')
     assert row['step'] == 'something rare' and row['session'] == 's-1'

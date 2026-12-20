@@ -71,7 +71,6 @@ from clacoto.tool_.tool_find_journal import tool_find_journal_chain, tool_find_j
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
 from clacoto.clacoto.clacoto_alias import clacoto_alias_rows, clacoto_alias_warn
-from clacoto.tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 from clacoto.tool_.tool_find_score import (TOOL_FIND_CONFIDENT_COVERAGE, TOOL_FIND_CONFIDENT_MARGIN,
                                    TOOL_FIND_CONFIDENT_MIN_COVERAGE, TOOL_FIND_CONFIDENT_SOLO_MARGIN,
                                    TOOL_FIND_CYRILLIC, TOOL_FIND_EN_ENDINGS,
@@ -198,7 +197,7 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     # Search memory M4: the trusted learned records join this corpus as virtual entries — the SAME
     # scorer, the SAME verdict rules, no second similarity engine (design §1 P1). The merged ranking
     # (tools + memory rows) rides in a ContextVar for the memory read side; the RETURNED list is the
-    # tools alone, so every caller — the chain walk, the journal, the reranker — sees exactly what
+    # tools alone, so every caller — the chain walk, the journal, the hook — sees exactly what
     # it saw before memory existed. M5: the same store read yields the Avoid penalty for this intent
     # (`tool_find_memory_corpus`), a small bounded demotion of the tool a learned Avoid names.
     from clacoto.tool_.tool_find_memory import (tool_find_memory_cache_lookup, tool_find_memory_cache_store,
@@ -326,10 +325,8 @@ def tool_find_main(argv: list[str] | None = None) -> None:
     (`tool_find_semantic_block`; disabled by `TOOL_FIND_SEMANTIC=0`). The block is called
     lazily (`tool_find_semantic_needed`): on confident lexis — one line "by meaning —
     `--sem`" instead of the block, and `--sem` (like `--all`) always calls the top-up.
-    Below the block — the reranker line "best (reranker): …" (`tool_find_rerank_text` on
-    the choice of `tool_find_rerank_choice`): which of the already-found names fits the
-    query best; an add-on, it does not reshuffle the output order, disabled by
-    `TOOL_FIND_RERANK=0` or when the reranker is unavailable. Every shown search is
+    No external reranker is called: a weak or ambiguous result lists its top choices and
+    the agent chooses in its turn (`tool_find_choices`). Every shown search is
     written to the journal `~/.cache/claude_recipe_show/recipes.jsonl`
     (`tool_/tool_find_journal.py`) — the hook `claude_hook_recipe_show` reads new entries
     from there and shows them to the human; the write is silent on failure and under
@@ -785,14 +782,13 @@ def _tool_find_search(ns) -> None:
     # The learned rows of the OTHER records (search memory M4): the ranking below is printed as
     # the merged list — a learned `learned: <Outcome>` row sits among the tools by its weight, never
     # above a tool the verdict calls confident. Everything else — the journal, the semantic top-up,
-    # the reranker, the weak check — still speaks about the real tools alone.
+    # the weak check — still speaks about the real tools alone.
     shown = tool_find_memory_rows(memory, found, verdict)
 
     # The recipes — above the ranked list: a ready chain for the task is worth more than a
     # list of candidates, the human sees the answer first. In the chain branch the block rides
     # inside `tool_find_steps_text` — here it is printed only for the flat output. The top
-    # find goes into the search journal as a "saved recipe" — a recipe search would cost a
-    # second trip to the reranker if it were called twice.
+    # find goes into the search journal as a "saved recipe" — computed once per query.
     from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
     block, saved = tool_recipe_block_show(query, roots=ns.root)
     if block:
@@ -812,7 +808,6 @@ def _tool_find_search(ns) -> None:
     # The semantic top-up — after the lexical output, not re-ranking it: the "by meaning:"
     # block appends the embedding finds that the query words did not show. It is printed even
     # for an empty list — then the step chain did not work, but the meaning of the query found something.
-    # The top-up finds are also the candidates of the reranker line under the output.
     #
     # It is called lazily: the encoder and the index cost the process ~2 s, and with a confident
     # lexis there is nothing to pay them for — instead of a block, one line pointing at the flag
@@ -830,17 +825,8 @@ def _tool_find_search(ns) -> None:
         if hint:
             print(hint)
 
-    # The reranker line — an add-on under the output: it does not touch the lexical order, it
-    # only says which name best fits the query; when the reranker is off or silent there is
-    # no line at all (`tool_find_rerank_text` from the choice of `tool_find_rerank_choice`).
-    # The same choice goes into the search journal: the reranker service is called once per query.
-    choice = tool_find_rerank_choice(query, found, sem_hits)
-    rerank_line = tool_find_rerank_text(choice)
-    if rerank_line:
-        print(rerank_line)
-
     weak = verdict != 'confident'
-    tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved, weak=weak,
+    tool_find_journal_flat(query, found, saved_recipe=saved, weak=weak,
                            cache=cache_flag, memory=memory['memory'])
 
     if weak:
@@ -895,7 +881,7 @@ def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | No
     answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
         'One ranked list — `--flat`; there the words of neighbouring steps '
         'mix the ranking.')
-    tool_find_journal_chain(query, result)  # the printing enriched `result` with the reranker choice and the recipe
+    tool_find_journal_chain(query, result)  # the printing enriched `result` with the recipe
     return answer
 
 

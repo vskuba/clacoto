@@ -152,9 +152,10 @@ CONFIG_ENV_VARS = (
                  'the spare vision machine, asked when the first goes silent mid-story; empty — no spare',
                  owner='ai_/vision.py', local=True),
     ConfigEnvVar('LLM_RERANK_API_URL',
-                 'the reranker address for the word search, with the /v1 tail, a local reranker '
-                 'running on http://127.0.0.1:8080/v1 by default; empty — the search goes without '
-                 'reranking', owner='ai_/ai_llm_rerank.py', local=True),
+                 'the optional reranker service address of the universal client, with the /v1 '
+                 'tail, a local llama-server on http://127.0.0.1:8080/v1 by default; empty — '
+                 'the universal client stays off (search never calls it)',
+                 owner='ai_/ai_llm_rerank.py', local=True),
     ConfigEnvVar('LLM_API_KEY',
                  'the one key of the local server, shared by all roles',
                  secret=True, owner='ai_/ai_local.py', local=True),
@@ -210,9 +211,10 @@ CONFIG_ENV_VARS = (
                  owner='ai_/provider.py'),
     ConfigEnvVar('LLM_FAKE_API_KEY', 'the fake provider key (the literal substitute, not a credential)',
                  default='fake', owner='ai_/provider.py'),
-    ConfigEnvVar('LLM_RERANK_API_KEY', 'the key of the reranker server', secret=True, owner='ai_/ai_llm_rerank.py'),
-    ConfigEnvVar('LLM_RERANK_TIMEOUT', 'the reranker request timeout in seconds', default='3.0',
+    ConfigEnvVar('LLM_RERANK_API_KEY', 'the optional key of the universal reranker client', secret=True,
                  owner='ai_/ai_llm_rerank.py'),
+    ConfigEnvVar('LLM_RERANK_TIMEOUT', 'the universal reranker client request timeout in seconds',
+                 default='3.0', owner='ai_/ai_llm_rerank.py'),
 
     # --- browser ---
     ConfigEnvVar('BROWSER_URL', 'the browser service address', default='http://browser:8000',
@@ -362,7 +364,6 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('TOOL_CATALOG_STATIC', 'the trees the catalog memo may remember, os.pathsep — separated',
                  owner='tool_/tool_catalog.py'),
     ConfigEnvVar('TOOL_FIND_ROOTS', 'extra roots the tool search walks', owner='tool_/tool_find.py'),
-    ConfigEnvVar('TOOL_FIND_RERANK', 'rerank the word-search results', default='1', owner='tool_/tool_find_rerank.py'),
     ConfigEnvVar('TOOL_FIND_SEMANTIC', 'the semantic top-up block of the tool search', default='1',
                  owner='tool_/tool_find_semantic.py'),
     ConfigEnvVar('TOOL_SEMANTIC_SERVICE', 'the shared semantic encoder service: 0 — every consumer '
@@ -398,6 +399,13 @@ CONFIG_ENV_VARS = (
                  'the lower edge of the yellow ? band below the found floor; 0 — no weak band '
                  '(everything below found is a miss); a non-number — the default',
                  default='0.0', owner='tool_/tool_find_score.py'),
+    ConfigEnvVar('CLACOTO_SEARCH_AMBIGUOUS_MARGIN', 'the search.ambiguous_margin lead ratio: '
+                 'when the top hit is below this multiple of the runner-up weight the search is '
+                 'ambiguous and the hook lists choices; a non-number — the default',
+                 default='1.5', owner='tool_/tool_find_choices.py'),
+    ConfigEnvVar('CLACOTO_SEARCH_CHOICES_K', 'the search.choices_k count: how many top '
+                 'candidates the hook lists as numbered choices on a weak or ambiguous search; '
+                 'a non-number — the default', default='3', owner='tool_/tool_find_choices.py'),
     ConfigEnvVar('CLACOTO_MEMORY_POOL_DIR', 'the machine pool of universal learned outcomes (an '
                  'outcome solved with layer tools, shareable across projects); empty — '
                  '~/.cache/clacoto/memory/universal', owner='tool_/outcome/outcome_match.py'),
@@ -577,7 +585,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',
     'TOOL_CATALOG_MEMO', 'TOOL_CATALOG_STATIC',
-    'TOOL_FIND_ROOTS', 'TOOL_FIND_RERANK', 'TOOL_FIND_SEMANTIC', 'TOOL_FIND_JOURNAL_FILE',
+    'TOOL_FIND_ROOTS', 'TOOL_FIND_SEMANTIC', 'TOOL_FIND_JOURNAL_FILE',
     'TOOL_SEMANTIC_SERVICE', 'TOOL_SEMANTIC_SERVICE_IDLE_MIN', 'TOOL_SEMANTIC_SERVICE_SOCK',
     'TOOL_SEMANTIC_SERVICE_PY', 'TOOL_SEMANTIC_SERVICE_WAIT',
     'TOOL_FIND_MEASURE_DEV', 'TOOL_FIND_MEASURE_ROOT', 'TOOL_FIND_CACHE_DIR', 'TOOL_FIND_MEMORY',

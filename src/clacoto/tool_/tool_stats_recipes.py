@@ -330,9 +330,9 @@ def _norm_tool(name) -> str:
 
 
 def _chain_step_tool(step: dict) -> str:
-    """The tool a chain step assembled: the reranker's pick, else the first lexical find."""
+    """The tool a chain step assembled: the first lexical find."""
     step = step if isinstance(step, dict) else {}
-    return str(step.get('reranker') or step.get('lexical') or '')
+    return str(step.get('lexical') or '')
 
 
 def _chain_step_verdict(step: dict) -> str:

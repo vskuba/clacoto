@@ -86,7 +86,6 @@ from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_flat
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
-from clacoto.tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 
 # The depth of the step's extra probe for the wrapper (`_wrapped`): in a short list a wrapper
 # with an average docstring does not surface, and the link "the project calls through it" is not a word.
@@ -173,7 +172,7 @@ class ToolFindProject(ABC):
 
     # The best recipe of the last `show()` — for the shows journal: recipes are searched by `show()`
     # itself and both the printing and the journal take one answer (a second recipe search would
-    # cost another trip to the reranker), and `main()` writes the journal after printing.
+    # is computed once), and `main()` writes the journal after printing.
     # Empty — there were no recipes.
     _saved_recipe: dict | None = None
 
@@ -360,10 +359,9 @@ class ToolFindProject(ABC):
         then up to two layer ones the words did not show (`tool_find_semantic_block`; disabled by
         `TOOL_FIND_SEMANTIC=0`). The block is called lazily (`tool_find_semantic_needed`): on a
         confident lexicon — instead of the block one line "by meaning — `--sem`", and `--sem` (like
-        `--all`) calls the top-up always. Below the block — the reranker line "best (reranker): …"
-        (`tool_find_rerank_text` by the choice of `tool_find_rerank_choice`): which name of the ones
-        already found suits the query best; an addition, it does not reorder the output, disabled by
-        `TOOL_FIND_RERANK=0` or when the reranker is unavailable. Every shown search is written to the
+        `--all`) calls the top-up always. No external reranker is called: a weak or ambiguous
+        result lists its top choices and the agent chooses in its turn (`tool_find_choices`).
+        Every shown search is written to the
         journal `~/.cache/claude_recipe_show/recipes.jsonl` (`tool_/tool_find_journal.py`) — the hook
         `claude_hook_recipe_show` reads it from there; the record stays silent on a failure and at
         `TOOL_USAGE_OFF=1`.
@@ -486,13 +484,11 @@ class ToolFindProject(ABC):
         found = self.search(query, limit=ns.limit)
         print(self.show(found, full=ns.all))
 
-        # The semantic top-up — after the flat output, without reranking it: the project local
+        # The semantic top-up — after the flat output, without reordering it: the project local
         # findings and the shared layer are already in the list, the block appends the embedding
-        # findings the words did not show (roots — local and shared, `_roots_all`). The top-up
-        # findings are also candidates for the reranker line under the output. It is called lazily
+        # findings the words did not show (roots — local and shared, `_roots_all`). It is called lazily
         # (`tool_find_semantic_needed`): on a confident lexicon the encoder does not warm up —
         # instead of the block one line referring to the flag (`--sem`, like `--all`).
-        sem_hits = []
         if tool_find_semantic_needed(found, forced=ns.all or ns.sem):
             sem_hits = tool_find_semantic_hits(query, shown=[hit.get('name', '') for hit in found],
                                                roots=self._roots_all())
@@ -505,18 +501,8 @@ class ToolFindProject(ABC):
             if hint:
                 print(hint)
 
-        # The reranker line — an addition under the output: it does not touch the lexical order, it
-        # only says which name of the ones already found suits the query best; when the reranker is
-        # off or silent, there is no line at all (`tool_find_rerank_text` by the choice of
-        # `tool_find_rerank_choice`). The same choice goes into the search journal: the reranker is
-        # called once per query, the recipe — the one `show()` printed.
-        choice = tool_find_rerank_choice(query, found, sem_hits)
-        rerank_line = tool_find_rerank_text(choice)
-        if rerank_line:
-            print(rerank_line)
-
         from clacoto.tool_.tool_find_memory import tool_find_memory_cache_status
-        tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe,
+        tool_find_journal_flat(query, found, saved_recipe=self._saved_recipe,
                                weak=tool_find_weak(found, words=len(tool_find_query_groups(query))),
                                cache=tool_find_memory_cache_status(), memory=self._memory)
 

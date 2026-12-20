@@ -194,11 +194,10 @@ def test_probe_scope_sets_the_marker_and_restores(monkeypatch):
 
 def test_find_probe_flag_marks_the_journal_record(tmp_path, monkeypatch, capsys):
     """`cct find --probe` — a verification probe: every find record of the run is synthetic at
-    the source. Offline: the reranker and the semantic encoder are switched off."""
+    the source. Offline: the semantic encoder is switched off."""
     from clacoto.tool_.tool_find import tool_find_main as find_main
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
-    monkeypatch.setenv('TOOL_FIND_RERANK', '0')
     monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
     find_main(['--probe', 'deposit page'])
     rows = [json.loads(line) for line in

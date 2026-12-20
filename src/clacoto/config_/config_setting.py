@@ -178,6 +178,18 @@ CLACOTO_SETTINGS_BASE: tuple = (
                        'floor; 0 — no weak band, so everything below the found floor is a miss.',
                   bounds=(0.0, 1000.0), step=0.1, tab='memory', group='verdict', order=30,
                   env='CLACOTO_SEARCH_WEAK_MIN_WEIGHT', owner='tool_/tool_find_score.py'),
+    ConfigSetting(key='search.ambiguous_margin', label='Ambiguous lead margin', kind='float',
+                  default=1.5,
+                  help='When the top hit is below this multiple of the runner-up weight, the '
+                       'search is ambiguous and the hook lists the top choices instead of one '
+                       'answer.',
+                  bounds=(0.0, 10.0), step=0.05, tab='memory', group='choices', order=40,
+                  env='CLACOTO_SEARCH_AMBIGUOUS_MARGIN', owner='tool_/tool_find_choices.py'),
+    ConfigSetting(key='search.choices_k', label='Choices shown', kind='int', default=3,
+                  help='How many top candidates the hook lists as numbered choices when the '
+                       'search is weak or ambiguous (1 to 10).',
+                  bounds=(1, 10), step=1, tab='memory', group='choices', order=50,
+                  env='CLACOTO_SEARCH_CHOICES_K', owner='tool_/tool_find_choices.py'),
     ConfigSetting(key='tests.slots', label='Parallel full-suite runs', kind='int', default=2,
                   help='How many FULL-suite runs one machine allows at once; further runs wait '
                        'their turn, and the number never exceeds the core count.',

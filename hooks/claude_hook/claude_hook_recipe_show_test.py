@@ -6,7 +6,7 @@ So the records here are put into the journal by hand (one JSON line per show) �
 the message and for the cursor, not for the shape of the record.
 
 Checked: the new records of this session and only them; shown once and then silence; the header
-of the chain and the numbering of the steps; the choice signs (confirmation, change by the reranker, `↺`, weak `?`, "nothing found");
+of the chain and the numbering of the steps; the choice signs (confirmation, `↺`, weak `?`, "nothing found", numbered agent choices);
 flat search in one line; a saved recipe; the cut of a long recipe and the counter beyond the show;
 the color and its switch; broken input and a foreign tool — a silent zero.
 
@@ -91,34 +91,31 @@ def test_chain_record_shows_header_steps_and_saved_recipe(tmp_path):
     """The chain: the header without a sign, the step number with the text and the choice signs, the line of the saved recipe."""
     _add(_journal(tmp_path), 'check the rollout in prod, then look at errors in the logs', when=1.0,
          steps=[_step('check the rollout in prod', lexical='logs_rollout'),
-                _step('look at errors in the logs', lexical='logs_count', reranker='logs_errors',
-                      score=0.88, moved=True),
-                _step('write a comment in Jira', lexical='jira_api_comment', score=0.05, none=True)],
+                _step('look at errors in the logs', lexical='logs_count', moved=True),
+                _step('write a comment in Jira', lexical='jira_api_comment', weight=0.05, verdict='none')],
          saved={'title': 'check the rollout and write in Jira', 'similarity': 0.42})
 
     lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Recipe: "check the rollout in prod, then look at errors in the logs"',
                      '1. "check the rollout in prod" → logs_rollout ✓',
-                     '2. "look at errors in the logs" → logs_count ↺ ✓ → logs_errors ✓ (0.88)',
-                     '3. "write a comment in Jira" → jira_api_comment ✓ '
-                     '→ no suitable tool (0.05)',
+                     '2. "look at errors in the logs" → logs_count ↺ ✓',
+                     '3. "write a comment in Jira" → not found ⚠ (w 0.05)',
                      '📒 saved recipe found: check the rollout and write in Jira (similarity 0.42)']
 
 
 def test_flat_record_is_one_line_without_header(tmp_path):
     """The flat search: one line "Search: …", without the header and without the step numbering."""
     _add(_journal(tmp_path), 'take a page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
-         steps=[_step('take a page screenshot', lexical='browser_capture_shot',
-                      reranker='browser_capture_shot', score=0.95)])
+         steps=[_step('take a page screenshot', lexical='browser_capture_shot')])
 
     lines = _text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Search: "take a page screenshot" → browser_capture_shot ✓ (0.95)']
+    assert lines == ['Search: "take a page screenshot" → browser_capture_shot ✓']
 
 
 def test_step_without_any_choice_says_not_found(tmp_path):
-    """Neither the lexical nor the reranker choice: the step honest "— nothing found", not a name without letters."""
+    """No lexical choice: the step honestly says "— nothing found", not a name without letters."""
     _add(_journal(tmp_path), 'an unclear query', when=1.0,
          steps=[_step('an unclear query'), _step('second step', lexical='db_query')])
 
@@ -128,29 +125,31 @@ def test_step_without_any_choice_says_not_found(tmp_path):
                      '2. "second step" → db_query ✓']
 
 
-def test_weak_step_shows_question_mark_instead_of_check(tmp_path):
+def test_weak_step_shows_question_mark_instead_of_check(tmp_path, monkeypatch):
     """A weak output — the honest miss: the final `?` instead of `✓` — the search showed a candidate but did not
     answer. The record carries no `verdict` — the shape written before verdicts existed: the `weak` flag decides."""
+    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '0.1')
     _add(_journal(tmp_path), 'resolve git merge conflict markers',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
          steps=[_step('resolve git merge conflict markers', lexical='confluence_apm',
-                      reranker='confluence_apm', score=0.31, weak=True)])
+                      weight=0.31, weak=True)])
 
     lines = _text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Search: "resolve git merge conflict markers" → confluence_apm ? (0.31)']
+    assert lines == ['Search: "resolve git merge conflict markers" → confluence_apm ? (w 0.31)']
 
 
-def test_weak_chain_step_keeps_the_change_mark_and_asks_at_the_end(tmp_path):
-    """A weak step in a chain: the reranker's change keeps its `✓`, the final of the step — `?`."""
+def test_weak_chain_step_asks_at_the_end(tmp_path, monkeypatch):
+    """A weak step in a chain: the affinity shift keeps its `↺`, the final of the step — `?`."""
+    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '0.1')
     _add(_journal(tmp_path), 'parse the logs and file a task', when=1.0,
-         steps=[_step('parse the logs', lexical='logs_rollout', reranker='logs_count',
-                      score=0.31, moved=True, weak=True)])
+         steps=[_step('parse the logs', lexical='logs_rollout',
+                      weight=0.31, moved=True, weak=True)])
 
     lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Recipe: "parse the logs and file a task"',
-                     '1. "parse the logs" → logs_rollout ↺ ✓ → logs_count ? (0.31)']
+                     '1. "parse the logs" → logs_rollout ↺ ? (w 0.31)']
 
 
 def test_confident_step_shows_check_with_the_top_weight(tmp_path):
@@ -178,16 +177,15 @@ def test_verdict_none_reads_nothing_found_without_a_check(tmp_path):
 
 
 def test_weak_verdict_asks_even_when_a_tool_was_chosen(tmp_path, monkeypatch):
-    """The `weak` verdict turns the final `✓` into `?` even when the reranker chose a tool at a
-    confident score: the mark tells the verdict of the finding, not the fact of a choice."""
+    """The `weak` verdict turns the final `✓` into `?`: the mark tells the verdict of the finding."""
     monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '2.0')
     _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
-         steps=[_step('page screenshot', lexical='deposit_page', reranker='deposit_page',
-                      score=0.9, weight=2.2, verdict='weak')])
+         steps=[_step('page screenshot', lexical='deposit_page',
+                      weight=2.2, verdict='weak')])
 
     lines = _text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Search: "page screenshot" → deposit_page ? (w 2.2; 0.90)']
+    assert lines == ['Search: "page screenshot" → deposit_page ? (w 2.2)']
 
 
 def test_weight_below_the_floor_says_not_found_not_the_tool(tmp_path):
@@ -196,13 +194,12 @@ def test_weight_below_the_floor_says_not_found_not_the_tool(tmp_path):
     _add(_journal(tmp_path), 'headless chrome screenshot of a page with console errors',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
          steps=[_step('headless chrome screenshot of a page with console errors',
-                      lexical='web_drive_eval', reranker='web_drive_eval',
-                      score=0.9, weight=24.65, verdict='confident')])
+                      lexical='web_drive_eval', weight=24.65, verdict='confident')])
 
     lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Search: "headless chrome screenshot of a page with console errors" '
-                     '→ not found ⚠ (w 24.65; 0.90)']
+                     '→ not found ⚠ (w 24.65)']
     assert 'web_drive_eval' not in lines[0] and '✓' not in lines[0]
 
 
@@ -212,26 +209,25 @@ def test_weight_floor_follows_the_setting(tmp_path, monkeypatch):
     _add(_journal(tmp_path), 'capture a page screenshot',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
          steps=[_step('capture a page screenshot', lexical='browser_capture_shot',
-                      reranker='browser_capture_shot', score=0.95, weight=30.0,
-                      verdict='confident')])
+                      weight=30.0, verdict='confident')])
 
     monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '25.0')
-    assert '→ browser_capture_shot ✓ (w 30; 0.95)' in _text({'session_id': SESSION})
+    assert '→ browser_capture_shot ✓ (w 30)' in _text({'session_id': SESSION})
 
     monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '40.0')
-    assert '→ not found ⚠ (w 30; 0.95)' in _text({'session_id': SESSION})
+    assert '→ not found ⚠ (w 30)' in _text({'session_id': SESSION})
 
 
 def test_weak_band_is_optional_and_comes_from_the_setting(tmp_path, monkeypatch):
     """With the default 0.0 weak band a weight below the found floor is a miss; setting
     `search.weak_min_weight` below it opens the yellow `?` band without touching the found floor."""
     _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
-         steps=[_step('page screenshot', lexical='deposit_page', reranker='deposit_page',
-                      score=0.9, weight=10.0, verdict='weak')])
+         steps=[_step('page screenshot', lexical='deposit_page',
+                      weight=10.0, verdict='weak')])
 
-    assert '→ not found ⚠ (w 10; 0.90)' in _text({'session_id': SESSION})
+    assert '→ not found ⚠ (w 10)' in _text({'session_id': SESSION})
     monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '5.0')
-    assert '→ deposit_page ? (w 10; 0.90)' in _text({'session_id': SESSION})
+    assert '→ deposit_page ? (w 10)' in _text({'session_id': SESSION})
 
 
 def test_legacy_record_without_kind_renders_as_chain(tmp_path):
@@ -280,24 +276,24 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path):
 
 def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
     """The color: `CLAUDE_RECIPE_SHOW_COLOR=0` — the signs by ordinary characters; otherwise — ANSI by the lines."""
+    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '0.1')
     _add(_journal(tmp_path), 'colored query', when=1.0,
          steps=[_step('step confirmed', lexical='logs_rollout'),
-                _step('step changed reranker', lexical='logs_count', reranker='logs_errors',
-                      score=0.88, moved=True)])
+                _step('step weak', lexical='logs_count', moved=True, weight=0.3, weak=True)])
 
     plain = _text({'session_id': SESSION})
     monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV)
     painted = _text({'session_id': SESSION})
 
-    assert '\x1b' not in plain and '→ logs_rollout ✓' in plain and '↺ ✓ → logs_errors ✓ (0.88)' in plain
-    for mark in (*gate._MARKS, gate._TOOL_OPEN, gate._TOOL_CLOSE, gate._TOOL_REJECTED, gate._TOOL_FINAL):
+    assert '\x1b' not in plain and '→ logs_rollout ✓' in plain and '↺ ? (w 0.3)' in plain
+    for mark in (*gate._MARKS, gate._TOOL_OPEN, gate._TOOL_CLOSE, gate._TOOL_FINAL):
         assert mark not in painted                       # all the sign marks are painted, none is left
     for color in (gate.RECIPE_SHOW_BLUE, gate.RECIPE_SHOW_ORANGE, gate.RECIPE_SHOW_YELLOW,
                   gate.RECIPE_SHOW_GREEN):
         assert color in painted
     assert f'{gate.RECIPE_SHOW_ORANGE}→{gate.RECIPE_SHOW_BLUE}' in painted       # the arrow is orange
-    assert f'{gate.RECIPE_SHOW_YELLOW}✓{gate.RECIPE_SHOW_BLUE}' in painted       # the change — yellow ✓
-    assert f'{gate.RECIPE_SHOW_GREEN}logs_errors{gate.RECIPE_SHOW_BLUE}' in painted  # the choice — by green
+    assert f'{gate.RECIPE_SHOW_YELLOW}?{gate.RECIPE_SHOW_BLUE}' in painted       # the weak mark — yellow
+    assert f'{gate.RECIPE_SHOW_GREEN}logs_rollout{gate.RECIPE_SHOW_BLUE}' in painted  # the choice — green
     assert all(line.endswith(gate.RECIPE_SHOW_RESET) for line in painted.split('\n'))
 
 
@@ -341,8 +337,7 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
     with (home / RECIPES).open('w', encoding='utf-8') as out:
         out.write(json.dumps({'t': 1.0, 'session': SESSION, 'cwd': '/work/project',
                               'kind': journal.TOOL_FIND_JOURNAL_KIND_FLAT, 'query': 'take a page screenshot',
-                              'steps': [_step('take a page screenshot', lexical='browser_capture_shot',
-                                              reranker='browser_capture_shot', score=0.95)],
+                              'steps': [_step('take a page screenshot', lexical='browser_capture_shot')],
                               'saved_recipe': None}, ensure_ascii=False) + '\n')
         out.write(json.dumps({'t': 2.0, 'session': SESSION, 'cwd': '/work/project',
                               'kind': journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
@@ -360,11 +355,37 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
     said = json.loads(first.stdout.decode())['systemMessage']
 
     assert first.returncode == 0 and second.returncode == 0 and second.stdout == b''
-    assert said.splitlines() == ['', 'Search: "take a page screenshot" → browser_capture_shot ✓ (0.95)',
+    assert said.splitlines() == ['', 'Search: "take a page screenshot" → browser_capture_shot ✓',
                                  '', 'Recipe: "check the rollout, then write in Jira"',
                                  '1. "check the rollout" → db_query ✓',
                                  '📒 saved recipe found: check the rollout (similarity 0.51)']
     assert _cursor(home, SESSION) == 2.0                 # the cursor — by the home path, for the time of the show
+
+
+def test_choices_ride_additional_context_inside_hook_specific_output(tmp_path):
+    """Weak/ambiguous choices reach the agent as hookSpecificOutput.additionalContext and leave pending state."""
+    choice = {'name': 'tool_find', 'label': 'tool_find', 'tool': 'clacoto.tool_.tool_find',
+              'where': 'src/clacoto/tool_/tool_find.py', 'summary': 'Find a tool by intent.',
+              'run': 'cct clacoto.tool_.tool_find'}
+    step = _step('weak query', lexical='tool_find', weight=10.0, verdict='none',
+                 choices=[choice], ambiguous=False)
+    _add(_journal(tmp_path), 'weak query', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT,
+         steps=[step], search_id='sid-hook')
+
+    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+
+    assert said['hookSpecificOutput']['hookEventName'] == 'PostToolUse'
+    context = said['hookSpecificOutput']['additionalContext']
+    assert context.splitlines()[0].startswith('1. tool_find')
+    from clacoto.tool_.tool_find_choices import (TOOL_FIND_CHOICES_INSTRUCTION,
+                                                 tool_find_choices_pending_load)
+    assert context.splitlines()[-1] == TOOL_FIND_CHOICES_INSTRUCTION
+    assert len(context.splitlines()) <= 6                      # compact choice block
+    assert '1. tool_find' in said['systemMessage']
+    assert 'not found' in said['systemMessage']
+    pending = tool_find_choices_pending_load(SESSION)
+    assert pending and pending['search_id'] == 'sid-hook'
+    assert pending['choices'][0]['run'] == 'cct clacoto.tool_.tool_find'
 
 
 # ── the implementation details: below the public ones (code_rules.md, §3) ──
@@ -378,6 +399,8 @@ def _journal_to_tmp(tmp_path, monkeypatch):
     monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
     monkeypatch.delenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', raising=False)
     monkeypatch.delenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', raising=False)
+    monkeypatch.delenv('CLACOTO_SEARCH_AMBIGUOUS_MARGIN', raising=False)
+    monkeypatch.delenv('CLACOTO_SEARCH_CHOICES_K', raising=False)
     monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')     # text without ANSI: the lines are comparable
     monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', SESSION)
@@ -396,7 +419,8 @@ def _hook_env(tmp_path):
     """
     env = {key: value for key, value in os.environ.items()
            if key not in (journal.TOOL_FIND_JOURNAL_FILE_ENV, 'PYTEST_CURRENT_TEST',
-                          'CLACOTO_SEARCH_FOUND_MIN_WEIGHT', 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT')}
+                          'CLACOTO_SEARCH_FOUND_MIN_WEIGHT', 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT',
+                          'CLACOTO_SEARCH_AMBIGUOUS_MARGIN', 'CLACOTO_SEARCH_CHOICES_K')}
 
     return {**env, 'HOME': str(tmp_path), gate.RECIPE_SHOW_COLOR_ENV: '0',
             'CLACOTO_SETTINGS_FILE': str(tmp_path / 'settings.json')}
@@ -411,28 +435,33 @@ def _cursor(tmp_path, session):
 
 
 def _add(path, query, kind=journal.TOOL_FIND_JOURNAL_KIND_CHAIN, steps=(), saved=None,
-         session=SESSION, when=None):
+         session=SESSION, when=None, search_id=None):
     """To append a journal record: the steps — the choice dictionaries, the time — by the hours (the order of appending)."""
     record = {'t': time.time() if when is None else when, 'session': session, 'cwd': '/work/project',
               'kind': kind, 'query': query, 'steps': [dict(step) for step in steps],
               'saved_recipe': saved}
+    if search_id is not None:
+        record['search_id'] = search_id
 
     with path.open('a', encoding='utf-8') as out:
         out.write(json.dumps(record, ensure_ascii=False) + '\n')
 
 
-def _step(text, lexical=None, reranker=None, score=None, none=False, moved=False, weak=False,
-          weight=None, verdict=None):
+def _step(text, lexical=None, moved=False, weak=False,
+          weight=None, verdict=None, choices=None, ambiguous=False):
     """The step of the record: the fields of choice; what is not set — empty (the shape of the record is kept by the journal).
 
     `weight` — the weight of the top finding (`lexical_score`), `verdict` — its verdict; not named —
-    the field is not in the record: the shape of the records written before the verdicts existed."""
-    step = {'text': text, 'lexical': lexical, 'reranker': reranker, 'reranker_score': score,
-            'reranker_none': none, 'affinity_moved': moved, 'weak': weak}
+    the field is not in the record: the shape of the records written before the verdicts existed.
+    `choices` — the numbered agent choices of a weak or ambiguous step."""
+    step = {'text': text, 'lexical': lexical, 'affinity_moved': moved, 'weak': weak}
     if weight is not None:
         step['lexical_score'] = weight
     if verdict is not None:
         step['verdict'] = verdict
+    if choices is not None:
+        step['choices'] = list(choices)
+        step['ambiguous'] = bool(ambiguous)
     return step
 
 

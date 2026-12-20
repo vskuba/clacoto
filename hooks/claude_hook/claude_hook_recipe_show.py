@@ -11,7 +11,8 @@ Bash call and is silent when there is nothing to show.
 
 The hook is a show, not a gate:
 
-* does not block and does not change the result — the return code is always `0`, outward one `systemMessage`;
+* does not block and does not change the result — the return code is always `0`, outward one `systemMessage`
+  and, when the search showed numbered choices, one `additionalContext` for the agent;
 * does not fall — any of its own errors ends in a silent zero line;
 * fast — a few journal lines, without network, models, and importing the search itself.
 
@@ -24,22 +25,25 @@ Message shape (up to `RECIPE_SHOW_MAX_RECIPES` recipes, up to `MESSAGE_MAX_LINES
 
 Flat search — one query without steps, one line:
 
-    Search: "capture a page screenshot" → browser_capture_shot ✓ (w 13.3; 0.95)
+    Search: "capture a page screenshot" → browser_capture_shot ✓ (w 13.3)
+      1. browser_capture_shot — take a page screenshot — run: cct clacoto.tool_.browser_capture_shot
+      2. browser_click — click an element — run: cct clacoto.tool_.browser_click
+      pick one of these and run it, or reply that none fits
 
 The start — on a new line (after "PostToolUse:Bash says:"), without a badge: the terminal font
-does not draw emojis. Signs: `→` orange; the tool name of the lexical pick — green, the one the
-reranker rejected — yellow; `✓` green — the final tool of a **confident** step: the journal said
-the top hit weighs enough to be trusted (`verdict: confident`, the one `search.found_min_weight`
-floor); `?` yellow — the step is **weak**: a candidate was shown but its weight or lead does not
-answer the query, the mark promises nothing; a numeric top weight below the found floor says
-`→ not found ⚠` (yellow), never a ✓ — the tool name is not named as an answer; when the search
-found nothing at all the line ends with "nothing found" in red, without any check — a checkmark
-on an empty answer lies; the reranker changed the choice — the first tool and its `✓` yellow,
-then `→` and its choice; `↺` — the step was reshuffled by connection with neighbors; `(w 13.3)`
-— the weight of the top finding, the same number the ranked list shows, `(w …; 0.95)` — with the
-reranker score beside it; for a saved recipe only the top is shown (title and similarity), its
-steps — in the recipes journal itself. The output is cut — what got parsed, that is shown. The
-color is dimmed by `CLAUDE_RECIPE_SHOW_COLOR=0`.
+does not draw emojis. Signs: `→` orange; the tool name of the lexical pick — green; `✓` green —
+the final tool of a **confident** step: the journal said the top hit weighs enough to be trusted
+(`verdict: confident`, the one `search.found_min_weight` floor); `?` yellow — the step is
+**weak**: a candidate was shown but its weight or lead does not answer the query, the mark
+promises nothing; a numeric top weight below the found floor says `→ not found ⚠` (yellow),
+never a ✓ — the tool name is not named as an answer; when the search found nothing at all the
+line ends with "nothing found" in red, without any check — a checkmark on an empty answer lies;
+`↺` — the step was reshuffled by connection with neighbors; `(w 13.3)` — the weight of the top
+finding, the same number the ranked list shows; for a saved recipe only the top is shown (title
+and similarity), its steps — in the recipes journal itself. A weak or ambiguous search lists
+the numbered choices and the same block rides in `hookSpecificOutput.additionalContext` for the
+agent. The output is cut — what got parsed, that is shown. The color is dimmed by
+`CLAUDE_RECIPE_SHOW_COLOR=0`.
 
     echo '{"session_id":"abc","tool_name":"Bash"}' \\
         | python3 hooks/claude_hook/claude_hook_recipe_show.py
@@ -58,23 +62,21 @@ RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
 RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
 RECIPE_SHOW_RESET = '\x1b[0m'
 RECIPE_SHOW_ORANGE = '\x1b[38;5;208m'                   # the arrow →
-RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the check of the first choice changed by the reranker, and the weak `?`
+RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the weak `?` and the warning "not found"
 RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # the check of the final tool of the step
 RECIPE_SHOW_RED = '\x1b[38;5;196m'                      # "nothing found" — the search came back empty
 
 # Sign marks in the message text: `_paint` colors them, `_plain` — ordinary characters.
-_ARROW, _CHECK_FIRST, _CHECK_FINAL = '\ue001', '\ue002', '\ue003'
+_ARROW, _CHECK_FINAL = '\ue001', '\ue003'
 _TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # the tool name — in orange
-_TOOL_REJECTED = '\ue006'                               # the name rejected by the reranker — in yellow
 _TOOL_FINAL = '\ue007'                                  # the final tool of the step — in green
 _CHECK_WEAK = '\ue008'                                  # the weak final — a candidate was shown, the query was not answered
 _NOTHING = '\ue009'                                     # the empty answer — "nothing found", in red
 _NOT_FOUND = '\ue00a'                                   # below the weight floor — "not found ⚠", in yellow
-_MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FIRST: ('✓', RECIPE_SHOW_YELLOW),
-          _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN), _CHECK_WEAK: ('?', RECIPE_SHOW_YELLOW)}
+_MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN),
+          _CHECK_WEAK: ('?', RECIPE_SHOW_YELLOW)}
 HEADER_MAX_CHARS = 110          # the header — one terminal line
 LABEL_MAX_CHARS = 70            # the step text in the message line
-RERANK_NONE_TEXT = 'no suitable tool'                  # the reranker believed none of the candidates
 NOTHING_TEXT = 'nothing found'                         # the search found nothing at all — a red line, no check
 NOT_FOUND_TEXT = 'not found ⚠'                         # the top is below the weight floor — never a check
 
@@ -101,25 +103,26 @@ def claude_hook_recipe_show(event: dict) -> dict:
         return {}
 
     _cursor_advance(session, shown)
-
-    return {'systemMessage': '\n' + _paint(_message_text(shown, total))}
+    contexts = _pending_and_context(session, shown)
+    answer = {'systemMessage': '\n' + _paint(_message_text(shown, total))}
+    if contexts:
+        answer['hookSpecificOutput'] = {'hookEventName': 'PostToolUse',
+                                        'additionalContext': '\n\n'.join(contexts)}
+    return answer
 
 
 def claude_hook_recipe_show_step_parts(step: dict) -> list:
     """
     The step choice signs as a "view → text" structure: the arrow, the tool name, the checks,
-    the weight and the score, and "no suitable tool". One source of truth about the chain: the
-    hook paints it in ANSI (`_step_marks`), the HTML report — in CSS classes, so the coloring
-    does not drift apart.
+    the weight, and "nothing found". One source of truth about the chain: the hook paints it in
+    ANSI (`_step_marks`), the HTML report — in CSS classes, so the coloring does not drift apart.
 
     Args:
-        step: the show journal step (`lexical`, `reranker`, `reranker_none`, `reranker_score`,
-            `lexical_score`, `affinity_moved`, `verdict`).
+        step: the show journal step (`lexical`, `lexical_score`, `affinity_moved`, `verdict`).
 
     Returns:
-        list: `(view, text)` pairs; views: `arrow`, `tool_rejected`, `tool_final`,
-        `check_first`, `check_final`, `check_weak`, `nothing`, `not_found`, `plain` (spaces,
-        weight, score, "↺", rejection).
+        list: `(view, text)` pairs; views: `arrow`, `tool_final`, `check_final`, `check_weak`,
+        `nothing`, `not_found`, `plain` (spaces, weight, "↺").
 
     ⚠ The order and spaces of the parts repeat the hook line byte for byte after painting:
     change the view — only here, otherwise the terminal and the report will show different things.
@@ -132,28 +135,18 @@ def claude_hook_recipe_show_step_parts(step: dict) -> list:
         Search: recipe steps split into parts, chain of a recipe
     """
     lexical = str(step.get('lexical') or '')
-    chosen = str(step.get('reranker') or '')
-    score = _score_of(step, 'reranker_score')
-    tail = _weight_tail(step, score)
+    tail = _weight_tail(step)
     verdict = _verdict_of(step)
     if verdict == 'none':
-        if not lexical and not chosen:
+        if not lexical:
             return [('plain', '— '), ('nothing', NOTHING_TEXT)]
         return [('arrow', '→'), ('plain', ' '), ('not_found', NOT_FOUND_TEXT), ('plain', tail)]
-    if not lexical and not chosen:
+    if not lexical:
         return [('plain', '— '), ('nothing', NOTHING_TEXT)]
-    changed = bool(lexical) and bool(chosen) and chosen != lexical
     final = ('check_final', '✓') if verdict == 'confident' else ('check_weak', '?')
-    parts = [('arrow', '→'), ('plain', ' '),
-             ('tool_rejected' if changed else 'tool_final', lexical)]
+    parts = [('arrow', '→'), ('plain', ' '), ('tool_final', lexical)]
     if step.get('affinity_moved'):
         parts.append(('plain', ' ↺'))
-    if step.get('reranker_none'):
-        return parts + [('plain', ' '), ('check_first', '✓'), ('plain', ' '),
-                        ('arrow', '→'), ('plain', ' ' + RERANK_NONE_TEXT + tail)]
-    if changed:
-        parts += [('plain', ' '), ('check_first', '✓'), ('plain', ' '),
-                  ('arrow', '→'), ('plain', ' '), ('tool_final', chosen)]
     return parts + [('plain', ' '), final, ('plain', tail)]
 
 
@@ -223,7 +216,9 @@ def _recipe_lines(record: dict) -> list:
     query = _short(record.get('query') or '', HEADER_MAX_CHARS)
 
     if str(record.get('kind') or TOOL_FIND_JOURNAL_KIND_CHAIN) == TOOL_FIND_JOURNAL_KIND_FLAT:
-        return [f'Search: "{query}" {_step_marks(steps[0] if steps else {})}']
+        step = steps[0] if steps else {}
+        return ([f'Search: "{query}" {_step_marks(step)}']
+                + _choice_lines(step.get('choices') or record.get('choices') or []))
 
     lines = [f'Recipe: "{query}"', *_step_lines(steps)]
     saved = _saved_line(record)
@@ -232,34 +227,62 @@ def _recipe_lines(record: dict) -> list:
 
 
 def _step_lines(steps: list) -> list:
-    """A line per step: the number, the step text, and the choice signs; no steps — no lines."""
+    """A line per step: the number, the step text, the choice signs and its numbered choices."""
     lines = []
 
     for n, step in enumerate(steps, 1):
         label = _short(step.get('text') or '', LABEL_MAX_CHARS)
         lines.append(f'{n}. "{label}" {_step_marks(step)}')
+        lines.extend(_choice_lines(step.get('choices') or []))
 
     return lines
 
 
-def _step_marks(step: dict) -> str:
-    """The step choice signs: what the lexical search found, what the reranker chose, and with what score.
+def _choice_lines(choices: list) -> list:
+    """The numbered choices and the instruction for the agent, indented under the human line."""
+    if not choices:
+        return []
+    try:
+        from clacoto.tool_.tool_find_choices import tool_find_choices_lines    # the layer: at call time
+        lines = tool_find_choices_lines(choices, advice=True)
+    except Exception:                                       # noqa: BLE001 — a broken layer must not break the show
+        lines = [f'{number}. {choice.get("name", "")}'
+                 for number, choice in enumerate(choices, 1)]
+    return [f'  {line}' for line in lines]
 
-    The lexical choice — the first, the final tool in green, if the reranker did not change it;
-    changed — the first and its `✓` in yellow, then `→` and the reranker choice with green `✓`. The
-    verdict of the top hit — the last mark: `confident` — green `✓`, `weak` — yellow `?`: a candidate
-    was shown but the query was not answered; `none` with a candidate — yellow `not found ⚠`, no
-    check, and with no candidate — "nothing found" in red. The reranker
-    believed none of the candidates — after the first `✓` in yellow, `→` and "no suitable tool" with
-    the best score. `(w 13.3)` — the weight of the top finding. `↺` — the step was reshuffled by
-    connection with neighbors. Neither choice nor score — "— nothing found".
+
+def _pending_and_context(session: str, shown: list) -> list:
+    """Save the pending choice for the last shown search and return the agent contexts."""
+    contexts = []
+    for index, record in enumerate(shown):
+        try:
+            from clacoto.tool_.tool_find_choices import (tool_find_choices_context,
+                                                         tool_find_choices_pending_save,
+                                                         tool_find_choices_record_choices)
+            choices = tool_find_choices_record_choices(record)
+            if not choices:
+                continue
+            if not any(tool_find_choices_record_choices(item) for item in shown[index + 1:]):
+                tool_find_choices_pending_save(session, record)
+            contexts.append(tool_find_choices_context(choices))
+        except Exception:                                   # noqa: BLE001 — a broken layer must not break the show
+            continue
+    return contexts
+
+
+def _step_marks(step: dict) -> str:
+    """The step choice signs: what the lexical search found, the verdict and the weight.
+
+    The lexical choice — the final tool in green for a confident step; the verdict of the top
+    hit — the last mark: `confident` — green `✓`, `weak` — yellow `?`: a candidate was shown but
+    the query was not answered; `none` with a candidate — yellow `not found ⚠`, no check, and with
+    no candidate — "nothing found" in red. `(w 13.3)` — the weight of the top finding. `↺` — the
+    step was reshuffled by connection with neighbors. Neither choice nor score — "— nothing found".
     """
     out = []
     for kind, text in claude_hook_recipe_show_step_parts(step):
         if kind == 'arrow':
             out.append(_ARROW)
-        elif kind == 'check_first':
-            out.append(_CHECK_FIRST)
         elif kind == 'check_final':
             out.append(_CHECK_FINAL)
         elif kind == 'check_weak':
@@ -268,8 +291,6 @@ def _step_marks(step: dict) -> str:
             out.append(_NOTHING + text)
         elif kind == 'not_found':
             out.append(_NOT_FOUND + text)
-        elif kind == 'tool_rejected':
-            out.append(_tool(text, rejected=True))
         elif kind == 'tool_final':
             out.append(_tool(text, final=True))
         else:
@@ -292,7 +313,7 @@ def _saved_line(record: dict) -> str:
 
 
 def _score_of(record: dict, field: str):
-    """The score from the record field as a number (`reranker_score` of the step, `similarity` of the recipe); none — None."""
+    """The score from the record field as a number (`similarity` of the recipe); none — None."""
     try:
         return float((record or {}).get(field))
     except (TypeError, ValueError):
@@ -323,22 +344,14 @@ def _verdict_of(step: dict) -> str:
         return verdict
 
 
-def _weight_tail(step: dict, score) -> str:
-    """The tail of the line: the weight of the top finding, the reranker's score beside it.
+def _weight_tail(step: dict) -> str:
+    """The tail of the line: the weight of the top finding, `(w 13.3)`.
 
-    `(w 13.3)` — the number the ranked list shows for the same row: the check mark promises
-    with a figure, not by look alone; with the reranker having scored too — `(w 13.3; 0.88)`.
-    A record predating the weight field keeps the old shape, `(0.95)`: the number then is the
-    reranker's score alone — there is no weight to name.
+    The number the ranked list shows for the same row: the check mark promises with a figure,
+    not by look alone. A record without a weight has no tail.
     """
     weight = _score_of(step, 'lexical_score')
-    if weight is not None and score is not None:
-        return f' (w {weight:g}; {score:.2f})'
-    if weight is not None:
-        return f' (w {weight:g})'
-    if score is not None:
-        return f' ({score:.2f})'
-    return ''
+    return f' (w {weight:g})' if weight is not None else ''
 
 
 def _cut(lines: list) -> list:
@@ -357,7 +370,7 @@ def _paint(message: str) -> str:
         message = message.replace(mark, f'{color}{sign}{RECIPE_SHOW_BLUE}')
     message = message.replace(_NOTHING, RECIPE_SHOW_RED)   # "nothing found" — the text after the mark runs in red
     message = message.replace(_NOT_FOUND, RECIPE_SHOW_YELLOW)  # "not found ⚠" — a warning, not a check
-    message = (message.replace(_TOOL_REJECTED, RECIPE_SHOW_YELLOW).replace(_TOOL_FINAL, RECIPE_SHOW_GREEN)
+    message = (message.replace(_TOOL_FINAL, RECIPE_SHOW_GREEN)
                .replace(_TOOL_OPEN, RECIPE_SHOW_ORANGE).replace(_TOOL_CLOSE, RECIPE_SHOW_BLUE))
     return '\n'.join(f'{RECIPE_SHOW_BLUE}{line}{RECIPE_SHOW_RESET}' for line in message.split('\n'))
 
@@ -368,15 +381,14 @@ def _plain(message: str) -> str:
         message = message.replace(mark, sign)
     message = message.replace(_NOTHING, '')
     message = message.replace(_NOT_FOUND, '')
-    for mark in (_TOOL_REJECTED, _TOOL_FINAL, _TOOL_OPEN, _TOOL_CLOSE):
+    for mark in (_TOOL_FINAL, _TOOL_OPEN, _TOOL_CLOSE):
         message = message.replace(mark, '')
     return message
 
 
-def _tool(name: str, rejected: bool = False, final: bool = False) -> str:
-    """The tool name in color marks: the final one — in green, the one rejected by the reranker — in yellow,
-    the rest — in orange; `_plain` — as is."""
-    mark = _TOOL_REJECTED if rejected else _TOOL_FINAL if final else _TOOL_OPEN
+def _tool(name: str, final: bool = False) -> str:
+    """The tool name in color marks: the final one — in green, the rest — in orange; `_plain` — as is."""
+    mark = _TOOL_FINAL if final else _TOOL_OPEN
     return f'{mark}{name}{_TOOL_CLOSE}'
 
 

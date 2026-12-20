@@ -1,7 +1,6 @@
 """Recipe block tests: exact headers, a dead step, a note, the switch, silence on failure.
 
-Checked: the header `'recipes (reranker):'` and `'recipes (without a reranker):'` — exactly
-the lines the spec promises; the `℞` sign by the recipe; the mark `'⚠ step is outdated'` by a
+Checked: the header `'recipes:'`; the `℞` sign by the recipe; the mark `'⚠ step is outdated'` by a
 dead step; the note line; `TOOL_RECIPE=0` — an empty line; the counter — one `recipe`/`tool_find`
 record per shown recipe (a journal failure does not break the block); a failed search leaves
 an empty line and one warning in stderr — not a crash of the calling code.
@@ -32,22 +31,16 @@ def tree(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_block_headers_exact(monkeypatch, tree):
-    """The block headers — the exact lines of the spec: the reranker and the RRF fallback."""
-    rerank_block = block.tool_recipe_block('screenshot', roots=[tree], encoder=_encoder,
-                                           rerank=lambda q, texts: [(0, 0.9)], use_rerank=True)
-    assert rerank_block.startswith(block.TOOL_RECIPE_HEADER_RERANK)
-    assert block.TOOL_RECIPE_HEADER_RERANK == 'recipes (reranker):'
-
-    rrf_block = block.tool_recipe_block('screenshot', roots=[tree], encoder=_encoder,
-                                        use_rerank=False)
-    assert rrf_block.startswith(block.TOOL_RECIPE_HEADER_RRF)
-    assert block.TOOL_RECIPE_HEADER_RRF == 'recipes (without a reranker):'
+def test_block_header_names_the_rrf_ordering(monkeypatch, tree):
+    """The block header — the RRF ordering, no external reranker."""
+    text = block.tool_recipe_block('screenshot', roots=[tree], encoder=_encoder)
+    assert text.startswith(block.TOOL_RECIPE_HEADER)
+    assert block.TOOL_RECIPE_HEADER == 'recipes:'
 
 
 def test_block_lines_steps_dead_mark_and_note(tree):
     """The block lines: a recipe with a score, steps `N. text → fn`, a dead step is marked, a note is present."""
-    text = block.tool_recipe_block('screenshot', roots=[tree], encoder=_encoder, use_rerank=False)
+    text = block.tool_recipe_block('screenshot', roots=[tree], encoder=_encoder)
     lines = text.split('\n')
     assert any('℞ screenshot-to-telegram' in line for line in lines)       # the recipe is named with the ℞ sign
     assert any(line.strip().startswith('1. take a screenshot → web_/web_shot.py:web_shot_capture')

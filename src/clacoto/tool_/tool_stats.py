@@ -106,7 +106,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 34  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 35  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -318,6 +318,9 @@ TOOL_STATS_MODEL_VERSION = 34  # 5: the All tools table declares value `tabs` (o
                               #     not zero-hit finds; memory labels say events; run time says
                               #     median/measured; Time labels say open-session wait and declare
                               #     cut-next / top-project units; a tiny baseline delta is n/a.
+                              # 35: the search no longer has an external reranker — the agent chooses among
+                              #     the hook's numbered choices; the Search page carries the `chosen` and
+                              #     `none_fit` choice outcomes, and show hits no longer read `reranker`.
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
@@ -2316,7 +2319,9 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                  'rows': [{'label': 'other tool (inferred)', 'metric': 'outcome_other'},
                           {'label': 'unclear', 'metric': 'outcome_unclear'},
                           {'label': 'own code / shell / answer', 'metric': 'outcome_solved'},
-                          {'label': 'nothing', 'metric': 'outcome_nothing'}],
+                          {'label': 'nothing', 'metric': 'outcome_nothing'},
+                          {'label': 'chosen', 'metric': 'chosen'},
+                          {'label': 'none_fit', 'metric': 'none_fit'}],
                  'mirrors': 's_used', 'who': 'usage runs + transcripts · 15-min window',
                  'goto': 'outcomes_day'},
                 {'step': '5 · Learned', 'title': 'Outcome memory events',
@@ -3780,6 +3785,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     stray = [e for e in journal if e.get('kind') == 'gate.stray_file']
     integrates = [e for e in journal if e.get('kind') == 'deploy.integrate']
     shows = [e for e in journal if e.get('kind') == 'find.show']
+    choices = [e for e in journal if e.get('kind') == 'find.choice']
     runs = [e for e in journal if e.get('kind') == 'tool.run']
 
     # Model 30 (the Search redesign §6): the memory lifecycle counted per day×project from the
@@ -3804,6 +3810,31 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             mbucket['mem_trusted_new'] = mbucket.get('mem_trusted_new', 0) + 1
         elif mkind == 'memory.demoted':
             mbucket['mem_demoted'] = mbucket.get('mem_demoted', 0) + 1
+
+    # The agent's choice outcomes (model 35): a shown weak/ambiguous search ends either in a
+    # listed tool being run (`chosen:<tool>`) or in `none_fit`. Counted per day×project next to
+    # the shown searches; the raw per-search rows ride in the Search page's `choices` item map.
+    for event in choices:
+        ct = float(event.get('t') or 0)
+        cproj = _tool_stats_event_project(event, recipes_path, root, aliases)
+        if cproj is None:
+            cproj = TOOL_STATS_OTHER_BUCKET
+        payload = event.get('payload') or {}
+        outcome = str(payload.get('outcome') or '')
+        cbucket = _tool_stats_slot(data['search'], _key(ct), cproj)
+        if outcome.startswith('chosen:'):
+            cbucket['chosen'] = cbucket.get('chosen', 0) + 1
+        elif outcome == 'none_fit':
+            cbucket['none_fit'] = cbucket.get('none_fit', 0) + 1
+        else:
+            continue
+        search_id = str(payload.get('search_id') or '')
+        if search_id:
+            items['search'].setdefault('choices', {})[search_id] = {
+                'query': str(payload.get('query') or '')[:120], 'project': cproj,
+                'outcome': outcome, 'tool': str(payload.get('tool') or ''),
+                'name': str(payload.get('name') or ''), 'run': str(payload.get('run') or ''),
+                't': ct}
 
     for event in timings:
         t = float(event.get('t') or 0)
@@ -3911,10 +3942,9 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             if not isinstance(step, dict):
                 continue
             steps.append(step)
-            for field in ('lexical', 'reranker'):
-                name = tool_usage_name_key(str(step.get(field) or ''))
-                if name:
-                    hits.add(name)
+            name = tool_usage_name_key(str(step.get('lexical') or ''))
+            if name:
+                hits.add(name)
         shows_by_session.setdefault(session, []).append((t, hits))
         # The honest hit rate, bucketed by day×project: a search counts confident only when
         # **every** step's top hit is `confident` (the weakest step is what the person would

@@ -502,6 +502,8 @@ def tool_find_memory_read(query, bases=None) -> dict:
         else:
             out['memory'], out['record'] = 'trusted', trusted
             state = outcome_store_local_load(root, intent) or {}
+            if state.get('source'):
+                out['source'] = str(state.get('source'))
             learn_fp = str(state.get('fp') or '')
             if not learn_fp and bases:
                 learn_fp = tool_find_memory_inventory_fingerprint(bases)
@@ -547,14 +549,19 @@ def tool_find_memory_lines(read, found=(), verdict='', bases=None) -> list:
             lines.append(new)
         lines.append('✓ learned (search memory):')
         lines.append(outcome_render(record))
+        if read.get('source') == 'chosen' or _memory_chosen(read.get('root'), read.get('intent')):
+            lines.append('(from memory)')
         return lines
     if memory == 'similar':
         similar = read.get('similar') or {}
         if similar.get('confident'):
             wording = similar.get('matched') or similar.get('outcome') or ''
             lead = 'shared' if similar.get('pool') else 'similar'
-            return [f"✓ learned ({lead}: '{wording}'):",
-                    outcome_render(OutcomeRecord.from_dict(similar.get('record') or {}))]
+            lines = [f"✓ learned ({lead}: '{wording}'):",
+                     outcome_render(OutcomeRecord.from_dict(similar.get('record') or {}))]
+            if _memory_chosen(read.get('root'), similar.get('intent')):
+                lines.append('(from memory)')
+            return lines
         if read.get('record'):                # a draft of the exact intent still tells its line
             record = OutcomeRecord.from_dict(read['record'])
             return [f'last time (unconfirmed): {record.outcome} ({record.kind})']
@@ -956,3 +963,14 @@ def _new_since_last_time(read, found, verdict, bases) -> str:
     if not name or name in do:
         return ''
     return f'new since last time: {name} — ranks confident above the learned tool'
+
+
+def _memory_chosen(root, intent) -> bool:
+    """Whether the record of this intent came from an agent's listed-choice pick; failure-soft."""
+    if not root or not intent:
+        return False
+    try:
+        state = outcome_store_local_load(str(root), str(intent)) or {}
+        return state.get('source') == 'chosen'
+    except Exception:                                      # noqa: BLE001 — a read must not break the render
+        return False

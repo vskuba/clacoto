@@ -9,7 +9,7 @@ findings it did not show: every listing record — its docstring first line and 
 phrase — has its own embedding vector (bge-m3, int8 ONNX, CPU, 1024 dimensions), and a function's
 finding is chosen by the maximum cosine similarity of its units to the query.
 
-⚠ The block is an addition, not a reranking (owner decision, prototype measurement 07.12.2026):
+⚠ The block is an addition, not a reordering (owner decision, prototype measurement 07.12.2026):
 mixing embedding ranks with lexical ones dropped the measurement (Clacoto 23/25, Acme 7/17), while
 the appended block after the lexical output left both green and raised the visibility of correct
 answers on the dev set from 62% to 72% (Clacoto) and from 76% to 94% (Acme).
@@ -120,7 +120,7 @@ def tool_find_semantic_block_text(hits: list[dict]) -> str:
     Search: by meaning block from ready findings, render the semantic block, semantic block as text
 
     The same format as `tool_find_semantic_block`, but without the search: a caller that needs the
-    findings too (reranker candidates, for example) prints the block with this helper once.
+    findings too (callers building choices, for example) prints the block with this helper once.
     An empty list — an empty string.
     """
     if not hits:

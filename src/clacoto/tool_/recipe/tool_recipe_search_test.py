@@ -1,11 +1,9 @@
-"""Recipe search tests: lexical, semantic, the reranker with an RRF fallback, the switch.
+"""Recipe search tests: lexical, semantic, RRF fusion, the switch.
 
 The store is the project's `.recipe/` folder (via the `TOOL_RECIPE_DIR` bypass): recipes are
-not read from foreign catalogs. The encoder is fake (vectors by keywords) and the reranker is
-replaced — the tests check the reranker path (`via == 'rerank'`), a disabled reranker and a
-`None` from it (both — the RRF fallback, `via == 'rrf'`), the score threshold, the
-`TOOL_RECIPE=0` switch and the empty-folder fast path — no bge-m3, no network and no real
-reranker.
+not read from foreign catalogs. The encoder is fake (vectors by keywords) — the tests check the
+RRF merge (`via == 'rrf'`), the `TOOL_RECIPE=0` switch and the empty-folder fast path — no
+bge-m3, no network and no reranker.
 """
 import json
 import shutil
@@ -46,37 +44,17 @@ def test_kill_switch(monkeypatch, tree):
     assert search.tool_recipe_search_hits('screenshot', roots=[tree], encoder=_fake_encoder) == []
 
 
-def test_hits_rerank_path(tree):
-    """The reranker returned scores — `via == 'rerank'`, sorting by descending, the 0.2 threshold cuts."""
-    def rerank(query, texts):  # scores by content: the file loading order does not matter
-        return [(i, 0.9 if 'screenshot' in text else 0.05) for i, text in enumerate(texts)]
-
-    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
-                                          rerank=rerank, use_rerank=True)
-    assert hits[0]['id'] == 'screenshot-to-telegram' and hits[0]['via'] == 'rerank'
-    assert hits[0]['score'] == 0.9
-    assert [hit['id'] for hit in hits] == ['screenshot-to-telegram']  # 0.05 < the threshold — cut off
-
-
-def test_hits_rerank_disabled_falls_to_rrf(tree):
-    """`use_rerank=False` — RRF fusion: `via == 'rrf'`, a positive score, the lists are attached."""
-    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
-                                          use_rerank=False)
+def test_hits_rrf_fusion(tree):
+    """The two lists fuse by RRF: `via == 'rrf'`, a positive score, the lists are attached."""
+    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder)
     assert hits and hits[0]['via'] == 'rrf' and hits[0]['score'] > 0
+    assert hits[0]['id'] == 'screenshot-to-telegram'
     assert set(hits[0]['lists']) == {'lexical', 'semantic'}  # both lists gave the recipe
-
-
-def test_hits_rerank_none_falls_to_rrf(tree):
-    """The reranker returned `None` (off or unavailable) — the RRF fallback without a crash."""
-    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
-                                          rerank=lambda q, texts: None, use_rerank=True)
-    assert hits and hits[0]['via'] == 'rrf'
 
 
 def test_hits_semantic_encoder_orders(tree):
     """The fake encoder Ordering: the recipe for the "screenshot and telegram" query ranks higher."""
-    hits = search.tool_recipe_search_hits('screen snapshot telegram', roots=[tree], encoder=_fake_encoder,
-                                          use_rerank=False)
+    hits = search.tool_recipe_search_hits('screen snapshot telegram', roots=[tree], encoder=_fake_encoder)
     assert hits[0]['id'] == 'screenshot-to-telegram'  # the meaning matched, not only the lexicon
 
 
@@ -107,16 +85,8 @@ def test_reads_only_the_project_folder(tree):
         'id': 'from-old-root', 'task': 'page screenshot page screenshot', 'phrases': [],
         'steps': [{'text': 'step', 'fn': 'web_/web_shot.py:web_shot_capture'}],
         'why': 'order', 'why_text': 'order matters'}, ensure_ascii=False) + '\n')
-    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder,
-                                          use_rerank=False)
+    hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder)
     assert hits and 'from-old-root' not in [hit['id'] for hit in hits]
-
-
-def test_rerank_text_shape():
-    """The reranker text — "Task: … . Steps: … (fn); …" — exactly the form from the spec."""
-    text = search._rerank_text({'task': 'task', 'steps': [
-        {'text': 'step one', 'fn': 'a_/a.py:fn_one'}, {'text': 'step two', 'fn': 'b_/b.py:fn_two'}]})
-    assert text == 'Task: task. Steps: step one (a_/a.py:fn_one); step two (b_/b.py:fn_two).'
 
 
 def _fake_encoder(texts):

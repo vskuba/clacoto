@@ -26,9 +26,16 @@ def claude_hook_outcome_draft(event: dict) -> dict:
     """
     from clacoto.tool_.outcome.outcome_draft import outcome_draft_refresh
     event = event or {}
+    session = str(event.get('session_id') or '')
+    try:
+        from clacoto.tool_.tool_find_choices import tool_find_choices_close
+        if session:
+            tool_find_choices_close(session)
+    except Exception:
+        pass
     try:
         outcome_draft_refresh(root=str(event.get('cwd') or '') or None,
-                              session=str(event.get('session_id') or ''),
+                              session=session,
                               prompt=str(event.get('hook_event_name') or '') == 'UserPromptSubmit')
     except Exception:
         pass

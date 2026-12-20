@@ -72,7 +72,6 @@ from clacoto.tool_.tool_find_affinity import tool_find_affinity, tool_find_affin
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
                                       tool_find_semantic_hits)
-from clacoto.tool_.tool_find_rerank import tool_find_rerank_choices, tool_find_rerank_text
 from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
 
 TOOL_FIND_STEPS_PER_STEP = 4        # findings per step in the output: 2→4 gave +5 pp of visibility on dev for one line (07.12.2026);
@@ -323,9 +322,9 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
 
     Args:
         result: what `tool_find_steps()` returned. Along the way of printing it is enriched with
-            data for the search journal: every step gains `rerank` — the reranker's choice for
-            this step (`tool_find_rerank_choice` or empty when the reranker did not work), and at
-            the chain level — `saved_recipe` — the top recipe finding (`tool_recipe_block_show` or empty).
+            data for the search journal: at the chain level — `saved_recipe` — the top recipe
+            finding (`tool_recipe_block_show` or empty); the journal computes the step choices
+            from the findings.
         roots: extra project roots — for the semantic top-up "by meaning:" block
             (`tool_find_semantic_hits`); empty — the top-up takes only the shared layer.
         query: the original query as a whole — for the stored-recipes block on top
@@ -346,16 +345,12 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
         (up to two). The top-up is called lazily: a step with confident lexicon does not warm the
         encoder, and instead of the skipped blocks one line "by meaning — `--sem`" is printed under
         the chain.
-            Below the step block — the reranker line "best (reranker): …" (`tool_find_rerank_text`
-            from the `tool_find_rerank_choices` choice): the steps are reranked in parallel by their
-            own text, the line is an addition and does not reorder the step's output; when the
-            reranker is off or silent, there is no line at all.
+            No external reranker is called: a weak or ambiguous step leads the hook to list its
+            numbered choices for the agent (`tool_find_choices`).
 
-    ⚠ Printing enriches `result` with data (`rerank` on the steps, `saved_recipe` at the chain
-    level): the search journal (`tool_/tool_find_journal.py`) reads them after printing — the
-    reranker choice and the recipe are called once and go both to the text and to the record. A
-    caller that needs only the text does not notice the enrichment; a caller that writes the journal
-    calls printing before recording.
+    ⚠ Printing enriches `result` with data (`saved_recipe` at the chain level): the search
+    journal (`tool_/tool_find_journal.py`) reads it after printing and computes the choices from
+    the step findings, so both the text and the record speak about the same search.
     """
     steps = result['steps']
     lines = []
@@ -376,10 +371,6 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
     lines.append(f'Chain of {len(steps)} {_count_form(len(steps))}:')
     lines.append(TOOL_FIND_STEPS_CAVEAT)
 
-    # Each step's reranker line stands after its block: where — in `marks`, what to
-    # rerank — in `rerank_items` (the step's query is its text, not the whole task).
-    marks = []
-    rerank_items = []
     lazy_skipped = False        # at least one step answered confidently — a line about `--sem` under the chain
 
     for number, step in enumerate(steps, 1):
@@ -422,12 +413,10 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
                 tail = extra['where'] + (f":{extra['name']}" if extra['kind'] == 'func' else '')
                 lines.append(f'       more: {tail}')
 
-        # The semantic top-up — after the step's lexical output, without reranking it: the
-        # block appends embedding findings the step's words did not show. The findings also
-        # stay candidates of the reranker line under this step. Called lazily
+        # The semantic top-up — after the step's lexical output, keeping its order: the
+        # block appends embedding findings the step's words did not show. Called lazily
         # (`tool_find_semantic_needed`): on the step's confident lexicon the encoder does not
         # warm up at all — the skip is marked by one line under the chain.
-        sem_hits = []                       # an empty list — no top-up candidates for the step
         if tool_find_semantic_needed(step['found'], forced=sem):
             sem_hits = tool_find_semantic_hits(query_text,
                                                shown=[hit.get('name', '') for hit in step['found']],
@@ -437,22 +426,6 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
                 lines.append(block)
         else:
             lazy_skipped = True
-
-        marks.append(len(lines))
-        rerank_items.append((query_text, step.get('found') or [], sem_hits))
-
-    # The reranker line — under each step's block: the steps are reranked in parallel, the
-    # choice is data (`tool_find_rerank_choices`), its print is `tool_find_rerank_text`; the line
-    # is an addition and does not reorder the step's output; None — no choice under the step,
-    # nothing to print. Insertion from the tail: each step's place in `marks` is already counted,
-    # inserting forward would shift the rest. The step's choice stays in `result` — the search
-    # journal reads it.
-    choices = tool_find_rerank_choices(rerank_items)
-    for step, choice in zip(steps, choices):
-        step['rerank'] = choice
-    for mark, line in zip(reversed(marks), reversed([tool_find_rerank_text(choice) for choice in choices])):
-        if line:
-            lines.insert(mark, line)
 
     if lazy_skipped:            # steps where the top-up was not called — one reference line to the flag
         hint = tool_find_semantic_hint()

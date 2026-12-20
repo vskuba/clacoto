@@ -55,7 +55,7 @@ looks at the deed, not at the files:
   they are compared against the `.env` / `.env.local` layers, only names are printed, `.env.local` rights
   wider than 0600 — a separate note;
 - the Claude Code hooks — in the project's `settings.json` or the user's (§14);
-- the reranker — ➖ by default, the search works without it too.
+- the optional universal reranker — ➖ by default; search never calls it (the agent chooses, `tool_find.md` §6.5).
 
 Flags (the same in `python3 -m clacoto.project.project_tools setup [--root .]`):
 
@@ -314,7 +314,6 @@ Your own set of keys is described in `.env.example`. The entry point's own varia
 | `CLACOTO_PYTHON` | the interpreter for `cct` (otherwise `.venv/bin/python`, otherwise `python3`) |
 | `CLACOTO_NAME` | the project name for the log and signatures (§13); by default — the root directory's name |
 | `TOOL_FIND_ROOTS` | extra search roots (on top of the tool directories) |
-| `LLM_RERANK_API_URL` | the reranker (§5 getting_started); empty — lexics only |
 | `TOOL_USAGE_FILE` | your own log file; empty — `~/.cache/tool_usage/usage.jsonl` |
 | `TOOL_USAGE_OFF` | `1` — puts the whole log out |
 

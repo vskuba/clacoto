@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 179 exact variables and 14 open families.
+The layer declares 180 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -30,7 +30,7 @@ extension installed (`docs/ecosystem.md`).
 | `LLM_LARGE_API_URL` | the address of the large local model, with the /v1 tail — the local server port by default; per-role keys keep the role word: LLM_<SIZE>_API_URL, LLM_<SIZE>_API_KEY, LLM_<SIZE>_MODEL | `http://127.0.0.1:8000/v1` | no | ai_/ai_local.py | yes | — |
 | `LLM_VISION_API_URL` | the vision server address, with the /v1 tail — one card answers all roles (docs/vision_llm.md) | `http://127.0.0.1:8000/v1` | no | ai_/vision.py | yes | — |
 | `LLM_VISION_API_URL_FALLBACK` | the spare vision machine, asked when the first goes silent mid-story; empty — no spare | `(empty)` | no | ai_/vision.py | yes | — |
-| `LLM_RERANK_API_URL` | the reranker address for the word search, with the /v1 tail, a local reranker running on http://127.0.0.1:8080/v1 by default; empty — the search goes without reranking | `(empty)` | no | ai_/ai_llm_rerank.py | yes | — |
+| `LLM_RERANK_API_URL` | the optional reranker service address of the universal client, with the /v1 tail, a local llama-server on http://127.0.0.1:8080/v1 by default; empty — the universal client stays off (search never calls it) | `(empty)` | no | ai_/ai_llm_rerank.py | yes | — |
 | `LLM_API_KEY` | the one key of the local server, shared by all roles | `(empty)` | yes | ai_/ai_local.py | yes | — |
 | `CLACOTO_PROJECT_ROOT` | explicit claim of the project root the machine file and app layers resolve against | `(empty)` | no | config_/config_root.py | no | — |
 | `CLACOTO_PATH_ROOT` | explicit base checkout root the tools path layout and installed tools use to find the base layer | `(empty)` | no | config_/config_root.py | no | — |
@@ -59,8 +59,8 @@ extension installed (`docs/ecosystem.md`).
 | `AI_VISION_MODEL_NAME` | the model the vision call uses when none is passed | `(empty)` | no | ai_/vision.py | no | — |
 | `LLM_FAKE_API_URL` | the fake provider base url used by the thinking-ban tests | `(empty)` | no | ai_/provider.py | no | — |
 | `LLM_FAKE_API_KEY` | the fake provider key (the literal substitute, not a credential) | `fake` | no | ai_/provider.py | no | — |
-| `LLM_RERANK_API_KEY` | the key of the reranker server | `(empty)` | yes | ai_/ai_llm_rerank.py | no | — |
-| `LLM_RERANK_TIMEOUT` | the reranker request timeout in seconds | `3.0` | no | ai_/ai_llm_rerank.py | no | — |
+| `LLM_RERANK_API_KEY` | the optional key of the universal reranker client | `(empty)` | yes | ai_/ai_llm_rerank.py | no | — |
+| `LLM_RERANK_TIMEOUT` | the universal reranker client request timeout in seconds | `3.0` | no | ai_/ai_llm_rerank.py | no | — |
 | `BROWSER_URL` | the browser service address | `http://browser:8000` | no | browser/browser_http.py | no | — |
 | `BROWSER_API_TOKEN` | the token the browser service asks for | `(empty)` | yes | browser/browser_api.py | no | — |
 | `BROWSER_SECRET_KEY` | the key that encrypts stored browser secrets | `(empty)` | yes | browser/browser_secret.py | no | — |
@@ -119,7 +119,6 @@ extension installed (`docs/ecosystem.md`).
 | `TOOL_CATALOG_MEMO` | switch the in-process catalog memo off; 0 — off | `(empty)` | no | tool_/tool_catalog.py | no | — |
 | `TOOL_CATALOG_STATIC` | the trees the catalog memo may remember, os.pathsep — separated | `(empty)` | no | tool_/tool_catalog.py | no | — |
 | `TOOL_FIND_ROOTS` | extra roots the tool search walks | `(empty)` | no | tool_/tool_find.py | no | — |
-| `TOOL_FIND_RERANK` | rerank the word-search results | `1` | no | tool_/tool_find_rerank.py | no | — |
 | `TOOL_FIND_SEMANTIC` | the semantic top-up block of the tool search | `1` | no | tool_/tool_find_semantic.py | no | — |
 | `TOOL_SEMANTIC_SERVICE` | the shared semantic encoder service: 0 — every consumer encodes in-process; unset — on, one service per machine spawned on first need (the base clacoto plugin owns the model) | `1` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_SEMANTIC_SERVICE_IDLE_MIN` | idle minutes before the encoder service exits | `15` | no | tool_/tool_semantic_encoder.py | no | — |
@@ -134,6 +133,8 @@ extension installed (`docs/ecosystem.md`).
 | `CLACOTO_MEMORY_SIMILARITY` | the memory.similarity cosine floor: how close a stored outcome must be to a new query to answer it by meaning (the shared encoder); <= 0 — matching by meaning off; a non-number — the default | `0.80` | no | tool_/outcome/outcome_match.py | no | — |
 | `CLACOTO_SEARCH_FOUND_MIN_WEIGHT` | the search.found_min_weight top-hit floor: from this weight a search line reads found (the hook shows a check); below it the search is not found; a non-number — the default | `25.0` | no | tool_/tool_find_score.py | no | — |
 | `CLACOTO_SEARCH_WEAK_MIN_WEIGHT` | the search.weak_min_weight weak-band floor: the lower edge of the yellow ? band below the found floor; 0 — no weak band (everything below found is a miss); a non-number — the default | `0.0` | no | tool_/tool_find_score.py | no | — |
+| `CLACOTO_SEARCH_AMBIGUOUS_MARGIN` | the search.ambiguous_margin lead ratio: when the top hit is below this multiple of the runner-up weight the search is ambiguous and the hook lists choices; a non-number — the default | `1.5` | no | tool_/tool_find_choices.py | no | — |
+| `CLACOTO_SEARCH_CHOICES_K` | the search.choices_k count: how many top candidates the hook lists as numbered choices on a weak or ambiguous search; a non-number — the default | `3` | no | tool_/tool_find_choices.py | no | — |
 | `CLACOTO_MEMORY_POOL_DIR` | the machine pool of universal learned outcomes (an outcome solved with layer tools, shareable across projects); empty — ~/.cache/clacoto/memory/universal | `(empty)` | no | tool_/outcome/outcome_match.py | no | — |
 | `TOOL_MISSING_FILE` | the missing-tools report file | `(empty)` | no | tool_/tool_missing.py | no | — |
 | `TOOL_RECIPE` | the recipe search block | `1` | no | tool_/recipe.py | no | — |
