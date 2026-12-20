@@ -1445,6 +1445,31 @@ def test_confident_metric_is_the_single_journal_verdict_count(tmp_path):
     assert 100 * sea['shown_confident'] / sea['shown_verdict'] == 100.0
 
 
+def test_agent_choice_outcomes_count_on_the_search_page(tmp_path):
+    """find.choice events land in the Search page chosen/none_fit metrics and per-search map."""
+    journal = _write(tmp_path, 'journal.jsonl', [
+        {'v': 1, 't': NOW - 3500, 'kind': 'find.choice', 'session': 's1', 'project': 'proj',
+         'cwd': str(tmp_path / 'proj'),
+         'payload': {'search_id': 'sid-chosen', 'query': 'paint fence',
+                     'outcome': 'chosen:acme_.paint', 'tool': 'acme_.paint', 'name': 'paint',
+                     'run': 'cct acme_.paint', 'cwd': str(tmp_path / 'proj')}},
+        {'v': 1, 't': NOW - 3400, 'kind': 'find.choice', 'session': 's1', 'project': 'proj',
+         'cwd': str(tmp_path / 'proj'),
+         'payload': {'search_id': 'sid-none', 'query': 'send a fax', 'outcome': 'none_fit',
+                     'tool': '', 'name': '', 'run': '', 'cwd': str(tmp_path / 'proj')}}])
+    model = _model(tmp_path, journal_path=journal,
+                   usage_path=_write(tmp_path, 'u.jsonl', []),
+                   recipes_path=_write(tmp_path, 'r.jsonl', []),
+                   missing_path=_write(tmp_path, 'm.jsonl', []))
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    metrics = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
+    assert metrics.get('chosen') == 1 and metrics.get('none_fit') == 1
+    choices = sea['items']['choices']
+    assert choices['sid-chosen']['tool'] == 'acme_.paint'
+    assert choices['sid-chosen']['outcome'] == 'chosen:acme_.paint'
+    assert choices['sid-none']['outcome'] == 'none_fit'
+
+
 def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
     """The confident rate divides by verdict-carrying shows, not every show: a verdict-less old
     search cannot say confident and must not drag the rate toward zero."""
