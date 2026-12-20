@@ -68,6 +68,13 @@ TOOL_STATS_RECIPE_SEARCHES_CAP = 5
 # A nested pipeline run is a child only of a parent that ran at least this long — a one-second
 # `db_query` cannot be the parent of a parallel run that happened to finish in the same second.
 TOOL_STATS_RECIPE_NESTED_PARENT_MIN_S = 30
+# Bug 6 (owner 20.12): a saved recipe is a chain of at least this many steps that RESOLVE to tools.
+# A trusted outcome record whose steps do not resolve is outcome memory — it belongs on the Search
+# page, not the Recipes roster, and never counts as a saved recipe.
+TOOL_STATS_RECIPE_SAVED_MIN_STEPS = 2
+# A chain that ran on at least this many distinct days of the window reads like a scheduled loop
+# (the alert-watch shape: ≈ once a day, every day) — its own group on the Recipes page.
+TOOL_STATS_RECIPE_SCHEDULED_DAYS = 5
 
 # The honest empty state of the saved-recipes list: no recipes stored yet — say so, show how to save.
 TOOL_STATS_RECIPES_EMPTY = [
@@ -180,8 +187,8 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         assembled_count += 1
 
     # ── Source 2: chains actually executed (the SAME deduped run source the Tools section counts) ──
-    exec_groups = _executed_chains(events, impressions, gap, proj_of_cwd, day_of, slot, root_of_cwd,
-                                   origin)
+    exec_groups, chain_follows = _executed_chains(events, impressions, gap, proj_of_cwd, day_of,
+                                                  slot, root_of_cwd, origin, show_queries)
     exec_count = sum(g['count'] for g in exec_groups.values())
 
     # Finalize the executed item metadata: the assembled flag (the search does not assemble it →
@@ -218,8 +225,19 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
                                   'needs_manual': needs_manual, 'task': task, 'project': project,
                                   'id': cid, 'root': str(group.get('root') or ''),
                                   'searches': searches, 'searches_more': searches_more,
+                                  # model 30: the row [count, followed, ts] answers in the meta too,
+                                  # and a chain that ran on 5+ distinct days of the window reads
+                                  # like a scheduled loop (the alert-watch shape), not a person's
+                                  # repeated work — its own group on the page (lead decision 1).
+                                  'followed': group.get('followed', 0),
+                                  'scheduled': len(group.get('days') or ()) >= TOOL_STATS_RECIPE_SCHEDULED_DAYS,
+                                  'days': len(group.get('days') or ()),
                                   'dismissed': tool_recipe_candidates_forgotten(
                                       group.get('root') or '', task)}
+    for ckey, n in chain_follows.items():
+        cmeta = items['chains'].get(ckey)
+        if cmeta:
+            cmeta['run_after'] = cmeta.get('run_after', 0) + n
 
     # ── Source 3: saved recipes (the project outcome stores + migrate-read of .recipe, read-only) ──
     cwds = {str(e.get('cwd')) for e in events if e.get('cwd')}
@@ -250,9 +268,17 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
             task = str(rec.get('task') or '')
             label = task if show_queries else _tool_stats_top_words(task)
             tools = []
+            resolved = 0
             for step in steps:
                 split = tool_recipe_split_fn(str(step.get('fn') or ''))
                 tools.append(split[1] if split else str(step.get('fn') or ''))
+                if split:
+                    resolved += 1
+            if resolved < TOOL_STATS_RECIPE_SAVED_MIN_STEPS:
+                # Bug 6 (owner 20.12): fewer than 2 steps resolve to a tool — this trusted record
+                # is outcome memory (it lives on the Search page), not a saved recipe. It does not
+                # enter the saved count, the areas, the reasons or the roster.
+                continue
             rid = str(rec.get('id') or '') or f'{proj}-{total}'
             key = proj + '|' + rid
             snap = slot(now_bucket, proj)
@@ -405,7 +431,7 @@ def _contains_subseq(haystack: tuple, needle: tuple) -> bool:
 
 
 def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, day_of, slot,
-                     root_of_cwd, origin=None) -> dict:
+                     root_of_cwd, origin=None, show_queries: bool = True) -> tuple[dict, Counter]:
     """Group the Tools run source into executed chains per session; bucket them.
 
     The runs are the usage journal's `kind == 'run'` events — the same deduped source the Tools
@@ -453,6 +479,9 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
         query = str(rec.get('query') or '')
         timeline_by_session.setdefault(session, []).append((t, 'find', '', cwd, query, is_chain))
     groups: dict = {}
+    # model 30: how often each ASSEMBLED chain (keyed by its show qkey) was actually run next — the
+    # per-chain "run as assembled" the Recipes page reads (bug 11: function names join module keys).
+    follows: Counter = Counter()
     for session, timeline in timeline_by_session.items():
         timeline.sort(key=lambda row: row[0])
         cur: list = []
@@ -470,6 +499,14 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
                     return                # a synthetic temp cwd: not a project's work (like Tools)
                 _record_executed(tuple(cur), first_t, last_t, proj, preceding, originating,
                                  root_of_cwd(first_cwd), day_of, slot, groups)
+                if preceding and preceding[1]:
+                    norm_q = _tool_stats_norm(preceding[1])
+                    if norm_q:
+                        p2 = proj_of_cwd(preceding[2]) if preceding[2] else proj
+                        if p2 is not None:
+                            ckey = (p2 or TOOL_STATS_OTHER_BUCKET) + '|' + (
+                                norm_q if show_queries else _tool_stats_anon_key(norm_q))
+                            follows[ckey] += 1
 
         for t, kind, name, cwd, query, is_chain in timeline:
             if kind == 'find':
@@ -477,7 +514,7 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
                 cur = []
                 last_find = (t, query)
                 if is_chain:              # a chain search (find show with 2+ steps)
-                    last_chain_search = (t, query)
+                    last_chain_search = (t, query, cwd)
                 continue
             # a run
             if cur and t - last_t > gap:
@@ -493,7 +530,7 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
                 cur.append(name)
             last_t = t
         flush()
-    return groups
+    return groups, follows
 
 
 def _record_executed(seq: tuple, first_t: float, last_t: float, proj: str, preceding,
@@ -515,10 +552,12 @@ def _record_executed(seq: tuple, first_t: float, last_t: float, proj: str, prece
     row[2] = max(row[2], last_t)
     group = groups.setdefault(key, {'tools': list(seq), 'count': 0, 'followed': 0,
                                     'projects': Counter(), 'tasks': Counter(),
-                                    'searches': Counter(), 'root': root, 'last_t': 0.0})
+                                    'searches': Counter(), 'root': root, 'last_t': 0.0,
+                                    'first_t': first_t, 'days': set()})
     group['count'] += 1
     group['followed'] += followed
     group['projects'][proj] += 1
+    group['days'].add(day_of(first_t))
     group['last_t'] = max(group['last_t'], last_t)
     if preceding:
         group['tasks'][preceding[1]] += 1

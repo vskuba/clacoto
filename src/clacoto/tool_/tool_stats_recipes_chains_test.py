@@ -241,7 +241,9 @@ def test_recipes_kpi_mirror():
     val = lambda kid: tool_stats_kpi_value(model, 'recipes', kpis[kid], days)
     assert val('assembled') == agg['metrics']['assembled'] == 2
     assert val('exec_total') == agg['metrics']['exec_total'] == 4
-    assert val('exec_distinct') == 2                 # a→b and c→d
+    tile = kpis['exec_total']
+    assert tile['state'] == 'flat' and tile['sub_agg'] == 'exec_distinct'
+    assert len(agg['items']['executed']) == 2        # a\u2192b and c\u2192d (the tile's sub line)
     assert val('total') == agg['metrics'].get('total', 0)
     # a→b is assembled by the search → not a candidate; c→d (seen once) is below the threshold
     assert val('candidates') == 0
@@ -275,11 +277,15 @@ def test_recipes_section_vocab():
     """The Recipes section carries the three console widgets and the five card KPIs; candidates cap at 10."""
     rec = next(s for s in _tool_stats_sections(True) if s['id'] == 'recipes')
     types = {w['type'] for w in rec['widgets']}
-    assert {'chainlog', 'execlog', 'candidates', 'recipelog'} <= types
+    # model 30 (the Recipes redesign): pipeline + decide-now + assembled + drawer + knobs;
+    # the raw chainlog/recipelog are gone (memory records were recipes — bug 6)
+    assert {'pipeline', 'assembled', 'candidates', 'execlog', 'knobs'} <= types
+    assert 'recipelog' not in types and 'chainlog' not in types
     kids = {w['id'] for w in rec['widgets'] if w['type'] == 'kpi'}
-    assert {'assembled', 'exec_distinct', 'exec_total', 'total', 'candidates'} <= kids
+    assert {'assembled', 'exec_total', 'total', 'candidates',
+                'exec_followed'} == kids
     cand = next(w for w in rec['widgets'] if w['type'] == 'candidates')
-    assert cand.get('cap') == 10                  # top 10 with a "show all N" toggle
+    assert cand.get('cap') == 10 and cand.get('decide') is True
 
 
 # ── the search phrases behind a candidate ──

@@ -28,7 +28,10 @@ def test_empty_state_when_no_recipes(tmp_path):
     assert items['recipes'] == {}
     model = _model(proj, tmp_path)
     rec = next(s for s in model['sections'] if s['id'] == 'recipes')
-    assert any(w['type'] == 'recipelog' for w in rec['widgets'])
+    # model 30: the saved-recipes raw log is gone (bug 6 — memory records are not recipes); the
+    # honest empty answers the saved tile and the decide-now list state themselves
+    assert not any(w['type'] == 'recipelog' for w in rec['widgets'])
+    assert any(w['type'] == 'candidates' for w in rec['widgets'])
     # the snapshot exists so the section renders (not a blank card)
     assert any(bucket.get('total') == 0 for day in rec['data'].values() for bucket in day.values())
 
@@ -170,6 +173,24 @@ def test_store_backed_recipe_reads_from_outcome_store(tmp_path, monkeypatch):
     assert chain['path'] == str(path)                 # the memory file, not a .recipe area file
     assert chain['path'].endswith(f'{outcome_intent_id(task)}.json')
     assert '.clacoto/memory/' in chain['path']
+
+
+def test_memory_record_is_not_a_saved_recipe(tmp_path):
+    """Bug 6 (owner 20.12): a trusted OUTCOME record whose steps do not resolve to 2+ tools is
+    outcome memory — it never counts as a saved recipe, never enters areas or the roster. The 25
+    memory records that filled the page as 'saved recipes' are exactly this shape."""
+    proj = tmp_path / 'proj'
+    _write_store(proj, [_recipe(), {
+        'id': 'mem-own-code', 'task': 'module level assignment check (tool_find)',
+        'phrases': [], 'steps': [{'text': 'wrote a guard script',
+                                  'fn': 'checked own code in /tmp, no tool'}],
+        'why': 'order', 'why_text': 'the search answered with own code', 'added': TODAY}])
+    data, items = tool_stats_recipes_collect([], [], str(proj), NOW)
+    snap = data[TODAY]['proj']
+    assert snap['total'] == 1                            # only the real 2-step chain is a recipe
+    assert snap['areas'] == {'web_': 1}                  # the memory record's area is absent
+    assert 'proj|mem-own-code' not in items['recipes']
+    assert 'proj|shot-check' in items['recipes']
 
 
 def _recipe(rid='shot-check', added=TODAY, why='order'):

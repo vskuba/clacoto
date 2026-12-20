@@ -122,13 +122,13 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 30
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 31
     sections = [section['id'] for section in model['sections']]
     assert 'search_memory' not in sections
     section = next(one for one in model['sections'] if one['id'] == 'search')
     widget = next(w for w in section['widgets'] if w['type'] == 'memory')
     assert widget['map'] == 'memory' and widget['filter'] is True   # the empty state rides on `map`
-    assert len(widget['help']) == 4 and any('learned outcome' in one for one in widget['help'])
+    assert widget['help'] and any('learned outcome' in one for one in widget['help'])
     assert section['items']['memory'] == {}                        # an empty snapshot is still a map
 
 

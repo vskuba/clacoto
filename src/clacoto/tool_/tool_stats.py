@@ -103,7 +103,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 30  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 31  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -270,6 +270,36 @@ TOOL_STATS_MODEL_VERSION = 30  # 5: the All tools table declares value `tabs` (o
                               #    `items['deploy']['branches']` (per-branch [runs, ok, failed]
                               #    rows) and the `branches_table`; repo item meta carries its
                               #    branches
+                              # 31: the Tools · Search · Recipes redesign (dashboard-ux proposals,
+                              #     owner 20.12): every section is a health page now — a section may
+                              #     carry `loop` (the About-map steps and parts the page head names),
+                              #     its `verdict` may read `mode:'tiles'` (pills count the section's
+                              #     goal tiles, the sentence names the worst row of its `flags`
+                              #     rules — a flags widget with `bare` feeds verdict and dots without
+                              #     a card); the Tools page rides a `failtable` (Red/Amber/Watch
+                              #     groups from the ONE `TOOL_STATS_TOOL_FAIL_RULES` the Overview
+                              #     flag shares, a 14-day failed-in-red spark, computed state tags),
+                              #     a `changes` roster (legend-with-counts filter, born/changed
+                              #     per-day charts, bulk folds by commit id, the repo column), and a
+                              #     `usebands` list — the tool item meta gains `repo` and `cids`
+                              #     (model of bug: "Where" is the file's repository); the Search page
+                              #     becomes six tiles + a `pipeline` (five stages over the day
+                              #     buckets) + the outcome stacked compare + share `stack` rows + a
+                              #     grouped `needs` table (rows merged by the new item `intent`, the
+                              #     offered chain strip and the outcome mini-stack per row) + the
+                              #     memory block (`facts` step cards, the new per-day
+                              #     `mem_draft`/`mem_trusted_new`/`mem_demoted`/`mem_nop` and the
+                              #     `memory_answered` numerator, records keep Fix/Forget); the
+                              #     Recipes page becomes five tiles + a six-stage `pipeline` + the
+                              #     decide-now candidates (chips, weight bars, chain strips, the new
+                              #     `scheduled`/`followed` executed meta, Save routes to the gated
+                              #     action) + a grouped `assembled` table (the new per-chain
+                              #     `run_after`, faded previous window) + the chains-per-day compare
+                              #     with the assembled marker; saved recipes count ONLY records whose
+                              #     2+ steps resolve to tools (bug 6 — memory records were recipes);
+                              #     each page carries a read-only `knobs` block; the base's own
+                              #     legacy renderers skip a widget type they do not know — the
+                              #     dashboard draws them all through the kit's component set
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
@@ -296,6 +326,17 @@ TOOL_STATS_GOALS_ENV = 'CLACOTO_REPORT_GOALS'       # explicit path override (te
 # The Overview opens on 7d while the oldest journal is younger than two 30d windows: a 30d pick
 # has no previous window to compare against before then (the redesign, owner 20.12).
 TOOL_STATS_SHORT_HISTORY_DAYS = 60
+
+# The ONE failing-tool rule (the Tools redesign §3a, owner 20.12): the page's Red/Amber/Watch
+# groups, this page's verdict, the sidebar dot and the Overview "Failing tool" flag all read the
+# SAME numbers — a tool is never red in one place and clean in another. A tool with fewer than
+# `watch_runs` runs never turns red however loud its rate (lead decision 3: Watch stays visible,
+# amber at most); it enters Watch at `watch_fails` fails and `watch_share` %; `red_mult` also
+# marks red a tool whose failures multiplied against the previous window.
+TOOL_STATS_TOOL_FAIL_RULES = {'runs_slot': 0, 'fails_slot': 1,
+                              'red_runs': 20, 'red_share': 20, 'red_mult': 2,
+                              'amber_share': 10, 'watch_runs': 20, 'watch_fails': 3,
+                              'watch_share': 40, 'watch_show': 3}
 
 
 def tool_stats_overview_goals(root: str = '') -> dict:
@@ -1799,7 +1840,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                 {'id': 'failing_tool', 'page': 'tools', 'page_label': 'Tools',
                  'short': 'a failing tool', 'check': 'failing_tool',
                  'source': 'tools', 'items': 'tools', 'runs': 0, 'fails': 1,
-                 'red_runs': 20, 'red_share': 20, 'red_mult': 2, 'amber_share': 10,
+                 # the ONE rule (model 30): the tools page groups and this flag read one number
+                 'red_runs': TOOL_STATS_TOOL_FAIL_RULES['red_runs'],
+                 'red_share': TOOL_STATS_TOOL_FAIL_RULES['red_share'],
+                 'red_mult': TOOL_STATS_TOOL_FAIL_RULES['red_mult'],
+                 'amber_share': TOOL_STATS_TOOL_FAIL_RULES['amber_share'],
                  'text': '{name} failed {t} of {d} runs ({p} %)',
                  'was': ' — was {wt} of {wd} ({wp} %)',
                  'clear': 'No tool fails over {amber_share} % of its runs',
@@ -1880,256 +1925,486 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                           {'label': 'Not found', 'key': 'miss_events', 'delta': True,
                            'better': 'down'}]},
         ]},
+        # The redesign (dashboard-ux, owner 20.12): the page answers "what runs, what fails, what is
+        # new or updated?" — a verdict line, six state-carrying tiles, the failing-tools table, the
+        # load chart, the change roster, the use bands and the thresholds. The retired KPI row, the
+        # origin bar, the top-failures bars and the CHARTS/DETAIL labels are gone (§3 of the design).
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
-         'description': 'Tool runs, failures, timings, changes and the full list',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day', 'left_below': ['origin_split'],
-                    'right': ['tools_changes', 'top_failures'],
-                    'below': ['tools_table', 'core_gates']},
+         'description': 'What runs, what fails, what is new or changed',
+         'loop': {'steps': [{'n': '9', 'label': 'The dashboard shows it'},
+                            {'n': '10', 'label': 'Found next time'}],
+                  'parts': [{'label': 'project tools', 'kind': 'project'},
+                            {'label': 'universal tools', 'kind': 'layer'},
+                            {'label': 'plugin tools', 'kind': 'plugin'}]},
+         'no_area_titles': True,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'failtable',
+                    'right': ['runs_day', 'fail_tools'],
+                    'below': ['changes', 'usebands', 'tools_table', 'core_gates', 'tool_knobs']},
          'widgets': [
-            {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
-            {'type': 'kpi', 'id': 'unique', 'label': 'Unique tools', 'items': 'tools', 'agg': 'keys'},
-            {'type': 'kpi', 'id': 'failures', 'label': 'Failures (rc!=0)', 'metric': 'failures',
-             'invert': True},
-            {'type': 'kpi', 'id': 'median_sec', 'label': 'Median run time', 'stat': 'median',
-             'format': 'sec'},
-            {'type': 'kpi', 'id': 'p95_sec', 'label': 'p95 run time', 'stat': 'p95',
-             'format': 'sec', 'invert': True},
-            {'type': 'bar', 'id': 'origin_split', 'title': 'Tool origin', 'kind': 'neutral',
-             'metrics': [{'label': TOOL_STATS_ORIGIN_LABELS[side] + ' tools', 'metric': metric}
-                         for side, metric in (('layer', 'layer_runs'),
-                                              ('project', 'project_runs'),
-                                              ('extension', 'extension_runs'))]},
-            {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day',
-             'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
-                        {'label': 'Failures', 'metric': 'failures', 'kind': 'failure'}]},
-            # Owner 19.12: "Top tools by runs" gives its place to "New and updated tools" — one
-            # chart, one bar per tool (runs in the interval), the row coloured by the tool's kind.
-            # The provenance rides on the same `tools` item meta (`added`/`commits`/`git`/
-            # `run_first`); the layout classifies per interval, caps the plot at ten bars newest
-            # first, and reads the whole roster as a table ("Show all N rows").
-            {'type': 'bar', 'id': 'tools_changes', 'title': 'New and updated tools',
-             'items': 'tools', 'value': 0, 'cap': 10, 'classify': 'change', 'style': 'hbars',
-             'legend': [{'label': 'New', 'key': 'new', 'kind': 'success'},
-                        {'label': 'Updated', 'key': 'updated', 'kind': 'neutral2'}],
-             'empty': 'no new or updated tools in this interval',
-             'table': {'columns': [
-                 {'label': 'Tool', 'key': 'tool'},
-                 {'label': 'Where', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
-                 {'label': 'Kind', 'key': 'kind'},
-                 {'label': 'Added', 'key': 'added', 'format': 'date'},
-                 {'label': 'Last change', 'key': 'last', 'format': 'date'},
-                 {'label': 'Commits', 'key': 'nc'},
-                 {'label': 'Runs', 'key': 'value'},
-                 {'label': 'Failures', 'key': 'fails'}]}},
-            {'type': 'bar', 'id': 'top_failures', 'title': 'Top failures (rc!=0)', 'items': 'tools',
-             'value': 1, 'top': 10, 'kind': 'failure'},
+            # The verdict line reads the SECTION's own tiles (mode 'tiles'): the pills count tile
+            # states, the head names the failing tools and the fresh ones, the sentence the worst
+            # tool — taken from the bare `flags` rule list the page shares with the Overview flag.
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'mode': 'tiles', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True},
+             'head': {'bad': '{red_word} fail, {new} new tools to look at',
+                      'warn': '{amber_word} need a look, {new} new tools this week',
+                      'good': 'No tool fails · {new} new, {updated} updated'},
+             'sentence': {'any': '{worst} failed {w_fail} of {w_runs} runs ({w_pct} %). '
+                                 '{new} tools were born and {updated} changed this week.'}},
+            # (f)2 — six tiles. Two are health tiles with goals (the failing share, the failing
+            # tools); two report news (`info`, "● REVIEW", never red — a born tool is not a fault);
+            # `Tools in use` is `flat` (idle is never a problem — the rule unused ≠ delete); the run
+            # time tile states itself by the p95 trend rule (amber when the p95 doubles).
+            {'type': 'kpi', 'id': 't_fails', 'label': 'Tool runs failing', 'place': _TILE_PLACE,
+             'num': 'failures', 'den': 'runs', 'format': 'pct', 'invert': True,
+             'spark': {'num': 'failures', 'den': 'runs'},
+             'goal': {'good': 5, 'bad': 10, 'dir': 'down', 'rise_red_pp': 2},
+             'goto': 'failtable', 'go': 'Failing tools ↓'},
+            {'type': 'kpi', 'id': 't_fail_tools', 'label': 'Failing tools', 'place': _TILE_PLACE,
+             'agg': 'fail_tools', 'items': 'tools', 'invert': True,
+             'goto': 'failtable', 'go': 'Failing tools ↓'},
+            {'type': 'kpi', 'id': 't_new', 'label': 'New tools', 'place': _TILE_PLACE,
+             'agg': 'changes', 'kind': 'new', 'state': 'info', 'goto': 'changes',
+             'go': 'New and updated ↓'},
+            {'type': 'kpi', 'id': 't_updated', 'label': 'Updated tools', 'place': _TILE_PLACE,
+             'agg': 'changes', 'kind': 'updated', 'state': 'info', 'goto': 'changes',
+             'go': 'New and updated ↓'},
+            {'type': 'kpi', 'id': 't_use', 'label': 'Tools in use', 'place': _TILE_PLACE,
+             'agg': 'use_bands', 'state': 'flat', 'state_word': '✓ OK', 'goto': 'tools_table',
+             'go': 'All tools ↓'},
+            {'type': 'kpi', 'id': 't_time', 'label': 'Run time', 'place': _TILE_PLACE,
+             'stat': 'median', 'format': 'sec', 'sub_stat': 'p95', 'unit_word': 'median',
+             'warn_rule': {'stat': 'p95', 'rise_mult': 2}, 'goto': 'tools_table',
+             'go': 'All tools ↓'},
+            # The bare rule list (model 30): no card, but the verdict, the tile of failing tools
+            # and the sidebar dot all read it — and the rules ARE `TOOL_STATS_TOOL_FAIL_RULES`,
+            # the same numbers the failtable groups by and the Overview flag checks.
+            {'type': 'flags', 'id': 'flags', 'bare': True, 'title': 'Tool flags',
+             'rules': [
+                {'id': 'failing_tool', 'page': 'tools', 'page_label': 'Tools',
+                 'short': 'a failing tool', 'check': 'failing_tool',
+                 'source': 'tools', 'items': 'tools', 'runs': 0, 'fails': 1,
+                 'red_runs': TOOL_STATS_TOOL_FAIL_RULES['red_runs'],
+                 'red_share': TOOL_STATS_TOOL_FAIL_RULES['red_share'],
+                 'red_mult': TOOL_STATS_TOOL_FAIL_RULES['red_mult'],
+                 'amber_share': TOOL_STATS_TOOL_FAIL_RULES['amber_share'],
+                 'text': '{name} failed {t} of {d} runs ({p} %)',
+                 'was': ' — was {wt} of {wd} ({wp} %)',
+                 'clear': 'No tool fails over {amber_share} % of its runs'}]},
+            # (f)3a — the failing tools: groups by the ONE rule, a 14-day sparkline with the failed
+            # part in red, state tags computed from the per-day map (never typed): "n of n failed on
+            # <day>", "one day · <day>", "new failures", "in chain …" (a step of a Recipes candidate).
+            # A row opens its failed runs; where the model carries `faillog`, the last error line
+            # reads under the day (the Tests page shape).
+            {'type': 'failtable', 'id': 'failtable', 'title': 'Failing tools', 'items': 'tools',
+             'rules': TOOL_STATS_TOOL_FAIL_RULES, 'days': 14,
+             'info': 'failed runs (rc ≠ 0) · (previous) · bars = 14 days, failed in red',
+             'empty': 'no tool fails in this window', 'place': {'h': 9, 'fit': True}},
+            # (f)3b — the load: stacked by origin, the previous window faded, failed runs a red
+            # marker above the bars; the totals line answers runs, the universal share, the plugin
+            # share; under it the failed runs by tool as neutral hbars (top five, the rest folded).
+            {'type': 'timeseries', 'id': 'runs_day', 'title': 'Tool runs per day',
+             'compare': True, 'style': 'stack', 'cap': 60,
+             'info': 'previous window faded · the red tick is failed runs',
+             'marker': {'metric': 'failures', 'label': 'failed', 'kind': 'failure'},
+             'series': [{'label': 'Project tools', 'metric': 'project_runs', 'kind': 'neutral'},
+                        {'label': TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools',
+                         'metric': 'layer_runs', 'kind': 'neutral3'},
+                        {'label': 'Plugin tools', 'metric': 'extension_runs', 'kind': 'neutral4'}],
+             'totals': [{'label': 'Runs', 'metric': 'runs', 'delta': 'pct'},
+                        {'label': TOOL_STATS_ORIGIN_LABELS['layer'] + ' share',
+                         'num': 'layer_runs', 'den': 'runs', 'format': 'pct', 'delta': 'pp'},
+                        {'label': 'Plugin share', 'num': 'extension_runs', 'den': 'runs',
+                         'format': 'pct', 'delta': 'pp'}]},
+            {'type': 'bar', 'id': 'fail_tools', 'title': 'Failed runs by tool', 'items': 'tools',
+             'value': 1, 'top': 5, 'style': 'hbars', 'kind': 'failure',
+             'other': '{n} other tools', 'empty': 'no failed runs in this window'},
+            # (f)4 — the change roster (owner 19.12 + the redesign): the legend with counts IS the
+            # filter; two small per-day charts (born, changed — stacked by WHERE the file lives,
+            # the previous window faded); the roster grouped New / Updated, bulk commits folded into
+            # one row (the tool meta `cids` answer a commit's tool set), repos and tags computed.
+            {'type': 'changes', 'id': 'changes', 'title': 'New and updated tools', 'items': 'tools',
+             'info': 'from git: a tool file\'s first commit and its commits in the window · '
+                     'first run where git has no history',
+             'legend': [{'key': 'all', 'label': 'All changes', 'sub': 'tools born or changed'},
+                        {'key': 'new', 'label': 'New', 'kind': 'success', 'parts': 'origin'},
+                        {'key': 'updated', 'label': 'Updated', 'kind': 'neutral2',
+                         'parts': 'where'},
+                        {'key': 'norun', 'label': 'New, not run yet', 'kind': 'warning',
+                         'sub': 'born, no runs this week'},
+                        {'key': 'failing', 'label': 'Changed and failing', 'kind': 'failure'}],
+             'charts': [{'title': 'Born per day', 'date': 'added', 'else': 'run_first',
+                         'stack': 'origin', 'compare': True},
+                        {'title': 'Changed per day', 'dates': 'commits', 'stack': 'where',
+                         'compare': True}],
+             'roster': {'groups': [{'key': 'new', 'title': 'New', 'order': 'newest', 'show': 8},
+                                   {'key': 'updated', 'title': 'Updated', 'order': 'commits',
+                                    'show': 6, 'bulk': True}],
+                        'bulk_min': 20,
+                        'columns': [{'label': 'Tool', 'key': 'tool'},
+                                    {'label': 'Where', 'key': 'origin',
+                                     'labels': TOOL_STATS_ORIGIN_LABELS},
+                                    {'label': 'Repo', 'key': 'repo'},
+                                    {'label': 'Born', 'key': 'added', 'format': 'date'},
+                                    {'label': 'Last change', 'key': 'last', 'format': 'date'},
+                                    {'label': 'Commits', 'key': 'nc', 'phone_hide': True},
+                                    {'label': 'Runs', 'key': 'value'},
+                                    {'label': 'Failed', 'key': 'fails'},
+                                    {'label': '', 'key': 'tags'}]},
+             'note': 'Previous week\'s “new” bars are first runs (the journal starts {first}), '
+                     'not births.', 'place': {'h': 14, 'fit': True}},
+            # (f)5 — the reference: use bands first (neutral greys, never red — the header note is
+            # the owner's rule), then the roster table the page always had, with the new Use column.
+            {'type': 'usebands', 'id': 'usebands', 'title': 'Use bands', 'items': 'tools',
+             'note': 'rarely used is fine — unused ≠ delete',
+             'bands': [{'min_days': 6, 'label': 'Every day (6–7 of 7 days)'},
+                       {'min_days': 3, 'label': 'Most days (3–5)'},
+                       {'min_days': 1, 'label': 'Rare (1–2 days)'},
+                       {'label': 'Not run this week'}],
+             'place': {'h': 5, 'fit': True}},
             {'type': 'table', 'id': 'tools_table', 'title': 'All tools', 'items': 'tools',
              'cap': 50, 'filter': True,
-             # Owner 18.12: the All tools table switches by tool origin — the tabs ride on the
-             # table's own `origin` column; the page renderer draws the strip, the base ships data.
-             # Owner 18.12 (second ask): the origin reads in the owner's word, from one map —
-             # `TOOL_STATS_ORIGIN_LABELS`. The stored value stays `layer` (the tab's `key` and
-             # `order`, the bucket metric, the journal): `tabs.labels` names the tab, the column's
-             # `labels` map names the cell — a renderer option, like the tabs, never template code.
              'tabs': {'key': 'origin', 'all': 'All tools', 'order': ['layer', 'project', 'extension'],
                       'labels': TOOL_STATS_ORIGIN_LABELS},
              'columns': [{'label': 'Tool', 'key': 'key'},
                          {'label': 'Origin', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
-                         {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1},
-                         {'label': 'Median sec', 'stat': 'median', 'format': 'sec'}]},
-            # Owner 20.12 (data bug 5): the core gates — the verdict processes of the hook chain
-            # (`claude_hook.gate.…`, `claude_dsh.gate.…`, `claude_.hook.gate.…`) — are machinery,
-            # not tools. They bucket in their own day map (`gates`) and item meta (`gates`), the
-            # page shows them collapsed UNDER the roster, and they stand out of the tool counts,
-            # the origin split, the change bar and every rate on this page.
+                         {'label': 'Runs', 'key': 0, 'prev': True},
+                         {'label': 'Failures', 'key': 1},
+                         {'label': 'Median sec', 'stat': 'median', 'format': 'sec'},
+                         {'label': 'Use', 'use': True}]},
+            # Owner 20.12 (data bug 5): the core gates — hook machinery, not tools — stand collapsed
+            # UNDER the roster, out of every tool count and rate on this page (lead decision 4).
             {'type': 'table', 'id': 'core_gates', 'title': 'Core gates', 'items': 'gates',
              'cap': 10, 'collapsed': True,
              'note': 'Hook machinery: runs apart, never counted among the tools.',
              'columns': [{'label': 'Module', 'key': 'key'},
                          {'label': 'Origin', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1}]},
+            {'type': 'knobs', 'id': 'tool_knobs', 'title': 'Current thresholds',
+             'info': 'read-only · edited on Settings',
+             'items': [{'label': 'Runs failing goal', 'value': '≤ 5 %',
+                        'title': 'the Overview goal, one number for both pages'},
+                       {'label': 'Red tool', 'value': '≥ 20 runs, ≥ 20 %'},
+                       {'label': 'Amber tool', 'value': '≥ 20 runs, ≥ 10 %'},
+                       {'label': 'Watch', 'value': '< 20 runs, ≥ 3 failed, ≥ 40 %',
+                        'title': 'visible, never red'},
+                       {'label': 'Bulk change', 'value': '≥ 20 tools in one commit'}],
+             'settings': {'href': '#settings', 'label': 'Settings →'},
+             'place': {'h': 2, 'fit': True}},
         ]},
+        # The redesign (dashboard-ux, owner 20.12): the page answers "does a need find its tool? is
+        # memory answering repeats?" — six tiles, the after-search pipeline, the outcome mix, the
+        # needs table and the memory block. The 13 KPIs, the funnel, the memory kpilist, the raw
+        # 40-row log and the methodology prose leave: the funnel became the pipeline, the log a
+        # drawer, the prose About's (About owns the method now).
         {'id': 'search', 'title': 'Search', 'group': 'Usage', 'order': 3,
-         'description': 'Search phrases and the tools they found',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'finds_day',
-                    'right': ['funnel', 'memory_kpis'], 'below': ['searchlog']},
+         'description': 'Does a need find its tool; is memory answering repeats',
+         'loop': {'steps': [{'n': '2', 'label': 'Search'},
+                            {'n': '3', 'label': 'Outcome memory'},
+                            {'n': '10', 'label': 'Found next time'}],
+                  'parts': [{'label': 'search', 'kind': 'core'},
+                            {'label': 'outcome memory', 'kind': 'core'}]},
+         'no_area_titles': True,
+         'layout': {'kind': 'chart-left-stack-right', 'above': ['after'],
+                    'left': 'outcomes_day', 'right': ['outcomes_share'],
+                    'below': ['needs', 'mem_facts', 'mem_day', 'memory_list',
+                              'searchlog', 'search_knobs']},
          'widgets': [
-            {'type': 'kpi', 'id': 'finds', 'label': 'Searches (probes & subagents excluded)',
-             'metric': 'finds'},
-            {'type': 'kpi', 'id': 'hit_rate', 'label': 'Hit rate', 'num': 'hits', 'den': 'finds',
-             'format': 'pct'},
-            {'type': 'kpi', 'id': 'confident_rate', 'label': 'Confident hit rate',
-             'num': 'shown_confident', 'den': 'shown_verdict', 'format': 'pct',
-             'since': 'shown_verdict'},
-            # Search memory M3, split by M4: how often a search read a learned outcome by the exact
-            # intent, and how often a different wording reached one through the ranking corpus
-            # (design: the Search memory kpilist answers "did memory speak?" in two honest halves).
-            # They ride in the right-column stack as the `memory_kpis` kpilist (below the funnel),
-            # not as extra top tiles — the Search tile row keeps its ten; a kpilist row carries
-            # the same data-kpi/data-value as a tile. The "Not found events" tile left the Search
-            # row (the Overview owns the "Not found" KPI and the Misses series); the miss_events
-            # metric is still bucketed for the summary and the Overview.
-            # Honest tiles (recon 19.12, model 18): the flag-carrying denominator rides with each
-            # rate — `since` marks the first day the field appears, `tip` carries the raw "N of M"
-            # — and a zero denominator reads as the `na` dash, never a bare 0.0 %: an unmeasured
-            # window says nothing, and silence must not be drawn as a zero of a PRIORITY mechanism.
-            {'type': 'kpi', 'id': 'memory_hit_rate_exact', 'label': 'Memory hit rate (exact)',
-             'num': 'memory_trusted', 'den': 'memory_total', 'format': 'pct',
-             'since': 'memory_total', 'tip': {'num': 'memory_trusted', 'den': 'memory_total'},
-             'na': '—'},
-            {'type': 'kpi', 'id': 'memory_hit_rate_similar', 'label': 'Memory hit rate (similar)',
-             'num': 'memory_similar', 'den': 'memory_total', 'format': 'pct',
-             'since': 'memory_total', 'tip': {'num': 'memory_similar', 'den': 'memory_total'},
-             'na': '—'},
-            {'type': 'kpi', 'id': 'cache_hit_rate', 'label': 'Result cache hit rate',
-             'num': 'cache_hits', 'den': 'cache_total', 'format': 'pct',
-             'since': 'cache_total', 'tip': {'num': 'cache_hits', 'den': 'cache_total'},
-             'na': '—'},
-            {'type': 'kpi', 'id': 'followed_rate', 'label': 'Followed by a run', 'num': 'followed',
-             'den': 'finds', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'outcome_used_rate', 'label': 'Found tool used',
-             'num': 'outcome_used', 'den': 'finds', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'outcome_other_rate', 'label': 'Other tool used (inferred)',
-             'num': 'outcome_other', 'den': 'finds', 'format': 'pct', 'invert': True,
-             'tip': {'num': 'outcome_other', 'den': 'finds'}},
-            {'type': 'kpi', 'id': 'outcome_solved_rate', 'label': 'Solved without a tool',
-             'num': 'outcome_solved', 'den': 'finds', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'outcome_unclear_count', 'label': 'Unclear (tool ran, unverified)',
-             'metric': 'outcome_unclear'},
-            {'type': 'kpi', 'id': 'zero', 'label': 'Zero-result searches', 'metric': 'zero',
-             'invert': True},
-            {'type': 'kpi', 'id': 'shown', 'label': 'Search cards shown', 'metric': 'shown'},
-            {'type': 'funnel', 'id': 'funnel', 'title': 'Search funnel',
-             'steps': [{'label': 'Searches', 'metric': 'finds'},
-                       {'label': 'With results', 'metric': 'hits'},
-                       {'label': 'Followed by a run', 'metric': 'followed'}]},
-            # Search memory M3, split by M4: the exact / similar learned-memory and the result-cache
-            # hit rates as a compact list in the right stack under the funnel. The kpilist covers
-            # these KPIs, so they drop out of the top tile row (renderSection) — the rates sit
-            # beside the funnel.
-            {'type': 'kpilist', 'id': 'memory_kpis', 'title': 'Search memory',
-             'ids': ['memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate']},
-            {'type': 'timeseries', 'id': 'finds_day', 'title': 'Searches & cards shown per day',
-             'series': [{'label': 'Searches (finds)', 'metric': 'finds', 'kind': 'neutral'},
-                        {'label': 'Zero-result searches', 'metric': 'zero', 'kind': 'failure'},
-                        {'label': 'Cards shown (find.show)', 'metric': 'shown', 'kind': 'neutral2'}]},
-            {'type': 'searchlog', 'id': 'searchlog', 'title': 'Search log', 'items': 'searchlog',
-             'top': 40},
-            {'type': 'table', 'id': 'ranking_table', 'title': 'Ranking misses (inferred)',
-             'items': 'ranking', 'cap': 40, 'filter': True,
-             'columns': [{'label': 'Query', 'key': 'query'}, {'label': 'Found', 'key': 'found'},
-                         {'label': 'Used', 'key': 'used'}, {'label': 'Count', 'key': 0}]},
-            # Search memory M6, moved onto the Search page (owner 19.12): the learned outcomes
-            # themselves, listed after the not-found/weak-query widgets. A record is not a per-day
-            # flow — it says what the project learned and keeps saying until a person fixes it or
-            # forgets it — so the section carries a snapshot in `items['memory']` next to its flow
-            # buckets. The `memory` widget declares `map`, the layout's standing permission to
-            # render a snapshot widget over its own honest empty state instead of the generic
-            # "no data" note, and `help` — the old page's "How to read this", now a collapsible
-            # note on the card.
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'mode': 'tiles', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True},
+             'head': {'bad': 'Memory answers no repeat',
+                      'warn': 'Searches find a tool, the outcome needs a look',
+                      'good': 'Searches find their tool and repeats answer'},
+             'sentence': {'any': '{answered} of {checks} memory checks answered; '
+                                 '{used_pct} % of searches end with the found tool running; '
+                                 '{solved_pct} % end without a tool.'}},
+            # (f)2 — six tiles: misses (with the ×2-repeats red rule), weak, the two outcome halves
+            # (tool used ≥ 40 %, solved without a tool ≤ 15 %), memory answered (red at zero, amber
+            # under a fifth), and the volume `flat`.
+            {'type': 'kpi', 'id': 's_miss', 'label': 'Not found', 'place': _TILE_PLACE,
+             'metric': 'miss_events', 'invert': True,
+             'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
+             'goal': {'good': 0, 'bad': 4, 'dir': 'down', 'red_items': {'map': 'misses', 'min': 2}},
+             'goto': 'needs', 'go': 'Needs without a tool ↓'},
+            {'type': 'kpi', 'id': 's_weak', 'label': 'Weak result', 'place': _TILE_PLACE,
+             'num': 'weak', 'den': 'finds', 'format': 'pct', 'invert': True,
+             'goal': {'good': 10, 'bad': 20, 'dir': 'down'}, 'goto': 'needs',
+             'go': 'Needs without a tool ↓'},
+            {'type': 'kpi', 'id': 's_used', 'label': 'Tool used after search', 'place': _TILE_PLACE,
+             'num': 'outcome_used', 'den': 'finds', 'format': 'pct',
+             'spark': {'num': 'outcome_used', 'den': 'finds'},
+             'goal': {'good': 40, 'bad': 20, 'dir': 'up'}, 'goto': 'after',
+             'go': 'After each search ↓'},
+            {'type': 'kpi', 'id': 's_solved', 'label': 'Solved without a tool', 'place': _TILE_PLACE,
+             'num': 'outcome_solved', 'den': 'finds', 'format': 'pct', 'invert': True,
+             'goal': {'good': 15, 'bad': 30, 'dir': 'down'}, 'goto': 'after',
+             'go': 'After each search ↓'},
+            {'type': 'kpi', 'id': 's_mem', 'label': 'Memory answered', 'place': _TILE_PLACE,
+             'num': 'memory_answered', 'den': 'memory_total', 'format': 'pct',
+             'since': 'memory_total', 'tip': {'num': 'memory_answered', 'den': 'memory_total'},
+             'goal': {'good': 20, 'bad': 0.5, 'dir': 'up', 'min_den': 1}, 'na': '—',
+             'goto': 'mem_facts', 'go': 'Search memory ↓'},
+            {'type': 'kpi', 'id': 's_volume', 'label': 'Searches', 'place': _TILE_PLACE,
+             'metric': 'finds', 'state': 'flat', 'per_bucket': True, 'goto': 'after',
+             'go': 'After each search ↓'},
+            {'type': 'flags', 'id': 'flags', 'bare': True, 'title': 'Search flags',
+             'rules': [
+                {'id': 'misses', 'page': 'search', 'page_label': 'Search', 'short': 'search misses',
+                 'check': 'miss_repeats', 'source': 'search', 'items': 'misses', 'slot': 0,
+                 'amber_any': 2, 'red_distinct': 5,
+                 'text': 'the query “{name}” was missed {t} times ({d} miss queries)',
+                 'clear': '{d} miss queries, {t} not-found events'}]},
+            # (f)3 — the pipeline: one need, did memory answer, what the ranking offered, what ran
+            # next, what was learned. A stage states by the tile rule it mirrors; the arrow out of a
+            # red stage is dashed red, and the break note names the cause with numbers.
+            {'type': 'pipeline', 'id': 'after', 'title': 'What happens after a search',
+             'info': 'one need → memory → ranking → what ran next (15 min) → what was learned',
+             'cols': 5, 'place': {'h': 7, 'fit': True},
+             'stages': [
+                {'step': '1 · Need', 'title': 'Searches', 'value': {'metric': 'finds'},
+                 'rows': [{'label': 'per project', 'split': 'projects'}],
+                 'who': 'by sessions · probes and card sessions left out'},
+                {'step': '2 · Memory', 'title': 'Repeat answered first',
+                 'value': {'num': 'memory_answered', 'of': 'memory_total', 'of_word': 'checked'},
+                 'rows': [{'label': 'exact intent', 'metric': 'memory_trusted'},
+                          {'label': 'similar wording', 'metric': 'memory_similar'},
+                          {'label': 'result cache hit', 'metric': 'cache_hits'},
+                          {'label': 'records in this project', 'agg': 'memory_records'}],
+                 'mirrors': 's_mem', 'who': 'by core · outcome memory · flags since 18 Dec',
+                 'goto': 'mem_facts'},
+                {'step': '3 · Ranking', 'title': 'Tool offered', 'value': {'metric': 'finds'},
+                 'rows': [{'label': 'confident', 'num': 'shown_confident', 'den': 'shown_verdict',
+                           'word': 'rated'},
+                          {'label': 'weak', 'metric': 'weak'},
+                          {'label': 'zero results', 'metric': 'zero'}],
+                 'mirrors': 's_weak',
+                 'who': 'by core · search · project → plugins → layer', 'goto': 'needs'},
+                {'step': '4 · Next step', 'title': 'What ran',
+                 'value': {'metric': 'outcome_used', 'unit_word': 'used the found tool'},
+                 'rows': [{'label': 'other tool (inferred)', 'metric': 'outcome_other'},
+                          {'label': 'unclear', 'metric': 'outcome_unclear'},
+                          {'label': 'own code / shell / answer', 'metric': 'outcome_solved'},
+                          {'label': 'nothing', 'metric': 'outcome_nothing'}],
+                 'mirrors': 's_used', 'who': 'usage runs + transcripts · 15-min window',
+                 'goto': 'outcomes_day'},
+                {'step': '5 · Learned', 'title': 'Outcome records',
+                 'value': {'metric': 'mem_trusted_new', 'unit_word': 'trusted'},
+                 'rows': [{'label': 'drafts', 'metric': 'mem_draft'},
+                          {'label': 'demoted', 'metric': 'mem_demoted'},
+                          {'label': 'with no project', 'metric': 'mem_nop', 'word': 'drafts'}],
+                 'mirrors': 's_mem', 'who': 'stop-time confirm + card retros', 'goto': 'mem_day'}],
+             'note': {'when': 'mirrors_bad', 'lead': 'Memory is asked but cannot answer.',
+                      'text': '{answered} of {checks} checks answered from the store; '
+                              '{nop_drafts} drafts were written with no project.'}},
+            # (f)4 — the outcome mix: five kinds stacked per day against the previous window (the
+            # hues are the kit's `--o-*` kinds — one colour per meaning, legend always on), the
+            # share as two 100 % rows plus the percent hbars, and the honest “unclear” note.
+            {'type': 'timeseries', 'id': 'outcomes_day', 'title': 'Outcome per day',
+             'compare': True, 'style': 'stack', 'cap': 60,
+             'info': 'previous window faded',
+             'legend_outcome': True,
+             'series': [{'label': 'Found tool used', 'metric': 'outcome_used', 'kind': 'used'},
+                        {'label': 'Other tool (inferred)', 'metric': 'outcome_other', 'kind': 'other'},
+                        {'label': 'Unclear', 'metric': 'outcome_unclear', 'kind': 'unclear'},
+                        {'label': 'Without a tool', 'metric': 'outcome_solved', 'kind': 'solved'},
+                        {'label': 'Nothing', 'metric': 'outcome_nothing', 'kind': 'nothing'}]},
+            {'type': 'share', 'id': 'outcomes_share', 'title': 'Outcome share',
+             'info': 'this window vs previous',
+             'parts': [{'label': 'Found tool used', 'metric': 'outcome_used', 'kind': 'used'},
+                       {'label': 'Other tool (inferred)', 'metric': 'outcome_other', 'kind': 'other'},
+                       {'label': 'Unclear', 'metric': 'outcome_unclear', 'kind': 'unclear'},
+                       {'label': 'Without a tool', 'metric': 'outcome_solved', 'kind': 'solved'},
+                       {'label': 'Nothing', 'metric': 'outcome_nothing', 'kind': 'nothing'}],
+             'note': '“Unclear” = a tool ran, but too late or in another namespace to link it.',
+             'place': {'h': 7, 'fit': True}},
+            # (f)5 — needs that did not get their tool: rows merged by the memory intent id (the
+            # wordings of one need answer as one row), grouped Found-not-used / Ranking miss /
+            # Weak / Not found; the offered chain and the outcome mini-stack ride the kit builders;
+            # the “Do” line names the action (add a phrase / create a tool → Retro).
+            {'type': 'needs', 'id': 'needs', 'title': 'Needs that did not get their tool',
+             'info': 'grouped by need · wordings of one intent merged · newest first', 'cap': 12,
+             'groups': [{'key': 'offered', 'title': 'Found, not used', 'sev': 'warn',
+                         'rule': {'verdict': 'confident', 'outcome': 'not_used'},
+                         'note': 'the right tool was offered and confident, but did not run'},
+                        {'key': 'ranking', 'title': 'Ranking miss', 'sev': 'warn',
+                         'items': 'ranking',
+                         'note': 'offered X, a different tool in the same namespace ran within 5 min'},
+                        {'key': 'weak', 'title': 'Weak result', 'sev': '', 'rule': {'verdict': 'weak'},
+                         'note': 'the queries themselves'},
+                        {'key': 'miss', 'title': 'Not found', 'sev': 'good', 'items': 'misses',
+                         'note': '{n} this week', 'prev_top': 3, 'quiet': 'quiet since {day}'}],
+             'empty': 'every need got its tool this window', 'place': {'h': 10, 'fit': True}},
+            # (f)6 — search memory: three facts about the store as it stands (records per store,
+            # the kind split, the reads), the lifecycle events per day, and the records themselves —
+            # Fix/Forget unchanged. The flag lines name the store's own weaknesses.
+            {'type': 'facts', 'id': 'mem_facts', 'title': 'Search memory',
+             'info': 'the store as it stands · reads are this machine\'s', 'map': 'memory',
+             'facts': [{'label': 'Records', 'split': 'project'},
+                       {'label': 'Kind', 'split': 'kind'},
+                       {'label': 'Read', 'rows': 'reads'}],
+             'notes': [{'metric': 'mem_nop', 'of': 'mem_draft',
+                        'text': '{n} of {d} drafts were written with no project — '
+                                'they cannot answer a project\'s repeat search.'},
+                       {'agg': 'mem_own',
+                        'text': '{n} of {records} records point to own code, not to a tool.'}],
+             'place': {'h': 6, 'fit': True}},
+            {'type': 'timeseries', 'id': 'mem_day', 'title': 'Memory events per day',
+             'style': 'stack', 'cap': 60, 'info': 'from the journal',
+             'series': [{'label': 'Drafts', 'metric': 'mem_draft', 'kind': 'neutralbar'},
+                        {'label': 'Trusted', 'metric': 'mem_trusted_new', 'kind': 'used'},
+                        {'label': 'Demoted', 'metric': 'mem_demoted', 'kind': 'failure'}]},
             {'type': 'memory', 'id': 'memory_list', 'title': 'Learned outcomes', 'map': 'memory',
-             'filter': True, 'help': [
+             'filter': True, 'compact': True, 'help': [
                   'One row is one learned outcome: a trusted record in a project\'s '
-                  '.clacoto/memory/<id>.json — the OUTCOME a search learned and '
-                  'shows first whenever the same intent (or a wording that ranks to it) comes up '
-                  'again. The id is the intent id, the project names the store the record lives in. '
-                  'The list is the store AS IT STANDS, not the window\'s flow: a record learned last '
-                  'year is here, and the day interval changes only the reads, not the rows.',
-                  'Reads: how many searches this machine answered from the record, split by how they '
-                  'reached it — exact (the record\'s own intent), similar (a different wording that '
-                  'ranked to it through the corpus), draft (the grey unconfirmed line shown instead, '
-                  'which means the record was demoted). "Last" is the day of the newest read. The '
-                  'counters are machine-local (.clacoto/memory/local/, gitignored): a '
-                  'record pulled from a teammate\'s commit starts at zero reads here.',
-                  'Fix rewrites the Outcome phrase in place: the base lints the result and refuses an '
-                  'edit that does not lint, and the id stays, so the record keeps its reads. Forget '
-                  'drops the pattern and its local state — the search stops showing it first and '
-                  're-learns the outcome if it proves itself again. Both go through the dashboard '
-                  'server into the record\'s OWN project store (a linked worktree writes its main '
-                  'checkout); with the server offline nothing changes and the button says so.',
-                  'The marks are the store\'s own evidence, not this page\'s guess: redundant — a '
-                  'search found that the record\'s tool now ranks confident on its own, so the fresh '
-                  'ranking speaks and the record is no longer shown first; re-learn — a search found '
-                  'the record\'s Do tool gone from the catalog. An unconfirmed draft is not a record '
-                  'yet, so it is not listed here.',
-            ]},
-            {'type': 'list', 'id': 'search_note', 'title': 'How to read this', 'lines': [
-                'The search log has two columns. Left: the search line — Search: "query" → the tool '
-                'the ranking offered, with its verdict mark (green ✓ confident, yellow ? weak or '
-                'unknown, pale-pink nothing found for a miss); identical queries collapse with a ×N '
-                'badge, newest first. Right: the OUTCOME — what solved the task next in the same '
-                'session, until the next search or a 15-minute gap.',
-                'Outcome marks: ✓ <tool> GREEN — a found tool was run (the only verified outcome). '
-                '↪ <tool>? GREY — a DIFFERENT clacoto tool ran within 5 minutes and shares a namespace '
-                'with the found tool or the top-3 hits: an INFERRED, unverified ranking miss (the run '
-                'may be unrelated). ? GREY — unclear: a different tool ran but too late or in another '
-                'namespace, so it is not counted as a miss. own code / shell / web / subagent / answer '
-                'only — solved without running a found tool; — nothing followed. A collapsed row shows '
-                'the most frequent outcome; hover for the breakdown (e.g. ✓ 5 · ↪ 1 · ? 2 · shell 1). '
-                'On a narrow screen the outcome sits under the search line.',
-                'The outcome KPIs read the same buckets: Found tool used % (a found tool ran, verified), '
-                'Other tool used (inferred) % (a different tool ran soon and in-namespace — unverified), '
-                'Solved without a tool % (hand-solved), and an Unclear count (a tool ran but unverified). '
-                'Ranking misses (inferred) lists each query that found X but inferred Y, to improve the '
-                'ranking. Sources: the usage runs (the Tools source) and the Claude transcripts — '
-                'categories and tool names only, no command bodies or file contents.',
-                'What is excluded from Searches and Cards shown: probe and bench searches '
-                '(origin=probe), subagent fan-out and board-card sessions (continuous-…), smoke '
-                'verification runs (deploy_smoke_… temp folders) and card-worktree verification '
-                '(.claude/worktrees/dsh-…). Only a person’s live searches in a real project count, '
-                'so these tiles read lower than a raw journal line count, which also holds the '
-                'machine’s own probes and card work.',
-            ]},
+                  '.clacoto/memory/<id>.json — the OUTCOME a search learned and shows first '
+                  'whenever the same intent (or a wording that ranks to it) comes up again. '
+                  'The list is the store AS IT STANDS, not the window\'s flow.',
+                  'Fix rewrites the Outcome phrase in place; Forget drops the pattern and its '
+                  'local state. Both go through the dashboard server into the record\'s OWN '
+                  'project store; with the server offline nothing changes and the button says so.']},
+            # The raw log moved out of the page body into a drawer under the needs table (the
+            # design §3): the rows are the same console lines, folded behind a click.
+            {'type': 'searchlog', 'id': 'searchlog', 'title': 'Raw search log',
+             'items': 'searchlog', 'top': 40, 'drawer': True},
+            {'type': 'knobs', 'id': 'search_knobs', 'title': 'Current thresholds',
+             'info': 'read-only · edited on Settings',
+             'items': [{'label': 'Outcome window', 'value': '15 min'},
+                       {'label': 'Other tool counts within', 'value': '≤ 5 min'},
+                       {'label': 'Weak goal', 'value': '≤ 10 %'},
+                       {'label': 'Tool used goal', 'value': '≥ 40 %'},
+                       {'label': 'Solved without a tool goal', 'value': '≤ 15 %'},
+                       {'label': 'Memory answered', 'value': 'goal > 0'},
+                       {'label': 'Trust rule', 'value': 'confirm or 2 repeats'}],
+             'settings': {'href': '#settings', 'label': 'Settings →'},
+             'place': {'h': 2, 'fit': True}},
         ]},
+        # The redesign (dashboard-ux, owner 20.12): the page answers "which chains of tools are
+        # assembled and run, and are they followed?" — five tiles, the recipe-loop pipeline, the
+        # decide-now list, the assembled chains and the per-day compare. The saved-recipes block
+        # left until bug 6 is fixed (the records it showed were outcome memory); the raw exec log
+        # is a drawer under the candidates.
         {'id': 'recipes', 'title': 'Recipes', 'group': 'Usage', 'order': 4,
-         'description': 'Saved recipes, executed chains and save candidates', 'widgets': [
-            {'type': 'kpi', 'id': 'assembled', 'label': 'Chains assembled by search',
-             'metric': 'assembled'},
-            {'type': 'kpi', 'id': 'exec_distinct', 'label': 'Executed chains (distinct)',
-             'items': 'executed', 'agg': 'keys'},
-            {'type': 'kpi', 'id': 'exec_total', 'label': 'Executed chains (total)',
-             'metric': 'exec_total'},
-            {'type': 'kpi', 'id': 'total', 'label': 'Saved recipes', 'metric': 'total'},
-            {'type': 'kpi', 'id': 'candidates', 'label': 'Candidates to save',
-             'items': 'executed', 'agg': 'candidates'},
-            {'type': 'chainlog', 'id': 'chain_list', 'title': 'Chains the search assembled',
-             'items': 'chains', 'top': 40},
+         'description': 'Which chains run, which wait to be saved, which are followed',
+         'loop': {'steps': [{'n': '2', 'label': 'Search, multi-step'},
+                            {'n': '10', 'label': 'Found next time'}],
+                  'parts': [{'label': 'search', 'kind': 'core'},
+                            {'label': 'recipes', 'kind': 'core'}]},
+         'no_area_titles': True,
+         'layout': {'kind': 'chart-left-stack-right', 'above': ['after_r', 'decide'],
+                    'left': 'assembled_table', 'right': ['chains_day'],
+                    'below': ['exec_list', 'recipe_knobs']},
+         'widgets': [
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'mode': 'tiles', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True},
+             'head': {'warn': 'Chains run every day, {cand} wait to be saved',
+                      'good': 'The chains that repeat are the chains you saved'},
+             'sentence': {'any': '{top_chain} runs {top_days} days of the window; '
+                                 '{saved} recipes are saved, {cand} candidates wait.'}},
+            # (f)2 — five tiles: volume (`flat`), the waiting candidates (amber above zero — the
+            # rule is never red: a candidate is work, not a fault), the saved stores, what search
+            # assembles (`flat`), and the followed rate (amber under half, honest “too few”).
+            {'type': 'kpi', 'id': 'exec_total', 'label': 'Chains run', 'place': _TILE_PLACE,
+             'metric': 'exec_total', 'state': 'flat', 'sub_agg': 'exec_distinct',
+             'sub_word': 'distinct', 'spark_metric': 'exec_total', 'goto': 'chains_day',
+             'go': 'Chains per day ↓'},
+            {'type': 'kpi', 'id': 'candidates', 'label': 'Repeated, not saved', 'place': _TILE_PLACE,
+             'agg': 'candidates', 'items': 'executed', 'invert': True,
+             'goal': {'good': 0, 'bad': 0, 'dir': 'down', 'cap': 'warn'}, 'goto': 'decide',
+             'go': 'Decide now ↓'},
+            {'type': 'kpi', 'id': 'total', 'label': 'Saved recipes', 'place': _TILE_PLACE,
+             'metric': 'total', 'goal': {'good': 1, 'bad': 0, 'dir': 'up'}, 'goto': 'decide',
+             'go': 'Decide now ↓'},
+            {'type': 'kpi', 'id': 'assembled', 'label': 'Assembled by search', 'place': _TILE_PLACE,
+             'metric': 'assembled', 'state': 'flat', 'state_word': 'LOW', 'goto': 'assembled_table',
+             'go': 'Assembled chains ↓'},
+            {'type': 'kpi', 'id': 'exec_followed', 'label': 'Run as assembled', 'place': _TILE_PLACE,
+             'num': 'exec_followed', 'den': 'assembled', 'format': 'pct',
+             'goal': {'good': 50, 'bad': 0, 'dir': 'up', 'min_den': 5},
+             'min_den_word': 'too few to judge', 'goto': 'assembled_table',
+             'go': 'Assembled chains ↓'},
+            {'type': 'flags', 'id': 'flags', 'bare': True, 'title': 'Recipe flags',
+             'rules': [
+                {'id': 'waiting', 'page': 'recipes', 'page_label': 'Recipes',
+                 'short': 'chains to save', 'tile': 'candidates',
+                 'source': 'recipes',
+                 'text': '{t} repeated chains wait, {saved} saved',
+                 'clear': 'No repeated chain waits (saved {saved})'}]},
+            # (f)3 — the recipe loop as six stages: the runs the Tools page counts, the chains cut
+            # from them, what repeats, what is SAVED (the broken arrow of the design stands here),
+            # what search offers again, and whether it is followed.
+            {'type': 'pipeline', 'id': 'after_r', 'title': 'From repeated runs to a recipe the search offers',
+             'cols': 6, 'place': {'h': 7, 'fit': True},
+             'stages': [
+                {'step': '1', 'title': 'Runs', 'value': {'metric': 'runs', 'source': 'tools'},
+                 'who': 'the Tools page counts them', 'goto': 'tools'},
+                {'step': '2', 'title': 'Chains', 'value': {'metric': 'exec_total'},
+                 'unit': '{distinct} distinct',
+                 'rows': [{'label': 'after a chain search', 'metric': 'exec_followed'}],
+                 'who': '2+ tools within 10 min'},
+                {'step': '3', 'title': 'Repeated ≥ 3×', 'value': {'agg': 'candidates'},
+                 'rows': [{'label': 'steps resolve', 'agg': 'cand_resolve'},
+                          {'label': 'need manual refs', 'agg': 'cand_manual'}],
+                 'who': 'the search does not assemble them'},
+                {'step': '4', 'title': 'Saved', 'value': {'metric': 'total'},
+                 'mirrors': 'total', 'who': 'the project outcome stores'},
+                {'step': '5', 'title': 'Offered by search', 'value': {'metric': 'assembled'},
+                 'rows': [{'label': 'matched a recipe', 'agg': 'chains_saved'}],
+                 'who': 'chains the search assembles'},
+                {'step': '6', 'title': 'Followed',
+                 'value': {'num': 'exec_followed', 'of': 'assembled', 'of_word': 'assembled'},
+                 'mirrors': 'exec_followed', 'who': 'a matching chain ran after the search'}],
+             'note': {'when': 'mirrors_warn', 'lead': 'Candidates wait, nothing is saved.',
+                      'text': '{manual} of {cand} need manual refs; the biggest chain looks like '
+                              'a scheduled loop and ends in a failing tool.'}},
+            # (f)4 — decide now: the candidates as the design's ranked list — the weight bar
+            # normalised to the top row, the chain strip, the phrases behind it, the computed tags
+            # (resolve / manual / scheduled loop / a step failing on Tools), Save / Not needed
+            # through the gated action, and the chips that filter. Scheduled loops group apart
+            # (lead decision 1: they are not a person's repeated work).
+            {'type': 'candidates', 'id': 'decide', 'title': 'Decide now: chains to save',
+             'items': 'executed', 'cap': 10, 'decide': True, 'place': {'h': 12, 'fit': True},
+             'chips': [{'key': '', 'label': 'All'},
+                       {'key': 'resolve', 'label': 'Steps resolve'},
+                       {'key': 'manual', 'label': 'Needs manual refs'},
+                       {'key': 'loop', 'label': 'Looks scheduled'}],
+             'note': 'Save writes a trusted outcome record with resolved steps; a candidate that '
+                     'needs refs routes to Retro (a step is no tool yet). Scheduled loops run on '
+                     'their own: they wait in their own group, never counted as your chains.'},
+            # (f)5a — the assembled chains: this window grouped first, the previous faded under it;
+            # the per-step marks (✓ confident / ? weak / ✕ a gate or a wrong tool), the confident
+            # count, and the per-chain run_after (model 30: the executed map answers a chain's own
+            # follow-through, not only the window total).
+            {'type': 'assembled', 'id': 'assembled_table', 'title': 'Chains the search assembled',
+             'items': 'chains', 'cap': 12,
+             'info': 'per step: ✓ confident · ? weak or unknown · ✕ a gate or no word shared',
+             'groups': [{'key': 'cur', 'title': 'This window'},
+                        {'key': 'prev', 'title': 'Previous window', 'top': 3, 'quiet': True}],
+             'empty': 'the search assembled no multi-step chain this window',
+             'place': {'h': 9, 'fit': True}},
+            # (f)5b — chains per day: the busiest chain apart (the loop shape), the rest grey, the
+            # previous window faded, the assembled marker above; the totals say how much ONE loop is.
+            {'type': 'timeseries', 'id': 'chains_day', 'title': 'Chains per day',
+             'compare': True, 'style': 'stack', 'cap': 60,
+             'marker': {'metric': 'assembled', 'label': 'assembled by search'},
+             'split': 'exec_top_chain',
+             'series': [{'label': '{top}', 'split': 'exec_top_chain', 'kind': 'warning'},
+                        {'label': 'Other chains', 'rest': True, 'kind': 'neutralbar'}],
+             'totals': [{'label': 'Chains', 'metric': 'exec_total', 'delta': 'pct'},
+                        {'label': 'Without the top', 'metric': 'exec_total', 'minus_split': True},
+                        {'label': 'Assembled', 'metric': 'assembled', 'delta': 'pct'}]},
+            # The long tail (45-step chains included) into a drawer under the candidates — the rows
+            # stay the same console lines the page always had.
             {'type': 'execlog', 'id': 'exec_list', 'title': 'Chains actually executed',
-             'items': 'executed', 'top': 40},
-            {'type': 'candidates', 'id': 'candidate_list', 'title': 'Candidates to save',
-             'items': 'executed', 'cap': 10},
-            {'type': 'recipelog', 'id': 'recipe_list', 'title': 'Saved recipes', 'items': 'recipes',
-             'top': 40},
-            {'type': 'list', 'id': 'recipes_note', 'title': 'How to read this', 'lines': [
-                'A recipe is a chain of 2+ tools. Three honest sources: chains the search '
-                'assembled (the find show journal, 2+ steps — per-step verdict ✓ confident / ? '
-                'weak or unknown, pale-pink nothing for a miss; "saved ✓" when a saved recipe '
-                'matched), chains actually executed (the same usage runs the Tools section counts, '
-                'one session within 10 min, cut at a gap or a new find, consecutive repeats '
-                'collapsed; extension machinery and nested pipeline runs — a tool launched by '
-                'another tool inside its window — are dropped before chaining), and the saved '
-                'recipes (the project outcome stores).',
-                'Executed chains show the count, the projects and whether a chain search '
-                'preceded them ("after search ✓"). Most frequent first.',
-                'A candidate is an executed sequence seen 3+ times in the interval that the '
-                'search does not assemble (not a contiguous part of any assembled chain). Above '
-                'each candidate sit the search phrases that led to it — the latest search before '
-                'each occurrence, distinct queries most frequent first, a ×N badge when a phrase '
-                'led to the chain more than once (top 5 phrases, "+N more" for the rest); a chain '
-                'with no preceding search says "no search before this chain". Each '
-                'carries a stable id: [Save] writes it in one click — the session server runs '
-                'tool_recipe_save --candidate <id>, which resolves the steps to existing '
-                'file:function now and saves a trusted outcome record into the chain\'s project '
-                'memory store (.clacoto/memory/); [Not needed] records a forget mark in the same '
-                'store and hides it from the report and from --auto everywhere. The full command for '
-                'saving by hand sits under "how to save by hand". A step that resolves to no '
-                'existing file:function is marked "needs manual refs" — [Save] is off there, '
-                '[Not needed] still works. Top 10 by count with a "show all" toggle; candidates '
-                'with resolved steps come first.',
-                'Sources: the find show journal (recipes.jsonl, historical name), the usage runs '
-                '(the Tools source, deduped with the unified journal) and the project outcome '
-                'stores (.clacoto/memory/) with the migrate-read of the old .recipe stores '
-                '(read-only); live events only.']},
+             'items': 'executed', 'top': 40, 'drawer': True},
+            {'type': 'knobs', 'id': 'recipe_knobs', 'title': 'Current thresholds',
+             'info': 'read-only · edited on Settings',
+             'items': [{'label': 'Chain window', 'value': '10 min, cut at a new search'},
+                       {'label': 'Candidate', 'value': '≥ 3 runs'},
+                       {'label': 'Scheduled loop', 'value': '≥ 1 run on 5 days'},
+                       {'label': 'Run as assembled goal', 'value': '≥ 50 %'},
+                       {'label': 'Displayed steps', 'value': '8, the middle collapses'}],
+             'settings': {'href': '#settings', 'label': 'Settings →'},
+             'place': {'h': 2, 'fit': True}},
         ]},
         # Owner 18.12: Retro — ONE base-owned section merging the session's tool gaps (searches
         # answered nothing or weakly, tasks solved without a found tool, gate denies) with the
@@ -2768,6 +3043,10 @@ def _tool_stats_bucket_flags(bucket: dict, cache: str, memory: str) -> None:
         # Search memory M4: a wording variant that reached a trusted record counts apart —
         # the exact and the similar rates answer different questions and must not mix.
         bucket['memory_similar'] = bucket.get('memory_similar', 0) + (1 if memory == 'similar' else 0)
+        # Model 30 (the Search redesign tile): the ONE numerator "did memory answer at all" —
+        # exact and similar together; the split stays for the pipeline rows above it.
+        bucket['memory_answered'] = (bucket.get('memory_answered', 0)
+                                     + (1 if memory in ('trusted', 'similar') else 0))
 
 
 def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict, items: dict,
@@ -2801,6 +3080,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     classify = origin if origin is not None else (lambda raw, key: 'layer')
     journal_flag_keys = journal_flag_keys or set()
     _key = bucket_key or tool_stats_base_day_key
+    # Model 30 (the Search redesign §5): the intent id of a query — the SAME id the outcome memory
+    # keys its records by — rides into the searchlog/misses item meta so the renderer merges the
+    # wordings of one need into one row without knowing the memory's normalizer of its own.
+    def _intent_of(query: str) -> str:
+        try:
+            from clacoto.tool_.outcome.outcome import outcome_intent_id  # noqa: PLC0415 — lazy: outcome imports the catalog
+            return str(outcome_intent_id(query or '') or '')
+        except Exception:  # noqa: BLE001 — provenance is context; a row without an intent still renders
+            return ''
     # recipe impressions first: the per-recipe run attribution below reads their item metadata
     # Search-card impressions (the find show journal — search cards shown to the agent; the file name
     # is historical). These belong to the Search section as "Search cards shown", NOT to Recipes:
@@ -2935,7 +3223,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 label = (str(event.get('query') or '')[:120] if show_queries
                          else _tool_stats_top_words(event.get('query')))
                 meta = items['search'].setdefault('searchlog', {}).setdefault(
-                    qkey, {'query': label, 'tool': tool,
+                    qkey, {'query': label, 'tool': tool, 'intent': _intent_of(event.get('query')),
                            'verdict': verdict, 'project': proj})
                 if okind == 'used':
                     meta['used_tool'] = outcome['used']
@@ -3044,6 +3332,29 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     integrates = [e for e in journal if e.get('kind') == 'deploy.integrate']
     shows = [e for e in journal if e.get('kind') == 'find.show']
     runs = [e for e in journal if e.get('kind') == 'tool.run']
+
+    # Model 30 (the Search redesign §6): the memory lifecycle counted per day×project from the
+    # journal the memory writer already feeds (`memory.draft` / `memory.trusted` / `memory.demoted`).
+    # The Learning stage and the events chart read these; a draft whose event names no project
+    # (the /tmp card-retro shape, bug 8) counts under `mem_nop` too — the flag line "N of M drafts
+    # have no project" must come from the store, not a guess.
+    for event in journal:
+        mkind = str(event.get('kind') or '')
+        if not mkind.startswith('memory.'):
+            continue
+        mt = float(event.get('t') or 0)
+        mproj = _tool_stats_event_project(event, recipes_path, root, aliases)
+        if mproj is None:
+            mproj = TOOL_STATS_OTHER_BUCKET
+        mbucket = _tool_stats_slot(data['search'], _key(mt), mproj)
+        if mkind == 'memory.draft':
+            mbucket['mem_draft'] = mbucket.get('mem_draft', 0) + 1
+            if mproj == TOOL_STATS_OTHER_BUCKET or not str(event.get('project') or ''):
+                mbucket['mem_nop'] = mbucket.get('mem_nop', 0) + 1
+        elif mkind == 'memory.trusted':
+            mbucket['mem_trusted_new'] = mbucket.get('mem_trusted_new', 0) + 1
+        elif mkind == 'memory.demoted':
+            mbucket['mem_demoted'] = mbucket.get('mem_demoted', 0) + 1
 
     for event in timings:
         t = float(event.get('t') or 0)

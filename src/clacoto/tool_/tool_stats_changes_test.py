@@ -127,10 +127,27 @@ def test_roster_skips_run_tools_and_quiet_files(tmp_path, monkeypatch):
                                roster=[('pkg_.new', repo / 'src/pkg_/new.py', 'layer'),
                                        ('pkg_.old', repo / 'src/pkg_/old.py', 'layer'),
                                        ('pkg_.gone', repo / 'src/pkg_/gone.py', 'layer')])
-    assert store['pkg_.new'] == {'origin': 'project', 'run_first': NOW - 3600, 'git': True,
-                                 'added': int(NOW - 2 * 86400), 'last': int(NOW - 2 * 86400),
-                                 'commits': [int(NOW - 2 * 86400)]}
+    one = store['pkg_.new']
+    assert one['origin'] == 'project' and one['run_first'] == NOW - 3600   # the run row stays
+    assert one['git'] is True and one['added'] == int(NOW - 2 * 86400)
+    assert one['last'] == int(NOW - 2 * 86400) and one['commits'] == [int(NOW - 2 * 86400)]
+    assert one['repo'] == repo.name and len(one['cids'][0]) == 8           # model 30 provenance
     assert 'pkg_.old' not in store and 'pkg_.gone' not in store
+
+
+def test_bulk_commit_carries_one_cid(tmp_path):
+    """Model 30 (owner 20.12): tools touched by the SAME commit share the short id — the roster
+    folds a bulk change into one row instead of listing every tool of one commit."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'bulk', [('w', 'src/pkg_/one.py', 'x\n'), ('w', 'src/pkg_/two.py', 'y\n'),
+                           ('w', 'src/pkg_/three.py', 'z\n')], NOW - 2 * 86400)
+    store = {}
+    tool_stats_changes_collect(store, SINCE, NOW,
+                               roster=[('pkg_.one', repo / 'src/pkg_/one.py', 'layer'),
+                                       ('pkg_.two', repo / 'src/pkg_/two.py', 'layer'),
+                                       ('pkg_.three', repo / 'src/pkg_/three.py', 'layer')])
+    cids = {store['pkg_.' + name]['cids'][0] for name in ('one', 'two', 'three')}
+    assert len(cids) == 1, 'one commit names all three files alike'
 
 
 def test_roster_reads_the_marketplace_clone_of_a_cache_install(tmp_path):

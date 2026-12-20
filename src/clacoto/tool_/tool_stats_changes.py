@@ -41,6 +41,9 @@ from pathlib import Path
 _changes_log_cache: dict = {}
 # One file's commit list ships capped: the newest dates matter for "newest change first".
 TOOL_STATS_CHANGES_COMMITS = 50
+# The short commit ids a tool's row carries: enough to fold the window's bulk commits (a commit
+# that touched 20+ tools) without shipping a whole history per row.
+TOOL_STATS_CHANGES_CIDS = 12
 
 
 def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
@@ -84,13 +87,12 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
             meta = meta_map[key]
             events = rows.get(rel) or []
             meta['git'] = rel in tracked or bool(events)
-            added = sorted(ts for ts, status in events if status[:1] == 'A')
+            meta['repo'] = Path(repo).name        # WHERE the file lives now (the roster's repo column)
+            added = sorted(ts for ts, _s, _c in events if _s[:1] == 'A')
             if added:
                 meta['added'] = added[0]
             if events:
-                stamps = sorted((ts for ts, _s in events), reverse=True)
-                meta['commits'] = sorted(stamps[:TOOL_STATS_CHANGES_COMMITS])
-                meta['last'] = stamps[0]
+                _fill_changes(meta, events)
     for key, file, side in (roster or []):
         if key in meta_map:
             continue            # a tool that ran keeps its row, its birth run and its meta
@@ -104,14 +106,27 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
         events = log[0].get(rel) or []
         if not events:
             continue            # born or changed inside the window only — what the roster asks
-        meta = {'origin': side, 'git': True, 'never_run': True}
-        added = sorted(ts for ts, status in events if status[:1] == 'A')
+        meta = {'origin': side, 'git': True, 'never_run': True, 'repo': Path(repo).name}
+        added = sorted(ts for ts, _s, _c in events if _s[:1] == 'A')
         if added:
             meta['added'] = added[0]
-        stamps = sorted((ts for ts, _s in events), reverse=True)
-        meta['commits'] = sorted(stamps[:TOOL_STATS_CHANGES_COMMITS])
-        meta['last'] = stamps[0]
+        _fill_changes(meta, events)
         meta_map[key] = meta
+
+
+def _fill_changes(meta: dict, events: list) -> None:
+    """The window's commits of one file into the meta: dates (`commits`/`last`, newest first,
+    capped) and the short commit ids (`cids`) — the id is what lets the roster fold a bulk
+    change: tools whose `cids` share one id were touched by the SAME commit (owner 20.12)."""
+    stamps = sorted(((ts, cid) for ts, _s, cid in events if ts), reverse=True)
+    meta['commits'] = sorted(ts for ts, _c in stamps[:TOOL_STATS_CHANGES_COMMITS])
+    if stamps:
+        meta['last'] = stamps[0][0]
+        seen: list = []
+        for _ts, cid in stamps:
+            if cid and cid not in seen:
+                seen.append(cid)
+        meta['cids'] = seen[:TOOL_STATS_CHANGES_CIDS]
 
 
 def _changes_git_file(path: Path):
@@ -186,7 +201,7 @@ def _changes_repo_root(folder: Path):
 
 
 def _changes_repo_log(repo: Path, since: float, until: float):
-    """({path: [(epoch, status)]} over the window, {tracked paths}); None when git will not answer.
+    """({path: [(epoch, status, short-cid)]} over the window, {tracked paths}); None when git refuses.
 
     The answer is cached per (repo, HEAD, window): the hourly refresh reads git ONCE per repository.
     """
@@ -201,6 +216,7 @@ def _changes_repo_log(repo: Path, since: float, until: float):
                           f'--until=@{int(until)}', '--pretty=format:%H%x09%at', '--name-status')
     rows: dict = {}
     stamp = None
+    cid = ''
     for line in out.splitlines():
         if not line.strip():
             continue
@@ -210,6 +226,7 @@ def _changes_repo_log(repo: Path, since: float, until: float):
                 stamp = int(head_parts[1])
             except ValueError:
                 stamp = None
+            cid = head_parts[0][:8]        # the short id the roster folds bulk changes by
             continue
         if stamp is None:
             continue
@@ -217,9 +234,9 @@ def _changes_repo_log(repo: Path, since: float, until: float):
         status = parts[0]
         if len(parts) >= 3 and status[:1] in ('R', 'C'):
             # a rename/edit of the NEW path: the file's history follows it (not a fresh birth)
-            rows.setdefault(parts[2], []).append((stamp, status))
+            rows.setdefault(parts[2], []).append((stamp, status, cid))
         elif len(parts) >= 2 and status[:1] in ('A', 'M'):
-            rows.setdefault(parts[1], []).append((stamp, status))
+            rows.setdefault(parts[1], []).append((stamp, status, cid))
     listing = git_command_ask(repo, 'ls-files', '-z', '--full-name')
     tracked = {p for p in listing.split('\0') if p}
     answer = (rows, tracked)

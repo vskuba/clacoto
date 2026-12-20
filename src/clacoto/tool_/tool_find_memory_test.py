@@ -440,27 +440,25 @@ def test_find_show_payload_carries_the_flags(proj, monkeypatch):
 
 
 def test_search_section_has_memory_and_cache_kpis():
-    """The memory rates (exact and similar) and the cache rate ride in the stack as a kpilist."""
+    """Model 30 (the Search redesign): the exact/similar/cache rates left the KPI row for the
+    pipeline's Memory stage; ONE honest answered-rate tile (`s_mem`) stays on top. The stage rows
+    are ordinary num/den metric reads, so the DOM-vs-JSON mirror reads them like tiles did."""
     search = next(s for s in stats._tool_stats_sections() if s['id'] == 'search')
     widgets = search['widgets']
     ids = {w['id'] for w in widgets}
-    assert {'memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate'} <= ids
-    # a kpilist covers exactly the three rates and sits in the right stack beside the funnel
-    klist = next(w for w in widgets if w['type'] == 'kpilist' and w['id'] == 'memory_kpis')
-    assert klist['ids'] == ['memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate']
-    assert search['layout']['right'] == ['funnel', 'memory_kpis']
-    # the covered KPIs drop out of the top tile row (renderSection); the duplicate "other tool"
-    # count tile is gone too — its numbers ride in the rate's tooltip now; the "Not found events"
-    # tile left the Search row as well (the Overview owns the not-found KPI and the Misses series)
-    covered = {i for w in widgets if w['type'] == 'kpilist' for i in (w.get('ids') or [])}
-    tiles = [w for w in widgets if w['type'] == 'kpi' and w['id'] not in covered]
-    assert len(tiles) == 10
-    assert all(w['id'] not in covered for w in tiles)
-    assert 'outcome_other_count' not in ids
-    # all three rates are ordinary num/den pct KPIs, so the DOM-vs-JSON mirror reads them like tiles
-    for kid in ('memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate'):
-        kw = next(w for w in widgets if w['id'] == kid)
-        assert kw['format'] == 'pct' and kw.get('num') and kw.get('den')
+    pipe = next(w for w in widgets if w['type'] == 'pipeline')
+    stage = next(s for s in pipe['stages'] if s.get('step', '').endswith('Memory'))
+    seen = set()
+    for r in stage['rows']:
+        seen.add(r.get('metric') or r.get('num') or r.get('agg'))
+    assert {'memory_trusted', 'memory_similar', 'cache_hits', 'memory_records'} <= seen
+    assert stage['mirrors'] == 's_mem'
+    mem = next(w for w in widgets if w['id'] == 's_mem')
+    assert mem['format'] == 'pct' and mem['num'] == 'memory_answered' and mem['den'] == 'memory_total'
+    # six tiles answer the page; the old rate kpilist and the duplicate count tile are gone
+    tiles = [w for w in widgets if w['type'] == 'kpi']
+    assert {w['id'] for w in tiles} == {'s_miss', 's_weak', 's_used', 's_solved', 's_mem', 's_volume'}
+    assert 'outcome_other_count' not in ids and 'memory_kpis' not in ids
 
 
 def test_stats_buckets_count_cache_and_memory_hits():

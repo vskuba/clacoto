@@ -85,14 +85,13 @@ def test_semantic_kinds_in_specs():
     secs = {s['id']: s for s in _tool_stats_sections(True)}
     tools = secs['tools']
     runs_day = next(w for w in tools['widgets'] if w.get('id') == 'runs_day')
-    failures = next(s for s in runs_day['series'] if s['metric'] == 'failures')
-    assert failures['kind'] == 'failure'
-    top_fail = next(w for w in tools['widgets'] if w.get('id') == 'top_failures')
-    assert top_fail['kind'] == 'failure'
+    assert runs_day['marker']['metric'] == 'failures' and runs_day['marker']['kind'] == 'failure'
+    fail_tools = next(w for w in tools['widgets'] if w.get('id') == 'fail_tools')
+    assert fail_tools['kind'] == 'failure'
     search = secs['search']
-    finds_day = next(w for w in search['widgets'] if w.get('id') == 'finds_day')
-    zero = next(s for s in finds_day['series'] if s['metric'] == 'zero')
-    assert zero['kind'] == 'failure'
+    outcomes = next(w for w in search['widgets'] if w.get('id') == 'outcomes_day')
+    zero_kind = {s['kind'] for s in outcomes['series']}
+    assert {'used', 'other', 'unclear', 'solved', 'nothing'} <= zero_kind   # the kit's outcome hues
     hooks = secs['hooks']
     hooks_day = next(w for w in hooks['widgets'] if w.get('id') == 'hooks_day')
     denies = next(s for s in hooks_day['series'] if s['metric'] == 'denies')
@@ -130,7 +129,11 @@ def test_searchlog_outcome_column_and_ranking(tmp_path):
     miss = next(iter(ranking.values()))
     assert miss['query'] == 'wrong tool ranked'
     assert miss['found'] == 'clacoto.tool_.tool_stats' and miss['used'] == 'tool_.tool_usage'
-    assert any(w.get('id') == 'ranking_table' and w['type'] == 'table' for w in sea['widgets'])
+    # model 30: the ranking misses ride the needs table as a group, not a raw table widget
+    needs = next(w for w in sea['widgets'] if w['type'] == 'needs')
+    assert any(g.get('items') == 'ranking' for g in needs['groups'])
+    # and every searchlog row carries the memory intent id, so wordings of one need merge
+    assert log[used_key].get('intent')
 
 
 def test_outcome_kpis_mirror_the_buckets(tmp_path):
@@ -155,19 +158,19 @@ def test_outcome_kpis_mirror_the_buckets(tmp_path):
     assert agg['outcome_used'] == 1 and agg['outcome_other'] == 1 and agg['outcome_unclear'] == 1
     assert agg['outcome_solved'] == 0 and agg['outcome_nothing'] == 1
     kpis = {w['id']: w for w in sea['widgets'] if w['type'] == 'kpi'}
-    for kid in ('outcome_used_rate', 'outcome_other_rate', 'outcome_solved_rate',
-                'outcome_unclear_count'):
-        assert kid in kpis, kid
-    # the count twin of the rate left the tile row: its numbers ride in the rate's tooltip now
-    assert 'outcome_other_count' not in kpis
-    assert kpis['outcome_other_rate']['label'] == 'Other tool used (inferred)'
-    assert kpis['outcome_other_rate'].get('tip') == {'num': 'outcome_other', 'den': 'finds'}
-    val = lambda kid: tool_stats_kpi_value(model, 'search', kpis[kid], days)
-    assert abs(val('outcome_used_rate') - 25) < 1e-9
-    assert abs(val('outcome_other_rate') - 25) < 1e-9
-    assert val('outcome_solved_rate') == 0
-    assert val('outcome_unclear_count') == 1
-    assert kpis['outcome_other_rate'].get('invert') is True
+    # model 30: the outcome rates are tiles (s_used / s_solved) and the five-part mix is the share
+    # widget + the pipeline stage; every one of them reads the SAME search buckets.
+    assert {'s_used', 's_solved'} <= set(kpis)
+    assert kpis['s_used'] == dict(kpis['s_used']) and kpis['s_used']['num'] == 'outcome_used'
+    share = next(w for w in sea['widgets'] if w['type'] == 'share')
+    part = {x['metric']: x for x in share['parts']}
+    assert part['outcome_other']['kind'] == 'other' and part['outcome_unclear']['kind'] == 'unclear'
+    val = lambda spec: tool_stats_kpi_value(model, 'search', spec, days)
+    assert abs(val(kpis['s_used']) - 25) < 1e-9                       # 1 used of 4 finds
+    assert abs(val({'num': 'outcome_other', 'den': 'finds', 'format': 'pct'}) - 25) < 1e-9
+    assert val(kpis['s_solved']) == 0
+    assert agg['outcome_unclear'] == 1
+    assert kpis['s_solved'].get('invert') is True
     # the unclear run is NOT a ranking miss: only the in-namespace 'other' is listed
     assert len(sea['items']['ranking']) == 1
 

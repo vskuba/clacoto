@@ -570,17 +570,18 @@ def test_overview_activity_series_read_per_day_buckets(tmp_path):
 
 
 def test_model_tools_changes_widget_and_meta(tmp_path):
-    """Tools page (owner 19.12): the runs bar is replaced, and every tool meta knows its birth run."""
+    """Tools page (owner 19.12 + the 20.12 redesign): the runs bar is replaced by the change
+    roster, and every tool meta knows its birth run and (model 30) its repository + commit ids."""
     model = _model(tmp_path)
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
     ids = [w['id'] for w in tools['widgets']]
-    assert 'top_tools' not in ids and 'tools_changes' in ids
-    assert tools['layout']['right'][0] == 'tools_changes'
-    widget = next(w for w in tools['widgets'] if w['id'] == 'tools_changes')
-    assert widget['classify'] == 'change' and widget['items'] == 'tools'
-    assert [L['key'] for L in widget['legend']] == ['new', 'updated']
-    assert [c['label'] for c in widget['table']['columns']] == [
-        'Tool', 'Where', 'Kind', 'Added', 'Last change', 'Commits', 'Runs', 'Failures']
+    assert 'top_tools' not in ids and 'changes' in ids
+    assert tools['layout']['below'][0] == 'changes'
+    widget = next(w for w in tools['widgets'] if w['id'] == 'changes')
+    assert widget['items'] == 'tools'
+    assert [L['key'] for L in widget['legend']] == ['all', 'new', 'updated', 'norun', 'failing']
+    assert [c['label'] for c in widget['roster']['columns']] == [
+        'Tool', 'Where', 'Repo', 'Born', 'Last change', 'Commits', 'Runs', 'Failed', '']
     meta = tools['items']['tools']
     assert meta and all('run_first' in row for row in meta.values())
 
@@ -655,10 +656,10 @@ def test_tool_origin_reads_from_one_display_map(tmp_path):
     are journal and model addresses, not prose."""
     assert TOOL_STATS_ORIGIN_LABELS == {'layer': 'Universal', 'project': 'Project',
                                         'extension': 'Extension'}
-    secs = {s['id']: s for s in _tool_stats_sections()}
+    secs = {s['id']: s for w in () for s in ()} or {s['id']: s for s in _tool_stats_sections()}
     widgets = {w['id']: w for w in secs['tools']['widgets']}
-    bar = {m['metric']: m['label'] for m in widgets['origin_split']['metrics']}
-    assert bar['layer_runs'] == TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools'
+    chart = {s['metric']: s['label'] for s in widgets['runs_day']['series']}
+    assert chart['layer_runs'] == TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools'
     table = widgets['tools_table']
     assert table['tabs']['labels'] == TOOL_STATS_ORIGIN_LABELS
     assert table['tabs']['order'] == ['layer', 'project', 'extension']   # the order is by value
@@ -717,9 +718,11 @@ def test_model_median_p95_durations(tmp_path):
     assert _tool_stats_quantile([0.0, 1.2], 0.5) == 0.0    # nearest-rank median of two
     assert _tool_stats_quantile([0.0, 1.2], 0.95) == 1.2
     assert _tool_stats_quantile([], 0.5) == 0.0
-    ids = {w['id'] for w in next(s for s in model['sections'] if s['id'] == 'tools')['widgets']
-           if w['type'] == 'kpi'}
-    assert 'median_sec' in ids and 'p95_sec' in ids and 'avg_sec' not in ids
+    tiles = {w['id']: w for w in next(s for s in model['sections'] if s['id'] == 'tools')['widgets']
+             if w['type'] == 'kpi'}
+    # model 30: the run-time tile answers median in the value and p95 under it (one tile, not two)
+    assert 't_time' in tiles and tiles['t_time']['stat'] == 'median' \
+        and tiles['t_time']['sub_stat'] == 'p95' and 'avg_sec' not in tiles
 
 
 def test_model_words_and_anon_key():
@@ -745,11 +748,15 @@ def test_sections_searchlog_and_recipelog_vocab():
         secs = _tool_stats_sections(show)
         sea = next(s for s in secs if s['id'] == 'search')
         assert any(w['type'] == 'searchlog' for w in sea['widgets'])
+        # model 30: the needs table reads the misses item map as a GROUP, never as a raw widget
         assert not any(w.get('items') in ('zero_words', 'zero_queries', 'misses')
-                       for w in sea['widgets'])
+                       for w in sea['widgets'] if w['type'] != 'needs')
         rec = next(s for s in secs if s['id'] == 'recipes')
-        assert any(w['type'] == 'recipelog' for w in rec['widgets'])
-        assert any(w.get('id') == 'total' for w in rec['widgets'])
+        # the redesign dropped the saved-recipes raw log (memory records were recipes, bug 6); the
+        # saved count rides a tile, and the decide-now + assembled blocks carry the chains
+        assert any(w.get('metric') == 'total' for w in rec['widgets'])
+        assert any(w['type'] == 'candidates' and w.get('decide') for w in rec['widgets'])
+        assert any(w['type'] == 'assembled' for w in rec['widgets'])
 
 
 def test_delta_zero_to_zero_is_flat():
@@ -1287,7 +1294,7 @@ def test_overview_summarizes_every_section_and_mirror(tmp_path):
         == 100 * (hooks['converted'] / hooks['denies'])          # same float path as the mirror
     # the duration stat mirror: measured → the quantile; nothing measured → None (the page shows n/a)
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
-    med = next(w for w in tools['widgets'] if w.get('id') == 'median_sec')
+    med = next(w for w in tools['widgets'] if w.get('id') == 't_time')
     assert tool_stats_kpi_value(model, 'tools', med, days) == 1.2
 
 
@@ -1302,7 +1309,7 @@ def test_kpi_median_none_when_nothing_measured(tmp_path):
                              journal_path=_write(tmp_path, 'j.jsonl', []),
                              tokens_cache_path=str(tmp_path / 't.json'))
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
-    med = next(w for w in tools['widgets'] if w.get('id') == 'median_sec')
+    med = next(w for w in tools['widgets'] if w.get('id') == 't_time')
     assert tool_stats_kpi_value(model, 'tools', med, model['days']) is None
 
 
@@ -1380,12 +1387,14 @@ def test_confident_metric_is_the_single_journal_verdict_count(tmp_path):
     assert 'confident' not in sea                       # the duplicate usage-find count is gone
     search = next(s for s in model['sections'] if s['id'] == 'search')
     ids = [w.get('id') for w in search['widgets']]
-    assert 'confident_rate' in ids and 'confident' not in ids
-    # the confident number is the journal's own: the Search page's rate tile reads it from the
-    # same buckets (the redesign left the Overview's "Confident search hits" tile out)
-    kpi = next(w for w in search['widgets'] if w.get('id') == 'confident_rate')
-    assert tool_stats_kpi_value(model, 'search', kpi, days) == 100 * sea['shown_confident'] / \
-        sea['shown_verdict']
+    # model 30: the confident rate is no longer a top tile — the pipeline's Ranking stage reads it;
+    # the metric is still the journal's own single count (the duplicate usage-find count stays gone)
+    assert 'confident_rate' not in ids and 'confident' not in ids
+    stage = next(s for s in next(w for w in search['widgets'] if w['type'] == 'pipeline')['stages']
+                 if s.get('step', '').endswith('Ranking'))
+    confident = next(r for r in stage['rows'] if r.get('num') == 'shown_confident')
+    assert confident['den'] == 'shown_verdict'
+    assert 100 * sea['shown_confident'] / sea['shown_verdict'] == 100.0
 
 
 def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
@@ -1407,9 +1416,14 @@ def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
     sea = _tool_stats_aggregate(model, 'search', days)['metrics']
     assert sea['shown'] == 2 and sea['shown_verdict'] == 1 and sea['shown_confident'] == 1
     search = next(s for s in model['sections'] if s['id'] == 'search')
-    kpi = next(w for w in search['widgets'] if w.get('id') == 'confident_rate')
-    assert kpi['den'] == 'shown_verdict'
-    assert tool_stats_kpi_value(model, 'search', kpi, days) == 100.0   # 1 of 1 verdict-carrying, not 1 of 2
+    # model 30: the confident rate is a pipeline row; its honest denominator is the verdict-carrying
+    # shows, not every show. The row declares den=shown_verdict; the rate mirror divides by it.
+    stage = next(s for s in next(w for w in search['widgets'] if w['type'] == 'pipeline')['stages']
+                 if s.get('step', '').endswith('Ranking'))
+    row = next(r for r in stage['rows'] if r.get('num') == 'shown_confident')
+    assert row['den'] == 'shown_verdict'
+    assert tool_stats_kpi_value(model, 'search', {'num': 'shown_confident', 'den': 'shown_verdict',
+                                                  'format': 'pct'}, days) == 100.0  # 1 of 1, not 1 of 2
 
 
 def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
@@ -1549,10 +1563,10 @@ def test_search_counts_real_finds_and_shows_each_once(tmp_path):
     assert sea['shown_verdict'] == 3 and sea['shown_confident'] == 2
     assert sea['memory_total'] == 2 and sea['memory_trusted'] == 1 and sea['memory_similar'] == 0
     assert sea['cache_total'] == 2 and sea['cache_hits'] == 1
-    # The page says what is excluded, so the lower-than-raw count is readable.
+    # Model 30: the exclusions are said where the count lives — the pipeline's Need stage foot.
     search = next(s for s in model['sections'] if s['id'] == 'search')
-    note = next(w for w in search['widgets'] if w.get('id') == 'search_note')
-    assert any('subagent' in line for line in note['lines'])
+    pipe = next(w for w in search['widgets'] if w['type'] == 'pipeline')
+    assert any('card sessions' in (st.get('who') or '') for st in pipe['stages'])
 
 
 def test_memory_flags_bucket_from_the_merged_show_stream(tmp_path):
@@ -1601,21 +1615,27 @@ def test_memory_tiles_are_honest_over_their_denominator(tmp_path):
     model = _model(tmp_path, recipes_path=recipes, journal_path=journal)
     search = next(s for s in model['sections'] if s['id'] == 'search')
     kpis = {w['id']: w for w in search['widgets'] if w.get('type') == 'kpi'}
-    for kid, den in (('memory_hit_rate_exact', 'memory_total'),
-                     ('memory_hit_rate_similar', 'memory_total'),
-                     ('cache_hit_rate', 'cache_total')):
-        w = kpis[kid]
-        assert w['since'] == den and w['tip']['den'] == den and w['tip']['num'] and w['na'] == '—'
+    # model 30: the exact/similar/cache rates left the top row for the pipeline (Memory stage) and
+    # one honest `s_mem` tile (answered / total). The tile keeps since/tip/na; the metric honesty is
+    # checked through a hand-built spec so a zero denominator is silence, never a fabricated 0.0 %.
+    mem = kpis['s_mem']
+    assert mem['since'] == 'memory_total' and mem['tip']['den'] == 'memory_total' \
+        and mem['tip']['num'] == 'memory_answered' and mem['na'] == '—'
+    RATES = {'memory_hit_rate_exact': ('memory_trusted', 'memory_total'),
+             'memory_hit_rate_similar': ('memory_similar', 'memory_total'),
+             'cache_hit_rate': ('cache_hits', 'cache_total')}
+    specs = {k: {'num': n, 'den': d, 'format': 'pct', 'since': d, 'na': '—'}
+             for k, (n, d) in RATES.items()}
     days = model['days']
-    assert tool_stats_kpi_value(model, 'search', kpis['memory_hit_rate_exact'], days) == 0.0
-    assert tool_stats_kpi_value(model, 'search', kpis['memory_hit_rate_similar'], days) == 50.0
+    assert tool_stats_kpi_value(model, 'search', specs['memory_hit_rate_exact'], days) == 0.0
+    assert tool_stats_kpi_value(model, 'search', specs['memory_hit_rate_similar'], days) == 50.0
     assert 'Memory hit rate (exact): 0.0%' in tool_stats_summary(model, 'all')
     # The same shows WITHOUT the flags (a pre-M3 history): no denominator at all → None, never 0.
     quiet = _model(tmp_path, recipes_path=_write(tmp_path, 'r_quiet.jsonl', [
         {k: v for k, v in rec(NOW - 3500, 'old show', '', '').items()
          if k not in ('cache', 'memory')}]), journal_path=journal)
-    for kid in ('memory_hit_rate_exact', 'memory_hit_rate_similar', 'cache_hit_rate'):
-        assert tool_stats_kpi_value(quiet, 'search', kpis[kid], quiet['days']) is None
+    for kid in RATES:
+        assert tool_stats_kpi_value(quiet, 'search', specs[kid], quiet['days']) is None
     quiet_text = tool_stats_summary(quiet, 'all')
     assert 'Memory hit rate (exact): —' in quiet_text and 'Result cache hit rate: —' in quiet_text
 
