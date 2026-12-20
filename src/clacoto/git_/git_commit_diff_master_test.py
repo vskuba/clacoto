@@ -1,4 +1,4 @@
-"""Tests for `commit_diff_master`: what will go to the ship — offline.
+"""Tests for `git_commit_diff_master`: what will go to the ship — offline.
 
 git walks only local repositories in tmp_path: raw/numstat formats are given by git itself,
 the module parses them. The comparison link and report — on stub outputs and ready
@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from clacoto.commit_ import commit_diff_master as m
+from clacoto.git_ import git_commit_diff_master as m
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def repo(tmp_path):
 
 def test_view_lists_commits_files_and_flags(repo):
     """Commits, raw/numstat parsing and flags: text, binary, migration, build, submodule."""
-    view = m.commit_diff_master(branch='feature', base='master', root=str(repo))
+    view = m.git_commit_diff_master(branch='feature', base='master', root=str(repo))
     assert view['branch'] == 'feature' and view['base'] == 'master'
     assert view['ahead'] == 2 and view['behind'] == 0
     assert [c['subject'] for c in view['commits']] == \
@@ -64,7 +64,7 @@ def test_view_lists_commits_files_and_flags(repo):
 
 def test_defaults_take_current_branch_and_first_found_base(repo):
     """Without arguments: branch — current, base — the first found, `origin/master`."""
-    view = m.commit_diff_master(root=str(repo))
+    view = m.git_commit_diff_master(root=str(repo))
     assert view['branch'] == 'feature' and view['base'] == 'origin/master'
 
 
@@ -75,9 +75,9 @@ def test_behind_when_base_ran_ahead(repo):
     _git(repo, 'push', '-q', 'origin', 'master')
     _git(repo, 'checkout', '-q', 'feature')
 
-    view = m.commit_diff_master(branch='feature', base='master', root=str(repo))
+    view = m.git_commit_diff_master(branch='feature', base='master', root=str(repo))
     assert view['behind'] == 1 and view['ahead'] == 2
-    assert '⚠ base moved ahead' in m.commit_diff_master_report(view)
+    assert '⚠ base moved ahead' in m.git_commit_diff_master_report(view)
 
 
 def test_runtime_when_no_base_found(tmp_path):
@@ -86,7 +86,7 @@ def test_runtime_when_no_base_found(tmp_path):
     _git(tmp_path, 'init', '-q', '-b', 'solo', str(solo))
     _commit(solo, {'a.txt': 'a\n'}, 'init')
     with pytest.raises(RuntimeError, match='no base found'):
-        m.commit_diff_master(root=str(solo))
+        m.git_commit_diff_master(root=str(solo))
 
 
 def test_link_forms_ssh_https_and_fallbacks(monkeypatch):
@@ -104,7 +104,7 @@ def test_link_forms_ssh_https_and_fallbacks(monkeypatch):
     ]
     for raw, want in cases:
         monkeypatch.setattr(m, '_git', lambda *args, _raw=raw: _raw)
-        got = m.commit_diff_master_link('aaa1111', 'bbb2222', '.')
+        got = m.git_commit_diff_master_link('aaa1111', 'bbb2222', '.')
         assert got == want, raw
 
 
@@ -124,7 +124,7 @@ def test_report_words_every_block():
             'totals': {'files': 3, 'added': 5, 'removed': 2},
             'flags': [{'kind': 'migrations', 'why': 'will apply to the live database',
                        'paths': ['migrations/1.py']}]}
-    text = m.commit_diff_master_report(view)
+    text = m.git_commit_diff_master_report(view)
     lines = text.splitlines()
 
     assert 'ahead 2' in lines[0] and 'behind 1' in lines[0]
@@ -145,7 +145,7 @@ def test_report_quiet_when_link_absent_and_base_fresh():
             'head': 'aaa1111', 'ahead': 1, 'behind': 0, 'link': '',
             'commits': [], 'files': [], 'totals': {'files': 0, 'added': 0, 'removed': 0},
             'flags': []}
-    text = m.commit_diff_master_report(view)
+    text = m.git_commit_diff_master_report(view)
     assert 'view in browser' not in text and 'base moved' not in text
 
 

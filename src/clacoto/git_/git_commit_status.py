@@ -24,7 +24,7 @@ import json
 import subprocess
 
 
-def commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
+def git_commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
     """All status checks and check-runs of a commit.
 
     Search: all status checks of a commit, check runs of a sha on github, ci checks where the commit is now
@@ -57,7 +57,7 @@ def commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
             'checks': checks, 'branch_head': ''}
 
 
-def commit_status_is_head(sha: str, branch: str, repo_dir: str = '.') -> bool:
+def git_commit_status_is_head(sha: str, branch: str, repo_dir: str = '.') -> bool:
     """Whether the commit lies at the branch head (just in case via ls-remote, without gh).
 
     Search: is the commit at the branch head, does origin head equal this sha, ls remote check without gh
@@ -97,8 +97,8 @@ def _cli(argv=None):
     a = ap.parse_args(argv)
     sha = subprocess.run(['git', 'rev-parse', a.sha], capture_output=True,
                          text=True, check=True).stdout.strip() if a.sha == 'HEAD' else a.sha
-    got = commit_status_checks(sha, repo=a.repo)
-    fresh = f" (head of {a.branch}: {'yes' if commit_status_is_head(sha, a.branch) else 'NO — foreign run'})" if a.branch else ''
+    got = git_commit_status_checks(sha, repo=a.repo)
+    fresh = f" (head of {a.branch}: {'yes' if git_commit_status_is_head(sha, a.branch) else 'NO — foreign run'})" if a.branch else ''
     print(f"{got['sha'][:7]}: {got['state']}{fresh}")
     for ctx, c in sorted(got['checks'].items()):
         print(f"  {ctx}: {c['state']}")

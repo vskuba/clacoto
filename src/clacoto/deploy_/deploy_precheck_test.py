@@ -286,6 +286,24 @@ def test_lint_check_carries_test_profile_findings(tmp_path, monkeypatch):
                and 'test_docstring' in one['what'] for one in found)
 
 
+def test_layers_check_stops_on_a_production_reach_and_keeps_tests_look(tmp_path):
+    """The layer rule R2 is promoted for production: a universal tool reaching the core
+    is `stop` even when the line is old, so no new reach can land; a test's reach stays
+    `look` and does not hold the deploy."""
+    spot = tmp_path / 'src' / 'clacoto'
+    (spot / 'toolx').mkdir(parents=True)
+    (spot / 'toolx' / 'toolx_mod.py').write_text(
+        'from clacoto.project.project import project_root\n', encoding='utf-8')
+    (spot / 'toolx' / 'toolx_mod_test.py').write_text(
+        'from clacoto.project.project import project_root\n', encoding='utf-8')
+
+    found = pc._check_layers(tmp_path, None)
+
+    levels = {Path(one['where'].rsplit(':', 1)[0]).name: one['level'] for one in found}
+    assert levels == {'toolx_mod.py': pc.DEPLOY_PRECHECK_STOP,
+                      'toolx_mod_test.py': pc.DEPLOY_PRECHECK_LOOK}
+
+
 # ————— the debt ratchet —————
 
 def test_debt_grown_holds_the_deploy(tmp_path, monkeypatch):

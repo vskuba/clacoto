@@ -14,15 +14,16 @@ The base plugin `clacoto` keeps **only the core and the universal tools**:
   environment and `cct` dispatcher (`project`, `cct`), code checks (`code_`), deploy
   (`deploy_`, `commit_`), the hook dispatcher (`hooks/claude_hook`), the plugin/extension
   plumbing (`scripts/claude_plugin`), the Claude-session transcript locator (`claude_`),
-  the root path/registry/bootstrap (`clacoto_path`), the self-documentation engine (`docs_`:
+  the self-documentation engine (`docs_`:
   the About-page generator and the docs-blocks engine render the layer's own facts), and the
   nested core namespace `clacoto.clacoto.*`. This is the **one** core list:
   `code_deps.CODE_DEPS_CORE` is its mechanical mirror, and `docs/clacoto.md` points here
   rather than re-listing it. The packages outside the nested namespace (`tool_`, `project`,
-  `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `clacoto_path`, `docs_` and the two floors)
+  `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `docs_` and the two floors)
   are **core-in-place** during the transition — core where they stand, not universal tools.
 * **universal** — useful to any project **without domain knowledge**: storage clients,
-  config/logging/time/json/file, HTTP, git/ssh/docker, the AI framework base, text quality.
+  config/logging/time/json/file, HTTP, git/ssh/docker, the AI framework base, text quality,
+  and the root path/registry/bootstrap (`clacoto_path`).
 
 Everything that needs application-domain knowledge is a **domain**: it incubates inside the
 base as a marked package (§6) and **graduates** into an extension plugin once the domain has
@@ -91,7 +92,9 @@ restates them for a reader of the layer alone.
    of rule 9 have their own ledger — `clacoto.config_.config_channel` (§3.6).
 
 `code_deps` (`--layers`) enforces rules 1–4/6 on imports today: a universal tool reaching
-into the core is a finding (`stop` on a new/changed line, `look` on existing debt). Rules 3
+into the core is a finding (`stop` on a new/changed line, `look` on existing debt); the
+precheck `layers` line promotes a production reach to `stop` regardless of the diff and
+keeps a test reach `look`, so no new universal → core edge can land. Rules 3
 and 4 have their own half of that line: a plugin or a project tool that crosses into the core
 only at frozen `module:name` pairs of §4.1 stands on the **public face**, not inside the core,
 so it is not a finding — the same list `code_surface` guards by name (`clacoto_api.CLACOTO_API_NAMES`,

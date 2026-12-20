@@ -124,7 +124,7 @@ if __package__ in (None, ''):
 
 from clacoto.file_.file_walk import file_walk
 from clacoto.code_.code_lint import code_lint
-from clacoto.clacoto.code_.code_deps import code_deps_layers
+from clacoto.clacoto.code_.code_deps import code_deps_is_test, code_deps_layers
 from clacoto.clacoto.code_.code_eco import code_eco_reverse
 from clacoto.clacoto.code_.code_channel import code_channel_findings
 from clacoto.clacoto.code_.code_surface import code_surface_findings
@@ -904,18 +904,20 @@ def _check_lock(base: Path, going) -> list[dict]:
 
 
 def _check_layers(base: Path, going) -> list[dict]:
-    """The core/tools boundary: references from tools into the core, the `code_lint` stop/look split.
+    """The core/tools boundary: references from tools into the core, the layer-rule gate.
 
     ⚠ The graph is walked over the whole tree, but the rows are the departing files'
-    — as in `lint`: the deploy answers for what leaves. The levels split by the diff:
-    a boundary line the change rewrote is `stop`, an old debt line in the same file
-    is `look`. Tests carry no exemption.
+    — as in `lint`: the deploy answers for what leaves. A **production** file reaching
+    the core is always `stop`: the universal side is kept free of core reaches, so any
+    new one blocks. A **test** file stays `look`: test debt does not block the move.
     """
     if not ((base / PROJECT_LEGACY_TOOLS_DIR / 'clacoto').is_dir()
             or (base / CLACOTO_TOOLS_DIR).is_dir()):
         return [_note('layers', 'no code directory to walk — skipped')]
 
-    return [{'check': 'layers', 'level': one['level'],
+    return [{'check': 'layers',
+             'level': (DEPLOY_PRECHECK_LOOK if code_deps_is_test(one['file'])
+                       else DEPLOY_PRECHECK_STOP),
              'where': f"{_short(base, one['file'])}:{one['line']}",
              'what': f"{one['from']} -> core `{one['to']}`: {one['what']}"}
             for one in code_deps_layers(base, base=DEPLOY_PRECHECK_BASE)

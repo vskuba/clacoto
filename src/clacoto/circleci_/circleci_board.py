@@ -59,7 +59,7 @@ import sys
 import time
 
 from clacoto.circleci_.circleci_api import CircleCiNotFound, circleci_api_latest_jobs
-from clacoto.commit_.commit_status import commit_status_checks
+from clacoto.git_.git_commit_status import git_commit_status_checks
 from clacoto.cli_.cli_argparse import ToolArgumentParser
 
 # The slug prefix for `--repos`: repos are called by short name. The organization is
@@ -208,7 +208,7 @@ def circleci_board_gh_jobs(slug: str, revision: str) -> dict:
     if not slug.startswith('gh/') or not revision:
         return {}
     try:
-        got = commit_status_checks(revision, repo=slug[len('gh/'):])
+        got = git_commit_status_checks(revision, repo=slug[len('gh/'):])
     except RuntimeError:  # gh not installed / not authorized / api.github.com refused
         return {}
     return {ctx[len(CIRCLECI_BOARD_GH_CONTEXT):]:

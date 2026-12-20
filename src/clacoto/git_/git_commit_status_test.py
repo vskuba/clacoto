@@ -1,4 +1,4 @@
-"""Tests for `commit_status`: what CI answered for the commit — without gh and without network.
+"""Tests for `git_commit_status`: what CI answered for the commit — without gh and without network.
 
 `subprocess.run` is stubbed: gh and git answers are prepared, but the decisions — merging
 statuses with check-runs, remote parsing, head check and CLI exit codes —
@@ -9,7 +9,7 @@ from collections import namedtuple
 
 import pytest
 
-from clacoto.commit_ import commit_status as m
+from clacoto.git_ import git_commit_status as m
 
 Done = namedtuple('Done', 'returncode stdout stderr')
 
@@ -32,7 +32,7 @@ def test_gh_missing_raises_clearly(monkeypatch):
         raise FileNotFoundError('gh')
     monkeypatch.setattr(m.subprocess, 'run', run)
     with pytest.raises(RuntimeError, match='gh not installed'):
-        m.commit_status_checks('abc', repo='o/r')
+        m.git_commit_status_checks('abc', repo='o/r')
 
 
 def test_gh_error_wrapped_with_stderr(monkeypatch):
@@ -41,7 +41,7 @@ def test_gh_error_wrapped_with_stderr(monkeypatch):
         raise subprocess.CalledProcessError(1, argv, stderr=b'HTTP 422 too large')
     monkeypatch.setattr(m.subprocess, 'run', run)
     with pytest.raises(RuntimeError, match='HTTP 422'):
-        m.commit_status_checks('abc', repo='o/r')
+        m.git_commit_status_checks('abc', repo='o/r')
 
 
 def test_checks_merges_status_and_check_runs(monkeypatch):
@@ -55,7 +55,7 @@ def test_checks_merges_status_and_check_runs(monkeypatch):
              'html_url': 'h1'},
             {'name': 'setup', 'status': 'IN_PROGRESS', 'conclusion': None}]}
     monkeypatch.setattr(m, '_gh', gh)
-    got = m.commit_status_checks('full_sha', repo='o/r')
+    got = m.git_commit_status_checks('full_sha', repo='o/r')
     assert got['state'] == 'failure' and got['sha'] == 'full_sha'
     assert got['checks'] == {'ci/legacy': {'state': 'success', 'target_url': 'u1'},
                              'build-dev': {'state': 'failure', 'target_url': 'h1'},
@@ -73,7 +73,7 @@ def test_check_run_overrides_same_context(monkeypatch):
         return {'check_runs': [{'name': 'build', 'status': 'completed',
                                 'conclusion': 'success'}]}
     monkeypatch.setattr(m, '_gh', gh)
-    assert m.commit_status_checks('s', repo='o/r')['checks'] == \
+    assert m.git_commit_status_checks('s', repo='o/r')['checks'] == \
         {'build': {'state': 'success', 'target_url': ''}}
 
 
@@ -84,7 +84,7 @@ def test_check_runs_absence_is_tolerated(monkeypatch):
             raise RuntimeError('gh api: 404')
         return {'sha': 's', 'statuses': [{'context': 'ci', 'state': 'pending'}]}
     monkeypatch.setattr(m, '_gh', gh)
-    got = m.commit_status_checks('s', repo='o/r')
+    got = m.git_commit_status_checks('s', repo='o/r')
     assert got['state'] == 'pending'
     assert got['checks'] == {'ci': {'state': 'pending', 'target_url': ''}}
 
@@ -92,25 +92,25 @@ def test_check_runs_absence_is_tolerated(monkeypatch):
 def test_is_head_prefix_and_mismatch(monkeypatch):
     """Run freshness: full sha and prefix — yes, another sha and empty answer — no."""
     _ls(monkeypatch, 'a' * 40 + '\trefs/heads/main\n')
-    assert m.commit_status_is_head('a' * 40, 'main') is True
-    assert m.commit_status_is_head('aaa', 'main') is True
-    assert m.commit_status_is_head('b' * 40, 'main') is False
+    assert m.git_commit_status_is_head('a' * 40, 'main') is True
+    assert m.git_commit_status_is_head('aaa', 'main') is True
+    assert m.git_commit_status_is_head('b' * 40, 'main') is False
     _ls(monkeypatch, '')
-    assert m.commit_status_is_head('a' * 40, 'ghost') is False
+    assert m.git_commit_status_is_head('a' * 40, 'ghost') is False
 
 
 def test_is_head_failure_raises(monkeypatch):
     """ls-remote fell — RuntimeError with the branch, not a silent "not head"."""
     _ls(monkeypatch, fail=True)
     with pytest.raises(RuntimeError, match='ls-remote main'):
-        m.commit_status_is_head('a' * 40, 'main')
+        m.git_commit_status_is_head('a' * 40, 'main')
 
 
 @pytest.mark.parametrize('state, code', [('success', 0), ('pending', 3),
                                          ('failure', 4)])
 def test_cli_exit_code_by_state(state, code, monkeypatch, capsys):
     """CLI codes: success 0, pending 3, everything else 4; output carries sha and checks."""
-    monkeypatch.setattr(m, 'commit_status_checks', lambda sha, repo='': {
+    monkeypatch.setattr(m, 'git_commit_status_checks', lambda sha, repo='': {
         'sha': sha, 'state': state, 'branch_head': '',
         'checks': {'ci': {'state': state, 'target_url': ''}}})
     with pytest.raises(SystemExit) as bad:
@@ -124,7 +124,7 @@ def test_cli_head_resolves_through_git(monkeypatch, capsys):
     """Default sha HEAD — taken from git rev-parse before the gh request."""
     monkeypatch.setattr(m.subprocess, 'run',
                         lambda argv, **kw: Done(0, 'f' * 40 + '\n', ''))
-    monkeypatch.setattr(m, 'commit_status_checks', lambda sha, repo='': {
+    monkeypatch.setattr(m, 'git_commit_status_checks', lambda sha, repo='': {
         'sha': sha, 'state': 'success', 'branch_head': '', 'checks': {}})
     with pytest.raises(SystemExit) as bad:
         m._cli([])

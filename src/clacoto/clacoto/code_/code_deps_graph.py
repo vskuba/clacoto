@@ -28,16 +28,16 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
 # What stands for the core: the nested namespace `clacoto.clacoto.*` by prefix, plus the
 # core-in-place packages where they stand — `tool_`, `project`, `code_`, `deploy_`, `cct`,
 # `commit_`, `claude_` — the floors that are core in place (hooks/claude_hook and
-# scripts/claude_plugin do not move), the root registry/bootstrap `clacoto_path`, and the
-# self-documentation engine `docs_` (the About-page generator and the docs-blocks engine
-# render the layer's own facts — core by nature, so their reads of core constants and
-# discovery helpers are core reading core, not a tool reaching in).
+# scripts/claude_plugin do not move), and the self-documentation engine `docs_` (the
+# About-page generator and the docs-blocks engine render the layer's own facts — core by
+# nature, so their reads of core constants and discovery helpers are core reading core, not
+# a tool reaching in).
 # This is the one core list the nine rules state (`docs/clacoto.md`, `docs/ecosystem.md`);
-# keep it in step with them. `commit_`/`claude_` are core per ecosystem.md §1;
-# `clacoto_path` is the core path/registry plumbing a universal tool reaches only through
-# its CLI bootstrap — all must be seen here, not folded into the universal side.
+# keep it in step with them. `commit_`/`claude_` are core per ecosystem.md §1. The root
+# `clacoto_path` is the universal paths/roots bootstrap, not core: every universal tool may
+# import it (universal → universal), and the core uses it too (core → universal, allowed).
 CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_',
-                  'claude_hook', 'claude_plugin', 'clacoto_path', 'docs_')
+                  'claude_hook', 'claude_plugin', 'docs_')
 
 # The consumer project's adapter to the layer: the fixed-name package in
 # `.clacoto/tools/` (env registry, services registry, the find wrapper). In a project
@@ -312,9 +312,9 @@ def _namespace_of_ref(dotted: str, known, keep=()) -> str:
     the core names of the transition — a namesake of nothing (`clacoto.unknown`) is not
     a reference. A nested address always names the core. A kept subpackage address
     (`clacoto.pkg.sub.…`) names `pkg.sub` when that namespace was walked. A bare address
-    names a walked package or a core name likewise: the root `clacoto_path` is core but
-    is not a walked package, so `import clacoto_path` (the universal tools' CLI bootstrap)
-    must still resolve to the core, not vanish.
+    names a walked package or a core name likewise: the root `clacoto_path` is the universal
+    bootstrap and not a walked package, so `import clacoto_path` is a universal → universal
+    reference that names no namespace of its own.
     """
     parts = dotted.split('.')
     if parts[0] == 'clacoto':

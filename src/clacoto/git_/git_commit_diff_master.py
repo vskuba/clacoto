@@ -19,8 +19,8 @@ The module answers at a glance: commits `base..HEAD`, diffstat from merge-base
 three. The same pair — base and branch — as `commit_pr_view`, and the same argument
 parsing: branch defaults to current, base — the first found.
 
-    python -m commit_.commit_diff_master                # here against master
-    python -m commit_.commit_diff_master feature/task_42 --diff   # and the patch
+    python -m git_.git_commit_diff_master                # here against master
+    python -m git_.git_commit_diff_master feature/task_42 --diff   # and the patch
 """
 import argparse
 import re
@@ -40,7 +40,7 @@ _COMMIT_DIFF_MASTER_FLAGS = {
 }
 
 
-def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dict:
+def git_commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dict:
     """What will go to the ship: commits, files, risks.
 
     Search: what will go to the ship from the branch, commits files and risks against master, pre push branch check against the base
@@ -113,7 +113,7 @@ def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dic
 
     return {'branch': branch, 'base': base, 'merge_base': merge_base[:7],
             'head': head[:7], 'ahead': int(counts[1]), 'behind': int(counts[0]),
-            'link': commit_diff_master_link(merge_base[:7], head[:7], root),
+            'link': git_commit_diff_master_link(merge_base[:7], head[:7], root),
             'commits': commits, 'files': files,
             'totals': {'files': len(files),
                        'added': sum(f['added'] for f in files),
@@ -121,7 +121,7 @@ def commit_diff_master(branch: str = '', base: str = '', root: str = '.') -> dic
             'flags': flags}
 
 
-def commit_diff_master_link(merge_base: str, head: str,
+def git_commit_diff_master_link(merge_base: str, head: str,
                             root: str = '.') -> str:
     """Comparison link in the web interface: the same diff, but for human eyes.
 
@@ -149,7 +149,7 @@ def commit_diff_master_link(merge_base: str, head: str,
            f"/compare/{tail}"
 
 
-def commit_diff_master_report(view: dict, patch: bool = False,
+def git_commit_diff_master_report(view: dict, patch: bool = False,
                               root: str = '.') -> str:
     """Outcome in words: commits, files, totals, flags; with `patch` — the whole diff too.
 
@@ -226,8 +226,8 @@ if __name__ == '__main__':
     args = ap.parse_args()
 
     try:
-        view = commit_diff_master(args.branch, args.base, args.root)
-        print(commit_diff_master_report(view, args.diff, args.root))
+        view = git_commit_diff_master(args.branch, args.base, args.root)
+        print(git_commit_diff_master_report(view, args.diff, args.root))
         raise SystemExit(1 if view['flags'] or view['behind'] else 0)
     except RuntimeError as err:
         raise SystemExit(f'error: {err}')
