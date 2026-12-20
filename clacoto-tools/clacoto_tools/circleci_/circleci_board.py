@@ -51,6 +51,12 @@ CLI:
         gh/AcmeCorp/acme-service-apm:staging [--wait] [--timeout 1500] [--interval 30] [--json]
     python -m circleci_.circleci_board --repos acme-service-apm,acme-service-accounts \\
         --branches dev,staging --wait
+
+Machine contract (read by the stats core):
+Crash codes: 70
+Usage codes: 1, 2
+No-result codes: 3, 4, 5
+
 """
 import argparse
 import json
