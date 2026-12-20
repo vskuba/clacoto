@@ -492,6 +492,41 @@ def test_catalog_root_expression_in_a_fake_wheel(tmp_path):
     assert file.resolve().parents[config_root_layer_up(file)] == pkg
 
 
+def test_exit_contract_parser_reads_the_machine_lines():
+    """One project-neutral parser reads crash/usage/no-result/refusal declarations from a docstring."""
+    from clacoto.tool_.tool_catalog import tool_catalog_exit_contract
+    doc = """A tool.
+
+Exit contract:
+Crash codes: 70, 42
+Usage codes: 1,2
+No-result codes: 3
+Refusal codes: 4, 5
+"""
+    assert tool_catalog_exit_contract(doc) == {
+        'crash': (42, 70), 'usage': (1, 2), 'no_result': (3,), 'refusal': (4, 5)}
+    assert tool_catalog_exit_contract('A tool with prose only.') == {}
+    assert tool_catalog_exit_contract('Crash codes: 70\nNo answer codes: 3') == {
+        'crash': (70,), 'no_result': (3,)}
+
+
+def test_exit_contract_is_a_catalog_record_field(tmp_path):
+    """The record carries the module's contract; the cache version bumped with the field."""
+    base = tmp_path / 'layer'
+    _write(base / 'demo_/demo_tool.py', '''
+        """Demo tool.
+
+        Crash codes: 70, 42
+        Usage codes: 2
+        """
+
+        def demo_tool_run():
+            """Run the demo."""
+    ''')
+    rows = tool_catalog(base)
+    func = next(r for r in rows if r['name'] == 'demo_tool_run')
+    assert func['exit'] == {'crash': (42, 70), 'usage': (2,)}
+
 def _by_name(root):
     return {r['name']: r for r in tool_catalog(root) if r['kind'] == 'func'}
 

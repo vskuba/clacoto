@@ -243,6 +243,21 @@ def test_declared_crash_code_makes_a_refusal_a_crash(tmp_path):
     assert len(_by_kind(_report(events, inventory), TOOL_USAGE_DECISION_FIX)) == 1
 
 
+def test_declared_usage_and_no_result_codes_are_not_crashes(tmp_path):
+    """Declared usage / no-result codes are working answers, not crashes."""
+    module = tmp_path / 'demo_tool.py'
+    module.write_text('"""Demo.\n\nCrash codes: 70\nUsage codes: 1, 2\n'
+                      'No-result codes: 3\nRefusal codes: 4\n"""\n', encoding='utf-8')
+    inventory = [{'module': 'demo_.demo_tool', 'summary': 'demo', 'path': str(module)}]
+    for rc in (1, 2, 3, 4):
+        events = [_run(NOW - DAY, 'demo_.demo_tool', rc, session='s1'),
+                  _run(NOW - DAY, 'demo_.demo_tool', rc, session='s2')]
+        assert _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_FIX) == [], rc
+    events = [_run(NOW - DAY, 'demo_.demo_tool', 70, session='s1'),
+              _run(NOW - DAY, 'demo_.demo_tool', 70, session='s2')]
+    assert len(_by_kind(_report(events, inventory), TOOL_USAGE_DECISION_FIX)) == 1
+
+
 def test_is_crash_predicate():
     assert tool_usage_is_crash(70) and tool_usage_is_crash(137) and tool_usage_is_crash(-9)
     assert not tool_usage_is_crash(0) and not tool_usage_is_crash(1) and not tool_usage_is_crash(3)

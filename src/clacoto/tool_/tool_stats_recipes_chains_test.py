@@ -271,6 +271,8 @@ def test_overview_recipe_kpi_is_executed_chains():
     rec = next(s for s in model['sections'] if s['id'] == 'recipes')
     kpi = next(w for w in rec['widgets'] if w.get('id') == 'exec_total')
     assert tool_stats_kpi_value(model, 'recipes', kpi, model['days']) == 1
+    # Audit Recipes wording: 609 chain EXECUTIONS, not 609 distinct chains.
+    assert kpi['label'] == 'Chain runs' and kpi['sub_word'] == 'distinct chains'
 
 
 def test_recipes_section_vocab():

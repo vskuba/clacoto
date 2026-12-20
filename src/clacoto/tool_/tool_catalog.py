@@ -112,8 +112,45 @@ TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # path to the file; '' 
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # directory for the default name (tests)
 TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
 TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
-TOOL_CATALOG_CACHE_VERSION = 3    # cache format; editing record fields — +1
-                                  # (3: the src/clacoto layout; 2: the hooks/scripts floors)
+TOOL_CATALOG_CACHE_VERSION = 4    # cache format; editing record fields — +1
+                                  # (4: the module exit contract field; 3: the src/clacoto layout;
+                                  #  2: the hooks/scripts floors)
+# The exit-code contract a module declares in its docstring, the ONE parser the decisions, the
+# catalog and the usage stats share. A module writes one line per kind of non-zero answer:
+#   Crash codes: 70            — a traceback or an unhandled defect (also 70 and signals by default)
+#   Usage codes: 1, 2          — bad arguments / a working refusal
+#   No-result codes: 3         — the tool worked, the answer is empty (no row, no match)
+#   Refusal codes: 5, 6        — expected "no" answers / verdicts that are not defects
+# Zero is success implicitly. The line wording is English and project-neutral; no project name
+# belongs in the base. A module without the lines keeps the default contract (70 / a signal is a
+# crash, every other non-zero code is an expected refusal).
+TOOL_CATALOG_EXIT_LINE = re.compile(
+    r'\s*(crash codes|refusal codes|usage codes|no[- ]result codes|no answer codes)\s*:\s*(.*)',
+    re.IGNORECASE)
+TOOL_CATALOG_EXIT_KINDS = {'crash codes': 'crash', 'refusal codes': 'refusal',
+                           'usage codes': 'usage', 'no-result codes': 'no_result',
+                           'no result codes': 'no_result', 'no answer codes': 'no_result'}
+
+
+def tool_catalog_exit_contract(doc: str) -> dict:
+    """Parse a module docstring's exit-code contract into sorted code tuples by kind.
+
+    Search: exit code contract, crash codes declaration, usage refusal codes, expected no-result codes.
+
+    Returns only the non-empty kinds: `{'crash': (70,), 'usage': (1, 2)}`. A tool that declares
+    nothing keeps the core default — 70 and signals are crashes, every other non-zero code is an
+    expected refusal — so an absent key is not an empty contract, it is the default one.
+    """
+    found = {}
+    for line in str(doc or '').splitlines():
+        match = TOOL_CATALOG_EXIT_LINE.match(line)
+        if not match:
+            continue
+        kind = TOOL_CATALOG_EXIT_KINDS[match.group(1).lower()]
+        found.setdefault(kind, set()).update(int(x) for x in re.findall(r'-?\d+', match.group(2)))
+    return {kind: tuple(sorted(codes)) for kind, codes in found.items() if codes}
+
+
 TOOL_CATALOG_CACHE_DIGITS = 12    # hex digits of the root hash in the file name of the slot
 TOOL_CATALOG_CACHE_ROOTS_MAX = 16  # root slots in the directory; the least used goes out
 
@@ -848,6 +885,7 @@ def _functions(base: Path) -> list[dict]:
         if '/' not in where and where in TOOL_CATALOG_BOOTSTRAP:
             continue                               # the layer's path bootstrap, not a tool
         guard, subs, called, imports = _cli_map(tree)
+        exit_contract = tool_catalog_exit_contract(ast.get_docstring(tree) or '')
 
         for node in tree.body:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -870,6 +908,7 @@ def _functions(base: Path) -> list[dict]:
                 'cli': cli,
                 'subs': subs,
                 'imports': imports,
+                'exit': exit_contract,
                 'line': node.lineno,
             })
 

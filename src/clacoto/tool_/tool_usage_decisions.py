@@ -1510,10 +1510,13 @@ _DOC_DECL_CACHE: dict = {}
 
 
 def _declarations(module: str, inventory: list | None) -> dict:
-    """A tool's docstring declarations: `Crash codes: …`, `Refusal codes: …`, `Rare: …`.
+    """A tool's docstring declarations: the exit contract plus `Rare: …`.
 
-    Read from the module file named in the inventory (`path`); a tool with no file or no
-    declaration gets the defaults (only 70 / a signal is a crash, not rare by design).
+    The exit codes (`Crash codes:`, `Usage codes:`, `No-result codes:`, `Refusal codes:`) are
+    parsed by the ONE contract parser in `tool_catalog`; the decisions code reads the crash set
+    and treats every declared usage / no-result / refusal code as a working answer. Read from
+    the module file named in the inventory (`path`); a tool with no file or no declaration gets
+    the defaults (only 70 / a signal is a crash, not rare by design).
     """
     path = next((t.get('path', '') for t in (inventory or []) if t.get('module') == module), '')
     if path in _DOC_DECL_CACHE:
@@ -1524,17 +1527,12 @@ def _declarations(module: str, inventory: list | None) -> dict:
             doc = ast.get_docstring(ast.parse(Path(path).read_text(encoding='utf-8'))) or ''
         except (OSError, SyntaxError, ValueError):
             doc = ''
-    crash, refusal, rare = set(), set(), False
-    for line in doc.splitlines():
-        match = re.match(r'\s*(crash codes|refusal codes|rare)\s*:\s*(.*)', line, re.IGNORECASE)
-        if not match:
-            continue
-        kind, rest = match.group(1).lower(), match.group(2)
-        if kind == 'rare':
-            rare = True
-        else:
-            codes = {int(x) for x in re.findall(r'-?\d+', rest)}
-            (crash if kind == 'crash codes' else refusal).update(codes)
+    from clacoto.tool_.tool_catalog import tool_catalog_exit_contract  # noqa: PLC0415 — one parser
+    contract = tool_catalog_exit_contract(doc)
+    crash = set(contract.get('crash') or ())
+    refusal = set(contract.get('refusal') or ()) | set(contract.get('usage') or ()) \
+        | set(contract.get('no_result') or ())
+    rare = any(re.match(r'\s*rare\s*:', line, re.IGNORECASE) for line in doc.splitlines())
     decl = {'crash': crash, 'refusal': refusal, 'rare': rare}
     _DOC_DECL_CACHE[path] = decl
     return decl

@@ -457,7 +457,7 @@ def test_search_section_has_memory_and_cache_kpis():
     assert mem['format'] == 'pct' and mem['num'] == 'memory_answered' and mem['den'] == 'memory_total'
     # six tiles answer the page; the old rate kpilist and the duplicate count tile are gone
     tiles = [w for w in widgets if w['type'] == 'kpi']
-    assert {w['id'] for w in tiles} == {'s_miss', 's_weak', 's_used', 's_solved', 's_mem', 's_volume'}
+    assert {w['id'] for w in tiles} == {'s_miss', 's_zero', 's_weak', 's_used', 's_solved', 's_mem', 's_volume'}
     assert 'outcome_other_count' not in ids and 'memory_kpis' not in ids
 
 

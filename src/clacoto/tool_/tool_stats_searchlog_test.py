@@ -8,7 +8,8 @@ from datetime import datetime
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import (_tool_stats_aggregate, _tool_stats_search_verdict,
-                                      _tool_stats_sections, tool_stats_kpi_value, tool_stats_model)
+                                      _tool_stats_sections, tool_stats_kpi_value, tool_stats_model,
+                                      tool_stats_summary)
 from clacoto.tool_.tool_find_outcome import TOOL_FIND_OUTCOME_KINDS
 
 # The shared stable clock: local noon of the run day, so the events sitting up to an hour before
@@ -205,7 +206,91 @@ def test_synthetic_search_rows_dropped(tmp_path):
     assert ov['searches'] == 2
 
 
-def _model(tmp_path, events, **kw):
+def test_repeated_query_latest_metadata_not_the_first_occurrence(tmp_path):
+    """Item 7: the last occurrence's verdict/tool wins; an old used_tool does not stick."""
+    events = [
+        {'kind': 'find', 't': NOW - 1000, 'cwd': '/home/x/proj', 'session': 's1',
+         'query': 'repeat the need', 'hits': ['first.tool'], 'verdict': 'confident'},
+        {'kind': 'run', 't': NOW - 980, 'cwd': '/home/x/proj', 'session': 's1',
+         'name': 'first.tool', 'rc': 0},
+        {'kind': 'find', 't': NOW - 500, 'cwd': '/home/x/proj', 'session': 's1',
+         'query': 'repeat the need', 'hits': ['second.tool'], 'verdict': 'weak'},
+    ]
+    model = _model(tmp_path, events)
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    row = next(m for m in sea['items']['searchlog'].values()
+               if m['query'] == 'repeat the need')
+    assert row['tool'] == 'second.tool' and row['verdict'] == 'weak'
+    assert 'used_tool' not in row
+
+
+def test_miss_metadata_latest_wins_and_searchlog_marks_are_labelled(tmp_path):
+    """A newer find/miss wins the shared row; the client labels offered vs used separately."""
+    rows = [
+        {'t': NOW - 900, 'cwd': '/home/x/proj', 'session': 's1', 'project': 'proj',
+         'step': 'need no answer'},
+        {'t': NOW - 800, 'cwd': '/home/x/proj', 'session': 's1', 'project': 'proj',
+         'step': 'need no answer'},
+    ]
+    events = [
+        {'kind': 'find', 't': NOW - 1000, 'cwd': '/home/x/proj', 'session': 's1',
+         'query': 'need no answer', 'hits': ['offered.tool'], 'verdict': 'confident'},
+    ]
+    model = _model(tmp_path, events, miss_rows=rows)
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    row = next(m for m in sea['items']['searchlog'].values()
+               if m['query'] == 'need no answer')
+    assert row['verdict'] == 'none' and row['tool'] == ''
+    log = next(w for w in sea['widgets'] if w['type'] == 'searchlog')
+    assert log['label_tool'] == 'Offered top hit'
+    assert log['label_used'] == 'Other tool used'
+    assert log['label_outcome'] == 'Outcome'
+    assert log['mark_left'] == 'confidence' and log['mark_right'] == 'outcome'
+
+
+def test_audit_miss_registry_and_zero_hit_figures(tmp_path):
+    """Item 7: 963 finds, 4 zero-hit, miss registry 25 events / 22 distinct queries."""
+    events = []
+    for i in range(959):
+        events.append({'kind': 'find', 't': NOW - 3000 - i, 'cwd': '/home/x/proj',
+                       'session': 's1', 'query': 'a found query',
+                       'hits': ['found.tool'], 'verdict': 'confident'})
+    for i in range(4):
+        events.append({'kind': 'find', 't': NOW - 2500 - i, 'cwd': '/home/x/proj',
+                       'session': 's1', 'query': 'a zero query', 'hits': [],
+                       'verdict': 'none'})
+    rows = []
+    for i in range(22):
+        step = f'miss query {i}'
+        for extra in range(4 if i == 0 else 1):
+            rows.append({'t': NOW - 2000 - i * 10 - extra, 'cwd': '/home/x/proj',
+                         'session': 's1', 'project': 'proj', 'step': step})
+    model = _model(tmp_path, events, miss_rows=rows)
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    agg = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
+    assert agg['finds'] == 963 and agg['zero'] == 4
+    assert agg['miss_events'] == 25 and agg['miss_new'] == 22
+    assert len(sea['items']['misses']) == 22
+    assert 'Miss registry events: 25' in tool_stats_summary(model, 'all')
+    assert 'Zero-result searches: 4' in tool_stats_summary(model, 'all')
+    kpis = {w['id']: w for w in sea['widgets'] if w['type'] == 'kpi'}
+    assert kpis['s_miss']['label'] == 'Miss registry events'
+    assert kpis['s_miss']['metric'] == 'miss_events'
+    assert kpis['s_zero']['label'] == 'Zero-hit searches'
+    assert kpis['s_zero']['metric'] == 'zero'
+    assert kpis['s_zero']['sub'] == {'of': 'finds', 'of_label': 'searches',
+                                     'and': 'weak', 'and_label': 'weak'}
+    ov = next(s for s in model['sections'] if s['id'] == 'overview')
+    tile = next(w for w in ov['widgets'] if w.get('id') == 'not_found')
+    assert tile['metric'] == 'zero' and tile['label'] == 'Zero-hit searches'
+    # the repeat count in the miss row is all 4 events; its searchlog verdict is 'none'
+    miss = next(m for m in sea['items']['misses'].values()
+                if m['step'] == 'miss query 0')
+    assert miss['step'] == 'miss query 0'
+    row = next(m for m in sea['items']['searchlog'].values() if m['query'] == 'miss query 0')
+    assert row['verdict'] == 'none'
+
+def _model(tmp_path, events, miss_rows=None, **kw):
     # The stand-in project of these fixtures is the folder '/home/x/proj' — a path that stands on no
     # machine, so the project rule would (correctly) call it unattributable. Here it is a checkout on
     # THIS one: the same records, rooted where the collection runs, because the selector's list and
@@ -217,9 +302,12 @@ def _model(tmp_path, events, **kw):
               for one in events]
     usage = tmp_path / 'u.jsonl'
     usage.write_text('\n'.join(json.dumps(e) for e in events) + '\n', encoding='utf-8')
+    missing = tmp_path / 'm.jsonl'
+    missing.write_text('\n'.join(json.dumps(e) for e in (miss_rows or [])) + '\n',
+                       encoding='utf-8')
     return tool_stats_model(days=7, root=str(proj), now=NOW, catalog=[],
                             usage_path=str(usage), recipes_path=str(tmp_path / 'r.jsonl'),
-                            missing_path=str(tmp_path / 'm.jsonl'),
+                            missing_path=str(missing),
                             journal_path=str(tmp_path / 'j.jsonl'),
                             tokens_cache_path=str(tmp_path / 't.json'),
                             outcome_cache_path=str(tmp_path / 'o.json'), **kw)

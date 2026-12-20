@@ -29,6 +29,12 @@ Exit codes: 0 — success (every workflow success); 3 — still running / waitin
 (`--probe`: a running, on_hold or queued job); 4 — failed (`--probe`: a failed or
 errored job; the wait: any non-success outcome, a timeout included). These are
 verdicts about CI, not crashes: a non-zero code here is an answer, not a defect.
+
+Machine contract (read by the stats core):
+Crash codes: 70
+Usage codes: 1, 2
+No-result codes: 3, 4
+
 """
 import argparse
 import sys

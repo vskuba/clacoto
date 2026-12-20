@@ -96,7 +96,8 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_L
                                            tool_stats_base_is_hour_key, tool_stats_base_recent_rows)
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect
 from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVICE_PREFIXES,
-                                      TOOL_USAGE_WINDOW_MIN, tool_usage_event_live, tool_usage_load,
+                                      TOOL_USAGE_WINDOW_MIN, tool_usage_event_live,
+                                      tool_usage_is_crash, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
 
 # Default number of days and rows in the report tables.
@@ -105,7 +106,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 33  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 34  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -308,6 +309,15 @@ TOOL_STATS_MODEL_VERSION = 33  # 5: the All tools table declares value `tabs` (o
                               # 33: `meta` carries `tools` — the universal side of the coming split
                               #     (`clacoto_versions.clacoto_tools_state`: version, source, the core's
                               #     declared range, the verdict); Overview and About show it (contract.md).
+                              # 34: exit-code contract read generically from each module docstring
+                              #     (`Crash codes:` / `Usage codes:` / `No-result codes:` /
+                              #     `Refusal codes:`): failures count only crashes, every other
+                              #     non-zero answer rides `nonzero_exits`; `cancel_once` is not a
+                              #     deny; gate origins resolve to the core; searchlog keeps the
+                              #     latest occurrence's metadata and miss labels name the registry,
+                              #     not zero-hit finds; memory labels say events; run time says
+                              #     median/measured; Time labels say open-session wait and declare
+                              #     cut-next / top-project units; a tiny baseline delta is n/a.
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
@@ -326,7 +336,7 @@ TOOL_STATS_OVERVIEW_GOALS = {
     'denies_converted': {'good': 25, 'bad': 10, 'dir': 'up', 'min_den': 10},
     'tests_full_ok': {'good': 95, 'bad': 85, 'dir': 'up', 'drop_red_pp': 5},
     'tool_fails': {'good': 5, 'bad': 10, 'dir': 'down', 'rise_red_pp': 2},
-    'not_found': {'good': 0, 'bad': 4, 'dir': 'down', 'red_items': {'map': 'misses', 'min': 2}},
+    'not_found': {'good': 0, 'bad': 4, 'dir': 'down'},
     'human_wait': {'good': 30, 'bad': 50, 'dir': 'down'},
 }
 # The Time page's per-category share goals (model 32): a share of the lead COUNTED time. `good`
@@ -354,7 +364,14 @@ TOOL_STATS_SHORT_HISTORY_DAYS = 60
 # `watch_runs` runs never turns red however loud its rate (lead decision 3: Watch stays visible,
 # amber at most); it enters Watch at `watch_fails` fails and `watch_share` %; `red_mult` also
 # marks red a tool whose failures multiplied against the previous window.
-TOOL_STATS_TOOL_FAIL_RULES = {'runs_slot': 0, 'fails_slot': 1,
+# Item 12 (model 34): a relative percent over a tiny baseline is noise, not a measurement.
+# One shared delta helper reads these: below 5 units or below 1 % of the current value, or a
+# relative change at/over 1000 %, the chip says `n/a` (a zero baseline with a positive value
+# still says `new`). The dashboard's own helper reads the same thresholds (batch D).
+TOOL_STATS_DELTA_MIN_BASE = 5.0
+TOOL_STATS_DELTA_MIN_SHARE = 0.01
+TOOL_STATS_DELTA_MAX_PCT = 1000.0
+TOOL_STATS_TOOL_FAIL_RULES = {'runs_slot': 0, 'fails_slot': 1, 'nonzero_slot': 2,
                               'red_runs': 20, 'red_share': 20, 'red_mult': 2,
                               'amber_share': 10, 'watch_runs': 20, 'watch_fails': 3,
                               'watch_share': 40, 'watch_show': 3}
@@ -646,6 +663,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     tokens_data: dict = {}      # the transcript-token feed: no page, the terminal line reads it
     tokens_items: dict = {}
     origin = _tool_stats_origin_resolver(modules)
+    exit_crash_codes = _tool_stats_exit_contracts(catalog, root)
     aliases = _tool_stats_session_aliases(events, recipes, journal, root)
     # Synthetic searches: the search machinery's own bench/probe records carry a module label
     # ('tool_find', 'tool_find_steps') and no resolvable cwd. A find that falls back to a bare label
@@ -672,7 +690,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                                    str(_pay.get('query') or '')))
     _tool_stats_buckets(events, recipes, miss_rows, data, items, modules, recipes_path, show_queries,
                         root=root, origin=origin, aliases=aliases, outcome_map=outcome_map,
-                        journal_flag_keys=journal_flag_keys)
+                        journal_flag_keys=journal_flag_keys, exit_crash_codes=exit_crash_codes)
     # New and updated tools (owner 19.12): where the tool's file lives and when git last touched
     # it. The INTERVAL verdict is the page's (it classifies these dates per selection); the model
     # ships dates. Failure-soft: a repo git will not answer leaves its tools without provenance.
@@ -765,7 +783,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     hdata: dict = {s['id']: {} for s in sections}
     _tool_stats_buckets(hevents, hrecipes, hmiss, hdata, items, modules, recipes_path,
                         show_queries, root=root, origin=origin, aliases=aliases,
-                        outcome_map=outcome_map, bucket_key=tool_stats_base_hour_key)
+                        outcome_map=outcome_map, bucket_key=tool_stats_base_hour_key,
+                        exit_crash_codes=exit_crash_codes)
     hdata['recipes'] = tool_stats_recipes_collect(
         hevents, hrecipes, root, now, show_queries, journal=hjournal, catalog=catalog,
         origin=origin, bucket_key=tool_stats_base_hour_key)[0]
@@ -787,6 +806,9 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         bucket_key=tool_stats_base_hour_key)[0]
     for sid in data:
         data[sid].update(hdata[sid])
+    # The latest-occurrence timestamp is bookkeeping for the merge above, not item metadata.
+    for meta in (items.get('search') or {}).get('searchlog', {}).values():
+        meta.pop('_t', None)
     _tool_stats_cap_items(data, items)
     for section in sections:
         section['data'] = data[section['id']]
@@ -873,6 +895,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # "no baseline (data from <this day>)" while the previous window is empty, and the model's
     # default interval answers to the same age (7d until the history reaches 2 × 30d).
     data_first = _tool_stats_data_first(sections)
+    # Item 11: the idle line says "since <section data start>", never the global Time start:
+    # run/search data began 2026-12-02 while Time's wall clock began 2026-11-05.
+    for section in sections:
+        section['data_first'] = _tool_stats_data_first([section])
     return {
         'version': TOOL_STATS_MODEL_VERSION,
         # The hour slots of the last TOOL_STATS_HOUR_BUCKETS h (model 21): sorted hour keys the
@@ -989,8 +1015,10 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
         return 100 * src.get(num, 0) / src[den] if src and src.get(den) else None
 
     add('Runs', m.get('runs', 0), o.get('runs', 0) if o else None, empty_prev=ov_empty)
-    add('Failures (rc!=0)', m.get('failures', 0), o.get('failures', 0) if o else None, invert=True,
+    add('Failures (crashes)', m.get('failures', 0), o.get('failures', 0) if o else None, invert=True,
         empty_prev=ov_empty)
+    add('Non-zero exits', m.get('nonzero_exits', 0),
+        o.get('nonzero_exits', 0) if o else None, invert=True, empty_prev=ov_empty)
     add('Searches (probes excluded)', m.get('searches', 0), o.get('searches', 0) if o else None,
         empty_prev=ov_empty)
     add('Hit rate', rate(s, 'hits', 'finds'), rate(so, 'hits', 'finds'), pp=True, empty_prev=sea_empty)
@@ -1019,7 +1047,7 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
                  + (f" ({shown_delta})" if shown_old is not None else ''))
     add('Zero-result searches', m.get('searches_zero', 0), o.get('searches_zero', 0) if o else None,
         invert=True, empty_prev=ov_empty)
-    add('Not found events', m.get('miss_events', 0), o.get('miss_events', 0) if o else None, invert=True,
+    add('Miss registry events', m.get('miss_events', 0), o.get('miss_events', 0) if o else None, invert=True,
         empty_prev=ov_empty)
     hooks = _tool_stats_aggregate(model, 'hooks', days, project)
     hooks_old = _tool_stats_aggregate(model, 'hooks', prev, project) if prev else None
@@ -1193,7 +1221,7 @@ def tool_stats_report(data: dict) -> str:
              f"ended in a launch {t['searches_followed']} ({t['followed_pct']}%)",
              f"- Runs: {t['runs']}; sessions: {t['sessions']}",
              f"- Search cards shown: {t['recipes_shown']}; recipe runs: {t['recipes_run']}",
-             f"- Not found: {t['miss_events']} events, {t['miss_groups']} distinct queries", '']
+             f"- Miss registry: {t['miss_events']} events, {t['miss_groups']} distinct queries", '']
     if data['tools']:
         lines += ['## Tools (top by runs)', '| Tool | Runs | Shown in search '
                   '| Shown but not run | Last run |', '|---|---|---|---|---|']
@@ -1897,8 +1925,10 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'place': _TILE_PLACE, 'num': 'failures', 'den': 'runs', 'format': 'pct', 'invert': True,
              'spark': {'num': 'failures', 'den': 'runs'},
              'page': 'tools', 'page_label': 'Tools', 'goal': goals['tool_fails']},
-            {'type': 'kpi', 'id': 'not_found', 'label': 'Not found', 'place': _TILE_PLACE,
-             'metric': 'miss_events',
+            # Item 7 (model 34): the tile is the TRUE zero-hit count (4 of 963), not the miss
+            # registry's 25 events; the registry has its own Search tile and the miss flags.
+            {'type': 'kpi', 'id': 'not_found', 'label': 'Zero-hit searches', 'place': _TILE_PLACE,
+             'metric': 'zero',
              'source': 'search', 'invert': True, 'page': 'search', 'page_label': 'Search',
              'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
              'goal': goals['not_found']},
@@ -1956,8 +1986,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                 {'id': 'misses', 'page': 'search', 'page_label': 'Search', 'short': 'search misses',
                  'check': 'miss_repeats', 'source': 'search', 'items': 'misses', 'slot': 0,
                  'amber_any': 2, 'red_distinct': 5,
-                 'text': 'the query “{name}” was missed {t} times ({d} miss queries)',
-                 'clear': '{d} miss queries, {t} not-found events'},
+                 'text': 'the query “{name}” was missed {t} times ({d} distinct miss queries)',
+                 'clear': '{n} miss registry events, {d} distinct queries'},
                 {'id': 'lint', 'page': 'code_lint', 'page_label': 'Code lint', 'short': 'lint debt',
                  'check': 'debt_grew', 'source': 'code_lint', 'metric': 'lint_debt_total',
                  'text': 'Lint debt grew to {t} (+{d} since {day})',
@@ -1998,6 +2028,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'place': {'h': 11, 'fit': True},
              'info': 'this window · (previous) · sparkline = runs per day since {day}',
              'hide_zero': ['runs', 'searches'], 'groups': True, 'idle_line': True,
+             'idle_label': 'no runs or searches',
              'columns': [{'label': 'Project', 'key': 'key', 'status': True},
                           {'label': 'Tool runs', 'key': 'runs', 'delta': True},
                           {'label': 'Runs per day', 'spark': 'runs'},
@@ -2007,7 +2038,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                           {'label': 'Tool used after search', 'source': 'search',
                            'key': 'outcome_used', 'per': 'finds', 'format': 'pct',
                            'delta': True, 'better': 'up'},
-                          {'label': 'Not found', 'key': 'miss_events', 'delta': True,
+                          {'label': 'Miss registry events', 'key': 'miss_events', 'delta': True,
                            'better': 'down'}]},
         ]},
         # The redesign (dashboard-ux, owner 20.12): the page answers "what runs, what fails, what is
@@ -2057,8 +2088,13 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             {'type': 'kpi', 'id': 't_use', 'label': 'Tools in use', 'place': _TILE_PLACE,
              'agg': 'use_bands', 'state': 'flat', 'state_word': '✓ OK', 'goto': 'tools_table',
              'go': 'All tools ↓'},
-            {'type': 'kpi', 'id': 't_time', 'label': 'Run time', 'place': _TILE_PLACE,
+            # Item 8: the value is the MEDIAN over measured runs only (sec > 0); the label and
+            # note say so, and `scope` carries the measured/total counts for the renderer.
+            {'type': 'kpi', 'id': 't_time', 'label': 'Run time (median, measured)',
+             'place': _TILE_PLACE,
              'stat': 'median', 'format': 'sec', 'sub_stat': 'p95', 'unit_word': 'median',
+             'note': 'median and p95 over measured runs (sec > 0)',
+             'scope': {'num': 'measured_runs', 'den': 'runs'},
              'warn_rule': {'stat': 'p95', 'rise_mult': 2}, 'goto': 'tools_table',
              'go': 'All tools ↓'},
             # The bare rule list (model 30): no card, but the verdict, the tile of failing tools
@@ -2083,7 +2119,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # reads under the day (the Tests page shape).
             {'type': 'failtable', 'id': 'failtable', 'title': 'Failing tools', 'items': 'tools',
              'rules': TOOL_STATS_TOOL_FAIL_RULES, 'days': 14,
-             'info': 'failed runs (rc ≠ 0) · (previous) · bars = 14 days, failed in red',
+             'info': 'crash runs (70 / signal / declared crash code) · (previous) · bars = 14 days, crashes in red',
              'empty': 'no tool fails in this window', 'place': {'h': 9, 'fit': True}},
             # (f)3b — the load: stacked by origin, the previous window faded, failed runs a red
             # marker above the bars; the totals line answers runs, the universal share, the plugin
@@ -2154,8 +2190,9 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'columns': [{'label': 'Tool', 'key': 'key'},
                          {'label': 'Origin', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
                          {'label': 'Runs', 'key': 0, 'prev': True},
-                         {'label': 'Failures', 'key': 1},
-                         {'label': 'Median sec', 'stat': 'median', 'format': 'sec'},
+                         {'label': 'Failures (crashes)', 'key': 1},
+                         {'label': 'Non-zero exits', 'key': 2},
+                         {'label': 'Median sec (measured)', 'stat': 'median', 'format': 'sec'},
                          {'label': 'Use', 'use': True}]},
             # Owner 20.12 (data bug 5): the core gates — hook machinery, not tools — stand collapsed
             # UNDER the roster, out of every tool count and rate on this page (lead decision 4).
@@ -2164,7 +2201,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'note': 'Hook machinery: runs apart, never counted among the tools.',
              'columns': [{'label': 'Module', 'key': 'key'},
                          {'label': 'Origin', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
-                         {'label': 'Runs', 'key': 0}, {'label': 'Failures', 'key': 1}]},
+                         {'label': 'Runs', 'key': 0}, {'label': 'Failures (crashes)', 'key': 1},
+                         {'label': 'Non-zero exits', 'key': 2}]},
             {'type': 'knobs', 'id': 'tool_knobs', 'title': 'Current thresholds',
              'info': 'read-only · edited on Settings',
              'items': [{'label': 'Runs failing goal', 'value': '≤ 5 %',
@@ -2206,10 +2244,20 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # (f)2 — six tiles: misses (with the ×2-repeats red rule), weak, the two outcome halves
             # (tool used ≥ 40 %, solved without a tool ≤ 15 %), memory answered (red at zero, amber
             # under a fifth), and the volume `flat`.
-            {'type': 'kpi', 'id': 's_miss', 'label': 'Not found', 'place': _TILE_PLACE,
+            # Two different numbers, two tiles: the miss registry's events/distinct queries and
+            # the genuinely zero-hit searches. `miss_new` counts each registry key once (the
+            # distinct-query count over the model window); putting miss_events over `finds`
+            # would read "25 of 963 returned nothing" — false, only 4 did.
+            {'type': 'kpi', 'id': 's_miss', 'label': 'Miss registry events', 'place': _TILE_PLACE,
              'metric': 'miss_events', 'invert': True,
-             'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
+             # Never over the 963 finds: the registry's events are not zero-hit searches.
+             'sub': {'and': 'miss_new', 'and_label': 'distinct queries'},
              'goal': {'good': 0, 'bad': 4, 'dir': 'down', 'red_items': {'map': 'misses', 'min': 2}},
+             'goto': 'needs', 'go': 'Needs without a tool ↓'},
+            {'type': 'kpi', 'id': 's_zero', 'label': 'Zero-hit searches', 'place': _TILE_PLACE,
+             'metric': 'zero', 'invert': True,
+             'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
+             'goal': {'good': 0, 'bad': 4, 'dir': 'down'},
              'goto': 'needs', 'go': 'Needs without a tool ↓'},
             {'type': 'kpi', 'id': 's_weak', 'label': 'Weak result', 'place': _TILE_PLACE,
              'num': 'weak', 'den': 'finds', 'format': 'pct', 'invert': True,
@@ -2272,15 +2320,16 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                           {'label': 'nothing', 'metric': 'outcome_nothing'}],
                  'mirrors': 's_used', 'who': 'usage runs + transcripts · 15-min window',
                  'goto': 'outcomes_day'},
-                {'step': '5 · Learned', 'title': 'Outcome records',
-                 'value': {'metric': 'mem_trusted_new', 'unit_word': 'trusted'},
-                 'rows': [{'label': 'drafts', 'metric': 'mem_draft'},
-                          {'label': 'demoted', 'metric': 'mem_demoted'},
-                          {'label': 'with no project', 'metric': 'mem_nop', 'word': 'drafts'}],
+                {'step': '5 · Learned', 'title': 'Outcome memory events',
+                 'value': {'metric': 'mem_trusted_new', 'unit_word': 'trusted events'},
+                 'rows': [{'label': 'draft events', 'metric': 'mem_draft'},
+                          {'label': 'demoted events', 'metric': 'mem_demoted'},
+                          {'label': 'draft events with no project', 'metric': 'mem_nop',
+                           'word': 'draft events'}],
                  'mirrors': 's_mem', 'who': 'stop-time confirm + card retros', 'goto': 'mem_day'}],
              'note': {'when': 'mirrors_bad', 'lead': 'Memory is asked but cannot answer.',
                       'text': '{answered} of {checks} checks answered from the store; '
-                              '{nop_drafts} drafts were written with no project.'}},
+                              '{nop_drafts} draft events were written with no project.'}},
             # (f)4 — the outcome mix: five kinds stacked per day against the previous window (the
             # hues are the kit's `--o-*` kinds — one colour per meaning, legend always on), the
             # share as two 100 % rows plus the percent hbars, and the honest “unclear” note.
@@ -2322,23 +2371,26 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # (f)6 — search memory: three facts about the store as it stands (records per store,
             # the kind split, the reads), the lifecycle events per day, and the records themselves —
             # Fix/Forget unchanged. The flag lines name the store's own weaknesses.
-            {'type': 'facts', 'id': 'mem_facts', 'title': 'Search memory',
-             'info': 'the store as it stands · reads are this machine\'s', 'map': 'memory',
+            {'type': 'facts', 'id': 'mem_facts', 'title': 'Search memory store',
+             'info': 'the store as it stands · event counts below are the journal flow, not store size',
+             'map': 'memory',
              'facts': [{'label': 'Records', 'split': 'project'},
                        {'label': 'Kind', 'split': 'kind'},
                        {'label': 'Read', 'rows': 'reads'}],
              'notes': [{'metric': 'mem_nop', 'of': 'mem_draft',
-                        'text': '{n} of {d} drafts were written with no project — '
+                        'text': '{n} of {d} draft events were written with no project — '
                                 'they cannot answer a project\'s repeat search.'},
                        {'agg': 'mem_own',
                         'text': '{n} of {records} records point to own code, not to a tool.'}],
              'place': {'h': 6, 'fit': True}},
             {'type': 'timeseries', 'id': 'mem_day', 'title': 'Memory events per day',
-             'style': 'stack', 'cap': 60, 'info': 'from the journal',
-             'series': [{'label': 'Drafts', 'metric': 'mem_draft', 'kind': 'neutralbar'},
-                        {'label': 'Trusted', 'metric': 'mem_trusted_new', 'kind': 'used'},
-                        {'label': 'Demoted', 'metric': 'mem_demoted', 'kind': 'failure'}]},
-            {'type': 'memory', 'id': 'memory_list', 'title': 'Learned outcomes', 'map': 'memory',
+             'style': 'stack', 'cap': 60,
+             'info': 'journal transitions, not the store size — the store is the list below',
+             'series': [{'label': 'Draft events', 'metric': 'mem_draft', 'kind': 'neutralbar'},
+                        {'label': 'Trusted events', 'metric': 'mem_trusted_new', 'kind': 'used'},
+                        {'label': 'Demoted events', 'metric': 'mem_demoted', 'kind': 'failure'}]},
+            {'type': 'memory', 'id': 'memory_list', 'title': 'Learned outcomes — current store',
+             'map': 'memory',
              'filter': True, 'compact': True, 'help': [
                   'One row is one learned outcome: a trusted record in a project\'s '
                   '.clacoto/memory/<id>.json — the OUTCOME a search learned and shows first '
@@ -2349,8 +2401,12 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                   'project store; with the server offline nothing changes and the button says so.']},
             # The raw log moved out of the page body into a drawer under the needs table (the
             # design §3): the rows are the same console lines, folded behind a click.
+            # Item 7: left mark = confidence, right mark = outcome; `tool` is the OFFERED top
+            # hit and `used_tool` is the outcome's used tool, never the same field.
             {'type': 'searchlog', 'id': 'searchlog', 'title': 'Raw search log',
-             'items': 'searchlog', 'top': 40, 'drawer': True},
+             'items': 'searchlog', 'top': 40, 'drawer': True,
+             'label_tool': 'Offered top hit', 'label_used': 'Other tool used',
+             'label_outcome': 'Outcome', 'mark_left': 'confidence', 'mark_right': 'outcome'},
             {'type': 'knobs', 'id': 'search_knobs', 'title': 'Current thresholds',
              'info': 'read-only · edited on Settings',
              'items': [{'label': 'Outcome window', 'value': '15 min'},
@@ -2388,9 +2444,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # (f)2 — five tiles: volume (`flat`), the waiting candidates (amber above zero — the
             # rule is never red: a candidate is work, not a fault), the saved stores, what search
             # assembles (`flat`), and the followed rate (amber under half, honest “too few”).
-            {'type': 'kpi', 'id': 'exec_total', 'label': 'Chains run', 'place': _TILE_PLACE,
+            # Item 4/Recipes: 609 is chain EXECUTIONS, 292 are distinct chains — the label
+            # names the count ("Chain runs"), not a number of chains.
+            {'type': 'kpi', 'id': 'exec_total', 'label': 'Chain runs', 'place': _TILE_PLACE,
              'metric': 'exec_total', 'state': 'flat', 'sub_agg': 'exec_distinct',
-             'sub_word': 'distinct', 'spark_metric': 'exec_total', 'goto': 'chains_day',
+             'sub_word': 'distinct chains', 'spark_metric': 'exec_total', 'goto': 'chains_day',
              'go': 'Chains per day ↓'},
             {'type': 'kpi', 'id': 'candidates', 'label': 'Repeated, not saved', 'place': _TILE_PLACE,
              'agg': 'candidates', 'items': 'executed', 'invert': True,
@@ -2524,7 +2582,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'metric': 'hr_total', 'format': 'hour',
              'goal': {'good': 1000000000, 'bad': 1000000000, 'dir': 'down'},
              'sub': {'sessions': True, 'left_open': 'hr_wait',
-                     'left_open_label': 'h left open, not counted'},
+                     'left_open_label': 'h open-session wait, not counted (hr_wait)'},
              'spark': {'num': 'hr_total', 'den': 'hr_total'}, 'page': 'time',
              'page_label': 'Time'},
             {'type': 'kpi', 'id': 'time_poll', 'label': 'Waits / polling',
@@ -2556,8 +2614,19 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                      'goal': TOOL_STATS_TIME_GOALS.get('time_' + c)}
                     for c in TOOL_STATS_TIME_ORDER],
                  'den': 'hr_total',
-                 'culprits': {'map': 'heads', 'filter_by': 'cat_id', 'strip': True, 'top': 2},
-                 'projects': {'num': 'hr_poll', 'den': 'hr_total'},
+                 # Item 11: cut-next values are seconds; the spec names the unit so a renderer
+                 # formats them as durations instead of printing raw seconds with no unit.
+                 'culprits': {'map': 'heads', 'filter_by': 'cat_id', 'strip': True, 'top': 2,
+                              'unit': 'sec', 'format': 'dur'},
+                 # Item 11: two honest top-project ratios need their denominators named.
+                 # `num`/`den` keep the legacy comparison (category hours over project total);
+                 # `category_den` is the category share, and the labels say which is which.
+                 'projects': {'num': 'hr_poll', 'den': 'hr_total',
+                              'num_label': 'top project category hours',
+                              'den_label': 'project total counted hours',
+                              'category_den': 'category',
+                              'category_label': 'category share',
+                              'category_den_label': 'category total counted hours'},
                  'page_map': {'poll': 'time', 'subagent': 'cards', 'human': 'sessions',
                               'land': 'deploy', 'tests': 'clacoto', 'shell': 'tools',
                               'build': 'tools', 'vcs': 'tools'},
@@ -2590,6 +2659,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                 {'label': 'Subagents', 'metric': 'hr_subagent', 'format': 'hour'}]},
             {'type': 'table', 'id': 'time_projects', 'title': 'Projects', 'items': 'projects',
              'source': 'time', 'groups': True, 'idle_line': True, 'metric_mode': True,
+             'idle_label': 'no counted time',
              'activity_metric': 'hr_total', 'sort_metric': 'hr_total',
              'biggest_metrics': [{'metric': 'hr_' + c,
                                   'label': TOOL_STATS_TIME_CATEGORIES[c]['label']}
@@ -3206,6 +3276,42 @@ def _tool_stats_is_gate(key: str) -> bool:
     return len(parts) > 1 and 'gate' in parts[:-1]
 
 
+def _tool_stats_exit_contracts(catalog: list, root: str = '') -> dict:
+    """`{normalized module key: set(declared crash codes)}` from the catalogs that apply.
+
+    Search: tool exit contract crash codes, declared crash codes for stats, non-zero exits.
+
+    The contract is the one `tool_catalog_exit_contract` parser reads from a module docstring;
+    this helper only maps a record's `where` to the same run key the usage journal uses. The
+    layer's own records come from the model's `catalog`; a project's tools are read from its
+    `.clacoto/tools` floor (and legacy roots) with the shared catalog scan, so a project tool
+    with a `Crash codes:` line is understood without naming the project in the base. Missing or
+    unreadable contracts are silent: the core default (70 / a signal) still applies.
+    """
+    contracts: dict = {}
+
+    def _add(rows) -> None:
+        for row in rows or []:
+            contract = row.get('exit') if isinstance(row, dict) else None
+            crash = set((contract or {}).get('crash') or ()) if isinstance(contract, dict) else set()
+            where = str((row or {}).get('where') or '') if isinstance(row, dict) else ''
+            if not crash or not where:
+                continue
+            key = tool_usage_name_key(tool_catalog_module_name(where))
+            if key:
+                contracts.setdefault(key, set()).update(crash)
+
+    _add(catalog)
+    try:
+        from clacoto.project.project import clacoto_tool_dirs  # noqa: PLC0415 — project layout helper
+        from clacoto.tool_.tool_find_roots import tool_find_roots_scan  # noqa: PLC0415
+        for base in clacoto_tool_dirs(root or None):
+            _add(tool_find_roots_scan(base))
+    except Exception:  # noqa: BLE001 — a project without a floor keeps the default contract
+        pass
+    return contracts
+
+
 def _tool_stats_roster_files(catalog: list) -> list:
     """(key, absolute file, origin) for every tool the floors know — the roster git trims (bug 3).
 
@@ -3361,7 +3467,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                         modules: set, recipes_path: str, show_queries: bool = False,
                         root: str = '', origin=None, aliases: dict | None = None,
                         outcome_map: dict | None = None, journal_flag_keys: set | None = None,
-                        bucket_key=None) -> None:
+                        bucket_key=None, exit_crash_codes: dict | None = None) -> None:
     """Fill the per-day×project buckets and the static item metadata of every section in one pass.
 
     All metrics are additive per day (sums, counts, session-id lists, per-item tuples, per-tool
@@ -3441,10 +3547,18 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             key = tool_usage_name_key(raw)
             if not key:
                 continue
-            fail = 1 if (event.get('rc', 0) or 0) else 0
+            rc = event.get('rc', 0) or 0
+            # Item 9 (model 34): failure is a crash, not every non-zero exit. The module's
+            # docstring contract names its extra crash codes; 70 and signals stay the default.
+            # Every other non-zero code is a working answer and rides `nonzero_exits` apart.
+            fail = 1 if tool_usage_is_crash(rc, (exit_crash_codes or {}).get(key, ())) else 0
+            nonzero = 1 if rc else 0
             sec = float(event.get('sec') or 0)
-            side = classify(raw, key)
-            if _tool_stats_is_gate(key):
+            gate_machinery = _tool_stats_is_gate(key)
+            # Item 10: gate origins come from the core gate machinery, not from an address the
+            # catalog never knew (`claude_.hook.gate.…`, `claude_dsh.gate.…` are all core gates).
+            side = 'layer' if gate_machinery else classify(raw, key)
+            if gate_machinery:
                 # Data bug 5: a core gate is hook machinery, not a tool — it runs apart, in its
                 # own item map and day metrics, out of the tool counts, rates and the roster.
                 gmeta = items['tools'].setdefault('gates', {})
@@ -3458,9 +3572,11 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 gtb = _tool_stats_slot(data['tools'], day, proj)
                 gtb['gate_runs'] = gtb.get('gate_runs', 0) + 1
                 gtb['gate_failures'] = gtb.get('gate_failures', 0) + fail
-                gk = gtb.setdefault('gates', {}).setdefault(key, [0, 0])
+                gtb['gate_nonzero_exits'] = gtb.get('gate_nonzero_exits', 0) + nonzero
+                gk = gtb.setdefault('gates', {}).setdefault(key, [0, 0, 0])
                 gk[0] += 1
                 gk[1] += fail
+                gk[2] += nonzero
                 continue
             store = items['tools'].setdefault('tools', {})
             first = store.get(key)
@@ -3482,12 +3598,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             for bucket in (ov, tb):
                 bucket['runs'] = bucket.get('runs', 0) + 1
                 bucket['failures'] = bucket.get('failures', 0) + fail
+                bucket['nonzero_exits'] = bucket.get('nonzero_exits', 0) + nonzero
                 metric = {'layer': 'layer_runs', 'extension': 'extension_runs'}.get(side, 'project_runs')
                 bucket[metric] = bucket.get(metric, 0) + 1
-            row = tb.setdefault('tools', {}).setdefault(key, [0, 0])
+            row = tb.setdefault('tools', {}).setdefault(key, [0, 0, 0])
             row[0] += 1
             row[1] += fail
+            row[2] += nonzero
             if sec > 0:                  # unmeasured runs (stored 0) stay out of the quantiles
+                tb['measured_runs'] = tb.get('measured_runs', 0) + 1
                 tb.setdefault('tool_durs', {}).setdefault(key, []).append(round(sec, 2))
         elif kind == 'find':
             hits = {tool_usage_name_key(str(h)) for h in event.get('hits') or []}
@@ -3530,9 +3649,21 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 tool = str(shown_names[0] if shown_names else (hits_list[0] if hits_list else ''))
                 label = (str(event.get('query') or '')[:120] if show_queries
                          else _tool_stats_top_words(event.get('query')))
-                meta = items['search'].setdefault('searchlog', {}).setdefault(
-                    qkey, {'query': label, 'tool': tool, 'intent': _intent_of(event.get('query')),
-                           'verdict': verdict, 'project': proj})
+                # Item 7 (model 34): a repeated query takes the LATEST occurrence's metadata.
+                # The first-write setdefault froze `tool`, `verdict`, `intent` and project at
+                # the first sight, so a later occurrence whose top hit or verdict changed kept
+                # the stale left mark. The row's counts still sum every occurrence; the offered
+                # tool stays distinct from the outcome's used tool.
+                log_meta = items['search'].setdefault('searchlog', {})
+                meta = log_meta.get(qkey)
+                if meta is None:
+                    meta = log_meta[qkey] = {}
+                meta.pop('used_tool', None)
+                meta.pop('other_tool', None)
+                meta.pop('unclear_tool', None)
+                meta.update({'query': label, 'tool': tool,
+                             'intent': _intent_of(event.get('query')),
+                             'verdict': verdict, 'project': proj, '_t': t})
                 if okind == 'used':
                     meta['used_tool'] = outcome['used']
                 elif okind == 'other':
@@ -3575,15 +3706,26 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             sb['miss_new'] = sb.get('miss_new', 0) + 1
         label = (str(rec.get('step') or '')[:120] if show_queries
                  else _tool_stats_top_words(rec.get('step')))
-        items['search'].setdefault('misses', {}).setdefault(
-            key, {'step': label, 'project': proj})
+        miss_meta = items['search'].setdefault('misses', {}).get(key)
+        if miss_meta is None:
+            items['search']['misses'][key] = {'step': label, 'project': proj}
+        else:
+            miss_meta['step'] = label       # latest wording of the same need
         row = sb.setdefault('misses', {}).setdefault(key, [0])
         row[0] += 1
         # A miss-registry request is a pale-pink "nothing found" line in the console search log;
-        # no tool ran for it, so its outcome is 'nothing' (the right column shows —).
+        # no tool ran for it, so its outcome is 'nothing' (the right column shows —). It shares
+        # the latest-occurrence rule with a find line: only a newer miss occurrence overwrites
+        # the query's metadata, an older one never clobbers a later find.
         if norm:
-            items['search'].setdefault('searchlog', {}).setdefault(
-                key, {'query': label, 'tool': '', 'verdict': 'none', 'project': proj})
+            log_meta = items['search'].setdefault('searchlog', {})
+            meta = log_meta.get(key)
+            if meta is None or t >= float(meta.get('_t') or 0):
+                if meta is None:
+                    meta = log_meta[key] = {}
+                meta.clear()
+                meta.update({'query': label, 'tool': '', 'verdict': 'none',
+                             'project': proj, '_t': t})
             srow = sb.setdefault('searchlog', {}).setdefault(
                 key, [0] * TOOL_STATS_SEARCHLOG_ROW_LEN)
             srow[0] += 1
@@ -3722,13 +3864,16 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                                       'owner': 'clacoto',
                                       'cancel_once': bool(spec.get('cancel_once'))}
                                      if spec else {})
-        if verdict in ('deny', 'cancel_once'):
+        # Item 10 (model 34): `cancel_once` is the gate's one cancel of an episode, not a deny.
+        # It has its own metric/row slot and never enters the deny funnel (a cancel is not an
+        # ask the agent has to answer with a search or a retry).
+        if verdict == 'deny':
             bucket['denies'] = bucket.get('denies', 0) + 1
             grow[0] += 1
-            if verdict == 'cancel_once':
-                bucket['cancel_once'] = bucket.get('cancel_once', 0) + 1
-                grow[2] += 1
             denies.append((t, session, gate, key, proj, day, grow))
+        elif verdict == 'cancel_once':
+            bucket['cancel_once'] = bucket.get('cancel_once', 0) + 1
+            grow[2] += 1
         elif verdict == 'ask':
             bucket['asks'] = bucket.get('asks', 0) + 1
             grow[1] += 1
@@ -4184,18 +4329,28 @@ def _tool_stats_aggregate(model: dict, section_id: str, days: list, project: str
 
 
 def _tool_stats_delta(value, before, invert=False, pp=False) -> str:
-    """The delta chip text: `+12%`, `-3%`, `+2.1pp`, `new`, `0%`; no previous interval — empty.
+    """The delta chip text: `+12%`, `-3%`, `+2.1pp`, `new`, `n/a`, `0%`; no previous — empty.
 
     `invert` marks "up is bad" metrics for the page's colouring; the text itself is direction-neutral.
+    A non-zero baseline below the shared floor (5 units or 1 % of current) — or a relative change
+    at/over 1000 % — has no meaningful percent: it returns `n/a` instead of `+719900%`. A zero
+    baseline with a positive value is `new`; zero to zero stays `0%`. Percentage-point changes
+    (`pp`) are absolute, so the floor does not apply to them.
     """
     if before is None:
         return ''
+    before, value = float(before), float(value)
     if pp:
         diff = value - before
         return '0pp' if abs(diff) < 0.05 else f'{diff:+.1f}pp'
     if before == 0:
         return 'new' if value else '0%'
+    if abs(before) < TOOL_STATS_DELTA_MIN_BASE \
+            or abs(before) < TOOL_STATS_DELTA_MIN_SHARE * abs(value):
+        return 'n/a'
     pct = 100 * (value - before) / before
+    if abs(pct) >= TOOL_STATS_DELTA_MAX_PCT:
+        return 'n/a'
     return '0%' if abs(pct) < 0.5 else f'{pct:+.0f}%'
 
 

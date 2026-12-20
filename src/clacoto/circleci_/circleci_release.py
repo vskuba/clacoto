@@ -69,6 +69,12 @@ refusals, not crashes. A wrong repo name (a short name from the wrong cwd, so
 stderr, not a traceback. A 404 "Pipeline run not found" on a just-pushed tag is the
 startup race / API lag `circleci_board` rides out: `circleci_release_wait` keeps the
 target pending and polls until `timeout` (code 3), reusing the board's lag remark.
+
+Machine contract (read by the stats core):
+Crash codes: 70
+Refusal codes: 1, 2
+No-result codes: 3, 4, 5
+
 """
 import argparse
 import re

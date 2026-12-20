@@ -804,13 +804,23 @@ def test_delta_zero_to_zero_is_flat():
     assert _tool_stats_delta(5, None) == ''
 
 
+def test_delta_tiny_baseline_floor_audit_figures():
+    """Item 12: the three audited near-zero baselines show n/a, not 11,473% / 719,900% / 2,450%."""
+    assert _tool_stats_delta(188.95, 1.6327) == 'n/a'      # poll total
+    assert _tool_stats_delta(5.04, 0.0007) == 'n/a'        # gateway poll
+    assert _tool_stats_delta(230.75, 9.0487) == 'n/a'      # gateway total
+    assert _tool_stats_delta(50, 5) == '+900%'             # baseline at the floor, below 1000%
+    assert _tool_stats_delta(200, 10) == 'n/a'             # 1900% hits the relative cap
+    assert _tool_stats_delta(0.2, 0.0, pp=True) == '+0.2pp'    # absolute pp is not floored
+
+
 def test_model_summary_deltas(tmp_path):
     """The terminal summary prints the KPI lines; 'all' has no previous interval so no delta chips."""
     model = _model(tmp_path)
     text = tool_stats_summary(model, 'all')
     assert text.startswith('Clacoto dashboard —')
     assert 'Runs: 2' in text and 'Searches (probes excluded): 2' in text
-    assert 'Not found events: 1' in text
+    assert 'Miss registry events: 1' in text and 'Non-zero exits:' in text and 'Failures (crashes):' in text
     # "all" has no previous interval — no delta chips
     assert 'vs previous' not in text
 
@@ -925,7 +935,7 @@ def test_model_hooks_verdicts_and_valves(tmp_path):
     model = _model_j(tmp_path)
     agg = _tool_stats_aggregate(model, 'hooks', model['days'])
     m = agg['metrics']
-    assert m['denies'] == 3 and m['asks'] == 1 and m['cancel_once'] == 1 and m['valves'] == 1
+    assert m['denies'] == 2 and m['asks'] == 1 and m['cancel_once'] == 1 and m['valves'] == 1
     assert m['stray_events'] == 1
     # row: deny, ask, cancel, allow, valve, searched, converted, followed (data bug 7 widened it)
     assert agg['items']['gates']['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0]
@@ -937,7 +947,7 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     """A deny converted by a search then a passing run; a valve right after a deny is flagged."""
     model = _model_j(tmp_path)
     m = _tool_stats_aggregate(model, 'hooks', model['days'])['metrics']
-    assert m['denies'] == 3
+    assert m['denies'] == 2
     assert m['searched'] == 1       # only the find_first deny is followed by a find.show in time
     assert m['converted'] == 1      # the searched tool ran rc=0 within the window
     assert m['valve_after_deny'] == 1  # the deploy allow released by a valve right after its deny
@@ -950,7 +960,7 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     g = _tool_stats_aggregate(model, 'hooks', model['days'])['items']['gates']
     assert g['find_first'] == [1, 0, 0, 0, 0, 1, 1, 1]     # the search gate: searched and answered
     assert g['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0]         # redirect: its tool never ran after the deny
-    assert g['tool_exists'] == [1, 0, 1, 0, 0, 0, 0, 0]    # the cancel-once row of the journal fixture
+    assert g['tool_exists'] == [0, 0, 1, 0, 0, 0, 0, 0]    # cancel-once is its own slot, not a deny
     meta = next(s for s in model['sections'] if s['id'] == 'hooks')['items']['gates']
     assert meta['find_first'] == {'asks': 'ask the search before acting', 'follow': 'search',
                                   'owner': 'clacoto', 'cancel_once': False}
@@ -1044,8 +1054,8 @@ def test_model_deploy_branches(tmp_path):
 def test_model_summary_gains_three_lines(tmp_path):
     """The terminal summary adds gate denies, converted percent and tokens in/out."""
     text = tool_stats_summary(_model_j(tmp_path), 'all')
-    assert 'Gate denies: 3' in text
-    assert 'Converted: 33.3%' in text
+    assert 'Gate denies: 2' in text
+    assert 'Converted: 50.0%' in text
     assert 'Tokens in/out: 0/0' in text
 
 
@@ -1164,14 +1174,18 @@ def test_model_core_gates_run_apart_from_tools(tmp_path):
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
     agg = _tool_stats_aggregate(model, 'tools', model['days'])
     assert agg['metrics']['runs'] == 1 and agg['metrics']['failures'] == 0     # the tool count
-    assert agg['metrics']['gate_runs'] == 2 and agg['metrics']['gate_failures'] == 1
+    # rc 1 is an expected gate answer, not a crash (model 34): failures 0, non-zero exits 1.
+    assert agg['metrics']['gate_runs'] == 2 and agg['metrics']['gate_failures'] == 0
+    assert agg['metrics']['gate_nonzero_exits'] == 1
     assert set(agg['items']['tools']) == {'tool_.tool_stats'}                  # the roster
     shadow = 'claude_hook.gate.claude_hook_gate_tool_shadow'
-    assert agg['items']['gates'][shadow] == [1, 1]
-    assert agg['items']['gates']['claude_dsh.gate.claude_dsh_gate_waiter'] == [1, 0]
+    assert agg['items']['gates'][shadow] == [1, 0, 1]
+    assert agg['items']['gates']['claude_dsh.gate.claude_dsh_gate_waiter'] == [1, 0, 0]
     gmeta = tools['items']['gates']
     assert set(gmeta) == {shadow, 'claude_dsh.gate.claude_dsh_gate_waiter'}
     assert all('origin' in one and 'run_first' in one for one in gmeta.values())
+    # Item 10: even the legacy gate addresses are core hook machinery, never a project tool.
+    assert all(one['origin'] == 'layer' for one in gmeta.values())
     # the Overview tool counts read the same exclusion
     ov = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']
     assert ov['runs'] == 1 and ov['failures'] == 0
@@ -1684,9 +1698,13 @@ def test_search_row_drops_not_found_events_tile(tmp_path):
     assert not any(w.get('id') == 'miss_events' for w in search['widgets'])
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
     tile = next(w for w in overview['widgets'] if w.get('id') == 'not_found')
-    assert tile['metric'] == 'miss_events' and tile['source'] == 'search'
+    assert tile['metric'] == 'zero' and tile['source'] == 'search'
+    assert tile['label'] == 'Zero-hit searches'
     sea = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
     assert sea.get('miss_events') == 1              # the default journal's one miss still buckets
+    miss_tile = next(w for w in search['widgets'] if w.get('id') == 's_miss')
+    assert miss_tile['label'] == 'Miss registry events' and miss_tile['metric'] == 'miss_events'
+    assert miss_tile['sub'] == {'and': 'miss_new', 'and_label': 'distinct queries'}
 
 
 def test_tool_stats_writer_is_the_public_one(tmp_path, monkeypatch):
