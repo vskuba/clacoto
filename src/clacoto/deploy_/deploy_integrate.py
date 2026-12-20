@@ -205,17 +205,6 @@ DEPLOY_INTEGRATE_REASONS = ('ref_expand', 'pick_conflict', 'bisect_red', 'rebuil
 DEPLOY_INTEGRATE_ERROR_CHARS = 200
 
 
-_run_seq = itertools.count(1)
-
-
-def _run_id() -> str:
-    """One integration loop's journal identity: the stats group steps by it (data bug 3 of
-    the guard-rail review: two runs of one repo closer than the gap rule merged into one).
-    Time and process place the call in the world; the in-process counter keeps two calls of
-    the same second apart — a dispatcher may well integrate twice in one breath."""
-    return f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}-{next(_run_seq)}"
-
-
 # How many of the repo's check logs stay in the log directory; the rest are dropped by the gc.
 DEPLOY_INTEGRATE_LOG_KEEP = 5
 
@@ -1310,6 +1299,17 @@ def _gc_format(res: dict) -> str:
 def _git(repo, *args, env=None) -> str:
     """A git command whose answer is needed; a refusal raises with git's own words."""
     return git_command_need(repo, *args, env=env, timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT)
+
+
+_run_seq = itertools.count(1)
+
+
+def _run_id() -> str:
+    """One integration loop's journal identity: the stats group steps by it (data bug 3 of
+    the guard-rail review: two runs of one repo closer than the gap rule merged into one).
+    Time and process place the call in the world; the in-process counter keeps two calls of
+    the same second apart — a dispatcher may well integrate twice in one breath."""
+    return f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}-{next(_run_seq)}"
 
 
 def _row(res: dict, step: str, started: float, result: str, detail: str = '',

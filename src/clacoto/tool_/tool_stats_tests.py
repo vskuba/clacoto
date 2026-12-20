@@ -193,7 +193,7 @@ def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
         p = event.get('payload') or {}
         # Data bug 1: the row is ABOUT the repo the writer named — one refresh run records
         # many repos under one process cwd, so the event's cwd must not rename them. An old
-        # row whose label is a package folder ('scripts', 'clacoto_dashboard') speaks for the
+        # row whose label is a package folder (a floor's or a package's own name) speaks for the
         # repository that folder stands in: the label finds its root by name, the root answers
         # with its repo through the checkout rule. A label nothing resolves to is dropped —
         # the same snapshot stands under the canonical name since the walk was fixed.
@@ -228,7 +228,7 @@ def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
         # a filesystem count would be a fiction (the coverage percent is a per-day fact).
         for one in roots:
             # The ROOT resolves to its repository (the checkout rule), not to the folder it
-            # stands in: a tool floor named `scripts` is clacoto-dsh's, not a repo of its own.
+            # stands in: a bare tool floor is the plugin repository's, not a repo of its own.
             repo = _tool_stats_repo_name(str(one))
             if not repo or repo in seen_today or not keep(repo):
                 continue                    # the day's snapshot stands, or this is no repo
@@ -241,69 +241,6 @@ def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
             pending.append((repo, tested, total))
         _coverage_carry_forward(data, today)
     return pending
-
-
-def _coverage_keeper(root: str):
-    """Whether a resolved repo name may speak in the coverage trend (data bug 1).
-
-    Search: coverage repo keeper, which repos count in coverage, package folder not a repo.
-
-    The universe is what the report is about: the layer and its plugin repositories (the
-    registry's `machinery`), the projects connected to the current layer (`current`), and the
-    collection root itself. A leftover bucket ('Other' — a home folder, a scratch tree), a
-    package folder no checkout rule answers for, and a foreign folder the machine counts as a
-    repository without a Clacoto install (a bare app repo never asked to be measured) are
-    noise: each one included made the daily sum divide unlike repos.
-    """
-    index = _tool_stats_project_index(root)
-    subject = _tool_stats_repo_name(root, root=root) if root else ''
-
-    def keep(name: str) -> bool:
-        if not name or name == TOOL_STATS_OTHER_BUCKET or _tool_stats_not_a_project_name(name):
-            return False
-        if subject and name == subject:
-            return True
-        found = index.get(name)
-        # the state answers WHICH universe the folder belongs to; `is_repo` answers that a
-        # folder is a checkout at all — a plugin floor ('scripts', 'src') shares its
-        # repository's state but is a package folder, not a repo (data bug 1's first half)
-        return bool(found) and found[1] in ('machinery', 'current') and _tool_stats_is_repo(found[0])
-    return keep
-
-
-def _coverage_carry_forward(data: dict, today: str) -> None:
-    """Each repo's last snapshot rides every day until today (data bug 1, second half).
-
-    Search: coverage last value carried forward, different repo sets per day, coverage sum stable.
-
-    A coverage row is a STATE, not a flow: a repo measured on Monday is not untested on Tuesday.
-    The day sum dividing only what the day re-recorded made the same tree read 74 % one day and
-    92 % the next. The series runs from the first recorded day to TODAY; a newer snapshot
-    overwrites the carried value where it lands; a repo enters the sum from its first day only.
-    HOUR keys never carry — the coverage percent is a per-day fact, and an hourly row invented
-    from a daily snapshot would be a fiction.
-    """
-    from datetime import date, timedelta                       # noqa: PLC0415 — the day series
-    days = sorted(one for one in data if 'T' not in one)
-    if not days:
-        return
-    last: dict = {}
-    day = date.fromisoformat(days[0])
-    while True:
-        key = day.isoformat()
-        by_repo = data.setdefault(key, {})
-        for repo, bucket in list(by_repo.items()):
-            if 'cov_total' in bucket:
-                last[repo] = (bucket['cov_tested'], bucket['cov_total'])
-        for repo, (tested, total) in last.items():
-            bucket = by_repo.setdefault(repo, {})
-            bucket.setdefault('cov_tested', tested)
-            bucket.setdefault('cov_total', total)
-        if key >= today:
-            break
-        day = day + timedelta(days=1)
-
-
 
 
 def tool_stats_tests_coverage_record(records: list, journal_path: str = '') -> None:
@@ -545,6 +482,67 @@ def _tests_day_medians(data: dict) -> None:
             full = (bucket.get('tool_durs') or {}).get('full') or []
             if full:
                 bucket['full_sec_median'] = round(_tool_stats_quantile(full, 0.5), 2)
+
+
+def _coverage_keeper(root: str):
+    """Whether a resolved repo name may speak in the coverage trend (data bug 1).
+
+    Search: coverage repo keeper, which repos count in coverage, package folder not a repo.
+
+    The universe is what the report is about: the layer and its plugin repositories (the
+    registry's `machinery`), the projects connected to the current layer (`current`), and the
+    collection root itself. A leftover bucket ('Other' — a home folder, a scratch tree), a
+    package folder no checkout rule answers for, and a foreign folder the machine counts as a
+    repository without a Clacoto install (a bare app repo never asked to be measured) are
+    noise: each one included made the daily sum divide unlike repos.
+    """
+    index = _tool_stats_project_index(root)
+    subject = _tool_stats_repo_name(root, root=root) if root else ''
+
+    def keep(name: str) -> bool:
+        if not name or name == TOOL_STATS_OTHER_BUCKET or _tool_stats_not_a_project_name(name):
+            return False
+        if subject and name == subject:
+            return True
+        found = index.get(name)
+        # the state answers WHICH universe the folder belongs to; `is_repo` answers that a
+        # folder is a checkout at all — a plugin floor ('scripts', 'src') shares its
+        # repository's state but is a package folder, not a repo (data bug 1's first half)
+        return bool(found) and found[1] in ('machinery', 'current') and _tool_stats_is_repo(found[0])
+    return keep
+
+
+def _coverage_carry_forward(data: dict, today: str) -> None:
+    """Each repo's last snapshot rides every day until today (data bug 1, second half).
+
+    Search: coverage last value carried forward, different repo sets per day, coverage sum stable.
+
+    A coverage row is a STATE, not a flow: a repo measured on Monday is not untested on Tuesday.
+    The day sum dividing only what the day re-recorded made the same tree read 74 % one day and
+    92 % the next. The series runs from the first recorded day to TODAY; a newer snapshot
+    overwrites the carried value where it lands; a repo enters the sum from its first day only.
+    HOUR keys never carry — the coverage percent is a per-day fact, and an hourly row invented
+    from a daily snapshot would be a fiction.
+    """
+    from datetime import date, timedelta                       # noqa: PLC0415 — the day series
+    days = sorted(one for one in data if 'T' not in one)
+    if not days:
+        return
+    last: dict = {}
+    day = date.fromisoformat(days[0])
+    while True:
+        key = day.isoformat()
+        by_repo = data.setdefault(key, {})
+        for repo, bucket in list(by_repo.items()):
+            if 'cov_total' in bucket:
+                last[repo] = (bucket['cov_tested'], bucket['cov_total'])
+        for repo, (tested, total) in last.items():
+            bucket = by_repo.setdefault(repo, {})
+            bucket.setdefault('cov_tested', tested)
+            bucket.setdefault('cov_total', total)
+        if key >= today:
+            break
+        day = day + timedelta(days=1)
 
 
 def _coverage_counts(root) -> tuple:

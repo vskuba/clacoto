@@ -93,18 +93,18 @@ def test_quiet_days_carry_the_last_measurement():
     snapshot (rows keep their measured timestamps); no repo is invented before its first run."""
     data, items = {}, {}
     journal = [_debt(NOW - 3 * 86400, {'search_line': 5000, 'test_docstring': 960}),
-               _debt(NOW - 2 * 86400, {'unused_import': 40}, repo='claude-shell')]
+               _debt(NOW - 2 * 86400, {'unused_import': 40}, repo='shell-entry')]
     tsl.tool_stats_lint_collect(journal, data, items, now=NOW)
     day_lint = time.strftime('%Y-%m-%d', time.localtime(NOW - 3 * 86400))
     day_shell = time.strftime('%Y-%m-%d', time.localtime(NOW - 2 * 86400))
-    assert 'claude-shell' not in data[day_lint]          # before its first run nothing is claimed
+    assert 'shell-entry' not in data[day_lint]          # before its first run nothing is claimed
     carried = data[day_shell]['clacoto']['lint_debt']
     assert carried['search_line|clacoto'] == [5000, NOW - 3 * 86400]   # the ORIGINAL timestamp rides
     assert data[day_shell]['clacoto']['lint_debt_total'] == 5960
-    assert data[day_shell]['claude-shell']['lint_debt_total'] == 40
+    assert data[day_shell]['shell-entry']['lint_debt_total'] == 40
     today = time.strftime('%Y-%m-%d', time.localtime(NOW))
     assert data[today]['clacoto']['lint_debt_total'] == 5960           # the quiet week keeps the debt
-    assert data[today]['claude-shell']['lint_debt_total'] == 40
+    assert data[today]['shell-entry']['lint_debt_total'] == 40
     # a newer event lands on its OWN day; the days before it keep riding the older snapshot
     journal2 = [_debt(NOW - 2 * 86400, {'search_line': 100}), _debt(NOW - 3600, {'search_line': 90})]
     data2, items2 = {}, {}
