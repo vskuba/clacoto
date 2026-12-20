@@ -378,7 +378,8 @@ CONFIG_ENV_VARS = (
                  'empty — the first candidate with onnxruntime and tokenizers (the base plugin venv first)',
                  owner='tool_/tool_semantic_encoder.py'),
     ConfigEnvVar('TOOL_SEMANTIC_SERVICE_WAIT', 'seconds a spawned encoder service gets to answer; '
-                 'empty — 30', owner='tool_/tool_semantic_encoder.py'),
+                 'empty — 2 (bounded wait, then lexical-only with a note)',
+                 owner='tool_/tool_semantic_encoder.py'),
     ConfigEnvVar('TOOL_FIND_JOURNAL_FILE', 'the search-journal file', owner='tool_/tool_find_journal.py'),
     ConfigEnvVar('TOOL_FIND_MEASURE_DEV', 'the blind-dev measure file of the search', default='~/.cache/tool-find/blind-dev.json',
                  owner='tool_/tool_find_semantic_measure.py'),
