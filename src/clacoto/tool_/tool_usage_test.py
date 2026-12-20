@@ -324,10 +324,12 @@ def test_find_project_logs_best_and_weak(tmp_path, monkeypatch):
     monkeypatch.setenv('TOOL_USAGE_FILE', str(tmp_path / 'u.jsonl'))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     monkeypatch.setattr(base, 'tool_find', lambda *a, **k: [
-        {'kind': 'func', 'where': 'w_/w_x.py', 'name': 'w_x', 'coverage': 0.3, 'weight': 1.0}])
+        {'kind': 'func', 'where': 'w_/w_x.py', 'name': 'w_x', 'coverage': 0.3, 'weight': 1.0,
+         'confidence': 10.0}])
     P().search('send a fax')
     monkeypatch.setattr(base, 'tool_find', lambda *a, **k: [
-        {'kind': 'func', 'where': 'w_/w_x.py', 'name': 'w_x', 'coverage': 1.0, 'weight': 30.0}])
+        {'kind': 'func', 'where': 'w_/w_x.py', 'name': 'w_x', 'coverage': 1.0, 'weight': 30.0,
+         'confidence': 100.0}])
     P().search('database query')
     first, second = tool_usage_load(str(tmp_path / 'u.jsonl'))
     assert (first['best'], first['weak']) == (0.3, True) and (second['best'], second['weak']) == (1.0, False)

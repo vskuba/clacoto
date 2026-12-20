@@ -3,7 +3,7 @@
 Search: search choices, agent chooses a tool, ambiguous search candidates, numbered choices,
 chosen outcome, none fit miss, search choice memory.
 
-The search no longer calls an external reranker. When the lexical result is weak (the one weight
+The search no longer calls an external reranker. When the lexical result is weak (the one confidence
 floor from `tool_find_score`) or ambiguous (the top and the runner-up are within
 `search.ambiguous_margin` of each other), the hook lists the top `search.choices_k` candidates as
 numbered choices, each with a one-line description and its ready run line, and tells the agent to
@@ -64,7 +64,7 @@ def tool_find_choices_plan(query: str, found: list, verdict: str | None = None,
 
     Search: choose top candidates, weak search choices, ambiguous top margin, numbered run lines
 
-    The verdict comes from the one weight floor (`tool_find_score_confidence`) when the caller
+    The verdict comes from the one confidence floor (`tool_find_score_confidence`) when the caller
     did not pass it. A result is ambiguous when a runner-up exists and the top's weight is below
     `margin` times the runner-up's; the default margin is a lead ratio of 1.5. Below the found
     floor (verdict `none`) the candidates are still listed: the hook says "not found" and offers

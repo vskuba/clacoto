@@ -272,7 +272,7 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
         dict: `steps` — the list of `{'text', 'variants', 'found', 'weak', 'seen', 'moved'}`:
         `found` — the step's findings, the first one chosen for the chain; `seen` — in how many
         wordings it surfaced; `moved` — affinity changed the step's first place; `weak` — the
-        step's output is not confident by `tool_find_weak` (the shared weight floors and the
+        step's output is not confident by `tool_find_weak` (the shared confidence floors and the
         coverage/lead rules) or there are no findings at all.
 
     ⚠ The chain is chosen by brute force over the top-`TOOL_FIND_STEPS_CHOICE` of each step: on

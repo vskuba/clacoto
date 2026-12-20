@@ -247,12 +247,15 @@ This is not a stub, but a working path. "I want to log in" does not find the pan
 word `login` is nowhere near it — but the map shows `uvicorn_panel`, and the second query already
 hits. **An honest "not found, here is the map" is cheaper than a confidently wrong answer.**
 
-The verdict is one law, not a constant per surface: the top hit's weight is compared with the
-settings `search.found_min_weight` (default 25.0) and `search.weak_min_weight` (default 0.0 — no
-weak band), over the coverage/lead rules `tool_find_score_confidence`. Below the weak floor the
-search is **not found** (`none`) — the hook prints `→ not found ⚠`, never a ✓; in the weak band
-(`0 < weak < found`) it is the yellow `?`; at or above the found floor the coverage and lead
-rules decide `confident` or `weak`. The hook, the journal, the statistics and outcome memory all
+The verdict is one law, not a constant per surface: the top hit's confidence — its weight as a
+percent of the weight a perfect hit would get for the same query (every query term in its
+strongest field, same boosts, full coverage; clamped 0–100) — is compared with the settings
+`search.found_min_percent` (default 80.0) and `search.weak_min_percent` (default 0.0 — no weak
+band), over the coverage/lead rules `tool_find_score_confidence`. The raw weight grows with query
+length, so the floor is normalized, never absolute. Below the weak floor the search is **not
+found** (`none`) — the hook prints `→ not found ⚠ (closest: <tool> <percent>%)`, never a ✓; in the
+weak band (`0 < weak < found`) it is the yellow `?`; at or above the found floor the coverage
+and lead rules decide `confident` or `weak`. The hook, the journal, the statistics and outcome memory all
 read that one verdict, so the owner changes the threshold on Settings → "Search & memory".
 
 ## 6. Project search: your own modules on top of the shared layer
@@ -724,10 +727,11 @@ there is no parsing of someone else's output by regularities at all; the hook re
   (§6.1, the project entry without `--flat`) or a flat output (`tool_find --flat`) — appends one
   JSON line to `~/.cache/claude_recipe_show/recipes.jsonl`. Fields: `t` (unix time), `session`
   (session number of the console), `cwd`, `kind` (`chain`|`flat`), `query`, `search_id`, `choices`,
-  `ambiguous`, `verdict`, `steps` — `text` of the step, `lexical` with weight `lexical_score`
-  (the lexical peak), `choices` (the numbered choices of a weak/ambiguous step) and `ambiguous`,
-  `affinity_moved`, `weak`, `verdict` (`confident`|`weak`|`none` — the verdict of the top hit,
-  `tool_find_confidence` over the same weights the list shows);
+  `ambiguous`, `verdict`, `steps` — `text` of the step, `lexical` with raw weight
+  `lexical_score` and normalized `confidence` percent (the lexical peak), `choices` (the numbered
+  choices of a weak/ambiguous step) and `ambiguous`, `affinity_moved`, `weak`, `verdict`
+  (`confident`|`weak`|`none` — the verdict of the top hit, `tool_find_confidence` over the same
+  confidence the list shows);
   `saved_recipe` — `title` + `similarity`, or `null`. The record is assembled from what the search
   already counted: no external reranker is called, the inventory is not rebuilt.
   `TOOL_USAGE_OFF=1` — the journal does not write; a write failure is silent (the journal has no
@@ -737,14 +741,15 @@ there is no parsing of someone else's output by regularities at all; the hook re
   of its own session, fresher than the cursor `~/.cache/claude_recipe_show/cursor-<session>`, in
   one `systemMessage` field (up to 8 recipes, beyond — `… N more`; a recipe — up to 15 lines, the
   tail — "…"). Header `Recipe: "query"`, one line per step; for a flat output — one line
-  `Search: "query" → tool ✓ (w 13.3)`; the 📒 line — the found saved recipe. Marks: the final
+  `Search: "query" → tool ✓ (82%)`; the 📒 line — the found saved recipe. Marks: the final
   check reads the step's `verdict` — `✓` green, the top hit is **confident** (`tool_find_confidence`:
   the weight over the floor, and either the query words covered — for a one-word query, whose
   cover promises nothing, at a 1.1 lead — or at least half the words covered at a 1.5 lead
   over the runner-up), `?` yellow — **weak**, a candidate was shown but the query was not
   answered, `— nothing found` red — **none**; `→ not found ⚠` when a candidate's weight is below
-  the found floor; `→` — the arrow to the choice (orange); `↺` — the step moved by affinity;
-  `(w 13.3)` — the weight of the top finding. A weak or ambiguous search adds the numbered
+  the found floor, naming the closest tool only as `(closest: tool 41%)`; `→` — the arrow to the
+  choice (orange); `↺` — the step moved by affinity; `(82%)` — the confidence of the top
+  finding. A weak or ambiguous search adds the numbered
   choices and the instruction (also in `hookSpecificOutput.additionalContext` for the agent,
   §6.5). The show is one-shot: after the show the cursor at the time of the
   last shown record; the next call is silent; the exit code is always `0`; its own error — a silent
@@ -773,7 +778,7 @@ switch `TOOL_USAGE_OFF`; the path is changed by `TOOL_MISSING_FILE`:
 | `t`, `session`, `cwd` | the same as in the show-journal record |
 | `project` | the project basename: git toplevel from cwd; no git — the cwd basename |
 | `query`, `step` | the whole query and the text of the miss step |
-| `lexical`, `lexical_score` | the lexical peak and its weight — **if** there were (an empty output — null) |
+| `lexical`, `lexical_score`, `confidence` | the lexical peak, its raw weight and normalized confidence percent — **if** there were (an empty output — null) |
 | `context` | the last human utterance before the search, ≤400 characters, in one line |
 
 Old registry rows with `reranker` / `reranker_score` still read; those fields are ignored and no

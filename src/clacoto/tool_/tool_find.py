@@ -80,6 +80,8 @@ from clacoto.tool_.tool_find_score import (TOOL_FIND_CONFIDENT_COVERAGE, TOOL_FI
                                    _tokens, tool_find_score_confidence as tool_find_confidence,
                                    tool_find_score_floor_verdict as tool_find_floor_verdict,
                                    tool_find_score_is_self as tool_find_is_self,
+                                   tool_find_score_percent as tool_find_percent,
+                                   tool_find_score_perfect_weight as tool_find_perfect_weight,
                                    tool_find_score_query_groups as tool_find_query_groups,
                                    tool_find_score_translate_ru as tool_find_translate_ru)
 # The search roots law lives in its own leaf (it needs the catalog, not the hub). The hub
@@ -167,9 +169,9 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     multiplier `TOOL_FIND_SYNONYM` — the weak-coverage warning stays honest even with the
     refinement. So a query that matched by a single fragment honestly falls below
     `TOOL_FIND_WEAK`, and the CLI prints a map instead of invented output. The confident verdict
-    additionally needs the top weight at or above `search.found_min_weight` (default 25.0, the
-    one setting the hook, journal, statistics and outcome memory read); below it the answer is
-    `not found` — a weak band may be opened with `search.weak_min_weight`.
+    additionally needs the top's confidence percent at or above `search.found_min_percent`
+    (default 80.0, the one setting the hook, journal, statistics and outcome memory read); below
+    it the answer is `not found` — a weak band may be opened with `search.weak_min_percent`.
 
     ⚠ The match is lexical with a refinement: endings are stripped, words of a group from
     `tool_find_synonyms.txt` are called to help when exact kinship did not come out. A
@@ -254,12 +256,12 @@ def tool_find_score(query: str, records, limit: int = 0, root=None,
 def tool_find_weak(found: list[dict], words: int = 0) -> bool:
     """Whether the output is not a confident answer — the one verdict, not a second threshold.
 
-    Search: is the search output weak, below the found weight floor, call the find result weak
+    Search: is the search output weak, below the found confidence floor, call the find result weak
 
-    This is `tool_find_score_confidence` with the top-hit weight floor from the settings
-    (`search.found_min_weight`, default 25.0): anything but `confident` — a weak band `?`, a
-    miss (no findings, or below the weak floor) — is `True`. Findings with no weight stay
-    `weak` (never a confident ✓ without a number).
+    This is `tool_find_score_confidence` with the top-hit confidence floor from the settings
+    (`search.found_min_percent`, default 80.0): anything but `confident` — a weak band `?`, a
+    miss (no findings, or below the weak floor) — is `True`. Findings with no normalized
+    confidence stay `weak` (never a confident ✓ without a number).
     """
     verdict, _weight = tool_find_confidence(found, words=words)
     return verdict != 'confident'
@@ -632,6 +634,7 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
 
     score: dict[int, float] = {}
     covered: dict[int, dict] = {}
+    rarities: list[float] = []
     stems = {token: _stem(token) for token in vocab}
     # the rarity denominator is the corpus that gave the vocabulary: otherwise the very
     # fact of how many tests lie (or do not lie) in the roots shifts the weights of the whole output
@@ -662,6 +665,7 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
                 df_sum += len(owners)
                 hits.append((owners, kin))
             rarity = _idf(df_sum, total)
+            rarities.append(rarity)
             for owners, kin in hits:
                 for index, weight in owners.items():
                     score[index] = score.get(index, 0.0) + weight * rarity * kin
@@ -690,6 +694,7 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
     boost = {i: (TOOL_FIND_PROJECT if records[i].get('project') else 1.0)
              * (TOOL_FIND_DEPRECATED if deprecated[i][0] else 1.0)
              * avoid.get(i, 1.0) for i in score}
+    perfect_base = tool_find_perfect_weight(rarities, max(TOOL_FIND_WEIGHT.values()))
     ranked = sorted(score, key=lambda i: (-score[i] * coverage[i] * boost[i], rank_of[i], tie[i]))
 
     # The tool limit trims tools, not the learned rows (search memory M4): a memory entry that
@@ -709,8 +714,11 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
         record['score'] = round(score[index], 2)
         record['coverage'] = round(coverage[index], 2)
         # `weight` is the very ordering key; the same number is printed that the sort is by:
-        # "67% third after 64%" reads by the agent as a broken output.
-        record['weight'] = round(score[index] * coverage[index] * boost[index], 2)
+        # "67% third after 64%" reads by the agent as a broken output. `confidence` is that
+        # weight as a percent of the perfect hit for this query — the hook and the floors use it.
+        weight = score[index] * coverage[index] * boost[index]
+        record['weight'] = round(weight, 2)
+        record['confidence'] = tool_find_percent(weight, perfect_base * boost[index])
         new_name, remove_after = deprecated[index]
         if new_name:
             record['deprecated'] = new_name

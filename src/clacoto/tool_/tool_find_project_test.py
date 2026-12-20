@@ -476,7 +476,7 @@ def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, ca
     The base does not implement the chain — it hands it to `tool_find_steps`; the gluing is checked:
     a local-index record without `kind` enters the step, and the step's shared layer did not sink in
     the neighbour's words."""
-    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '1.0')
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_PERCENT', '1.0')
     calls = _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],  # cyrillic-key: Russian query phrases — test data for the Russian search
                                     'покажи репозиторий': []})  # cyrillic-key: tool_find_steps chain — handled elsewhere
     _offline_affinity(monkeypatch)
@@ -500,7 +500,7 @@ def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, ca
 
 def test_cli_chain_journals_one_event_per_step(project, monkeypatch, capsys):
     """The chain in the journal — one event per step, as in `tool_find_steps`: not the whole query and not twice."""
-    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '1.0')
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_PERCENT', '1.0')
     _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],  # cyrillic-key: Russian query phrases — test data for the Russian search
                             'покажи репозиторий': []})  # cyrillic-key: tool_find_steps chain — handled elsewhere
     _offline_affinity(monkeypatch)
@@ -890,7 +890,7 @@ def _shared(name, where, weight=3.0):
     """A shared-layer hit — the full record `tool_find()` returns (`kind` is required)."""
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
-            'score': weight, 'coverage': 1.0, 'weight': weight}
+            'score': weight, 'coverage': 1.0, 'weight': weight, 'confidence': 100.0}
 
 
 def _mine(name, path, score=4.0):

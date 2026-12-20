@@ -27,7 +27,7 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     """The chain record: the kind, the query, the choice steps (the top find, the choices, the shift) and the top of the recipe."""
     result = {
         'steps': [
-            {'text': 'check the rollout in prod', 'found': [{'name': 'db_query', 'weight': 1.7}], 'moved': False},
+            {'text': 'check the rollout in prod', 'found': [{'name': 'db_query', 'weight': 1.7, 'confidence': 5.0}], 'moved': False},
             {'text': 'look at errors in the logs', 'found': [{'name': 'logs_count'}], 'moved': True},
             {'text': 'write a comment in Jira', 'found': [], 'moved': False},
         ],
@@ -44,14 +44,15 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert abs(record['t'] - time.time()) < 60          # the write time is not a string and not a date
     assert record['search_id']
     assert record['steps'][0] == {'text': 'check the rollout in prod', 'lexical': 'db_query',
-                                  'lexical_score': 1.7, 'affinity_moved': False, 'weak': True,
-                                  'verdict': 'none',      # weight 1.7 is below the weak/found floor
+                                  'lexical_score': 1.7, 'confidence': 5.0,
+                                  'affinity_moved': False, 'weak': True,
+                                  'verdict': 'none',      # confidence 5% is below the found floor
                                   'cache': 'miss', 'memory': 'none',
                                   'choices': [_choice('db_query')], 'ambiguous': False}
     assert record['steps'][1]['affinity_moved'] is True
     assert record['steps'][1]['choices'] == [_choice('logs_count')]
     assert record['steps'][2] == {'text': 'write a comment in Jira', 'lexical': None, 'lexical_score': None,
-                                  'affinity_moved': False, 'weak': True,
+                                  'confidence': None, 'affinity_moved': False, 'weak': True,
                                   'verdict': 'none',      # no findings at all
                                   'cache': 'miss', 'memory': 'none',
                                   'choices': [], 'ambiguous': False}
@@ -73,8 +74,9 @@ def test_flat_record_is_one_step_holding_the_query():
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_FLAT
     assert record['query'] == 'take a page screenshot'
     assert record['steps'] == [{'text': 'take a page screenshot', 'lexical': 'browser_capture_shot',
-                                'lexical_score': None, 'affinity_moved': False, 'weak': True,
-                                'verdict': 'weak',        # the fake top carries no weight — no reason to trust it
+                                'lexical_score': None, 'confidence': None,
+                                'affinity_moved': False, 'weak': True,
+                                'verdict': 'weak',        # the fake top carries no confidence — no reason to trust it
                                 'cache': 'miss', 'memory': 'none',
                                 'choices': [_choice('browser_capture_shot'), _choice('browser_open')],
                                 'ambiguous': False}]
@@ -84,8 +86,8 @@ def test_flat_record_is_one_step_holding_the_query():
 
 def test_ambiguous_search_lists_its_choices():
     """A close top and runner-up are ambiguous: the step lists them with the lead marker."""
-    hits = [{'name': 'first', 'weight': 30.0, 'coverage': 1.0},
-            {'name': 'second', 'weight': 25.0, 'coverage': 1.0}]
+    hits = [{'name': 'first', 'weight': 30.0, 'coverage': 1.0, 'confidence': 100.0},
+            {'name': 'second', 'weight': 25.0, 'coverage': 1.0, 'confidence': 100.0}]
 
     journal.tool_find_journal_flat('choose a page tool', hits)
 
@@ -104,7 +106,7 @@ def test_empty_flat_search_still_writes_its_query():
     record, = journal.tool_find_journal_load()
 
     assert record['steps'] == [{'text': 'an unclear query', 'lexical': None, 'lexical_score': None,
-                                'affinity_moved': False, 'weak': True,
+                                'confidence': None, 'affinity_moved': False, 'weak': True,
                                 'verdict': 'none', 'cache': 'miss', 'memory': 'none',
                                 'choices': [], 'ambiguous': False}]
 
@@ -123,8 +125,8 @@ def test_weak_search_is_remembered_as_a_miss():
 
 def test_one_word_query_reads_the_verdict_by_the_lead():
     """The journal counts the query's content words itself: the same rows read `weak` for a one-word query and `confident` for a two-word one — there the cover promises nothing, here it promises all."""
-    tied = [{'name': 'widget_box', 'weight': 30.0, 'coverage': 1.0},
-            {'name': 'widget_store', 'weight': 28.0, 'coverage': 1.0}]
+    tied = [{'name': 'widget_box', 'weight': 30.0, 'coverage': 1.0, 'confidence': 100.0},
+            {'name': 'widget_store', 'weight': 28.0, 'coverage': 1.0, 'confidence': 100.0}]
 
     journal.tool_find_journal_flat('widget', tied)
     journal.tool_find_journal_flat('widget box', tied)
@@ -135,16 +137,16 @@ def test_one_word_query_reads_the_verdict_by_the_lead():
     assert two['steps'][0]['verdict'] == 'confident'    # both words wholly covered — another matter
 
 
-def test_verdict_follows_the_weight_floor_setting(tmp_path, monkeypatch):
+def test_verdict_follows_the_confidence_floor_setting(tmp_path, monkeypatch):
     """The journal writes the verdict through the same settings the hook reads: raising
-    `search.found_min_weight` turns the same hit from confident to not found, and an explicit
+    `search.found_min_percent` turns the same hit from confident to not found, and an explicit
     weak band below it writes weak."""
-    hits = [{'name': 'browser_capture', 'weight': 10.0, 'coverage': 1.0}]
-    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '5.0')
+    hits = [{'name': 'browser_capture', 'weight': 10.0, 'coverage': 1.0, 'confidence': 10.0}]
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_PERCENT', '5.0')
     journal.tool_find_journal_flat('capture a page screenshot', hits)
-    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '20.0')
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_PERCENT', '20.0')
     journal.tool_find_journal_flat('capture a page screenshot', hits)
-    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '5.0')
+    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', '5.0')
     journal.tool_find_journal_flat('capture a page screenshot', hits)
 
     low, high, band = journal.tool_find_journal_load()
@@ -160,12 +162,12 @@ def test_step_fields_survive_junk():
                                                   'reranker_score': 'not a number', 'affinity_moved': 'yes'}])
 
     steps = journal.tool_find_journal_load()[0]['steps']
-    empty = {'text': '', 'lexical': None, 'lexical_score': None,
+    empty = {'text': '', 'lexical': None, 'lexical_score': None, 'confidence': None,
              'affinity_moved': False, 'weak': False, 'verdict': 'confident',
              'cache': 'miss', 'memory': 'none', 'choices': [], 'ambiguous': False}
 
     assert steps[0] == empty and steps[1] == empty       # not a dict — a step without a shape, but the line is there
-    assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'lexical_score': None,
+    assert steps[2] == {'text': '42', 'lexical': 'b_tool', 'lexical_score': None, 'confidence': None,
                         'affinity_moved': True, 'weak': False,
                         'verdict': 'confident', 'cache': 'miss', 'memory': 'none',
                         'choices': [], 'ambiguous': False}

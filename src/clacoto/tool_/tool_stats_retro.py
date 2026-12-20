@@ -739,7 +739,7 @@ def _retro_nearest(query: str) -> str:
 
     `tool_find_score` ranks the inventories with the SAME scorer `tool_find` uses — one ranker,
     no second similarity engine. The top hit must be a confident answer by `tool_find_weak` over
-    the one weight floor (`search.found_min_weight`): the candidate reads "improve <tool>".
+    the one confidence floor (`search.found_min_percent`): the candidate reads "improve <tool>".
     """
     from clacoto.tool_.tool_find import tool_find_query_groups, tool_find_weak  # noqa: PLC0415
     top = _retro_nearest_detail(query)[0:1]

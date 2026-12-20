@@ -46,7 +46,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
     monkeypatch.setenv('TOOL_MISSING_FILE', str(tmp_path / 'missing.jsonl'))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
-    for name in ('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT',
+    for name in ('CLACOTO_SEARCH_FOUND_MIN_PERCENT', 'CLACOTO_SEARCH_WEAK_MIN_PERCENT',
                  'CLACOTO_SEARCH_AMBIGUOUS_MARGIN', 'CLACOTO_SEARCH_CHOICES_K'):
         monkeypatch.delenv(name, raising=False)
     return root

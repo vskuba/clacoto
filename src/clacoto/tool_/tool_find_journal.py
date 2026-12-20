@@ -65,8 +65,8 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
             search the same query (it is also the text of the single step).
         kind: `TOOL_FIND_JOURNAL_KIND_CHAIN` or `TOOL_FIND_JOURNAL_KIND_FLAT` — the kind of search.
         steps: the search steps — a list of dicts; the choice fields are taken from each
-            (`text`, `lexical`, `lexical_score`, `affinity_moved`, `weak`, `verdict`, `cache`,
-            `memory`, `choices`, `ambiguous`), the extra is dropped, the missing — empty. An
+            (`text`, `lexical`, `lexical_score`, `confidence`, `affinity_moved`, `weak`, `verdict`,
+            `cache`, `memory`, `choices`, `ambiguous`), the extra is dropped, the missing — empty. An
             empty list still writes a record: the search happened, the output did not. The record
             also carries record-level `cache`/`memory` aggregated from the steps and the flattened
             `choices` for the agent.
@@ -306,26 +306,27 @@ def _journal_note(record: dict) -> None:
 def _step_of(step) -> dict:
     """One step of the record: the choice fields; the extra — pass by, a missing field — empty."""
     step = step if isinstance(step, dict) else {}
+    confidence = _score_of(step.get('confidence'))
     verdict = str(step.get('verdict') or '')
     if verdict not in ('confident', 'weak', 'none'):
-        score = _score_of(step.get('lexical_score'))
         fallback = ('none' if step.get('reranker_none')
                     else 'weak' if step.get('weak') else 'confident')
-        if score is None:
+        if confidence is None:
             verdict = fallback
         else:
             try:
                 from clacoto.tool_.tool_find_score import tool_find_score_floor_verdict
-                verdict = tool_find_score_floor_verdict(score, fallback)
+                verdict = tool_find_score_floor_verdict(confidence, fallback)
             except Exception:                               # noqa: BLE001 — a record without a verdict must still be written
                 verdict = 'weak' if step.get('weak') else 'confident'
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
             'lexical_score': _score_of(step.get('lexical_score')),
+            'confidence': confidence,
             'affinity_moved': bool(step.get('affinity_moved')),
             'weak': verdict != 'confident',
             # the verdict of the top hit — `tool_find_score_confidence` over the step's findings; a step
-            # built without one is clamped to the same weight floors, and a step without a weight keeps
-            # the honest half of it from the `weak` flag
+            # built without one is clamped to the same confidence percent floors, and a step without
+            # a confidence keeps the honest half of it from the `weak` flag
             'verdict': verdict,
             # search memory M3, M4: the result-cache status of the step ('hit' | 'miss') and the
             # memory it read ('trusted' | 'similar' | 'draft' | 'none'); an old caller without
@@ -343,6 +344,7 @@ def _chain_step(step) -> dict:
     plan = _plan_of(str(step.get('text') or ''), found, verdict)
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
+            'confidence': _score_of(top.get('confidence')),
             'affinity_moved': bool(step.get('moved')),
             'weak': verdict != 'confident', 'verdict': verdict,
             'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
@@ -357,6 +359,7 @@ def _flat_step(query: str, hits, weak=None, cache='miss', memory='none') -> dict
     plan = _plan_of(str(query or ''), hits, verdict)
     return {'text': str(query or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
+            'confidence': _score_of(top.get('confidence')),
             'affinity_moved': False,
             'weak': verdict != 'confident', 'verdict': verdict,
             'cache': str(cache or 'miss'), 'memory': str(memory or 'none'),

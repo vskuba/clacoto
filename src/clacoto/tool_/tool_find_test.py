@@ -868,7 +868,7 @@ def test_semantic_needed_weighs_the_gate():
     strong = [_rec(f'g_{n}', f'g_/g_{n}.py') for n in range(3)]
     assert not tool_find_semantic_needed(strong)              # the card is full and confident — we spare the model
     assert tool_find_semantic_needed(strong[:2])              # a half-empty card — the top-up tops up
-    shy = [dict(hit, coverage=0.2, weight=1.0) for hit in strong]
+    shy = [dict(hit, coverage=0.2, weight=1.0, confidence=10.0) for hit in strong]
     assert tool_find_semantic_needed(shy)                     # there is no confidence — the top-up is called
     assert tool_find_semantic_needed(strong, forced=True)     # an explicit call does not argue with the threshold
     assert tool_find_semantic_needed([], forced=True)         # and on an empty output too
@@ -1179,7 +1179,7 @@ def _rec(name, where, weight=30.0):
     """A shared-layer hit record — the form `tool_find()` returns."""
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
-            'score': weight, 'coverage': 1.0, 'weight': weight}
+            'score': weight, 'coverage': 1.0, 'weight': weight, 'confidence': 100.0}
 
 
 def _tools_site(tmp_path, version='1.2.3'):

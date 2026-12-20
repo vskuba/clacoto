@@ -62,7 +62,7 @@ def test_bench_lazy_gate_covers_both_branches():
     rows = tool_find_bench(
         flat=[('сильный', 'good'), ('слабый', 'weak')], chains=[],
         find=lambda query, **_: [_hit('good')] * 3 if query == 'сильный'
-        else [_hit('bad', coverage=0.2)])
+        else [_hit('bad', coverage=0.2, confidence=10.0)])
     strong, weak = rows
     assert strong['ok'] and not strong['weak_path']
     assert weak['ok'] and weak['weak_path']
@@ -158,7 +158,7 @@ def test_bench_cli_help_prints_usage(capsys):
     assert 'usage' in capsys.readouterr().out
 
 
-def _hit(name, coverage=0.9):
-    """A hit of the search-record shape: a name, coverage and a weight above the found floor."""
+def _hit(name, coverage=0.9, confidence=100.0):
+    """A hit of the search-record shape: a name, coverage and a confidence above the found floor."""
     return {'kind': 'func', 'where': f'acme_/{name}.py', 'name': name, 'coverage': coverage,
-            'weight': 30.0}
+            'weight': 30.0, 'confidence': confidence}

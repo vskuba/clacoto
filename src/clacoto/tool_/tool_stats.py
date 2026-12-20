@@ -459,7 +459,7 @@ TOOL_STATS_SLOT_WAIT_BORN = '2026-12-19'
 # Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
 TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
 TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # override from the environment or the project .env.local
-# The search-log verdict marks come from the search's own verdict (`search.found_min_weight`);
+# The search-log verdict marks come from the search's own verdict (`search.found_min_percent`);
 # `_tool_stats_search_verdict` below reads the field and keeps no second score floor.
 
 # The HTML page belongs to a renderer extension (rule 6: the base discovers it through the
@@ -1644,8 +1644,8 @@ def _tool_stats_search_verdict(event: dict) -> str:
     Search: search log verdict, confident weak none mark, classify a find hit confidence.
 
     A zero-hit search is a miss ('none'). When the event carries an explicit `verdict`
-    (confident/weak/none) it wins — the search wrote it through the one weight floor
-    (`search.found_min_weight`). An old event without a verdict and with no hits is already
+    (confident/weak/none) it wins — the search wrote it through the one confidence floor
+    (`search.found_min_percent`). An old event without a verdict and with no hits is already
     `none`; with hits it is 'weak' when the old `weak` flag says so, otherwise 'unknown' (a
     yellow ?, never a confident ✓). There is no second score floor here.
     """

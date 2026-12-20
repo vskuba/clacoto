@@ -5,11 +5,11 @@ Search: find scoring kernel, confidence verdict thresholds, query word match gro
 
 Every entry point of the search needs the same three things and nothing else: how a query becomes
 comparable words (`_tokens`, `_stem`, the Russian → English map and its fold
-`tool_find_score_translate_ru`), how a hit's weight and coverage become a verdict
-(`tool_find_score_confidence` over the thresholds below), and which records are tests or
-the search itself (`_is_test`, `tool_find_score_is_self`). The weight floors are settings
-(`search.found_min_weight`, `search.weak_min_weight`), read lazily through
-`tool_find_score_weight_floors` so every consumer uses one source of truth. The leaf imports
+`tool_find_score_translate_ru`), how a hit's weight and coverage become a normalized confidence
+percent and then a verdict (`tool_find_score_confidence` over the thresholds below), and which
+records are tests or the search itself (`_is_test`, `tool_find_score_is_self`). The confidence
+floors are settings (`search.found_min_percent`, `search.weak_min_percent`), read lazily through
+`tool_find_score_percent_floors` so every consumer uses one source of truth. The leaf imports
 nothing from `clacoto` at import time — so the hub (`tool_find`), the journal, the hook, the
 statistics and any future consumer may take them at the top level without closing a circle back
 to the hub.
@@ -80,13 +80,15 @@ TOOL_FIND_RU_EN_FILE = Path(__file__).resolve().parent / 'tool_find_ru_en.txt'
 TOOL_FIND_WEAK = 0.8            # match quality below which the output is called weak: a finding covering
                                 # most word groups but not the query whole is a starting point, not an answer
 
-# The weight floors are NOT constants here: they are the settings `search.found_min_weight`
-# (default 25.0) and `search.weak_min_weight` (default 0.0 — no weak band). Both the hook and
-# the journal call `tool_find_score_confidence`, so the setting outranks everything. The old
-# 5.0 confident floor showed a ✓ for the owner's reported top weight 24.65; 25.0 is the round
-# equivalent on the measured scale (median shown weight 13.78, q75 24.61; no English query in
-# the observed journal reached 80). A weak band, when a reader sets 0 < weak < found, puts the
-# range [weak, found) into the yellow `?`; below it the search is a miss.
+# The confidence floors are NOT constants here: they are the settings `search.found_min_percent`
+# (default 80.0 — a percent of the perfect hit for this query) and `search.weak_min_percent`
+# (default 0.0 — no weak band). Both the hook and the journal call
+# `tool_find_score_confidence`, so the setting outranks everything. A raw weight grows with the
+# query length: 25.0 called the one-word "precheck" (weight 5.8, the right tool) not found. The
+# normalized percent compares the top hit with the weight a perfect hit would get for the same
+# query — every query term in its strongest field, the same project/deprecated/avoid boosts and
+# full coverage. A weak band, when a reader sets 0 < weak < found, puts [weak, found) into the
+# yellow `?`; below it the search is a miss.
 #
 # The confident verdict, unlike `weak`, is about the **top** hit, not the whole output — it
 # is what the shows journal records and the console line marks. A green check promises "this
@@ -103,16 +105,17 @@ TOOL_FIND_CONFIDENT_SOLO_MARGIN = 1.1    # a one-word query: the lead a full-cov
 TOOL_FIND_CONFIDENT_COVERAGE = TOOL_FIND_WEAK   # the words of the query covered — the same honest line as `weak`
 
 # The settings keys and the weak-band sentinel: 0.0 — no weak band, everything below the found
-# floor is a miss (the owner's default: a low weight says "not found", not a timid "maybe").
-TOOL_FIND_SCORE_FOUND_SETTING = 'search.found_min_weight'
-TOOL_FIND_SCORE_WEAK_SETTING = 'search.weak_min_weight'
+# floor is a miss (the owner's default: a low confidence says "not found", not a timid "maybe").
+TOOL_FIND_SCORE_FOUND_SETTING = 'search.found_min_percent'
+TOOL_FIND_SCORE_WEAK_SETTING = 'search.weak_min_percent'
 TOOL_FIND_SCORE_WEAK_BAND_OFF = 0.0
+TOOL_FIND_SCORE_PERCENT_MAX = 100.0
 
 
-def tool_find_score_found_min_weight() -> float:
-    """The found floor: env `CLACOTO_SEARCH_FOUND_MIN_WEIGHT` over the setting over 25.0.
+def tool_find_score_found_min_percent() -> float:
+    """The found floor: env `CLACOTO_SEARCH_FOUND_MIN_PERCENT` over the setting over 80.0.
 
-    Search: search weight floor setting, found minimum weight, threshold below which not found
+    Search: search confidence floor setting, found minimum percent, threshold below which not found
 
     The setting row in `config_/config_setting.py` is the one declaration; this accessor is the
     one reader every consumer calls. A non-numeric env falls back to the declared default.
@@ -121,10 +124,10 @@ def tool_find_score_found_min_weight() -> float:
     return float(config_setting_get(TOOL_FIND_SCORE_FOUND_SETTING))
 
 
-def tool_find_score_weight_floors() -> tuple[float, float]:
-    """The `(weak_min, found_min)` weight floors of the search verdict.
+def tool_find_score_percent_floors() -> tuple[float, float]:
+    """The `(weak_min, found_min)` percent floors of the search verdict.
 
-    Search: search weight floors, weak floor and found floor, verdict weight thresholds
+    Search: search confidence floors, weak floor and found floor, verdict percent thresholds
 
     `weak_min` never exceeds `found_min`: a weak band equal to or above the found floor is
     closed (`found_min`), so a reader that raises the found floor never gets an accidental
@@ -138,29 +141,76 @@ def tool_find_score_weight_floors() -> tuple[float, float]:
     return weak, found
 
 
-def tool_find_score_floor_verdict(weight, verdict: str = '') -> str:
-    """Clamp a stored verdict to the configured weight floors.
+def tool_find_score_floor_verdict(confidence, verdict: str = '') -> str:
+    """Clamp a stored verdict to the configured confidence percent floors.
 
-    Search: clamp verdict to weight floor, not found below threshold, verdict by weight
+    Search: clamp verdict to confidence floor, not found below threshold, verdict by confidence percent
 
-    A numeric weight below the weak floor is `none`, below the found floor is `weak`; at or
+    A numeric confidence below the weak floor is `none`, below the found floor is `weak`; at or
     above the found floor a stored coverage/margin `weak` stays weak and a stored `confident`
-    stays confident — a stored `none` with a real weight was the old floor's word, so lowering
-    the setting promotes it to `confident`. A missing or non-numeric weight leaves a stored
+    stays confident — a stored `none` with a real confidence was the old floor's word, so lowering
+    the setting promotes it to `confident`. A missing or non-numeric confidence leaves a stored
     verdict alone; no stored verdict means `weak` — never a ✓ without a number. This is the one
     clamp the hook uses for old records and the journal uses for direct callers.
     """
     stored = verdict if verdict in ('confident', 'weak', 'none') else ''
     try:
-        w = float(weight)
+        value = float(confidence)
     except (TypeError, ValueError):
         return stored or 'weak'
-    weak_min, found_min = tool_find_score_weight_floors()
-    if w < weak_min:
+    weak_min, found_min = tool_find_score_percent_floors()
+    if value < weak_min:
         return 'none'
-    if w < found_min:
+    if value < found_min:
         return 'weak'
     return stored if stored in ('confident', 'weak') else 'confident'
+
+
+def tool_find_score_perfect_weight(rarities, strongest_field: float) -> float:
+    """The weight a perfect hit would get for this query: every term in its strongest field.
+
+    Search: perfect hit weight for query, normalized confidence denominator, strongest field weight
+
+    The query terms are the rarity-weighted match groups the ranker already counted. A perfect
+    hit covers every group in the strongest field (the largest `TOOL_FIND_WEIGHT`, `search`),
+    so its score is `strongest_field * sum(rarities)`; the project/deprecated/avoid boosts are
+    the same as the hit being judged and cancel in `tool_find_score_percent`.
+    """
+    try:
+        field_weight = float(strongest_field)
+    except (TypeError, ValueError):
+        return 0.0
+    if field_weight <= 0:
+        return 0.0
+    total = 0.0
+    for value in rarities or ():
+        try:
+            rarity = float(value)
+        except (TypeError, ValueError):
+            continue
+        if rarity > 0:
+            total += rarity
+    return field_weight * total
+
+
+def tool_find_score_percent(weight, perfect_weight) -> float:
+    """The confidence of a hit as a clamped 0–100 percent of the perfect hit for its query.
+
+    Search: normalized confidence percent, hit weight over perfect weight, percent confidence score
+
+    A missing or non-positive perfect weight cannot promise a match — `0.0`. The percent is
+    clamped to the 0–100 range; the ranker stores it on every hit, and
+    `tool_find_score_confidence` remains the one law that turns it into a verdict.
+    """
+    try:
+        value = float(weight)
+        perfect = float(perfect_weight)
+    except (TypeError, ValueError):
+        return 0.0
+    if perfect <= 0:
+        return 0.0
+    percent = TOOL_FIND_SCORE_PERCENT_MAX * value / perfect
+    return round(max(0.0, min(TOOL_FIND_SCORE_PERCENT_MAX, percent)), 2)
 
 # --- the record predicates: which records are the search's own ---
 
@@ -171,12 +221,12 @@ TOOL_FIND_SELF = 'tool_/tool_find.py'
 
 
 def tool_find_score_confidence(found: list[dict], words: int = 0) -> tuple[str, float | None]:
-    """The verdict of the top hit: `confident` / `weak` / `none`, and its weight.
+    """The verdict of the top hit: `confident` / `weak` / `none`, and its confidence percent.
 
     Search: is the top hit confident, verdict of a search top, confident weak none ranking verdict
 
-    The weight floor is `search.found_min_weight` (default 25.0), and the weak band below it
-    is `search.weak_min_weight` (default 0.0 — off): below the weak floor the verdict is
+    The confidence floor is `search.found_min_percent` (default 80.0), and the weak band below
+    it is `search.weak_min_percent` (default 0.0 — off): below the weak floor the verdict is
     `none` (a miss), in the band — `weak`, at or above the found floor the top leaves no
     doubt if either the matched words cover the query (`TOOL_FIND_CONFIDENT_COVERAGE`) — with
     one exception: a one-word query (`words == 1`) is covered wholly by every hit that
@@ -184,22 +234,42 @@ def tool_find_score_confidence(found: list[dict], words: int = 0) -> tuple[str, 
     `TOOL_FIND_CONFIDENT_SOLO_MARGIN`. Or the top stands on partial coverage no thinner than
     `TOOL_FIND_CONFIDENT_MIN_COVERAGE` with a lead of `TOOL_FIND_CONFIDENT_MARGIN` over the
     runner-up. A thin cover, a tie, a lonely word — a candidate, not an answer: `weak`; with no
-    findings — `none`. The verdict is computed where the search is shown (the journal write),
-    so the hook, the console line, the statistics and the memory read one number, not two
-    guesses. `words` is the number of content words in the query, 0 when the caller does not
-    know it — then the one-word rule simply never speaks.
+    findings — `none`. The confidence is the top weight over the weight a perfect hit would get
+    for the same query, clamped 0–100 (`tool_find_score_percent`); the verdict is computed
+    where the search is shown (the journal write), so the hook, the console line, the statistics
+    and the memory read one number, not two guesses. `words` is the number of content words in
+    the query, 0 when the caller does not know it — then the one-word rule simply never speaks.
     """
     rows = [row for row in (found or []) if isinstance(row, dict)]
     if not rows:
         return 'none', None
     top = rows[0]
+    confidence = None
+    try:
+        confidence = float(top.get('confidence'))
+    except (TypeError, ValueError):
+        confidence = None
+    if confidence is not None:
+        confidence = max(0.0, min(TOOL_FIND_SCORE_PERCENT_MAX, confidence))
+    if confidence is None:
+        try:
+            perfect = float(top.get('perfect_weight'))
+        except (TypeError, ValueError):
+            perfect = 0.0
+        if perfect > 0:
+            confidence = tool_find_score_percent(top.get('weight'), perfect)
+    if confidence is None:
+        verdict = str(top.get('verdict') or '')
+        if verdict in ('confident', 'weak', 'none'):
+            return verdict, None
+        return 'weak', None        # a record without a normalized confidence — no honest number about it
     try:
         weight = float(top.get('weight'))
     except (TypeError, ValueError):
-        return 'weak', None        # a record the scorer never touched — no honest number about it
-    floor_verdict = tool_find_score_floor_verdict(weight)
+        weight = confidence
+    floor_verdict = tool_find_score_floor_verdict(confidence)
     if floor_verdict != 'confident':
-        return floor_verdict, weight
+        return floor_verdict, confidence
     try:
         covered = float(top.get('coverage'))
     except (TypeError, ValueError):
@@ -213,11 +283,11 @@ def tool_find_score_confidence(found: list[dict], words: int = 0) -> tuple[str, 
     alone = runner_up is not None and runner_up > 0
     if covered >= TOOL_FIND_CONFIDENT_COVERAGE:
         if words == 1 and alone and weight < TOOL_FIND_CONFIDENT_SOLO_MARGIN * runner_up:
-            return 'weak', weight  # the cover proves nothing for one word — only the lead decides
-        return 'confident', weight
+            return 'weak', confidence  # the cover proves nothing for one word — only the lead decides
+        return 'confident', confidence
     if covered >= TOOL_FIND_CONFIDENT_MIN_COVERAGE and (not alone or weight >= TOOL_FIND_CONFIDENT_MARGIN * runner_up):
-        return 'confident', weight
-    return 'weak', weight
+        return 'confident', confidence
+    return 'weak', confidence
 
 
 def tool_find_score_query_groups(query: str) -> list[tuple[str, ...]]:

@@ -629,7 +629,7 @@ class ToolFindProject(ABC):
                                       tool_usage_key, tool_usage_log)
         keys = list(dict.fromkeys(key for key in (tool_usage_key(hit) for hit in hits) if key))[:TOOL_USAGE_HITS]
         # Quality by coverage — now the field of every record, the local rows included. The
-        # verdict is the shared one: the weight floor, coverage and lead, never a second rule.
+        # verdict is the shared one: the confidence floor, coverage and lead, never a second rule.
         best = max((hit.get('coverage', 0.0) for hit in hits), default=0.0)
         top = float((hits[0] if hits else {}).get('weight') or 0.0)
         verdict, _weight = tool_find_confidence(hits, words=len(tool_find_query_groups(query)))

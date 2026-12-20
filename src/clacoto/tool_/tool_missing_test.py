@@ -89,7 +89,7 @@ def test_journal_miss_lands_in_registry(tmp_path, monkeypatch):
     """A flat-search miss: the journal wrote a line and appended the registry at the same place."""
     monkeypatch.setattr(missing, 'claude_session_transcript_path', lambda session, cwd='': '')
 
-    assert journal.tool_find_journal_flat('something rare', [{'name': 'a_tool', 'weight': 1.0}])
+    assert journal.tool_find_journal_flat('something rare', [{'name': 'a_tool', 'weight': 1.0, 'confidence': 5.0}])
 
     row, = _registry(tmp_path / 'missing.jsonl')
     assert row['step'] == 'something rare' and row['session'] == 's-1'

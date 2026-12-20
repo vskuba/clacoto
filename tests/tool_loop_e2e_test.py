@@ -233,6 +233,9 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     """The loop: miss -> memory -> retro signals -> mature decision -> ask -> tool -> found/run."""
     sb = Sandbox(tmp_path / 'e2e')
     sb.audit_env(monkeypatch)
+    # The loop mechanics, not the default confidence floor: this scenario's project tools
+    # sit in the 60–75% band that the owner's 80% default calls a weak candidate.
+    sb.settings({'search.found_min_percent': 60.0})
     from clacoto.clacoto.clacoto_extensions import clacoto_extensions_usage_signal_providers
     from clacoto.config_.config_retro import config_retro_channels_get
     from clacoto.tool_.tool_stats import tool_stats_model

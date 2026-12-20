@@ -2,8 +2,8 @@
 Missing-tool candidates: weak searches counted, clustered and ranked — what to build next.
 
 The `tool_usage` journal marks searches whose output the search itself did not trust
-(`weak`: the shared verdict in `tool_find_score`, driven by the one weight floor
-`search.found_min_weight` and the coverage/lead rules). A raw list of such queries says nothing:
+(`weak`: the shared verdict in `tool_find_score`, driven by the one confidence floor
+`search.found_min_percent` and the coverage/lead rules). A raw list of such queries says nothing:
 one intent asked ten times in ten wordings looks like ten different lines. Here the weak
 queries are normalized (case, punctuation, Russian and English stop words, stemming and
 the synonym table — the very folding `tool_find` searches by), near-duplicates are grouped

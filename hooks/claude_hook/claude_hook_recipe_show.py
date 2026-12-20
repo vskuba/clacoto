@@ -19,27 +19,28 @@ The hook is a show, not a gate:
 Message shape (up to `RECIPE_SHOW_MAX_RECIPES` recipes, up to `MESSAGE_MAX_LINES` lines each):
 
     Recipe: "check the rollout on prod, then look at the errors in the logs"
-    1. "check the rollout on prod" → logs_rollout ✓ (w 13.3)
-    2. "look at the errors in the logs" → logs_count ↺ ✓ → logs_errors ✓ (w 11.9; 0.88)
+    1. "check the rollout on prod" → logs_rollout ✓ (82%)
+    2. "look at the errors in the logs" → logs_count ↺ ✓ → logs_errors ✓ (78%; 0.88)
     📒 saved recipe found: … (similarity 0.42)
 
 Flat search — one query without steps, one line:
 
-    Search: "capture a page screenshot" → browser_capture_shot ✓ (w 13.3)
+    Search: "capture a page screenshot" → browser_capture_shot ✓ (82%)
       1. browser_capture_shot — take a page screenshot — run: cct clacoto.tool_.browser_capture_shot
       2. browser_click — click an element — run: cct clacoto.tool_.browser_click
       pick one of these and run it, or reply that none fits
 
 The start — on a new line (after "PostToolUse:Bash says:"), without a badge: the terminal font
 does not draw emojis. Signs: `→` orange; the tool name of the lexical pick — green; `✓` green —
-the final tool of a **confident** step: the journal said the top hit weighs enough to be trusted
-(`verdict: confident`, the one `search.found_min_weight` floor); `?` yellow — the step is
-**weak**: a candidate was shown but its weight or lead does not answer the query, the mark
-promises nothing; a numeric top weight below the found floor says `→ not found ⚠` (yellow),
-never a ✓ — the tool name is not named as an answer; when the search found nothing at all the
+the final tool of a **confident** step: the journal said the top hit has enough confidence
+(`verdict: confident`, the one `search.found_min_percent` floor); `?` yellow — the step is
+**weak**: a candidate was shown but its confidence or lead does not answer the query, the mark
+promises nothing; a numeric confidence below the found floor says `→ not found ⚠` (yellow),
+never a ✓ — the closest tool is named only inside `(closest: …)`; when the search found nothing at all the
 line ends with "nothing found" in red, without any check — a checkmark on an empty answer lies;
-`↺` — the step was reshuffled by connection with neighbors; `(w 13.3)` — the weight of the top
-finding, the same number the ranked list shows; for a saved recipe only the top is shown (title
+`↺` — the step was reshuffled by connection with neighbors; `(82%)` — the confidence of the top
+finding, normalized to the perfect hit for the query; below the found floor the tail names the
+closest tool as `(closest: web_drive_eval 41%)`; for a saved recipe only the top is shown (title
 and similarity), its steps — in the recipes journal itself. A weak or ambiguous search lists
 the numbered choices and the same block rides in `hookSpecificOutput.additionalContext` for the
 agent. The output is cut — what got parsed, that is shown. The color is dimmed by
@@ -72,13 +73,13 @@ _TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # the tool name — in or
 _TOOL_FINAL = '\ue007'                                  # the final tool of the step — in green
 _CHECK_WEAK = '\ue008'                                  # the weak final — a candidate was shown, the query was not answered
 _NOTHING = '\ue009'                                     # the empty answer — "nothing found", in red
-_NOT_FOUND = '\ue00a'                                   # below the weight floor — "not found ⚠", in yellow
+_NOT_FOUND = '\ue00a'                                   # below the confidence floor — "not found ⚠", in yellow
 _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN),
           _CHECK_WEAK: ('?', RECIPE_SHOW_YELLOW)}
 HEADER_MAX_CHARS = 110          # the header — one terminal line
 LABEL_MAX_CHARS = 70            # the step text in the message line
 NOTHING_TEXT = 'nothing found'                         # the search found nothing at all — a red line, no check
-NOT_FOUND_TEXT = 'not found ⚠'                         # the top is below the weight floor — never a check
+NOT_FOUND_TEXT = 'not found ⚠'                         # the top is below the confidence floor — never a check
 
 
 def claude_hook_recipe_show(event: dict) -> dict:
@@ -118,20 +119,22 @@ def claude_hook_recipe_show_step_parts(step: dict) -> list:
     ANSI (`_step_marks`), the HTML report — in CSS classes, so the coloring does not drift apart.
 
     Args:
-        step: the show journal step (`lexical`, `lexical_score`, `affinity_moved`, `verdict`).
+        step: the show journal step (`lexical`, `lexical_score`, `confidence`, `affinity_moved`,
+            `verdict`).
 
     Returns:
         list: `(view, text)` pairs; views: `arrow`, `tool_final`, `check_final`, `check_weak`,
-        `nothing`, `not_found`, `plain` (spaces, weight, "↺").
+        `nothing`, `not_found`, `plain` (spaces, confidence, "↺").
 
     ⚠ The order and spaces of the parts repeat the hook line byte for byte after painting:
     change the view — only here, otherwise the terminal and the report will show different things.
     The mark of the final tool reads the step's **verdict** (`tool_find_confidence`, written into
     the journal): `confident` — the green `✓`, `weak` — the yellow `?` (a candidate, not an
-    answer), `none` — below the weight floor the line says `not found ⚠` without naming an
-    answer, and an empty answer stays the red "nothing found" without any check. A numeric weight
-    is always clamped by the current setting, so a stored verdict from an older floor cannot keep
-    a ✓; a record without a weight falls back to the `weak` flag (`✓` or `?`).
+    answer), `none` — below the confidence floor the line says `not found ⚠` and names the
+    closest tool only inside `(closest: …)`, while an empty answer stays the red "nothing found"
+    without any check. A numeric confidence is always clamped by the current setting, so a
+    stored verdict from an older floor cannot keep a ✓; a record without a confidence keeps its
+    stored verdict, or falls back to the `weak` flag (`✓` or `?`).
         Search: recipe steps split into parts, chain of a recipe
     """
     lexical = str(step.get('lexical') or '')
@@ -271,12 +274,12 @@ def _pending_and_context(session: str, shown: list) -> list:
 
 
 def _step_marks(step: dict) -> str:
-    """The step choice signs: what the lexical search found, the verdict and the weight.
+    """The step choice signs: what the lexical search found, the verdict and the confidence.
 
     The lexical choice — the final tool in green for a confident step; the verdict of the top
     hit — the last mark: `confident` — green `✓`, `weak` — yellow `?`: a candidate was shown but
     the query was not answered; `none` with a candidate — yellow `not found ⚠`, no check, and with
-    no candidate — "nothing found" in red. `(w 13.3)` — the weight of the top finding. `↺` — the
+    no candidate — "nothing found" in red. `(82%)` — the confidence of the top finding. `↺` — the
     step was reshuffled by connection with neighbors. Neither choice nor score — "— nothing found".
     """
     out = []
@@ -321,37 +324,44 @@ def _score_of(record: dict, field: str):
 
 
 def _verdict_of(step: dict) -> str:
-    """The verdict of the step's top hit: `confident` / `weak` / `none`, clamped by the weight floor.
+    """The verdict of the step's top hit: `confident` / `weak` / `none`, clamped by the confidence floor.
 
-    The stored `verdict` is the journal's word, but the weight is the number the owner's
-    `search.found_min_weight` setting names: a numeric `lexical_score` below the weak floor is
+    The stored `verdict` is the journal's word, but the confidence is the number the owner's
+    `search.found_min_percent` setting names: a numeric `confidence` below the weak floor is
     `none`, in the weak band below the found floor it is `weak`, and at or above the found floor
     the stored coverage/margin verdict stands — raising the setting immediately turns old
-    records into not found, lowering it revives an old `none` with a real weight. A record
-    without a numeric weight keeps its stored verdict, or falls back to the `weak` flag
+    records into not found, lowering it revives an old `none` with a real confidence. A record
+    without a numeric confidence keeps its stored verdict, or falls back to the `weak` flag
     (`✓` or `?`): the empty answer always carries its verdict.
     """
     verdict = str(step.get('verdict') or '')
     if verdict not in ('confident', 'weak', 'none'):
         verdict = 'weak' if step.get('weak') else 'confident'
-    weight = _score_of(step, 'lexical_score')
-    if weight is None:
+    confidence = _score_of(step, 'confidence')
+    if confidence is None:
         return verdict
     try:
         from clacoto.tool_.tool_find_score import tool_find_score_floor_verdict    # the layer: at call time
-        return tool_find_score_floor_verdict(weight, verdict)
+        return tool_find_score_floor_verdict(confidence, verdict)
     except Exception:                                       # noqa: BLE001 — a broken layer must not break the show
         return verdict
 
 
 def _weight_tail(step: dict) -> str:
-    """The tail of the line: the weight of the top finding, `(w 13.3)`.
+    """The tail of the line: the confidence of the top finding, `(82%)` or `(closest: tool 41%)`.
 
-    The number the ranked list shows for the same row: the check mark promises with a figure,
-    not by look alone. A record without a weight has no tail.
+    The normalized percent is the number the check mark promises with; below the found floor the
+    line names the closest tool only inside this tail, so it does not read as the answer. A
+    record without a confidence has no percent; an old record still names its closest tool when
+    one was recorded.
     """
-    weight = _score_of(step, 'lexical_score')
-    return f' (w {weight:g})' if weight is not None else ''
+    lexical = str(step.get('lexical') or '')
+    verdict = _verdict_of(step)
+    confidence = _score_of(step, 'confidence')
+    percent = f' {confidence:.0f}%' if confidence is not None else ''
+    if verdict == 'none':
+        return f' (closest: {lexical}{percent})' if lexical else ''
+    return f' ({confidence:.0f}%)' if confidence is not None else ''
 
 
 def _cut(lines: list) -> list:

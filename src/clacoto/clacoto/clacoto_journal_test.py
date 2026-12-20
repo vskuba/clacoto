@@ -288,8 +288,8 @@ def test_find_journal_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr(time, 'time', lambda: fixed)
     monkeypatch.setattr('clacoto.tool_.tool_find_journal.uuid.uuid4',
                         lambda: type('U', (), {'hex': '0123456789abcdef0123'})())
-    step = {'text': 'q', 'lexical': 'x_.x_y', 'lexical_score': 1.0, 'affinity_moved': False,
-            'weak': False, 'verdict': 'confident'}
+    step = {'text': 'q', 'lexical': 'x_.x_y', 'lexical_score': 1.0, 'confidence': 100.0,
+            'affinity_moved': False, 'weak': False, 'verdict': 'confident'}
     norm = dict(step, cache='miss', memory='none', choices=[], ambiguous=False)
     assert tool_find_journal_add('q', 'flat', [step], saved_recipe=None, path=str(legacy))
     expected = {'t': fixed, 'session': 's1', 'cwd': os.getcwd(), 'kind': 'flat', 'query': 'q',
@@ -375,7 +375,7 @@ def test_reader_cutover_equivalence_scripted_dual_write(tmp_path, monkeypatch):
     clock[0] += 1
     tool_usage_log('find', 'app', query='paint fence', hits=['a_.a_x'], n=1, best=1.0, weak=False)
     clock[0] += 1
-    tool_find_journal_flat('paint fence', [{'name': 'a_.a_x', 'weight': 1.0}],
+    tool_find_journal_flat('paint fence', [{'name': 'a_.a_x', 'weight': 1.0, 'confidence': 5.0}],
                            saved_recipe={'title': 'fence recipe', 'similarity': 0.8})
     clock[0] += 1
     miss_step = {'text': 'send a fax', 'lexical': None, 'lexical_score': None, 'reranker': None,

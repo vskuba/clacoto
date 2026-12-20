@@ -340,7 +340,7 @@ def _chain_step_verdict(step: dict) -> str:
 
     An explicit `verdict` wins; a step with no tool is a miss ('none'); an old step with the
     `weak` flag is weak, and a scoreless old step without the flag stays 'unknown' (a yellow ?,
-    never a ✓) — the verdict comes from the one `search.found_min_weight`, no second floor.
+    never a ✓) — the verdict comes from the one `search.found_min_percent`, no second floor.
     """
     step = step if isinstance(step, dict) else {}
     verdict = step.get('verdict')

@@ -67,7 +67,7 @@ from clacoto.tool_.tool_find_journal import tool_find_journal_load
 
 # The search-log verdict marks mirror the PostToolUse show hook: a confident exact match is a green
 # ✓, a found-but-not-confident hit a yellow ?, a miss pale-pink "nothing found". The one threshold
-# is `search.found_min_weight` in `tool_find_score`; this module keeps no second score floor —
+# is `search.found_min_percent` in `tool_find_score`; this module keeps no second confidence floor —
 # an event without an explicit verdict stays '?' (unknown) or weak, never a confident ✓.
 
 # ── the ONE bucketing place (day keys and the rolling-24 h hour keys, model 21) ────────────────
