@@ -13,6 +13,7 @@ import time
 
 import pytest
 
+from clacoto.config_.config_setting import config_setting_set
 import clacoto.tool_.tool_stats_retro as rs
 
 _ROOT = '/srv/work/proj-a'
@@ -225,6 +226,26 @@ def test_universal_rows_are_dropped_for_a_public_user(monkeypatch):
     assert out['counts']['active'] == 0 and out['counts']['new_create'] == 0
     monkeypatch.setattr(rs, '_retro_universal_active', lambda: True)
     assert rs._retro_drop_universal(dict(report))['decisions'] == report['decisions']
+
+
+# — maintainer mode: the universal scope --
+
+
+def test_new_tool_spanning_projects_is_universal(tmp_path):
+    """With maintainer mode on, a new tool spanning projects is a universal layer tool."""
+    checkout = tmp_path / 'universal'
+    (checkout / '.git').mkdir(parents=True)
+    (checkout / 'universal_tools.json').write_text('{"marker": true}')
+    assert config_setting_set({'loop.universal_checkout': str(checkout)})['ok']
+    scope = rs._retro_scope('', 'rotate a scanned pdf page', ['alpha', 'beta'])
+    assert scope == {'kind': 'layer', 'name': '', 'path': ''}
+
+
+def test_public_user_collapses_a_spanning_tool_to_a_project(tmp_path):
+    """Without maintainer mode a spanning new tool collapses to a project scope."""
+    assert config_setting_set({'loop.universal_checkout': ''})['ok']
+    scope = rs._retro_scope('', 'rotate a scanned pdf page', ['alpha', 'beta'])
+    assert scope == {'kind': 'project', 'name': 'alpha', 'path': ''}
 
 
 def _find(t, query, hits=(), n=1, weak=True, session='s1', project='proj-a', best=0.0):

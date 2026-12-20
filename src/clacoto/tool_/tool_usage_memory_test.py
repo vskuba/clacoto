@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from clacoto.config_.config_setting import config_setting_set
 import clacoto.tool_.tool_find as find
 import clacoto.tool_.tool_find_memory as mem
 # the roots law (which layer a search falls back to) lives in its own leaf now
@@ -204,6 +205,10 @@ def test_drafts_need_three_repeats_for_create(proj):
 
 def test_create_place_follows_the_tool_new_rule(proj, tmp_path):
     """The create place follows tool-new: a project tie → project, clearly generic → layer, doubt → project."""
+    checkout = tmp_path / 'universal'
+    (checkout / '.git').mkdir(parents=True)
+    (checkout / 'universal_tools.json').write_text('{"marker": true}', encoding='utf-8')
+    assert config_setting_set({'loop.universal_checkout': str(checkout)})['ok']
     layer = tmp_path / 'layer'
     (layer / 'docs').mkdir(parents=True)
     (layer / 'docs' / 'guide.md').write_text('guide', encoding='utf-8')

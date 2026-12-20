@@ -1,13 +1,15 @@
-"""The creation hook: ask about matured PROJECT tool candidates at a turn end.
+"""The creation hook: ask about matured tool candidates at a turn end.
 
-Search: creation hook project tool candidates, Stop hook ask hourly, matured create decisions,
-tool-new nudge, loop settings.
+Search: creation hook tool candidates, Stop hook ask hourly, matured create decisions,
+tool-new nudge, loop settings, universal tool candidates.
 
 A Stop hook runs this at a turn end, never mid-task. It is throttled per project session by
 `loop.ask_every` minutes and `loop.daily_max` questions per local day, honours `loop.quiet_hours`,
-and offers only matured CREATE decisions whose suggestion is PROJECT scope — a universal candidate
-is never offered (the dashboard is its place). On a question the reason hands the current agent
-the ready task text and the tool-new rule; the hook only asks, the agent follows its own rules.
+and offers matured CREATE decisions. For a public user (no `loop.universal_checkout`) only PROJECT
+candidates are offered. In maintainer mode a matured UNIVERSAL candidate is also offered — the ask
+names the universal-tools checkout and the agent works there on a new branch. On a question the
+reason hands the current agent the ready task text and the tool-new rule; the hook only asks, the
+agent follows its own rules.
 """
 import fcntl
 import json
@@ -15,7 +17,8 @@ import os
 import time
 from pathlib import Path
 
-from clacoto.config_.config_retro import (config_retro_matured_create, config_retro_quiet_now)
+from clacoto.config_.config_retro import (config_retro_matured_create, config_retro_matured_universal,
+                                          config_retro_quiet_now)
 from clacoto.config_.config_setting import config_setting_get
 from clacoto.tool_.tool_usage import (tool_usage_synthetic_origin, _synthetic_origin_env)
 from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
@@ -26,6 +29,7 @@ from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISION_CREATE,
                                                 tool_usage_decisions_task)
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_load
 from clacoto.tool_.tool_find_roots import tool_find_roots_git_toplevel
+from clacoto.tool_.tool_loop_universal import tool_loop_universal_mode
 
 # The throttle state outside any repository; read at call time so a temporary HOME redirects it.
 TOOL_LOOP_ASK_STATE = '~/.cache/clacoto/usage/loop-asks.json'
@@ -74,24 +78,45 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         report = tool_usage_decisions(events, inventory, signals, decisions_state, days=0,
                                       scope='project', light=False, projects={project})
         min_weight = float(config_setting_get('loop.min_weight', default=1.0))
-        candidates = [
-            decision for decision in report.get('decisions') or []
-            if decision.get('kind') == TOOL_USAGE_DECISION_CREATE
-            and (decision.get('suggest') or {}).get('scope') == 'project'
-            and (decision.get('suggest') or {}).get('name')
-            and config_retro_matured_create(decision)
-            and float(decision.get('weight') or 0) >= min_weight
-        ]
+        mode = tool_loop_universal_mode()
+        universal_active = bool(mode['enabled'] and mode['valid'])
+        checkout = mode['checkout']
+        candidates = []
+        for decision in report.get('decisions') or []:
+            if decision.get('kind') != TOOL_USAGE_DECISION_CREATE:
+                continue
+            suggest = decision.get('suggest') or {}
+            scope = str(suggest.get('scope') or '')
+            if scope == 'project':
+                matured = config_retro_matured_create(decision)
+            elif scope == 'universal' and universal_active:
+                matured = config_retro_matured_universal(decision)
+            else:
+                continue
+            if suggest.get('name') and matured and float(decision.get('weight') or 0) >= min_weight:
+                candidates.append(decision)
         if not candidates:
             return {}
         top = candidates[0]
+        top_scope = str((top.get('suggest') or {}).get('scope') or 'project')
         name = str((top.get('suggest') or {}).get('name') or top.get('key') or 'a new tool')
         count = len(candidates)
-        question = (f'{count} project tool candidate{"s" if count != 1 else ""} ready — '
-                    f'create a project tool for {name}? yes / later / never')
-        reason = (question + '\nAsk the user first. On yes, follow the tool-new skill (tool + '
-                  'test + lint + found-check, commit only with the user\'s consent) and use '
-                  'this task:\n\n' + tool_usage_decisions_task(top))
+        plural = 's' if count != 1 else ''
+        if top_scope == 'universal':
+            question = (f'{count} universal tool candidate{plural} ready — create a universal '
+                        f'tool {name} in {checkout}? yes / later / never')
+            instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + test + '
+                           'lint + found-check) in the universal-tools checkout, on a new branch '
+                           'there, and use this task:')
+        else:
+            question = (f'{count} project tool candidate{plural} ready — create a project tool '
+                        f'for {name}? yes / later / never')
+            instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + test + '
+                           'lint + found-check, commit only with the user\'s consent) and use '
+                           'this task:')
+        reason = question + '\n' + instruction + '\n\n' + tool_usage_decisions_task(top)
+        if mode['enabled'] and not mode['valid']:
+            reason = mode['warning'] + '\n\n' + reason
         asks.append(now)
         state[session] = {'last_t': now, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
                           'decisions': [d.get('id') for d in candidates[:5]]}

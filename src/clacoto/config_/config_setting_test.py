@@ -309,7 +309,9 @@ def test_the_base_rows_are_the_seams_the_card_named():
                          'loop.daily_max', 'loop.min_weight', 'loop.quiet_hours',
                          'loop.create_min_occurrences', 'loop.create_min_sessions',
                          'loop.create_min_days', 'loop.improve_min_occurrences',
-                         'loop.archive_days'}
+                         'loop.archive_days', 'loop.universal_checkout',
+                         'loop.universal_min_occurrences', 'loop.universal_min_sessions',
+                         'loop.universal_min_days'}
     assert rows['memory.similarity'].env == 'CLACOTO_MEMORY_SIMILARITY'
     assert rows['memory.similarity'].default == 0.70
     assert rows['search.found_min_percent'].env == 'CLACOTO_SEARCH_FOUND_MIN_PERCENT'
@@ -340,6 +342,10 @@ def test_the_base_rows_are_the_seams_the_card_named():
     assert rows['loop.create_min_days'].default == 2
     assert rows['loop.improve_min_occurrences'].default == 3
     assert rows['loop.archive_days'].default == 30
+    assert rows['loop.universal_checkout'].default == ''
+    assert rows['loop.universal_min_occurrences'].default == 0
+    assert rows['loop.universal_min_sessions'].default == 0
+    assert rows['loop.universal_min_days'].default == 0
 
 
 def test_search_percent_floors_follow_env_over_setting_over_default(tmp_path, monkeypatch):

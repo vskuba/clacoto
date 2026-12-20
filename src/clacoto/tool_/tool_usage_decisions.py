@@ -1426,6 +1426,7 @@ def _suggest_name_place(query: str, projects: int) -> dict:
     namespace folder. No object word remains — the suggestion is omitted rather than invented
     (no `task_task` / `count_error_issu` nonsense).
     """
+    from clacoto.tool_.tool_loop_universal import tool_loop_universal_active
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
 
     objects = [t for t in sorted(tool_usage_weak_tokens(query))
@@ -1434,7 +1435,9 @@ def _suggest_name_place(query: str, projects: int) -> dict:
         return {}
     namespace = objects[0]
     name = '_'.join(objects[:3])
-    universal = projects >= 2
+    # A need that spans projects is universal only in maintainer mode; for a public user the
+    # scope collapses to a project tool (the mode check lives in one place, tool_loop_universal).
+    universal = projects >= 2 and tool_loop_universal_active()
     place = (f'src/clacoto/{namespace}_/{name}.py' if universal
              else f'.clacoto/tools/{namespace}_/{name}.py')
     return {'name': name, 'place': place, 'scope': 'universal' if universal else 'project',

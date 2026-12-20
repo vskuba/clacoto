@@ -6,6 +6,7 @@ import os
 import subprocess
 from datetime import datetime, timezone
 
+from clacoto.config_.config_setting import config_setting_set
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
     TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions, tool_usage_decisions_decide,
@@ -256,7 +257,9 @@ def test_weight_knobs_are_configurable():
     assert _by_kind(report, TOOL_USAGE_DECISION_CREATE)[0]['weight'] == 14.0          # 4 + 10
 
 
-def test_suggested_name_and_place_project_vs_universal():
+def test_suggested_name_and_place_project_vs_universal(tmp_path):
+    """Maintainer mode on: a single-project need stays project, a cross-project need goes universal."""
+    _universal_checkout_on(tmp_path)
     one = _by_kind(_report(_weak_pair(), light=False), TOOL_USAGE_DECISION_CREATE)[0]
     assert one['suggest']['scope'] == 'project'
     assert one['suggest']['place'].startswith('.clacoto/tools/')
@@ -627,6 +630,16 @@ def _report(events, inventory=None, signals=None, state=None, **kw):
 
 def _by_kind(report, kind):
     return [d for d in report['decisions'] if d['kind'] == kind]
+
+
+def _universal_checkout_on(tmp_path):
+    """Turn maintainer mode on: a minimal valid universal-tools checkout (git dir + marker)."""
+    checkout = tmp_path / 'universal'
+    (checkout / '.git').mkdir(parents=True)
+    (checkout / 'universal_tools.json').write_text('{"marker": true}', encoding='utf-8')
+    assert config_setting_set({'loop.universal_checkout': str(checkout)})['ok']
+
+
 def _git_tool(root, stem, born):
     """A tracked tool file in a fresh git repo, first committed at the fixed time `born`."""
     root.mkdir(parents=True)

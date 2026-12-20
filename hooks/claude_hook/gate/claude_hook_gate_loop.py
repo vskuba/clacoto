@@ -1,10 +1,12 @@
-"""Stop hook: offer matured project tool candidates at a turn end, at most hourly.
+"""Stop hook: offer matured tool candidates at a turn end, at most hourly.
 
-Search: creation hook Stop gate, project tool candidate ask, tool-new nudge hook.
+Search: creation hook Stop gate, project tool candidate ask, universal tool candidate ask,
+tool-new nudge hook.
 
 The work is `tool_loop_creation_nudge` (settings-driven, failure-soft); this module is the thin
 hook floor and the `HOOK` card. It blocks the stop with a short yes / later / never question and
-the ready task, never mid-task and never for a universal candidate.
+the ready task, never mid-task. For a public user only project candidates are offered; in
+maintainer mode a matured universal candidate is also offered, naming the universal-tools checkout.
 """
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
         'valve': 'CLAUDE_GATE_LOOP_PASS'}

@@ -264,7 +264,13 @@ def tool_usage_memory_place(record, root, bases=None, inventory=None) -> dict:
     (`src/clacoto/`); in doubt — project. A record whose Look references a project file (or whose Do
     names a project tool) is tied; a record with only layer-side references is generic; a record with
     no Look at all cannot prove universality, so it stays project. `{}` when no valid name forms.
+
+    The universal scope exists only in maintainer mode (`loop.universal_checkout` set to a valid
+    checkout); for a public user a generic record collapses to a project tool (the check lives in
+    tool_loop_universal).
     """
+    from clacoto.tool_.tool_loop_universal import tool_loop_universal_active
+
     # the decisions tile owns the naming rule and contributes it to the table; no silent miss:
     # without the tile the naming rule is absent, and an absent provider fails like the old
     # failed import did rather than quietly returning no suggestion.
@@ -275,7 +281,7 @@ def tool_usage_memory_place(record, root, bases=None, inventory=None) -> dict:
     namespace = name.split('_')[0]
     scope = 'project'
     look = [str(x) for x in record.look if str(x).strip()]
-    if look and not _memory_project_tie(record, root, bases):
+    if look and not _memory_project_tie(record, root, bases) and tool_loop_universal_active():
         scope = 'universal'
     place = (f'src/clacoto/{namespace}_/{name}.py' if scope == 'universal'
              else f'.clacoto/tools/{namespace}_/{name}.py')

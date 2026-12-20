@@ -842,18 +842,49 @@ def _retro_scope(tool: str, text: str, projects: list, root: str = '', prop=None
     extension, one project; a name the floors do not carry (a tool that moved away or died)
     gets `scope?`, not a guess. A new tool takes the scope its source card proposed when the
     proposal is sound (`_retro_scope_prop`), else the evidence rule (`tool_stats_retro_propose`).
+
+    A public user has no universal scope: a new tool that would span projects (a 'layer' verdict)
+    collapses to a project tool, named for the first concrete project in the evidence; the improve
+    rows are floor-determined and untouched, and `scope?` stays `scope?`.
     """
+    from clacoto.tool_.tool_loop_universal import tool_loop_universal_active  # noqa: PLC0415
+
     if tool:
         kind, who, path = _retro_where(tool, root)
         if kind:
             return {'kind': kind, 'name': who, 'path': path}
         return {'kind': '?', 'name': '', 'path': ''}
+    kind, who = '', ''
     if isinstance(prop, dict):
         ok = _retro_scope_prop(prop.get('scope'), projects)
         if ok:
-            return {'kind': ok[0], 'name': ok[1], 'path': ''}
-    kind, who = tool_stats_retro_propose(projects, text)
+            kind, who = ok
+    if not kind:
+        kind, who = tool_stats_retro_propose(projects, text)
+    if kind == 'layer' and not tool_loop_universal_active():
+        kind, who = 'project', _retro_project_representative(projects)
     return {'kind': kind, 'name': who, 'path': ''}
+
+
+def _retro_project_representative(projects: list) -> str:
+    """The first concrete project in the evidence, for a collapsed project verdict.
+
+    Search: representative project name, collapsed scope project chip.
+
+    A 'layer' verdict collapses to a project tool for a public user; the chip needs a project to
+    name. The shared buckets (layer, legacy, other, unknown) are machinery, not a concrete home, so
+    a real project in the evidence order speaks; with none, the first label stands in.
+    """
+    first = ''
+    for project in projects or []:
+        name = str(project or '').strip()
+        if not name:
+            continue
+        if name not in TOOL_STATS_RETRO_BUCKET_LABELS:
+            return name
+        if not first:
+            first = name
+    return first
 
 
 def _retro_scope_prop(scope, projects) -> tuple | None:

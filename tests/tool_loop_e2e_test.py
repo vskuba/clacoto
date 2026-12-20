@@ -86,7 +86,7 @@ class Sandbox:
 
     def write_tool_agent(self):
         self.tool_agent.write_text(
-            '"""A fake subagent that turns the ready task into a real project tool."""\n'
+            '"""A fake subagent that turns the ready task into a real project or universal tool."""\n'
             'import os\n'
             'import re\n'
             'import subprocess\n'
@@ -104,8 +104,8 @@ class Sandbox:
             '        name = line.split(":", 1)[1].strip()\n'
             'if not name or not re.fullmatch(r"[a-z][a-z0-9_]*", name):\n'
             '    raise SystemExit(f"bad tool name: {name!r}")\n'
-            'if not place.startswith(".clacoto/tools/") or not place.endswith(".py"):\n'
-            '    raise SystemExit(f"bad project tool place: {place!r}")\n'
+            'if not (place.startswith(".clacoto/tools/") or place.startswith("src/clacoto/")) or not place.endswith(".py"):\n'
+            '    raise SystemExit(f"bad tool place: {place!r}")\n'
             'target = root / place\n'
             'if target.stem != name:\n'
             '    raise SystemExit(f"place stem does not match the tool name: {place!r} vs {name!r}")\n'
@@ -290,7 +290,8 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
                      DAY1 + 18 * 60, 's1')
     assert silent.returncode == 0
 
-    # 3. A mature UNIVERSAL candidate is visible in the report but the Stop hook never offers it.
+    # 3. A mature candidate is visible in the report; the Stop hook offers it as a project tool
+    #    (ordinary mode: the universal scope collapses to a project tool, no universal offer).
     layer_file = WORKTREE / 'src' / 'clacoto' / 'clacoto' / 'clacoto_retro.py'
     note = ('Outcome: Export the weekly sales chart to PNG\n'
             'Kind: own-code\n'
@@ -305,9 +306,11 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
         'gate/claude_hook_gate_loop.py',
         {'hook_event_name': 'Stop', 'session_id': 'u1', 'cwd': str(sb.project)},
         DAY1 + 22 * 60, 'u1')
-    assert universal_probe.returncode == 0
+    assert universal_probe.returncode == 2, universal_probe.stderr
+    assert 'project tool candidate' in universal_probe.stderr
+    assert 'create a project tool for' in universal_probe.stderr
     asks_file = sb.home / '.cache' / 'clacoto' / 'usage' / 'loop-asks.json'
-    assert not asks_file.exists() or 'u1' not in json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
+    assert asks_file.exists() and 'u1' in json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     sb.settings({'loop.create_min_occurrences': 3, 'loop.create_min_sessions': 2,
                  'loop.create_min_days': 2, 'loop.min_weight': 1.0})
 
@@ -347,10 +350,10 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     assert target['occurrences'] == 4 and target['sessions'] == 2 and target['days'] == 2
     assert target['projects'] == 1 and target['weight'] >= 1.0
     assert report['scope'] == 'project' and report['archive_days'] == 30
-    # The universal memory candidate is visible in the report but was never offered by Stop.
-    universal = [d for d in creates
-                 if (d.get('suggest') or {}).get('scope') == 'universal']
-    assert universal and 'weekly sales chart' in universal[0]['title'].lower()
+    # The chart candidate collapses to a project tool in ordinary mode; nothing universal is offered.
+    chart = [d for d in creates if 'weekly sales chart' in d['title'].lower()]
+    assert chart and chart[0]['suggest']['scope'] == 'project'
+    assert not [d for d in creates if (d.get('suggest') or {}).get('scope') == 'universal']
 
     # Only the core retro store feeds these signals; no extension provider is installed.
     assert clacoto_extensions_usage_signal_providers() == []
@@ -454,6 +457,11 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     assert rows, tools_section['items']['tools']
     row = next(iter(rows.values()))
     assert row['git'] is True and row['added'] == commit_ts and row['commits'] == [commit_ts]
+    # Ordinary mode: the retro section carries no universal candidates widget or layout slot.
+    retro = next(section for section in model['sections'] if section['id'] == 'retro')
+    assert not [w for w in retro['widgets'] if w['id'] in ('universal', 'universal_list')]
+    assert all('universal_list' not in value for value in retro['layout'].values()
+               if isinstance(value, list))
 
     # 10. Shown-not-run improve needs three shows over a mature window; the hook's default is 3.
     show = sb.cct('find', 'demo idle', now=DAY1 + 45 * 60, session='m1')
@@ -578,6 +586,55 @@ def test_dsh_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_pat
                          if section['id'] == 'retro')
     day_bucket = retro_section['data']['2026-12-20']['acme']
     assert day_bucket['records'] == 3, retro_section['data']
+
+
+def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypatch):
+    """Maintainer mode: a universal-shaped need is offered as a universal tool in the checkout."""
+    sb = Sandbox(tmp_path / 'maintainer')
+    sb.audit_env(monkeypatch)
+
+    # A universal-tools checkout with the marker.
+    checkout = tmp_path / 'universal'
+    (checkout / '.git').mkdir(parents=True)
+    (checkout / 'universal_tools.json').write_text('{"marker": true}', encoding='utf-8')
+    sb.settings({'loop.universal_checkout': str(checkout),
+                 'loop.create_min_occurrences': 2, 'loop.create_min_sessions': 1,
+                 'loop.create_min_days': 1, 'loop.min_weight': 0.0})
+
+    # A universal-shaped need: a generic look that is not project-tied.
+    layer_file = WORKTREE / 'src' / 'clacoto' / 'clacoto' / 'clacoto_retro.py'
+    note = ('Outcome: Export the weekly sales chart to PNG\n'
+            'Kind: own-code\n'
+            'Do: write the chart export by hand\n'
+            f'Look: {layer_file}\n')
+    note_run = sb.cct('find', '--note', 'export the weekly sales chart to png', note, now=DAY1)
+    assert note_run.returncode == 0, note_run.stderr
+
+    # The report classifies the need as a universal tool.
+    report = sb.decisions(DAY1 + 60)
+    creates = [d for d in report['decisions'] if d['kind'] == 'create']
+    chart = [d for d in creates if 'weekly sales chart' in d['title'].lower()]
+    assert chart and chart[0]['suggest']['scope'] == 'universal'
+
+    # The Stop hook offers the universal tool, naming the checkout.
+    asked = sb.hook('gate/claude_hook_gate_loop.py',
+                    {'hook_event_name': 'Stop', 'session_id': 'm1', 'cwd': str(sb.project)},
+                    DAY1 + 90, 'm1')
+    assert asked.returncode == 2
+    reason = asked.stderr
+    assert 'universal tool candidate' in reason
+    assert str(checkout) in reason
+    assert 'create a universal tool' in reason
+
+    # An invalid checkout path warns once and stays project-only.
+    sb.settings({'loop.universal_checkout': str(tmp_path / 'not-a-checkout')})
+    probe = sb.hook('gate/claude_hook_gate_loop.py',
+                    {'hook_event_name': 'Stop', 'session_id': 'm2', 'cwd': str(sb.project)},
+                    DAY1 + 120, 'm2')
+    assert probe.returncode == 2
+    probe_reason = probe.stderr
+    assert 'staying project-only' in probe_reason
+    assert 'create a project tool for' in probe_reason
 
 
 def _retro_answer(query):
