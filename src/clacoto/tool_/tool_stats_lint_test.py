@@ -7,9 +7,10 @@ import pytest
 
 from clacoto.tool_ import tool_stats_lint as tsl
 from clacoto.tool_.tool_stats import tool_stats_kpi_value, tool_stats_model
-from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 
-NOW = tool_stable_test_clock_now()
+# A fixed local noon: the fixtures sit at NOW - 3600 (11:00 the same day) and at whole-day
+# offsets, so the day buckets never depend on the wall clock or the timezone of the run.
+NOW = time.mktime((2026, 12, 21, 12, 0, 0, 0, 0, -1))
 
 
 def test_latest_run_wins_within_a_day():
