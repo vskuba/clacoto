@@ -158,6 +158,72 @@ def test_cache_hit_reuses_unchanged(transcripts, tmp_path):
     assert changed[id(find)]['kind'] == 'web'
 
 
+def test_cache_incremental_append_reads_new_lines_only(transcripts, tmp_path, monkeypatch):
+    """An append updates the cached offset and merges new actions without re-reading old bytes."""
+    path = transcripts('s1', [_use('Edit', NOW - 3500)])
+    cache = str(tmp_path / 'outcomes.json')
+    find = _find('q', [], NOW - 3600)
+    first = O.tool_find_outcome_collect([find], cache_path=cache)
+    assert first[id(find)]['kind'] == 'own_code'
+    before = json.loads(open(cache, encoding='utf-8').read())[path]
+    assert before['v'] == 2 and before['offset'] == os.path.getsize(path)
+    starts = []
+    real_scan = O._outcome_scan
+
+    def _scan(path_arg, start, prior):
+        starts.append(start)
+        return real_scan(path_arg, start, prior)
+
+    monkeypatch.setattr(O, '_outcome_scan', _scan)
+    with open(path, 'ab') as out:
+        out.write((json.dumps(_use('WebFetch', NOW - 3400)) + '\n').encode('utf-8'))
+    os.utime(path, (NOW + 1, NOW + 1))
+    changed = O.tool_find_outcome_collect([find], cache_path=cache)
+    assert changed[id(find)]['kind'] == 'own_code'      # the old Edit still wins over the Web
+    assert starts == [before['offset']]                   # only the appended bytes were scanned
+    after = json.loads(open(cache, encoding='utf-8').read())[path]
+    assert after['offset'] == os.path.getsize(path)
+    assert len(after['actions']) == 2
+
+
+def test_cache_rewrite_falls_back_to_a_full_read(transcripts, tmp_path):
+    """A replaced transcript (shorter or with changed bytes) is read from byte zero."""
+    path = transcripts('s1', [_use('Edit', NOW - 3500), _use('Bash', NOW - 3400, {'command': 'ls'})])
+    cache = str(tmp_path / 'outcomes.json')
+    find = _find('q', [], NOW - 3600)
+    assert O.tool_find_outcome_collect([find], cache_path=cache)[id(find)]['kind'] == 'own_code'
+    transcripts('s1', [_use('WebFetch', NOW - 3500)])      # truncated replacement
+    os.utime(path, (NOW + 1, NOW + 1))
+    assert O.tool_find_outcome_collect([find], cache_path=cache)[id(find)]['kind'] == 'web'
+    record = json.loads(open(cache, encoding='utf-8').read())[path]
+    assert record['offset'] == os.path.getsize(path)
+    assert record['actions'] == [[NOW - 3500, 'web']]
+
+
+def test_cache_partial_line_waits_for_its_completion(transcripts, tmp_path):
+    """A trailing line without a newline is not consumed until the append completes it."""
+    path = transcripts('s1', [_use('Edit', NOW - 3500)])
+    cache = str(tmp_path / 'outcomes.json')
+    find = _find('q', [], NOW - 3600)
+    assert O.tool_find_outcome_collect([find], cache_path=cache)[id(find)]['kind'] == 'own_code'
+    second = json.dumps(_use('WebFetch', NOW - 3400)) + '\n'
+    cut = len(second) // 2
+    with open(path, 'ab') as out:
+        out.write(second[:cut].encode('utf-8'))
+    first_read = O.tool_find_outcome_collect([find], cache_path=cache)
+    assert first_read[id(find)]['kind'] == 'own_code'
+    record = json.loads(open(cache, encoding='utf-8').read())[path]
+    assert record['offset'] == os.path.getsize(path) - cut   # the partial line is not consumed
+    assert len(record['actions']) == 1
+    with open(path, 'ab') as out:
+        out.write(second[cut:].encode('utf-8'))
+    completed = O.tool_find_outcome_collect([find], cache_path=cache)
+    assert completed[id(find)]['kind'] == 'own_code'
+    final = json.loads(open(cache, encoding='utf-8').read())[path]
+    assert final['offset'] == os.path.getsize(path)
+    assert len(final['actions']) == 2
+
+
 def test_no_finds_empty(tmp_path):
     """No find events — an empty map and no cache file written."""
     cache = str(tmp_path / 'outcomes.json')

@@ -20,6 +20,8 @@ import hashlib
 import json
 import os
 import re
+import time
+from pathlib import Path
 
 from clacoto.config_.config_retro import (CONFIG_RETRO_CHANNEL_FIELD, CONFIG_RETRO_OUT_ENV,
                                              config_retro_channel_match, config_retro_channels_error,
@@ -175,13 +177,67 @@ def clacoto_retro_hash(normalized: dict) -> str:
     return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 
 
+# The resolved channel list is read once per tool call by the retro classifier; the same
+# settings file and plugin registry stay in force for a whole transcript scan, so the resolution
+# (settings parse, entry-point discovery, sidecar reads) is memoized briefly. The key carries the
+# function identities so tests that monkeypatch a source see their own answer immediately.
+_CLACOTO_RETRO_CHANNELS_CACHE = {}
+_CLACOTO_RETRO_CHANNELS_TTL = 60.0
+
+
+def _plugin_registry_path() -> Path:
+    """The installed-plugins registry path the extension discovery reads."""
+    from clacoto.clacoto.clacoto_extensions import CLAUDE_SETTINGS_DIR_ENV  # noqa: PLC0415
+    base = os.environ.get(CLAUDE_SETTINGS_DIR_ENV) or os.path.join(os.path.expanduser('~'), '.claude')
+    return Path(base) / 'plugins' / 'installed_plugins.json'
+
+
+def _settings_path() -> Path:
+    """The settings file path, mirroring `config_setting_path` without naming it on the face."""
+    from clacoto.config_.config_setting import CLACOTO_SETTINGS_FILE_ENV  # noqa: PLC0415
+    override = str(os.environ.get(CLACOTO_SETTINGS_FILE_ENV, '') or '').strip()
+    if override:
+        return Path(os.path.expandvars(os.path.expanduser(override)))
+    return Path(os.path.expanduser('~/.config/clacoto/settings.json'))
+
+
+def _clacoto_retro_channels_signature() -> tuple:
+    """The cache key of the resolved channels: sources, file stamps and monkeypatched identities."""
+    from clacoto.clacoto import clacoto_extensions as _extensions  # noqa: PLC0415
+    from clacoto.clacoto import clacoto_stats_sections as _sections  # noqa: PLC0415
+    from clacoto.config_ import config_setting as _config_setting  # noqa: PLC0415
+    stamps = []
+    for path in (_settings_path(), _plugin_registry_path()):
+        try:
+            stat = path.stat()
+            stamps.append((str(path), stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            stamps.append((str(path), None, None))
+    return (
+        id(config_retro_channels_get),
+        id(_clacoto_retro_extension_channels),
+        id(_config_setting.config_setting_get),
+        id(_extensions.clacoto_extensions),
+        id(_sections._plugin_retro_channels),
+        id(_sections._plugin_sidecars),
+        tuple(stamps),
+    )
+
+
 def _clacoto_retro_channels_get() -> list:
     """The owner's configured channels followed by extension-declared channels.
 
     The owner's `retro.channels` rows come first; an extension row with a duplicate name loses.
     Extension rows come from the `clacoto.extensions` registrations and the installed plugins'
-    sidecar, so a plugin starts catching its answers without a Settings edit.
+    sidecar, so a plugin starts catching its answers without a Settings edit. Resolution is
+    memoized briefly: the weekly transcript scan asks this once per shell tool use.
     """
+    signature = _clacoto_retro_channels_signature()
+    now = time.monotonic()
+    cached = _CLACOTO_RETRO_CHANNELS_CACHE.get('entry')
+    if cached and cached['signature'] == signature \
+            and now - cached['at'] < _CLACOTO_RETRO_CHANNELS_TTL:
+        return list(cached['rows'])
     rows = list(config_retro_channels_get())
     seen = {row['name'] for row in rows}
     for channel in _clacoto_retro_extension_channels():
@@ -190,7 +246,8 @@ def _clacoto_retro_channels_get() -> list:
             continue
         rows.append(norm)
         seen.add(norm['name'])
-    return rows
+    _CLACOTO_RETRO_CHANNELS_CACHE['entry'] = {'signature': signature, 'rows': rows, 'at': now}
+    return list(rows)
 
 
 def _clacoto_retro_channel_command_match(command: str, tool: str = 'Bash') -> bool:

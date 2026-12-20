@@ -101,6 +101,26 @@ def test_extension_channels_are_appended_and_the_owner_wins_a_duplicate(monkeypa
                        'in': r'^ext-toy\s', 'out_field': 'prompt'}
 
 
+def test_channel_resolution_is_memoized_and_invalidated(monkeypatch):
+    """The resolved channels are reused across calls and re-resolved when the source changes."""
+    _channels([{'name': 'native', 'tool': 'Agent', 'out': '', 'in': '',
+                'out_field': 'prompt'}])
+    calls = []
+    monkeypatch.setattr(R, '_clacoto_retro_extension_channels',
+                        lambda: calls.append(1) or [{'name': 'toy', 'tool': 'Bash',
+                                                     'out': '^toy', 'in': '^toy'}])
+    first = R._clacoto_retro_channels_get()
+    second = R._clacoto_retro_channels_get()
+    assert [row['name'] for row in first] == ['native', 'toy']
+    assert [row['name'] for row in second] == ['native', 'toy']
+    assert len(calls) == 1                      # the second call is served from the cache
+    monkeypatch.setattr(R, '_clacoto_retro_extension_channels',
+                        lambda: calls.append(2) or [])
+    third = R._clacoto_retro_channels_get()
+    assert [row['name'] for row in third] == ['native']
+    assert len(calls) == 2
+
+
 def test_entry_point_retro_channels_reach_the_channel_reader(monkeypatch):
     """A pip-mode clacoto.extensions registration contributes its channels to the retro reader."""
     import importlib.metadata

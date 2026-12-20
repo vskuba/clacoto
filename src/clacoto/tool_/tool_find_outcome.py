@@ -38,6 +38,7 @@ before any storage (design P6, `docs/search_memory.md`).
 Self-contained: the classification, the kinds and the transcript action reader live here so the
 stats search log (and, later, the search itself) import one source of truth.
 """
+import hashlib
 import json
 import os
 from datetime import datetime
@@ -65,6 +66,8 @@ TOOL_FIND_OUTCOME_AFFINITY_HITS = 3
 TOOL_FIND_OUTCOME_CACHE = '~/.cache/clacoto/stats-outcomes.json'
 # Bound the cached actions per transcript so a long session cannot grow the cache without limit.
 TOOL_FIND_OUTCOME_ACTIONS_CAP = 4000
+# Bytes hashed at the start and at the cached offset to tell an append from a rewrite.
+_OUTCOME_FINGERPRINT_BYTES = 256
 
 # Assistant tool_use names that mean code was written (the task solved by hand).
 _OUTCOME_CODE_TOOLS = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
@@ -241,10 +244,12 @@ def _outcome_affinity_namespaces(found: str, raw_hits: list) -> set:
 
 
 def _outcome_actions(sessions: set, since: float, cache_path: str) -> dict:
-    """Per-session transcript actions ``{sid: [(t, category), …]}`` sorted by time, cached by mtime/size.
+    """Per-session transcript actions ``{sid: [(t, category), …]}`` sorted by time, cached incrementally.
 
-    Only the sessions that have a find are read; an unchanged transcript reuses its cached actions, a
-    changed one is re-read. The cache is pruned to the transcripts still present in the tree.
+    Only the sessions that have a find are read; an unchanged transcript reuses its cached actions,
+    an appended transcript reads only the bytes past the last complete cached line, and a rewritten
+    or truncated transcript falls back to a full read. The cache is pruned to the transcripts still
+    present in the tree.
     """
     index = claude_session_transcript_index()
     if not index:
@@ -264,8 +269,7 @@ def _outcome_actions(sessions: set, since: float, cache_path: str) -> dict:
                      and state.get('mtime') == info.st_mtime and state.get('size') == info.st_size
                      and isinstance(state.get('actions'), list))
         if not unchanged:
-            state = {'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime,
-                     'size': info.st_size, 'actions': _outcome_read(path)}
+            state = _outcome_cache_read(path, info, state)
             cache[path] = state
         rows = [(float(t), str(c)) for t, c in state['actions'] if not since or float(t) >= since]
         if rows:
@@ -276,44 +280,116 @@ def _outcome_actions(sessions: set, since: float, cache_path: str) -> dict:
     return out
 
 
-def _outcome_read(path: str) -> list:
-    """Read one transcript's assistant actions as ``[(epoch, category), …]``; categories only, no text.
+def _outcome_cache_read(path: str, info, old: dict) -> dict:
+    """Read a transcript into its cache record, continuing from the old offset when it is an append.
 
-    A bytes filter skips lines that carry neither a tool_use nor a text block. Read-only and
-    failure-soft: an unreadable file contributes nothing.
+    An append is trusted only when the device/inode still match, the new size did not shrink and
+    the bytes around the old offset still hash to the old head/tail fingerprints. Anything else is
+    a rewrite and is read from byte zero.
     """
-    actions: list = []
+    offset = old.get('offset')
+    can_append = (
+        old.get('v') == 2
+        and old.get('dev') == info.st_dev and old.get('ino') == info.st_ino
+        and isinstance(offset, int) and 0 < offset <= info.st_size
+        and isinstance(old.get('actions'), list)
+        and _outcome_append_matches(path, offset, old.get('head'), old.get('tail'))
+    )
+    start = offset if can_append else 0
+    prior = old.get('actions') if can_append else []
+    actions, new_offset, head, tail = _outcome_scan(path, start, prior)
+    return {'v': 2, 'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime,
+            'size': info.st_size, 'offset': new_offset, 'head': head, 'tail': tail,
+            'actions': actions}
+
+
+def _outcome_append_matches(path: str, offset: int, head: str | None, tail: str | None) -> bool:
+    """Whether the current file still carries the cached head and pre-offset tail fingerprints."""
+    if not isinstance(head, str) or not isinstance(tail, str):
+        return False
     try:
-        with open(path, encoding='utf-8') as handle:
-            for line in handle:
-                if '"tool_use"' not in line and '"text"' not in line:
-                    continue
-                try:
-                    entry = json.loads(line)
-                except ValueError:
-                    continue
-                if entry.get('type') != 'assistant':
-                    continue
-                moment = _outcome_stamp(entry.get('timestamp'))
-                if not moment:
-                    continue
-                content = (entry.get('message') or {}).get('content')
-                if not isinstance(content, list):
-                    continue
-                for block in content:
-                    if not isinstance(block, dict):
-                        continue
-                    if block.get('type') == 'tool_use':
-                        cat = _outcome_tool_category(str(block.get('name') or ''),
-                                                     block.get('input') or {})
-                        if cat:
-                            actions.append((moment, cat))
-                    elif block.get('type') == 'text' and str(block.get('text') or '').strip():
-                        actions.append((moment, 'text'))
+        with open(path, 'rb') as handle:
+            handle.seek(0)
+            got_head = hashlib.sha256(handle.read(min(_OUTCOME_FINGERPRINT_BYTES, offset))).hexdigest()
+            if got_head != head:
+                return False
+            handle.seek(max(0, offset - _OUTCOME_FINGERPRINT_BYTES))
+            got_tail = hashlib.sha256(
+                handle.read(min(_OUTCOME_FINGERPRINT_BYTES, offset))).hexdigest()
+            return got_tail == tail
     except OSError:
-        return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:]
+        return False
+
+
+def _outcome_scan(path: str, start: int, prior: list) -> tuple:
+    """Read complete lines from ``start``; answer (actions, offset, head, tail) with categories only.
+
+    A trailing line without a newline is left for the next read: the new offset points at its first
+    byte, so a later append completes it without duplicating or losing it.
+    """
+    actions = list(prior)
+    offset = start
+    try:
+        with open(path, 'rb') as handle:
+            handle.seek(start)
+            while True:
+                line_start = handle.tell()
+                line = handle.readline()
+                if not line:
+                    break
+                if not line.endswith(b'\n'):
+                    offset = line_start
+                    break
+                offset = handle.tell()
+                _outcome_consume_line(line, actions)
+            head = _outcome_fingerprint(handle, 0, min(_OUTCOME_FINGERPRINT_BYTES, offset))
+            tail = _outcome_fingerprint(
+                handle, max(0, offset - _OUTCOME_FINGERPRINT_BYTES),
+                min(_OUTCOME_FINGERPRINT_BYTES, offset))
+    except OSError:
+        return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:], start, '', ''
     actions.sort(key=lambda row: row[0])
-    return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:]
+    return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:], offset, head, tail
+
+
+def _outcome_fingerprint(handle, start: int, length: int) -> str:
+    """SHA-256 of one byte range of the open transcript; a digest, never the raw content."""
+    handle.seek(start)
+    return hashlib.sha256(handle.read(max(0, length))).hexdigest()
+
+
+def _outcome_consume_line(line: bytes, actions: list) -> None:
+    """Append one complete transcript line's category actions; malformed/non-assistant lines drop."""
+    if b'"tool_use"' not in line and b'"text"' not in line:
+        return
+    try:
+        entry = json.loads(line.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        return
+    if not isinstance(entry, dict) or entry.get('type') != 'assistant':
+        return
+    moment = _outcome_stamp(entry.get('timestamp'))
+    if not moment:
+        return
+    content = (entry.get('message') or {}).get('content')
+    if not isinstance(content, list):
+        return
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        if block.get('type') == 'tool_use':
+            cat = _outcome_tool_category(str(block.get('name') or ''),
+                                         block.get('input') or {})
+            if cat:
+                actions.append((moment, cat))
+        elif block.get('type') == 'text' and str(block.get('text') or '').strip():
+            actions.append((moment, 'text'))
+
+
+def _outcome_read(path: str) -> list:
+    """Read one transcript's assistant actions as ``[(epoch, category), …]``; categories only, no text."""
+    actions, _offset, _head, _tail = _outcome_scan(path, 0, [])
+    return actions
 
 
 def _outcome_tool_category(name: str, tool_input: dict) -> str:

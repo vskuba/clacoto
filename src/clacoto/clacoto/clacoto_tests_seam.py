@@ -365,6 +365,7 @@ _CLACOTO_TESTS_SEAM_DICT_CACHES = (
     ('clacoto.tool_.recipe.tool_recipe_store', '_VIEW_MODMAP_CACHE'),
     ('clacoto.tool_.recipe.tool_recipe_candidates', '_CANDIDATE_RESOLVER_CACHE'),
     ('clacoto.tool_.tool_usage_decisions', '_DOC_DECL_CACHE'),
+    ('clacoto.clacoto.clacoto_retro', '_CLACOTO_RETRO_CHANNELS_CACHE'),
     ('clacoto.tool_.tool_usage_session', '_TOOL_USAGE_SESSION_COUNTS_CACHE'),
     ('clacoto.tool_.tool_catalog', '_CATALOG_MEMO', 'basetemp'),
 )

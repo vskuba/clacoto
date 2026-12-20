@@ -45,6 +45,10 @@ CLACOTO_MACHINE_MANIFEST = '.claude-plugin/plugin.json'
 # The age of a claim lock after which it is considered abandoned (the session died midway).
 CLACOTO_MACHINE_LOCK_STALE = 3600
 
+# A failed background refresh may be retried after this many seconds; the lock and pending stamp
+# keep simultaneous sessions from spawning a second one while the first is still running.
+CLACOTO_MACHINE_BACKGROUND_RETRY_S = 60.0
+
 
 def clacoto_machine_stamp(plugin_root) -> str:
     """The `<version>@<sha>` stamp of a plugin install; '' when neither can be read.
@@ -86,12 +90,14 @@ def clacoto_machine_refresh(plugin_root, stamp_path, refresh=None, command=None,
     Search: refresh machine pieces once per version, session start machine refresh, idempotent
     plugin refresh claim, background machine refresh.
 
-    Compares `clacoto_machine_stamp(plugin_root)` with the record stored at `stamp_path`. Equal —
-    nothing to do (`current`). Different — claim under a lock, write the new stamp FIRST (so the
-    refresh is attempted at most once per version even on a crash), then either call `refresh()`
-    synchronously or spawn `command` detached (stdout/stderr to a log beside the stamp) for the slow
-    half, and record the outcome. A failure is recorded and returned as one `line`, never raised,
-    and is not retried until the stamp moves again.
+    Compares `clacoto_machine_stamp(plugin_root)` with the record stored at `stamp_path`. Equal and
+    successful — nothing to do (`current`). Different — claim under a lock, write the new stamp
+    FIRST (so the refresh is attempted at most once per version even on a crash), then either call
+    `refresh()` synchronously or spawn the wrapped `command` detached (stdout/stderr to a log beside
+    the stamp) for the slow half. The wrapper records the real exit status back into the stamp; a
+    failed background attempt is retried after a cooldown, while the claim lock stays held for the
+    whole background run so two plugin versions cannot race each other. A failure is recorded and
+    returned as one `line`, never raised.
 
     Args:
         plugin_root: the plugin install directory the stamp is computed from.
@@ -114,24 +120,45 @@ def clacoto_machine_refresh(plugin_root, stamp_path, refresh=None, command=None,
             return report                                   # unknown version — stay silent
         report['stamp'] = current
         path = Path(stamp_path)
-        if _machine_stamp_read(path).get('stamp') == current:
-            report['action'] = 'current'
-            report['ok'] = True
-            return report
-        path.parent.mkdir(parents=True, exist_ok=True)
         lock = path.with_name(path.name + '.lock')
+        stored = _machine_stamp_read(path)
+        if stored.get('stamp') == current:
+            if stored.get('ok') is True:
+                report['action'] = 'current'
+                report['ok'] = True
+                return report
+            if stored.get('background') is True:
+                if _machine_lock_live(lock):
+                    return {'action': 'running', 'stamp': current, 'ok': False, 'error': None,
+                            'line': ''}
+                age = time.time() - float(stored.get('ts') or 0)
+                if age < CLACOTO_MACHINE_BACKGROUND_RETRY_S:
+                    report['action'] = 'current'
+                    return report
+                # A finished background attempt failed and the cooldown elapsed: retry below.
+            else:
+                report['action'] = 'current'
+                report['ok'] = True
+                return report
+        path.parent.mkdir(parents=True, exist_ok=True)
         if not _machine_lock_acquire(lock):
             report['action'] = 'running'
             return report
+        keep_lock = False
         try:
             # Claim first: at most one attempt per version, even if the work below crashes.
-            _machine_stamp_write(path, {'stamp': current, 'ok': False, 'ts': time.time()})
+            _machine_stamp_write(path, {'stamp': current, 'ok': False, 'background': bool(command),
+                                        'ts': time.time()})
             if command:
                 log = path.with_name(path.name + '.log')
                 with open(log, 'ab') as log_file:
-                    subprocess.Popen(list(command), stdout=log_file, stderr=log_file,
-                                     stdin=subprocess.DEVNULL, start_new_session=True)
-                _machine_stamp_write(path, {'stamp': current, 'ok': True, 'ts': time.time()})
+                    child = subprocess.Popen(_machine_child_command(path, lock, current, command),
+                                             stdout=log_file, stderr=log_file,
+                                             stdin=subprocess.DEVNULL, start_new_session=True)
+                keep_lock = True
+                _machine_stamp_write(path, {'stamp': current, 'ok': False, 'background': True,
+                                            'pending': True, 'pid': getattr(child, 'pid', 0),
+                                            'ts': time.time()})
                 report['action'] = 'started'
                 report['ok'] = True
                 report['line'] = (f'{subject}: machine pieces are refreshing in the background '
@@ -154,10 +181,55 @@ def clacoto_machine_refresh(plugin_root, stamp_path, refresh=None, command=None,
                 report['action'] = 'refreshed'
                 report['ok'] = True
         finally:
-            _machine_lock_release(lock)
+            if not keep_lock:
+                _machine_lock_release(lock)
     except Exception as exc:                                # noqa: BLE001 — a refresh never breaks a session
         report['error'] = str(exc)
     return report
+
+
+def _machine_child_command(stamp_path: Path, lock: Path, current: str, command: list) -> list:
+    """The detached argv: this module's child mode running the plugin's command and stamping its exit."""
+    return [sys.executable, '-m', 'clacoto.clacoto.clacoto_machine', '--run-child',
+            str(stamp_path), str(lock), str(current), '--', *[str(part) for part in command]]
+
+
+def _machine_lock_live(lock: Path) -> bool:
+    """Whether a claim lock exists and is younger than the stale age."""
+    try:
+        return time.time() - lock.stat().st_mtime <= CLACOTO_MACHINE_LOCK_STALE
+    except OSError:
+        return False
+
+
+def _machine_refresh_child(argv: list) -> int:
+    """Run a detached refresh command, record its real outcome into the stamp, release the lock."""
+    try:
+        separator = argv.index('--')
+        stamp_path, lock_path, current = argv[:separator]
+        command = argv[separator + 1:]
+    except (ValueError, IndexError):
+        return 2
+    error = ''
+    try:
+        code = subprocess.call(command)
+    except OSError as exc:
+        code = 127
+        error = f'{type(exc).__name__}: {exc}'
+    if code and not error:
+        error = f'exit status {code}'
+    path = Path(stamp_path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        record = {'stamp': current, 'ok': code == 0, 'background': True, 'ts': time.time()}
+        if error:
+            record['error'] = error
+        _machine_stamp_write(path, record)
+    except OSError:
+        pass
+    finally:
+        _machine_lock_release(Path(lock_path))
+    return code
 
 
 def _machine_registry_sha(root: Path) -> str:
@@ -242,7 +314,9 @@ def _machine_lock_release(lock: Path) -> None:
 
 
 def _main(argv) -> int:
-    """CLI: print the stamp of a plugin install (read-only)."""
+    """CLI: print a plugin stamp, or run the detached refresh child mode."""
+    if argv and argv[0] == '--run-child':
+        return _machine_refresh_child(argv[1:])
     root = argv[0] if argv else '.'
     print(clacoto_machine_stamp(root) or '(unknown)')
     return 0

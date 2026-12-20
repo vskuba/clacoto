@@ -25,7 +25,7 @@ from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION,
                                tool_stats_collect, tool_stats_base_hour_key, tool_stats_base_hour_slots,
                                tool_stats_base_is_hour_key, tool_stats_kpi_value,
                                tool_stats_model, tool_stats_report, tool_stats_reports_dir,
-                               tool_stats_summary)
+                               tool_stats_summary, tool_stats_refresh)
 
 # The tests' "now": the shared stable clock (local noon of the run day), so report dates do not
 # depend on the minute of the run and the day buckets never straddle midnight.
@@ -259,6 +259,22 @@ def test_main_wrong_version_recomputes(tmp_path, monkeypatch, capsys):
     model.write_text(json.dumps(data))
     assert _main([]) == 0
     assert len(calls) == 2
+
+
+def test_refresh_reuses_another_refreshers_model(tmp_path, monkeypatch):
+    """A held refresh lock waits for the other refresher's cache instead of collecting a second time."""
+    calls = []
+    _cache_home(tmp_path, monkeypatch, calls)
+    from clacoto.tool_ import tool_stats as stats
+    monkeypatch.setattr(stats, 'clacoto_stats_cache_lock_acquire', lambda *a, **k: False)
+    fresh = [True, False]
+    monkeypatch.setattr(stats, 'clacoto_stats_cache_lock_fresh',
+                        lambda *a, **k: fresh.pop(0) if fresh else False)
+    model = _model(tmp_path)
+    monkeypatch.setattr(stats, 'tool_stats_cached_model', lambda *a, **k: model)
+    monkeypatch.setattr(stats.time, 'sleep', lambda _seconds: None)
+    assert tool_stats_refresh() is model
+    assert calls == []                                      # no second collection ran
 
 
 def test_main_out_writes_a_per_project_copy(tmp_path, monkeypatch, capsys):

@@ -51,6 +51,7 @@ from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.clacoto.clacoto_stats_cache import (CLACOTO_STATS_CACHE_TTL_S,
                                                  clacoto_stats_cache_dir,
                                                  clacoto_stats_cache_lock_acquire,
+                                                 clacoto_stats_cache_lock_fresh,
                                                  clacoto_stats_cache_lock_release,
                                                  clacoto_stats_cache_paths)
 from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP,
@@ -1161,6 +1162,10 @@ def tool_stats_cached_model(now: float = 0.0) -> dict | None:
     return model
 
 
+# How long a synchronous refresh waits for another refresher's model before giving up.
+TOOL_STATS_REFRESH_WAIT_S = 600.0
+
+
 def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
                        now: float = 0.0) -> dict:
     """Recollect the machine-wide model and write the stable outputs; the lock is taken and released.
@@ -1182,7 +1187,27 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
     Returns:
         dict: the freshly collected model, also written to the cache.
     """
-    clacoto_stats_cache_lock_acquire()
+    if not clacoto_stats_cache_lock_acquire():
+        # Another refresher owns the lock. Wait for its model instead of building a second copy
+        # over the same transcripts (the memory blow-up when two refreshes overlap), then reuse it.
+        deadline = time.time() + TOOL_STATS_REFRESH_WAIT_S
+        while True:
+            model = tool_stats_cached_model(now)
+            if model is not None:
+                return model
+            if not clacoto_stats_cache_lock_fresh():
+                break
+            if time.time() >= deadline:
+                model = tool_stats_cached_model(now)
+                if model is not None:
+                    return model
+                raise RuntimeError('stats refresh is already running')
+            time.sleep(0.5)
+        if not clacoto_stats_cache_lock_acquire():
+            model = tool_stats_cached_model(now)
+            if model is not None:
+                return model
+            raise RuntimeError('stats refresh is already running')
     try:
         model = tool_stats_model(days=TOOL_STATS_WINDOW_DAYS,
                                  interval=interval or TOOL_STATS_DEFAULT_INTERVAL,

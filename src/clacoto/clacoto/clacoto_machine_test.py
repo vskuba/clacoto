@@ -3,6 +3,7 @@
 Search: clacoto_machine tests, machine refresh stamp tests, once per version refresh tests.
 """
 import json
+import time
 
 from clacoto.clacoto import clacoto_machine as cm
 
@@ -105,7 +106,7 @@ def test_refresh_failure_is_recorded_not_raised_and_not_retried(tmp_path):
 
 
 def test_refresh_background_command_claims_and_spawns(tmp_path, monkeypatch):
-    """A command is spawned detached and the stamp claimed; the line names the log."""
+    """A command is spawned detached through the outcome wrapper and the claim lock is kept."""
     root = _plugin(tmp_path)
     stamp = tmp_path / 'data' / 'machine.json'
     spawned = []
@@ -122,9 +123,82 @@ def test_refresh_background_command_claims_and_spawns(tmp_path, monkeypatch):
     monkeypatch.setattr(cm.subprocess, 'Popen', _Popen)
     report = cm.clacoto_machine_refresh(root, stamp, command=['echo', 'hi'], name='ext')
     assert report['action'] == 'started' and report['ok']
-    assert spawned and spawned[0][0] == ['echo', 'hi']
+    assert spawned and spawned[0][0][-2:] == ['echo', 'hi']
+    assert '--run-child' in spawned[0][0]
     assert spawned[0][1]['start_new_session'] is True
     assert 'background' in report['line']
+    stored = json.loads(stamp.read_text(encoding='utf-8'))
+    assert stored['ok'] is False and stored['pending'] is True and stored['background'] is True
+    assert stamp.with_name(stamp.name + '.lock').exists()
+
+
+def test_refresh_background_child_records_success_and_failure(tmp_path):
+    """The detached child writes the real exit outcome into the stamp and releases its lock."""
+    root = _plugin(tmp_path)
+    stamp = tmp_path / 'data' / 'machine.json'
+    stamp.parent.mkdir(parents=True)
+    lock = stamp.with_name(stamp.name + '.lock')
+    current = cm.clacoto_machine_stamp(root)
+    lock.write_text('pid', encoding='utf-8')
+    assert cm._machine_refresh_child([str(stamp), str(lock), current, '--', 'true']) == 0
+    stored = json.loads(stamp.read_text(encoding='utf-8'))
+    assert stored['stamp'] == current and stored['ok'] is True
+    assert not lock.exists()
+    lock.write_text('pid', encoding='utf-8')
+    assert cm._machine_refresh_child([str(stamp), str(lock), current, '--', 'false']) == 1
+    stored = json.loads(stamp.read_text(encoding='utf-8'))
+    assert stored['ok'] is False and stored['background'] is True
+    assert 'exit status 1' in stored['error']
+    assert not lock.exists()
+
+
+def test_refresh_failed_background_is_retried_after_cooldown(tmp_path, monkeypatch):
+    """A failed background attempt is retried once the cooldown passed, not every session immediately."""
+    root = _plugin(tmp_path)
+    stamp = tmp_path / 'data' / 'machine.json'
+    stamp.parent.mkdir(parents=True)
+    current = cm.clacoto_machine_stamp(root)
+
+    class _NoGit:
+        returncode = 1
+        stdout = ''
+
+    spawned = []
+    monkeypatch.setattr(cm.subprocess, 'run', lambda *a, **k: _NoGit())
+    monkeypatch.setattr(cm.subprocess, 'Popen', lambda cmd, **kw: spawned.append(cmd)
+                        or type('P', (), {'pid': 42})())
+    stamp.write_text(json.dumps({'stamp': current, 'ok': False, 'background': True,
+                                 'ts': 100.0}), encoding='utf-8')
+    first = cm.clacoto_machine_refresh(root, stamp, command=['true'], name='ext')
+    assert first['action'] == 'started' and len(spawned) == 1
+    # Simulate the child finishing with a failure and no lock; the fresh failure is not retried at once.
+    lock = stamp.with_name(stamp.name + '.lock')
+    lock.unlink(missing_ok=True)
+    fresh = {'stamp': current, 'ok': False, 'background': True, 'ts': time.time()}
+    stamp.write_text(json.dumps(fresh), encoding='utf-8')
+    second = cm.clacoto_machine_refresh(root, stamp, command=['true'], name='ext')
+    assert second['action'] == 'current' and len(spawned) == 1
+    stamp.write_text(json.dumps({'stamp': current, 'ok': False, 'background': True,
+                                 'ts': 0.0}), encoding='utf-8')
+    third = cm.clacoto_machine_refresh(root, stamp, command=['true'], name='ext')
+    assert third['action'] == 'started' and len(spawned) == 2
+
+
+def test_refresh_waits_while_background_child_is_running(tmp_path, monkeypatch):
+    """Another session sees the live lock and does not spawn a second refresh for the same version."""
+    root = _plugin(tmp_path)
+    stamp = tmp_path / 'data' / 'machine.json'
+    stamp.parent.mkdir(parents=True)
+    current = cm.clacoto_machine_stamp(root)
+    lock = stamp.with_name(stamp.name + '.lock')
+    lock.write_text('pid', encoding='utf-8')
+    stamp.write_text(json.dumps({'stamp': current, 'ok': False, 'background': True,
+                                 'pending': True, 'ts': time.time()}), encoding='utf-8')
+    spawned = []
+    monkeypatch.setattr(cm, '_machine_git_sha', lambda root: '')
+    monkeypatch.setattr(cm.subprocess, 'Popen', lambda *a, **k: spawned.append(a))
+    report = cm.clacoto_machine_refresh(root, stamp, command=['true'], name='ext')
+    assert report['action'] == 'running' and report['line'] == '' and not spawned
 
 
 def test_refresh_unknown_stamp_skips_silently(tmp_path):
