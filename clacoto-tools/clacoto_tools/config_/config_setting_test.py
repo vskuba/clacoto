@@ -316,7 +316,7 @@ def test_the_base_rows_are_the_seams_the_card_named():
     assert rows['search.found_min_percent'].default == 80.0
     assert rows['search.found_min_percent'].tab == 'memory'
     assert rows['search.weak_min_percent'].env == 'CLACOTO_SEARCH_WEAK_MIN_PERCENT'
-    assert rows['search.weak_min_percent'].default == 0.0
+    assert rows['search.weak_min_percent'].default == 50.0
     assert rows['search.weak_min_percent'].tab == 'memory'
     assert rows['search.ambiguous_margin'].env == 'CLACOTO_SEARCH_AMBIGUOUS_MARGIN'
     assert rows['search.ambiguous_margin'].default == 1.5
@@ -349,7 +349,7 @@ def test_search_percent_floors_follow_env_over_setting_over_default(tmp_path, mo
     for name in ('CLACOTO_SEARCH_FOUND_MIN_PERCENT', 'CLACOTO_SEARCH_WEAK_MIN_PERCENT'):
         monkeypatch.delenv(name, raising=False)
     assert config_setting_get('search.found_min_percent', env={}) == 80.0
-    assert config_setting_get('search.weak_min_percent', env={}) == 0.0
+    assert config_setting_get('search.weak_min_percent', env={}) == 50.0
     assert config_setting_set({'search.found_min_percent': 40.0, 'search.weak_min_percent': 5.0},
                               who='test', env={})['ok']
     assert config_setting_get('search.found_min_percent', env={}) == 40.0

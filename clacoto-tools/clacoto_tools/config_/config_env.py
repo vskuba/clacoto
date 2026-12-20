@@ -393,13 +393,15 @@ CONFIG_ENV_VARS = (
                  default='0.80', owner='tool_/outcome/outcome_match.py'),
     ConfigEnvVar('CLACOTO_SEARCH_FOUND_MIN_PERCENT', 'the search.found_min_percent top-hit '
                  'confidence floor: from this percent of the perfect hit for the query a search '
-                 'line reads found (the hook shows a check); below it the search is not found; '
+                 'line reads found (the hook shows a check); below it the weak band offers '
+                 'numbered choices and below the weak floor the search is not found; '
                  'a non-number — the default',
                  default='80.0', owner='tool_/tool_find_score.py'),
     ConfigEnvVar('CLACOTO_SEARCH_WEAK_MIN_PERCENT', 'the search.weak_min_percent weak-band '
-                 'confidence floor: the lower edge of the yellow ? band below the found floor; '
-                 '0 — no weak band (everything below found is a miss); a non-number — the default',
-                 default='0.0', owner='tool_/tool_find_score.py'),
+                 'confidence floor: the lower edge of the yellow ? band below the found floor, '
+                 'where the agent reranks the numbered choices; 0 — no weak band (everything '
+                 'below found is a miss); a non-number — the default',
+                 default='50.0', owner='tool_/tool_find_score.py'),
     ConfigEnvVar('CLACOTO_SEARCH_AMBIGUOUS_MARGIN', 'the search.ambiguous_margin lead ratio: '
                  'when the top hit is below this multiple of the runner-up weight the search is '
                  'ambiguous and the hook lists choices; a non-number — the default',
