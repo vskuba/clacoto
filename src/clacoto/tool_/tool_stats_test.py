@@ -950,9 +950,11 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     assert m['searched'] == 1       # only the find_first deny is followed by a find.show in time
     assert m['converted'] == 1      # the searched tool ran rc=0 within the window
     assert m['valve_after_deny'] == 1  # the deploy allow released by a valve right after its deny
-    funnel = next(w for w in next(s for s in model['sections'] if s['id'] == 'hooks')['widgets']
-                  if w['type'] == 'funnel')
-    assert [s['metric'] for s in funnel['steps']] == ['denies', 'searched', 'converted']
+    deny_pipe = next(w for w in next(s for s in model['sections'] if s['id'] == 'hooks')['widgets']
+                     if w['id'] == 'deny_pipe')
+    assert [s['metric'] for s in deny_pipe['stages'] if 'metric' in s] == \
+        ['denies', 'searched', 'followed']
+    assert deny_pipe['stages'][-1].get('planned')     # the second try: an honest NEW DATA stage
     # Data bug 7 (owner 20.12): the funnel counts stand on the GATE row, and every base gate
     # declares what it asks for; the same gate's denies that were searched/converted/paid-for
     # by its own ask no longer hide inside a day-only number.
@@ -962,8 +964,9 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     assert g['tool_exists'] == [0, 0, 1, 0, 0, 0, 0, 0]    # cancel-once is its own slot, not a deny
     meta = next(s for s in model['sections'] if s['id'] == 'hooks')['items']['gates']
     assert meta['find_first'] == {'asks': 'ask the search before acting', 'follow': 'search',
-                                  'owner': 'clacoto', 'cancel_once': False}
-    assert meta['deploy']['follow'] == 'deploy_integrate'
+                                  'owner': 'clacoto', 'kind': 'search', 'budget_ms': 100,
+                                  'cancel_once': False}
+    assert meta['deploy']['follow'] == 'deploy_integrate' and meta['deploy']['kind'] == 'redirect'
 
 
 def test_model_deploy_run_ids_split_back_to_back_runs(tmp_path):
@@ -1017,6 +1020,10 @@ def test_model_deploy_runs_steps_lands(tmp_path):
     assert 'branches' not in agg['items']  # rows written before the branch fields render as-is
     deploy = next(s for s in model['sections'] if s['id'] == 'deploy')
     assert deploy['items']['repos']['clacoto'] == {}
+    # the run-p95 tile reads the repo-named durations only — step durations stay out of it
+    run_p95 = next(w for w in deploy['widgets'] if w.get('id') == 'run_p95')
+    assert run_p95['dur_keys_of'] == 'repos'
+    assert tool_stats_kpi_value(model, 'deploy', run_p95, model['days']) == 43.0
 
 
 def test_model_deploy_branches(tmp_path):
@@ -1393,7 +1400,7 @@ def test_summary_new_when_metric_new_but_section_had_data(tmp_path):
 
 
 def test_deploy_skip_only_step_hidden_and_unmeasured(tmp_path):
-    """A step that only ever skipped is hidden from the steps table and carries no duration."""
+    """A step that only ever skipped carries no duration; the step line measures what ran."""
     cwd = str(tmp_path / 'proj')
 
     def ev(step, result, seconds, t):
@@ -1406,8 +1413,8 @@ def test_deploy_skip_only_step_hidden_and_unmeasured(tmp_path):
         ev('land', 'ok', 2.0, NOW - 4800)])
     model = _model(tmp_path, journal_path=journal)
     deploy = next(s for s in model['sections'] if s['id'] == 'deploy')
-    steps_table = next(w for w in deploy['widgets'] if w.get('id') == 'steps_table')
-    assert steps_table.get('hide_zero_cols') == [0, 1]
+    steps_pipe = next(w for w in deploy['widgets'] if w.get('id') == 'steps_pipe')
+    assert steps_pipe.get('durs') is True and steps_pipe.get('items') == 'steps'
     agg = _tool_stats_aggregate(model, 'deploy', model['days'])
     assert agg['items']['steps']['lint'] == [0, 0, 1]      # the skip is counted...
     assert 'lint' not in agg['tool_durs']                  # ...but carries no measured duration

@@ -97,12 +97,12 @@ def test_semantic_kinds_in_specs():
     zero_kind = {s['kind'] for s in outcomes['series']}
     assert {'used', 'other', 'unclear', 'solved', 'nothing'} <= zero_kind   # the kit's outcome hues
     hooks = secs['hooks']
-    hooks_day = next(w for w in hooks['widgets'] if w.get('id') == 'hooks_day')
-    denies = next(s for s in hooks_day['series'] if s['metric'] == 'denies')
-    assert denies['kind'] == 'failure'
+    denies_day = next(w for w in hooks['widgets'] if w.get('id') == 'denies_day')
+    assert denies_day['style'] == 'stack' and denies_day['series_by']['meta'] == 'kind'
+    assert any(s['metric'] == 'denies' for s in denies_day['totals'])
     deploy = secs['deploy']
-    deploy_day = next(w for w in deploy['widgets'] if w.get('id') == 'deploy_day')
-    failed = next(s for s in deploy_day['series'] if s['metric'] == 'fail_runs')
+    runs_day = next(w for w in deploy['widgets'] if w.get('id') == 'runs_day')
+    failed = next(s for s in runs_day['series'] if s['metric'] == 'fail_runs')
     assert failed['kind'] == 'failure'
 
 

@@ -357,6 +357,13 @@ def _tests_bucket(rec: dict, data: dict, items: dict, key=tool_stats_base_day_ke
     trigger = rec['trigger'] if rec['trigger'] in TESTS_RUN_TRIGGERS else 'manual'
     tkey = 'runs_' + trigger
     bucket[tkey] = bucket.get(tkey, 0) + 1
+    if trigger == 'integrate':
+        # The trigger cross-tab the Tests page chart draws directly (guard-rail review item 1):
+        # a land run is either the FULL suite or an extension suite run against the base — the
+        # mockup had to DERIVE the split by subtraction, the truth sits in the record itself.
+        # `runs_fast` stays what it was: a subset flag over all triggers, never a fourth series.
+        lkey = 'runs_land_full' if full else 'runs_land_ext'
+        bucket[lkey] = bucket.get(lkey, 0) + 1
     if rec.get('fast'):
         # `--fast` is not a fourth trigger — it is HOW the run was narrowed: the same day's
         # total `runs` line paired with this subset is what the runs-per-day chart draws.

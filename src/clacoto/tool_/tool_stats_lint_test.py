@@ -3,8 +3,10 @@ multi-repo separation, the per-day total, and the Code lint section's table + tr
 import json
 import time
 
+import pytest
+
 from clacoto.tool_ import tool_stats_lint as tsl
-from clacoto.tool_.tool_stats import tool_stats_model
+from clacoto.tool_.tool_stats import tool_stats_kpi_value, tool_stats_model
 
 NOW = time.time()
 
@@ -52,13 +54,13 @@ def test_empty_journal_no_buckets():
 
 
 def test_code_lint_section_carries_the_last_value_table(tmp_path, monkeypatch):
-    """The model wires a `lint_debt` last-value table into the Code lint section, fed by the buckets."""
+    """The model wires a `lint_debt` last-snapshot bar into the Code lint section, fed by buckets."""
     monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     model = _model_with([_debt(NOW - 3600, {'search_line': 642})], tmp_path)
     cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
     assert cl['title'] == 'Code lint' and cl['group'] == 'Core'
-    widget = next(w for w in cl['widgets'] if w['id'] == 'lint_debt')
-    assert widget['type'] == 'table' and widget['last'] is True and widget['items'] == 'lint_debt'
+    widget = next(w for w in cl['widgets'] if w['id'] == 'rule_bars')
+    assert widget['type'] == 'bar' and widget['last'] is True and widget['items'] == 'lint_debt'
     day = sorted(cl['data'])[-1]
     assert cl['data'][day]['clacoto']['lint_debt']['search_line|clacoto'][0] == 642
     assert cl['items']['lint_debt']['search_line|clacoto']['short'] == 'search_line'
@@ -68,14 +70,37 @@ def test_code_lint_section_carries_the_last_value_table(tmp_path, monkeypatch):
 
 
 def test_code_lint_section_carries_the_total_trend(tmp_path, monkeypatch):
-    """The Code lint section draws the total-debt trend: a per-day total metric and a timeseries."""
+    """The Code lint section draws the carried-debt trend: a per-day total and a stack split by repo."""
     monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     model = _model_with([_debt(NOW - 3600, {'search_line': 642, 'test_docstring': 1955})], tmp_path)
     cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
-    trend = next(w for w in cl['widgets'] if w['type'] == 'timeseries')
-    assert trend['series'][0]['metric'] == 'lint_debt_total'
+    trend = next(w for w in cl['widgets'] if w['id'] == 'debt_day')
+    assert trend['style'] == 'stack' and trend['series_by']['metric'] == 'lint_debt_total'
     day = sorted(cl['data'])[-1]
     assert cl['data'][day]['clacoto']['lint_debt_total'] == 642 + 1955
+
+
+def test_lint_tiles_are_the_biggest_rule_and_the_fresh_repos(tmp_path, monkeypatch):
+    """The guard-rail tiles: the biggest rule's share of the carried debt (`top_share` folds the
+    compound `rule|repo` keys onto the rule) and the repos whose rows still carry a stamp of the
+    last day (`fresh_repos` reads the row's own measured time, not the day it rode into).
+
+    Search: lint debt top share kpi, fresh repos within hours kpi, last value item walk.
+    """
+    monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
+    model = _model_with([_debt(NOW - 3600, {'search_line': 642, 'test_docstring': 600,
+                                           'any_rule': 18})], tmp_path)
+    cl = next(s for s in model['sections'] if s['id'] == 'code_lint')
+    kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
+    share = tool_stats_kpi_value(model, 'code_lint', kpis['biggest_rule'], model['days'])
+    assert share == pytest.approx(100 * 642 / (642 + 600 + 18))
+    assert tool_stats_kpi_value(model, 'code_lint', kpis['debt_fresh'], model['days']) == 1
+    # the same rule split over two repos still counts as ONE rule
+    model2 = _model_with([_debt(NOW - 3600, {'search_line': 500}),
+                          _debt(NOW - 3500, {'search_line': 200}, repo='shell-entry')], tmp_path)
+    cl2 = next(s for s in model2['sections'] if s['id'] == 'code_lint')
+    kpis2 = {w['id']: w for w in cl2['widgets'] if w['type'] == 'kpi'}
+    assert tool_stats_kpi_value(model2, 'code_lint', kpis2['biggest_rule'], model2['days']) == 100.0
 
 
 def test_total_is_the_latest_snapshot_sum_not_a_sum_of_runs():

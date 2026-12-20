@@ -76,7 +76,8 @@ from clacoto.tool_.tool_stats_retro import (tool_stats_retro_collect,
 from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATEGORIES, TOOL_STATS_TIME_CATS,
                                           TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_SERIES,
                                           tool_stats_time_buckets, tool_stats_time_collect)
-from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
+from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
+                                            tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_slots_state)
@@ -106,7 +107,20 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 36  # 36: memory rows in the Search report label by their own store
+TOOL_STATS_MODEL_VERSION = 37  # 37: the guard-rail pages (dashboard-ux redesign 21.12): the four
+                              #     pages — Tests, Hooks & gates, Code lint, Deploy — speak the same
+                              #     contract as the Overview (verdict + `flags` + goal tiles +
+                              #     declarative charts); `deploy` day buckets carry `reasons`
+                              #     (reason code → [count]) from the failing step rows and the
+                              #     `reasons` item map; `hooks` gates item meta carries `kind`
+                              #     (search|retry|redirect|undeclared|plugin) and `budget_ms`,
+                              #     checks item meta carries the observed `budget_ms` (the
+                              #     registry's own budget); a KPI `agg: 'keys'` reads an optional
+                              #     `slot` (which row position it counts nonzero — the Deploy
+                              #     landed-branches tile counts `branches` slot 1); a timeseries
+                              #     may carry `sum_note` — the legend's window sums are an area,
+                              #     not a state
+                              # 36: memory rows in the Search report label by their own store
                               #     project and include every configured project checkout with a
                               #     memory store; drafts never count in `memory_answered`.
                               # 5: the All tools table declares value `tabs` (origin) in its spec;
@@ -358,6 +372,30 @@ TOOL_STATS_TIME_GOALS = {
     'time_build': {'good': 5, 'bad': 7.5, 'dir': 'down'},
     'time_vcs': {'good': 5, 'bad': 7.5, 'dir': 'down'},
 }
+# The guard-rail pages' tile goals (redesign 21.12) — one dict per page, the same mechanism as
+# the Overview's and the Time page's: `report_goals.json` layers over these base defaults by
+# tile id. Proposed goals, marked NEW on the page until the owner sets the real numbers.
+TOOL_STATS_TESTS_GOALS = {
+    'suite_p95': {'good': 300, 'bad': 450, 'dir': 'down'},        # seconds, full-suite runs
+    'mem_vs_cap': {'good': 85, 'bad': 100, 'dir': 'down'},         # %, run peak vs its own cap
+    'coverage': {'good': 90, 'bad': 75, 'dir': 'up'},             # %, modules with a co-located test
+    'suite_slowing': {'good': 0, 'bad': 150, 'dir': 'down'},       # %, last day p50 vs first day
+    'slot_wait': {'good': 0, 'bad': 500, 'dir': 'down'},           # s, sum of slot waits
+}
+TOOL_STATS_HOOKS_GOALS = {
+    'denies_followed': {'good': 25, 'bad': 10, 'dir': 'up', 'min_den': 10},
+    'valve_after_deny': {'good': 0, 'bad': 5, 'dir': 'down'},
+    'hook_over_budget': {'good': 2, 'bad': 5, 'dir': 'down'},      # %, fires over their budget
+}
+TOOL_STATS_LINT_GOALS = {
+    'debt_now': {'good': 0, 'bad': 1, 'dir': 'down'},              # change since first measured
+    'debt_fresh': {'good': 5, 'bad': 2, 'dir': 'up'},              # repos measured in 24 h
+}
+TOOL_STATS_DEPLOY_GOALS = {
+    'land_ok': {'good': 90, 'bad': 75, 'dir': 'up'},               # %, runs that landed a head
+    'deploy_p95': {'good': 600, 'bad': 900, 'dir': 'down'},        # s, p95 of an integrate run
+    'fail_reasoned': {'good': 90, 'bad': 50, 'dir': 'up'},         # %, failures carrying a reason
+}
 TOOL_STATS_GOALS_FILE = 'report_goals.json'         # inside CLACOTO_DIR, beside the report folder
 TOOL_STATS_GOALS_ENV = 'CLACOTO_REPORT_GOALS'       # explicit path override (tests, another box)
 # The Overview opens on 7d while the oldest journal is younger than two 30d windows: a 30d pick
@@ -401,6 +439,9 @@ def tool_stats_overview_goals(root: str = '') -> dict:
     """
     goals = {k: dict(v) for k, v in TOOL_STATS_OVERVIEW_GOALS.items()}
     goals.update({k: dict(v) for k, v in TOOL_STATS_TIME_GOALS.items()})
+    for table in (TOOL_STATS_TESTS_GOALS, TOOL_STATS_HOOKS_GOALS,
+                  TOOL_STATS_LINT_GOALS, TOOL_STATS_DEPLOY_GOALS):
+        goals.update({k: dict(v) for k, v in table.items()})
     path = str(os.environ.get(TOOL_STATS_GOALS_ENV) or '').strip()
     if not path and root:
         path = os.path.join(root, CLACOTO_DIR, TOOL_STATS_GOALS_FILE)
@@ -1335,6 +1376,11 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     if w.get('stat') in ('median', 'p95'):
         if w.get('dur_key'):
             vals = list(agg['tool_durs'].get(w['dur_key'], []))
+        elif w.get('dur_keys_of'):
+            # durations keyed by an item map's own names (the deploy runs sit in `tool_durs` under
+            # repo names next to step names): only the keys of the named map count into the stat.
+            vals = [v for k in (agg['items'].get(w['dur_keys_of']) or {})
+                    for v in agg['tool_durs'].get(k, [])]
         else:
             vals = [v for lst in agg['tool_durs'].values() for v in lst]
         if not vals:
@@ -1343,6 +1389,64 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
     if w.get('agg') == 'union':
         return len(agg['sessions'])
     sec = next((x for x in model.get('sections') or [] if x.get('id') == source), None) or {}
+    if w.get('cap'):
+        # the worst measured value against the ceiling the RECORD carried (the suite memory vs the
+        # cap the slot gave the run): each day's `items` rows are read straight from the buckets —
+        # a summed average would hide the one run that touched the wall — and the day's own limit
+        # metric rules; a run that knew no cap falls back to the declared pool default.
+        c = w['cap']
+        slot = c.get('slot', 0)
+        worst = None
+        for day in days:
+            by_proj = (sec.get('data') or {}).get(day) or {}
+            for proj in ([project] if project else list(by_proj)):
+                bucket = by_proj.get(proj) or {}
+                limit = (bucket.get(c.get('limit')) or c.get('fallback') or 0)
+                if not limit:
+                    continue
+                for row in (bucket.get(c.get('items')) or {}).values():
+                    value = row[slot] if isinstance(row, list) else row
+                    if value and (worst is None or value / limit > worst):
+                        worst = value / limit
+        return None if worst is None else 100 * worst
+    if w.get('agg') == 'top_share':
+        # the biggest part of a last-value map as a share of the whole (which rule owns the debt):
+        # every key keeps its LAST value in the window (an item map sums across days, so the days
+        # are walked directly); `split` folds compound `a|b` keys onto their first part.
+        sep = w.get('split')
+        last: dict = {}
+        for day in days:
+            by_proj = (sec.get('data') or {}).get(day) or {}
+            for proj in ([project] if project else list(by_proj)):
+                for key, value in ((by_proj.get(proj) or {}).get(w.get('items')) or {}).items():
+                    last[key] = value
+        parts: dict = {}
+        for key, value in last.items():
+            value = value[0] if isinstance(value, list) else value
+            head = key.split(sep, 1)[0] if sep else key
+            parts[head] = parts.get(head, 0) + (value or 0)
+        total = sum(parts.values())
+        return 100 * max(parts.values()) / total if parts and total else None
+    if w.get('calc') == 'fresh_repos':
+        # projects whose map row carries a stamp no older than `within_h` hours at the window's
+        # end (which repos' lint actually ran): each key keeps its LAST row in the window and that
+        # row's own stamped time (slot 1 — the carrying fold preserves the original stamp).
+        if not days:
+            return 0
+        metas = (sec.get('items') or {}).get(w.get('items'), {})
+        last_t: dict = {}
+        for day in days:
+            by_proj = (sec.get('data') or {}).get(day) or {}
+            for proj in ([project] if project else list(by_proj)):
+                for key, row in ((by_proj.get(proj) or {}).get(w.get('items')) or {}).items():
+                    if isinstance(row, (list, tuple)) and len(row) > 1:
+                        last_t[key] = row[1]
+        fmt, tail = ('%Y-%m-%d', 86399) if not tool_stats_base_is_hour_key(days[-1]) \
+            else ('%Y-%m-%dT%H', 3599)
+        lo = datetime.strptime(days[-1], fmt).timestamp() + tail \
+            - float(w.get('within_h') or 24) * 3600
+        return len({str((metas.get(key) or {}).get('project') or key.split('|')[-1])
+                    for key, t in last_t.items() if t and float(t) >= lo})
     if w.get('agg') == 'last':
         # the latest value of a latest-value metric (the suite's collected count): each project's
         # most recent day carrying it in the interval, summed across the projects in scope.
@@ -1879,6 +1983,34 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     the per-value labels; a renderer that knows tabs draws the strip in place of the plain title
     (one tab per value in `order`, then any other value present, each with its row count), a
     renderer that does not draws the plain table — the option is data, never template code.
+    The guard-rail pages (model 31) add the shared frame: a section may name `loop` (the loop
+    numbers the page answers into) and `parts` (the mechanisms it is made of); a KPI may be
+    `planned` (a dashed NEW DATA tile with a `note` — the honest placeholder for a metric the
+    journal does not carry), compute a `stat` ('median'/'p95' over `dur_key` of `tool_durs`, or
+    over every key named by the `items` map when `dur_keys_of` names it), read a share with
+    `cap` ({items, slot, limit, fallback, look_ratio} — the cap the record itself carried),
+    count freshness with `calc: 'fresh_repos'` + `within_h`, name the biggest part with
+    `agg: 'top_share'` + `split`, compare with `delta_from: 'window_start'` (change since the
+    first day of the window carrying the metric, not the previous window), and link to a block
+    of its own page with `anchor` (a widget id). A timeseries may stack (`style: 'stack'`),
+    split days by data (`series_by`: {metric} one series per project bucket, or {items, slot,
+    meta, order, top, rest} one per item grouped by its item-meta field), draw quantile lines
+    (`stat_lines` with `dur_key`, or one line per key with `dur_from` naming an item map),
+    fade a series planned but unmeasured (`series[].planned` — legend text, never a fake 0),
+    start its lines at each series' own first value (`delta_from_first`), hatch the days before
+    the first record (`empty: true` reads the model's data-first day), take a reference line at
+    a goal threshold (`refs[].goal`), and `refs[].y` sits at a literal value. A `gauge` widget
+    is one bar per item against its own cap ({items, slot|stat, limit|limit_meta, fallback,
+    look_ratio, unit, top}), a `pipeline` widget is a run's stages in code order ({items,
+    order, durs} from a map, or {stages: [{label, metric|planned}]} from metrics), a `planned`
+    block is the full-width honest note ({text, from} — where the implementation belongs). A
+    table may group by an item-meta field (`groups: '<field>'`), and a column may read item
+    meta (`meta: '<field>'`), divide by another column (`per: <slot>`), take the last value of
+    a metric per row (`agg: 'last'`) or the age of the row snapshots (`last_seen_of`). Flags
+    rules gain the checks `cap_share`, `trend` (first vs last day of a `dur_key` quantile,
+    `red_mult`/`amber_mult`), `stat_map` (a per-item quantile against its meta `budget`),
+    `stale` (age of the newest row per project), `map_grew` (`by` an item-meta field),
+    `no_lands`, `missing_metric`, plus `sum`/`red_sum`/`amber_any`/`delta_from` modifiers.
     A new section adds data + specs here, never template code. With `show_queries` False the text
     widgets show top words instead of full query texts (the shareable `--hide-queries` page).
     """
@@ -1886,6 +2018,10 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              for one in TOOL_STATS_OVERVIEW_GOALS}
     goals.update({one: dict(TOOL_STATS_TIME_GOALS[one], **((goals or {}).get(one) or {}))
                   for one in TOOL_STATS_TIME_GOALS})
+    for table in (TOOL_STATS_TESTS_GOALS, TOOL_STATS_HOOKS_GOALS,
+                  TOOL_STATS_LINT_GOALS, TOOL_STATS_DEPLOY_GOALS):
+        goals.update({one: dict(table[one], **((goals or {}).get(one) or {}))
+                      for one in table})
     # A goal tile answers in five lines — label + state, value, counts, delta, the page link —
     # so it asks the renderer to grow with its content instead of a fixed pane.
     _TILE_PLACE = {'fit': True}
@@ -2920,257 +3056,470 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
          ]},
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
          'description': 'Suite runs, pass rate, coverage, memory, slots, slow tests',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'mem_day',
-                    'left_below': ['runs_day'],
-                    'right': ['slots', 'runs_trigger', 'coverage_day'],
-                    'below': ['mem_runs', 'tests_note', 'faillog', 'slowest']},
+         # The guard-rail redesign (owner 21.12, dashboard-ux/tests): the page answers "are the
+         # suites healthy?" in the shared frame — verdict, four goal tiles, the flags feed beside
+         # the runs chart, then speed, memory, the per-repo table, the failing console, goals.
+         # The 140-bar memory chart and the Heaviest runs table became ONE gauge bar per repo.
+         'no_area_titles': True,
+         'loop': '7 · 8', 'parts': ['tests sandbox', 'integrate test step', 'isolation plugin'],
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['runs_day'],
+                    'below': ['suite_day', 'fast_cmp', 'mem_gauge', 'slow_bars', 'repos_table',
+                              'faillog', 'slots', 'tests_goals']},
          'widgets': [
-            {'type': 'kpi', 'id': 'tests_now', 'label': 'Tests in layer now',
-             'agg': 'last', 'metric': 'tests_collected'},
-            {'type': 'kpi', 'id': 'suite_runs', 'label': 'Suite runs', 'metric': 'runs'},
-            {'type': 'kpi', 'id': 'fast_runs', 'label': 'Started with `fast`',
-             'metric': 'runs_fast', 'capable': 'runs_integrate', 'born': TOOL_STATS_FAST_BORN,
-             'na': '—',
-             'note': f'since {int(TOOL_STATS_FAST_BORN[8:10])}.'
-                     f'{int(TOOL_STATS_FAST_BORN[5:7])} — fast = only the tests of changed modules'},
-            {'type': 'kpi', 'id': 'full_pass_rate', 'label': 'Full-run pass rate',
-             'num': 'full_pass', 'den': 'runs_full', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'coverage', 'label': 'Modules with a co-located test',
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True}},
+            {'type': 'kpi', 'id': 'tests_full_ok', 'label': 'Full runs OK', 'place': _TILE_PLACE,
+             'num': 'full_pass', 'den': 'runs_full', 'format': 'pct',
+             'spark': {'num': 'full_pass', 'den': 'runs_full'}, 'anchor': 'repos_table',
+             'goal': goals['tests_full_ok']},
+            {'type': 'kpi', 'id': 'suite_p95', 'label': 'Suite p95', 'place': _TILE_PLACE,
+             'stat': 'p95', 'dur_key': 'full', 'format': 'sec', 'invert': True,
+             'sub': {'of': 'runs_full', 'of_label': 'full runs'}, 'anchor': 'suite_day',
+             'goal': goals['suite_p95']},
+            {'type': 'kpi', 'id': 'mem_vs_cap', 'label': 'Memory vs cap', 'place': _TILE_PLACE,
+             'format': 'pct', 'invert': True, 'anchor': 'mem_gauge',
+             'cap': {'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib', 'fallback': 3072,
+                     'look_ratio': TESTS_MEM_LOOK_RATIO},
+             'goal': goals['mem_vs_cap']},
+            {'type': 'kpi', 'id': 'coverage', 'label': 'Modules with a test', 'place': _TILE_PLACE,
              'num': 'cov_tested', 'den': 'cov_total', 'format': 'pct',
-             'tip': {'num': 'cov_tested', 'den': 'cov_total'}},
-            {'type': 'kpi', 'id': 'median_sec', 'label': 'Median full-suite time',
-             'stat': 'median', 'dur_key': 'full', 'format': 'sec'},
-            {'type': 'kpi', 'id': 'p95_sec', 'label': 'p95 full-suite time',
-             'stat': 'p95', 'dur_key': 'full', 'format': 'sec', 'invert': True},
-            {'type': 'kpi', 'id': 'fail_runs', 'label': 'Failing runs', 'metric': 'fail_runs',
-             'invert': True},
-            {'type': 'kpi', 'id': 'mem_peak', 'label': 'Run peak RSS, MiB (max in window)',
-             'agg': 'max', 'metric': 'mem_peak_mib', 'invert': True},
-            {'type': 'kpi', 'id': 'mem_worker', 'label': 'Worker peak RSS, MiB (max in window)',
-             'agg': 'max', 'metric': 'mem_worker_peak_mib', 'invert': True},
-            # The machine-wide full-suite pool (owner's ask 19.12): the cap, where it comes from
-            # (env / setting / default), who holds a slot now, and the slot-wait of the window
-            # (sum, p95, the waited runs). `state` is filled at collection time from the live
-            # pool files (`tool_stats_tests_slots_state`); the −/+ control goes through the
-            # base's `clacoto_report_slots_set` action. Shared by EVERY project — machine-wide.
+             'tip': {'num': 'cov_tested', 'den': 'cov_total'}, 'anchor': 'repos_table',
+             'goal': goals['coverage']},
+            {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
+             'place': {'h': 10, 'fit': True}, 'info': 'worst first · a line opens its block',
+             'clear': 'All clear',
+             'rules': [
+                {'id': 'suite', 'tile': 'tests_full_ok', 'page': 'clacoto',
+                 'short': 'test failures', 'num': 'full_fail', 'den': 'runs_full',
+                 'text': '{t} of {d} full test runs failed ({op} % pass)',
+                 'clear': 'Tests: {op} % of {d} full runs passed',
+                 'projects': {'num': 'full_fail', 'den': 'runs_full'}},
+                {'id': 'memory', 'tile': 'mem_vs_cap', 'page': 'clacoto', 'short': 'memory',
+                 'check': 'cap_share', 'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib',
+                 'fallback': 3072, 'look_ratio': TESTS_MEM_LOOK_RATIO,
+                 'text': '{name} peaked at {t} MiB — {p} % of its {d} MiB cap',
+                 'clear': 'No suite run crossed its memory cap'},
+                {'id': 'slowing', 'page': 'clacoto', 'short': 'the suite slows',
+                 'check': 'trend', 'stat': 'median', 'dur_key': 'full',
+                 'red_mult': 2, 'amber_mult': 1.5,
+                 'text': 'the median full run went from {t} s to {d} s in this window',
+                 'clear': 'Suite time is steady ({t} s to {d} s)'},
+                {'id': 'wait', 'tile': 'slot_wait', 'page': 'clacoto',
+                 'short': 'runs waiting for a slot', 'num': 'wait_runs', 'den': 'runs_full',
+                 'sum': 'wait_sum', 'red_sum': 600,
+                 'text': '{t} of {d} full runs queued for a slot ({s} of queue time)',
+                 'clear': 'No run waited for a full-suite slot'},
+                {'id': 'coverage', 'tile': 'coverage', 'page': 'clacoto', 'short': 'coverage',
+                 'num': 'cov_tested', 'den': 'cov_total',
+                 'text': '{t} of {d} tool modules have a co-located test ({p} %)',
+                 'clear': 'Coverage {p} % ({t} of {d} modules)'}]},
+            # One stacked bar per day: a land run is full-suite or extension-only (the cross-tab
+            # the record itself carries), precheck and manual rides are the other two triggers.
+            # `fast` is a SUBSET of a land ride, never a fourth series — it rides in the totals
+            # and the tooltip; the nightly lane says plainly that the job does not exist yet.
+            {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day by trigger',
+             'style': 'stack', 'compare': True, 'empty': True,
+             'series': [{'label': 'Land · full suite', 'metric': 'runs_land_full',
+                         'kind': 'neutral'},
+                        {'label': 'Land · extension tests', 'metric': 'runs_land_ext',
+                         'kind': 'neutral3'},
+                        {'label': 'Precheck', 'metric': 'runs_precheck', 'kind': 'neutral2'},
+                        {'label': 'Manual', 'metric': 'runs_manual', 'kind': 'success'},
+                        {'label': 'Nightly', 'metric': 'runs_nightly', 'kind': 'neutral4',
+                         'planned': '0 · no nightly job yet'}],
+             'tip_extra': {'metric': 'full_fail', 'label': 'failed full runs'},
+             'totals': [{'label': 'Runs', 'metric': 'runs', 'delta': 'pct'},
+                        {'label': 'Started with `fast`', 'metric': 'runs_fast', 'delta': 'pct'}]},
+            # Speed: p50/p95 lines of the full-suite seconds pooled over repos, the goal line on
+            # top; the run count of the day rides in the tooltip (a one-run day reads honestly).
+            {'type': 'timeseries', 'id': 'suite_day',
+             'title': 'Full-suite seconds per day · p50 · p95',
+             'info': 'all repos pooled · the dashed line is the proposed goal',
+             'stat_lines': ['median', 'p95'], 'dur_key': 'full',
+             'refs': [{'goal': 'suite_p95', 'label': 'goal p95'}],
+             'tip_extra': {'metric': 'runs_full', 'label': 'full runs'}},
+            {'type': 'planned', 'id': 'fast_cmp', 'title': 'Fast vs full, the same day',
+             'text': 'A narrowed run journals its `fast` marker but no duration of its own, so '
+                     'the fast-vs-full bar has no second bar to draw. Implementation: '
+                     '`tool_stats_tests` records the partial-suite seconds beside the full ones.',
+             'from': 'clacoto'},
+            # One bar per repo against the cap the run actually got — the memory wall in one
+            # glance; the tick is the look ratio the deploy precheck memory check warns at.
+            {'type': 'gauge', 'id': 'mem_gauge', 'title': 'Suite memory: run peak vs its cap, MiB',
+             'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib', 'fallback': 3072,
+             'look_ratio': TESTS_MEM_LOOK_RATIO, 'unit': 'MiB', 'top': 8,
+             'note': 'the tallest run of the window per repo, against the MemoryMax that run ran '
+                     'under; a repo whose runs recorded no cap is drawn against 3,072 MiB and '
+                     'the bar says so'},
+            {'type': 'bar', 'id': 'slow_bars', 'title': 'Slowest tests, median sec',
+             'items': 'slowest', 'stat': 'median', 'top': 6},
+            {'type': 'table', 'id': 'repos_table', 'title': 'Repos', 'items': 'projects',
+             'info': 'this window · (previous window) · spark is runs per day', 'groups': True,
+             'columns': [{'label': 'Repo', 'key': 'key', 'status': True},
+                         {'label': 'Full runs', 'key': 'runs_full', 'delta': True,
+                          'source': 'clacoto'},
+                         {'label': 'OK', 'num': 'full_pass', 'den': 'runs_full',
+                          'source': 'clacoto', 'format': 'pct', 'better': 'up'},
+                         {'label': 'Failed', 'key': 'full_fail', 'source': 'clacoto',
+                          'delta': True, 'better': 'down'},
+                         {'label': 'p95 sec', 'stat': 'p95', 'dur_key': 'full',
+                          'format': 'sec', 'phone_hide': True},
+                         {'label': 'Tests', 'key': 'tests_collected', 'source': 'clacoto',
+                          'agg': 'last', 'phone_hide': True},
+                         {'label': 'Coverage', 'num': 'cov_tested', 'den': 'cov_total',
+                          'source': 'clacoto', 'format': 'pct', 'phone_hide': True},
+                         {'label': 'Runs per day', 'spark': 'runs'}]},
+            {'type': 'console', 'id': 'faillog', 'title': 'Failing runs', 'items': 'faillog',
+             'top': 8, 'newest': True},
             {'type': 'slots', 'id': 'slots', 'title': 'Full-suite slots', 'state': {},
              'wait_born': TOOL_STATS_SLOT_WAIT_BORN},
-            # MAIN chart: one BAR per full-suite run (`eventbars` — the generic per-event bar
-            # timeseries), the summed worker peaks against the run's own cgroup ceiling. `value`
-            # and `marker` name the row slots of the `mem_runs` item map (the run total and the top
-            # worker); the meta `t` orders the bars on the time axis and feeds the tooltip. `refs`
-            # draws dashed horizontal reference lines at the interval max of a named metric (the
-            # cap the suite ran under, and 85 % of it — the precheck `memory` look threshold). No
-            # runs in the window — the honest `empty` note, never a 0..1 axis.
-            {'type': 'eventbars', 'id': 'mem_day',
-             'title': 'Suite memory per run: summed worker peaks vs the cap (MiB)',
-             'items': 'mem_runs', 'value': 0, 'marker': 1, 'unit': 'MiB',
-             'value_label': 'Run total (worker peaks summed)', 'marker_label': 'Top worker',
-             'kind': 'warning', 'marker_kind': 'neutral2',
-             'refs': [{'metric': 'mem_cap_mib', 'label': 'cap (MemoryMax of the run)',
-                       'kind': 'failure'},
-                      {'metric': 'mem_look_mib', 'label': 'look: 85 % of the cap',
-                       'kind': 'warning'}],
-             'empty': 'No suite runs recorded in this window — a full-suite run draws one bar '
-                      'when its `tests.memory` event reaches the journal.'},
-            # Runs per day with the `--fast`-started subset in the same chart (a subset of the day's
-            # total, never a fourth trigger — so the two bars sit side by side, not stacked). The
-            # owner's 18.12 sketch reads bars, not lines: `style: 'bars'` groups one bar per series
-            # per day (the renderer's generic option, any section may ask for it).
-            {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day (all vs `fast`-started)',
-             'style': 'bars',
-             'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
-                        {'label': 'Started with `fast`', 'metric': 'runs_fast', 'kind': 'success'}]},
-            # By trigger: three bars side by side per day (Integrate / Precheck / Manual) — grouped,
-            # not stacked, so each trigger's own count reads against the same baseline.
-            {'type': 'timeseries', 'id': 'runs_trigger', 'title': 'Runs per day by trigger',
-             'style': 'bars',
-             'series': [{'label': 'Integrate', 'metric': 'runs_integrate', 'kind': 'neutral'},
-                        {'label': 'Precheck', 'metric': 'runs_precheck', 'kind': 'neutral2'},
-                        {'label': 'Manual', 'metric': 'runs_manual', 'kind': 'success'}]},
-            # Coverage as a per-day RATIO series (num/den): the page pools the counts across the
-            # projects of a day before dividing — summing percents would lie. One bar per day, the
-            # y-axis in % (the renderer reads a chart of only ratio series as a percent axis).
-            {'type': 'timeseries', 'id': 'coverage_day',
-             'title': 'Test coverage of tool modules, % (co-located test files)',
-             'style': 'bars',
-             'series': [{'label': 'Modules with `*_test.py` beside them, %',
-                         'num': 'cov_tested', 'den': 'cov_total', 'kind': 'success'}]},
-            {'type': 'table', 'id': 'mem_runs', 'title': 'Heaviest runs (full suites, per run)',
-             'items': 'mem_runs', 'top': 20,
-             'columns': [{'label': 'Run', 'key': 'key'},
-                         {'label': 'Repo', 'key': 'project'},
-                         {'label': 'Suite', 'key': 'suite'},
-                         {'label': 'Total MiB', 'key': 0},
-                         {'label': 'Worker MiB', 'key': 1}]},
-            {'type': 'list', 'id': 'tests_note', 'title': 'How to read this', 'lines': [
-                'Memory: the chart draws one BAR per full-suite run from the `tests.memory` events '
-                'the isolation plugin writes — the bar height is "Run total", the sum of the '
-                'per-worker peak RSS (the number the systemd `MemoryMax` kills against); the tick '
-                'on the bar is "Top worker", the highest single worker. Hover a bar for the run id, '
-                'the repo, the time and both numbers. The dashed lines are the ceiling the run '
-                'itself recorded: `cap` is the cgroup memory.max of the scope pytest ran in (the '
-                'profile names `MemoryMax=3G` for the layer suite), `look` 85 % of it — past that '
-                'the deploy precheck `memory` check says the next run risks the wall. A run that '
-                'knew no ceiling records none, and no line is guessed. Partial (`fast`) runs '
-                'measure a slice, so they draw no bar; the Heaviest runs table lists the full-suite '
-                'runs one by one. The two memory tiles are the highest run total / single worker '
-                'over the WHOLE window, not the last day.',
-                'Runs: the daily counts read the `tests.run` events (before the plugin existed, '
-                'the `deploy.integrate` test steps were backfilled from pytest\'s summary line). '
-                '"Started with `fast`" is the subset `deploy_integrate --fast` narrowed through '
-                'the `code_deps_tests` selection — recorded at the source (`CLACOTO_TESTS_FAST`, '
-                'only when the selected paths reached the command; a FULL fallback runs the whole '
-                'suite and is not counted as fast). The tile carries its sub-label since 18.12, '
-                'the day the marker was born: a window with no integrate run at or after that day '
-                'could not have held a fast run, so it reads `—`, never a bare 0. The two per-day '
-                'charts draw BARS (the owner\'s 18.12 sketch): all vs `fast` side by side, and the '
-                'three triggers side by side — hover a bar for the day, the series and its count.',
-                'Coverage: of a repo\'s TOOL modules (non-test `.py`, test files, conftest/setup '
-                'glue and `tests/` dirs excluded), the percent that has a sibling `<module>_test.py` '
-                'in the same directory. This is coverage of the functionality BY TEST FILES — no '
-                'claim about which lines any test executes. One snapshot per repo per day lands in '
-                'the journal (`tests.coverage`), so the per-day bars are the recorded history, and the '
-                'KPI\'s hover shows the actual `tested of total` counts.',
-                'Slots: the full-suite pool is MACHINE-WIDE — every project that runs through the '
-                'base sandbox contends for the same slots. The card shows the cap and where it '
-                'comes from (`CLACOTO_TESTS_SLOTS` env > the setting stored next to the slot locks '
-                'in the base run dir > the default 2), the runs holding a slot right now (repo, '
-                'branch/card, how long, pid), and the wait of the window — `waited` sums the '
-                '`slot_wait_s` the `tests.run` events recorded and p95 reads their spread. −/+ '
-                'saves a new cap through the dashboard action (bounds 1..cores); while the env '
-                'variable stands it outranks the setting and the control is disabled with the '
-                'reason.',
-            ]},
-            {'type': 'console', 'id': 'faillog', 'title': 'Last failing runs',
-             'items': 'faillog', 'top': 20},
-            {'type': 'table', 'id': 'slowest', 'title': 'Slowest tests', 'items': 'slowest', 'top': 20,
-             'columns': [{'label': 'Test', 'key': 'key'},
-                         {'label': 'Median sec', 'stat': 'median', 'format': 'sec'},
-                         {'label': 'Runs', 'key': 0}]},
+            {'type': 'list', 'id': 'tests_goals', 'title': 'Current thresholds', 'lines': [
+                f"Full runs OK: goal ≥ {goals['tests_full_ok']['good']} %, red under "
+                f"{goals['tests_full_ok']['bad']} %; suite p95: ≤ "
+                f"{goals['suite_p95']['good']} s, red over {goals['suite_p95']['bad']} s — both "
+                'proposed, marked NEW until the owner sets them',
+                f"Memory: the look line sits at {int(TESTS_MEM_LOOK_RATIO * 100)} % of the run's "
+                'own cap (the deploy precheck ratio), red at the cap itself; runs that recorded '
+                'no cap read against 3,072 MiB',
+                f"Coverage: goal ≥ {goals['coverage']['good']} %, red under "
+                f"{goals['coverage']['bad']} % — co-located `*_test.py` files only, no line claim",
+                'Slot wait: amber when any run queued, red past '
+                f"{goals['slot_wait']['bad']} s of summed queue time",
+                'Goals live in one file: `.clacoto/report_goals.json` — every tile on every '
+                'guard-rail page reads the same thresholds']},
         ]},
-        # The lint-debt trail lives in its own "Core" group: the per-rule last-value table
-        # (moved out of the Tests section) plus the total-debt trend over the interval.
+        # The lint-debt trail lives in its own "Core" group (guard-rail redesign, owner 21.12):
+        # debt is a STATE, not a daily rate — every day carries each repo's last measurement
+        # (`tool_stats_lint._lint_debt_carry`), so a quiet day reads flat, never as a −62 %
+        # victory (data bug 2 of the guard-rail review).
         {'id': 'code_lint', 'title': 'Code lint', 'group': 'Core', 'order': 7,
          'description': 'Lint debt over time, per rule and per repo',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'debt_day',
-                    'right': ['debt_kpis'], 'below': ['lint_debt']},
+         'no_area_titles': True,
+         'loop': '7', 'parts': ['tool pattern', 'layer rules', 'deploy precheck lint lane'],
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['debt_day'],
+                    'below': ['payoff', 'rule_bars', 'stop_look', 'top_files', 'repos_table',
+                              'lint_goals']},
          'widgets': [
-            {'type': 'kpi', 'id': 'debt_now', 'label': 'Lint debt (latest)',
-             'agg': 'last', 'metric': 'lint_debt_total', 'invert': True},
-            {'type': 'kpi', 'id': 'debt_rules', 'label': 'Rules in debt', 'items': 'lint_debt',
-             'agg': 'keys'},
-            {'type': 'timeseries', 'id': 'debt_day', 'title': 'Lint debt total per day',
-             'series': [{'label': 'Total debt', 'metric': 'lint_debt_total', 'kind': 'warning'}]},
-            {'type': 'kpilist', 'id': 'debt_kpis', 'title': 'Lint debt',
-             'ids': ['debt_now', 'debt_rules']},
-            {'type': 'table', 'id': 'lint_debt', 'title': 'Lint debt (per rule, latest run)',
-             'items': 'lint_debt', 'last': True, 'cap': 20, 'filter': True,
-             'columns': [{'label': 'Rule', 'key': 'key'},
-                         {'label': 'Repo', 'key': 'project'},
-                         {'label': 'Debt', 'key': 0},
-                         {'label': 'Change', 'delta': True}]},
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True}},
+            {'type': 'kpi', 'id': 'debt_now', 'label': 'Lint debt now', 'place': _TILE_PLACE,
+             'agg': 'last', 'metric': 'lint_debt_total', 'invert': True,
+             'delta_from': 'window_start', 'anchor': 'payoff', 'goal': goals['debt_now']},
+            {'type': 'kpi', 'id': 'lint_stop', 'label': 'New-code findings (STOP)',
+             'place': _TILE_PLACE, 'planned': True,
+             'note': 'the precheck gate counts only the --full LOOK sweep today; the STOP count '
+                     'of changed code is not journaled (implementation: the lint lane of the '
+                     'deploy precheck)'},
+            {'type': 'kpi', 'id': 'biggest_rule', 'label': 'Biggest rule', 'place': _TILE_PLACE,
+             'agg': 'top_share', 'items': 'lint_debt', 'split': '|', 'anchor': 'rule_bars',
+             'tip': 'the rule holding the largest share of the current debt, last value per key'},
+            {'type': 'kpi', 'id': 'debt_fresh', 'label': 'Repos measured in 24 h',
+             'place': _TILE_PLACE, 'calc': 'fresh_repos', 'items': 'lint_debt', 'within_h': 24,
+             'anchor': 'repos_table', 'goal': goals['debt_fresh']},
+            {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
+             'place': {'h': 10, 'fit': True}, 'info': 'worst first · a line opens its block',
+             'clear': 'All clear',
+             'rules': [
+                {'id': 'stale', 'tile': 'debt_fresh', 'page': 'code_lint',
+                 'short': 'a repo not measured', 'check': 'stale', 'items': 'lint_debt',
+                 'amber_days': 1, 'red_days': 7,
+                 'text': '{name} carries a lint snapshot {t} days old',
+                 'clear': 'every repo in the sum was measured in the last day'},
+                {'id': 'stop', 'page': 'code_lint', 'short': 'new-code findings hidden',
+                 'check': 'missing_metric', 'metric': 'lint_stop',
+                 'text': 'new-code (STOP) findings are not journaled — the page cannot promise '
+                         'clean changed code, only the LOOK sweep of whole repos',
+                 'clear': 'STOP findings ride the journal'},
+                {'id': 'debt', 'tile': 'debt_now', 'page': 'code_lint', 'short': 'lint debt',
+                 'check': 'debt_grew', 'metric': 'lint_debt_total',
+                 'delta_from': 'window_start',
+                 'text': 'lint debt grew {t} since {day} (now {d})',
+                 'clear': 'lint debt {d}, {t} since {day}'},
+                {'id': 'repo_grew', 'page': 'code_lint', 'short': 'a repo grew',
+                 'check': 'map_grew', 'by': 'project', 'metric': 'lint_debt_total',
+                 'red_above': 50,
+                 'text': '{name} added {t} findings since its first measurement',
+                 'clear': 'no repo grew since its first measurement'}]},
+            # Debt as a state: one carried stack bar per day split by repo — the height is the
+            # debt that EXISTS, a quiet day keeps its slice at the last measured height.
+            {'type': 'timeseries', 'id': 'debt_day', 'title': 'Lint debt per day by repo',
+             'info': 'carried forward — a repo not measured again keeps its last height',
+             'style': 'stack', 'empty': True,
+             'series_by': {'metric': 'lint_debt_total', 'top': 5, 'rest': 'other repos'},
+             'totals': [{'label': 'Debt now', 'metric': 'lint_debt_total', 'agg': 'last',
+                         'delta': 'abs'}]},
+            # Who pays it off: each repo's line starts at 0 on its first measurement day; a flat
+            # line is a repo nobody linted again — the same honesty as the stack above.
+            {'type': 'timeseries', 'id': 'payoff',
+             'title': "Who pays it off · change since each repo's first measurement",
+             'info': '0 is the first measurement · flat means not measured again', 'style': 'line',
+             'series_by': {'metric': 'lint_debt_total', 'top': 8}, 'delta_from_first': True,
+             'refs': [{'y': 0, 'label': 'first measurement'}]},
+            {'type': 'bar', 'id': 'rule_bars', 'title': 'The debt by rule · last snapshot',
+             'items': 'lint_debt', 'split': '|', 'last': True, 'top': 12,
+             'note': 'keys are `rule|repo`; the bar sums the last value of every repo of the rule'},
+            {'type': 'planned', 'id': 'stop_look', 'title': 'STOP vs LOOK, run by run',
+             'text': 'The gate counts only the --full LOOK sweep today, so the page cannot show '
+                     'what a run blocked outright. Implementation: the lint lane of the deploy '
+                     'precheck journals its STOP count beside the LOOK count per run.',
+             'from': 'deploy'},
+            {'type': 'planned', 'id': 'top_files', 'title': 'Where the debt sits, file by file',
+             'text': 'The journal stores one count per rule per repo — no file paths, so a '
+                     'hot-file list would be an invention. Implementation: the lint collector '
+                     'keeps a top-file tail beside the per-rule counts.',
+             'from': 'code_lint'},
+            {'type': 'table', 'id': 'repos_table', 'title': 'Repos', 'items': 'projects',
+             'source': 'code_lint', 'groups': True,
+             'info': 'debt carried from each repo’s last run · spark is debt per day',
+             'columns': [{'label': 'Repo', 'key': 'key', 'status': True},
+                         {'label': 'Debt', 'key': 'lint_debt_total', 'source': 'code_lint',
+                          'agg': 'last', 'delta': True, 'better': 'down'},
+                         {'label': 'Since first measured', 'source': 'code_lint',
+                          'key': 'lint_debt_total', 'delta_from': 'window_start',
+                          'better': 'down'},
+                         {'label': 'Last measured', 'last_seen_of': 'lint_debt'},
+                         {'label': 'Debt per day', 'spark': 'lint_debt_total'}]},
+            {'type': 'list', 'id': 'lint_goals', 'title': 'How to read this', 'lines': [
+                'Debt is a state: an integrate run records lint only for the repos it touched, '
+                'so every day carries each repo’s LAST measurement forward (since 20.12, the '
+                'data bug of the guard-rail review). A repo whose snapshot is older than a day '
+                'is flagged stale instead of silently dropped from the sum.',
+                'The table column pairs this way: Debt = current snapshot, Since first measured = '
+                'who pays off (negative means a real payoff), Last measured = the snapshot’s age.',
+                'LOOK debt counts whole repos; STOP findings (changed code only, blocking in the '
+                'gate) are not journaled yet — until they are, the page never claims "clean new '
+                'code", only "no growth in what we can see".',
+                'Rules with a zero at the window’s end are hidden; the bar top-12 hides the '
+                'long tail, the table never silently dropped a nonzero rule.']},
         ]},
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
          'description': 'Hook fires, gate denies, valves and event timings',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'hooks_day', 'left_below': ['gate_funnel'],
-                    'right': ['events_bar', 'valves_bar'],
-                    'below': ['events_table', 'checks_table', 'gates_table', 'stray_table', 'hooks_note']},
+         # The guard-rail redesign (owner 21.12, dashboard-ux/hooks): the page answers "does the
+         # wall work?" — a deny that changes nothing is the failure mode, so the first tile is
+         # FOLLOWED (the gate's own rule applied), not "a search happened somewhere".
+         'no_area_titles': True,
+         'loop': '1 · 3', 'parts': ['hooks & gates', 'clacoto-dsh gates', 'clacoto-session hooks'],
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['denies_day'],
+                    'below': ['deny_pipe', 'gates_table', 'events_day', 'events_table',
+                              'checks_gauge', 'valves_bar', 'stray_table', 'hooks_goals']},
          'widgets': [
-            {'type': 'kpi', 'id': 'hook_fires', 'label': 'Hook fires', 'metric': 'hook_fires'},
-            {'type': 'kpi', 'id': 'denies', 'label': 'Denies', 'metric': 'denies', 'invert': True},
-            {'type': 'kpi', 'id': 'asks', 'label': 'Asks', 'metric': 'asks'},
-            {'type': 'kpi', 'id': 'cancel_once', 'label': 'Cancel-once', 'metric': 'cancel_once'},
-            {'type': 'kpi', 'id': 'valves', 'label': 'Valves used', 'metric': 'valves'},
-            {'type': 'kpi', 'id': 'overruns', 'label': 'Budget overruns', 'metric': 'overruns',
-             'invert': True},
-            {'type': 'kpi', 'id': 'cuts', 'label': 'Record-cap cuts', 'metric': 'cuts',
-             'invert': True},
-            {'type': 'kpi', 'id': 'converted_rate', 'label': 'Converted', 'num': 'converted',
-             'den': 'denies', 'format': 'pct'},
-            {'type': 'kpi', 'id': 'valve_after_deny', 'label': 'Valve right after deny',
-             'metric': 'valve_after_deny', 'invert': True},
-            {'type': 'kpi', 'id': 'stray_events', 'label': 'Stray-file facts', 'metric': 'stray_events'},
-            {'type': 'funnel', 'id': 'gate_funnel', 'title': 'Gate effectiveness',
-             'steps': [{'label': 'Denies', 'metric': 'denies'},
-                       {'label': 'Searched within 10 min', 'metric': 'searched'},
-                       {'label': 'Converted', 'metric': 'converted'}]},
-            {'type': 'timeseries', 'id': 'hooks_day', 'title': 'Fires and denies per day',
-             'series': [{'label': 'Hook fires', 'metric': 'hook_fires', 'kind': 'neutral'},
-                        {'label': 'Denies', 'metric': 'denies', 'kind': 'failure'}]},
-            {'type': 'bar', 'id': 'events_bar', 'title': 'Fires per event', 'items': 'events',
-             'value': 0, 'top': 10},
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True}},
+            {'type': 'kpi', 'id': 'denies_followed', 'label': 'Denies followed',
+             'place': _TILE_PLACE, 'num': 'followed', 'den': 'denies', 'format': 'pct',
+             'spark': {'num': 'followed', 'den': 'denies'},
+             'sub': {'of': 'searched', 'of_label': 'searched within 10 min'},
+             'anchor': 'deny_pipe', 'goal': goals['denies_followed']},
+            {'type': 'kpi', 'id': 'second_try', 'label': 'Second try passes',
+             'place': _TILE_PLACE, 'planned': True,
+             'note': 'a silent pass writes no decision row, so the retry that finally worked is '
+                     'invisible (implementation: journal the second allow of a cancel-once gate)'},
+            {'type': 'kpi', 'id': 'valve_after_deny',
+             'label': 'Valve right after a deny', 'place': _TILE_PLACE,
+             'metric': 'valve_after_deny', 'invert': True, 'anchor': 'gates_table',
+             'goal': goals['valve_after_deny']},
+            {'type': 'kpi', 'id': 'hook_over_budget', 'label': 'Fires over budget',
+             'place': _TILE_PLACE, 'num': 'overruns', 'den': 'hook_fires', 'format': 'pct',
+             'invert': True, 'spark': {'num': 'overruns', 'den': 'hook_fires'},
+             'anchor': 'events_day', 'goal': goals['hook_over_budget']},
+            {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
+             'place': {'h': 10, 'fit': True}, 'info': 'worst first · a line opens its block',
+             'clear': 'All clear',
+             'rules': [
+                {'id': 'followed', 'tile': 'denies_followed', 'page': 'hooks',
+                 'short': 'gates block without effect', 'num': 'followed', 'den': 'denies',
+                 'text': 'of {d} gate denies only {t} did what the gate asked',
+                 'clear': 'gate denies: {t} of {d} followed',
+                 'culprits': [{'items': 'gates', 'slot': 0, 'label': 'Top gates',
+                               'extra_slot': 7, 'extra': '{e} followed'}]},
+                {'id': 'budget', 'page': 'hooks', 'short': 'checks over budget',
+                 'check': 'stat_map', 'items': 'checks', 'stat': 'p95', 'budget': 'budget_ms',
+                 'amber_mult': 1, 'red_mult': 2, 'red_count': 3,
+                 'text': '{name} runs at p95 {t} ms against its {d} ms budget',
+                 'clear': 'checks keep to their budgets'},
+                {'id': 'valve', 'tile': 'valve_after_deny', 'page': 'hooks',
+                 'short': 'a valve right after a deny', 'metric': 'valve_after_deny',
+                 'text': '{t} valve release(s) came minutes after a deny of the same gate — the '
+                         'gate was stepped around, not heeded',
+                 'clear': 'no valve was used right after a deny'},
+                {'id': 'slow_event', 'page': 'hooks', 'short': 'an event over budget',
+                 'check': 'stat_map', 'items': 'events', 'stat': 'p95', 'budget': 'budget_ms',
+                 'amber_mult': 1, 'red_mult': 2,
+                 'text': '{name} runs at p95 {t} ms against its {d} ms budget',
+                 'clear': 'every hook event stays inside its budget'},
+                {'id': 'stray', 'page': 'hooks', 'short': 'stray-file facts',
+                 'metric': 'stray_events', 'amber_any': 1,
+                 'text': '{t} stray-file facts: writes landing outside any project folder',
+                 'clear': 'no stray-file facts in this window'}]},
+            # Denies split by what the gate ASKS (search / redirect / retry / undeclared): the
+            # stack shows which kind of wall is doing the blocking; `followed` rides the tooltip.
+            {'type': 'timeseries', 'id': 'denies_day', 'title': 'Denies per day by gate kind',
+             'style': 'stack', 'empty': True,
+             'series_by': {'items': 'gates', 'slot': 0, 'meta': 'kind',
+                           'order': ['search', 'redirect', 'retry', 'undeclared', 'plugin']},
+             'tip_extra': {'metric': 'followed', 'label': 'followed'},
+             'totals': [{'label': 'Denies', 'metric': 'denies', 'delta': 'pct'},
+                        {'label': 'Followed', 'num': 'followed', 'den': 'denies',
+                         'format': 'pct', 'delta': 'pp'}]},
+            # The funnel in one line, each stage measured on the same denies; the last stage is
+            # honestly NEW: the retry that passes stays unjournaled until the second allow is a row.
+            {'type': 'stagepipe', 'id': 'deny_pipe', 'title': 'What happens after a deny',
+             'stages': [{'label': 'Denied', 'metric': 'denies'},
+                        {'label': 'Searched within 10 min', 'metric': 'searched'},
+                        {'label': 'Followed the gate', 'metric': 'followed'},
+                        {'label': 'Second try passes', 'planned': 'journal the second allow'}],
+             'note': 'searching is the RIGHT answer only for a search gate; "Followed" applies '
+                     'each gate’s own declared rule — delegate, wait and deploy ask for their '
+                     'own action'},
+            {'type': 'table', 'id': 'gates_table', 'title': 'Gates', 'items': 'gates',
+             'groups': 'kind', 'info': 'grouped by what the gate asks the agent to do',
+             'columns': [{'label': 'Gate', 'key': 'key'},
+                         {'label': 'Asks', 'key': 1},
+                         {'label': 'Denies', 'key': 0, 'delta': True},
+                         {'label': 'Cancel-once', 'key': 2, 'phone_hide': True},
+                         {'label': 'Valves', 'key': 4},
+                         {'label': 'Followed', 'key': 7},
+                         {'label': 'Denies per day', 'spark': 0}]},
+            {'type': 'timeseries', 'id': 'events_day', 'title': 'Event time per day · p95 ms',
+             'info': 'one line per hook event, busiest first',
+             'stat_lines': ['p95'], 'dur_from': 'events', 'top': 5},
             {'type': 'table', 'id': 'events_table', 'title': 'Events', 'items': 'events',
              'columns': [{'label': 'Event', 'key': 'key'}, {'label': 'Fires', 'key': 0},
-                         {'label': 'Overruns', 'key': 1}, {'label': 'Cuts', 'key': 2},
-                         {'label': 'p50 ms', 'stat': 'median'}, {'label': 'p95 ms', 'stat': 'p95'}]},
-            {'type': 'table', 'id': 'checks_table', 'title': 'Checks', 'items': 'checks',
-             'columns': [{'label': 'Check', 'key': 'key'}, {'label': 'Fires', 'key': 0},
-                         {'label': 'p50 ms', 'stat': 'median'}, {'label': 'p95 ms', 'stat': 'p95'}]},
-            {'type': 'table', 'id': 'gates_table', 'title': 'Gate verdicts', 'items': 'gates',
-             'columns': [{'label': 'Gate', 'key': 'key'}, {'label': 'Denies', 'key': 0},
-                         {'label': 'Asks', 'key': 1}, {'label': 'Cancel-once', 'key': 2},
-                         {'label': 'Allows', 'key': 3}, {'label': 'Valves', 'key': 4}]},
+                         {'label': 'Overruns', 'key': 1}, {'label': 'Cuts', 'key': 2,
+                                                                'phone_hide': True},
+                         {'label': 'Budget ms', 'meta': 'budget_ms'},
+                         {'label': 'p95 ms', 'stat': 'p95'}]},
+            # Every check against the budget it is REGISTERED with (the registry budget; the
+            # event budget only as fallback) — a check at 100 ms inside a 100 ms budget is
+            # green even when the event total ran long.
+            {'type': 'gauge', 'id': 'checks_gauge', 'title': 'Check time vs its budget · p95 ms',
+             'items': 'checks', 'stat': 'p95', 'limit_meta': 'budget_ms', 'unit': 'ms', 'top': 8,
+             'note': 'p95 over the window against the budget the check is registered with; the '
+                     '×n badge counts how many times over the budget the check runs'},
             {'type': 'bar', 'id': 'valves_bar', 'title': 'Valves used', 'items': 'valve_names',
              'value': 0, 'top': 10},
-            {'type': 'table', 'id': 'stray_table', 'title': 'Stray-file gate facts', 'items': 'stray_facts',
-             'columns': [{'label': 'Fact', 'key': 'key'}, {'label': 'Count', 'key': 0}]},
-            {'type': 'list', 'id': 'hooks_note', 'title': 'How to read this', 'lines': [
-                'Converted: a deny followed by a search (find.show) in the same session within '
-                '10 min, then the same action passes — an explicit allow of the same gate on the '
-                'same key, or a successful run (rc=0) of a tool the search surfaced.',
-                'Valve right after deny: an allow released by a valve within 10 min of a deny of '
-                'the same gate in the same session — a false-positive signal (the gate was '
-                'released, not heeded).',
-                'p50/p95 are nearest-rank quantiles over the per-check and per-event milliseconds; '
-                'budget overruns count events whose total exceeded their budget, record-cap cuts '
-                'count checks stopped over the record ceiling.',
+            {'type': 'table', 'id': 'stray_table', 'title': 'Stray-file gate facts',
+             'items': 'stray_facts', 'columns': [{'label': 'Fact', 'key': 'key'},
+                                                 {'label': 'Count', 'key': 0}]},
+            {'type': 'list', 'id': 'hooks_goals', 'title': 'How to read this', 'lines': [
+                f"Denies followed: goal ≥ {goals['denies_followed']['good']} %, red under "
+                f"{goals['denies_followed']['bad']} % (from {goals['denies_followed']['min_den']} "
+                'denies) — followed applies the gate’s own declared rule, so a delegate-ask deny '
+                'is followed when the delegation happened, not when someone searched',
+                'Searched within 10 min is shown as the sub-line only: it is the right measure '
+                'for search gates, the wrong promise for the rest',
+                'Valve right after a deny: an allow released within 10 min of a deny of the same '
+                'gate in the same session — the false-positive signal the owner asked to see',
+                'Budgets: checks are measured against the budget the registry declares; p50/p95 '
+                'are nearest-rank quantiles over the milliseconds of the window; record-cap cuts '
+                'count checks stopped over the record ceiling',
                 'Source: the unified event journal (hook.timing, gate.decision, gate.stray_file, '
-                'find.show, tool.run); live events only.']},
+                'find.show, tool.run); live events only']},
         ]},
         {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8,
          'description': 'Deploy and integrate runs, steps, branches, timings',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'deploy_day',
-                    'right': ['repos_bar'],
-                    'below': ['repos_table', 'steps_table', 'branches_table', 'deploy_note']},
+         # The guard-rail redesign (owner 21.12, dashboard-ux/deploy): the page answers "did the
+         # machine land what it caught?" — every step row already journals a machine reason
+         # code and a run id, so "why it failed" is data, not a guess; what the journal does
+         # not know (was a landed commit pushed, where else a branch may have landed) is said
+         # plainly instead of decorated.
+         'no_area_titles': True,
+         'loop': '6', 'parts': ['deploy / integrate', 'the hub', 'land'],
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['runs_day'],
+                    'below': ['steps_pipe', 'reasons_bars', 'speed_day', 'repos_table',
+                              'branches_table', 'faillog', 'deploy_goals']},
          'widgets': [
-            {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'metric': 'runs'},
-            {'type': 'kpi', 'id': 'ok_runs', 'label': 'OK runs', 'metric': 'ok_runs'},
-            {'type': 'kpi', 'id': 'fail_runs', 'label': 'Failed runs', 'metric': 'fail_runs',
-             'invert': True},
-            {'type': 'kpi', 'id': 'lands', 'label': 'Lands (ok land steps)', 'metric': 'lands'},
-            {'type': 'kpi', 'id': 'steps_ok', 'label': 'Steps OK', 'metric': 'steps_ok'},
-            {'type': 'kpi', 'id': 'steps_fail', 'label': 'Steps failed', 'metric': 'steps_fail',
-             'invert': True},
-            {'type': 'timeseries', 'id': 'deploy_day', 'title': 'Runs per day',
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True}},
+            {'type': 'kpi', 'id': 'land_ok', 'label': 'Runs landed', 'place': _TILE_PLACE,
+             'num': 'ok_runs', 'den': 'runs', 'format': 'pct',
+             'spark': {'num': 'ok_runs', 'den': 'runs'}, 'anchor': 'repos_table',
+             'goal': goals['land_ok']},
+            {'type': 'kpi', 'id': 'run_p95', 'label': 'Run p95', 'place': _TILE_PLACE,
+             'stat': 'p95', 'dur_keys_of': 'repos', 'format': 'sec', 'invert': True,
+             'sub': {'of': 'runs', 'of_label': 'integrate runs'}, 'anchor': 'speed_day',
+             'goal': goals['deploy_p95']},
+            {'type': 'kpi', 'id': 'fail_reasoned', 'label': 'Failures with a reason',
+             'place': _TILE_PLACE, 'num': 'fail_reasoned', 'den': 'steps_fail', 'format': 'pct',
+             'sub': {'and': 'fail_plain', 'and_label': 'without a reason'},
+             'anchor': 'reasons_bars', 'goal': goals['fail_reasoned']},
+            {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'place': _TILE_PLACE,
+             'metric': 'runs', 'sub': {'of': 'lands', 'of_label': 'landed heads'},
+             'spark': {'metric': 'runs'}, 'anchor': 'runs_day'},
+            {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
+             'place': {'h': 10, 'fit': True}, 'info': 'worst first · a line opens its block',
+             'clear': 'All clear',
+             'rules': [
+                {'id': 'land', 'tile': 'land_ok', 'page': 'deploy', 'short': 'integrate runs',
+                 'num': 'fail_runs', 'den': 'runs',
+                 'text': '{t} of {d} integrate runs failed ({op} % landed)',
+                 'clear': 'Deploy: {op} % of {d} runs landed',
+                 'projects': {'num': 'fail_runs', 'den': 'runs'},
+                 'culprits': [{'items': 'steps', 'slot': 1, 'label': 'failing step'},
+                              {'items': 'reasons', 'slot': 0, 'label': 'Top reason'}]},
+                {'id': 'stuck', 'page': 'deploy', 'short': 'a repo that never lands',
+                 'check': 'no_lands', 'min_runs': 3,
+                 'text': '{name}: {t} integrate runs in the window, none landed a head',
+                 'clear': 'every repo that runs also lands'},
+                {'id': 'reasons', 'tile': 'fail_reasoned', 'page': 'deploy',
+                 'short': 'failures without a reason', 'num': 'fail_plain', 'den': 'steps_fail',
+                 'text': '{t} of {d} failing steps carry no reason code',
+                 'clear': '{p} % of failing steps explain themselves'},
+                {'id': 'slow', 'tile': 'run_p95', 'page': 'deploy', 'short': 'slow runs',
+                 'check': 'stat', 'stat': 'p95', 'dur_keys_of': 'repos', 'format': 'sec',
+                 'text': 'an integrate run runs {t} s at p95',
+                 'clear': 'integrate runs finish inside the goal ({t} s p95)'}]},
+            {'type': 'timeseries', 'id': 'runs_day', 'title': 'Integrate runs per day',
+             'compare': True, 'empty': True,
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
-                        {'label': 'Failed', 'metric': 'fail_runs', 'kind': 'failure'}]},
-            {'type': 'bar', 'id': 'repos_bar', 'title': 'Runs per repo', 'items': 'repos',
-             'value': 0, 'top': 15, 'kind': 'neutral'},
+                        {'label': 'Failed', 'metric': 'fail_runs', 'kind': 'failure'}],
+             'tip_extra': {'metric': 'lands', 'label': 'landed heads'},
+             'totals': [{'label': 'Runs', 'metric': 'runs', 'delta': 'pct'},
+                        {'label': 'Landed', 'num': 'ok_runs', 'den': 'runs', 'format': 'pct',
+                         'delta': 'pp'}]},
+            # The run as a line of stages in code order; each stage carries its ok/fail row and
+            # its p50 from the step seconds; a dashed arrow marks a step the failed runs of the
+            # window never reached — the place where runs stop is the answer of this block.
+            {'type': 'stagepipe', 'id': 'steps_pipe', 'title': 'The integrate steps',
+             'items': 'steps', 'durs': True,
+             'order': ['worktree', 'pick', 'precheck', 'test', 'lint', 'dependent', 'counters',
+                       'checks', 'smoke', 'identity', 'land', 'bump', 'gc'],
+             'note': 'ok · failed per step, ordered as the code runs them; a skipped step '
+                     'measured nothing and stays out of p50'},
+            {'type': 'bar', 'id': 'reasons_bars', 'title': 'Why runs failed', 'items': 'reasons',
+             'slot': 0, 'top': 8, 'sort': 'desc',
+             'note': 'the machine reason codes of the failing step rows — the error tails sit '
+                     'in the console below'},
+            {'type': 'timeseries', 'id': 'speed_day', 'title': 'Run seconds per day · p95',
+             'info': 'one line per repo, the goal line across the chart',
+             'stat_lines': ['p95'], 'dur_from': 'repos', 'top': 6,
+             'refs': [{'goal': 'deploy_p95', 'label': 'goal p95'}]},
             {'type': 'table', 'id': 'repos_table', 'title': 'Repos', 'items': 'repos',
-             'columns': [{'label': 'Repo', 'key': 'key'}, {'label': 'Runs', 'key': 0},
-                         {'label': 'OK', 'key': 1}, {'label': 'Failed', 'key': 2},
-                         {'label': 'p50 sec', 'stat': 'median', 'format': 'sec'},
-                         {'label': 'p95 sec', 'stat': 'p95', 'format': 'sec'}]},
-            {'type': 'table', 'id': 'steps_table', 'title': 'Steps', 'items': 'steps',
-             'hide_zero_cols': [0, 1],
-             'columns': [{'label': 'Step', 'key': 'key'}, {'label': 'OK', 'key': 0},
-                         {'label': 'Fail', 'key': 1}, {'label': 'Skip', 'key': 2},
-                         {'label': 'p50 sec', 'stat': 'median', 'format': 'sec'},
-                         {'label': 'p95 sec', 'stat': 'p95', 'format': 'sec'}]},
+             'info': 'integrate runs of the window · spark is runs per day',
+             'columns': [{'label': 'Repo', 'key': 'key', 'status': True},
+                         {'label': 'Runs', 'key': 0, 'delta': True},
+                         {'label': 'OK', 'key': 1, 'per': 0, 'format': 'pct', 'better': 'up'},
+                         {'label': 'Failed', 'key': 2, 'delta': True, 'better': 'down'},
+                         {'label': 'p95 sec', 'stat': 'p95', 'format': 'sec'},
+                         {'label': 'Runs per day', 'spark': 0}]},
             {'type': 'table', 'id': 'branches_table', 'title': 'Branches', 'items': 'branches',
-             'columns': [{'label': 'Branch', 'key': 'key'},
-                         {'label': 'Runs', 'key': 0}, {'label': 'OK', 'key': 1},
-                         {'label': 'Failed', 'key': 2}]},
-            {'type': 'list', 'id': 'deploy_note', 'title': 'How to read this', 'lines': [
-                'A run is a batch of deploy.integrate step events of one repo (consecutive steps '
-                'within 10 min); it is OK when no step failed. p50/p95 are over the per-run and '
-                'per-step seconds.',
-                'Lands: successful land steps. The raw source branch is in the payload; whether '
-                'a landed commit was pushed is not, so the report does not claim it.',
-                'A step that only ever skipped (no ok/fail) is hidden from the steps table; '
-                'skipped steps carry no measured duration and stay out of p50/p95.',
-                'Source: the unified event journal (deploy.integrate); live events only.']},
+             'columns': [{'label': 'Branch', 'key': 'key'}, {'label': 'Runs', 'key': 0},
+                         {'label': 'OK', 'key': 1}, {'label': 'Failed', 'key': 2}]},
+            {'type': 'console', 'id': 'faillog', 'title': 'Failing steps · reason + error tail',
+             'items': 'faillog', 'top': 8, 'newest': True},
+            {'type': 'list', 'id': 'deploy_goals', 'title': 'Current thresholds & honesty',
+             'lines': [
+                f"Run time: goal p95 ≤ {goals['deploy_p95']['good']} s, red over "
+                f"{goals['deploy_p95']['bad']} s; landed rate: goal ≥ "
+                f"{goals['land_ok']['good']} %, red under {goals['land_ok']['bad']} %",
+                'A run is the step rows of one deploy_integrate call (the run id the journal '
+                'carries since the data fix of 20.12); it is OK when no step failed; skipped '
+                'steps are counted but carry no duration',
+                'Landed heads count successful land steps. Whether a landed commit was later '
+                'pushed is not journaled, so the page never claims it; a repo whose runs never '
+                'land reads on the stuck flag — a dry/probe profile is a legitimate reason',
+                'Canonical landing runs through deploy_integrate only; the retired dsh-board '
+                'land route left no journal, so it is simply not counted anywhere']},
         ]},
 
     ]
@@ -3862,13 +4211,19 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         row[1] += overrun
         row[2] += cuts
         bucket.setdefault('tool_durs', {}).setdefault(target, []).append(round(total, 1))
-        hitems.setdefault('events', {}).setdefault(target, {})
+        emeta = hitems.setdefault('events', {}).setdefault(target, {})
+        if budget and budget > (emeta.get('budget_ms') or 0):
+            emeta['budget_ms'] = budget      # the budget the event ran under — gauge/flag cap
         for check, ms in (payload.get('timings') or {}).items():
             check = str(check)
             crow = bucket.setdefault('checks', {}).setdefault(check, [0])
             crow[0] += 1
             bucket.setdefault('tool_durs', {}).setdefault(check, []).append(round(float(ms), 1))
-            hitems.setdefault('checks', {}).setdefault(check, {})
+            cmeta = hitems.setdefault('checks', {}).setdefault(check, {})
+            if not cmeta.get('budget_ms'):
+                # The gauge cap for the check: the budget the check is registered with, else the
+                # budget of the event it ran under — data, never an invented number.
+                cmeta['budget_ms'] = (CLACOTO_HOOK_CHECKS.get(check) or {}).get('budget_ms') or budget
 
     denies = []  # (t, session, gate, key, proj, day, gate row) — the row feeds the per-gate funnel
     allows_by_session: dict = {}
@@ -3892,11 +4247,17 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         grow = bucket.setdefault('gates', {}).setdefault(gate, [0, 0, 0, 0, 0, 0, 0, 0])
         if gate not in hitems.setdefault('gates', {}):
             spec = CLACOTO_HOOK_CHECKS.get(gate) or {}
+            follow_spec = str(spec.get('follow') or '')
+            kind = ('search' if follow_spec == 'search' else
+                    'retry' if follow_spec == 'retry' else
+                    'redirect' if follow_spec else 'undeclared')
             hitems['gates'][gate] = ({'asks': str(spec.get('asks') or ''),
-                                      'follow': str(spec.get('follow') or ''),
+                                      'follow': follow_spec,
                                       'owner': 'clacoto',
+                                      'kind': kind,
+                                      'budget_ms': spec.get('budget_ms'),
                                       'cancel_once': bool(spec.get('cancel_once'))}
-                                     if spec else {})
+                                     if spec else {'kind': 'plugin'})
         # Item 10 (model 34): `cancel_once` is the gate's one cancel of an episode, not a deny.
         # It has its own metric/row slot and never enters the deny funnel (a cancel is not an
         # ask the agent has to answer with a search or a retry).
@@ -4041,6 +4402,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         if follow == 'search':
             if search:
                 grow[7] += 1
+                bucket['followed'] = bucket.get('followed', 0) + 1
         elif follow == 'retry':
             for at, agate, akey, _valve in allows_by_session.get(session, []):
                 if at <= t:
@@ -4049,6 +4411,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                     break
                 if agate == gate and akey == key:
                     grow[7] += 1
+                    bucket['followed'] = bucket.get('followed', 0) + 1
                     break
         elif follow:
             ran = False
@@ -4066,6 +4429,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 ran = True
             if ran:
                 grow[7] += 1
+                bucket['followed'] = bucket.get('followed', 0) + 1
         for at, agate, _akey, valve in allows_by_session.get(session, []):
             if at <= t:
                 continue
@@ -4119,6 +4483,26 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             srow = bucket.setdefault('steps', {}).setdefault(step, [0, 0, 0])
             srow[idx] += 1
             ditems.setdefault('steps', {}).setdefault(step, {})
+            reason = str(payload.get('reason') or '')
+            if idx == 1:
+                if reason:   # a failing step row carries its machine reason code
+                    rrow = bucket.setdefault('reasons', {}).setdefault(reason, [0])
+                    rrow[0] += 1
+                    ditems.setdefault('reasons', {}).setdefault(reason, {})
+                    bucket['fail_reasoned'] = bucket.get('fail_reasoned', 0) + 1
+                else:
+                    bucket['fail_plain'] = bucket.get('fail_plain', 0) + 1
+                # The Deploy page's failing console line, newest first — the step, its reason
+                # code and the first line of the error the writer journaled.
+                parts = [{'t': f'{repo} {step}', 'k': 'neutral'},
+                         {'t': '✗ ' + (reason or 'no reason code'), 'k': 'failure'}]
+                tail = str(payload.get('error') or '').strip().splitlines()
+                if tail:
+                    parts.append({'t': '· ' + tail[0][:120], 'k': 'muted'})
+                fkey = f'{repo}|{step}|{t:.3f}'
+                bucket.setdefault('faillog', {})[fkey] = [1, t]
+                ditems.setdefault('faillog', {}).setdefault(
+                    fkey, {'word': 'Deploy', 'parts': parts, 'project': repo})
             if result != 'skip':         # a skipped step measured no work — keep it out of p50/p95
                 bucket.setdefault('tool_durs', {}).setdefault(step, []).append(round(seconds, 2))
             metric = {'ok': 'steps_ok', 'fail': 'steps_fail', 'skip': 'steps_skip'}.get(result)

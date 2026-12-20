@@ -6,6 +6,8 @@ import json
 import os
 import time
 
+import pytest
+
 from clacoto.tool_ import tool_stats_tests as tst
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import TOOL_STATS_FAST_BORN, tool_stats_kpi_value, tool_stats_model
@@ -77,7 +79,9 @@ def test_live_run_buckets_and_items():
 
 
 def test_clacoto_kpi_mirror(tmp_path, monkeypatch):
-    """The Clacoto KPIs mirror the page: last collected, run count, full pass rate, full quantiles."""
+    """The guard-rail Tests tiles mirror the page: the full-run pass rate, the full-suite p95,
+    the memory cap share and the coverage ratio — silence (None), never a bare 0, where nothing
+    was measured."""
     monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     journal = [_step(NOW - 86400 * 5, 'ok', 100.0, '8000 passed in 100s'),
                _step(NOW - 86400 * 4, 'fail', 90.0, '2 failed, 7998 passed in 90s'),
@@ -87,12 +91,10 @@ def test_clacoto_kpi_mirror(tmp_path, monkeypatch):
     cl = next(s for s in model['sections'] if s['id'] == 'clacoto')
     kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
     val = lambda kid: tool_stats_kpi_value(model, 'clacoto', kpis[kid], model['days'])
-    assert val('tests_now') == 8204          # the latest full run's collected count
-    assert val('suite_runs') == 4            # two backfill + two live
-    assert val('full_pass_rate') == 50.0     # 2 ok of 4 full runs
-    assert val('median_sec') == 100.0        # full durations [90,100,112,130] → median 100
-    assert val('p95_sec') == 130.0
-    assert val('fail_runs') == 2
+    assert val('tests_full_ok') == 50.0      # 2 ok of the 4 full runs
+    assert val('suite_p95') == 130.0         # full durations [90,100,112,130] → p95 130
+    assert val('mem_vs_cap') is None         # no memory event in this fixture: silence, not 0
+    assert val('coverage') is None           # no coverage snapshot: silence, not 0
     # the Overview answers for this page through the health tile: the full-run pass rate mirrors
     # the same buckets (the redesign replaced the old suite-run KPI with `tests_full_ok`)
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
@@ -102,14 +104,14 @@ def test_clacoto_kpi_mirror(tmp_path, monkeypatch):
 
 
 def test_clacoto_empty_when_no_runs(tmp_path, monkeypatch):
-    """No suite runs at all: the KPIs read zero / n/a, never a crash, and the lists are empty."""
+    """No suite runs at all: every tile reads n/a, never a crash, and the lists are empty."""
     monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     model = _model_with([], tmp_path)
     cl = next(s for s in model['sections'] if s['id'] == 'clacoto')
     kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
     val = lambda kid: tool_stats_kpi_value(model, 'clacoto', kpis[kid], model['days'])
-    assert val('tests_now') == 0 and val('suite_runs') == 0 and val('fail_runs') == 0
-    assert val('median_sec') is None and val('p95_sec') is None
+    assert val('tests_full_ok') is None and val('coverage') is None   # zero denominators
+    assert val('suite_p95') is None and val('mem_vs_cap') is None     # nothing measured
     assert cl['items'].get('faillog', {}) == {} and cl['items'].get('slowest', {}) == {}
 
 
@@ -195,10 +197,10 @@ def test_memory_bucket_worker_peak_and_cap_line():
 
 
 def test_memory_kpis_are_the_window_max(tmp_path, monkeypatch):
-    """The memory tiles read the highest run total / single worker over the WHOLE window — an
-    earlier, heavier day wins over a lighter last day (the old 'last day' aggregate understated).
+    """The memory tile reads the WORST run against its cap over the WHOLE window — an earlier,
+    heavier day wins over a lighter last day (the old 'last day' aggregate understated).
 
-    Search: memory kpi window max, run peak rss max in window, worker peak max not last day.
+    Search: memory kpi window worst cap share, run peak rss max in window, cap share worst day.
     """
     monkeypatch.setattr('clacoto.tool_.tool_stats._tool_stats_known_roots', lambda root='': [])
     journal = [_ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'run': 'a-1',
@@ -210,8 +212,8 @@ def test_memory_kpis_are_the_window_max(tmp_path, monkeypatch):
     model = _model_with(journal, tmp_path)
     cl = next(s for s in model['sections'] if s['id'] == 'clacoto')
     kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
-    assert tool_stats_kpi_value(model, 'clacoto', kpis['mem_peak'], model['days']) == 2900.0
-    assert tool_stats_kpi_value(model, 'clacoto', kpis['mem_worker'], model['days']) == 2800.0
+    value = tool_stats_kpi_value(model, 'clacoto', kpis['mem_vs_cap'], model['days'])
+    assert value == pytest.approx(100 * 2900.0 / 3072.0)   # the heavier earlier day wins
 
 
 def test_coverage_snapshot_counts_co_located_tests(tmp_path):
@@ -351,53 +353,48 @@ def test_slots_widget_state_default_pool(tmp_path, monkeypatch):
 
 
 def test_tests_page_spec_and_title():
-    """The section is titled 'Tests' in the QUALITY group; the main memory chart is the per-event
-    bar timeseries (`eventbars` over `mem_runs`, the run total and the top-worker tick) with the
-    cap/look refs and an honest empty note; the memory tiles aggregate the window max; the fast
-    tile carries its dash semantics (`capable`/`born`/`na`/`note`); the subset series, the
-    coverage ratio series and the per-run table stayed; faillog and slowest stayed; every layout
-    slot names a real widget.
-    Search: tests page section spec, eventbars memory chart spec, refs lines widget spec,
-    coverage ratio widget, window max memory kpi, layout slots.
+    """The guard-rail Tests page: verdict + four goal tiles + flags left, the stacked trigger bar
+    right; the land split rides the cross-tab the record itself carries, the nightly lane is an
+    honest planned series; speed draws quantile lines with the goal ref; the memory gauge reads
+    the cap the run got; every layout slot names a real widget.
+
+    Search: tests page section spec, land cross-tab stacked series, planned nightly series,
+    quantile stat lines refs, memory gauge cap limit, layout slots.
     """
     from clacoto.tool_.tool_stats import _tool_stats_sections
     section = next(s for s in _tool_stats_sections() if s['id'] == 'clacoto')
     assert section['title'] == 'Tests' and section['group'] == 'Quality'
+    assert section['loop'] and section['parts']
     widgets = {w['id']: w for w in section['widgets']}
-    mem = widgets['mem_day']
-    assert mem['type'] == 'eventbars'
-    assert mem['items'] == 'mem_runs' and mem['value'] == 0 and mem['marker'] == 1
-    assert {r['metric'] for r in mem['refs']} == {'mem_cap_mib', 'mem_look_mib'}
-    assert 'No suite runs recorded in this window' in mem['empty']
-    assert widgets['mem_peak']['agg'] == 'max' and widgets['mem_worker']['agg'] == 'max'
-    assert 'max in window' in widgets['mem_peak']['label']
     runs = widgets['runs_day']
-    assert {s['metric'] for s in runs['series']} == {'runs', 'runs_fast'}
-    # The owner's 18.12 sketch: the three per-day charts are bars, not lines/areas. runs_day and
-    # runs_trigger group their series side by side (no stack); coverage_day is one ratio bar a day.
-    assert runs['style'] == 'bars' and not runs.get('stack')
-    trig = widgets['runs_trigger']
-    assert trig['style'] == 'bars' and not trig.get('stack')
-    assert {s['metric'] for s in trig['series']} == {'runs_integrate', 'runs_precheck', 'runs_manual'}
-    fast = widgets['fast_runs']
-    assert fast['capable'] == 'runs_integrate' and fast['born'] == TOOL_STATS_FAST_BORN
-    assert fast['na'] == '—' and fast['note'].startswith('since 18.12')
-    covw = widgets['coverage_day']
-    assert covw['style'] == 'bars'
-    cov = covw['series'][0]
+    assert runs['style'] == 'stack'
+    assert [s['metric'] for s in runs['series'][:4]] == \
+        ['runs_land_full', 'runs_land_ext', 'runs_precheck', 'runs_manual']
+    assert any('planned' in s for s in runs['series'])      # the nightly lane: NEW DATA, no fake 0
+    assert {s['metric'] for s in runs['totals']} >= {'runs'} and \
+        any(s['metric'] == 'runs_fast' for s in runs['totals'])   # fast rides the totals, not a bar
+    suite = widgets['suite_day']
+    assert suite['stat_lines'] == ['median', 'p95'] and suite['dur_key'] == 'full'
+    assert any('goal' in r for r in suite['refs'])
+    assert widgets['fast_cmp']['type'] == 'planned' and widgets['fast_cmp']['from']
+    mem = widgets['mem_gauge']
+    assert mem['type'] == 'gauge' and mem['items'] == 'mem_runs' and mem['slot'] == 0
+    assert mem['limit'] == 'mem_cap_mib' and mem['fallback'] == 3072
+    assert mem['look_ratio'] == tst.TESTS_MEM_LOOK_RATIO
+    assert widgets['mem_vs_cap']['cap']['items'] == 'mem_runs'   # the tile shares the gauge's read
+    assert widgets['slow_bars']['items'] == 'slowest' and widgets['slow_bars']['stat'] == 'median'
+    cov = widgets['coverage']
     assert cov['num'] == 'cov_tested' and cov['den'] == 'cov_total'
-    assert {c['key'] for c in widgets['mem_runs']['columns']} == {'key', 'project', 'suite', 0, 1}
-    for sid in ('faillog', 'slowest'):                 # the kept widgets of the page
+    for sid in ('verdict', 'flags', 'faillog', 'slots', 'tests_goals'):   # kept frame + widgets
         assert sid in widgets
     layout = section['layout']
-    slots = [layout['left']] + list(layout.get('left_below', [])) + list(layout['right']) \
-        + list(layout['below'])
+    slots = [layout['left']] + list(layout['right']) + list(layout['below'])
     assert set(slots) <= set(widgets), slots
 
 
 def test_coverage_kpi_mirror(tmp_path, monkeypatch):
-    """The coverage KPI is the pooled percent of the recorded counts, and the fast KPI the
-    `runs_fast` metric — both through the same Python mirror the page mirrors.
+    """The coverage KPI is the pooled percent of the recorded counts, and the fast count stays a
+    plain metric — both through the same Python mirror the page mirrors.
 
     Search: coverage kpi mirror pct, fast runs kpi value.
     """
@@ -410,7 +407,7 @@ def test_coverage_kpi_mirror(tmp_path, monkeypatch):
     cl = next(s for s in model['sections'] if s['id'] == 'clacoto')
     kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
     assert tool_stats_kpi_value(model, 'clacoto', kpis['coverage'], model['days']) == 75.0
-    assert tool_stats_kpi_value(model, 'clacoto', kpis['fast_runs'], model['days']) == 1
+    assert tool_stats_kpi_value(model, 'clacoto', {'metric': 'runs_fast'}, model['days']) == 1
 
 
 def test_fast_tile_dash_when_no_run_could_be_fast(tmp_path, monkeypatch):
