@@ -15,6 +15,22 @@ NOW = 1_900_000_000
 DAY = 86400
 
 
+def test_bench_label_names_no_project_of_the_cluster():
+    """A cluster seen in one project plus a bench find ('tool_find_steps') counts ONE project.
+
+    The fake second project inflated `projects` (weight bonus) and the marks: the Retro buckets
+    gained a project nobody works in. The marks carry '' for the bench row instead.
+    """
+    rows = tool_usage_weak_clusters([
+        _find(1000.0, 'rotate a scanned pdf page', project='acme', cwd='/srv/acme'),
+        {'t': 900.0, 'kind': 'find', 'project': 'tool_find_steps', 'session': '',
+         'query': 'rotate a scanned pdf', 'hits': [], 'n': 0, 'weak': True}],
+        runs_at=[], now=1001.0)
+    assert len(rows) == 1
+    assert rows[0]['projects'] == ['acme']
+    assert sorted(one[1] for one in rows[0]['marks']) == ['', 'acme']
+
+
 def test_tokens_drop_case_punctuation_and_stop_words():
     got = tool_usage_weak_tokens('How do I get the Report?!')
     assert 'how' not in got and 'the' not in got

@@ -143,7 +143,7 @@ def test_usage_cli_excludes_synthetic_and_with_synthetic_shows(tmp_path, monkeyp
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     # Isolate from the machine: installed extensions contribute real usage_signals and the
     # settled-decisions file carries live records; this test asserts an exact decisions list.
-    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_signals', lambda: [])
+    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_decisions_signals', lambda: [])
     monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_decisions_state_load',
                         lambda: {})
     journal = tmp_path / 'u.jsonl'

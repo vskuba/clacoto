@@ -142,6 +142,53 @@ TOOL_USAGE_SERVICE_PREFIXES = ('clacoto.tool_.tool_usage', 'clacoto.tool_.tool_f
                                'tool_.tool_usage', 'tool_.tool_find', 'tool_.tool_recipe', 'tool_.recipe.')
 
 
+# The stems of the search machinery's own modules: a bench/probe record with no project to bind
+# to is named by the writer after itself (`tool_find`, `tool_find_steps`), so these labels name
+# NO project (the Dec 6–7 burst; `tool_stats` marks the same records synthetic — data bug 6).
+TOOL_USAGE_MACHINERY_STEMS = tuple(dict.fromkeys(
+    one.rstrip('.').rsplit('.', 1)[-1] for one in TOOL_USAGE_SERVICE_PREFIXES))
+
+
+def tool_usage_machinery_label(label: str) -> bool:
+    """Whether a journal project label is the search machinery naming itself, not a project.
+
+    Search: bench probe label is not a project, tool_find tool_find_steps module label, machinery
+    stems of the journal records
+
+    The writer binds an unattributed record to its own module (`tool_find`, `tool_find_steps`, a
+    dotted `clacoto.tool_.tool_recipe` form); the sub-module of a stem reads `stem_…`. A real
+    repository is never shaped like this: `tool_findings` (a name that only begins like a stem)
+    stays a project — the bar is the whole stem or the stem plus its underscore.
+    """
+    tail = str(label or '').strip().rsplit('.', 1)[-1]
+    return bool(tail) and any(tail == stem or tail.startswith(stem + '_')
+                              for stem in TOOL_USAGE_MACHINERY_STEMS)
+
+
+def tool_usage_event_project(event: dict) -> str:
+    """The project an event speaks of: its own label, a machinery label excluded, else the cwd.
+
+    Search: event project attribution, which project a journal record belongs to, bench label no
+    project
+
+    One rule for every reader of the journal (the weak clusters, the decisions report, the Retro
+    buckets): a bench/probe record labels itself with the writer module — that says nothing about
+    where the work happened, so the rule falls through to the record's cwd (a probe run from a
+    real checkout still belongs to it) and, with neither, to NO project. A machinery label
+    counted as a project doubles the row's project count, and a single repo's need reads as a
+    cross-project one — `tool_usage_decisions` then suggests a universal place for a project
+    tool (`credential_select`, the live case).
+    """
+    label = str(event.get('project') or '').strip()
+    if label and not tool_usage_machinery_label(label):
+        return label
+    cwd = str(event.get('cwd') or '')
+    if not cwd:
+        return ''
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
+    return tool_usage_bash_owner(Path(cwd))
+
+
 def tool_usage_is_crash(rc, crash_codes=()) -> bool:
     """Whether a run's return code is a crash (a defect) rather than a working refusal.
 
@@ -556,6 +603,8 @@ def _main(argv=None) -> int:
     ap.add_argument('--weights', default='', help='weight-formula knobs as JSON (half_life, project_bonus, minutes_weight)')
     ap.add_argument('--probe-catalog', action='store_true',
                     help='findability probe of all shared-layer functions (minutes)')
+    ap.add_argument('--signals-check', action='store_true',
+                    help='probe the contributed-signals feed: sources, counts, import failures per mode')
     a = ap.parse_args(argv)
     if a.probe_catalog:
         ranks = tool_usage_catalog_probe()
@@ -571,9 +620,12 @@ def _main(argv=None) -> int:
     mem = tool_usage_sections_get('memory')
     weak_tile = tool_usage_sections_get('weak')
     (tool_usage_decisions, tool_usage_decisions_decide, tool_usage_decisions_format,
-     tool_usage_decisions_pending, tool_usage_decisions_top, tool_usage_signals,
+     tool_usage_decisions_pending, tool_usage_decisions_top, tool_usage_decisions_signals,
      tool_usage_decisions_state_load) = (dec['report'], dec['decide'], dec['format'], dec['pending'],
                                          dec['top'], dec['signals'], dec['state_load'])
+    if a.signals_check:
+        print(dec['signals_check_text']())
+        return 0
     cross = bool(a.all_projects or a.roots)
     scope = 'all-projects' if cross else 'project'
     events = tool_usage_load(a.file, a.days, '' if cross else a.project)
@@ -583,12 +635,22 @@ def _main(argv=None) -> int:
     if not a.with_synthetic:
         events = [e for e in events if tool_usage_event_live(e)]
     weights = json.loads(a.weights) if a.weights else None
-    signals = tool_usage_signals()
+    signals = tool_usage_decisions_signals()
     state = tool_usage_decisions_state_load()
+    # The report always judges against the real tool catalog (not `[]`): the topic gate is alive
+    # and an accepted create closes when its name appears among the tools the search indexes.
+    from clacoto.tool_.tool_find_roots import tool_find_roots_git_toplevel
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
+    report_root = str(a.roots[0] if a.roots
+                      else tool_find_roots_git_toplevel(Path.cwd()) or Path.cwd())
+    inventory = dec['inventory'](report_root)
+    # A project report weighs its own evidence: contributed signals are machine-wide, and a
+    # foreign project's card gap is not a create decision here (`--all-projects` keeps them all).
+    projects = None if cross else {a.project or tool_usage_bash_owner(Path(report_root))}
     common = dict(days=a.days, scope=scope, jaccard=a.jaccard, remove_days=a.remove_days,
-                  weights=weights, with_synthetic=a.with_synthetic)
+                  weights=weights, with_synthetic=a.with_synthetic, projects=projects)
     if a.apply:
-        report = tool_usage_decisions(events, [], signals, state, light=False, **common)
+        report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)
         decision = next((d for d in report['decisions'] if d['id'] == a.apply), None)
         if decision is None:
             print(f'no active decision {a.apply}', file=sys.stderr)
@@ -597,7 +659,7 @@ def _main(argv=None) -> int:
         print(result['text'] or result['error'])
         return 0 if result['ok'] else 1
     if a.decide:
-        report = tool_usage_decisions(events, [], signals, state, light=False, **common)
+        report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)
         result = tool_usage_decisions_decide(a.decide[0], a.decide[1], a.note, report=report)
         if not result['ok']:
             print(result.get('error', 'cannot decide'), file=sys.stderr)
@@ -609,15 +671,20 @@ def _main(argv=None) -> int:
     if a.pending:
         target = Path(a.file or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
         mtime = target.stat().st_mtime if target.is_file() else 0
-        print(tool_usage_decisions_pending(events, [], signals, state, a.days, scope, a.jaccard,
-                                           journal_mtime=mtime, with_synthetic=a.with_synthetic))
+        info = dec['pending_info'](events, inventory, signals, state, a.days, scope, a.jaccard,
+                                   journal_mtime=mtime, with_synthetic=a.with_synthetic,
+                                   root=report_root, projects=projects)
+        if a.json:
+            print(json.dumps(info, ensure_ascii=False, indent=1))
+        else:
+            print(info['line'])
         return 0
     if a.json:
-        report = tool_usage_decisions(events, [], signals, state, light=False, **common)
+        report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)
         print(json.dumps(report, ensure_ascii=False, indent=1))
         return 0
     if a.decisions:
-        report = tool_usage_decisions(events, [], signals, state, light=False, **common)
+        report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)
         print(tool_usage_decisions_format(report))
         # A ready domain is a graduation candidate (docs/ecosystem.md). The note is shown
         # only from the layer checkout, where graduation is actionable — the graph walk it
@@ -633,7 +700,7 @@ def _main(argv=None) -> int:
         return 0
     text = tool_usage_format(tool_usage_stats(events), a.top, weak_all=a.weak,
                              all_projects=cross, jaccard=a.jaccard)
-    report = tool_usage_decisions(events, [], signals, state, light=True, **common)
+    report = tool_usage_decisions(events, inventory, signals, state, light=True, **common)
     print(text + '\n\n' + tool_usage_decisions_top(report))
     return 0
 if __name__ == '__main__':

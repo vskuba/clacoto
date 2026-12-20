@@ -119,8 +119,13 @@ Three mechanisms already exist; the contract below keeps them and adds the missi
    (session panels) and `claude_hook_ext_*` (hooks). No registry, no config, no env vars: a
    module that lies on a floor is found; a missing / broken / throwing module degrades to
    neutral behaviour.
-3. **`usage_signals`.** A function `usage_signals() -> list` on a `claude_hook_ext_*` module
-   (`tool_usage_decisions.tool_usage_signals`). The layer folds the contributed records into
+3. **`usage_signals`.** A function `usage_signals() -> list` — historically only a floors
+   route (`claude_hook_ext_*` on `sys.path`, walked by `claude_plugin_ext`). The report now
+   discovers providers through the **one extension resolver** (§3.1: the registration's
+   `usage_signals = "module:func"` field, pip mode, ∪ the sidecar `usage_signals` rows, plugin
+   mode), and keeps the floors walk as the checkout fallback — used only when the resolver named
+   no provider; rows arriving through two addresses are counted once
+   (`tool_usage_decisions.tool_usage_decisions_signals`). The layer folds the contributed records into
    its one tool-decisions report (`cct usage --decisions`). The record shape is versioned by
    `TOOL_USAGE_SIGNALS_VERSION`; a contributor checks it before feeding (§4). This is the only
    designed seam in `code_deps_allow.txt`.
@@ -206,8 +211,11 @@ extension = {
   wrapped failure-soft (`tool_find._extension_roots`).
 
 The base only **discovers and adds roots**; it names no extension. Wiring an extension's
-hooks/skills/`usage_signals` from its registration is the extension's side, through the
-existing name-based routes (§2).
+hooks/skills from its registration is the extension's side, through the existing name-based
+routes (§2). The one registration field the base *consumes* beyond the roots is `usage_signals`
+(§3.3): `clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers` resolves each
+registration's `"module:func"` reference (pip mode) ∪ the installed plugins' sidecar
+`usage_signals` rows (§3.5, plugin mode), and the decisions report calls them.
 
 **Bridge for the git-cache plugin mode.** A Claude Code plugin is a git repo cached under
 `~/.claude/plugins/cache/…`, *not* pip-installed, so its entry points are not registered
@@ -236,13 +244,19 @@ hourly self-refresh.
 
 ### 3.3 `usage_signals` contribution
 
-Unchanged contract: an extension defines `usage_signals() -> list` on a `claude_hook_ext_*`
-module (or names a provider in its registration). Records are normalized to the versioned
-schema `{source, ts, session, project, kind, what, minutes, card, note, version}` with
+An extension contributes signals by **naming a provider in its registration** (§3.1: the
+`usage_signals = "module:func"` field; §3.5: the same reference as a sidecar row for the plugin
+mode) — a `claude_hook_ext_*` module on a floor still works, as the checkout fallback the report
+walks when no registration answers. Records are normalized to the versioned schema
+`{source, ts, session, project, kind, what, minutes, card, note, version}` (plus the optional
+`proposed` `{name, namespace, scope}` the card chose for the missing tool) with
 `kind ∈ {searched_not_found, hand_written, gate_block, time_sink, suggestion}`. The extension
 **must** check `TOOL_USAGE_SIGNALS_VERSION` before contributing and feed nothing on a
-mismatch. The base folds all contributions into `cct usage --decisions`; an extension never
-reads or writes the base's decision state directly.
+mismatch. The base folds all contributions into `cct usage --decisions`; a standalone create
+candidate from a signal needs the intent repeated across records, or to be this project's own
+evidence in a project-scoped report (`docs/project_tools.md` §13.4). An extension never
+reads or writes the base's decision state directly; `cct usage --signals-check` prints the
+discovered sources, their row counts and their import failures.
 
 ### 3.4 Environment variables — entry-point or repo-file declaration (implemented)
 
@@ -362,6 +376,9 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   "retro_sources": [
     {"name": "dsh", "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "retro_source"}
   ],
+  "usage_signals": [
+    {"name": "dsh", "path": "scripts", "module": "dsh_.dsh_retro_store", "factory": "dsh_retro_usage_signals"}
+  ],
   "tool_roots": ["scripts"]
 }
 ```
@@ -372,11 +389,19 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   point names. The import and the factory call are time-boxed exactly like a collect.
 * `retro_sources[]` (optional) — the same row shape, naming the retro collects of the paragraph
   below.
+* `usage_signals[]` (optional) — the same row shape again, naming the contributed-signal providers
+  (§3.3): each `factory` is a no-argument callable `usage_signals() -> list` of signal records.
+  Together with the `usage_signals` field of the `clacoto.extensions` registration it forms the
+  one provider resolver `clacoto_extensions_usage_signal_providers()`; a provider discovered on both routes
+  (pip-installed and enabled plugin) is kept once, entry point first.
 
 **Retro sources — the entry-point group `clacoto.retro_sources`.** The report's **Retro** section
-belongs to the base: it merges the session stream (searches answered nothing or weakly, tasks
-solved without a found tool, gate denies) with what the installed tools' own retrospectives report.
-An extension contributes records, never a section:
+belongs to the base: its candidate list is the render of ONE tool-decisions report
+(`tool_.tool_usage_decisions`, light), while the section's day counters (misses, weak searches,
+solved-without-a-tool, gate denies, records, sink minutes) and its secondary blocks (friction,
+time sinks, suggestions) come from the streams it reads directly: the session stream (searches
+answered nothing or weakly, tasks solved without a found tool, gate denies) and what the installed
+tools' own retrospectives report. An extension contributes records, never a section:
 
 ```toml
 # extension's pyproject.toml
@@ -392,9 +417,11 @@ the card chose for the missing tool (the canonical `<topic>_<matter>` of docs/pr
 the namespace folder of the nearest existing tool its own search saw, and the scope it judged
 (`layer`/`plugin: x`/`project: y`). The base validates every proposal against the naming rules and
 the live inventories and derives a name itself where one is absent or fails, marking which won. The base
-normalizes, filters on the window and merges same-intent rows with `clacoto_retro_sources(window)`
-(`clacoto.clacoto.clacoto_stats_sections`), failure-soft and time-boxed like the sections. The
-base names no extension: no sources installed, the section rides on the session rows alone.
+normalizes and filters on the window with `clacoto_retro_sources(window)`
+(`clacoto.clacoto.clacoto_stats_sections`), failure-soft and time-boxed like the sections; the
+same-intent grouping itself lives in the decisions report (the `usage_signals` seam, §3.3 — both
+seams read one store), never a second one. The
+base names no extension: no sources installed, the section counters ride on the session stream alone.
 * `tool_roots[]` (optional) — the extension's tool-root directories, plugin-relative, resolved
   inside the install path. They feed the one resolver `tool_find_roots_extension_rows()`
   (`clacoto_stats_plugin_tool_roots()` is its flat projection): the **search** puts these floors

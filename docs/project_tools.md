@@ -529,6 +529,8 @@ the shape raises the number.
       "first_t": 1759000000, "last_t": 1759900000,
       "first": "2026-10-02", "last": "2026-10-12",
       "examples": ["screenshot page", "take a screenshot of the page"],
+      "marks": [[1759900000, "acme", 0], [1759000000, "acme", 0]],
+      "session_ids": ["s-1", "s-2"],
       "best": {"score": 0.42, "hit": "clacoto.web_.web_shot"},
       "class": "described_with_other_words",
       "followed": false,
@@ -554,6 +556,8 @@ the shape raises the number.
 | `clusters[].first_t/last_t` | unix times of the first and last search of the cluster |
 | `clusters[].first/last` | the same as local `YYYY-MM-DD` dates |
 | `clusters[].examples` | up to 3 most frequent phrasings (ties — the freshest) |
+| `clusters[].marks` | one `[t, project, who]` per event of the cluster (`who` 0 — the journal; the decisions report appends `1` rows for contributed signals): the stamps a renderer buckets per day×project without regrouping |
+| `clusters[].session_ids` | up to 256 distinct session ids behind `sessions` — the decisions merge unions them with the signal sessions, so a merged row counts distinct sessions truly |
 | `clusters[].best` | the top hit and the coverage score of the best-covered search of the cluster |
 | `clusters[].class` | `no_tool` or `described_with_other_words` (the remedy is in the name) |
 | `clusters[].followed` | a shown hit was run within the outcome window after a cluster search |
@@ -570,7 +574,7 @@ decisions — the retrospective and `cct usage` are one system. Four kinds, each
 
 | Kind | Source | Remedy |
 |------|--------|--------|
-| `create` | a weak cluster of class `no_tool`; contributed `searched_not_found` / `hand_written` / `gate_block` / `suggestion`; a `time_sink`'s lost minutes | write a new tool |
+| `create` | a weak cluster of class `no_tool`; contributed `searched_not_found` / `hand_written` / `gate_block` / `suggestion` (§13.4: a standalone one must be repeated or this project's own); a `time_sink` only adds minutes to a matching row | write a new tool |
 | `improve_description` | a weak cluster of class `described_with_other_words`; a tool the search shows but nobody runs **and** whose package siblings do not convert shows to runs (and not rare by design) | fix the docstring / "Search:" line |
 | `fix` | a tool that crashes — return code 70 (`tool_run`'s unhandled exception), a signal (negative rc or the shell 128+N convention), or a code the tool declares a crash; every other non-zero code is a working refusal, not a crash | fix the crash; counts, distinct days, the last error line when a contributed signal carries it |
 | `remove_merge` | a tool never shown **and** never run over a long window (`--remove-days`, default 60); never a bench / test / fixture; a tool younger than the window (its first git commit date, or the file mtime when untracked) is not a candidate until it is older than `remove_days` | retire or merge — low priority, only listed |
@@ -636,7 +640,18 @@ The accept task text names the tool, its place, the nearest tools to reuse, the 
 layer rules (a test next to the code, a "Search:" line, public-before-private, verify `cct find`
 finds it). `--pending` prints one cheap line — `N new tool decisions (create X, improve Y, fix Z)` —
 for a hook; it counts only new `create`/`improve`/`fix` (never `remove`), exits 0, and is cached
-keyed by the journal and state mtimes (`~/.cache/clacoto/usage/pending.json`).
+keyed by the journal and state mtimes, **the project root, the inventory stamp (size + a digest
+of the module names) and the signals fingerprint (count + the newest record stamp)** — a fresh
+retro record or a tool added to the catalog re-opens the line, and one project never reads
+another project's count (`~/.cache/clacoto/usage/pending.json`). `--pending --json` answers the
+line together with the key it was served under: `{line, key, cached}`.
+
+Every report call — `--decisions`, `--json`, `--pending`, `--decide`, `--apply` and the default
+top list — passes the **real tool catalog** as the inventory (`tool_usage_decisions_inventory`:
+the project's own tool roots ∪ the installed extensions' floors ∪ the shared layer, one row per
+module). An empty inventory used to degrade the topic gate to a no-op in the layer CLI while the
+project CLI gated — the same command answering ~1250 one-shot creates in one place and 7 in the
+other (§13.4).
 
 The `--json` whole-report contract (versioned, `version` currently 1):
 
@@ -655,6 +670,7 @@ The `--json` whole-report contract (versioned, `version` currently 1):
      "occurrences": 3, "sessions": 2, "projects": 1, "days": 2,
      "first_t": 1759000000, "last_t": 1759900000, "first": "2026-10-02", "last": "2026-10-12",
      "minutes": 12.0,
+     "marks": [[1759900000, "cashier-service-ai", 1], [1759899000, "cashier-service-ai", 0]],
      "evidence": {"search_journal": [{"count": 2, "examples": ["…"], "best": {"score": 0.0, "hit": null}}],
                   "contributed": [{"source": "retro", "kind": "time_sink", "date": "2026-10-12",
                                    "card": "card:1", "minutes": 12.0, "note": "…"}]},
@@ -668,7 +684,13 @@ The `--json` whole-report contract (versioned, `version` currently 1):
 ```
 
 `decisions` holds the active rows (status `new`, including re-opened settled ones with
-`reopened: true`); `ready_to_close` the accepted improve/fix rows quiet since settle; `settled`
+`reopened: true`); `projects` counts REAL projects only — a bench/probe record labels itself with
+the writer module (`tool_find`, `tool_find_steps`) and the one attribution rule
+(`tool_usage_event_project`) reads such a label as no project at all, falling to the record's
+cwd: the fake second label used to double the count and mark a single repo's create `universal`;
+`marks` — one `[t, project, who]` per piece of evidence (`who` 0 the journal,
+1 a contributed signal) — is what the base's Retro section buckets into its day×project marks, so
+the page, the pending line and this report read one grouping; `ready_to_close` the accepted improve/fix rows quiet since settle; `settled`
 the `accepted` and `done` rows (each carries `settled_t`, `settled`, `settle_note`). Rejected and
 hidden `later` decisions are dropped. ⚠ `title`, `examples` and contributed `note`/`what` are
 people's words: a report shown to a human outside the project must not quote them — counts, ids
@@ -739,13 +761,20 @@ and from 68 to 36 with an empty state: `create` 7→2 (the four junk probes and 
 dropped), `improve_description` 44→22 (the code-map / fax / git noise and `release_branch` dropped),
 `fix` 15→11 (the refusal-only tools dropped), `remove_merge` 2→1 (`clacoto_find_bench` guarded).
 
-### 13.4. Contributed signals: the `usage_signals` extension hook
+### 13.4. Contributed signals: the `usage_signals` extension seam
 
-Other plugins contribute signals through the harness extension mechanism
-(`docs/claude_plugin_ext.md`): a module named `claude_hook_ext_*` on `sys.path` defines
-`usage_signals() -> list`. `tool_usage_signals` collects every module's list (a module that throws
-is skipped, a malformed record dropped); no extension — nothing contributed. The layer works
-without the harness plugin package at all (the import degrades to an empty list).
+A plugin contributes signals by **declaring a provider the base can discover** — the primary
+route is the one extension resolver (`docs/ecosystem.md` §3.3): the `usage_signals = "module:func"`
+field of a `clacoto.extensions` registration (pip mode) ∪ the `usage_signals` rows of an installed
+plugin's `.clacoto/stats_sections.json` sidecar (plugin mode). So a consumer venv that only
+`pip install`s the layer and its extensions gets the contributed signals — the old floors-only
+route (`claude_hook_ext_*` on `sys.path`, walked by `claude_plugin_ext`) is kept as the checkout
+fallback and runs only when the resolver names no provider. `tool_usage_decisions_signals` calls every
+provider failure-soft (a provider that throws is skipped, a malformed record dropped, identical
+rows from two addresses counted once); no extension — nothing contributed.
+
+`cct usage --signals-check` prints the feed: one line per source with its mode, row count and
+import/call failure, the unique total, and the count of rows deduplicated.
 
 Each record is normalized to this versioned schema (`version` 1):
 
@@ -754,16 +783,28 @@ Each record is normalized to this versioned schema (`version` 1):
 | `source` | the contributing plugin's name (free text) |
 | `ts` | unix time of the signal |
 | `session` | the session id (optional) |
-| `project` | the project label (optional) |
+| `project` | the project label (optional — a path or a name; §13.3 attribution) |
 | `kind` | `searched_not_found` \| `hand_written` \| `gate_block` \| `time_sink` \| `suggestion` |
 | `query` / `what` | the intent text (a search query, or what was hand-written / lost time on) |
 | `minutes` | minutes lost — meaningful for `time_sink` (float, default 0) |
 | `card` | a card / task id linking the signal back to its source (optional) |
 | `note` | a free note; for a crashing tool this may carry the last error line |
+| `proposed` | optional `{name, namespace, scope}` — the name the card chose for the missing tool; the base validates it against the naming rules and the live inventories before using it |
 
 `searched_not_found`, `hand_written`, `gate_block` and `suggestion` become `create` candidates
-(merged by intent overlap); `time_sink` adds its `minutes` to the matching decision's weight. A
-record with an unknown `kind`, or no intent text (except `time_sink`), is dropped.
+(merged into an existing one by intent overlap); `time_sink` only adds its `minutes` to a matching
+decision's weight — it never opens a row of its own. A record with an unknown `kind`, or no intent
+text (except `time_sink`), is dropped.
+
+Two gates stand between the machine-wide store and a storm of one-off rows (§9.2):
+
+* **Attribution.** In a project-scoped report (`cct usage` in a project, `--decisions` without
+  `--all-projects`) a signal whose `project` names this project stands on its own; a signal naming
+  another project, or with no project, opens a candidate only when the intent is **repeated** —
+  seen in `TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN` (2) or more records. `--all-projects` treats
+  nothing as own, so it lists the recurring intents alone.
+* **Topic gate.** A standalone candidate must share a concept token with the inventory vocabulary
+  (the real tool catalog, §13.3) like a weak cluster does; a junk query is dropped first.
 
 ## 14. Claude Code hooks
 

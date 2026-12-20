@@ -298,7 +298,8 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                         roots=(), jaccard: float | None = None, decisions: bool = False,
                         decide=None, note: str = '', pending: bool = False,
                         remove_days: int = 60, weights: dict | None = None,
-                        with_synthetic: bool = False, apply: str = '') -> str:
+                        with_synthetic: bool = False, apply: str = '',
+                        signals_check: bool = False) -> str:
     """The journal summary for a project, and the unified tool-decisions report over it.
 
     Without `--probe` untouched tools split into "was shown" and "was never shown";
@@ -346,10 +347,14 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                                   tool_usage_probe, tool_usage_stats, TOOL_USAGE_FILE)
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_under_roots
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide,
-                                             tool_usage_decisions_format, tool_usage_decisions_pending,
-                                             tool_usage_decisions_top, tool_usage_signals,
+                                             tool_usage_decisions_format,
+                                             tool_usage_decisions_pending_info,
+                                             tool_usage_decisions_top, tool_usage_decisions_signals,
                                              tool_usage_decisions_state_load)
 
+    if signals_check:
+        from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_signals_text
+        return tool_usage_decisions_signals_text()
     cross = bool(all_projects or roots)
     scope = 'all-projects' if cross else 'project'
     if cross:
@@ -367,10 +372,17 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
         events = [e for e in events if tool_usage_event_live(e)]
     inventory = [{'module': t['module'], 'summary': t['summary'], 'path': t.get('path', '')}
                  for t in project_tools_tools(root)]
+    # A project report weighs its own contributed signals first: the retro store is machine-wide,
+    # so a foreign card's one-off note stands here only when the same intent repeats elsewhere.
+    # The labels are the project's own names; cross views keep every signal (repeats only).
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
+    wanted = {str(one).lower() for one in project_tools_journal_labels(project, root) if one}
+    wanted.add(str(tool_usage_bash_owner(Path(root))).lower())   # a worktree copy names its repo
     common = dict(days=days, scope=scope, jaccard=jaccard, remove_days=remove_days,
-                  weights=weights, with_synthetic=with_synthetic)
+                  weights=weights, with_synthetic=with_synthetic,
+                  projects=(wanted if not cross else None))
     if decide or pending or decisions or as_json or apply:
-        signals = tool_usage_signals()
+        signals = tool_usage_decisions_signals()
         state = tool_usage_decisions_state_load()
         search = project_tools_find_class(root).search
         if apply:
@@ -392,9 +404,11 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
         if pending:
             target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
             mtime = target.stat().st_mtime if target.is_file() else 0
-            return tool_usage_decisions_pending(events, inventory, signals, state, days, scope,
-                                                jaccard, journal_mtime=mtime,
-                                                with_synthetic=with_synthetic)
+            info = tool_usage_decisions_pending_info(
+                events, inventory, signals, state, days, scope, jaccard,
+                journal_mtime=mtime, with_synthetic=with_synthetic, root=str(root),
+                projects=(wanted if not cross else None))
+            return json.dumps(info, ensure_ascii=False, indent=1) if as_json else info['line']
         report = tool_usage_decisions(events, inventory, signals, state, search=search,
                                       light=False, **common)
         if as_json:
@@ -406,7 +420,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                 f'{project_entry_shown()} call; search — {project_entry_shown()} find "<what you need>")')
     text = tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory),
                              weak_all=weak, all_projects=cross, jaccard=jaccard)
-    report = tool_usage_decisions(events, inventory, tool_usage_signals(),
+    report = tool_usage_decisions(events, inventory, tool_usage_decisions_signals(),
                                   tool_usage_decisions_state_load(), light=True, **common)
     return text + '\n\n' + tool_usage_decisions_top(report)
 
@@ -2229,6 +2243,8 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
                     help='weight-formula knobs as JSON (half_life, project_bonus, minutes_weight)')
     ap.add_argument('--with-synthetic', action='store_true',
                     help='include synthetic records (bench probes, DSH card searches) in the stats and decisions')
+    ap.add_argument('--signals-check', action='store_true',
+                    help='probe the contributed-signals feed: sources, counts, import failures per mode')
     ns = ap.parse_args(rest)
     weights = json.loads(ns.weights) if ns.weights else None
     print(project_tools_usage(project, root, ns.days, ns.probe, ns.top, ns.file,
@@ -2236,7 +2252,8 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
                               roots=ns.roots, jaccard=ns.jaccard, decisions=ns.decisions,
                               decide=ns.decide, note=ns.note, pending=ns.pending,
                               remove_days=ns.remove_days, weights=weights,
-                              with_synthetic=ns.with_synthetic, apply=ns.apply))
+                              with_synthetic=ns.with_synthetic, apply=ns.apply,
+                              signals_check=ns.signals_check))
     return 0
 
 

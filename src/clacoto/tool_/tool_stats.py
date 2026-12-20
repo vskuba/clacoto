@@ -102,7 +102,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 27  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 28  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -238,6 +238,18 @@ TOOL_STATS_MODEL_VERSION = 27  # 5: the All tools table declares value `tabs` (o
                               #    error tail; suite durations keep `partial` and `fast` runs; the gate
                               #    funnel counts `searched`/`converted`/`followed` ON the gate row (8
                               #    ints) against each gate's declared `asks`/`follow` (CLACOTO_HOOK_CHECKS)
+                              # 28: the Retro candidates come from the ONE tool-decisions engine:
+                              #    the section renders a light `tool_usage_decisions` report (the
+                              #    same rows `cct usage --decisions` and the pending line answer
+                              #    with), the gaps map is keyed by the decision id and its marks
+                              #    are bucketed from the row's evidence stamps (`marks`), no second
+                              #    grouping and no second top-20 ranking; the day counters (misses,
+                              #    weak_searches, own_code, denies, records, sink_minutes) and the
+                              #    secondary blocks (friction, sinks, suggestions) stay as the
+                              #    streams give them; a bench/probe label ('tool_find',
+                              #    'tool_find_steps') names no project — the attribution rule
+                              #    (`tool_usage_event_project`, one home in the hub) falls to the
+                              #    cwd, so a fake second project no longer marks a create universal
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present

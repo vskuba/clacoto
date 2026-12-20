@@ -33,7 +33,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from clacoto.tool_.tool_usage import TOOL_USAGE_WINDOW_MIN
+from clacoto.tool_.tool_usage import TOOL_USAGE_WINDOW_MIN, tool_usage_event_project
 
 # The JSON contract version (`tool_usage_weak_contract`): a reader must check it before
 # trusting the fields; a breaking change of the shape raises the number.
@@ -50,6 +50,9 @@ TOOL_USAGE_WEAK_TOOL = 0.3
 TOOL_USAGE_WEAK_HALF_LIFE = 14.0
 # Example phrasings kept per cluster: the most frequent wordings, not all of them.
 TOOL_USAGE_WEAK_EXAMPLES = 3
+# Session ids a cluster row carries (the union set the decisions merge joins with the contributed
+# signals; a wider cluster is rare and its `sessions` count stays the truth).
+TOOL_USAGE_WEAK_SESSION_IDS = 256
 # Clusters shown by the default table; `--weak` lifts the cap.
 TOOL_USAGE_WEAK_TOP = 10
 # Example phrasing length in the table: the table must not spread.
@@ -304,9 +307,18 @@ def _weak_row(group: dict, runs_at: list, now: float) -> dict:
             'count': len(events),
             'days': len({_weak_day(t) for t in stamps}),
             'sessions': len(sessions), 'projects': projects,
+            # The ids behind the count (capped): the decisions report unions them with the sessions
+            # of the contributed signals, so a cluster joined by one card's record counts two
+            # distinct sessions — a max of the two numbers would not.
+            'session_ids': sorted(sessions)[:TOOL_USAGE_WEAK_SESSION_IDS],
             'first_t': first_t, 'last_t': last_t,
             'first': _weak_day(first_t), 'last': _weak_day(last_t),
             'examples': _weak_examples(events),
+            # When and where the cluster was seen, per piece of evidence: `[[t, project, who], …]`
+            # (who 0 — the journal). The decisions report folds these onto its rows so a renderer
+            # (the Retro section) buckets a candidate per day×project from the SAME grouping,
+            # never re-clustering the events a second way.
+            'marks': [[int(e.get('t', 0)), _weak_project(e), 0] for e in events],
             'best': {'score': score, 'hit': hit},
             'class': TOOL_USAGE_WEAK_NO_TOOL if score < TOOL_USAGE_WEAK_TOOL or not hit
             else TOOL_USAGE_WEAK_REWORD,
@@ -328,15 +340,13 @@ def _weak_examples(events: list) -> list:
 
 
 def _weak_project(event: dict) -> str:
-    """The event's project label; absent — the working directory's basename (worktree — of its project)."""
-    label = str(event.get('project') or '').strip()
-    if label:
-        return label
-    cwd = str(event.get('cwd') or '')
-    if not cwd:
-        return ''
-    from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
-    return tool_usage_bash_owner(Path(cwd))
+    """The event's project — the hub's one attribution rule (`tool_usage_event_project`).
+
+    A machinery label (a bench/probe record names the writer module, 'tool_find_steps') is no
+    project: the rule falls to the cwd, then to none — the weak row counts projects for the
+    decisions report and the cross-project scope rule, and a fake project would skew both.
+    """
+    return tool_usage_event_project(event)
 
 
 def _weak_day(stamp) -> str:

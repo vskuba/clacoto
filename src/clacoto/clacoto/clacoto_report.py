@@ -241,14 +241,14 @@ def clacoto_report_usage_apply(cid: str) -> dict:
         tool_usage_event_live, tool_usage_load)
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
                                                     tool_usage_decisions_state_load,
-                                                    tool_usage_signals)
+                                                    tool_usage_decisions_signals)
     from clacoto.tool_.tool_usage_memory import tool_usage_memory_apply
     cid = str(cid or '').strip()
     if not cid:
         return {'ok': False, 'message': 'no decision id', 'path': ''}
     try:
         events = [e for e in tool_usage_load('', 0, '') if tool_usage_event_live(e)]
-        report = tool_usage_decisions(events, [], tool_usage_signals(),
+        report = tool_usage_decisions(events, [], tool_usage_decisions_signals(),
                                       tool_usage_decisions_state_load(),
                                       light=False, days=0, scope='all-projects')
         decision = next((d for d in report['decisions'] if d['id'] == cid), None)

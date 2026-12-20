@@ -11,7 +11,7 @@ from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions, tool_usage_decisions_decide,
     tool_usage_decisions_format, tool_usage_decisions_state_load, tool_usage_decisions_pending,
     tool_usage_decisions_state_save, tool_usage_decisions_task, tool_usage_decisions_top,
-    tool_usage_signals)
+    tool_usage_decisions_signals, tool_usage_decisions_signals_check, tool_usage_decisions_signals_text)
 
 NOW = 1_900_000_000
 DAY = 86400
@@ -168,10 +168,29 @@ def test_signal_merges_into_cluster_by_overlap_and_time_sink_adds_minutes():
 
 
 def test_searched_not_found_signal_creates_a_candidate():
-    signals = [{'source': 'retro', 'ts': NOW - DAY, 'kind': 'searched_not_found',
-                'query': 'sign a pdf document', 'session': 's1', 'project': 'alpha'}]
-    creates = _by_kind(_report([], signals=signals), TOOL_USAGE_DECISION_CREATE)
-    assert len(creates) == 1 and creates[0]['occurrences'] == 1
+    """A contributed intent stands when repeated, or when the project report owns it.
+
+    The machine-wide store is a stream of one-off notes (§9.2): one card writing "searched X,
+    found nothing" once is not a decision of every project; the same intent from two records is,
+    and in a project-scoped report the project's own evidence stands alone.
+    """
+    one = {'source': 'retro', 'ts': NOW - DAY, 'kind': 'searched_not_found',
+           'query': 'sign a pdf document', 'session': 's1', 'project': 'alpha'}
+    assert _by_kind(_report([], signals=[one]), TOOL_USAGE_DECISION_CREATE) == []   # machine: a one-off stands aside
+    again = dict(one, session='s2', ts=NOW - 2 * DAY)
+    creates = _by_kind(_report([], signals=[one, again]), TOOL_USAGE_DECISION_CREATE)
+    assert len(creates) == 1 and creates[0]['occurrences'] == 2                      # repeated — a candidate
+    own = _by_kind(_report([], signals=[one], projects={'alpha'}), TOOL_USAGE_DECISION_CREATE)
+    assert len(own) == 1 and own[0]['marks'] == [[NOW - DAY, 'alpha', 1]]            # own evidence stands alone
+
+
+def test_time_sink_signal_never_opens_a_row():
+    """Lost minutes are weight for a matching decision, never a candidate of their own."""
+    sink = {'source': 'retro', 'ts': NOW - DAY, 'kind': 'time_sink',
+            'what': 'sign a pdf document', 'minutes': 90, 'session': 's1'}
+    assert _by_kind(_report([], signals=[sink]), TOOL_USAGE_DECISION_CREATE) == []
+    assert _by_kind(_report([], signals=[sink, dict(sink, session='s2')]),
+                    TOOL_USAGE_DECISION_CREATE) == []
 
 
 def test_weight_formula_occurrences_sessions_projects_recency_minutes():
@@ -207,6 +226,22 @@ def test_suggested_name_and_place_project_vs_universal():
     two = _by_kind(_report(cross, light=False), TOOL_USAGE_DECISION_CREATE)[0]
     assert two['suggest']['scope'] == 'universal'
     assert two['suggest']['place'].startswith('src/clacoto/')
+
+
+def test_bench_labels_do_not_make_a_need_universal():
+    """The live symptom: a bench row (project 'tool_find_steps') faked a second project.
+
+    One repo's need plus the writer-module label read `projects 2` — the suggest then promised a
+    universal place for what belongs to the project (the Dec data: 'credential select' landed as
+    `credential_select` under src/clacoto/). A machinery label names no project: the scope stays.
+    """
+    pair = [_find(NOW - DAY, 'select stored api credentials', project='alpha', session='s1'),
+            {'t': NOW - DAY, 'kind': 'find', 'project': 'tool_find_steps', 'session': '',
+             'query': 'select stored api credentials', 'hits': [], 'n': 0, 'weak': True}]
+    row = _by_kind(_report(pair, light=False), TOOL_USAGE_DECISION_CREATE)[0]
+    assert row['projects'] == 1                             # the bench label joined no count
+    assert row['suggest']['scope'] == 'project'
+    assert row['suggest']['place'].startswith('.clacoto/tools/')
 
 
 def test_nearest_tools_use_the_search_and_restore_the_env(monkeypatch):
@@ -303,29 +338,83 @@ def test_task_text_carries_the_layer_rules():
 
 
 def test_signal_normalization_drops_malformed_records():
-    signals = [{'kind': 'searched_not_found', 'query': 'sign a pdf'},        # ok
-               {'kind': 'nonsense', 'query': 'x'},                          # unknown kind
-               {'kind': 'hand_written'},                                    # no intent text
+    good = {'kind': 'searched_not_found', 'query': 'sign a pdf', 'ts': NOW, 'session': 's1'}
+    signals = [good, dict(good, session='s2'),                                # the repeat that stands
+               {'kind': 'nonsense', 'query': 'x'},                            # unknown kind
+               {'kind': 'hand_written'},                                      # no intent text
                'not a dict']
     creates = _by_kind(_report([], signals=signals), TOOL_USAGE_DECISION_CREATE)
     assert len(creates) == 1
 
 
-def test_signals_hook_absent_extension_contributes_nothing(monkeypatch):
-    from claude_plugin import claude_plugin_ext
-    monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_call', lambda *a, **k: [])
-    assert tool_usage_signals() == []
-
-
-def test_signals_hook_collects_and_normalizes(monkeypatch):
-    from claude_plugin import claude_plugin_ext
+def test_signals_route_through_the_extension_resolver(monkeypatch):
+    """The resolver's providers are the primary route (pip mode included, §9.1)."""
     batch = [{'source': 'retro', 'ts': NOW, 'kind': 'hand_written', 'what': 'rotate pdf',
               'session': 's1', 'project': 'alpha', 'card': 'card:9', 'minutes': '3'}]
-    monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_call', lambda *a, **k: [batch])
-    signals = tool_usage_signals()
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers',
+                        lambda: [{'name': 'x', 'mode': 'entry point', 'ref': 'm:f',
+                                  'call': lambda: [dict(one) for one in batch], 'error': ''}])
+    signals = tool_usage_decisions_signals()
     assert len(signals) == 1 and signals[0]['kind'] == 'hand_written'
     assert signals[0]['minutes'] == 3.0 and signals[0]['card'] == 'card:9'
     assert signals[0]['version'] == 1
+
+
+def test_signals_same_records_through_two_addresses_count_once(monkeypatch):
+    """A plugin registered AND floored contributes its rows once (`--signals-check` names it)."""
+    batch = [{'source': 'retro', 'ts': NOW, 'kind': 'hand_written', 'what': 'rotate pdf'}]
+    call = lambda: [dict(one) for one in batch]
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers',
+                        lambda: [{'name': 'a', 'mode': 'entry point', 'ref': 'm:f', 'call': call, 'error': ''},
+                                 {'name': 'b', 'mode': 'plugin sidecar', 'ref': 'm:f', 'call': call,
+                                  'error': ''}])
+    check = tool_usage_decisions_signals_check()
+    assert check['total'] == 1 and check['deduped'] == 1
+    assert [one['rows'] for one in check['providers']] == [1, 1]
+
+
+def test_signals_floors_walk_is_the_checkout_fallback(monkeypatch):
+    """No provider discovered — the name-based floors walk still contributes (kept route)."""
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers',
+                        lambda: [])
+    from claude_plugin import claude_plugin_ext
+
+    class Ext:
+        __name__ = 'claude_hook_ext_fake'
+
+        @staticmethod
+        def usage_signals():
+            return [{'source': 'r', 'ts': NOW, 'kind': 'suggestion', 'what': 'add a fleet tool'}]
+
+    monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_modules', lambda prefix: [Ext])
+    rows = tool_usage_decisions_signals()
+    assert len(rows) == 1 and rows[0]['kind'] == 'suggestion'
+    assert tool_usage_decisions_signals_check()['harness'] is True
+
+
+def test_signals_check_probe_names_the_failures(monkeypatch):
+    """A provider that throws is skipped, and the probe says so (fix 5)."""
+    def boom():
+        raise RuntimeError('store unreadable')
+
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers',
+                        lambda: [{'name': 'x', 'mode': 'entry point', 'ref': 'm:f',
+                                  'call': boom, 'error': ''}])
+    check = tool_usage_decisions_signals_check()
+    assert check['total'] == 0
+    assert check['providers'][0]['call_ok'] is False
+    assert 'RuntimeError' in check['providers'][0]['error']
+    assert 'FAILED' in tool_usage_decisions_signals_text()
+
+
+def test_signals_absent_everywhere_contributes_nothing(monkeypatch):
+    """No provider on either route and no floors module — the feed is empty, the probe says why."""
+    monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers',
+                        lambda: [])
+    from claude_plugin import claude_plugin_ext
+    monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_modules', lambda prefix: [])
+    assert tool_usage_decisions_signals() == []
+    assert 'no provider discovered' in tool_usage_decisions_signals_text()
 
 
 def test_pending_one_line_and_cache(monkeypatch, tmp_path):
@@ -338,6 +427,36 @@ def test_pending_one_line_and_cache(monkeypatch, tmp_path):
     assert cached == line
     fresh = tool_usage_decisions_pending([], journal_mtime=200.0, cache=True)    # new key → recompute
     assert fresh == '0 new tool decisions (create 0, improve 0, fix 0)'
+
+
+def test_rows_carry_evidence_marks():
+    """Every active row answers `marks`: [t, project, who] per piece of evidence (the Retro buckets)."""
+    create = _by_kind(_report(_weak_pair()), TOOL_USAGE_DECISION_CREATE)[0]
+    assert sorted(one[0] for one in create['marks']) == [NOW - 3 * DAY, NOW - 2 * DAY]
+    assert {one[1] for one in create['marks']} == {'alpha'}
+    assert {one[2] for one in create['marks']} == {0}         # both stamps are the journal's
+
+
+def test_pending_key_follows_root_inventory_and_signals(monkeypatch, tmp_path):
+    """The pending line is keyed per project, inventory and signals — no stale cross-project answer."""
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_pending_info
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_PENDING', str(tmp_path / 'pending.json'))
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'decisions.json'))
+    events = _weak_pair()
+    first = tool_usage_decisions_pending_info(events, journal_mtime=100.0, root='/p/one')
+    assert first['cached'] is False and first['key']['root'] == '/p/one'
+    again = tool_usage_decisions_pending_info(events, journal_mtime=100.0, root='/p/one')
+    assert again['cached'] is True and again['key'] == first['key']
+    other = tool_usage_decisions_pending_info(events, journal_mtime=100.0, root='/p/two')
+    assert other['cached'] is False and other['key'] != first['key']   # a second project, a new line
+    inv = [{'module': 'demo_.demo_x', 'summary': 'x'}]
+    grown = tool_usage_decisions_pending_info(events, inv, journal_mtime=100.0, root='/p/one')
+    assert grown['key']['inventory'] != first['key']['inventory']      # the catalog moved — recompute
+    sig = [{'source': 'r', 'ts': NOW - DAY, 'kind': 'hand_written', 'what': 'rotate pdf',
+            'project': 'alpha'}]
+    fresh = tool_usage_decisions_pending_info(events, inv, sig, journal_mtime=100.0, root='/p/one')
+    assert fresh['cached'] is False                                    # a fresh retro record lands
+    assert fresh['key']['signals'] == [1, int(NOW - DAY)]
 
 
 def test_pending_excludes_remove_and_settled(tmp_path):
@@ -407,12 +526,13 @@ def test_signal_meaning_fold_respects_the_off_switch_and_light_mode(monkeypatch,
     monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0')
     rows = [_create_row('export the sales chart to png weekly')]
     dec._merge_signals(rows, {}, [_signal('export sales chart into png weekly report')],
-                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None)
+                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None, own={'alpha'})
     assert len(rows) == 2                                   # off: no fold happened
     rows = [_create_row('export the sales chart to png weekly')]
     monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0.6')
     dec._merge_signals(rows, {}, [_signal('export sales chart into png weekly report')],
-                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None, meaning=False)
+                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None, meaning=False,
+                       own={'alpha'})
     assert len(rows) == 2                                   # light: the encoder is not asked
 
 
@@ -423,8 +543,10 @@ def test_unrelated_signal_still_needs_its_own_row(monkeypatch, fake_encoder):
     monkeypatch.setattr(match, '_ENCODER', fake_encoder)
     monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0.6')
     rows = [_create_row('export the sales chart to png weekly')]
+    # `own={'alpha'}`: the signal names the project of the report, so its one-off note may stand —
+    # the repetition law (§13.4) is what filters a FOREIGN one-off, not the fold path under test.
     dec._merge_signals(rows, {}, [_signal('rotate the api signing key quarterly')],
-                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None)
+                       NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None, own={'alpha'})
     assert len(rows) == 2 and rows[1]['occurrences'] == 1
 
 

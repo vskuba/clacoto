@@ -1,16 +1,18 @@
-"""Checks for `tool_stats_retro`: the merged Retro buckets.
+"""Checks for `tool_stats_retro`: the Retro buckets rendered from the ONE decisions engine.
 
-The session stream (weak/empty finds, the miss registry, solved-without-a-tool outcomes, gate
-denies) and the extension retro records merge into ONE ranked candidate list per intent, each row
-reading "improve <tool>" (the find's own top hit, else the shared scorer) or "new tool", and every
-row says WHERE the tool belongs — the floor an existing tool lives on, or the scope a new tool
-earns from its evidence — and comes NAMED: the full identity and the cct call of an existing
-tool, or for a new one the source card's validated proposal, else the base's deterministic
-derivation. The secondary blocks carry gate friction, time sinks and suggestions. The scorer and
-the scope walk are stubbed — no inventory scan in the suite.
+The candidate list is the render of a light tool-decisions report — the same rows
+`cct usage --decisions` and the pending line answer with — keyed by the decision id and bucketed
+per day×project from the row's evidence `marks`. The section holds no second grouping and no
+second ranking: what it still walks directly are the day COUNTERS (misses, weak_searches,
+own_code, denies, records, sink_minutes) and the secondary blocks (friction, sinks, suggestions).
+Each rendered row says WHERE the tool belongs — the floor an existing tool lives on, or the scope
+a new tool earns from its evidence — and comes NAMED: the full identity and the cct call of an
+existing tool, or for a new one the source card's validated proposal, else the base's
+deterministic derivation. The scorer and the scope walk are stubbed — no inventory scan, no
+live signal store, nothing of the machine reads into the suite.
 
-Search: tool_stats_retro tests, retro candidates merge sources, improve nearest tool ranker,
-miss dual-write dedup, gate friction time sinks suggestions buckets, show_queries masking,
+Search: tool_stats_retro tests, retro candidates from decisions engine, decision id keys,
+day×project marks buckets, gate friction time sinks suggestions buckets, show_queries masking,
 candidate scope chip layer plugin project, new tool scope proposal rule, proposed tool name
 validation derivation collision, cct call identity namespace.
 """
@@ -19,22 +21,28 @@ import time
 import pytest
 
 import clacoto.tool_.tool_stats_retro as rs
+from clacoto.tool_.tool_usage_decisions import TOOL_USAGE_DECISION_IMPROVE
 
 _WHERE = rs._retro_where    # the real floor walk, kept for the test that drives it directly
 
 
-def test_weak_find_with_hits_is_an_improve_row(monkeypatch):
-    """A weak search whose top hit exists ranks the intent as "improve <that tool>"."""
+
+# — the candidates: the decisions report rendered, keyed by the decision id —
+
+
+def test_weak_find_becomes_a_gap_row_marked_per_day(monkeypatch):
+    """One weak search is a cluster the report lists; the marks bucket it under its day×project."""
     _nearest_stub(monkeypatch)
     now = time.time()
-    events = [_find(now - 100, 'find files by mtime', hits=['file_file_list'])]
+    events = [_find(now - 100, 'find files by mtime', hits=['file_file_list'], best=0.42)]
     data, items = _collect(events=events)
-    row = items['gaps']['1']
+    gid, row = _only_gap(items)
     assert row['text'] == 'find files by mtime'
-    assert row['action'] == 'improve' and row['tool'] == 'file_file_list'
+    assert row['action'] == 'improve' and row['tool'] == 'file_file_list'   # the cluster's best hit
+    assert row['kind'] == TOOL_USAGE_DECISION_IMPROVE and len(gid) == 12
     day = rs._retro_day(now - 100)
     assert data[day]['proj-a']['weak_searches'] == 1
-    assert data[day]['proj-a']['gaps']['1'][:3] == [1, 1, 0]     # total, session, subagent
+    assert data[day]['proj-a']['gaps'][gid][:3] == [1, 1, 0]     # total, session, subagent
 
 
 def test_empty_find_without_hits_is_a_new_tool_row(monkeypatch):
@@ -43,12 +51,12 @@ def test_empty_find_without_hits_is_a_new_tool_row(monkeypatch):
     now = time.time()
     events = [_find(now - 100, 'convert svg to png batch', hits=(), n=0)]
     _data, items = _collect(events=events)
-    assert items['gaps']['1']['action'] == 'new'
-    assert items['gaps']['1']['tool'] == ''
+    assert _only_gap(items)[1]['action'] == 'new'
+    assert _only_gap(items)[1]['tool'] == ''
 
 
 def test_nearest_tool_comes_from_the_shared_ranker(monkeypatch):
-    """Without a top hit on the event, the shared scorer decides the nearest tool."""
+    """Without a strong top hit on the row, the shared scorer decides the nearest tool."""
     calls = []
 
     def _score(query, records, limit=0, root=None, roots=None, tests=False):
@@ -59,8 +67,8 @@ def test_nearest_tool_comes_from_the_shared_ranker(monkeypatch):
     now = time.time()
     _data, items = _collect(events=[_find(now - 100, 'convert svg to png batch', hits=(), n=0)])
     assert calls == ['convert svg to png batch']
-    assert items['gaps']['1']['action'] == 'improve'
-    assert items['gaps']['1']['tool'] == 'image_svg_render'
+    row = _only_gap(items)[1]
+    assert row['action'] == 'improve' and row['tool'] == 'image_svg_render'
 
 
 def test_weak_ranker_hit_stays_a_new_tool(monkeypatch):
@@ -70,16 +78,17 @@ def test_weak_ranker_hit_stays_a_new_tool(monkeypatch):
     monkeypatch.setattr('clacoto.tool_.tool_find.tool_find_score', _score)
     now = time.time()
     _data, items = _collect(events=[_find(now - 100, 'quantum flux analysis', hits=(), n=0)])
-    assert items['gaps']['1']['action'] == 'new'
+    assert _only_gap(items)[1]['action'] == 'new'
 
 
-def test_solved_without_a_tool_counts_even_when_confident(monkeypatch):
-    """A confident find whose task was then solved by own code is a gap signal (own_code metric)."""
+def test_solved_without_a_tool_is_a_metric_only(monkeypatch):
+    """A confident find solved by own code counts the day metric; the candidate list is the
+    report's, and a confident search forms no weak cluster — so it carries no row."""
     _nearest_stub(monkeypatch)
     now = time.time()
     event = _find(now - 100, 'parse pdf tables to csv', hits=['pdf_read'], n=3, weak=False)
     data, items = _collect(events=[event], outcome_map={id(event): {'kind': 'own_code'}})
-    assert any(r['text'] == 'parse pdf tables to csv' for r in items['gaps'].values())
+    assert items['gaps'] == {}
     day = rs._retro_day(now - 100)
     assert data[day]['proj-a']['own_code'] == 1
     assert 'weak_searches' not in data[day]['proj-a']
@@ -89,66 +98,57 @@ def test_confident_used_find_is_not_a_signal(monkeypatch):
     """A confident search whose tool ran is the loop working — no candidate, no metric."""
     _nearest_stub(monkeypatch)
     now = time.time()
-    event = _find(now - 100, 'list files', hits=['file_file_list'], n=2, weak=False)
+    event = _find(now - 100, 'list many files', hits=['file_file_list'], n=2, weak=False)
     data, items = _collect(events=[event], outcome_map={id(event): {'kind': 'used'}})
     assert items['gaps'] == {}
     assert data == {}
 
 
-def test_miss_row_dedups_with_its_find_twin(monkeypatch):
-    """The same session+intent find event and miss row moments apart are ONE search (dual write)."""
+def test_miss_rows_carry_only_the_metric(monkeypatch):
+    """The miss registry feeds the `misses` count; candidates come from the report's grouping
+    alone — the row's marks count the FIND event once, the twin miss row adds no second stamp."""
     _nearest_stub(monkeypatch)
     now = time.time()
     events = [_find(now - 100, 'convert svg to png batch', hits=(), n=0)]
     miss = [{'t': now - 90, 'step': 'convert svg to png batch', 'session': 's1',
              'project': 'proj-a'}]
     data, items = _collect(events=events, miss_rows=miss)
-    row = items['gaps']['1']
-    day = rs._retro_day(now - 100)
+    gid, row = _only_gap(items)
     assert row['action'] == 'new'
-    assert data[day]['proj-a']['gaps']['1'][1] == 1               # session counted once
-    assert data[day]['proj-a']['misses'] == 1                     # the miss metric still rides
+    day = rs._retro_day(now - 100)
+    assert data[day]['proj-a']['gaps'][gid][1] == 1               # the find event, marked once
+    assert data[day]['proj-a']['misses'] == 1                     # the registry metric rides
 
 
-def test_miss_row_far_from_the_find_counts_twice(monkeypatch):
-    """The same intent searched an hour later is genuine repeat evidence: count 2."""
-    _nearest_stub(monkeypatch)
-    now = time.time()
-    events = [_find(now - 4000, 'convert svg to png batch', hits=(), n=0)]
-    miss = [{'t': now - 100, 'step': 'convert svg to png batch', 'session': 's1',
-             'project': 'proj-a'}]
-    data, items = _collect(events=events, miss_rows=miss)
-    session_total = sum(b['gaps']['1'][1] for d in data.values()
-                        for b in d.values() if 'gaps' in b)
-    assert session_total == 2
-    assert items['gaps']['1']['last'] == rs._retro_day(now - 100)   # the newest stamp wins
-
-
-def test_extension_records_merge_into_the_same_intent(monkeypatch):
-    """A subagent record of the same intent joins the session row: one row, counts per source."""
+def test_extension_record_merges_into_the_cluster_row(monkeypatch):
+    """A subagent record of the session's intent joins the SAME decision: one row, marks from
+    both streams (`who` 0 the journal, 1 the contributed signal)."""
     _nearest_stub(monkeypatch)
     now = time.time()
     events = [_find(now - 5000, 'parse pdf tables to csv', hits=(), n=0)]
-    records = [{'ts': now - 100, 'project': '/home/u/proj-b', 'card': 'c9', 'session': '',
+    records = [{'ts': now - 100, 'project': '/home/u/proj-b', 'card': 'c9', 'session': 'c9s',
                 'source': 'card', 'items': {'searched_not_found': ['Parse PDF tables to CSV.']}}]
     _data, items = _collect(events=events, records=records)
-    rows = [r for r in items['gaps'].values() if r['text'].lower().startswith('parse pdf')]
+    rows = [one for one in items['gaps'].values() if one['text'].lower().startswith('parse pdf')]
     assert len(rows) == 1
-    merged = rows[0]
-    marks = [m for d in _data.values() for b in d.values() if 'gaps' in b
-             for m in b['gaps'].values()]
-    assert any(m[1] == 1 for m in marks) and any(m[2] == 1 for m in marks)  # both sources marked
-    assert merged['sessions'] == 2                        # the session + the card
+    marks = [m for b in _data.values() for one in b.values() if isinstance(one, dict)
+             for m in (one.get('gaps') or {}).values()]
+    assert any(m[1] == 1 for m in marks) and any(m[2] == 1 for m in marks)   # both streams marked
+    assert rows[0]['sessions'] == 2                              # the session + the card
 
 
-def test_hand_written_helper_feeds_the_candidates(monkeypatch):
-    """A helper written by hand is a tool that should exist — it rides the subagent count."""
+def test_repeated_record_intent_becomes_a_candidate(monkeypatch):
+    """Two cards with the same need — the machine report lists it; a one-off note never stands."""
     _nearest_stub(monkeypatch)
     now = time.time()
-    records = [{'ts': now - 100, 'project': _ROOT, 'card': 'c1', 'session': '',
-                'source': 'card', 'items': {'hand_written': ['a jsonl diff helper']}}]
+    single = [{'ts': now - 100, 'project': _ROOT, 'card': 'c1', 'session': '',
+               'source': 'card', 'items': {'hand_written': ['a jsonl diff helper']}}]
+    _data, items = _collect(records=single)
+    assert items['gaps'] == {}                                   # a one-off is a note, not a row
+    records = single + [{'ts': now - 60, 'project': _ROOT, 'card': 'c2', 'session': '',
+                         'source': 'card', 'items': {'hand_written': ['a jsonl diff helper']}}]
     _data, items = _collect(records=records)
-    assert items['gaps']['1']['text'] == 'a jsonl diff helper'
+    assert _only_gap(items)[1]['text'] == 'a jsonl diff helper'   # repeated — a decision
 
 
 def test_gate_blocks_and_denies_merge_into_friction(monkeypatch):
@@ -215,38 +215,39 @@ def test_show_queries_masks_texts(monkeypatch):
     _nearest_stub(monkeypatch)
     now = time.time()
     events = [_find(now - 100, 'convert the biggest svg files to png without opening a browser')]
-    records = [{'ts': now - 90, 'project': '/u/proj', 'items': {
-        'time_sinks': [{'what': 're-linting every changed file by hand again', 'minutes': 5}]}}]
-    _data, items = _collect(events=events, records=records, show_queries=False)
-    masked = items['gaps']['1']['text']
+    _data, items = _collect(events=events, show_queries=False)
+    masked = _only_gap(items)[1]['text']
     assert masked != 'convert the biggest svg files to png without opening a browser'
     assert len(masked.split()) <= 3                               # top words only
 
 
-def test_ranking_prefers_count_then_recency(monkeypatch):
-    """Two signals beat one; equal counts rank by the newest stamp."""
+def test_ranking_is_the_report_order_weight_then_recency(monkeypatch):
+    """The section keeps the engine's weight order — two sessions and a fresh stamp outvote one."""
     _nearest_stub(monkeypatch)
     now = time.time()
-    events = [_find(now - 100, 'intent one', hits=(), n=0),
-              _find(now - 90, 'intent two', hits=(), n=0),
-              {'kind': 'find', 't': now - 80, 'query': 'intent two', 'hits': [], 'n': 0,
-               'weak': True, 'session': 's2', 'project': 'proj-a'}]
+    events = [_find(now - 100, 'intent number one', hits=(), n=0),
+              _find(now - 90, 'intent number two', hits=(), n=0),
+              _find(now - 80, 'intent number two', hits=(), n=0, session='s2')]
     _data, items = _collect(events=events)
-    assert items['gaps']['1']['text'] == 'intent two'             # count 2 first
-    assert items['gaps']['2']['text'] == 'intent one'             # recency breaks the tie
+    rows = list(items['gaps'].values())
+    assert rows[0]['text'] == 'intent number two'                 # weight first, not raw count
+    assert rows[0]['weight'] >= rows[1]['weight']
 
 
 def test_dict_shaped_store_entries_read_their_fields(monkeypatch):
     """The real retro.jsonl keeps dicts: query/what/gate+why name the intent, not the repr."""
     _nearest_stub(monkeypatch)
     now = time.time()
-    records = [{'ts': now - 100, 'project': '/u/proj', 'card': 'c1', 'source': 'card', 'items': {
+    one = {'ts': now - 100, 'project': '/u/proj', 'card': 'c1', 'source': 'card', 'items': {
         'searched_not_found': [{'query': 'rename a git branch safely',
                                 'what_i_did_instead': 'git branch -m by hand'}],
         'hand_written': [{'what': 'a bless script', 'where': 'tests/', 'reusable': True}],
         'gate_blocks': [{'gate': 'precheck', 'why': 'keys check', 'resolved': 'listed'}],
-        'suggestions': [{'text': 'a branch rename helper'}]}}]
-    _data, items = _collect(records=records)
+        'suggestions': [{'text': 'a branch rename helper'}]}}
+    again = {'ts': now - 90, 'project': '/u/proj', 'card': 'c2', 'source': 'card', 'items': {
+        'searched_not_found': [{'query': 'rename a git branch safely'}],
+        'hand_written': [{'what': 'a bless script'}]}}
+    _data, items = _collect(records=[one, again])
     texts = {r['text'] for r in items['gaps'].values()}
     assert texts == {'rename a git branch safely', 'a bless script'}
     assert 'precheck: keys check' in {r['what'] for r in items['friction'].values()}
@@ -255,11 +256,14 @@ def test_dict_shaped_store_entries_read_their_fields(monkeypatch):
 
 
 def test_candidates_cap_at_the_top(monkeypatch):
-    """The page carries at most TOOL_STATS_RETRO_TOP ranked rows."""
+    """The model carries at most TOOL_STATS_RETRO_TOP candidate rows (the engine ranked them)."""
     _nearest_stub(monkeypatch)
     now = time.time()
-    events = [_find(now - 100 - i, f'intent number {i}', hits=(), n=0)
-              for i in range(rs.TOOL_STATS_RETRO_TOP + 5)]
+    events = [_find(now - 100 - i,
+                     f'intent zq{chr(97 + i // 26)}{chr(97 + i % 26)} rotate '
+                     f'wm{chr(122 - i // 26)}{chr(122 - i % 26)} flatten topic',
+                     hits=(), n=0)
+              for i in range(rs.TOOL_STATS_RETRO_TOP + 5)]   # pairwise Jaccard below the merge bar
     _data, items = _collect(events=events)
     assert len(items['gaps']) == rs.TOOL_STATS_RETRO_TOP
 
@@ -271,30 +275,68 @@ def test_empty_inputs_build_empty_maps():
     assert items == {'gaps': {}, 'friction': {}, 'sinks': {}, 'suggestions': {}}
 
 
+def test_hour_pass_reuses_the_report_and_keys_match(monkeypatch):
+    """The rolling-hour pass shares the day pass's report: its hour marks point at rendered gids.
+
+    §8-1's core: the same decision must be visible under both bucket families — one engine, one
+    id per intent, the marks differing only by the bucket key the pass was asked to use.
+    """
+    _nearest_stub(monkeypatch)
+    now = time.time()
+    events = [_find(now - 100, 'rotate a scanned pdf page', hits=(), n=0)]
+    day_data, day_items = _collect(events=events, until=now)
+    gid = _only_gap(day_items)[0]
+    hour_data, _items = rs.tool_stats_retro_collect(
+        events, [], [], {}, [], since=now - 24 * 3600, until=now, root=_ROOT,
+        bucket_key=lambda t: 'HOURKEY')
+    assert 'HOURKEY' in hour_data
+    assert any(gid in (one.get('gaps') or {})
+               for b in hour_data.values() for one in b.values() if isinstance(one, dict))
+
+
+def test_marks_carry_the_signal_project(monkeypatch):
+    """A contributed record stamps its own project label — the marks are the buckets' source."""
+    _nearest_stub(monkeypatch)
+    _projects_stub(monkeypatch)
+    now = time.time()
+    records = [{'ts': now - 100, 'project': '/u/proj-b', 'card': 'c1', 'session': 's1',
+                'source': 'card', 'items': {'searched_not_found': ['flatten nested json payloads']}},
+               {'ts': now - 60, 'project': '/u/proj-c', 'card': 'c2', 'session': 's2',
+                'source': 'card', 'items': {'searched_not_found': ['flatten nested json payloads']}}]
+    data, items = _collect(records=records)
+    gid, row = _only_gap(items)
+    assert sorted(row['projects']) == ['/u/proj-b', '/u/proj-c']
+    stamped = {p: one['gaps'][gid] for b in data.values() for p, one in b.items()
+               if isinstance(one, dict) and gid in (one.get('gaps') or {})}
+    assert sum(v[2] for v in stamped.values()) == 2               # both marks are subagent-side
+
+
 # — scope: every candidate says WHERE the tool belongs (owner card 19.12) —
 
 
 def test_improve_row_names_the_floor_the_tool_lives_on(monkeypatch):
     """A named tool resolves through the search's own walk: the chip says plugin + name,
     the badge hover carries the module address."""
-    _nearest_stub(monkeypatch,
-                  where=('plugin', 'ink-home', 'ink_home.sync.sync_ledger'))
+    _nearest_stub(monkeypatch, where=('plugin', 'ink-home', 'ink_home.sync.sync_ledger'))
     now = time.time()
-    events = [_find(now - 100, 'sync cashier invoices', hits=['clacoto.sync.sync_cashier'])]
+    events = [_find(now - 100, 'sync cashier invoices', hits=['clacoto.sync.sync_cashier'],
+                    best=0.42)]
     _data, items = _collect(events=events)
-    scope = items['gaps']['1']['scope']
-    assert (scope['kind'], scope['name']) == ('plugin', 'ink-home')
-    assert scope['path'] == 'ink_home.sync.sync_ledger'
-    assert rs._retro_chip(items['gaps']['1']) == 'plugin: ink-home'
+    row = _only_gap(items)[1]
+    assert (row['scope']['kind'], row['scope']['name']) == ('plugin', 'ink-home')
+    assert row['scope']['path'] == 'ink_home.sync.sync_ledger'
+    assert rs._retro_chip(row) == 'plugin: ink-home'
 
 
 def test_improve_row_of_a_tool_the_floors_carry_no_more_asks(monkeypatch):
     """A tool the inventories no longer carry is `scope?` — no guessed home."""
     _nearest_stub(monkeypatch)                                # `_retro_where` → nothing found
     now = time.time()
-    _data, items = _collect(events=[_find(now - 100, 'rename a git branch', hits=['gone_tool'])])
-    assert items['gaps']['1']['scope']['kind'] == '?'
-    assert rs._retro_chip(items['gaps']['1']) == 'scope?'
+    _data, items = _collect(events=[_find(now - 100, 'rename a git branch', hits=['gone_tool'],
+                                          best=0.42)])
+    row = _only_gap(items)[1]
+    assert row['scope']['kind'] == '?'
+    assert rs._retro_chip(row) == 'scope?'
 
 
 def test_where_a_tool_lives_takes_the_first_floor_carrying_the_name(monkeypatch):
@@ -343,8 +385,9 @@ def test_new_tool_spanning_projects_is_universal(monkeypatch):
     events = [_find(now - 100, 'flatten nested json payloads', hits=(), n=0, project='alpha'),
               _find(now - 50, 'flatten nested json payloads', hits=(), n=0, project='beta')]
     _data, items = _collect(events=events)
-    assert items['gaps']['1']['scope']['kind'] == 'layer'
-    assert items['gaps']['1']['projects'] == ['alpha', 'beta']
+    row = _only_gap(items)[1]
+    assert row['scope']['kind'] == 'layer'
+    assert row['projects'] == ['alpha', 'beta']
 
 
 def test_new_tool_naming_a_project_goes_to_that_project(monkeypatch):
@@ -356,8 +399,8 @@ def test_new_tool_naming_a_project_goes_to_that_project(monkeypatch):
                     project='cashier-service-ai'),
               _find(now - 50, 'sync the cashier invoice ledger', hits=(), n=0, project='acme')]
     _data, items = _collect(events=events)
-    assert items['gaps']['1']['scope'] == {'kind': 'project', 'name': 'cashier-service-ai',
-                                           'path': ''}
+    assert _only_gap(items)[1]['scope'] == {'kind': 'project', 'name': 'cashier-service-ai',
+                                            'path': ''}
 
 
 def test_new_tool_in_one_project_stays_that_project(monkeypatch):
@@ -365,11 +408,11 @@ def test_new_tool_in_one_project_stays_that_project(monkeypatch):
     _nearest_stub(monkeypatch, '')
     _projects_stub(monkeypatch)
     now = time.time()
-    _data, items = _collect(events=[_find(now - 100, 'debt marker scanner', hits=(), n=0,
-                                          project='cashier-service-ai')])
-    assert items['gaps']['1']['scope'] == {'kind': 'project', 'name': 'cashier-service-ai',
-                                           'path': ''}
-    assert rs._retro_chip(items['gaps']['1']) == 'project: cashier-service-ai'
+    _data, items = _collect(events=[_find(now - 100, 'debt marker scanner helper',
+                                          hits=(), n=0, project='cashier-service-ai')])
+    row = _only_gap(items)[1]
+    assert row['scope'] == {'kind': 'project', 'name': 'cashier-service-ai', 'path': ''}
+    assert rs._retro_chip(row) == 'project: cashier-service-ai'
 
 
 def test_new_tool_without_any_project_evidence_asks(monkeypatch):
@@ -380,8 +423,12 @@ def test_new_tool_without_any_project_evidence_asks(monkeypatch):
     for event in events:
         event['project'] = '(unknown)'
     _data, items = _collect(events=events)
-    assert items['gaps']['1']['scope']['kind'] == '?'
-    assert items['gaps']['1']['projects'] == []
+    row = _only_gap(items)[1]
+    assert row['scope']['kind'] == '?'
+    assert row['projects'] == []
+
+
+# — names: the floor's, the card's, the base's derivation, or the honest ask —
 
 
 def test_propose_rule_shape():
@@ -433,13 +480,16 @@ def test_source_proposed_name_survives_validation(monkeypatch):
     """A card's `proposed` entry, validated, rides as it is: the name, the folder, the cct call;
     the chip honours the proposed scope too."""
     _nearest_stub(monkeypatch)                                # no collisions, no near tool
-    records = [{'ts': time.time(), 'project': 'acme', 'card': 'c1', 'source': 'ext',
-                'items': {'searched_not_found': [
-                    {'query': 'scan the repo for debt markers', 'what_i_did_instead': 'grep',
-                     'proposed': {'name': 'code_debt_scan', 'namespace': 'code_',
-                                  'scope': {'kind': 'layer'}}}]}}]
+    now = time.time()
+    entry = {'query': 'scan the repo for debt markers', 'what_i_did_instead': 'grep',
+             'proposed': {'name': 'code_debt_scan', 'namespace': 'code_',
+                          'scope': {'kind': 'layer'}}}
+    records = [{'ts': now - 120, 'project': 'acme', 'card': 'c1', 'source': 'ext',
+                'items': {'searched_not_found': [entry]}},
+               {'ts': now - 60, 'project': 'acme', 'card': 'c2', 'source': 'ext',
+                'items': {'searched_not_found': [dict(entry)]}}]
     _data, items = _collect(records=records)
-    row = items['gaps']['1']
+    row = _only_gap(items)[1]
     assert row['action'] == 'new'
     assert row['proposed'] == {'name': 'code_debt_scan', 'namespace': 'code_',
                                'cct': 'cct code_.code_debt_scan', 'by': 'source'}
@@ -451,13 +501,15 @@ def test_proposed_scope_naming_an_untouched_project_is_dropped(monkeypatch):
     the folder falls to the topic word."""
     _nearest_stub(monkeypatch)
     _projects_stub(monkeypatch)
-    records = [{'ts': time.time(), 'project': 'acme', 'card': 'c1', 'source': 'ext',
-                'items': {'hand_written': [
-                    {'what': 'a yaml anchor resolver', 'where': 'tmp.py', 'reusable': True,
-                     'proposed': {'name': 'yaml_anchor_resolve',
-                                  'scope': 'project: other-repo'}}]}}]
+    now = time.time()
+    entry = {'what': 'a yaml anchor resolver', 'where': 'tmp.py', 'reusable': True,
+             'proposed': {'name': 'yaml_anchor_resolve', 'scope': 'project: other-repo'}}
+    records = [{'ts': now - 120, 'project': 'acme', 'card': 'c1', 'source': 'ext',
+                'items': {'hand_written': [entry]}},
+               {'ts': now - 60, 'project': 'acme', 'card': 'c2', 'source': 'ext',
+                'items': {'hand_written': [dict(entry)]}}]
     _data, items = _collect(records=records)
-    row = items['gaps']['1']
+    row = _only_gap(items)[1]
     assert row['proposed']['by'] == 'source'
     assert row['proposed']['namespace'] == 'yaml_'
     assert row['proposed']['cct'] == 'cct yaml_.yaml_anchor_resolve'
@@ -474,12 +526,15 @@ def test_a_bad_proposal_is_derived_away(monkeypatch):
                 'where': '/x/src/clacoto/code_/code_lint.py'}
     monkeypatch.setattr(rs, '_retro_nearest_detail',
                         lambda query, limit=3: [_weak(query, [])][:limit])
-    records = [{'ts': time.time(), 'project': 'acme', 'card': 'c1', 'source': 'ext',
-                'items': {'searched_not_found': [
-                    {'query': 'debt marker scanner temporary TODO finder',
-                     'what_i_did_instead': 'grep', 'proposed': {'name': 'ScanAllDebts'}}]}}]
+    now = time.time()
+    entry = {'query': 'debt marker scanner temporary TODO finder', 'what_i_did_instead': 'grep',
+             'proposed': {'name': 'ScanAllDebts'}}
+    records = [{'ts': now - 120, 'project': 'acme', 'card': 'c1', 'source': 'ext',
+                'items': {'searched_not_found': [entry]}},
+               {'ts': now - 60, 'project': 'acme', 'card': 'c2', 'source': 'ext',
+                'items': {'searched_not_found': [dict(entry)]}}]
     _data, items = _collect(records=records)
-    assert items['gaps']['1']['proposed'] == {
+    assert _only_gap(items)[1]['proposed'] == {
         'name': 'code_debt_scan', 'namespace': 'code_',
         'cct': 'cct code_.code_debt_scan', 'by': 'derived'}
 
@@ -494,14 +549,16 @@ def test_a_taken_name_falls_to_the_honest_ask(monkeypatch):
     monkeypatch.setattr(rs, '_retro_nearest_detail', lambda query, limit=6: [
         {'name': 'code_lint_debt_scan', 'weight': 1.0, 'coverage': 0.1,
          'where': '/x/src/clacoto/code_/code_lint.py'}])
-    records = [{'ts': time.time(), 'project': 'acme', 'card': 'c1', 'source': 'ext',
-                'items': {'searched_not_found': [
-                    {'query': 'debt marker scanner temporary TODO finder',
-                     'what_i_did_instead': 'grep',
-                     'proposed': {'name': 'code_debt_scan', 'namespace': 'code_'}}]}}]
+    now = time.time()
+    entry = {'query': 'debt marker scanner temporary TODO finder', 'what_i_did_instead': 'grep',
+             'proposed': {'name': 'code_debt_scan', 'namespace': 'code_'}}
+    records = [{'ts': now - 120, 'project': 'acme', 'card': 'c1', 'source': 'ext',
+                'items': {'searched_not_found': [entry]}},
+               {'ts': now - 60, 'project': 'acme', 'card': 'c2', 'source': 'ext',
+                'items': {'searched_not_found': [dict(entry)]}}]
     _data, items = _collect(records=records)
-    assert items['gaps']['1']['proposed'] == {'name': '', 'namespace': '', 'cct': '',
-                                              'by': 'ask'}
+    assert _only_gap(items)[1]['proposed'] == {'name': '', 'namespace': '', 'cct': '',
+                                               'by': 'ask'}
 
 
 def test_the_namespace_whose_tools_speak_wins_over_the_top_folder(monkeypatch):
@@ -519,8 +576,8 @@ def test_the_namespace_whose_tools_speak_wins_over_the_top_folder(monkeypatch):
          'where': '/x/src/clacoto/code_/code_twin.py'}])
     now = time.time()
     _data, items = _collect(events=[_find(now - 100, 'duplicate code across repos',
-                                         hits=(), n=0)])
-    prop = items['gaps']['1']['proposed']
+                                          hits=(), n=0)])
+    prop = _only_gap(items)[1]['proposed']
     assert prop['namespace'] == 'code_'                     # circleci_ and deploy_ said nothing
     assert prop['name'].startswith('code_duplicate')
     assert prop['cct'].startswith('cct code_.code_duplicate')
@@ -540,9 +597,9 @@ def test_no_speaking_namespace_asks_instead_of_guessing(monkeypatch):
          'where': '/x/src/clacoto/docs_/docs_blocks.py'}])
     now = time.time()
     _data, items = _collect(events=[_find(now - 100, 'debt marker scanner temporary TODO finder',
-                                         hits=(), n=0)])
-    assert items['gaps']['1']['proposed'] == {'name': '', 'namespace': '', 'cct': '',
-                                              'by': 'ask'}
+                                          hits=(), n=0)])
+    assert _only_gap(items)[1]['proposed'] == {'name': '', 'namespace': '', 'cct': '',
+                                               'by': 'ask'}
 
 
 def test_improve_row_identity_is_the_namespaced_cct_call(monkeypatch):
@@ -551,13 +608,13 @@ def test_improve_row_identity_is_the_namespaced_cct_call(monkeypatch):
     _nearest_stub(monkeypatch, where=('layer', '', 'clacoto.deploy_.deploy_precheck'))
     now = time.time()
     _data, items = _collect(events=[_find(now - 100, 'precheck the deploy',
-                                         hits=['deploy_precheck_main'])])
-    assert items['gaps']['1']['proposed'] == {
+                                          hits=['deploy_precheck_main'], best=0.42)])
+    assert _only_gap(items)[1]['proposed'] == {
         'name': 'deploy_precheck_main', 'namespace': 'deploy_', 'by': 'floor',
         'cct': 'cct deploy_.deploy_precheck_main'}
     _data, items = _collect(events=[_find(now - 90, 'read the prod logs',
-                                         hits=['clacoto.sync.sync_cashier'])])
-    assert items['gaps']['1']['proposed'] == {
+                                          hits=['clacoto.sync.sync_cashier'], best=0.42)])
+    assert _only_gap(items)[1]['proposed'] == {
         'name': 'sync_cashier', 'namespace': 'sync', 'by': 'floor',
         'cct': 'cct sync.sync_cashier'}
 
@@ -568,9 +625,9 @@ def test_derivation_without_any_tool_asks(monkeypatch):
     _nearest_stub(monkeypatch)                                # the ranker answers with nothing
     now = time.time()
     _data, items = _collect(events=[_find(now - 100, 'flatten nested json payloads',
-                                         hits=(), n=0)])
-    assert items['gaps']['1']['proposed'] == {'name': '', 'namespace': '', 'cct': '',
-                                              'by': 'ask'}
+                                          hits=(), n=0)])
+    assert _only_gap(items)[1]['proposed'] == {'name': '', 'namespace': '', 'cct': '',
+                                               'by': 'ask'}
 
 
 def test_lexicon_spelling_prefers_the_stem_the_names_use():
@@ -586,10 +643,13 @@ def test_lexicon_spelling_prefers_the_stem_the_names_use():
     assert rs._retro_lex_form('scanner', set()) == 'scanner'
 
 
-def _find(t, query, hits=(), n=1, weak=True, session='s1', project='proj-a'):
+# — fixtures —
+
+
+def _find(t, query, hits=(), n=1, weak=True, session='s1', project='proj-a', best=0.0):
     # No cwd: the project label fallback answers (a synthetic /tmp cwd would be dropped).
     return {'kind': 'find', 't': t, 'query': query, 'hits': list(hits), 'n': n,
-            'weak': weak, 'session': session, 'project': project}
+            'weak': weak, 'session': session, 'project': project, 'best': best}
 
 
 # The fixtures attribute their records by the label 'proj-a' and no folder: the one project rule
@@ -602,6 +662,12 @@ def _collect(events=(), miss_rows=(), journal=(), outcome_map=None, records=(), 
     over.setdefault('root', _ROOT)
     return rs.tool_stats_retro_collect(list(events), list(miss_rows), list(journal),
                                        dict(outcome_map or {}), list(records), **over)
+
+
+def _only_gap(items):
+    """The one candidate row of a test fixture: (gid, meta) — the gid is a decision id now."""
+    assert len(items['gaps']) == 1, items['gaps']
+    return next(iter(items['gaps'].items()))
 
 
 def _nearest_stub(monkeypatch, answer='', where=None):
@@ -621,10 +687,14 @@ def _projects_stub(monkeypatch):
     monkeypatch.setattr(rs, '_tool_stats_bucket_for_label',
                         lambda label, root='': label or rs.TOOL_STATS_OTHER_BUCKET)
 
-
 @pytest.fixture(autouse=True)
-def _no_inventories(monkeypatch):
-    """No test reads the machine: the shared ranker finds nothing and no derived name collides
-    with a live tool — until a test answers through the same attributes with its own inventory."""
+def _no_machine(monkeypatch):
+    """No test reads the machine: no catalog inventory, no live signals, no settled state, and
+    the shared ranker answers with nothing — until a test answers through its own stub."""
+    from clacoto.tool_ import tool_usage_decisions as ud
+    monkeypatch.setattr(ud, 'tool_usage_decisions_inventory', lambda root='': [])
+    monkeypatch.setattr(ud, 'tool_usage_decisions_signals', lambda: [])
+    monkeypatch.setattr(ud, 'tool_usage_decisions_state_load', lambda path=None: {})
     monkeypatch.setattr('clacoto.tool_.tool_find.tool_find_score', lambda *args, **kw: [])
     monkeypatch.setattr(rs, '_retro_where', lambda tool, root='': ('', '', ''))
+    rs._RETRO_DECISIONS_MEMO.clear()

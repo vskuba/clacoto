@@ -347,3 +347,30 @@ def test_is_probe_follows_the_probe_flag(monkeypatch):
     assert not tool_usage.tool_usage_is_probe()
     monkeypatch.setenv(tool_usage.TOOL_USAGE_PROBE_ENV, '1')
     assert tool_usage.tool_usage_is_probe()
+
+
+def test_machinery_label_is_not_a_project():
+    """`tool_usage_machinery_label`: the search naming itself is not a repository's name.
+
+    The Dec 6–7 bench burst bound its finds to the writer module ('tool_find', the sub-module
+    'tool_find_steps', dotted forms); `tool_findings` only begins like a stem and stays a name.
+    """
+    assert tool_usage.tool_usage_machinery_label('tool_find')
+    assert tool_usage.tool_usage_machinery_label('tool_find_steps')
+    assert tool_usage.tool_usage_machinery_label('clacoto.tool_.tool_recipe')
+    assert tool_usage.tool_usage_machinery_label('recipe')
+    assert not tool_usage.tool_usage_machinery_label('tool_findings')
+    assert not tool_usage.tool_usage_machinery_label('acme')
+    assert not tool_usage.tool_usage_machinery_label('clacoto')     # the real repository
+    assert not tool_usage.tool_usage_machinery_label('')
+
+
+def test_event_project_falls_from_a_machinery_label_to_the_cwd():
+    """`tool_usage_event_project`: a bench label says nothing; the working directory still does."""
+    assert tool_usage.tool_usage_event_project({'project': 'tool_find'}) == ''
+    assert tool_usage.tool_usage_event_project({'project': 'tool_find_steps', 'cwd': ''}) == ''
+    assert tool_usage.tool_usage_event_project({'project': 'acme'}) == 'acme'
+    # a probe run from a real checkout: the label is skipped, the cwd names the project (worktree
+    # copies fold to their repository by the same bash-owner rule the journal uses)
+    assert tool_usage.tool_usage_event_project(
+        {'project': 'tool_find', 'cwd': '/srv/work/acme'}) == 'acme'

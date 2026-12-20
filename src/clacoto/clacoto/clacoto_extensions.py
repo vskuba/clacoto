@@ -36,12 +36,17 @@ versioned by `contract` independently of the base version.
 
 This module is the DISCOVERY side only. It returns registrations and tool roots; the search
 (`tool_find._roots`) appends the roots, the existing name-based extension points keep their
-own route. Wiring hooks/skills/usage_signals from a registration is the extension's side.
+own route. Of the registration's fields the base consumes two today: `tool_roots` (the one
+resolver `tool_find_roots.tool_find_roots_extension_rows`), and `usage_signals` — resolved and
+called here (`clacoto_extensions_usage_signal_providers()`) so a pip-installed extension's contributed
+signals reach the decisions report (`tool_.tool_usage_decisions`) in a consumer venv. Wiring
+hooks/skills from a registration stays the extension's side.
 `clacoto_extensions_report()` keeps the skipped registrations too, each with its reason —
 what `cct status` (`clacoto.clacoto.clacoto_versions`) prints so a mismatch is never silent.
 
     PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_extensions      # what is discovered
 """
+import importlib
 import importlib.metadata
 import sys
 from pathlib import Path
@@ -116,6 +121,64 @@ def clacoto_extensions_tool_roots() -> list:
                 seen.add(key)
                 out.append(root)
     return out
+
+
+def clacoto_extensions_usage_signal_providers() -> list:
+    """The declared `usage_signals` providers, both install modes — the one resolver the report uses.
+
+    Search: discover usage signal providers, extension signals entry points, signals plugin sidecar.
+
+    The contributed-signal seam of `docs/ecosystem.md` §3.3, discovered the way the search
+    discovers roots: the `usage_signals = "module:func"` field of the `clacoto.extensions`
+    registrations (the pip mode, this module) ∪ the `usage_signals` rows of the installed
+    plugins' sidecar (the plugin mode, served by `clacoto_stats_plugin_usage_signals`). Every
+    reference is resolved here, import failure captured per provider — a broken extension
+    names its error to the probe, contributes nothing to the report, never crashes it. A
+    reference discovered on both routes (pip-installed and enabled as a plugin) yields one
+    provider row, the entry point keeping it.
+
+    Returns:
+        list[dict]: one row per provider, in discovery order —
+        `{name, mode, ref, call, error}`; `call` the resolved callable (None when the import
+        or the attribute failed, with `error` naming why), `mode` one of `'entry point'`,
+        `'plugin sidecar'`.
+    """
+    rows, seen_refs = [], set()
+    try:
+        extensions = clacoto_extensions()
+    except Exception:  # noqa: BLE001 — a broken pip discovery still leaves the plugin mode
+        extensions = []
+    for extension in extensions:
+        ref = str(extension.get('usage_signals') or '').strip()
+        if not ref or ref in seen_refs:
+            continue
+        seen_refs.add(ref)
+        rows.append(_provider_row(extension.get('name') or ref, 'entry point', ref))
+    try:
+        from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_plugin_usage_signals
+        for name, ref, call, error in clacoto_stats_plugin_usage_signals():
+            if not ref or ref in seen_refs:
+                continue                     # the same provider the entry point already keeps
+            seen_refs.add(ref)
+            rows.append({'name': name or ref, 'mode': 'plugin sidecar', 'ref': ref,
+                         'call': call, 'error': error})
+    except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_path)
+        pass
+    return rows
+
+
+def _provider_row(name: str, mode: str, ref: str) -> dict:
+    """Resolve one `"module:func"` provider reference; the failure rides as the row's error."""
+    module_name, _, attr = str(ref).partition(':')
+    call, error = None, ''
+    try:
+        func = getattr(importlib.import_module(module_name), attr)
+        call = func if callable(func) else None
+        if call is None:
+            error = f'{ref} is not callable'
+    except Exception as exc:  # noqa: BLE001 — a broken provider degrades to "not present"
+        error = f'{type(exc).__name__}: {exc}'
+    return {'name': str(name or ref), 'mode': mode, 'ref': ref, 'call': call, 'error': error}
 
 
 def _discover():

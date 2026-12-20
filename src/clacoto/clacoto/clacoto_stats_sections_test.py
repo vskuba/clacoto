@@ -482,9 +482,14 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
 
     def _fake_sources(window):
         seen.update(window)
-        return [{'ts': time.time() - 60, 'project': '/u/proj-b', 'card': 'c1', 'session': '',
+        now = time.time()
+        # The same intent from two cards — in the machine-wide report a repeated intent is a
+        # candidate; a one-off note is not (§13.4). The decisions engine groups them into one row.
+        return [{'ts': now - 60, 'project': '/u/proj-b', 'card': 'c1', 'session': '',
                  'source': 'card', 'items': {'searched_not_found': ['merge two jsonl files'],
-                                             'suggestions': ['add a jsonl merger']}}]
+                                             'suggestions': ['add a jsonl merger']}},
+                {'ts': now - 40, 'project': '/u/proj-b', 'card': 'c2', 'session': '',
+                 'source': 'card', 'items': {'searched_not_found': ['merge two jsonl files']}}]
     monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_retro_sources', _fake_sources)
     monkeypatch.setattr('clacoto.tool_.tool_stats_retro._retro_nearest', lambda query: '')
     model = _model(tmp_path, monkeypatch)
@@ -494,6 +499,14 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
     assert isinstance(seen['days'], int) and seen['days'] == 7
     assert seen['since'] < seen['until'] <= seen['now']
     assert 'merge two jsonl files' in {r['text'] for r in retro['items']['gaps'].values()}
+    # The candidate is a decision: the stable 12-hex id keys the row, marks bucket it per
+    # day×project, and the two records merged into ONE row (one engine, no double list).
+    merge_rows = [one for one in retro['items']['gaps'].values()
+                  if one['text'] == 'merge two jsonl files']
+    assert len(merge_rows) == 1
+    gid = next(k for k, v in retro['items']['gaps'].items() if v is merge_rows[0])
+    assert len(gid) == 12 and all(c in '0123456789abcdef' for c in gid)
+    assert merge_rows[0]['kind'] in ('create', 'improve_description')
     assert 'add a jsonl merger' in {r['text'] for r in retro['items']['suggestions'].values()}
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
     assert any(w.get('id') == 'retro_gaps' for w in overview['widgets'])

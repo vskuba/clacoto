@@ -51,14 +51,19 @@ interpreter) would silently lose every extension section. The second source is a
     {"contract": 1,
      "sections": [{"name": "subagents", "path": "scripts",
                    "module": "my_extension.stats_sections", "factory": "subagents"}],
-     "tool_roots": ["scripts"]}
+     "tool_roots": ["scripts"],
+     "usage_signals": [{"name": "retro", "path": "scripts",
+                        "module": "my_extension.retro", "factory": "usage_signals"}]}
 
 `path` is a plugin-relative directory added to `sys.path` for the import (it must stay inside the
 plugin); `module`/`factory` name the same registration object the entry point resolves to. The
 optional `tool_roots` (plugin-relative) declare the extension's tool roots for the same plugin
 mode — `clacoto_stats_plugin_tool_root_rows` serves them to the one extension-root resolver
 (`tool_.tool_find_roots.tool_find_roots_extension_rows`), which the search floors and the stats
-origin classification share; only the newest installed record of a plugin contributes. Only
+origin classification share; only the newest installed record of a plugin contributes. The
+optional `usage_signals` rows are the plugin-mode half of the one contributed-signal resolver
+(`clacoto_extensions.clacoto_extensions_usage_signal_providers`, `docs/ecosystem.md` §3.3); each names a
+callable `usage_signals() -> list` of signal records. Only
 ENABLED installed plugins are read (the `clacoto_path` settings decision, the same one the plugin
 floors use). Entry points win a duplicate section id; the sidecar fills what they cannot see.
 
@@ -199,6 +204,37 @@ def clacoto_stats_plugin_tool_roots() -> list:
     return [str(floor) for floor, _name in clacoto_stats_plugin_tool_root_rows()]
 
 
+def clacoto_stats_plugin_usage_signals() -> list:
+    """`(name, ref, callable, error)` rows for every sidecar `usage_signals` row of an enabled plugin.
+
+    Search: plugin usage signals sidecar, signals provider plugin mode, sidecar module factory signals.
+
+    The plugin-mode half of the one provider resolver
+    (`clacoto_extensions.clacoto_extensions_usage_signal_providers`, `docs/ecosystem.md` §3.3): a sidecar
+    row `{"name", "path", "module", "factory"}` names the provider the same way a
+    `retro_sources` row names its collect — the callable `usage_signals() -> list` of contributed
+    records. Resolution is failure-soft per row (a broken import answers with the row and its
+    error string, never a crash); the rows are read newest-install-only, like the tool roots.
+    """
+    out = []
+    newest = _plugin_newest_installs()
+    for plugin, install, data in _plugin_sidecars():
+        if newest and newest.get(plugin, install) != install:
+            continue                     # a stale record of a plugin the registry lists newer
+        for row in data.get('usage_signals') or []:
+            if not isinstance(row, dict):
+                continue
+            module = str(row.get('module') or '').strip()
+            factory = str(row.get('factory') or '').strip()
+            if not module or not factory:
+                continue
+            name = str(row.get('name') or plugin or '').strip()
+            ref = f'{module}:{factory}'
+            call, error = _sidecar_source(install, row)
+            out.append((name, ref, call, error))
+    return out
+
+
 def clacoto_stats_sections_collect(window: dict, registrations: list | None = None) -> list:
     """Every discovered section as a report-model section, collected time-boxed and failure-soft.
 
@@ -285,20 +321,32 @@ def _retro_source_collects() -> list:
 
 
 def _sidecar_retro_source(install: str, row):
-    """One sidecar `retro_sources` row → the collect callable; the import runs time-boxed.
+    """One sidecar `retro_sources` row → the collect callable; None — the row is unusable.
 
     The row names the collect itself (`module` + `factory` attribute), a callable
     `collect(window) -> list` — the same object the entry point resolves to.
     """
+    collect, _error = _sidecar_source(install, row)
+    return collect
+
+
+def _sidecar_source(install: str, row):
+    """One sidecar provider row → `(callable, error)`; the import runs time-boxed.
+
+    Shared by the retro sources and the usage_signals rows: `{path?, module, factory}` names a
+    callable living inside the plugin (the `path` floor is resolved under the install and put on
+    `sys.path` for the import). A broken or late row answers `(None, why)` — discovery never
+    crashes, and the probe can name the failure.
+    """
     if not isinstance(row, dict):
-        return None
+        return None, 'not a dict row'
     module = str(row.get('module') or '').strip()
     factory = str(row.get('factory') or '').strip()
     if not module or not factory:
-        return None
+        return None, 'row names no module/factory'
     floor = _sidecar_inside(install, row.get('path')) if row.get('path') else Path(install).resolve()
     if floor is None or not floor.is_dir():
-        return None
+        return None, 'path escapes the install or is gone'
 
     def load():
         entry = str(floor)
@@ -307,9 +355,11 @@ def _sidecar_retro_source(install: str, row):
         return getattr(importlib.import_module(module), factory)
 
     result, error = _collect_timeboxed(lambda _window: load(), {}, CLACOTO_STATS_SECTION_TIMEOUT_S)
-    if error is not None or not callable(result):
-        return None
-    return result
+    if error is not None:
+        return None, f'{type(error).__name__}: {error}'
+    if not callable(result):
+        return None, f'{module}:{factory} is not callable'
+    return result, ''
 
 
 def _retro_record(row):

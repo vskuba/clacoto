@@ -605,7 +605,7 @@ def test_usage_json_is_the_versioned_contract(tmp_path, monkeypatch):
     """The usage JSON carries the versioned contract: scope, weak finds and the create decision."""
     # Isolate from the machine: installed extensions contribute real usage_signals and the
     # settled-decisions file carries live records; this test asserts the fixture's decisions.
-    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_signals', lambda: [])
+    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_decisions_signals', lambda: [])
     monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_decisions_state_load',
                         lambda: {})
     journal = _weak_journal(tmp_path)

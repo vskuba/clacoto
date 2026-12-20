@@ -167,7 +167,7 @@ def test_usage_apply_resolves_the_decision_and_applies(monkeypatch):
 
     monkeypatch.setattr(usage, 'tool_usage_load', lambda *a: [{'event': 'x'}, {'gone': 1}])
     monkeypatch.setattr(usage, 'tool_usage_event_live', lambda e: 'event' in e)
-    monkeypatch.setattr(decisions, 'tool_usage_signals', lambda *a, **k: {})
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_signals', lambda *a, **k: {})
     monkeypatch.setattr(decisions, 'tool_usage_decisions_state_load', lambda *a, **k: {})
     applied = {}
 
@@ -195,7 +195,7 @@ def test_usage_apply_absent_decision_and_empty_id(monkeypatch):
 
     monkeypatch.setattr(usage, 'tool_usage_load', lambda *a: [])
     monkeypatch.setattr(usage, 'tool_usage_event_live', lambda e: True)
-    monkeypatch.setattr(decisions, 'tool_usage_signals', lambda *a, **k: {})
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_signals', lambda *a, **k: {})
     monkeypatch.setattr(decisions, 'tool_usage_decisions_state_load', lambda *a, **k: {})
     monkeypatch.setattr(decisions, 'tool_usage_decisions',
                         lambda *a, **k: {'decisions': []})
