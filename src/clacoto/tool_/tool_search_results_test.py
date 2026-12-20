@@ -7,7 +7,7 @@ from clacoto.tool_.tool_search_results import tool_search_results_cases
 
 
 def test_cases_cover_every_search_display_and_the_agent_rerank():
-    """Every requested display is one case, with the live-looking marks and the planned rerank."""
+    """Every requested display is one case, with the live-looking marks and the captured rerank."""
     cases = {case['id']: case for case in _cases()['cases']}
     assert list(cases) == ['found', 'weak', 'not-found', 'memory', 'chain', 'source-tags',
                            'more', 'by-meaning', 'hook-points', 'gate', 'rerank', 'none-fits']

@@ -1,11 +1,13 @@
 """The live example chain: one real tool loop read from the machine's own stores.
 
 The model reads the public journal, outcome-memory and retro seams — never a second store — and
-picks the most complete recent chain: a search the card saw, the Stop-hook retro that followed,
-the outcome record it left, and a later search that answered from that memory or found the same
-tool by another wording. The old prompt and the task's command body are not journaled (the
-journal refuses prompts and run arguments), so those steps are marked `reconstructed`; every
-other field is copied from a real record and scrubbed before it leaves this module.
+picks a real chain: a search whose choices and outcome the hook captured when the journal has
+one, otherwise the most complete recent retro loop — a search the card saw, the Stop-hook retro
+that followed, the outcome record it left, and a later search that answered from that memory or
+found the same tool by another wording. The old prompt and the task's command body are not
+journaled (the journal refuses prompts and run arguments), so those steps are marked
+`reconstructed`; every other field is copied from a real record and scrubbed before it leaves
+this module.
 
 Search: live example chain, real tool loop, about live example, terminal cycle from journal.
 """
@@ -26,7 +28,7 @@ from clacoto.tool_.outcome.outcome_base import (outcome_base_intent_id, outcome_
 
 def tool_live_example_chain(journal: list | None = None, retro: list | None = None,
                              now: float | None = None, days: int = 30) -> dict:
-    """One real tool-loop chain, most complete and most recent, scrubbed for display.
+    """One real captured-choices chain or the most complete recent retro loop, scrubbed.
 
     Search: about live example chain, real tool loop terminal frames, example tool cycle.
 
@@ -42,7 +44,8 @@ def tool_live_example_chain(journal: list | None = None, retro: list | None = No
         `outcome`, `retro`, `memory`, `hit`), `t`, its real fields, and `reconstructed` — the
         prompt is never in the journal, the task is rebuilt unless a matching tool.run was
         journaled, and the Rerank choices/outcome are planned until the search hook journals
-        them (`state` `planned`), then read from the capture (`state` `works`).
+        them (`state` `planned`), read from the capture (`state` `works`), or marked `partly`
+        when a later matching run was not linked to the captured choice.
     """
     now = float(now if now is not None else time.time())
     captured = datetime.fromtimestamp(now).strftime('%d.%m.%Y')
@@ -54,6 +57,7 @@ def tool_live_example_chain(journal: list | None = None, retro: list | None = No
     find_shows = [e for e in journal if e.get('kind') == 'find.show']
     find_tools = [e for e in journal if e.get('kind') == 'tool.find']
     candidates = []
+    used_search_t = set()
     for record in retro or []:
         if not isinstance(record, dict):
             continue
@@ -64,10 +68,19 @@ def tool_live_example_chain(journal: list | None = None, retro: list | None = No
             candidate = _tool_live_example_candidate(record, item, journal, find_shows, find_tools)
             if candidate is not None:
                 candidates.append(candidate)
+                used_search_t.add(candidate.get('search_t'))
+    for show in find_shows:
+        if _tool_live_example_t(show) in used_search_t:
+            continue
+        candidate = _tool_live_example_captured_candidate(show, journal, find_tools)
+        if candidate is not None:
+            candidates.append(candidate)
     if not candidates:
         return {'ok': False, 'captured': captured, 'query': '', 'project': '',
                 'steps': [], 'reconstructed': []}
-    best = max(candidates, key=lambda c: (c['score'], c['ts']))
+    best = max(candidates, key=lambda c: (1 if c.get('captured_choices') else 0,
+                                         1 if c.get('captured_outcome') else 0,
+                                         c['score'], c['ts']))
     steps = best['steps']
     return {'ok': True, 'captured': captured, 'query': _tool_live_example_clean(best['query']),
             'project': _tool_live_example_clean(best['project'], best['project']),
@@ -236,6 +249,7 @@ def _tool_live_example_step(search, tool_row=None):
             'n': row_payload.get('n', payload.get('n')),
             'best': row_payload.get('best', payload.get('best')),
             'weak': row_payload.get('weak', payload.get('weak')),
+            'ambiguous': bool(top.get('ambiguous') or payload.get('ambiguous')),
             'lexical': str(top.get('lexical') or ''),
             'steps': steps,
             'choices': top.get('choices') or payload.get('choices') or []}
@@ -406,9 +420,49 @@ def _tool_live_example_choice_capture(journal, record, search, tool_row, query, 
     }
 
 
+def _tool_live_example_choice_later_run(journal, search, captured, root):
+    """The first later real tool.run matching a listed choice, before the next real search."""
+    if not captured or not captured.get('choices'):
+        return None
+    start = captured.get('t') or _tool_live_example_t(search)
+    search_t = _tool_live_example_t(search)
+    session = str(search.get('session') or '')
+    end = None
+    for event in journal:
+        if (event.get('kind') != 'find.show'
+                or (session and str(event.get('session') or '') != session)):
+            continue
+        t = _tool_live_example_t(event)
+        if t > search_t and (end is None or t < end):
+            end = t
+    for event in sorted(journal, key=_tool_live_example_t):
+        if event.get('kind') != 'tool.run':
+            continue
+        t = _tool_live_example_t(event)
+        if t <= start or (end is not None and t >= end):
+            continue
+        if session and str(event.get('session') or '') != session:
+            continue
+        if _tool_live_example_root(event.get('cwd')) != root:
+            continue
+        payload = event.get('payload') or {}
+        name = str(payload.get('name') or '')
+        if not name:
+            continue
+        for choice in captured.get('choices') or []:
+            if (_tool_live_example_same_tool(name, choice.get('tool') or '')
+                    or _tool_live_example_same_tool(name, choice.get('label') or '')):
+                return {'t': t, 'name': name,
+                        'tool': str(choice.get('tool') or choice.get('label') or ''),
+                        'label': str(choice.get('label') or choice.get('tool') or ''),
+                        'via': str(payload.get('via') or payload.get('src') or ''),
+                        'choice': choice.get('n') or 0}
+    return None
+
+
 def _tool_live_example_rerank(search_step, task, captured, root, project, query, journal,
-                              record, search, tool_row):
-    """The Rerank step and the agent's outcome; the hook capture when present, else a planned frame."""
+                              record, search, tool_row, later_run=None):
+    """The Rerank step and the agent's outcome; real capture, partly linked, else planned."""
     if captured is None and str((search_step or {}).get('verdict') or '') == 'confident':
         return None, None
     if captured is None:
@@ -425,21 +479,43 @@ def _tool_live_example_rerank(search_step, task, captured, root, project, query,
                         (picked.get('tool') if picked else chosen) or '', project),
                     'none_fit': not bool(chosen), 't': None, 'captured': False,
                     'choices_captured': False, 'outcome_captured': False}
-    rerank_state = 'works' if captured.get('choices_captured') else 'planned'
-    outcome_state = 'works' if captured.get('outcome_captured') else 'planned'
+    choices_captured = bool(captured.get('choices_captured'))
+    outcome_captured = bool(captured.get('outcome_captured'))
+    outcome_none_fit = bool(captured.get('none_fit'))
+    if outcome_captured:
+        outcome_state = 'partly' if (outcome_none_fit and later_run is not None) else 'works'
+    else:
+        outcome_state = 'partly' if later_run is not None else 'planned'
+    rerank_state = 'works' if choices_captured else 'planned'
     t = captured.get('t')
     rerank = {'id': 'rerank', 'kind': 'rerank', 't': t or _tool_live_example_t(search),
               'query': _tool_live_example_clean(query, project),
-              'choices': captured.get('choices') or [], 'state': rerank_state,
-              'reconstructed': rerank_state != 'works'}
+              'choices': captured.get('choices') or [],
+              'confidence': (search_step or {}).get('confidence'),
+              'verdict': (search_step or {}).get('verdict'),
+              'ambiguous': bool((search_step or {}).get('ambiguous')),
+              'state': rerank_state, 'reconstructed': not choices_captured}
+    note = ''
+    if outcome_state == 'partly' and later_run is not None:
+        later = _tool_live_example_clean(
+            str(later_run.get('label') or later_run.get('tool') or ''), project)
+        if outcome_none_fit:
+            note = ('The hook recorded none_fit from the next tool call; a later tool.run '
+                    f'({later}) matches a listed choice but was not linked because the '
+                    'pending choice had already closed.')
+        else:
+            note = ('The hook has no captured outcome; a later tool.run '
+                    f'({later}) matches a listed choice, so the outcome is only partly captured.')
     outcome = {'id': 'outcome', 'kind': 'outcome', 't': t or task.get('t'),
                'query': _tool_live_example_clean(query, project),
                'tool': _tool_live_example_clean(
-                   captured.get('chosen_tool') or captured.get('chosen') or task.get('tool') or '',
-                   project),
-               'outcome': 'none_fit' if captured.get('none_fit') else 'chosen',
+                   captured.get('chosen_tool') or captured.get('chosen')
+                   or ('' if outcome_none_fit else (task.get('tool') or '')), project),
+               'outcome': 'none_fit' if outcome_none_fit else 'chosen',
                'source': 'next_tool_call', 'state': outcome_state,
-               'reconstructed': outcome_state != 'works'}
+               'reconstructed': not outcome_captured,
+               'note': note,
+               'later_run': later_run}
     return rerank, outcome
 
 
@@ -710,6 +786,69 @@ def _tool_live_example_candidate(record, item, journal, find_shows, find_tools):
         score += 4 + (1 if not hit.get('same_query') else 0)
     if trusted:
         score += 1
+    captured_choices = any(s.get('id') == 'rerank' and s.get('state') == 'works' for s in steps)
+    captured_outcome = any(s.get('id') == 'outcome' and s.get('state') in ('works', 'partly')
+                           for s in steps)
     return {'score': score, 'ts': float(record.get('ts') or 0), 'query': query,
-            'project': project, 'steps': steps}
+            'project': project, 'steps': steps, 'search_t': _tool_live_example_t(search),
+            'captured_choices': captured_choices, 'captured_outcome': captured_outcome}
+
+
+def _tool_live_example_captured_candidate(show, journal, find_tools):
+    """A chain read directly from a real captured-choices search, with its later matching run."""
+    payload = show.get('payload') or {}
+    query = _tool_live_example_query(show)
+    steps_payload = payload.get('steps') or []
+    if not query or not (payload.get('choices') or any(
+            isinstance(step, dict) and step.get('choices') for step in steps_payload)):
+        return None
+    root = _tool_live_example_root(show.get('cwd'))
+    if root is None:
+        return None
+    project = root.name
+    tool_row = _tool_live_example_tool_row(show, find_tools, query)
+    tool = _tool_live_example_tool_for(show, find_tools, query)
+    record = {'session': str(show.get('session') or ''), 'ts': _tool_live_example_t(show)}
+    captured = _tool_live_example_choice_capture(journal, record, show, tool_row, query, project)
+    if not captured or not captured.get('choices_captured'):
+        return None
+    search_step = _tool_live_example_step(show, tool_row)
+    later_run = _tool_live_example_choice_later_run(journal, show, captured, root)
+    rerank, outcome = _tool_live_example_rerank(
+        search_step, {'tool': tool, 't': None}, captured, root, project, query, journal,
+        record, show, tool_row, later_run=later_run)
+    if rerank is None or outcome is None:
+        return None
+    steps = [
+        {'id': 'prompt', 'kind': 'prompt', 't': None,
+         'text': _tool_live_example_clean(query, project), 'reconstructed': True},
+        {'id': 'search', 'kind': 'search', 't': _tool_live_example_t(show),
+         'query': _tool_live_example_clean(query, project),
+         'tool': _tool_live_example_clean(tool, project),
+         'lexical': _tool_live_example_clean(search_step['lexical'], project),
+         'weight': search_step['weight'], 'confidence': search_step['confidence'],
+         'verdict': search_step['verdict'], 'memory': search_step['memory'],
+         'n': search_step['n'], 'best': search_step['best'], 'weak': search_step['weak'],
+         'reconstructed': False},
+        rerank, outcome,
+    ]
+    task = None
+    if later_run is not None:
+        choice_label = _tool_live_example_clean(
+            later_run.get('label') or later_run.get('tool') or '', project)
+        task = {'id': 'task', 'kind': 'task', 't': float(later_run.get('t') or 0),
+                'tool': _tool_live_example_clean(
+                    later_run.get('tool') or later_run.get('name') or '', project),
+                'ran': _tool_live_example_clean(later_run.get('name') or '', project),
+                'via': str(later_run.get('via') or ''),
+                'text': f'matched choice {later_run.get("choice") or ""}: {choice_label}'.strip(),
+                'reconstructed': False, 'after_outcome': True, 'linked': False,
+                'note': outcome.get('note') or ''}
+        steps.append(task)
+    score = 3 + 3 + (1 if task is not None else 0) + (1 if outcome.get('state') in
+                                                       ('works', 'partly') else 0)
+    return {'score': score, 'ts': _tool_live_example_t(show), 'query': query,
+            'project': project, 'steps': steps, 'search_t': _tool_live_example_t(show),
+            'captured_choices': True,
+            'captured_outcome': outcome.get('state') in ('works', 'partly')}
 

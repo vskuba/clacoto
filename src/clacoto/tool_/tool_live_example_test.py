@@ -197,6 +197,55 @@ def test_captured_choices_and_the_chosen_outcome_come_from_the_journal(tmp_path)
     assert steps['outcome']['reconstructed'] is False
 
 
+def test_a_newer_captured_choice_chain_beats_an_older_retro_loop(tmp_path):
+    """A real choices capture is preferred over an older complete loop without one."""
+    project = tmp_path / 'secretproj'
+    project.mkdir()
+    old_query = 'precheck stops before merge'
+    _local(project, old_query, {
+        'find_t': 1100.1, 'source': 'retro', 'reads': 0, 'queries': [old_query],
+        'record': {'outcome': 'Precheck stops before merge', 'kind': 'own-code',
+                   'do': ['found pkg.deploy_precheck by grepping src/'],
+                   'queries': [old_query]}})
+    journal = _paraphrase_journal(project)
+    query = 'screenshot of a web page'
+    show_t = 3000.0
+    journal += [
+        {'t': show_t - 0.1, 'kind': 'tool.find', 'session': 'card-new', 'cwd': str(project),
+         'payload': {'query': query, 'hits': ['pkg.browser_capture'], 'n': 4,
+                     'best': 1.0, 'weak': False}},
+        {'t': show_t, 'kind': 'find.show', 'session': 'card-new', 'cwd': str(project),
+         'payload': {'query': query, 'memory': 'none', 'search_id': 's-new',
+                     'choices': [
+                         {'tool': 'pkg.browser_capture', 'label': 'browser_capture',
+                          'summary': 'Capture a page.', 'run': 'cct pkg.browser_capture'},
+                         {'tool': 'pkg.web_shot', 'label': 'web_shot',
+                          'summary': 'Take a screenshot.', 'run': 'cct pkg.web_shot'}],
+                     'steps': [{'text': query, 'lexical': 'browser_capture',
+                                'lexical_score': 21.16, 'confidence': 100.0,
+                                'verdict': 'confident', 'ambiguous': True}]}},
+        {'t': show_t + 80.0, 'kind': 'find.choice', 'session': 'card-new', 'cwd': str(project),
+         'payload': {'search_id': 's-new', 'query': query, 'outcome': 'none_fit'}},
+        {'t': show_t + 100.0, 'kind': 'tool.run', 'session': 'card-new', 'cwd': str(project),
+         'payload': {'name': 'pkg.web_shot', 'via': 'cli'}},
+    ]
+    chain = tool_live_example_chain(journal=journal, retro=_paraphrase_retro(old_query))
+    steps = {s['id']: s for s in chain['steps']}
+    assert chain['query'] == query
+    assert list(steps) == ['prompt', 'search', 'rerank', 'outcome', 'task']
+    assert steps['rerank']['state'] == 'works'
+    assert steps['rerank']['confidence'] == 100.0
+    assert steps['rerank']['ambiguous'] is True
+    assert steps['rerank']['choices'][1]['tool'] == 'pkg.web_shot'
+    assert steps['outcome']['state'] == 'partly'
+    assert steps['outcome']['outcome'] == 'none_fit'
+    assert 'none_fit' in steps['outcome']['note'] and 'later tool.run' in steps['outcome']['note']
+    assert steps['outcome']['later_run']['choice'] == 2
+    assert steps['task']['after_outcome'] is True and steps['task']['linked'] is False
+    assert steps['task']['t'] == show_t + 100.0
+    assert chain['reconstructed'] == ['prompt']
+
+
 def _local(project, query, state):
     path = project / '.clacoto' / 'memory' / 'local' / (outcome_base_intent_id(query) + '.json')
     path.parent.mkdir(parents=True, exist_ok=True)

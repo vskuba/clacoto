@@ -332,18 +332,28 @@ def _case_rerank(rerank, outcome, shows):
                          'tone': 'muted'})
     rows.append({'kind': 'out', 'text': 'Pick one, or say none fits.'})
     if state == 'works' and live_state == 'works':
-        chosen = outcome.get('tool') or (
-            (choices[0].get('tool') or choices[0].get('label')) if not live_choices else '')
-        if chosen:
-            rows.append({'kind': 'prompt', 'text': str(chosen)})
-            if outcome.get('state') == 'works':
-                rows.append({'kind': 'out',
-                             'text': 'Outcome: chosen — captured from the agent’s next tool call',
-                             'tone': 'good'})
-            else:
-                rows.append({'kind': 'out',
-                             'text': 'Outcome: chosen — planned until the agent’s next tool call',
-                             'tone': 'muted'})
+        if str(outcome.get('outcome') or '') == 'none_fit':
+            rows.append({'kind': 'prompt', 'text': 'none fits'})
+            rows.append({'kind': 'out',
+                         'text': 'Outcome: none_fit — captured from the agent’s next tool call',
+                         'tone': 'warn'})
+        else:
+            chosen = outcome.get('tool') or (
+                (choices[0].get('tool') or choices[0].get('label')) if not live_choices else '')
+            if chosen:
+                rows.append({'kind': 'prompt', 'text': str(chosen)})
+                if outcome.get('state') == 'works':
+                    rows.append({'kind': 'out',
+                                 'text': 'Outcome: chosen — captured from the agent’s next '
+                                         'tool call',
+                                 'tone': 'good'})
+                else:
+                    rows.append({'kind': 'out',
+                                 'text': 'Outcome: chosen — planned until the agent’s next '
+                                         'tool call',
+                                 'tone': 'muted'})
+        if outcome.get('note'):
+            rows.append({'kind': 'out', 'text': str(outcome.get('note')), 'tone': 'warn'})
     elif state == 'planned':
         chosen = outcome.get('tool') or (
             (choices[0].get('tool') or choices[0].get('label')) if choices else '')
@@ -352,7 +362,7 @@ def _case_rerank(rerank, outcome, shows):
             rows.append({'kind': 'out',
                          'text': 'Outcome: chosen — planned until the agent’s next tool call',
                          'tone': 'muted'})
-    note = ('The agent’s pick is its next tool call; the hook captures it as `chosen`.')
+    note = ('The agent’s pick is its next tool call; the hook captures `chosen` or `none_fit`.')
     if state == 'works' and live_state != 'works':
         note = ('Real captured choices from the newest search frame; the agent’s pick comes from '
                 'its next tool call.')
