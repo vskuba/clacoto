@@ -64,6 +64,11 @@ def test_the_dashboard_seams_are_frozen_names():
         assert one in ca.CLACOTO_API_NAMES, one
 
 
+def test_the_retro_signal_reader_is_a_frozen_name():
+    """The Subagents plugin reads core retro signals only through this frozen address."""
+    assert 'clacoto.tool_.tool_retro_signal:tool_retro_signal_records' in ca.CLACOTO_API_NAMES
+
+
 def test_cli_prints_the_level_and_names(capsys):
     """The CLI prints the level and every frozen name."""
     assert ca._main([]) == 0

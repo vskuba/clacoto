@@ -88,7 +88,10 @@ import sys
 # hooks.json builders the plugin regeneration scripts call (`claude_plugin_hooks_*_from`) and the
 # runnable-line builder `project_exec`: a plugin gate reaches the base's hook plumbing only at these
 # frozen `module:name` addresses, never through the core modules behind them.
-CLACOTO_API_LEVEL = 16
+# Level 17 added the core retro signal reader (`tool_retro_signal_records`): the Subagents plugin
+# reads the core's IN-hook retro records through the frozen public face, never through the core
+# module behind it.
+CLACOTO_API_LEVEL = 17
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -164,6 +167,8 @@ CLACOTO_API_NAMES = (
     'clacoto.tool_.tool_usage_session:tool_usage_session_counts',
     'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_SIGNALS_VERSION',
     'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_DECISIONS_VERSION',
+    # Level 17: the core retro signal reader the Subagents plugin imports through the frozen face.
+    'clacoto.tool_.tool_retro_signal:tool_retro_signal_records',
     # The first top-level (not `clacoto.*`) frozen name: the one public bootstrap an extension
     # calls to put the base on the path. It lives at the layer root, beside the package.
     'clacoto_path:clacoto_path_bootstrap',

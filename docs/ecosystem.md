@@ -612,7 +612,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **16**.
+API level: **17**.
 
 | Name | Address |
 |---|---|
@@ -685,6 +685,7 @@ API level: **16**.
 | `tool_usage_session_counts` | `clacoto.tool_.tool_usage_session` |
 | `TOOL_USAGE_SIGNALS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
 | `TOOL_USAGE_DECISIONS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
+| `tool_retro_signal_records` | `clacoto.tool_.tool_retro_signal` |
 | `clacoto_path_bootstrap` | `clacoto_path` |
 | `clacoto_path_expand` | `clacoto_path` |
 | `text_short` | `clacoto.text_.text_short` |
