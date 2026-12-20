@@ -90,8 +90,10 @@ import sys
 # frozen `module:name` addresses, never through the core modules behind them.
 # Level 17 added the core retro signal reader (`tool_retro_signal_records`): the Subagents plugin
 # reads the core's IN-hook retro records through the frozen public face, never through the core
-# module behind it.
-CLACOTO_API_LEVEL = 17
+# module behind it. Level 18 adds the `decision.decide` action to the report facade's fixed action
+# table: the Retro page settles a usage decision through the frozen public face, never by
+# importing the decisions engine itself.
+CLACOTO_API_LEVEL = 18
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted

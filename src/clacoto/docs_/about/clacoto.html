@@ -204,6 +204,7 @@
         <li><a href="#change-path"><span class="n">10</span>Change path</a></li>
         <li><a href="#old-names"><span class="n">11</span>Life of an old name</a></li>
         <li><a href="#journal"><span class="n">12</span>Journal &amp; stats</a></li>
+        <li><a href="#retro-loop"><span class="n">13</span>Retro loop</a></li>
       </ol>
     </div>
   </nav>
@@ -483,7 +484,7 @@
       <details class="factfold">
         <summary>Show the extension seams</summary>
         <!-- generated:about-extensions -->
-<div class="tablewrap"><table class="fact"><thead><tr><th>Seam</th><th>Declared as</th><th>What it carries</th></tr></thead><tbody><tr><td>Entry-point group</td><td><code>clacoto.extensions</code></td><td>an extension declares its tool roots and registration; discovered by <code>clacoto.clacoto.clacoto_extensions</code></td></tr><tr><td>Contract</td><td><code>1</code></td><td>the registration contract number an extension must carry</td></tr><tr><td>Base version</td><td><code>0.1.86</code></td><td>what an extension's <code>min_base_version</code> is checked against</td></tr><tr><td>API level</td><td><code>17</code></td><td>what an extension's <code>min_api_level</code> is checked against (<code>clacoto_api_check</code>)</td></tr><tr><td>Session family</td><td><code>claude_session_ext_</code></td><td>session panels and tables — modules named <code>claude_session_ext_&lt;name&gt;</code> on any floor</td></tr><tr><td>Hook family</td><td><code>claude_hook_ext_</code></td><td>hooks and usage signals — modules named <code>claude_hook_ext_&lt;name&gt;</code> on any floor</td></tr></tbody></table></div><p class="fact-note">None declared in this tree — extensions live in their own repositories and join through the group above.</p>
+<div class="tablewrap"><table class="fact"><thead><tr><th>Seam</th><th>Declared as</th><th>What it carries</th></tr></thead><tbody><tr><td>Entry-point group</td><td><code>clacoto.extensions</code></td><td>an extension declares its tool roots and registration; discovered by <code>clacoto.clacoto.clacoto_extensions</code></td></tr><tr><td>Contract</td><td><code>1</code></td><td>the registration contract number an extension must carry</td></tr><tr><td>Base version</td><td><code>0.1.86</code></td><td>what an extension's <code>min_base_version</code> is checked against</td></tr><tr><td>API level</td><td><code>18</code></td><td>what an extension's <code>min_api_level</code> is checked against (<code>clacoto_api_check</code>)</td></tr><tr><td>Session family</td><td><code>claude_session_ext_</code></td><td>session panels and tables — modules named <code>claude_session_ext_&lt;name&gt;</code> on any floor</td></tr><tr><td>Hook family</td><td><code>claude_hook_ext_</code></td><td>hooks and usage signals — modules named <code>claude_hook_ext_&lt;name&gt;</code> on any floor</td></tr></tbody></table></div><p class="fact-note">None declared in this tree — extensions live in their own repositories and join through the group above.</p>
 <!-- /generated:about-extensions -->
       </details>
     </section>
@@ -709,6 +710,42 @@
           <text class="sub-s" x="180" y="262" text-anchor="middle">separate usage journal: ~/.cache/tool_usage/</text>
         </svg>
         <figcaption>One append-only file, many thin readers; the usage journal is a separate stream.</figcaption>
+      </figure>
+    </section>
+    <!-- 13 · Retro loop -->
+    <section class="slide" id="retro-loop">
+      <span class="kicker">13 · Learning loop</span>
+      <h1>Retro loop</h1>
+      <p class="lede">A turn can end with a small retro record: what was searched and not found, what
+        the agent wrote by hand, which gate blocked it, where time went and what it suggests. The
+        core collects those records in one store; the decisions engine turns them into ranked
+        <b>create</b>, <b>improve description</b>, <b>fix</b> and <b>remove / merge</b> decisions;
+        settled decisions become tools or tool changes.</p>
+      <figure>
+        <svg viewBox="0 0 360 300" role="img" aria-label="Retro hooks, core store, decisions and tools">
+          <rect class="box fill-tools" x="30" y="12" width="300" height="48" rx="8"/>
+          <text class="lbl-s" x="180" y="32" text-anchor="middle">OUT / IN hooks on configured channels</text>
+          <text class="sub-s" x="180" y="49" text-anchor="middle">what the cards report</text>
+          <line class="edge" x1="180" y1="60" x2="180" y2="84" marker-end="url(#arr)"/>
+          <rect class="box fill-core" x="40" y="86" width="280" height="60" rx="9"/>
+          <text class="lbl-s mono" x="180" y="108" text-anchor="middle">core retro store</text>
+          <text class="sub-s" x="180" y="126" text-anchor="middle">retro-signals.jsonl · tool_retro_signal_records</text>
+          <text class="sub-s" x="180" y="140" text-anchor="middle">one feed, not a plugin-side stream</text>
+          <line class="edge" x1="180" y1="146" x2="180" y2="170" marker-end="url(#arr)"/>
+          <rect class="box fill-panel" x="40" y="172" width="280" height="58" rx="9"/>
+          <text class="lbl-s" x="180" y="194" text-anchor="middle">decisions engine</text>
+          <text class="sub-s" x="180" y="212" text-anchor="middle">search journal · crashes · inventory · memory · cards</text>
+          <line class="edge" x1="180" y1="230" x2="180" y2="254" marker-end="url(#arr)"/>
+          <rect class="box fill-ext" x="60" y="256" width="240" height="34" rx="8"/>
+          <text class="lbl-s" x="180" y="278" text-anchor="middle">tools created / improved</text>
+        </svg>
+        <figcaption>The page reads the same decisions report as <code>cct usage --decisions</code>; a card
+          retro enters through the core store, never a plugin-side feed. The weight is
+          <code>occurrences × max(sessions, 1) × (1 + project_bonus × max(projects − 1, 0)) ×
+          2<sup>−age_days / half_life</sup> + minutes_weight × minutes_lost</code>; the current knobs are
+          read-only on the Retro page and edited in Settings. Accept, reject, later and done settle a
+          decision; an accept prints a ready task to copy, it does not start a card itself. Universal
+          candidates are visible only in maintainer mode.</figcaption>
       </figure>
     </section>
   </main>

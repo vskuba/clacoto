@@ -383,9 +383,6 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   "sections": [
     {"name": "subagents", "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "subagents"}
   ],
-  "retro_sources": [
-    {"name": "dsh", "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "retro_source"}
-  ],
   "usage_signals": [
     {"name": "dsh", "path": "scripts", "module": "dsh_.dsh_retro_store", "factory": "dsh_retro_usage_signals"}
   ],
@@ -397,41 +394,35 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   `path` is a **plugin-relative** directory added to `sys.path` (an absolute path or one escaping
   the install path is refused); `module` + `factory` address the same registration object the entry
   point names. The import and the factory call are time-boxed exactly like a collect.
-* `retro_sources[]` (optional) — the same row shape, naming the retro collects of the paragraph
-  below.
+* `retro_sources[]` — retired: the Retro page reads the core retro store
+  (`tool_retro_signal_records`), not a plugin-side collect; a row is ignored by the report.
 * `usage_signals[]` (optional) — the same row shape again, naming the contributed-signal providers
   (§3.3): each `factory` is a no-argument callable `usage_signals() -> list` of signal records.
   Together with the `usage_signals` field of the `clacoto.extensions` registration it forms the
   one provider resolver `clacoto_extensions_usage_signal_providers()`; a provider discovered on both routes
   (pip-installed and enabled plugin) is kept once, entry point first.
 
-**Retro sources — the entry-point group `clacoto.retro_sources`.** The report's **Retro** section
-belongs to the base: its candidate list is the render of ONE tool-decisions report
-(`tool_.tool_usage_decisions`, light), while the section's day counters (misses, weak searches,
-solved-without-a-tool, gate denies, records, sink minutes) and its secondary blocks (friction,
-time sinks, suggestions) come from the streams it reads directly: the session stream (searches
-answered nothing or weakly, tasks solved without a found tool, gate denies) and what the installed
-tools' own retrospectives report. An extension contributes records, never a section:
+**Retro records — the core store.** The report's **Retro** section belongs to the base: its
+candidate list is the render of ONE tool-decisions report (`tool_.tool_usage_decisions`), and the
+section's day counters (misses, weak searches, solved-without-a-tool, gate denies, records with
+items, sink minutes) come from the streams it reads directly: the session stream (searches
+answered nothing or weakly, tasks solved without a found tool, gate denies) and the card retro
+records of the core store.
 
-```toml
-# extension's pyproject.toml
-[project.entry-points."clacoto.retro_sources"]
-dsh = "dsh_.dsh_stats_sections:retro_source"
-```
-
-The point (or the sidecar row) resolves to a callable `collect(window) -> list` of records, each
-`{ts, project, session, card, source, items}` with items `searched_not_found`, `hand_written`,
-`gate_blocks`, `time_sinks`, `suggestions` — the shape a tool's retrospective keeps. A gap item
-(`searched_not_found`/`hand_written`) may carry `proposed`: `{name, namespace, scope}` — the name
-the card chose for the missing tool (the canonical `<topic>_<matter>` of docs/project_tools.md),
-the namespace folder of the nearest existing tool its own search saw, and the scope it judged
-(`layer`/`plugin: x`/`project: y`). The base validates every proposal against the naming rules and
-the live inventories and derives a name itself where one is absent or fails, marking which won. The base
-normalizes and filters on the window with `clacoto_retro_sources(window)`
-(`clacoto.clacoto.clacoto_stats_sections`), failure-soft and time-boxed like the sections; the
-same-intent grouping itself lives in the decisions report (the `usage_signals` seam, §3.3 — both
-seams read one store), never a second one. The
-base names no extension: no sources installed, the section counters ride on the session stream alone.
+The OUT/IN hooks on the configured channels write `{ts, project, session, card, source, items}`
+records to `~/.cache/clacoto/usage/retro-signals.jsonl`; the core exposes them through the public
+`tool_retro_signal_records()` reader. Items are `searched_not_found`, `hand_written`,
+`gate_blocks`, `time_sinks`, `suggestions` — the shape a tool's own retrospective keeps. A gap
+item (`searched_not_found`/`hand_written`) may carry `proposed`: `{name, namespace, scope}` — the
+name the card chose for the missing tool (the canonical `<topic>_<matter>` of
+docs/project_tools.md), the namespace folder of the nearest existing tool its own search saw, and
+the scope it judged (`layer`/`plugin: x`/`project: y`). The base validates every proposal against
+the naming rules and the live inventories and derives a name itself where one is absent or fails,
+marking which won. The base consumes the core records directly: there is no plugin-side retro
+feed, and the retired `clacoto.retro_sources` entry point / sidecar row does not feed this page.
+Universal candidates (`scope: universal`) are dropped unless maintainer mode is on
+(`loop.universal_checkout` in Settings); the reader and the decision engine keep the same one
+store.
 * `tool_roots[]` (optional) — the extension's tool-root directories, plugin-relative, resolved
   inside the install path. They feed the one resolver `tool_find_roots_extension_rows()`
   (`clacoto_stats_plugin_tool_roots()` is its flat projection): the **search** puts these floors
@@ -612,7 +603,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **17**.
+API level: **18**.
 
 | Name | Address |
 |---|---|
@@ -822,8 +813,8 @@ The dashboard page and the base meet at exactly two public places, both frozen a
   machine-wide shape answers from the stable cache), `clacoto_report_reports_dir()`,
   `clacoto_report_schema_version()`, the section contract, and the **fixed action API** —
   named functions (`clacoto_report_recipe_save/recipe_dismiss/usage_apply/memory_forget/
-  memory_edit/slots_set`) plus `clacoto_report_action(name, …)` dispatching through an explicit
-  table, never a composed-name lookup. Every action answers `{ok, message, path}`, failure-soft.
+  memory_edit/slots_set/decision_decide`) plus `clacoto_report_action(name, …)` dispatching
+  through an explicit table, never a composed-name lookup. Every action answers `{ok, message, path}`, failure-soft.
   A dashboard declares `CLACOTO_DASHBOARD_MIN_API_LEVEL = 3`; on an older base every page and
   action degrades to the one `clacoto_api_check` line instead of importing internals.
 

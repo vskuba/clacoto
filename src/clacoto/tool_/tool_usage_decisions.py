@@ -401,6 +401,26 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     counts['done'] = sum(1 for d in settled if d['status'] == 'done')
     counts['settled'] = len(settled)
     counts['archived'] = len(archived)
+    # Per active decision, which evidence families it carries (the Retro page's reach rule and
+    # the card-signal reach share read this without re-walking every row on the client).
+    counts['by_source'] = {
+        key: sum(1 for d in active if key in ((d.get('evidence') or {})))
+        for key in ('search_journal', 'contributed', 'run_journal', 'inventory', 'memory')}
+    settle_log = []
+    for did, entry in (state or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        action = str(entry.get('action') or '')
+        try:
+            stamp = int(entry.get('ts') or 0)
+        except (TypeError, ValueError):
+            stamp = 0
+        if not stamp or action not in ('accept', 'reject', 'later', 'done'):
+            continue
+        settle_log.append({'id': did, 'action': action, 'ts': stamp,
+                           'date': _day(stamp), 'name': str(entry.get('name') or ''),
+                           'weight': entry.get('weight', 0), 'note': str(entry.get('note') or '')})
+    settle_log.sort(key=lambda row: (-row['ts'], row['id']))
     finds = [e for e in events if e.get('kind') == 'find']
     # `days` in the contract is the window the events were loaded for; with no window asked (0 —
     # all time) it reports the span the journal actually covers, not a bare zero.
@@ -409,10 +429,13 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             'scope': scope, 'jaccard': threshold,
             'remove_days': remove_days, 'weights': weights,
             'archive_days': archive_days,
+            'later_days': TOOL_USAGE_DECISIONS_LATER_DAYS,
+            'later_growth': TOOL_USAGE_DECISIONS_LATER_GROWTH,
             'finds': {'total': len(finds), 'weak': sum(1 for e in finds if e.get('weak')),
                       'zero': sum(1 for e in finds if not e.get('hits'))},
             'counts': counts, 'decisions': active,
-            'ready_to_close': ready, 'settled': settled, 'archived': archived}
+            'ready_to_close': ready, 'settled': settled, 'archived': archived,
+            'settle_log': settle_log}
 
 
 def tool_usage_decisions_state_path() -> Path:
@@ -1028,11 +1051,18 @@ def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, wei
             if hit:
                 decision = next(one for one in decisions if one['id'] == hit['key'])
         if decision is None:
+            # Only a missing search or a reusable helper may open a new decision. Gate blocks,
+            # time sinks and suggestions are friction: they add weight/minutes to an existing
+            # matching decision and never become a row of their own (proposal item 2).
+            if signal['kind'] == 'time_sink':
+                continue  # minutes are weight for a matching decision, never a row of their own
+            create_ok = signal['kind'] == 'searched_not_found' or (
+                signal['kind'] == 'hand_written' and bool(signal.get('reusable')))
+            if not create_ok:
+                continue
             if vocab is not None and not _topic_affinity(what, vocab):
                 continue                             # not about this project's tools
             key = _intent_key(what, tokens)
-            if signal['kind'] == 'time_sink':
-                continue  # minutes are weight for a matching decision, never a row of their own
             if repeats[key] < TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN:
                 if not (own and _project_name(signal.get('project')) in own):
                     continue                           # a one-off note from a foreign card is not a row
@@ -1691,7 +1721,8 @@ def _counts(decisions: list) -> dict:
             'active': len(decisions), 'new': pending,
             'new_create': new[TOOL_USAGE_DECISION_CREATE],
             'new_improve_description': new[TOOL_USAGE_DECISION_IMPROVE],
-            'new_fix': new[TOOL_USAGE_DECISION_FIX]}
+            'new_fix': new[TOOL_USAGE_DECISION_FIX],
+            'new_remove_merge': new[TOOL_USAGE_DECISION_REMOVE]}
 
 
 def _signal_normalize(record) -> dict | None:
@@ -1716,6 +1747,8 @@ def _signal_normalize(record) -> dict | None:
            'session': str(record.get('session') or ''), 'project': str(record.get('project') or ''),
            'kind': kind, 'what': what, 'minutes': minutes, 'card': str(record.get('card') or ''),
            'note': str(record.get('note') or ''), 'version': TOOL_USAGE_SIGNALS_VERSION}
+    if kind == 'hand_written':
+        out['reusable'] = bool(record.get('reusable'))
     # An optional name the contributing card chose for the missing tool (`{name, namespace,
     # scope}`) rides through — the base validates it before use (`docs/project_tools.md` §13.4).
     proposed = record.get('proposed')

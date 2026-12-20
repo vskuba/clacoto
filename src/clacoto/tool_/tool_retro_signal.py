@@ -168,6 +168,8 @@ def _tool_retro_signal_row(key: str, kind: str, item: dict) -> dict | None:
     if not what and kind != 'time_sink':
         return None
     out = {'kind': kind, 'what': what, 'note': note}
+    if kind == 'hand_written':
+        out['reusable'] = bool(item.get('reusable')) if isinstance(item, dict) else False
     if kind == 'time_sink':
         try:
             out['minutes'] = max(0.0, float(item.get('minutes') or 0))

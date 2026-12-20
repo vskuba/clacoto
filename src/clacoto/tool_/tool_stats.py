@@ -57,8 +57,7 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer,
                                                     clacoto_stats_renderer_legacy,
                                                     clacoto_stats_renderer_page)
-from clacoto.clacoto.clacoto_stats_sections import (clacoto_retro_sources,
-                                                    clacoto_stats_sections_collect)
+from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
 from clacoto.docs_.docs_about import docs_about_packaged
 from clacoto.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
@@ -67,11 +66,13 @@ from clacoto.tool_.tool_find_journal import tool_find_journal_load
 from clacoto.tool_.tool_find_outcome import (TOOL_FIND_OUTCOME_KINDS, TOOL_FIND_OUTCOME_SOLVED,
                                              tool_find_outcome_collect)
 from clacoto.tool_.tool_missing import tool_missing_load
+from clacoto.tool_.tool_retro_signal import tool_retro_signal_records
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
 from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect
 from clacoto.tool_.tool_stats_recipes import (TOOL_STATS_RECIPE_CANDIDATE_MIN,
                                               tool_stats_recipes_collect)
-from clacoto.tool_.tool_stats_retro import tool_stats_retro_collect
+from clacoto.tool_.tool_stats_retro import (tool_stats_retro_collect,
+                                            tool_stats_retro_decisions)
 from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATEGORIES, TOOL_STATS_TIME_CATS,
                                           TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_SERIES,
                                           tool_stats_time_buckets, tool_stats_time_collect)
@@ -126,8 +127,8 @@ TOOL_STATS_MODEL_VERSION = 32  # 5: the All tools table declares value `tabs` (o
                               #     stores (rows in `items['memory']`, read by the page's memory widget)
                               # 13: the base-owned Retro section (Usage, right after Recipes) —
                               #    one ranked list of candidates to create or improve tools, merged
-                              #    from the session stream and the `clacoto.retro_sources` extension
-                              #    records, read by the `gaps` widget; extension sections carry the
+                              #    from the session stream and the core retro store (OUT/IN hook
+                              #    records), read by the Retro widgets; extension sections carry the
                               #    `plugin` name discovery found — the menu's Plugins levels fold
                               #    their pages under it
                               # 14: the learned outcomes move onto the Search page — the `memory`
@@ -734,16 +735,14 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                                                    now=now, root=root)
     if record_coverage:
         tool_stats_tests_coverage_record(pending_coverage, journal_path)
-    # Retro: the base-owned merged view of the tool gaps — the session stream (searches answered
-    # nothing or weakly, solved-without-a-tool outcomes, gate denies) plus the records installed
-    # extensions contribute through the `clacoto.retro_sources` seam (the base names none; absent
-    # sources, the section rides on the session rows alone). The window is built once here: the
-    # retro sources and the extension sections below both ride it.
+    # Retro: the session stream (searches answered nothing or weakly, solved-without-a-tool
+    # outcomes, gate denies) plus the card records of the core retro store. Since loop step 4 the
+    # OUT/IN hooks feed that one store; the page reads it directly, never a plugin-side feed.
     window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
               'project': short if project else '', 'root': root}
-    ext_records = clacoto_retro_sources(window)
+    retro_records = tool_retro_signal_records()
     data['retro'], items['retro'] = tool_stats_retro_collect(
-        events, miss_rows, journal, outcome_map, ext_records,
+        events, miss_rows, journal, outcome_map, retro_records,
         since=since_ts, until=now, recipes_path=recipes_path, root=root, aliases=aliases,
         show_queries=show_queries)
     # Hour buckets for the rolling 24 h window (model 21) — the ONE bucketing place: a SECOND
@@ -779,7 +778,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     tool_stats_tests_coverage_collect([], hjournal, hdata['clacoto'], now=now,
                                       bucket_key=tool_stats_base_hour_key)
     hdata['retro'] = tool_stats_retro_collect(
-        hevents, hmiss, hjournal, outcome_map, ext_records,
+        hevents, hmiss, hjournal, outcome_map, retro_records,
         since=now - TOOL_STATS_HOUR_BUCKETS * 3600, until=now,
         recipes_path=recipes_path, root=root, aliases=aliases, show_queries=show_queries,
         bucket_key=tool_stats_base_hour_key)[0]
@@ -806,6 +805,52 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # The Overview redesign (owner 20.12): the extension KPI fold stopped — the page answers with
     # six health tiles, not with a number per plugin; every extension's KPI stays on its own page.
     project_keys = sorted({p for section in sections for day in section['data'].values() for p in day})
+    # Retro (design 20.12): the section embeds the ONE decisions report (the same engine and state
+    # as `cct usage --decisions`), its project-scoped copies for the page's project filter, the
+    # last-record stamp and the thresholds the knobs draw. The report is built here once per
+    # model; the rolling-hour pass reuses it through the collector's memo.
+    retro_section = next((s for s in sections if s.get('id') == 'retro'), None)
+    if retro_section:
+        retro_meta = (items.get('retro') or {}).get('meta') or {}
+        retro_section['meta'] = {
+            'last_record_t': float(retro_meta.get('last_record_t') or 0.0)}
+        all_report = {}
+        try:
+            all_report = tool_stats_retro_decisions(events, root, now, retro_records,
+                                                     show_queries=show_queries)
+        except Exception:  # noqa: BLE001 — a broken decisions build degrades the page, not the model
+            all_report = {}
+        retro_section['decisions'] = all_report
+        scope_reports = {}
+        buckets = (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_OTHER_BUCKET)
+        for key in project_keys:
+            if key in buckets or str(key).startswith('('):
+                continue
+            try:
+                scope_reports[key] = tool_stats_retro_decisions(
+                    events, root, now, retro_records, scope='project', project=key,
+                    show_queries=show_queries)
+            except Exception:  # noqa: BLE001 — one scope failure leaves its report absent
+                continue
+        retro_section['decisions_by_scope'] = scope_reports
+        weights = all_report.get('weights') or {}
+        knobs = [
+            {'label': 'Recency half-life',
+             'value': f"{weights.get('half_life', 14.0)} d"},
+            {'label': 'Project bonus',
+             'value': str(weights.get('project_bonus', 0.5))},
+            {'label': 'Lost-minute weight',
+             'value': str(weights.get('minutes_weight', 0.1))},
+            {'label': 'Same-intent overlap', 'value': str(all_report.get('jaccard', 0.6))},
+            {'label': 'Retire after unused', 'value': f"{all_report.get('remove_days', 60)} d"},
+            {'label': 'Later returns after',
+             'value': f"{all_report.get('later_days', 7)} d or weight × "
+                      f"{all_report.get('later_growth', 1.5)}"},
+            {'label': 'Probes & bench', 'value': 'excluded'},
+        ]
+        for widget in retro_section.get('widgets') or []:
+            if widget.get('id') == 'retro_thresholds':
+                widget['items'] = knobs
     start = (datetime.fromtimestamp(since_ts).date() if days
            else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens,
                                        time_sessions))
@@ -1882,12 +1927,9 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                  'text': '{t} of {d} full test runs failed ({op} % pass)',
                  'clear': 'Tests: {op} % of {d} full runs passed',
                  'projects': {'num': 'full_fail', 'den': 'runs_full'}},
-                {'id': 'retro', 'page': 'retro', 'page_label': 'Retro', 'short': 'retro signals',
-                 'check': 'retro_new', 'source': 'retro',
-                 'friction': {'items': 'friction'}, 'gaps': {'items': 'gaps', 'red_keys': 10},
-                 'text': '{t} new gate-friction items in the retro store ({d} last window)',
-                 'clear': 'No new retro signals ({op} gap candidates)',
-                 'meta': 'Tool-gap candidates: {p} new ({op} last window)'},
+                {'id': 'retro', 'page': 'retro', 'page_label': 'Retro', 'short': 'retro loop',
+                 'check': 'retro_loop', 'source': 'retro',
+                 'text': '{retro_line}', 'clear': '{retro_line}'},
                 {'id': 'misses', 'page': 'search', 'page_label': 'Search', 'short': 'search misses',
                  'check': 'miss_repeats', 'source': 'search', 'items': 'misses', 'slot': 0,
                  'amber_any': 2, 'red_distinct': 5,
@@ -2428,11 +2470,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
         ]},
         # Owner 18.12: Retro — ONE base-owned section merging the session's tool gaps (searches
         # answered nothing or weakly, tasks solved without a found tool, gate denies) with the
-        # retrospectives installed extensions contribute through the `clacoto.retro_sources` seam
-        # (the base names no extension). The centre is one ranked list of candidates to create or
-        # improve tools — same intent, one row, counts per source, "improve <tool>" when a near
-        # existing tool answers it (the search's own top hit, else the shared scorer). It rides the
-        # Usage group right after Recipes: this is the feedback loop for search/tools/recipes.
+        # card retros of the core retro store (the OUT/IN hooks feed that one store; the base names
+        # no extension). The centre is one ranked list of candidates to create or improve tools —
+        # same intent, one row, counts per source, "improve <tool>" when a near existing tool answers
+        # it (the search's own top hit, else the shared scorer). It rides the Usage group right
+        # after Recipes: this is the feedback loop for search/tools/recipes.
         # The Time page (owner 19.12): where the wall clock of the Claude Code sessions goes. The
         # categories are `tool_stats_time`'s DATA TABLE, so the chart rows below are generated from it
         # — a new category is a new row there and lands in the donut, the day chart and the hour
@@ -2580,56 +2622,202 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'settings': {'href': '#settings', 'label': 'Settings \u2192'}},
          ]},
         {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 6,
-         'description': 'Ranked candidates to create or improve tools',
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'retro_day',
-                    'left_below': ['suggestions'], 'right': ['friction', 'sinks'],
-                    'below': ['gaps_list', 'retro_note']},
+         'description': 'What the retro loop took in, decided and changed',
+         'no_area_titles': True,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'retro_input',
+                    'right': ['retro_out_states', 'retro_settled', 'retro_tools'],
+                    'below': ['retro_decide', 'retro_card_kinds', 'retro_card_totals',
+                              'retro_gates', 'retro_sinks_day', 'retro_suggestions',
+                              'retro_sinks', 'retro_thresholds']},
+         'areas': [
+            {'id': 'kpis', 'title': 'Loop health', 'widgets': [
+                'retro_verdict', 'last_retro', 'signals_collected', 'signals_decisions',
+                'decisions_waiting', 'last_settled']},
+            {'id': 'flow', 'title': 'How the retro works',
+             'widgets': ['retro_pipe']},
+            {'id': 'charts', 'title': 'When does it run?', 'widgets': [
+                'retro_input', 'retro_heat', 'retro_facts']},
+            {'id': 'side', 'title': 'What came out', 'widgets': [
+                'retro_out_states', 'retro_settled', 'retro_tools']},
+            {'id': 'wide', 'title': 'Decide and friction', 'widgets': [
+                'retro_decide', 'retro_card_kinds', 'retro_card_totals', 'retro_gates',
+                'retro_sinks_day', 'retro_suggestions', 'retro_sinks', 'retro_thresholds']},
+         ],
+         'footer': {'text': 'How the retro block, the signals and the weights work: ',
+                    'href': 'about.html#retro-loop', 'label': 'About Clacoto → Retro loop'},
          'widgets': [
-            {'type': 'kpi', 'id': 'gaps', 'label': 'Tool-gap candidates',
-             'items': 'gaps', 'agg': 'keys'},
-            {'type': 'kpi', 'id': 'weak_searches', 'label': 'Weak searches',
-             'metric': 'weak_searches', 'invert': True},
-            {'type': 'kpi', 'id': 'misses', 'label': 'Misses', 'metric': 'misses', 'invert': True},
-            {'type': 'kpi', 'id': 'own_code', 'label': 'Solved without a tool',
-             'metric': 'own_code', 'invert': True},
-            {'type': 'kpi', 'id': 'denies', 'label': 'Gate denies', 'metric': 'denies',
-             'invert': True},
-            {'type': 'kpi', 'id': 'sink_minutes', 'label': 'Time sinks, min',
-             'metric': 'sink_minutes'},
-            {'type': 'gaps', 'id': 'gaps_list', 'title': 'Candidates to create or improve tools',
-             'items': 'gaps', 'cap': 10},
-            {'type': 'timeseries', 'id': 'retro_day', 'title': 'Retro signals per day',
-             'series': [{'label': 'Misses', 'metric': 'misses', 'kind': 'failure'},
-                        {'label': 'Weak searches', 'metric': 'weak_searches', 'kind': 'warning'},
-                        {'label': 'Solved without a tool', 'metric': 'own_code',
-                         'kind': 'neutral2'},
-                        {'label': 'Gate denies', 'metric': 'denies', 'kind': 'neutral3'},
-                        {'label': 'Retro records', 'metric': 'records', 'kind': 'neutral'}]},
-            {'type': 'list', 'id': 'friction', 'title': 'Gate friction', 'items': 'friction',
-             'top': 10},
-            {'type': 'list', 'id': 'sinks', 'title': 'Time sinks (minutes)', 'items': 'sinks',
-             'top': 10},
-            {'type': 'list', 'id': 'suggestions', 'title': 'Suggestions', 'map': 'suggestions',
-             'key': 'text'},
-            {'type': 'list', 'id': 'retro_note', 'title': 'How to read this', 'lines': [
-                'One ranked list merges both retro sources: the session stream the base already '
-                'owns (searches that answered nothing or weakly, tasks the outcome classified as '
-                'solved without a found tool) and the records installed extensions contribute '
-                'through the clacoto.retro_sources seam (searched not found, helpers written by '
-                'hand). The same intent lands in one row with a count per source, example queries '
-                'and the last-seen day.',
-                'A row reads "improve <tool>" when a near existing tool answers the intent — the '
-                'search\'s own top hit, else the shared ranker over the inventories — and "new '
-                'tool" when nothing does. Each row also says where the tool belongs: the floor an '
-                'existing tool lives on (the universal layer, one plugin, one project — hover the '
-                'badge for its module), or the scope a new tool earns from its evidence (several '
-                'projects or nothing project-specific name a shared tool, ties go to the project, '
-                'uncertain rows say scope?). Every row comes named: an improve row states the '
-                'full identity — the namespace, the cct call, the module on hover — and a new '
-                'tool carries the name its source card proposed (validated by the base) or the '
-                'name the base derived from the nearest tools and the intent words, marked which. '
-                'Gate friction, time sinks and suggestions ride below.']},
-        ]},
+            # — 1. the verdict reads the loop's own six rules, shared with the Overview flag.
+            {'type': 'verdict', 'id': 'retro_verdict', 'title': 'Is the loop working end to end?',
+             'head': 'The loop needs attention',
+             'head_ok': 'Loop healthy: {signals} signals → {decisions} decisions → {settled} settled',
+             'rules': [
+                {'id': 'cards_alive', 'short': 'card retros alive', 'page': 'retro',
+                 'page_label': 'Retro', 'source': 'retro', 'check': 'retro_loop',
+                 'rule': 'cards_alive'},
+                {'id': 'card_signals', 'short': 'card signals → decisions', 'page': 'retro',
+                 'page_label': 'Retro', 'source': 'retro', 'check': 'retro_loop',
+                 'rule': 'card_signals'},
+                {'id': 'cards_report', 'short': 'cards report what happened', 'page': 'retro',
+                 'page_label': 'Retro', 'source': 'retro', 'check': 'retro_loop',
+                 'rule': 'cards_report'},
+                {'id': 'decisions_wait', 'short': 'decisions wait', 'page': 'retro',
+                 'page_label': 'Retro', 'source': 'retro', 'check': 'retro_loop',
+                 'rule': 'decisions_wait'},
+                {'id': 'settle_age', 'short': 'settle age', 'page': 'retro',
+                 'page_label': 'Retro', 'source': 'retro', 'check': 'retro_loop',
+                 'rule': 'settle_age'},
+                {'id': 'accepted_not_done', 'short': 'accepted not done', 'page': 'retro',
+                 'page_label': 'Retro', 'source': 'retro', 'check': 'retro_loop',
+                 'rule': 'accepted_not_done'},
+             ],
+             'pill_rules': ['card_signals', 'cards_report', 'decisions_wait'],
+             'place': {'h': 2, 'fit': True}},
+            # — 2. five loop-health tiles.
+            {'type': 'kpi', 'id': 'last_retro', 'label': 'Last card retro',
+             'place': _TILE_PLACE, 'source': 'retro', 'rule': 'cards_alive',
+             'meta_key': 'last_record_t', 'format': 'last_record',
+             'sub': {'text': '{records_n} records from {cards_n} cards'},
+             'page': 'retro', 'page_label': 'Retro'},
+            {'type': 'kpi', 'id': 'signals_collected', 'label': 'Signals collected',
+             'place': _TILE_PLACE, 'source': 'retro', 'metric': 'signals',
+             'rule': 'volume',
+             'sub': {'text': '{card_items_n} from cards · {sessions_signals_n} from sessions'},
+             'page': 'retro', 'page_label': 'Retro'},
+            {'type': 'kpi', 'id': 'signals_decisions', 'label': 'Card signals → decisions',
+             'place': _TILE_PLACE, 'source': 'retro', 'rule': 'card_signals',
+             'report_key': 'counts.by_source.contributed', 'ratio_metric': 'card_items',
+             'format': 'pct', 'page': 'retro', 'page_label': 'Retro',
+             'sub': {'text': '{contributed_n} of {card_items_n} · goal > 0 %'},
+             'delta_text': 'goal > 0 %: a card retro must reach a decision'},
+            {'type': 'kpi', 'id': 'decisions_waiting', 'label': 'Decisions waiting',
+             'place': _TILE_PLACE, 'source': 'retro', 'rule': 'decisions_wait',
+             'report_key': 'counts.active', 'page': 'retro', 'page_label': 'Retro',
+             'sub': {'text': '{new_create_n} create · {new_improve_description_n} improve · '
+                              '{new_fix_n} fix · {new_remove_merge_n} remove'},
+             'delta_text': 'oldest waits {oldest_wait_days} d · goal ≤ 7 d'},
+            {'type': 'kpi', 'id': 'last_settled', 'label': 'Last settled',
+             'place': _TILE_PLACE, 'source': 'retro', 'rule': 'settle_age',
+             'settle_key': 'last', 'format': 'date_short', 'page': 'retro',
+             'page_label': 'Retro',
+             'sub': {'text': '{settle_last_count_n} settled that day ({settle_last_action})'},
+             'delta_text': '{settle_last_days} d ago · goal ≤ 7 d'},
+            # — 3. the six-step pipeline, the arrow after step 3 red while signals do not reach.
+            {'type': 'pipeline', 'id': 'retro_pipe',
+             'title': "How the retro works, with this window's counts",
+             'source': 'retro', 'place': {'w': 12, 'h': 8},
+             'note': {'sev': 'info', 'lead': 'One engine:',
+                      'text': 'the page reads the same decisions report as cct usage --decisions; '
+                              'card retros enter through the core store, never a plugin feed.'},
+             'stages': [
+                {'step': '1', 'title': 'Sources', 'value_metric': 'cards', 'unit': 'cards',
+                 'sub_metric': 'records', 'sub_label': 'records', 'who': 'DSH + extensions',
+                 'rows': [{'label': 'Main sessions', 'sessions': True},
+                          {'label': 'Card retros', 'metric': 'cards'},
+                          {'label': 'Blocks without items', 'metric': 'records_empty'}]},
+                {'step': '2', 'title': 'Retro records', 'value_metric': 'records',
+                 'unit': 'records', 'sub_metric': 'card_items', 'sub_label': 'with items',
+                 'who': 'core store · OUT hooks',
+                 'rows': [{'label': 'Blocks', 'metric': 'records'},
+                          {'label': 'Empty blocks', 'metric': 'records_empty'},
+                          {'label': 'Weak searches', 'metric': 'weak_searches'},
+                          {'label': 'Gate denies', 'metric': 'denies'}]},
+                {'step': '3', 'title': 'Signals', 'value_metric': 'signals', 'unit': 'signals',
+                 'who': 'core store + session stream',
+                 'rows': [{'label': 'From cards', 'metric': 'card_items'},
+                          {'label': 'Weak searches', 'metric': 'weak_searches'},
+                          {'label': 'Solved without a tool', 'metric': 'own_code'},
+                          {'label': 'Gate denies', 'metric': 'denies'}]},
+                {'step': '4', 'title': 'Decisions', 'value_report': 'counts.active',
+                 'unit': 'waiting', 'state_rule': 'card_signals',
+                 'broken_rule': 'card_signals', 'who': 'one decisions engine',
+                 'rows': [{'label': 'Evidence: search journal',
+                           'report_key': 'counts.by_source.search_journal'},
+                          {'label': 'Evidence: card retros',
+                           'report_key': 'counts.by_source.contributed'},
+                          {'label': 'New: create · improve',
+                           'report_pair': ['counts.new_create',
+                                           'counts.new_improve_description']},
+                          {'label': 'New: fix · remove',
+                           'report_pair': ['counts.new_fix', 'counts.new_remove_merge']}]},
+                {'step': '5', 'title': 'Settled', 'value_settle': 'all', 'unit': 'actions',
+                 'state_rule': 'settle_age', 'who': 'state file',
+                 'rows': [{'label': 'Done', 'settle_action': 'done'},
+                          {'label': 'Accepted', 'settle_action': 'accept'},
+                          {'label': 'Rejected', 'settle_action': 'reject'},
+                          {'label': 'Later', 'settle_action': 'later'}]},
+                {'step': '6', 'title': 'Tools changed', 'value_tool_done': 'all',
+                 'unit': 'tools', 'state_rule': 'accepted_not_done',
+                 'who': 'settled done', 'rows': [
+                    {'label': 'Created', 'tool_done': 'create'},
+                    {'label': 'Description improved', 'tool_done': 'improve_description'},
+                    {'label': 'Crash fixed', 'tool_done': 'fix'},
+                    {'label': 'Removed / merged', 'tool_done': 'remove_merge'}]},
+             ]},
+            # — 4a. when it runs: input per day, records by hour, three facts.
+            {'type': 'timeseries', 'id': 'retro_input',
+             'title': 'Retro input per day', 'info': 'previous 7 days faded',
+             'compare': True, 'style': 'stack', 'place': {'w': 12, 'h': 8},
+             'series': [{'label': 'Card retro records', 'metric': 'records', 'kind': 'neutral'},
+                        {'label': 'Session signals (weak search, solved without a tool, gate deny)',
+                         'metric': 'sessions_signals', 'kind': 'neutral3'}]},
+            {'type': 'heatmap', 'id': 'retro_heat', 'source': 'retro', 'mode': 'records_h',
+             'title': 'Card retro records by hour', 'place': {'w': 12, 'h': 9},
+             'note': 'darker = more records'},
+            {'type': 'facts', 'id': 'retro_facts', 'source': 'retro', 'place': {'w': 12, 'h': 3},
+             'facts': [
+                {'label': 'last record', 'meta_key': 'last_record_t', 'format': 'time_long'},
+                {'label': 'records per card', 'num': 'records', 'den': 'cards_d', 'format': 'dec'},
+                {'label': 'blocks were empty', 'num': 'records_empty', 'den': 'records',
+                 'format': 'pct'},
+             ]},
+            # — 4b. what came out.
+            {'type': 'decisions_states', 'id': 'retro_out_states', 'source': 'retro',
+             'title': 'Decisions by state', 'place': {'w': 12, 'h': 8}},
+            {'type': 'settled_days', 'id': 'retro_settled', 'source': 'retro',
+             'title': 'Settled per day', 'place': {'w': 12, 'h': 5}},
+            {'type': 'tools_changed', 'id': 'retro_tools', 'source': 'retro',
+             'title': 'Tools changed by the loop', 'place': {'w': 12, 'h': 6}},
+            # — 5. decide now (the kit's one action block).
+            {'type': 'decisions', 'id': 'retro_decide', 'source': 'retro',
+             'title': 'Decide now', 'place': {'w': 12, 'h': 12}},
+            # — 6a. what the cards report.
+            {'type': 'timeseries', 'id': 'retro_card_kinds',
+             'title': 'What the cards report, by kind per day', 'style': 'stack',
+             'place': {'w': 6, 'h': 8},
+             'series': [{'label': 'Searched, not found', 'metric': 'snf', 'kind': 'neutral3'},
+                        {'label': 'Written by hand', 'metric': 'hand', 'kind': 'neutral2'},
+                        {'label': 'Gate blocks', 'metric': 'gate_blocks', 'kind': 'failure'},
+                        {'label': 'Time sinks', 'metric': 'sinks_n', 'kind': 'warning'},
+                        {'label': 'Suggestions', 'metric': 'suggestions_n', 'kind': 'neutral4'}]},
+            {'type': 'facts', 'id': 'retro_card_totals', 'source': 'retro',
+             'title': 'Card items in this window', 'place': {'w': 6, 'h': 8},
+             'facts': [
+                {'label': 'helpers written by hand', 'metric': 'hand'},
+                {'label': 'helpers marked reusable', 'metric': 'hand_reusable'},
+                {'label': 'searches that found nothing', 'metric': 'snf'},
+                {'label': 'suggestions (read the drawer below)', 'metric': 'suggestions_n'},
+             ]},
+            # — 6b. where agents lose time.
+            {'type': 'hbars', 'id': 'retro_gates', 'source': 'retro', 'items': 'gates',
+             'meta_items': 'gate_groups', 'title': 'Gate blocks the cards hit',
+             'place': {'w': 6, 'h': 8}},
+            {'type': 'timeseries', 'id': 'retro_sinks_day',
+             'title': 'Time sinks: minutes per card per day', 'place': {'w': 6, 'h': 8},
+             'series': [{'label': 'Minutes per card', 'num': 'sink_minutes', 'den': 'cards',
+                         'kind': 'warning'}]},
+            {'type': 'list', 'id': 'retro_suggestions', 'source': 'retro',
+             'title': 'Suggestions', 'map': 'suggestions', 'key': 'text',
+             'drawer': True, 'group': 'project', 'full': True, 'top': 200,
+             'place': {'w': 6, 'h': 8}},
+            {'type': 'list', 'id': 'retro_sinks', 'source': 'retro',
+             'title': 'Time sinks', 'map': 'sinks', 'key': 'text',
+             'drawer': True, 'group': 'project', 'full': True, 'top': 200,
+             'place': {'w': 6, 'h': 8}},
+            # — 7. the knobs go to Settings.
+            {'type': 'knobs', 'id': 'retro_thresholds', 'title': 'Current thresholds',
+             'items': [], 'place': {'w': 12, 'h': 3},
+             'settings': {'href': '#settings', 'label': 'Settings →'}},
+         ]},
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
          'description': 'Suite runs, pass rate, coverage, memory, slots, slow tests',
          'layout': {'kind': 'chart-left-stack-right', 'left': 'mem_day',

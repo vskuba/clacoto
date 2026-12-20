@@ -262,5 +262,31 @@ def test_action_dispatch_reaches_the_named_functions(monkeypatch):
     assert calls == [('save', 'c1'), ('apply', 'd1')]
 
 
+def test_decision_decide_delegates_through_the_table(monkeypatch):
+    """`decision.decide` reaches the engine's settle path and returns the task text."""
+    import clacoto.tool_.tool_usage as usage
+    import clacoto.tool_.tool_usage_decisions as decisions
+
+    saw = {}
+    report = {'decisions': [{'id': 'abc123', 'kind': 'create', 'status': 'new'}]}
+
+    def _decide(cid, op, report=None):
+        saw['call'] = (cid, op, bool(report))
+        return {'ok': True, 'task': 'do the thing'}
+
+    monkeypatch.setattr(usage, 'tool_usage_load', lambda *a, **k: [])
+    monkeypatch.setattr(usage, 'tool_usage_event_live', lambda e: True)
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_inventory', lambda *a, **k: [])
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_signals', lambda *a, **k: [])
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_state_load', lambda *a, **k: {})
+    monkeypatch.setattr(decisions, 'tool_usage_decisions', lambda *a, **k: report)
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_decide', _decide)
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_state_path', lambda: '/state.json')
+    out = clacoto_report.clacoto_report_action('decision.decide', 'abc123', text='accept')
+    assert out['ok'] is True and out['task'] == 'do the thing'
+    assert out['action'] == 'accept' and out['path'] == '/state.json'
+    assert saw['call'] == ('abc123', 'accept', True)
+
+
 if __name__ == '__main__':
     raise SystemExit(pytest.main([__file__, '-q']))

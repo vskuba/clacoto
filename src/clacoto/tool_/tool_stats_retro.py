@@ -41,9 +41,9 @@ from datetime import datetime
 from pathlib import Path
 
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET,
-                                           TOOL_STATS_OTHER_BUCKET, _tool_stats_bucket_for_label,
-                                           _tool_stats_event_project, _tool_stats_norm,
-                                           _tool_stats_root, _tool_stats_slot,
+                                           TOOL_STATS_OTHER_BUCKET, _tool_stats_anon_key,
+                                           _tool_stats_bucket_for_label, _tool_stats_event_project,
+                                           _tool_stats_norm, _tool_stats_root, _tool_stats_slot,
                                            _tool_stats_top_words)
 
 # The candidate rows rendered into the section (the list is centred, not exhaustive; the
@@ -95,82 +95,77 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
                              recipes_path: str = '', root: str = '', aliases: dict | None = None,
                              show_queries: bool = True, bucket_key=None,
                              decisions: dict | None = None) -> tuple:
-    """The Retro buckets: the decisions report's candidates, gate friction, time sinks, suggestions.
+    """The Retro buckets: the input counts, the card items and the friction meta of the window.
 
-    Search: retro section buckets, merge session and extension retro, rank tool gap candidates.
+    Search: retro section buckets, card retro records per day, card items by kind, gate groups,
+    time sink minutes, suggestions, records per hour.
+
+    The section renders the ONE decisions report separately (`retro.decisions`); this collector
+    only counts the streams the page draws (the per-day metrics and the static metadata for the
+    card item blocks and the gate/sink/suggestion drawers).
 
     Args:
-        events: the live usage events of the window (the find stream feeds the session rows).
-        miss_rows: the `tool_missing` registry rows of the window (the miss step texts).
-        journal: the unified event journal (the `gate.decision` denies feed the friction block).
+        events: live usage events (find outcomes feed `weak_searches` / `own_code`).
+        miss_rows: the `tool_missing` registry rows of the window.
+        journal: the unified event journal (`gate.decision` denies feed `denies`).
         outcome_map: `{id(find_event): {'kind', ...}}` from `tool_find_outcome_collect`.
-        records: normalized extension retro records (`clacoto_retro_sources`): `{ts, project,
-            session, card, source, items}` with items `searched_not_found`, `hand_written`,
-            `gate_blocks`, `time_sinks`, `suggestions`. A `searched_not_found` or `hand_written`
-            entry may carry `proposed`: the name, namespace and scope the card wants for the
-            tool — the base validates every proposal and derives one where it fails.
-        since, until: the window bounds (epoch seconds); the records filter on them — a source
-            may ignore the window it was handed, the base must not.
-        recipes_path, root, aliases: the project resolution inputs, as the other sections use.
+        records: normalized retro records `{ts, project, session, card, source, items}`.
+        since, until: window bounds (epoch seconds); records filter on them.
+        recipes_path, root, aliases: project resolution inputs.
         show_queries: False reduces every text to its top words (the shareable page).
-        bucket_key: an optional epoch→key callable overriding the day bucket (the rolling-24 h
-            pass passes `tool_stats_base_hour_key`). Item labels keep the calendar day either way.
-        decisions: a ready light tool-decisions report (tests, and the rolling-hour pass — the
-            collector caches one report per model build, so the section renders ONE report);
-            empty — the report is built here through `tool_stats_retro_decisions`.
+        bucket_key: optional epoch→key callable overriding the day bucket.
+        decisions: accepted for the old signature; the report is embedded by `tool_stats.py`.
 
     Returns:
         (data, items): `data[day][project]` carries the per-day metrics (`misses`,
-        `weak_searches`, `own_code`, `denies`, `records`, `sink_minutes`) and the per-day item
-        maps (`gaps`, `friction` — rows `[total, session, subagent, last_t]`; `sinks` — rows
-        `[minutes, 0, minutes, last_t]`); `items` the static metadata the widgets read: `gaps`
-        (the report's order — the key is the decision id; each entry carries `kind`, `weight`
-        and `scope` `{kind, name, path}`: where the tool belongs; `proposed` `{name, namespace,
-        cct, by}`: the name it carries, chosen by the floor, the source card or the base's
-        derivation; and `projects`: the evidence projects of the row), `friction`, `sinks`,
-        `suggestions`.
+        `weak_searches`, `own_code`, `denies`, `records`, `records_empty`, `cards`,
+        `card_items`, `signals`, `sessions_signals`, `snf`, `hand`, `hand_reusable`,
+        `gate_blocks`, `sinks_n`, `suggestions_n`, `sink_minutes`, `records_h[24]`, the
+        session id list `sessions`, and the item maps `card_ids` and `gates`); `items` the
+        static metadata: `gate_groups`, `sinks`, `suggestions`, `meta`.
     """
-    # The bucket helpers (`_tool_stats_event_project`, `_tool_stats_slot`) and the text helpers
-    # (`_tool_stats_norm`, `_tool_stats_top_words`) are taken from the `tool_stats_base` leaf at
-    # module level — the hub imports this collector, the collector pulls the hub back in nowhere.
-
     data: dict = {}
-    _day = bucket_key or _retro_day  # the bucket of a timestamp: the day, or the hour in the pass
-    friction: dict = {}      # what norm → the merged friction row
-    sinks: dict = {}         # what norm → the merged time-sink row
-    suggestions: list = []
+    _day = bucket_key or _retro_day
+    gate_groups: dict = {}
+    sinks: dict = {}
+    suggestions: dict = {}
+    card_sets: dict = {}
+    last_record_t = 0.0
 
     def label(text):
-        return str(text or '')[:160] if show_queries else _tool_stats_top_words(text)
+        text = str(text or '')
+        return text if show_queries else _tool_stats_top_words(text)
 
-    def mark(rows, key, text, t, source, proj, who='', prop=None):
-        """One signal into a merged row: per-source counts, the newest text, per-day×project marks.
+    def full_label(text):
+        return label(text).strip()
 
-        `prop` — the source card's `proposed` dict of an extension entry: the name and scope it
-        wants for the tool; the newest non-empty proposal rides (the freshest card saw most).
-        """
-        row = rows.get(key)
+    def add_sink(text, minutes, ts, proj):
+        key = _retro_item_id('sink', proj, text)
+        row = sinks.get(key)
         if row is None:
-            row = rows[key] = {'text': text, 'session': 0, 'subagent': 0, 'last_t': 0.0,
-                               'sessions': set(), 'tool': '', 'days': {}, 'examples': [],
-                               'proposed': None, 'prop_t': 0.0}
-        row['subagent' if source == 'subagent' else 'session'] += 1
-        if t >= row['last_t']:
-            row['last_t'], row['text'] = t, text
-        if isinstance(prop, dict) and prop and t >= row['prop_t']:
-            row['proposed'], row['prop_t'] = prop, t
-        if text and text not in row['examples']:
-            row['examples'].append(text)
-        if who:
-            row['sessions'].add(who)
-        day = _day(t)
-        if day:
-            day_mark = row['days'].setdefault((day, proj), [0, 0])
-            day_mark[0 if source == 'session' else 1] += 1
+            row = sinks[key] = {'text': text, 'short': text, 'project': proj,
+                                'minutes': 0.0, 'count': 0, 't': ts,
+                                'last_t': ts, 'last': _retro_day(ts)}
+        row['minutes'] = round(row.get('minutes', 0.0) + minutes, 1)
+        row['count'] += 1
+        if ts >= row['last_t']:
+            row['last_t'], row['last'], row['t'] = ts, _retro_day(ts), ts
+            row['text'] = row['short'] = text
         return row
 
-    # — the session stream: the day counters of weak searches and solved-without-a-tool outcomes.
-    # (The candidates these searches used to seed live in the decisions report — one grouping.)
+    def add_suggestion(text, ts, proj):
+        key = _retro_item_id('suggestion', proj, text)
+        row = suggestions.get(key)
+        if row is None:
+            row = suggestions[key] = {'text': text, 'short': text, 'project': proj,
+                                      'count': 0, 't': ts, 'last_t': ts, 'last': _retro_day(ts)}
+        row['count'] += 1
+        if ts >= row['last_t']:
+            row['last_t'], row['last'], row['t'] = ts, _retro_day(ts), ts
+            row['text'] = row['short'] = text
+        return row
+
+    # — the session stream: weak searches and solved-without-a-tool outcomes.
     for event in events:
         if str(event.get('kind') or '') != 'find':
             continue
@@ -185,24 +180,30 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         proj = _tool_stats_event_project(event, recipes_path, root, aliases) \
             or TOOL_STATS_OTHER_BUCKET
         bucket = _tool_stats_slot(data, _day(t), proj)
+        if weak or solved_without:
+            session = str(event.get('session') or '')
+            if session:
+                bucket.setdefault('sessions', []).append(session)
         if weak:
             bucket['weak_searches'] = bucket.get('weak_searches', 0) + 1
         if solved_without:
             bucket['own_code'] = bucket.get('own_code', 0) + 1
 
-    # — the miss registry: the metric of recorded missing steps (the step texts reach the
-    # candidates through the weak finds the registry double-wrote from).
+    # — the miss registry metric.
     for src in miss_rows or []:
         step = str(src.get('step') or '')
         if not _tool_stats_norm(step):
             continue
         t = float(src.get('t') or 0)
         proj = _tool_stats_event_project(src, recipes_path, root, aliases) \
-            or TOOL_STATS_OTHER_BUCKET          # a temp cwd: machine work, no project folder
+            or TOOL_STATS_OTHER_BUCKET
         bucket = _tool_stats_slot(data, _day(t), proj)
-        bucket['misses'] = bucket.get('misses', 0) + 1     # the registry metric counts every row
+        session = str(src.get('session') or '')
+        if session:
+            bucket.setdefault('sessions', []).append(session)
+        bucket['misses'] = bucket.get('misses', 0) + 1
 
-    # — the gate friction of the sessions: the denies the gates recorded.
+    # — the gate denies of the main sessions (linked to Hooks & gates, counted here).
     for event in journal or []:
         if str(event.get('kind') or '') != 'gate.decision':
             continue
@@ -210,131 +211,143 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         if str(payload.get('verdict') or '') not in ('deny', 'cancel_once'):
             continue
         t = float(event.get('t') or 0)
-        gate = str(payload.get('gate') or '') or '(gate)'
-        key = str(payload.get('key') or '')
-        if not show_queries:
-            what = _tool_stats_top_words(f'{gate} {key}') or gate
-        elif key:
-            what = f'{gate}: {key}'[:160]
-        else:
-            what = gate
         proj = _tool_stats_event_project(event, recipes_path, root, aliases) \
             or TOOL_STATS_OTHER_BUCKET
         bucket = _tool_stats_slot(data, _day(t), proj)
+        session = str(event.get('session') or '')
+        if session:
+            bucket.setdefault('sessions', []).append(session)
         bucket['denies'] = bucket.get('denies', 0) + 1
-        mark(friction, _tool_stats_norm(what), what, t, 'session', proj)
 
-    # — the extension records: the subagent retrospectives, contributed through the seam.
+    # — the card retro records: input counts, per-kind day metrics and the full-text drawers.
     for rec in records or []:
+        if not isinstance(rec, dict):
+            continue
         ts = float(rec.get('ts') or 0)
         if ts <= 0 or (since and ts < since) or (until and ts > until):
             continue
-        # An extension's record names its own project: the same rule decides, never the basename.
         proj = _tool_stats_bucket_for_label(str(rec.get('project') or ''), root)
         bucket = _tool_stats_slot(data, _day(ts), proj)
         bucket['records'] = bucket.get('records', 0) + 1
-        items = rec.get('items') or {}
-        who = str(rec.get('card') or rec.get('session') or '')
-        # The gap candidates these records carry reach the section through the decisions
-        # report (the `usage_signals` seam feeds the same store) — the section does not
-        # group them a second way.
-        for text in items.get('gate_blocks') or []:
-            what = label(_retro_text('gate_blocks', text))
-            norm = _tool_stats_norm(what)
-            if not norm:
-                continue
-            mark(friction, norm, what, ts, 'subagent', proj, who=who)
-        for sink in items.get('time_sinks') or []:
-            if isinstance(sink, dict):
-                what, minutes = str(sink.get('what') or ''), float(sink.get('minutes') or 0)
+        last_record_t = max(last_record_t, ts)
+        hours = bucket.setdefault('records_h', [0] * 24)
+        hours[datetime.fromtimestamp(ts).hour] += 1
+        card = str(rec.get('card') or rec.get('session') or '')
+        if card:
+            card_sets.setdefault((_day(ts), proj), set()).add(card)
+            bucket.setdefault('card_ids', {}).setdefault(card, [1])
+        raw_items = rec.get('items') if isinstance(rec.get('items'), dict) else {}
+        has_items = any(raw_items.get(k) for k in
+                        ('searched_not_found', 'hand_written', 'gate_blocks', 'time_sinks',
+                         'suggestions'))
+        if not has_items:
+            bucket['records_empty'] = bucket.get('records_empty', 0) + 1
+        snf = len(raw_items.get('searched_not_found') or [])
+        hand = len(raw_items.get('hand_written') or [])
+        reusable = sum(1 for item in (raw_items.get('hand_written') or [])
+                       if isinstance(item, dict) and item.get('reusable'))
+        gates = len(raw_items.get('gate_blocks') or [])
+        sinks_n = len(raw_items.get('time_sinks') or [])
+        suggestions_n = len(raw_items.get('suggestions') or [])
+        card_items = snf + hand + gates + sinks_n + suggestions_n
+        bucket['card_items'] = bucket.get('card_items', 0) + card_items
+        bucket['snf'] = bucket.get('snf', 0) + snf
+        bucket['hand'] = bucket.get('hand', 0) + hand
+        bucket['hand_reusable'] = bucket.get('hand_reusable', 0) + reusable
+        bucket['gate_blocks'] = bucket.get('gate_blocks', 0) + gates
+        bucket['sinks_n'] = bucket.get('sinks_n', 0) + sinks_n
+        bucket['suggestions_n'] = bucket.get('suggestions_n', 0) + suggestions_n
+        for entry in raw_items.get('gate_blocks') or []:
+            if isinstance(entry, dict):
+                gate = str(entry.get('gate') or '')
+                why = str(entry.get('why') or entry.get('resolved') or '')
             else:
-                what, minutes = str(sink or ''), 0.0
-            what = label(what)
-            norm = _tool_stats_norm(what)
-            if not norm:
+                gate, why = str(entry or ''), ''
+            if not str(gate or why or '').strip():
                 continue
-            row = mark(sinks, norm, what, ts, 'subagent', proj, who=who)
-            row['minutes'] = row.get('minutes', 0.0) + minutes
-            day_key = (_day(ts), proj)
-            row['day_min'] = row.get('day_min', {})
-            row['day_min'][day_key] = round(row['day_min'].get(day_key, 0.0) + minutes, 1)
-            if minutes:
-                bucket['sink_minutes'] = round(bucket.get('sink_minutes', 0.0) + minutes, 1)
-        for text in items.get('suggestions') or []:
-            text = _retro_text('suggestions', text)
-            if text.strip():
-                suggestions.append({'text': label(text), 't': ts})
+            group = _retro_gate_group(gate, why)
+            meta = gate_groups.get(group)
+            if meta is None:
+                meta = gate_groups[group] = {'short': group, 'what': group, 'count': 0,
+                                              'last_t': 0.0, 'last': ''}
+            meta['count'] += 1
+            if ts >= meta['last_t']:
+                meta['last_t'], meta['last'] = ts, _retro_day(ts)
+            bucket.setdefault('gates', {})
+            row = bucket['gates'].get(group) or [0]
+            row[0] += 1
+            bucket['gates'][group] = row
+        for entry in raw_items.get('time_sinks') or []:
+            if isinstance(entry, dict):
+                what, minutes = str(entry.get('what') or ''), float(entry.get('minutes') or 0)
+            else:
+                what, minutes = str(entry or ''), 0.0
+            what = full_label(what)
+            if not what:
+                continue
+            bucket['sink_minutes'] = round(bucket.get('sink_minutes', 0.0) + minutes, 1)
+            add_sink(what, minutes, ts, proj)
+        for entry in raw_items.get('suggestions') or []:
+            text = full_label(_retro_text('suggestions', entry))
+            if text:
+                add_suggestion(text, ts, proj)
 
-    # — the candidates: the ONE decisions report, rendered (engine order, engine ids), plus
-    # the newest-first secondary blocks built from the streams above.
-    items_map = {'gaps': {}, 'friction': {}, 'sinks': {}, 'suggestions': {}}
-    report = decisions if decisions is not None else tool_stats_retro_decisions(
-        events, root, until, records)
-    _render_gap_rows(items_map['gaps'], report, data, _day, root, label, since, until)
-    for rank, row in enumerate(sorted(friction.values(),
-                                      key=lambda r: (-(r['session'] + r['subagent']), -r['last_t']))
-                               [:TOOL_STATS_RETRO_FRICTION_TOP], 1):
-        fid = str(rank)
-        items_map['friction'][fid] = {'short': row['text'], 'what': row['text'],
-                                      'last': _retro_day(row['last_t']),
-                                      'sources': _retro_sources_note(row)}
-        _retro_marks(data, row, fid, 'friction')
-    for rank, row in enumerate(sorted(sinks.values(), key=lambda r: (-r.get('minutes', 0.0),
-                                                                    -r['last_t']))
-                               [:TOOL_STATS_RETRO_SINKS_TOP], 1):
-        sid = str(rank)
-        items_map['sinks'][sid] = {'short': row['text'], 'what': row['text'],
-                                   'minutes': round(row.get('minutes', 0.0), 1),
-                                   'last': _retro_day(row['last_t'])}
-        for (day, proj), minutes in (row.get('day_min') or {}).items():
-            bucket = _tool_stats_slot(data, day, proj)
-            bucket.setdefault('sinks', {})[sid] = [minutes, 0, minutes, row['last_t']]
-    for rank, row in enumerate(sorted(suggestions, key=lambda r: -r['t'])
-                               [:TOOL_STATS_RETRO_SUGGESTIONS_TOP], 1):
-        items_map['suggestions'][str(rank)] = {'text': row['text'], 'last': _retro_day(row['t'])}
+    for (day, proj), cards in card_sets.items():
+        bucket = _tool_stats_slot(data, day, proj)
+        bucket['cards'] = len(cards)
+    for day in data:
+        for proj in data[day]:
+            bucket = data[day][proj]
+            sessions = sum(bucket.get(k, 0) for k in ('weak_searches', 'own_code', 'denies'))
+            bucket['sessions_signals'] = sessions
+            bucket['signals'] = sessions + bucket.get('card_items', 0)
+            if 'sessions' in bucket:
+                bucket['sessions'] = sorted(set(bucket['sessions']))
+
+    items_map = {'gate_groups': gate_groups, 'sinks': sinks, 'suggestions': suggestions,
+                 'meta': {'last_record_t': last_record_t}}
     return data, items_map
 
 
 
-
-
 def tool_stats_retro_decisions(events: list, root: str = '', until: float = 0.0,
-                              records: list | None = None) -> dict:
-    """The ONE light decisions report the section renders — built once per model collection.
+                               records: list | None = None, scope: str = 'all-projects',
+                               project: str = '', show_queries: bool = True) -> dict:
+    """The ONE decisions report the section embeds — one engine, one feed, one settlement state.
 
-    Search: retro decisions report, one engine light report, stats retro candidates source
+    Search: retro decisions report, one engine report, stats retro decisions scope
 
-    Same engine, same feeds as the CLIs: the live window events, the real tool catalog (the one
-    inventory resolver), the contributed signals (the extension resolver — the very rows
-    `cct usage` weighs, so the page and the CLI answer from one report), the machine's settled
-    state. The collector's records (the `clacoto.retro_sources` seam) are mapped to the signal
-    schema only when no provider answers — the loop stays closed on a machine where just the
-    records seam is wired. The rolling-hour pass reuses the day pass's report when its inputs are
-    a subset of the ones it was built from — the row ids written as marks are then identical in
-    both bucket families (a mark must never point at a decision the section does not render).
+    The full (`light=False`) contract so the page has `nearest`, `suggest` and the task text an
+    accept copies. `scope='project'` narrows the journal events and names the project so its own
+    card signals count as own evidence (the CLI's project report); `'all-projects'` is the machine
+    view the default page shows. The rolling-hour pass reuses the day pass's report when its
+    inputs are a subset of the ones it was built from.
     """
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
                                                     tool_usage_decisions_inventory,
-                                                    tool_usage_decisions_state_load,
-                                                    tool_usage_decisions_signals)
+                                                    tool_usage_decisions_state_load)
+    from clacoto.tool_.tool_usage import tool_usage_event_project
 
-    key = (str(root or ''), float(until or 0.0))
+    universal = _retro_universal_active()
+    key = (str(root or ''), float(until or 0.0), str(scope or ''), str(project or ''),
+           'u1' if universal else 'u0', 'q1' if show_queries else 'q0')
     memo = _RETRO_DECISIONS_MEMO
-    # The held `inputs` keep the source objects alive: `id()` of a freed dict is recycled by the
-    # allocator, and a recycled address would fake a subset hit for unrelated later events.
     ids = {id(e) for e in events} | {id(r) for r in records or []}
     if memo.get('key') == key and memo['ids'] >= ids:
         return memo['report']
-    # One source of truth: when the `usage_signals` providers answer, their rows are THE feed —
-    # the same one `cct usage` weighs, so the page and the CLI cannot drift. The collector's
-    # records (the `clacoto.retro_sources` seam) map to the signal schema only for a machine
-    # where no provider answers — a stale plugin cache, an extension that keeps the records seam
-    # alone — and then the section still closes the loop instead of showing an empty list.
-    provided = tool_usage_decisions_signals()
-    signals = provided or _retro_record_signals(records or [])
-    report = tool_usage_decisions(events, tool_usage_decisions_inventory(root),
-                                  signals, tool_usage_decisions_state_load(),
-                                  days=0, scope='all-projects', light=True)
+    scoped_events = events
+    projects = None
+    if scope == 'project' and project:
+        scoped_events = [e for e in events if tool_usage_event_project(e) == project]
+        projects = {project}
+    signals = _retro_record_signals(records or [])
+    report = tool_usage_decisions(scoped_events, tool_usage_decisions_inventory(root), signals,
+                                  tool_usage_decisions_state_load(), days=0, scope=scope,
+                                  projects=projects, light=False)
+    if not universal:
+        report = _retro_drop_universal(report)
+    if not show_queries:
+        report = _retro_hide_report(report)
     _RETRO_DECISIONS_MEMO.clear()
     _RETRO_DECISIONS_MEMO.update({'key': key, 'ids': ids, 'report': report,
                                   'inputs': (events, records)})
@@ -391,8 +404,147 @@ def tool_stats_retro_propose(projects, text: str = '') -> tuple:
 _RETRO_DECISIONS_MEMO: dict = {}   # one slot: {key, ids, report} — the day and hour passes share
 
 
+def _retro_hide_text(text: str) -> str:
+    """The shareable page's text: top words of a query, or its anonymous key when no word stands."""
+    hidden = _tool_stats_top_words(str(text or ''))
+    return hidden or _tool_stats_anon_key(str(text or ''))
+
+
+def _retro_hide_evidence(value) -> None:
+    """Reduce free text in one evidence tree to top words, in place (the `--hide-queries` contract)."""
+    if isinstance(value, dict):
+        for key, item in list(value.items()):
+            if isinstance(item, str) and key in ('what', 'note', 'text', 'query', 'outcome',
+                                                 'summary', 'title'):
+                value[key] = _retro_hide_text(item)
+            elif key in ('examples', 'queries') and isinstance(item, list):
+                value[key] = [_retro_hide_text(one) if isinstance(one, str) else one
+                              for one in item]
+            else:
+                _retro_hide_evidence(item)
+    elif isinstance(value, list):
+        for one in value:
+            _retro_hide_evidence(one)
+
+
+def _retro_hide_report(report: dict) -> dict:
+    """Mask every free-text field of a decisions report before it rides the shareable model."""
+    if not isinstance(report, dict):
+        return report
+    for key in ('decisions', 'ready_to_close', 'settled', 'archived'):
+        for row in report.get(key) or []:
+            if not isinstance(row, dict):
+                continue
+            for field in ('title', 'query', 'key', 'settle_note'):
+                if isinstance(row.get(field), str):
+                    row[field] = _retro_hide_text(row[field])
+            _retro_hide_evidence(row.get('evidence'))
+    for entry in report.get('settle_log') or []:
+        if isinstance(entry, dict) and isinstance(entry.get('note'), str):
+            entry['note'] = _retro_hide_text(entry['note'])
+    return report
+
+
+def _retro_gate_group(gate: str, why: str = '') -> str:
+    """Normalize one card gate block to the gate family the page groups by.
+
+    Search: normalize gate block group, gate family precheck lint tests hooks git edit
+    """
+    text = f'{gate or ""} {why or ""}'.strip().lower()
+    families = (
+        ('precheck / lint', ('precheck', 'code_lint', 'lint')),
+        ('tests / suite', ('pytest', 'test', 'suite')),
+        ('hooks (delegate, bash)', ('hook', 'delegate', 'bash')),
+        ('git rebase / push', ('rebase', 'git', 'push', 'pull')),
+        ('edit tool token', ('edit', 'token', 'write')),
+    )
+    for label, needles in families:
+        if any(needle in text for needle in needles):
+            return label
+    head = str(gate or '').strip().lower()
+    head = re.split(r'[:/.]', head)[0].strip() or 'other'
+    return head
+
+
+def _retro_item_id(kind: str, project: str, text: str) -> str:
+    """Stable id of one static item (the drawers group and count by it, never by a changing rank)."""
+    import hashlib  # noqa: PLC0415 — only the collect loop needs it
+    raw = f'{kind}\x1f{project}\x1f{_tool_stats_norm(text)}'
+    return hashlib.sha1(raw.encode('utf-8')).hexdigest()[:12]
+
+
+def _retro_universal_active() -> bool:
+    """Universal candidates are maintainer-mode only: `loop.universal_checkout` must be set.
+
+    The setting is the public switch (`tool_loop_universal_active` on the merged base also checks
+    that the checkout is a real git tree); an old base without that helper falls back to the
+    plain non-empty setting, so the public page never shows universal rows by default.
+    """
+    try:
+        from clacoto.tool_.tool_loop_universal import tool_loop_universal_active
+        return bool(tool_loop_universal_active())
+    except ImportError:
+        try:
+            from clacoto.config_.config_setting import config_setting_get
+            return bool(str(config_setting_get('loop.universal_checkout', default='') or '').strip())
+        except Exception:
+            return False
+
+
+def _retro_drop_universal(report: dict) -> dict:
+    """Drop universal-scope decision rows from a report a public user must not see."""
+    if not isinstance(report, dict):
+        return report
+    if _retro_universal_active():
+        return report
+    def is_universal(d):
+        return (d.get('suggest') or {}).get('scope') == 'universal'
+    ids = set()
+    for key in ('decisions', 'ready_to_close', 'settled', 'archived'):
+        rows = report.get(key) or []
+        kept = []
+        for row in rows:
+            if is_universal(row):
+                ids.add(row.get('id'))
+            else:
+                kept.append(row)
+        report[key] = kept
+    if report.get('settle_log') and ids:
+        report['settle_log'] = [e for e in report['settle_log'] if e.get('id') not in ids]
+    active = report.get('decisions') or []
+    ready = report.get('ready_to_close') or []
+    settled = report.get('settled') or []
+    archived = report.get('archived') or []
+    c = dict(report.get('counts') or {})
+    def by(kind):
+        return sum(1 for d in active if d.get('kind') == kind)
+    c.update({'create': by('create'), 'improve_description': by('improve_description'),
+              'fix': by('fix'), 'remove_merge': by('remove_merge'), 'active': len(active),
+              'new': sum(1 for d in active if d.get('status') == 'new'),
+              'new_create': sum(1 for d in active if d.get('kind') == 'create'
+                                and d.get('status') == 'new'),
+              'new_improve_description': sum(1 for d in active
+                                             if d.get('kind') == 'improve_description'
+                                             and d.get('status') == 'new'),
+              'new_fix': sum(1 for d in active if d.get('kind') == 'fix'
+                             and d.get('status') == 'new'),
+              'new_remove_merge': sum(1 for d in active
+                                      if d.get('kind') == 'remove_merge'
+                                      and d.get('status') == 'new')})
+    c['ready_to_close'] = len(ready)
+    c['accepted'] = sum(1 for d in settled if d.get('status') == 'accepted')
+    c['done'] = sum(1 for d in settled if d.get('status') == 'done')
+    c['settled'] = len(settled)
+    c['archived'] = len(archived)
+    c['by_source'] = {key: sum(1 for d in active if key in (d.get('evidence') or {}))
+                      for key in ('search_journal', 'contributed', 'run_journal', 'inventory',
+                                  'memory')}
+    report['counts'] = c
+    return report
+
+
 def _retro_record_signals(records: list) -> list:
-    """Retro records (the `clacoto.retro_sources` shape) mapped to the contributed-signal schema.
+    """Retro records from the core store (`tool_retro_signal_records`) mapped to the signal schema.
 
     Search: retro records to usage signals mapping, stats retro join seams signal schema
 
@@ -424,6 +576,7 @@ def _retro_record_signals(records: list) -> list:
             if what.strip():
                 out.append(_signal_normalize(
                     {**common, 'kind': 'hand_written', 'what': what.strip(),
+                     'reusable': bool(entry.get('reusable')) if isinstance(entry, dict) else False,
                      'note': (str(entry.get('where') or entry.get('note') or '')
                               if isinstance(entry, dict) else ''),
                      **({'proposed': entry['proposed']}
@@ -919,7 +1072,7 @@ def _main(argv) -> int:
     import time  # noqa: PLC0415 — the CLI only
 
     from clacoto.clacoto.clacoto_journal import clacoto_journal_load  # noqa: PLC0415
-    from clacoto.clacoto.clacoto_stats_sections import clacoto_retro_sources  # noqa: PLC0415
+    from clacoto.tool_.tool_retro_signal import tool_retro_signal_records  # noqa: PLC0415
     from clacoto.tool_.tool_find_outcome import tool_find_outcome_collect  # noqa: PLC0415
     from clacoto.tool_.tool_missing import tool_missing_load  # noqa: PLC0415
     from clacoto.tool_.tool_usage import tool_usage_event_live, tool_usage_load  # noqa: PLC0415
@@ -936,25 +1089,25 @@ def _main(argv) -> int:
     outcome_map = tool_find_outcome_collect(events, since=since_ts)
     window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
               'project': short, 'root': root}
-    records = clacoto_retro_sources(window)
-    _data, items = tool_stats_retro_collect(events, miss_rows, journal, outcome_map, records,
-                                           since=since_ts, until=now, root=root,
-                                           show_queries=True)
-    gaps = items['gaps']
-    print(f'Retro candidates ({days}d, {len(records)} extension record(s)):')
-    for gid, meta in gaps.items():
-        note = f"improve {meta['tool']}" if meta['action'] == 'improve' else 'new tool'
-        where = _retro_chip(meta)
-        path = (meta.get('scope') or {}).get('path') or ''
-        name = meta.get('proposed') or {}
-        call = name.get('cct') or ''
-        print(f"  {gid}. [{note}] {meta['text']}  → {where}"
-              + (f' | {call} ({name["by"]})' if call
-                 else ' | name?' if name.get('by') == 'ask' else '')
-              + (f' @ {path}' if path else '')
-              + f"  (last {meta['last']})")
-    if not gaps:
-        print('  none — no searches answered weakly, no extension records in the window')
+    records = tool_retro_signal_records()
+    data, items = tool_stats_retro_collect(events, miss_rows, journal, outcome_map, records,
+                                          since=since_ts, until=now, root=root,
+                                          show_queries=True)
+    report = tool_stats_retro_decisions(events, root, now, records)
+    counts = report.get('counts') or {}
+    cards = sum((bucket.get('cards') or 0) for day in data.values() for bucket in day.values())
+    records_n = sum((bucket.get('records') or 0) for day in data.values() for bucket in day.values())
+    print(f'Retro ({days}d, {records_n} record(s) from {cards} card(s)):')
+    print(f"  {counts.get('active', 0)} waiting, {counts.get('new', 0)} new, "
+          f"{counts.get('settled', 0)} settled, {counts.get('archived', 0)} archived")
+    print('  by source: ' + ', '.join(
+        f'{key} {value}' for key, value in (counts.get('by_source') or {}).items()))
+    waiting = report.get('decisions') or []
+    for row in waiting[:20]:
+        print(f"  {row.get('id')} [{row.get('kind')}] {row.get('title') or row.get('key')} "
+              f"(weight {row.get('weight')})")
+    if not waiting:
+        print('  none — the decisions engine has no waiting row in this window')
     return 0
 
 

@@ -483,10 +483,7 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
     The window the sources receive carries `days` as the INT length (the shape that once made a
     plugin collect raise a TypeError) — a source must never subscript it.
     """
-    seen = {}
-
-    def _fake_sources(window):
-        seen.update(window)
+    def _fake_sources():
         now = time.time()
         # The same intent from two cards — in the machine-wide report a repeated intent is a
         # candidate; a one-off note is not (§13.4). The decisions engine groups them into one row.
@@ -495,23 +492,23 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
                                              'suggestions': ['add a jsonl merger']}},
                 {'ts': now - 40, 'project': '/u/proj-b', 'card': 'c2', 'session': '',
                  'source': 'card', 'items': {'searched_not_found': ['merge two jsonl files']}}]
-    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_retro_sources', _fake_sources)
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_retro_signal_records', _fake_sources)
     monkeypatch.setattr('clacoto.tool_.tool_stats_retro._retro_nearest', lambda query: '')
     model = _model(tmp_path, monkeypatch)
     retro = next(s for s in model['sections'] if s['id'] == 'retro')
     # owner 19.12: Time took order 5 (between Recipes and Retro), Retro moved to 6
     assert retro['group'] == 'Usage' and retro['order'] == 6
-    assert isinstance(seen['days'], int) and seen['days'] == 7
-    assert seen['since'] < seen['until'] <= seen['now']
-    assert 'merge two jsonl files' in {r['text'] for r in retro['items']['gaps'].values()}
+    assert 'merge two jsonl files' in {d['title'] for d in retro['decisions']['decisions']}
+    assert 'gaps' not in retro['items']
     # The candidate is a decision: the stable 12-hex id keys the row, marks bucket it per
     # day×project, and the two records merged into ONE row (one engine, no double list).
-    merge_rows = [one for one in retro['items']['gaps'].values()
-                  if one['text'] == 'merge two jsonl files']
+    merge_rows = [one for one in retro['decisions']['decisions']
+                  if one['title'] == 'merge two jsonl files']
     assert len(merge_rows) == 1
-    gid = next(k for k, v in retro['items']['gaps'].items() if v is merge_rows[0])
+    gid = merge_rows[0]['id']
     assert len(gid) == 12 and all(c in '0123456789abcdef' for c in gid)
     assert merge_rows[0]['kind'] in ('create', 'improve_description')
+    assert retro['decisions']['counts']['by_source']['contributed'] >= 1
     assert 'add a jsonl merger' in {r['text'] for r in retro['items']['suggestions'].values()}
     # the Overview answers through the flags rule that reads the retro store, not a KPI fold
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
@@ -540,7 +537,7 @@ def test_model_a_base_section_id_owns_the_page(tmp_path, monkeypatch):
     ids = [s['id'] for s in model['sections']]
     assert ids.count('retro') == 1
     retro = next(s for s in model['sections'] if s['id'] == 'retro')
-    assert retro.get('plugin', '') == '' and any(w['type'] == 'gaps' for w in retro['widgets'])
+    assert retro.get('plugin', '') == '' and any(w['type'] == 'verdict' for w in retro['widgets'])
     overview = next(s for s in model['sections'] if s['id'] == 'overview')
     assert not [w for w in overview['widgets'] if str(w.get('id', '')).startswith('ext_retro_')]
 

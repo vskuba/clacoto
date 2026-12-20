@@ -30,7 +30,8 @@ page click can never crash the caller's server.
 # The action names `clacoto_report_action` dispatches; the table below maps each to one
 # named function. Adding an action means adding both — no composed-name lookup exists.
 CLACOTO_REPORT_ACTIONS = ('recipe.save', 'recipe.dismiss', 'usage.apply',
-                          'memory.forget', 'memory.edit', 'slots.set')
+                          'memory.forget', 'memory.edit', 'slots.set',
+                          'decision.decide')
 
 
 def clacoto_report_model(refresh: bool = False, interval: str = '', since: str = '',
@@ -318,6 +319,63 @@ def clacoto_report_slots_set(n, who: str = 'dashboard') -> dict:
     return out
 
 
+def clacoto_report_decision_decide(cid: str, action: str) -> dict:
+    """Settle one usage decision (`accept|reject|later|done`) from a page button.
+
+    Search: public decision decide api, accept reject later done a usage decision
+
+    Builds the same full report the Retro page shows (all projects, then each project scope when
+    the id belongs to a scoped view), asks `tool_usage_decisions_decide` to settle it and returns
+    `{ok, message, id, action, task, path}`. An accept carries the ready task text so the page can
+    copy it; failure-soft like every action.
+    """
+    from clacoto.tool_.tool_usage import (  # noqa: PLC0415 — the base's own modules, at call time
+        tool_usage_event_live, tool_usage_event_project, tool_usage_load)
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
+                                                    tool_usage_decisions_decide,
+                                                    tool_usage_decisions_inventory,
+                                                    tool_usage_decisions_state_load,
+                                                    tool_usage_decisions_state_path,
+                                                    tool_usage_decisions_signals)
+    cid = str(cid or '').strip()
+    op = str(action or '').strip().lower()
+    if not cid:
+        return {'ok': False, 'message': 'no decision id', 'id': '', 'action': op,
+                'task': '', 'path': ''}
+    if op not in ('accept', 'reject', 'later', 'done'):
+        return {'ok': False, 'message': 'action must be accept, reject, later or done',
+                'id': cid, 'action': op, 'task': '', 'path': ''}
+    try:
+        events = [e for e in tool_usage_load('', 0, '') if tool_usage_event_live(e)]
+        inventory = tool_usage_decisions_inventory()
+        signals = tool_usage_decisions_signals()
+        state = tool_usage_decisions_state_load()
+        reports = [tool_usage_decisions(events, inventory, signals, state, light=False, days=0,
+                                        scope='all-projects')]
+        if not any(d.get('id') == cid for d in reports[0].get('decisions') or []):
+            # A project-scoped report can hold own-evidence rows the all-project view does not;
+            # look in the scopes the journal names, never a second engine.
+            for project in sorted({tool_usage_event_project(e) for e in events} - {''}):
+                scoped = [e for e in events if tool_usage_event_project(e) == project]
+                reports.append(tool_usage_decisions(
+                    scoped, inventory, signals, state, light=False, days=0, scope='project',
+                    projects={project}))
+                if any(d.get('id') == cid for d in reports[-1].get('decisions') or []):
+                    break
+        report = next((r for r in reports
+                       if any(d.get('id') == cid for d in r.get('decisions') or [])), reports[0])
+        result = tool_usage_decisions_decide(cid, op, report=report)
+        if not result.get('ok'):
+            return {'ok': False, 'message': str(result.get('error') or 'the decision did not settle'),
+                    'id': cid, 'action': op, 'task': '', 'path': str(tool_usage_decisions_state_path())}
+        return {'ok': True, 'message': 'accepted' if op == 'accept' else op,
+                'id': cid, 'action': op, 'task': result.get('task') or '',
+                'path': str(tool_usage_decisions_state_path())}
+    except Exception as error:                            # noqa: BLE001 — the action answers, never raises
+        return {'ok': False, 'message': f'the decision did not settle: {error}', 'id': cid,
+                'action': op, 'task': '', 'path': ''}
+
+
 def clacoto_report_actions() -> tuple:
     """The action names `clacoto_report_action` knows.
 
@@ -357,6 +415,7 @@ _ACTIONS = {
     'memory.forget': lambda cid, text='': clacoto_report_memory_forget(cid),
     'memory.edit': lambda cid, text='': clacoto_report_memory_edit(cid, text),
     'slots.set': lambda cid, text='': clacoto_report_slots_set(cid or text),
+    'decision.decide': lambda cid, text='': clacoto_report_decision_decide(cid, text),
 }
 
 
