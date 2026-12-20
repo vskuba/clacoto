@@ -971,7 +971,9 @@ def _check_surface(base: Path, going) -> list[dict]:
     repo CONSUMES the face (`docs/ecosystem.md` §8, guard iii). As in `layers`, `eco` and
     `channels`, a normal run shows the departing files only; `--whole` is the debt survey. A
     private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` is `stop`
-    when its line is new or changed, `look` when already committed.
+    in a production file — shipped code crosses the base only on its face, committed debt
+    included — and in a test file by the diff: `stop` on a new or changed line, `look` on an
+    already-committed one.
 
     Search: surface check wiring, frozen surface gate line.
     """

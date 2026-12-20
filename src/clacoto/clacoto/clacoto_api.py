@@ -81,7 +81,14 @@ import sys
 # Level 15 added the report facade's reports folder (`clacoto_report_reports_dir`) and the base's
 # About-page readers (`docs_about_html`, `docs_about_packaged`): the dashboard reads them through
 # the frozen public face, never through the core modules behind them.
-CLACOTO_API_LEVEL = 15
+# Level 16 added the gate seam: the hook-input readers the delegating gates read (`claude_hook_cli`,
+# `claude_hook_is_tool`, `claude_hook_wanted`, `claude_hook_journal_path`, `claude_hook_transcript_rows`,
+# `claude_hook_tool_calls`, `claude_hook_claude_pid`), the gate valve and seen-key memory (`claude_hook_gate_*`),
+# the argv parsing kit of the command-inspecting gates (`claude_hook_argv_*` and its constants), the
+# hooks.json builders the plugin regeneration scripts call (`claude_plugin_hooks_*_from`) and the
+# runnable-line builder `project_exec`: a plugin gate reaches the base's hook plumbing only at these
+# frozen `module:name` addresses, never through the core modules behind them.
+CLACOTO_API_LEVEL = 16
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -160,6 +167,9 @@ CLACOTO_API_NAMES = (
     # The first top-level (not `clacoto.*`) frozen name: the one public bootstrap an extension
     # calls to put the base on the path. It lives at the layer root, beside the package.
     'clacoto_path:clacoto_path_bootstrap',
+    # The layout's own floors laid out: the name the generated layer kits call to stand a
+    # plugin root's `hooks/`, `scripts/` and `src/` on the path (Level 16), beside the bootstrap.
+    'clacoto_path:clacoto_path_expand',
     'clacoto.text_.text_short:text_short',
     'clacoto.code_.code_dotted:code_dotted_name',
     'clacoto.project.project_layer_template:project_layer_template_render',
@@ -183,6 +193,34 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_reports_dir',
     'clacoto.docs_.docs_about:docs_about_html',
     'clacoto.docs_.docs_about:docs_about_packaged',
+    # The gate seam, frozen at the addresses the plugin gates write (Level 16): the hook floors
+    # stand these top-level names on the path, the same way `clacoto_path` stands beside the package.
+    'claude_hook.claude_hook:claude_hook_claude_pid',
+    'claude_hook.claude_hook:claude_hook_cli',
+    'claude_hook.claude_hook:claude_hook_is_tool',
+    'claude_hook.claude_hook:claude_hook_journal_path',
+    'claude_hook.claude_hook:claude_hook_tool_calls',
+    'claude_hook.claude_hook:claude_hook_transcript_rows',
+    'claude_hook.claude_hook:claude_hook_wanted',
+    'claude_hook.claude_hook_argv:CLAUDE_HOOK_ARGV_ASSIGN_RE',
+    'claude_hook.claude_hook_argv:CLAUDE_HOOK_ARGV_LAUNCHERS',
+    'claude_hook.claude_hook_argv:CLAUDE_HOOK_ARGV_SHELLS',
+    'claude_hook.claude_hook_argv:claude_hook_argv_c_texts',
+    'claude_hook.claude_hook_argv:claude_hook_argv_is_interpreter',
+    'claude_hook.claude_hook_argv:claude_hook_argv_split',
+    'claude_hook.claude_hook_argv:claude_hook_argv_words',
+    'claude_hook.gate.claude_hook_gate:claude_hook_gate_asked',
+    'claude_hook.gate.claude_hook_gate:claude_hook_gate_forget',
+    'claude_hook.gate.claude_hook_gate:claude_hook_gate_note',
+    'claude_hook.gate.claude_hook_gate:claude_hook_gate_noted',
+    'claude_hook.gate.claude_hook_gate:claude_hook_gate_off',
+    'claude_hook.gate.claude_hook_gate:claude_hook_gate_remember',
+    'claude_hook.gate.claude_hook_gate:claude_hook_gate_spot',
+    'claude_plugin.claude_plugin_hooks:CLAUDE_PLUGIN_HOOKS_COMMAND',
+    'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_build_from',
+    'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_text_from',
+    'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_write_from',
+    'project.project:project_exec',
 )
 
 

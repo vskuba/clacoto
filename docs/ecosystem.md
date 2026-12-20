@@ -605,7 +605,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **15**.
+API level: **16**.
 
 | Name | Address |
 |---|---|
@@ -679,6 +679,7 @@ API level: **15**.
 | `TOOL_USAGE_SIGNALS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
 | `TOOL_USAGE_DECISIONS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
 | `clacoto_path_bootstrap` | `clacoto_path` |
+| `clacoto_path_expand` | `clacoto_path` |
 | `text_short` | `clacoto.text_.text_short` |
 | `code_dotted_name` | `clacoto.code_.code_dotted` |
 | `project_layer_template_render` | `clacoto.project.project_layer_template` |
@@ -702,6 +703,32 @@ API level: **15**.
 | `clacoto_report_reports_dir` | `clacoto.clacoto.clacoto_report` |
 | `docs_about_html` | `clacoto.docs_.docs_about` |
 | `docs_about_packaged` | `clacoto.docs_.docs_about` |
+| `claude_hook_claude_pid` | `claude_hook.claude_hook` |
+| `claude_hook_cli` | `claude_hook.claude_hook` |
+| `claude_hook_is_tool` | `claude_hook.claude_hook` |
+| `claude_hook_journal_path` | `claude_hook.claude_hook` |
+| `claude_hook_tool_calls` | `claude_hook.claude_hook` |
+| `claude_hook_transcript_rows` | `claude_hook.claude_hook` |
+| `claude_hook_wanted` | `claude_hook.claude_hook` |
+| `CLAUDE_HOOK_ARGV_ASSIGN_RE` | `claude_hook.claude_hook_argv` |
+| `CLAUDE_HOOK_ARGV_LAUNCHERS` | `claude_hook.claude_hook_argv` |
+| `CLAUDE_HOOK_ARGV_SHELLS` | `claude_hook.claude_hook_argv` |
+| `claude_hook_argv_c_texts` | `claude_hook.claude_hook_argv` |
+| `claude_hook_argv_is_interpreter` | `claude_hook.claude_hook_argv` |
+| `claude_hook_argv_split` | `claude_hook.claude_hook_argv` |
+| `claude_hook_argv_words` | `claude_hook.claude_hook_argv` |
+| `claude_hook_gate_asked` | `claude_hook.gate.claude_hook_gate` |
+| `claude_hook_gate_forget` | `claude_hook.gate.claude_hook_gate` |
+| `claude_hook_gate_note` | `claude_hook.gate.claude_hook_gate` |
+| `claude_hook_gate_noted` | `claude_hook.gate.claude_hook_gate` |
+| `claude_hook_gate_off` | `claude_hook.gate.claude_hook_gate` |
+| `claude_hook_gate_remember` | `claude_hook.gate.claude_hook_gate` |
+| `claude_hook_gate_spot` | `claude_hook.gate.claude_hook_gate` |
+| `CLAUDE_PLUGIN_HOOKS_COMMAND` | `claude_plugin.claude_plugin_hooks` |
+| `claude_plugin_hooks_build_from` | `claude_plugin.claude_plugin_hooks` |
+| `claude_plugin_hooks_text_from` | `claude_plugin.claude_plugin_hooks` |
+| `claude_plugin_hooks_write_from` | `claude_plugin.claude_plugin_hooks` |
+| `project_exec` | `project.project` |
 <!-- /generated:api-names -->
 
 The contracts in detail:

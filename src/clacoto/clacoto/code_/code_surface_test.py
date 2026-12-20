@@ -112,21 +112,40 @@ def test_surface_constants_are_not_import_sites(tmp_path):
     assert code_surface.code_surface_findings(tmp_path) == []
 
 
-def test_surface_committed_import_is_look_a_fresh_one_stops(tmp_path):
-    """The stop/look split against git: a committed site is debt, a site written now stops."""
+def test_surface_committed_production_stops_committed_test_line_looks(tmp_path):
+    """The levels: shipped code stops on its face debt, committed test debt is a survey."""
     _surface_git_init(tmp_path)
     _surface_file(tmp_path, 'src/app.py',
                   'from clacoto.clacoto.clacoto_hook import clacoto_hook_run\n')
+    _surface_file(tmp_path, 'src/app_test.py',
+                  'from clacoto.clacoto.clacoto_hook import clacoto_hook_run\n')
     _surface_git(tmp_path, 'add', '-A')
     _surface_git(tmp_path, 'commit', '-q', '-m', 'base')
-    spot = tmp_path / 'src' / 'app.py'
+    spot = tmp_path / 'src' / 'app_test.py'
     spot.write_text(spot.read_text(encoding='utf-8') +
                     'from clacoto.file_.file_walk import _walk_junk_inside\n', encoding='utf-8')
     found = code_surface.code_surface_findings(tmp_path)
-    assert {one['level'] for one in found} == {'look', 'stop'}
-    assert {one['name'] for one in found} == \
-        {'clacoto.clacoto.clacoto_hook:clacoto_hook_run',
-         'clacoto.file_.file_walk:_walk_junk_inside'}
+    by_place = {(one['file'].rsplit('/src/', 1)[-1], one['line'], one['level'])
+                for one in found}
+    assert by_place == {('app.py', 1, 'stop'),              # committed, but shipped — stops
+                        ('app_test.py', 1, 'look'),          # committed test debt — a survey
+                        ('app_test.py', 2, 'stop')}          # a test line written now — stops
+
+
+def test_surface_top_level_core_imports_are_judged(tmp_path):
+    """A core-in-place package reached top-level is judged too: frozen passes, the rest does not."""
+    _surface_file(tmp_path, 'src/app.py',
+                  'import claude_hook.claude_hook\n'                                # module level
+                  'from claude_hook.claude_hook import claude_hook_cli\n'           # frozen
+                  'from claude_hook.gate.claude_hook_gate import claude_hook_gate_off\n'   # frozen
+                  'from claude_hook.claude_hook import _hook_internals\n'           # private
+                  'from claude_hook.claude_hook import a_public_unfrozen_name\n'    # unfrozen
+                  'from tool_.ghost_tool import thing\n')                           # phantom
+    found = code_surface.code_surface_findings(tmp_path)
+    assert [(one['kind'], one['name'], one['level']) for one in found] == [
+        ('private', 'claude_hook.claude_hook:_hook_internals', 'stop'),
+        ('unfrozen', 'claude_hook.claude_hook:a_public_unfrozen_name', 'stop'),
+        ('phantom', 'tool_.ghost_tool', 'stop')]
 
 
 def _surface_file(root: Path, rel: str, text: str) -> None:

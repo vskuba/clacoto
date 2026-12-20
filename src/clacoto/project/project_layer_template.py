@@ -168,10 +168,11 @@ def @@P@@_layer_setup(start=None, home=None, env_root=''):
         sys.path.remove(text)
     sys.path.insert(0, text)
     try:
-        import clacoto_path  # noqa: F401,E402 — lays out `hooks/`, `scripts/`, `src/`
+        # The frozen `clacoto_path` face name: lays out the `hooks/`, `scripts/`, `src/` floors.
+        from clacoto_path import clacoto_path_expand  # noqa: PLC0415,E402
     except ImportError:
         return root                       # the root is known, its floors are not laid out
-    clacoto_path.clacoto_path_expand(text)
+    clacoto_path_expand(text)
     return root
 
 

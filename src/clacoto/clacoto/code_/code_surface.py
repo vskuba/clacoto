@@ -1,13 +1,13 @@
 """The frozen-surface guard: an extension may import the base only through its public face.
 
 Search: frozen surface guard, extension import check, off-surface clacoto imports,
-private phantom unfrozen, API names coverage.
+private phantom unfrozen, API names coverage, production import stop.
 
 The base's plugin-facing surface is two-tier (`docs/ecosystem.md` §4.1): the core — the nested
 `clacoto.clacoto.*` and the core-in-place packages of `code_deps.CODE_DEPS_CORE` — may be crossed
 only at the frozen `module:name` pairs of `clacoto_api.CLACOTO_API_NAMES`; every other package
 under `src/clacoto/` is a universal tool, and its public names are surface as they stand. This
-walks a repo's Python files and flags every import of `clacoto.*` or `clacoto_path` that leaves
+walks a repo's Python files and flags every import of the base's namespaces that leaves
 that face (`docs/ecosystem.md` §8, guard iii): `private` — an underscore-prefixed name or module,
 internals; `phantom` — a module the base does not have; `unfrozen` — a public core name with no
 line in the frozen list, to be frozen with a level bump. A module-level import of an existing
@@ -18,8 +18,12 @@ are not import sites; only `import`, `from`, lazy imports and `import_module` ca
 Nothing here knows an extension: the list of frozen names is read live from its declaration, the
 package layout from the base tree this module ships in. The base repo itself is the surface — the
 `api` check there holds names and level together; this guard runs where a repo CONSUMES the face.
-The stop/look split is the `code_eco` one: a finding on a new or changed line is `stop`, one on an
-already-committed line is `look` — existing debt is a survey, adding to it is not.
+In a PRODUCTION file — any file that is not a test by the naming convention (`*_test.py`,
+`test_*.py`) — an off-surface import is always `stop`: shipped code crosses the base only on its
+face, committed debt included, because leaving it in place keeps the next refactor of that file
+inside the internals it should already have left. In a test file the stop/look split is the
+`code_eco` one: a finding on a new or changed line is `stop`, one on an already-committed line is
+`look` — existing test debt is a survey, adding to it is not.
 
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_surface [root] [--base REF]
 """
@@ -54,6 +58,15 @@ CODE_SURFACE_LAYER = (CODE_SURFACE_PKG.parent, CODE_SURFACE_PKG.parent.parent)
 # The frozen names as they are declared now — one set for lookups, never a copied list.
 CODE_SURFACE_FROZEN = frozenset(CLACOTO_API_NAMES)
 
+# The floors where the core-in-place packages stand top-level in a checkout layout: the package
+# directory itself (`src/clacoto/project`) and, on a layer root — a directory with
+# `clacoto_path.py` beside the package — its `hooks/` and `scripts/` floors. An installed wheel
+# ships none of them top-level, so a top-level core import there is a phantom, which is the truth.
+CODE_SURFACE_FLOORS = (CODE_SURFACE_PKG, *(
+    layer / name
+    for layer in CODE_SURFACE_LAYER if (layer / 'clacoto_path.py').is_file()
+    for name in ('hooks', 'scripts')))
+
 
 def code_surface_findings(root='.', base='') -> list[dict]:
     """The off-surface imports of the base in one repo: what the public face does not allow.
@@ -67,14 +80,16 @@ def code_surface_findings(root='.', base='') -> list[dict]:
     Returns:
         list[dict]: `{'file', 'line', 'name', 'kind', 'level', 'what'}` per finding, sorted by
         place. `name` is the dotted module for a module finding and `module:name` for a name one;
-        `kind` is `private`, `phantom` or `unfrozen`; `level` — `stop` on a new or changed line,
-        `look` on already-committed. Imports of roots other than the base's, public names of a
-        universal tool, and module-level imports of an existing public module are on the face —
+        `kind` is `private`, `phantom` or `unfrozen`; `level` — `stop` in a production file,
+        on a new or changed line of a test file, `look` on an already-committed line of a test
+        file. Imports of roots other than the base's, public names of
+        a universal tool, and module-level imports of an existing public module are on the face —
         no entry. A broken file is skipped silently, as in `code_deps`.
     """
     top = Path(root)
     diffs, found, seen = {}, [], set()
     for path in file_walk(top, ('.py',), skip=CODE_DEPS_SKIP, prune=project_is_layer_dir):
+        production = _is_production(path)
         for ref in _file_refs(path):
             if ref['kind'] == CODE_DEPS_CONST:
                 continue        # a dotted constant is not an import site: an entry-point
@@ -84,8 +99,9 @@ def code_surface_findings(root='.', base='') -> list[dict]:
                 if key in seen:
                     continue
                 seen.add(key)
-                found.append({'file': str(path), 'line': ref['line'],
-                              'level': _level_of(diffs, base, str(path), ref['line']), **one})
+                level = (CODE_DEPS_STOP if production
+                         else _level_of(diffs, base, str(path), ref['line']))
+                found.append({'file': str(path), 'line': ref['line'], 'level': level, **one})
     return sorted(found, key=lambda one: (one['file'], one['line'], one['name']))
 
 
@@ -118,8 +134,8 @@ def _surface_verdicts(ref) -> list:
     a public name crossing into the core needs a line in the frozen list.
     """
     module = ref['module']
-    if module.split('.')[0] not in CODE_SURFACE_ROOTS:
-        return []
+    if module.split('.')[0] not in CODE_SURFACE_ROOTS and module.split('.')[0] not in CODE_DEPS_CORE:
+        return []                             # a sibling's or the repo's own namespace
     if any(one.startswith('_') for one in module.split('.')):
         return [{'name': module, 'kind': CODE_SURFACE_PRIVATE,
                  'what': f'private module `{module}` — internals are not surface'}]
@@ -142,18 +158,33 @@ def _surface_verdicts(ref) -> list:
     return out
 
 
+def _is_production(path: Path) -> bool:
+    """Whether this file ships: the naming convention says a test ends with `_test.py` or starts with `test_`.
+
+    Search: production file test naming convention, shipped code vs tests split
+
+    The same convention the debt survey counts by: what is not named a test ships, and a shipped
+    off-surface import is a stop, not a look.
+    """
+    name = path.name
+    return not (name.endswith('_test.py') or name.startswith('test_'))
+
+
 def _is_core_tier(dotted: str) -> bool:
     """Whether this module stands on the core side, where only frozen names may be crossed.
 
     Search: core tier of a module, nested core and core-in-place packages.
 
-    The nested `clacoto.clacoto.*`, the core-in-place packages named by `CODE_DEPS_CORE`
-    right under the root, and the root bootstrap `clacoto_path`; the package root itself is
-    core plumbing. Everything else under `clacoto.` is a universal tool.
+    The nested `clacoto.clacoto.*`, the core-in-place packages named by `CODE_DEPS_CORE` —
+    whether reached through the `clacoto.` package or top-level on a checkout floor — and the
+    root bootstrap `clacoto_path`; the package root itself is core plumbing. Everything else
+    under `clacoto.` is a universal tool.
     """
     if dotted == 'clacoto_path':
         return True
     parts = dotted.split('.')
+    if parts[0] in CODE_DEPS_CORE:
+        return True
     if parts[0] != 'clacoto':
         return False
     return len(parts) == 1 or parts[1] == 'clacoto' or parts[1] in CODE_DEPS_CORE
@@ -166,15 +197,18 @@ def _module_on_base(dotted: str) -> bool:
 
     `clacoto.<pkg>.<mod>` steps down the package directory — every middle segment a package,
     the last a package or a module file; `clacoto_path` is the one top-level module, looked for
-    beside the package directory. The tree is read from this file's own place, so the check
-    judges imports against the base that answers them.
+    beside the package directory; a core-in-place package of `CODE_DEPS_CORE` is looked for on
+    the checkout floors (`CODE_SURFACE_FLOORS`), where it stands top-level. The tree is read
+    from this file's own place, so the check judges imports against the base that answers them.
     """
     parts = dotted.split('.')
     if parts[0] == 'clacoto_path':
         return len(parts) == 1 and any((one / 'clacoto_path.py').is_file()
                                        for one in CODE_SURFACE_LAYER)
     if parts[0] != 'clacoto':
-        return False
+        if parts[0] not in CODE_DEPS_CORE:
+            return False
+        return any(_steps_to(one, parts) for one in CODE_SURFACE_FLOORS)
     spot = CODE_SURFACE_PKG
     for index, one in enumerate(parts[1:], 1):
         spot = spot / one
@@ -182,6 +216,16 @@ def _module_on_base(dotted: str) -> bool:
             continue
         return index == len(parts) - 1 and spot.with_suffix('.py').is_file()
     return True
+
+
+def _steps_to(floor: Path, parts) -> bool:
+    """Whether the dotted path steps down from this floor: packages in the middle, a leaf last."""
+    spot = floor / parts[0]
+    for index, one in enumerate(parts[1:], 1):
+        if not spot.is_dir():
+            return False
+        spot = spot / one
+    return spot.is_dir() or spot.with_suffix('.py').is_file()
 
 
 def _main(argv) -> int:
