@@ -75,6 +75,7 @@ name clacoto.config_.config_retro:config_retro_channels_error
 name clacoto.config_.config_retro:config_retro_channels_get
 name clacoto.config_.config_retro:config_retro_matured_create
 name clacoto.config_.config_retro:config_retro_matured_improve
+name clacoto.config_.config_retro:config_retro_matured_universal
 name clacoto.config_.config_retro:config_retro_quiet_now
 name clacoto.config_.config_root:CLACOTO_ARTIFACT_DIRS
 name clacoto.config_.config_root:CLACOTO_CORE_NAME
