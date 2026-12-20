@@ -304,6 +304,7 @@ def test_the_base_rows_are_the_seams_the_card_named():
     rows = {row.key: row for row in CLACOTO_SETTINGS_BASE}
     assert set(rows) == {'memory.similarity', 'tests.slots', 'report.refresh_s',
                          'search.found_min_weight', 'search.weak_min_weight',
+                         'search.ambiguous_margin', 'search.choices_k',
                          'retro.channels', 'loop.enabled', 'loop.ask_every',
                          'loop.daily_max', 'loop.min_weight', 'loop.quiet_hours',
                          'loop.create_min_occurrences', 'loop.create_min_sessions',
@@ -317,6 +318,12 @@ def test_the_base_rows_are_the_seams_the_card_named():
     assert rows['search.weak_min_weight'].env == 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT'
     assert rows['search.weak_min_weight'].default == 0.0
     assert rows['search.weak_min_weight'].tab == 'memory'
+    assert rows['search.ambiguous_margin'].env == 'CLACOTO_SEARCH_AMBIGUOUS_MARGIN'
+    assert rows['search.ambiguous_margin'].default == 1.5
+    assert rows['search.ambiguous_margin'].tab == 'memory'
+    assert rows['search.choices_k'].env == 'CLACOTO_SEARCH_CHOICES_K'
+    assert rows['search.choices_k'].default == 3
+    assert rows['search.choices_k'].tab == 'memory'
     assert rows['tests.slots'].tab == 'tests'
     assert rows['report.refresh_s'].env == 'CLACOTO_STATS_REFRESH'
     assert rows['report.refresh_s'].default == 900
