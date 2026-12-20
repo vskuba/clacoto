@@ -108,6 +108,7 @@ from pathlib import Path
 
 import pytest
 
+from clacoto.config_.config_channel import CONFIG_CHANNEL_PATH, config_channel_base
 from clacoto.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
@@ -144,18 +145,33 @@ TESTS_MEM_TOP_N = 8
 CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
 
 # The watched set of the real home: a test that changes one of these files fails the run.
+# The unified journal is watched too (the D1 rule): during a test the journal's own guard sends
+# every write to the temporary home, so the real `events.jsonl` must not move while a test runs;
+# an appender that names the real path explicitly fails the per-test tripwire. The journal is
+# the core's channel (rule 9), so the tripwire does not spell it: the ledger row of the owner
+# answers the directory, the live segment's file joins it. No row — nothing watched (the base
+# declares the row, so the tripwire stands). The session finish legitimately appends the run's
+# `tests.run` event, so the journal sits in the per-test set only and the session-end sweep
+# watches the set without it.
+CLACOTO_HOME_JOURNAL_FILE = next(
+    (one.name.removeprefix('~/') + '/events.jsonl' for one in config_channel_base()
+     if one.kind == CONFIG_CHANNEL_PATH and one.owner == 'clacoto/clacoto_journal.py'), '')
 CLACOTO_HOME_GUARD_FILES = (
     '.claude/settings.json',     # plugin enable/disable and the settings a test must not rewrite
     '.claude/settings.local.json',
     '.claude/CLAUDE.md',         # the memory file a plugin writes on session start
     '.claude.json',              # the onboarding state: plugin trust, project entries
     '.local/bin/cct',            # the machine's entry point: a repointed link is a change
-)
+) + ((CLACOTO_HOME_JOURNAL_FILE,) if CLACOTO_HOME_JOURNAL_FILE else ())
 # The same files at the end of the session: checked by content, not by size and mtime.
 CLACOTO_HOME_STRICT_FILES = (
     '.claude/settings.json', '.claude/settings.local.json',
     '.claude/CLAUDE.md', '.local/bin/cct',
-)
+) + ((CLACOTO_HOME_JOURNAL_FILE,) if CLACOTO_HOME_JOURNAL_FILE else ())
+# The set the session report compares: the guard files minus the journal, which the session
+# finish itself legitimately writes at the very end (after the last per-test window closed).
+CLACOTO_HOME_SESSION_FILES = tuple(f for f in CLACOTO_HOME_GUARD_FILES
+                                   if f != CLACOTO_HOME_JOURNAL_FILE)
 def tests_isolation_home_state(home, deep=False):
     """The watched files of a home: `rel` -> content digest or `None` when the file is absent.
 
@@ -758,10 +774,16 @@ def _clacoto_real_home_tripwire(request):
 
 @pytest.fixture(autouse=True, scope='session')
 def _clacoto_real_home_untouched():
-    """The session report: the real home watched by content — every move is a line at the end."""
+    """The session report: the real home watched by content — every move is a line at the end.
+
+    The journal stands out of this set on purpose: the session finish appends the run's own
+    `tests.run` event to the real journal at the very end — the per-test tripwire watches the
+    file for the tests, the session sweep must not read its own write as a complaint.
+    """
     before = tests_isolation_home_state(_REAL_HOME, deep=True)
     yield _REAL_HOME
-    moved = tests_isolation_home_diff(before, tests_isolation_home_state(_REAL_HOME, deep=True))
+    moved = tests_isolation_home_diff(before, tests_isolation_home_state(_REAL_HOME, deep=True),
+                                       files=CLACOTO_HOME_SESSION_FILES)
     if moved:
         _clacoto_home_note(_REAL_HOME, moved)
 
@@ -1107,6 +1129,9 @@ def _clacoto_tests_memory_emit(session) -> None:
 # cache keyed by tree paths, purged only under the run's temp tree (the checkout entries survive).
 _CLACOTO_TEST_DICT_CACHES = (
     ('clacoto.browser.scenario.browser_scenario_store', '_CACHE'),
+    ('clacoto.config_.config_setting', '_CACHE'),      # the settings store: parsed file memo +
+    ('clacoto.config_.config_setting', '_MANUAL'),     # the extension rows — all keyed by paths
+    ('clacoto.config_.config_setting', '_DISCOVERED'), # or keys of a home that may be gone
 )
 _CLACOTO_TEST_LRU_CACHES = ()
 # Singletons cached by assignment (a path or None): reset to None so the next test recomputes

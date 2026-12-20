@@ -413,6 +413,11 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_JOURNAL_READ', 'the cut-over readers read the unified journal; 0 — legacy files only',
                  default='1', owner='clacoto/clacoto_journal.py'),
 
+    # --- the one settings store (config_/config_setting.py) ---
+    ConfigEnvVar('CLACOTO_SETTINGS_FILE', 'redirect the settings store file (a test points it at '
+                 'a scratch file); empty — ~/.config/clacoto/settings.json',
+                 default='~/.config/clacoto/settings.json', owner='config_/config_setting.py'),
+
     # --- the test suite's run event (tests_/tests_isolation.py) ---
     ConfigEnvVar('CLACOTO_TESTS_TRIGGER', 'who launched the pytest session for the tests.run event: '
                  'integrate / precheck / manual; unset — manual', default='manual',

@@ -555,6 +555,54 @@ def test_the_module_sweep_and_the_reset_share_the_basetemp(request, tmp_path):
     assert str(tmp_path).startswith(root)          # the test's own tree lives under it
 
 
+
+# ── the real-home journal tripwire (the D1 rule) ──
+
+def test_the_real_journal_is_watched_per_test_and_out_of_the_session_sweep(tmp_path):
+    """The D1 guard: a test that appends to the real journal fails; the session finish does not.
+
+    Search: test fails if any test appends to the real journal, journal watched per test,
+    session sweep skips the journal, setting set journal tripwire.
+
+    The journal sits in the watched set the per-test tripwire fails on and in the state snapshot,
+    but not in the set the session-end sweep compares — the session finish writes its own
+    `tests.run` line there at the very end, after every per-test window has closed.
+    """
+    import pytest
+    from clacoto.tests_.tests_isolation import (
+        CLACOTO_HOME_GUARD_FILES, CLACOTO_HOME_JOURNAL_FILE, CLACOTO_HOME_SESSION_FILES,
+        CLACOTO_HOME_STRICT_FILES, tests_isolation_home_check, tests_isolation_home_diff,
+        tests_isolation_home_state)
+    assert CLACOTO_HOME_JOURNAL_FILE in CLACOTO_HOME_GUARD_FILES
+    assert CLACOTO_HOME_JOURNAL_FILE in CLACOTO_HOME_STRICT_FILES
+    assert CLACOTO_HOME_JOURNAL_FILE not in CLACOTO_HOME_SESSION_FILES
+
+    home = tmp_path / 'home'
+    journal = home / CLACOTO_HOME_JOURNAL_FILE
+    journal.parent.mkdir(parents=True)
+    journal.write_text('{"kind": "tool.run"}\n', encoding='utf-8')
+
+    # untouched: the per-test check is silent.
+    assert tests_isolation_home_check(home, tests_isolation_home_state(home)) == []
+
+    # an append (the D1 bug shape): the per-test tripwire fails and names the journal.
+    before = tests_isolation_home_state(home)
+    journal.write_text('{"kind": "tool.run"}\n{"kind": "setting.set", "payload": {}}\n',
+                       encoding='utf-8')
+    with pytest.raises(AssertionError) as raised:
+        tests_isolation_home_check(home, before)
+    assert CLACOTO_HOME_JOURNAL_FILE in str(raised.value)
+
+    # the session sweep, comparing the same change by content, never names the journal.
+    deep_before = tests_isolation_home_state(home, deep=True)
+    journal.write_text(journal.read_text(encoding='utf-8') + '{"kind": "hook.timing"}\n',
+                       encoding='utf-8')
+    deep_after = tests_isolation_home_state(home, deep=True)
+    assert tests_isolation_home_diff(deep_before, deep_after, files=CLACOTO_HOME_STRICT_FILES)
+    assert tests_isolation_home_diff(deep_before, deep_after,
+                                     files=CLACOTO_HOME_SESSION_FILES) == []
+
+
 # ── implementation details ──
 
 class _CacheHost:
