@@ -12,15 +12,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-# COMPAT: the old short addresses are imported on purpose — this suite proves they still answer.
-from file_.file_walk import FILE_WALK_DOT_KEEP, file_walk
-from project_.project_ import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
-                               CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
-                               PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
-                               PROJECT_LEGACY_TOOLS_DIR, clacoto_env_value)
-from project_.project_tools import (PROJECT_TOOLS_GITIGNORE, project_tools_local_find,
-                                    project_tools_list_text, project_tools_usage)
-from tool_.tool_cost import tool_cost_detect
+# COMPAT: the old project layout and env names are exercised on purpose; core imports tools
+# at their canonical addresses so the split needs no alias finder for production code.
+from clacoto.file_.file_walk import FILE_WALK_DOT_KEEP, file_walk
+from clacoto.project.project import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
+                                     CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
+                                     PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
+                                     PROJECT_LEGACY_TOOLS_DIR, clacoto_env_value)
+from clacoto.project.project_tools import (PROJECT_TOOLS_GITIGNORE, project_tools_local_find,
+                                           project_tools_list_text, project_tools_usage)
+from clacoto.tool_.tool_cost import tool_cost_detect
 
 REPO = Path(__file__).resolve().parents[3]
 TEMPLATE_ENTRY = (REPO / 'src' / 'clacoto' / 'project' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
@@ -177,7 +178,7 @@ class TestNamesResolve:
         assert clacoto_env_value('CLACOTO_PYTHON') == '/x/new'
 
     def test_constants_are_new_values(self):
-        from project_ import project_ as pj
+        from clacoto.project import project as pj
 
         assert pj.PROJECT_AI_DIR == CLACOTO_DIR                       # the alias of the old name
         assert pj.PROJECT_AI_ENTRY == CLACOTO_ENTRY

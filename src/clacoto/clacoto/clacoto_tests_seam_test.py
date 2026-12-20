@@ -311,7 +311,7 @@ def test_the_catalog_memo_survives_the_real_reset(monkeypatch, request):
     """
     import clacoto.tool_.tool_catalog as tc
     from clacoto.tests_ import tests_isolation
-    basetemp = tests_isolation._tests_isolation_basetemp(request)
+    basetemp = tests_isolation.tests_isolation_basetemp(request)
     assert basetemp.endswith(os.sep) and Path(basetemp).is_dir()
 
     # memo keys are resolved tree paths — the purge matches its resolved root against them

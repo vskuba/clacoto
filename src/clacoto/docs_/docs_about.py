@@ -655,12 +655,13 @@ def _about_installed_extensions() -> list:
     except Exception:  # noqa: BLE001 — no metadata backend / broken install: nothing discovered
         pass
     try:
-        from clacoto_path import (_plugin_depends_on_clacoto,  # noqa: PLC0415
-                                  _plugin_install_entries, clacoto_path_plugin_enabled)
-        for name, install in _plugin_install_entries(str(Path.home())):
-            if _plugin_depends_on_clacoto(install) and clacoto_path_plugin_enabled(name):
+        from clacoto.clacoto.clacoto_extensions import (  # noqa: PLC0415
+            clacoto_plugin_depends_on, clacoto_plugin_enabled,
+            clacoto_plugin_registry_entries)
+        for name, install in clacoto_plugin_registry_entries(str(Path.home())):
+            if clacoto_plugin_depends_on(install) and clacoto_plugin_enabled(name):
                 names.add(name)
-    except Exception:  # noqa: BLE001 — no plugin registry / helpers absent: nothing discovered
+    except Exception:  # noqa: BLE001 — no plugin registry: nothing discovered
         pass
     return sorted(names)
 

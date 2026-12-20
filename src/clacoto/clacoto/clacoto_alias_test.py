@@ -349,7 +349,7 @@ def test_cli_docs_and_check(tmp_path, capsys):
 
 def test_env_reader_warns_when_the_old_name_supplies_the_value(monkeypatch, capsys):
     """clacoto_env_value warns once when the PROJECT_AI_* fallback supplies the value."""
-    from project.project import clacoto_env_value
+    from clacoto.project.project import clacoto_env_value
     monkeypatch.setenv('CLACOTO_ALIAS_WARN', '1')
     monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
     monkeypatch.delenv('CLACOTO_NAME', raising=False)
@@ -363,7 +363,7 @@ def test_env_reader_warns_when_the_old_name_supplies_the_value(monkeypatch, caps
 
 def test_env_reader_is_silent_when_the_new_name_supplies_the_value(monkeypatch, capsys):
     """No warning when the current CLACOTO_* name answers — the old name was not read."""
-    from project.project import clacoto_env_value
+    from clacoto.project.project import clacoto_env_value
     monkeypatch.setenv('CLACOTO_ALIAS_WARN', '1')
     monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
     monkeypatch.setenv('CLACOTO_NAME', 'demo')
@@ -379,7 +379,7 @@ def test_tool_find_marks_a_deprecated_alias():
     The pinned door is `mysql_seed_split` (a live row of `mysql_/mysql_seed.py`); the date is read
     off the row, not hard-coded, so the day the row joins the dated set the test still holds.
     """
-    from tool_.tool_find import tool_find
+    from clacoto.tool_.tool_find import tool_find
     hits = tool_find('sql split statements', limit=8)
     marked = {h['name']: h for h in hits if h.get('deprecated')}
     row = clacoto_alias_of('mysql_seed_split')

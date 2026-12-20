@@ -35,6 +35,7 @@ every deploy, and it is needed exactly every time.
 | `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
 | `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/ecosystem.md` §1.1 rule 9, §3.6); `look` is existing debt, `stop` is a new line |
 | `surface`     | `code_surface`      | an import of the base off its public face — a private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` (`docs/ecosystem.md` §8, guard iii); `look` is existing debt, `stop` is a new line |
+| `tools_face`  | `clacoto_tools_api` | a production core import of a universal name/module absent from the frozen tools face, or a face removal without a major bump |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
 | `collate`     | `mysql_collate_risks` | different collations in prod and locally — failure on prod |
@@ -56,7 +57,8 @@ The checks live on two sides of one line: **what a repository owes itself**, and
 Clacoto repository owes the layer**.
 
 `DEPLOY_PRECHECK_CONVENTIONS` — the layer's house rules: `cyrillic`, `lint`, `debt`, `env`,
-`alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `instead`, `hooks`,
+`alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `tools_face`,
+`instead`, `hooks`,
 `memory`. Every one of them asks the tree to match something defined in Clacoto: the tool
 pattern, the base isolation plugin, the env and alias registries, the frozen API, the generated
 docs blocks, the core/tools boundary. A standalone repository — its own `pyproject.toml`, no
@@ -125,6 +127,7 @@ if __package__ in (None, ''):
 from clacoto.file_.file_walk import file_walk
 from clacoto.code_.code_lint import code_lint
 from clacoto.clacoto.code_.code_deps import code_deps_is_test, code_deps_layers
+from clacoto.clacoto.code_.code_deps_graph import CODE_DEPS_CORE
 from clacoto.clacoto.code_.code_eco import code_eco_reverse
 from clacoto.clacoto.code_.code_channel import code_channel_findings
 from clacoto.clacoto.code_.code_surface import code_surface_findings
@@ -204,7 +207,8 @@ DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 # exist: a new check must say on which side it stands, and the module docstring section
 # "Two scopes" repeats the same split for the reader.
 DEPLOY_PRECHECK_CONVENTIONS = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation',
-                               'api', 'layers', 'eco', 'channels', 'surface', 'instead',
+                               'api', 'layers', 'eco', 'channels', 'surface', 'tools_face',
+                               'instead',
                                'hooks', 'memory')
 
 # What the report says when the block above is switched off. ⚠ One line, and it names the
@@ -830,6 +834,298 @@ def _check_isolation(base: Path, going) -> list[dict]:
     — the declaration fails at conftest import.
     """
     return tests_isolation_adopt_drift(base)
+
+
+_TOOLS_FACE_FILE = 'clacoto_tools_api.py'
+_TOOLS_FACE_SEQ_NAMES = ('CLACOTO_TOOLS_API_NAMES', 'CLACOTO_TOOLS_API_MODULES')
+
+
+def _tools_face_decl(text: str):
+    """Parse the frozen tools face declarations from `clacoto_tools_api.py` with `ast`.
+
+    Returns `{'major', 'names', 'modules'}` or None when the declarations are absent or
+    unreadable. The file is data to this check, never imported.
+    """
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
+    major = None
+    seqs = {}
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)):
+            continue
+        key = node.targets[0].id
+        if key == 'CLACOTO_TOOLS_API_MAJOR' and isinstance(node.value, ast.Constant):
+            major = node.value.value
+        elif key in _TOOLS_FACE_SEQ_NAMES and isinstance(node.value, (ast.Tuple, ast.List)):
+            seqs[key] = tuple(one.value for one in node.value.elts
+                              if isinstance(one, ast.Constant) and isinstance(one.value, str))
+    if not isinstance(major, int) or any(key not in seqs for key in _TOOLS_FACE_SEQ_NAMES):
+        return None
+    return {'major': major, 'names': seqs['CLACOTO_TOOLS_API_NAMES'],
+            'modules': seqs['CLACOTO_TOOLS_API_MODULES']}
+
+
+def _tools_face_core_files(base: Path):
+    """Core Python files under `base`, each paired with whether it is a test file.
+
+    The scope is the core packages (`CODE_DEPS_CORE` plus nested `clacoto`), the
+    core-in-place floors, the root bootstrap files and the root tests. Universal packages are
+    outside the core scan; a test file is reported as `look`, production code as `stop`.
+    """
+    out, seen = [], set()
+
+    def add(path: Path, is_test: bool):
+        try:
+            key = str(path.resolve())
+        except OSError:
+            key = str(path)
+        if key not in seen and path.is_file():
+            seen.add(key)
+            out.append((path, is_test))
+
+    core_heads = set(CODE_DEPS_CORE) | {'clacoto'}
+    src = base / 'src' / 'clacoto'
+    if src.is_dir():
+        for child in sorted(src.iterdir()):
+            if child.is_dir():
+                if child.name in core_heads:
+                    for path in child.rglob('*.py'):
+                        if '__pycache__' not in path.parts:
+                            add(path, path.name.endswith('_test.py'))
+            elif child.suffix == '.py':
+                add(child, child.name.endswith('_test.py'))
+    for floor in ('hooks', 'scripts'):
+        floor_dir = base / floor
+        if floor_dir.is_dir():
+            for path in floor_dir.rglob('*.py'):
+                if '__pycache__' not in path.parts:
+                    add(path, path.name.endswith('_test.py'))
+    for name in ('sitecustomize.py', 'conftest.py'):
+        add(base / name, False)
+    root_tests = base / 'tests'
+    if root_tests.is_dir():
+        for path in root_tests.rglob('*.py'):
+            if '__pycache__' not in path.parts:
+                add(path, True)
+    return out
+
+
+def _tools_face_is_universal(module: str) -> bool:
+    """Whether a canonical module address belongs to the universal side."""
+    if module == 'clacoto_path' or module.startswith('clacoto_path.'):
+        return True
+    if module == 'clacoto_tools_api' or module.startswith('clacoto_tools_api.'):
+        return True
+    if module.startswith('clacoto.'):
+        parts = module.split('.')
+        return len(parts) > 1 and parts[1] not in set(CODE_DEPS_CORE) | {'clacoto'}
+    return False
+
+
+def _tools_face_chain(node) -> list:
+    """The attribute chain of a `Name` root, or [] when the node is not one."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return []
+    parts.append(node.id)
+    return list(reversed(parts))
+
+
+def _tools_face_refs(path: Path, base: Path, fold, universal_heads: set, known_modules: set) -> list:
+    """Import-like references of one file, including module-attribute uses.
+
+    Returns rows `{'line', 'module', 'names', 'kind'}` with `module` canonicalized when it is
+    a layer module; records only references that can name the universal side (imports,
+    importlib calls, and attribute chains rooted at a universal module). A broken file yields
+    no rows.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            tree = ast.parse(path.read_text(encoding='utf-8', errors='replace'))
+    except (SyntaxError, ValueError, OSError, UnicodeDecodeError):
+        return []
+    core_heads = set(CODE_DEPS_CORE) | {'clacoto'}
+
+    def canon(module: str) -> str:
+        if not module:
+            return ''
+        if module == 'clacoto_path' or module.startswith('clacoto_path.'):
+            return module
+        if module == 'clacoto_tools_api' or module.startswith('clacoto_tools_api.'):
+            return module
+        folded = fold(module)
+        if folded.startswith('clacoto.'):
+            return folded
+        head = folded.split('.')[0]
+        if head in universal_heads or head in core_heads:
+            return 'clacoto.' + folded
+        return ''
+
+    aliases = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                mod = canon(alias.name)
+                if mod and alias.asname:
+                    aliases[alias.asname] = mod
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            mod = canon(node.module)
+            for alias in node.names:
+                if alias.name == '*':
+                    continue
+                full = canon(mod + '.' + alias.name) if mod else ''
+                if full in known_modules:
+                    aliases[alias.asname or alias.name] = full
+    out = []
+    seen = set()
+
+    def add(line: int, module: str, names: list, kind: str):
+        if not module:
+            return
+        key = (line, module, tuple(names), kind)
+        if key in seen:
+            return
+        seen.add(key)
+        out.append({'line': line, 'module': module, 'names': names, 'kind': kind})
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                add(node.lineno, canon(alias.name), [alias.name], 'import')
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            add(node.lineno, canon(node.module),
+                [alias.name for alias in node.names if alias.name != '*'], 'from')
+        elif isinstance(node, ast.Call):
+            func = node.func
+            named = (func.id if isinstance(func, ast.Name)
+                     else func.attr if isinstance(func, ast.Attribute) else '')
+            if named in ('import_module', '__import__') and node.args:
+                first = node.args[0]
+                if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                    add(node.lineno, canon(first.value), [], 'dynamic')
+        elif isinstance(node, ast.Attribute):
+            chain = _tools_face_chain(node)
+            if not chain:
+                continue
+            module, rest = '', []
+            if chain[0] in aliases:
+                module, rest = aliases[chain[0]], chain[1:]
+            else:
+                for index in range(len(chain), 0, -1):
+                    cand = canon('.'.join(chain[:index]))
+                    if cand and cand in known_modules:
+                        module, rest = cand, chain[index:]
+                        break
+                if not module:
+                    # A module attribute chain can start at `clacoto_path` without being an
+                    # imported module in known_modules; try its root as well.
+                    if chain[0] == 'clacoto_path':
+                        module, rest = 'clacoto_path', chain[1:]
+            if module and rest:
+                add(node.lineno, module, [rest[0]], 'attr')
+    return [one for one in out if _tools_face_is_universal(one['module'])]
+
+
+def _check_tools_face(base: Path, going) -> list[dict]:
+    """The frozen tools face: core reaches the universal side only at its public names.
+
+    The names and modules come from `clacoto_tools_api.py` (parsed with `ast`). The scan
+    covers production core code and core tests in this repository. A production core file
+    importing a universal name/module absent from the face is `stop`; a test file is `look`.
+    The face may only grow inside one tools major: a name or module removed from the base
+    copy without a major bump is `stop`. The repository without a face file is skipped with
+    a note (a standalone repository or a pre-face checkout).
+    """
+    rel = _TOOLS_FACE_FILE
+    spot = base / rel
+    if not spot.is_file():
+        return [_note('tools_face', f'no {rel} — skipped')]
+    now = _tools_face_decl(spot.read_text(encoding='utf-8'))
+    if now is None:
+        return [_note('tools_face', 'the tools-face declarations did not parse — skipped')]
+    face_names = set(now['names'])
+    face_modules = set(now['modules'])
+    out = []
+    got = subprocess.run(['git', '-C', str(base), 'show', f'{DEPLOY_PRECHECK_BASE}:{rel}'],
+                         capture_output=True, text=True, check=False)
+    if got.returncode == 0:
+        before = _tools_face_decl(got.stdout)
+        if before is not None:
+            if now['major'] < before['major']:
+                out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP, 'where': rel,
+                            'what': f'CLACOTO_TOOLS_API_MAJOR went down '
+                                    f'({before["major"]} -> {now["major"]}) — the major only moves up'})
+            elif now['major'] == before['major']:
+                for old in sorted(set(before['names']) - face_names):
+                    out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
+                                'where': rel,
+                                'what': f'tools face name `{old}` was removed without a '
+                                        f'CLACOTO_TOOLS_API_MAJOR bump — the list only grows'})
+                for old in sorted(set(before['modules']) - face_modules):
+                    out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
+                                'where': rel,
+                                'what': f'tools face module `{old}` was removed without a '
+                                        f'CLACOTO_TOOLS_API_MAJOR bump — the list only grows'})
+    try:
+        from clacoto_path import clacoto_path_fold_renamed as fold  # noqa: PLC0415 — the face fold
+    except Exception:  # noqa: BLE001 — a broken/absent bootstrap leaves the raw addresses
+        fold = lambda name: name
+    src = base / 'src' / 'clacoto'
+    universal_heads = {one.split('.')[1] for one in face_modules
+                       if one.startswith('clacoto.') and len(one.split('.')) > 2}
+    universal_heads |= {one.split(':')[0].split('.')[1] for one in face_names
+                        if one.startswith('clacoto.') and len(one.split(':')[0].split('.')) > 2}
+    if src.is_dir():
+        universal_heads |= {child.name for child in src.iterdir()
+                            if child.is_dir() and child.name not in (set(CODE_DEPS_CORE) | {'clacoto'})
+                            and not child.name.startswith('__')}
+    known_modules = set(face_modules)
+    known_modules |= {one.split(':')[0] for one in face_names}
+    for path, is_test in _tools_face_core_files(base):
+        for ref in _tools_face_refs(path, base, fold, universal_heads, known_modules):
+            module = ref['module']
+            names = ref['names']
+            kind = ref['kind']
+            problems = []
+            if kind == 'import':
+                if module not in face_modules:
+                    problems.append(f'import of universal module `{module}` is not in '
+                                    f'CLACOTO_TOOLS_API_MODULES')
+            elif kind == 'dynamic':
+                if module not in face_modules:
+                    problems.append(f'dynamic import of universal module `{module}` is not in '
+                                    f'CLACOTO_TOOLS_API_MODULES')
+            elif kind == 'from':
+                if not names:
+                    if module not in face_modules:
+                        problems.append(f'import of universal module `{module}` is not in '
+                                        f'CLACOTO_TOOLS_API_MODULES')
+                for name in names:
+                    full = f'{module}.{name}'
+                    if full in face_modules or f'{module}:{name}' in face_names:
+                        continue
+                    problems.append(f'universal name `{module}:{name}` is not on the tools face')
+            elif kind == 'attr':
+                for name in names:
+                    if name.startswith('__') and name.endswith('__'):
+                        continue                      # dunder module attributes are interpreter data
+                    if f'{module}:{name}' not in face_names:
+                        problems.append(f'universal attribute `{module}:{name}` is not on the '
+                                        f'tools face')
+            for what in problems:
+                out.append({'check': 'tools_face',
+                            'level': (DEPLOY_PRECHECK_LOOK if is_test
+                                      else DEPLOY_PRECHECK_STOP),
+                            'where': f"{_short(base, path)}:{ref['line']}",
+                            'what': what})
+    return out
 
 
 def _check_api(base: Path, going) -> list[dict]:
@@ -1618,7 +1914,7 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt
            'api': _check_api,
            'lock': _check_lock,
            'layers': _check_layers, 'eco': _check_eco, 'channels': _check_channels,
-           'surface': _check_surface,
+           'surface': _check_surface, 'tools_face': _check_tools_face,
            'js': _check_js,
            'migrations': _check_migrations, 'collate': _check_collate,
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,

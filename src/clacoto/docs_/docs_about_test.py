@@ -175,27 +175,25 @@ def test_installed_extensions_helper_gathers_both_sources(monkeypatch):
     """The helper unions entry points and enabled clacoto-dependent plugins, deduped and sorted;
     a disabled plugin or one that does not depend on clacoto is left out."""
     import clacoto.clacoto.clacoto_extensions as ce
-    import clacoto_path as cp
     monkeypatch.setattr(ce, 'clacoto_extensions',
                         lambda: [{'name': 'pip-ext'}, {'name': 'shared-ext'}])
-    monkeypatch.setattr(cp, '_plugin_install_entries',
+    monkeypatch.setattr(ce, 'clacoto_plugin_registry_entries',
                         lambda home: [('plugin-ext', '/x'), ('shared-ext', '/y'),
                                       ('off-ext', '/z'), ('foreign-ext', '/w')])
-    monkeypatch.setattr(cp, '_plugin_depends_on_clacoto', lambda install: install != '/w')
-    monkeypatch.setattr(cp, 'clacoto_path_plugin_enabled', lambda name: name != 'off-ext')
+    monkeypatch.setattr(ce, 'clacoto_plugin_depends_on', lambda install: install != '/w')
+    monkeypatch.setattr(ce, 'clacoto_plugin_enabled', lambda name: name != 'off-ext')
     assert _REAL_INSTALLED_EXTENSIONS() == ['pip-ext', 'plugin-ext', 'shared-ext']
 
 
 def test_installed_extensions_helper_is_failure_soft(monkeypatch):
     """A broken discovery source degrades to "none", never a crash."""
     import clacoto.clacoto.clacoto_extensions as ce
-    import clacoto_path as cp
 
     def _boom(*args, **kwargs):
         raise RuntimeError('discovery is broken')
 
     monkeypatch.setattr(ce, 'clacoto_extensions', _boom)
-    monkeypatch.setattr(cp, '_plugin_install_entries', _boom)
+    monkeypatch.setattr(ce, 'clacoto_plugin_registry_entries', _boom)
     assert _REAL_INSTALLED_EXTENSIONS() == []
 
 

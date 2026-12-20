@@ -384,17 +384,17 @@ def _retro_record(row):
 def _plugin_sidecars() -> list:
     """`(plugin_name, install_path, sidecar_data)` for every enabled installed plugin with a sidecar.
 
-    The registry and the enabled decision are the `clacoto_path` helpers (the same ones the plugin
-    floors read) — a wheel ships no `clacoto_path`, so the import is failure-soft: no plugin mode.
+    The registry and the enabled decision are the core plugin helpers.
     """
     try:
-        from clacoto_path import (_plugin_depends_on_clacoto,  # noqa: PLC0415 — the plugin-mode seam
-                                  _plugin_install_entries, clacoto_path_plugin_enabled)
+        from clacoto.clacoto.clacoto_extensions import (  # noqa: PLC0415 — the plugin-mode seam
+            clacoto_plugin_depends_on, clacoto_plugin_enabled,
+            clacoto_plugin_registry_entries)
     except ImportError:
         return []
     out, seen = [], set()
     try:
-        entries = _plugin_install_entries(os.path.expanduser('~'))
+        entries = clacoto_plugin_registry_entries(os.path.expanduser('~'))
     except Exception:  # noqa: BLE001 — a broken registry is "no plugins", never a crash
         return []
     for name, install in entries:
@@ -402,7 +402,7 @@ def _plugin_sidecars() -> list:
             continue
         seen.add(install)
         try:
-            if not _plugin_depends_on_clacoto(install) or not clacoto_path_plugin_enabled(name):
+            if not clacoto_plugin_depends_on(install) or not clacoto_plugin_enabled(name):
                 continue
             with open(os.path.join(install, CLACOTO_STATS_SECTIONS_SIDECAR), encoding='utf-8') as fh:
                 data = json.load(fh)
@@ -421,11 +421,11 @@ def _plugin_newest_installs() -> dict:
     then the order of appearance.
     """
     try:
-        from clacoto.clacoto.clacoto_extensions import _version_tuple  # noqa: PLC0415 — one parser
-        from clacoto_path import _plugin_install_records
+        from clacoto.clacoto.clacoto_extensions import (  # noqa: PLC0415 — one parser and registry
+            _version_tuple, clacoto_plugin_registry_records)
         best = {}
         for index, (name, install, version, last_updated, installed_at) in enumerate(
-                _plugin_install_records(os.path.expanduser('~'))):
+                clacoto_plugin_registry_records(os.path.expanduser('~'))):
             key = (_version_tuple(version), last_updated, installed_at, index)
             if name not in best or key > best[name][0]:
                 best[name] = (key, install)

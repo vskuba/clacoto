@@ -19,10 +19,11 @@ from it, a generated docs page (`docs/alias_registry.md`), and gates that hold t
   (the `ConfigEnvVar.replaces` field) and dated there too (`renamed_on`, `remove_after`);
   `clacoto_alias_rows` imports the registry and derives the env rows at call time. The env docs
   page gets a `Replaces` column from the same field.
-* **`clacoto_path` rows — derived by reference:** the package renames (`CLACOTO_PATH_RENAMED`),
-  the former-address folds (`_LEGACY_MODULE_PREFIXES`) and the gate-stats fold live in the
-  bootstrap `clacoto_path.py`; the rows are derived from those tables through a **lazy import**
-  at call time. A wheel without `clacoto_path` degrades silently (no path rows), exactly like
+* **`clacoto_path` rows — derived by reference:** the package renames (`CLACOTO_PATH_RENAMED`)
+  and the gate-stats fold live in the bootstrap `clacoto_path.py`; the rows are derived from
+  those tables through a **lazy import** at call time. The former-address folds
+  (`CLACOTO_ALIAS_LEGACY_PREFIXES`) are core data because statistics keys are core state. A wheel
+  without `clacoto_path` degrades silently (no path rows), exactly like
   `_project_tools_fold_renamed`. The bootstrap never imports this module — only `os`/`sys` there.
 * **Plugin rows — registered in the plugin's own repo, never folded in:** a deprecated name an
   extension ships gets its row in the extension's repository, built from this module's
@@ -119,6 +120,11 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
                                    'web_.web_rpc': '2026-12-18',
                                    'clacoto.clacoto_model_guard': '2026-12-18'}
 
+# Former module addresses (old-year statistics lines) — core data, kept by the core alias reader.
+CLACOTO_ALIAS_LEGACY_PREFIXES = {('claude_', 'hook'): ('claude_hook',),
+                                 ('claude_', 'plugin'): ('claude_plugin',),
+                                 ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext')}
+
 # The removal dates of the derived `clacoto_path` rows, one per fold family.
 #
 # `_CLACOTO_ALIAS_PATH_UNTIL` — the address folds (`CLACOTO_PATH_RENAMED`, its namesake module, and
@@ -130,7 +136,7 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
 # event written into the note rather than a calendar alone.
 #
 # `_CLACOTO_ALIAS_STATS_UNTIL` — the folds of former *statistics* addresses
-# (`_LEGACY_MODULE_PREFIXES`, the gate-stats fold). They answer for records the journal wrote under
+# (`CLACOTO_ALIAS_LEGACY_PREFIXES`, the gate-stats fold). They answer for records the journal wrote under
 # an old address; the journal keeps `CLACOTO_JOURNAL_DAYS` (90) of segments, so every pre-2026-12-13
 # record is out of the window by 2027-03-13. Nothing else reads them either: the word-boundary scan
 # of the six checkouts and the sibling projects (2026-12-19) found no code reference to
@@ -523,8 +529,8 @@ def clacoto_alias_page() -> str:
         'sweep, one quiet window of the usage journal — never a calendar alone.',
         '',
         'Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames',
-        'and former-address folds derive from the bootstrap `clacoto_path.py` by reference (a',
-        'wheel without it gives no path rows). An extension registers its own deprecated names',
+        'derive from the bootstrap `clacoto_path.py` by reference (a wheel without it gives no path',
+        'rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names',
         'in the plugin\'s repo through the same `DeprecatedAlias` shape (`docs/ecosystem.md`',
         '§3.7); they are not listed here — this page is the base registry alone, identical with',
         'or without an extension installed, as the env page is. The registry never migrates a',
@@ -720,7 +726,7 @@ def _clacoto_alias_path_rows() -> list:
     """The clacoto_path rows, derived by reference through a lazy import — never copied.
 
     The package renames (`CLACOTO_PATH_RENAMED`), the namesake-module fold (`project_.project_`),
-    the former-address folds (`_LEGACY_MODULE_PREFIXES`) and the gate-stats fold. A wheel without
+    the former-address folds (`CLACOTO_ALIAS_LEGACY_PREFIXES`) and the gate-stats fold. A wheel without
     `clacoto_path` gives no rows (silent), exactly like `_project_tools_fold_renamed`.
     """
     try:
@@ -742,9 +748,9 @@ def _clacoto_alias_path_rows() -> list:
             out.append(DeprecatedAlias('project_.project_', 'project.project', 'module',
                                        'clacoto_path.py:92', since, _CLACOTO_ALIAS_PATH_UNTIL,
                                        'the namesake module folds with its package'))
-    for old_parts, new_parts in clacoto_path._LEGACY_MODULE_PREFIXES.items():
+    for old_parts, new_parts in CLACOTO_ALIAS_LEGACY_PREFIXES.items():
         out.append(DeprecatedAlias('.'.join(old_parts), '.'.join(new_parts), 'module',
-                                   'clacoto_path.py:825', '2026-12-12', _CLACOTO_ALIAS_STATS_UNTIL,
+                                   'clacoto/clacoto_alias.py:124', '2026-12-12', _CLACOTO_ALIAS_STATS_UNTIL,
                                    'former address folded for statistics keys (clacoto_path_module_alias); '
                                    'the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the '
                                    'last record written under the old address by 2027-03-13'))

@@ -13,8 +13,8 @@ names the event the date stands for — a consumer copy bumping its pinned core,
 sweep, one quiet window of the usage journal — never a calendar alone.
 
 Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames
-and former-address folds derive from the bootstrap `clacoto_path.py` by reference (a
-wheel without it gives no path rows). An extension registers its own deprecated names
+derive from the bootstrap `clacoto_path.py` by reference (a wheel without it gives no path
+rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names
 in the plugin's repo through the same `DeprecatedAlias` shape (`docs/ecosystem.md`
 §3.7); they are not listed here — this page is the base registry alone, identical with
 or without an extension installed, as the env page is. The registry never migrates a
@@ -87,9 +87,9 @@ precheck `alias`).
 | `ai_.ai_thread` | `ai_.framework.ai_framework_dispatch` | module | `clacoto_path.py:92` | 2026-12-17 | 2027-06-15 | module move; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
 | `browser_` | `browser` | module | `clacoto_path.py:92` | 2026-12-14 | 2027-06-15 | package rename; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
 | `clacoto.clacoto_model_guard` | `tests_.tests_model_guard` | module | `clacoto_path.py:92` | 2026-12-18 | 2027-06-15 | module move; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
-| `claude_.claude_ext` | `claude_plugin.claude_plugin_ext` | module | `clacoto_path.py:825` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
-| `claude_.hook` | `claude_hook` | module | `clacoto_path.py:825` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
-| `claude_.plugin` | `claude_plugin` | module | `clacoto_path.py:825` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
+| `claude_.claude_ext` | `claude_plugin.claude_plugin_ext` | module | `clacoto/clacoto_alias.py:124` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
+| `claude_.hook` | `claude_hook` | module | `clacoto/clacoto_alias.py:124` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
+| `claude_.plugin` | `claude_plugin` | module | `clacoto/clacoto_alias.py:124` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
 | `config` | `config_` | module | `clacoto_path.py:92` | 2026-12-14 | 2027-06-15 | package rename; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
 | `email_.email_` | `email_.email_address` | module | `clacoto_path.py:92` | 2026-12-17 | 2027-06-15 | module move; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
 | `gnome_` | `gnome` | module | `clacoto_path.py:92` | 2026-12-14 | 2027-06-15 | package rename; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |

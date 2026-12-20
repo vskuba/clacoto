@@ -407,17 +407,17 @@ def _cwd_root_by_markers() -> Path | None:
     distribution is never the project. No marker anywhere — None.
     """
     try:
-        from clacoto_path import _ancestors             # the layer's own ancestor walk, reused
+        from clacoto_path import clacoto_path_ancestors   # the layer's public ancestor walk, reused
     except ImportError:
         # a wheel ships no root clacoto_path.py — the same six-line walk, locally
-        def _ancestors(here):
+        def clacoto_path_ancestors(here):
             out = [here]
             while os.path.dirname(here) != here:
                 here = os.path.dirname(here)
                 out.append(here)
             return out
     cwd = Path.cwd()
-    chain = [Path(one) for one in _ancestors(str(cwd))]
+    chain = [Path(one) for one in clacoto_path_ancestors(str(cwd))]
     installed = _site_packages_dirs()
 
     def outside_install(base: Path) -> bool:

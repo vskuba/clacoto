@@ -462,21 +462,20 @@ def _module_name_helper():
 def _plugin_unindexed(path: Path) -> bool:
     """A `plugins/<name>` directory — a plugin the settings do not enable.
 
-    The rule is the same as for the path layout (`clacoto_path_plugin_enabled`): the repository
+    The rule is the same as for the path layout (`clacoto_plugin_enabled`): the repository
     arrives whole with every install, and another plugin's tools must not land in the output
     where they were not enabled. A plugin is recognised by the `hooks/`, `scripts/` floors
     (the old installs — `harness/`) or by the `.claude-plugin/` manifest — a random `plugins/`
-    folder deep in the tree does not fall under the rule. Without the path bootstrap (an old
-    checkout) — we do not prune: the old behaviour is better than an invented one.
+    folder deep in the tree does not fall under the rule.
     """
     if not any((path / floor).is_dir()
                for floor in ('hooks', 'scripts', 'harness', '.claude-plugin')):
         return False
     try:
-        from clacoto_path import clacoto_path_plugin_enabled
+        from clacoto.clacoto.clacoto_extensions import clacoto_plugin_enabled
     except ImportError:
         return False
-    return not clacoto_path_plugin_enabled(path.name)
+    return not clacoto_plugin_enabled(path.name)
 
 
 def _prune_branch(path: Path) -> bool:

@@ -40,33 +40,18 @@ import re
 import sys
 from pathlib import Path
 
-# The layout/root resolver lives on the tool side (the core/tools split). The bare-name
-# fallback serves the former flat checkout, where the packages import without the
-# `clacoto` wrapper; the same names, the same module body.
-try:
-    from clacoto.config_.config_root import (
-        CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME, CLACOTO_DIR, CLACOTO_ENTRY,
-        CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_MODULES_DIR,
-        CLACOTO_SRC_LEGACY_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_DIR,
-        CLACOTO_SUBMODULE_DIRS, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR,
-        CLACOTO_TOOLS_NAME, PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY,
-        PROJECT_GIT_TIMEOUT, PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
-        PROJECT_LEGACY_TOOLS_DIR,
-        config_root_git, config_root_in_pip, config_root_layer_checkout,
-        config_root_layer_up, config_root_main_root, config_root_project_root,
-    )
-except ImportError:
-    from config_.config_root import (
-        CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME, CLACOTO_DIR, CLACOTO_ENTRY,
-        CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_MODULES_DIR,
-        CLACOTO_SRC_LEGACY_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_DIR,
-        CLACOTO_SUBMODULE_DIRS, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR,
-        CLACOTO_TOOLS_NAME, PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY,
-        PROJECT_GIT_TIMEOUT, PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
-        PROJECT_LEGACY_TOOLS_DIR,
-        config_root_git, config_root_in_pip, config_root_layer_checkout,
-        config_root_layer_up, config_root_main_root, config_root_project_root,
-    )
+# The layout/root resolver lives on the tool side (the core/tools split).
+from clacoto.config_.config_root import (
+    CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME, CLACOTO_DIR, CLACOTO_ENTRY,
+    CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_MODULES_DIR,
+    CLACOTO_SRC_LEGACY_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_DIR,
+    CLACOTO_SUBMODULE_DIRS, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_DIR,
+    CLACOTO_TOOLS_NAME, PROJECT_AI_ARTIFACT_DIRS, PROJECT_AI_DIR, PROJECT_AI_ENTRY,
+    PROJECT_GIT_TIMEOUT, PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,
+    PROJECT_LEGACY_TOOLS_DIR,
+    config_root_git, config_root_in_pip, config_root_layer_checkout,
+    config_root_layer_up, config_root_main_root, config_root_project_root,
+)
 
 # Deprecated aliases of the moved resolver (the core/tools split): the old names keep
 # working for consumers that import them from here; new code imports config_.config_root.

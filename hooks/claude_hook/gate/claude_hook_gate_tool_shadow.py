@@ -193,6 +193,11 @@ def _shadow_roots(where: str, roots) -> list:
     got = [str(one) for one in clacoto_tool_dirs(Path.cwd())]
     got.append(str(clacoto_path.clacoto_path_layer_root()))
     got += clacoto_path.clacoto_path_topic_dirs()
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_plugin_floor_dirs
+        got += clacoto_plugin_floor_dirs()
+    except ImportError:
+        pass
     return got
 
 

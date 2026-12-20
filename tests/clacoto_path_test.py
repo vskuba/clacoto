@@ -45,99 +45,75 @@ def test_pythonpath_mode_imports_both_floors(tmp_path):
 
 
 def test_plugin_floor_needs_enable_and_clacoto_dependency(tmp_path, monkeypatch):
-    """A plugin floor — `<installPath>/hooks|scripts|harness` from the installations registry: only for an enabled plugin with a clacoto dependency.
+    """The core plugin-registry helpers: floors from enabled clacoto-dependent installations.
 
-    Plugins live outside the layer (each in its own marketplace): the registry
+    Plugins live outside the layer (each in its own marketplace): the core registry
     `~/.claude/plugins/installed_plugins.json` stores `installPath` (a list of records by
-    scopes or a single record), and a directory counts as a floor only if the `.claude-plugin/plugin.json` manifest
-    lists a dependency on clacoto. A disabled plugin puts no floor on the path, but its package's address
-    is composed anyway; a plugin without the dependency gives no floor at all.
+    scopes or a single record), and a directory counts as a floor only if the manifest lists a
+    dependency on clacoto. A disabled plugin gives no enabled floor, but its address is still
+    composed; a plugin without the dependency gives no floor at all. The universal path layout
+    knows no plugins.
     """
+    import clacoto.clacoto.clacoto_extensions as ce
     import clacoto_path
-    from clacoto_path import (clacoto_path_module_name, clacoto_path_module_path,
-                              clacoto_path_plugin_floors, clacoto_path_topic_dirs)
 
     core = _layer(tmp_path)
     home = tmp_path / 'home'
     plug = tmp_path / 'plugins-cache'
-    # p1: list of records by scopes, clacoto dependency — floors exist
     for one in ('hooks', 'scripts'):
         (plug / 'p1' / one).mkdir(parents=True)
     (plug / 'p1' / 'hooks' / 'pkg_c.py').write_text('MARK = "c"\n', encoding='utf-8')
     (plug / 'p1' / 'scripts' / 'pkg_k.py').write_text('MARK = "k"\n', encoding='utf-8')
-    (plug / 'p1' / 'harness').mkdir(parents=True)        # former floor: fallback for one more release
+    (plug / 'p1' / 'harness').mkdir(parents=True)
     (plug / 'p1' / 'harness' / 'pkg_e.py').write_text('MARK = "e"\n', encoding='utf-8')
     (plug / 'p1' / '.claude-plugin').mkdir(parents=True)
     (plug / 'p1' / '.claude-plugin' / 'plugin.json').write_text(
         json.dumps({'name': 'p1', 'dependencies': ['clacoto']}), encoding='utf-8')
-    # p2: single dict record, no clacoto dependency — no floor
     (plug / 'p2' / 'harness').mkdir(parents=True)
     (plug / 'p2' / 'harness' / 'pkg_d.py').write_text('MARK = "d"\n', encoding='utf-8')
     (plug / 'p2' / '.claude-plugin').mkdir(parents=True)
     (plug / 'p2' / '.claude-plugin' / 'plugin.json').write_text(
         json.dumps({'name': 'p2', 'dependencies': [{'name': 'other'}]}), encoding='utf-8')
-    # p3: enabled, but without floor directories — no floor
     (plug / 'p3').mkdir(parents=True)
     (home / '.claude' / 'plugins').mkdir(parents=True)
     (home / '.claude' / 'plugins' / 'installed_plugins.json').write_text(json.dumps({
         'version': 2,
         'plugins': {
-            'p1@mp': [{'scope': 'user', 'installPath': str(plug / 'p1')}],   # list of records
-            'p2@mp': {'scope': 'user', 'installPath': str(plug / 'p2')},     # single record
+            'p1@mp': [{'scope': 'user', 'installPath': str(plug / 'p1')}],
+            'p2@mp': {'scope': 'user', 'installPath': str(plug / 'p2')},
             'p3@mp': [{'scope': 'user', 'installPath': str(plug / 'p3')}],
         }}), encoding='utf-8')
     (home / '.claude' / 'settings.json').write_text(json.dumps({'enabledPlugins': {
         'p1@mp': True, 'p2@mp': True, 'p3@mp': False}}), encoding='utf-8')
     monkeypatch.setenv('HOME', str(home))
-    clacoto_path._PLUGIN_FLOORS.clear()
+    ce._PLUGIN_FLOORS.clear()
+    ce._PLUGIN_ENABLED.clear()
 
-    floors = {(name, floor) for name, floor in clacoto_path_plugin_floors()}
+    floors = {(name, floor) for name, floor in ce.clacoto_plugin_floors()}
     assert floors == {(name, str(plug / 'p1' / one)) for name in ('p1',)
-                      for one in ('hooks', 'scripts', 'harness')}   # each directory — a pair
-    # no dependency and no floor — empty
+                      for one in ('hooks', 'scripts', 'harness')}
     assert not any(name in ('p2', 'p3') for name, _ in floors)
-    # enabled p1: floors on the path; the address with a floor is composed regardless of whether it is enabled
-    path_dirs = clacoto_path_topic_dirs(str(core))
-    assert str(plug / 'p1' / 'hooks') in path_dirs and str(plug / 'p1' / 'scripts') in path_dirs
-    assert str(plug / 'p1' / 'harness') in path_dirs    # fallback former floor — one more release
-    assert clacoto_path_module_name(str(plug / 'p1' / 'hooks' / 'pkg_c.py')) == 'pkg_c'
-    assert clacoto_path_module_path('pkg_c', core=str(core)) == plug / 'p1' / 'hooks' / 'pkg_c.py'
+    assert set(ce.clacoto_plugin_floor_dirs()) == {
+        str(plug / 'p1' / one) for one in ('hooks', 'scripts', 'harness')}
+    # the universal path layout knows no plugin floors
+    assert str(plug / 'p1' / 'hooks') not in clacoto_path.clacoto_path_topic_dirs(str(core))
 
-    env = {**CLEAN, 'HOME': str(home), 'PYTHONPATH': str(core)}
-    done = _run('import pkg_c, pkg_k, pkg_e; print(pkg_c.MARK, pkg_k.MARK, pkg_e.MARK)', env)
-    assert done.returncode == 0, done.stderr                    # enabled — packages are visible
-    assert done.stdout.split() == ['c', 'k', 'e']
-    done = _run('import importlib.util; print(importlib.util.find_spec("pkg_d") is None)', env)
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == 'True'                      # p2 without dependency — no floor
-
-    off = tmp_path / 'home-off'                               # disabled — no floor on the path
-    shutil.copytree(home, off)
-    (off / '.claude' / 'settings.json').write_text(
-        json.dumps({'enabledPlugins': {'p1@mp': False, 'p2@mp': True}}), encoding='utf-8')
-    done = _run('import importlib.util\n'
-                'print(all(importlib.util.find_spec(one) is None\n'
-                '          for one in ("pkg_c", "pkg_k", "pkg_e")))',
-                {**CLEAN, 'HOME': str(off), 'PYTHONPATH': str(core)})
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == 'True'
-
-    flat = tmp_path / 'home-flat'                             # a flat registry is also accepted
+    flat = tmp_path / 'home-flat'
     (flat / '.claude' / 'plugins').mkdir(parents=True)
     (flat / '.claude' / 'plugins' / 'installed_plugins.json').write_text(
         json.dumps({'p1@mp': {'installPath': str(plug / 'p1')}}), encoding='utf-8')
     monkeypatch.setenv('HOME', str(flat))
-    assert {f for n, f in clacoto_path_plugin_floors() if n == 'p1'} == {
+    ce._PLUGIN_FLOORS.clear()
+    assert {f for n, f in ce.clacoto_plugin_floors() if n == 'p1'} == {
         str(plug / 'p1' / one) for one in ('hooks', 'scripts', 'harness')}
 
-    bad = tmp_path / 'home-bad'                               # broken registry — empty, but no crash
+    bad = tmp_path / 'home-bad'
     (bad / '.claude' / 'plugins').mkdir(parents=True)
     (bad / '.claude' / 'plugins' / 'installed_plugins.json').write_text('{broken', encoding='utf-8')
     monkeypatch.setenv('HOME', str(bad))
-    assert clacoto_path_plugin_floors() == []
-    done = _run('import pkg_a; print(pkg_a.MARK)', {**CLEAN, 'HOME': str(bad), 'PYTHONPATH': str(core)})
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == 'a'                         # the layer lives without the registry too
+    ce._PLUGIN_FLOORS.clear()
+    assert ce.clacoto_plugin_floors() == []
+    assert ce.clacoto_plugin_floor_dirs() == []
 
 
 def test_plugin_install_records_carry_the_newest_fields(tmp_path, monkeypatch):
@@ -146,10 +122,11 @@ def test_plugin_install_records_carry_the_newest_fields(tmp_path, monkeypatch):
     Search: plugin install records version stamps, newest registry record fields.
 
     A cache holds several versions of a plugin and the registry can list more than one record
-    per name; only the record fields mark which install is newest. `_plugin_install_entries`
+    per name; only the record fields mark which install is newest. `clacoto_plugin_registry_entries`
     stays the plain `(name, installPath)` projection the floors and sidecar already trust.
     """
-    from clacoto_path import _plugin_install_entries, _plugin_install_records
+    from clacoto.clacoto.clacoto_extensions import (clacoto_plugin_registry_entries,
+                                                     clacoto_plugin_registry_records)
 
     monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
     home = tmp_path / 'home'
@@ -162,7 +139,7 @@ def test_plugin_install_records_carry_the_newest_fields(tmp_path, monkeypatch):
         'one@mp': {'scope': 'user', 'installPath': str(tmp_path / 'one'), 'version': '1.0'},
     }}), encoding='utf-8')
 
-    records = _plugin_install_records(str(home))
+    records = clacoto_plugin_registry_records(str(home))
     assert records == [
         ('two', str(tmp_path / 'two' / '0.1.5'), '0.1.5',
          '2026-01-01T00:00:00.000Z', '2025-12-01T00:00:00.000Z'),
@@ -171,12 +148,12 @@ def test_plugin_install_records_carry_the_newest_fields(tmp_path, monkeypatch):
         ('one', str(tmp_path / 'one'), '1.0', '', ''),
     ]
     # the flat projection is unchanged: same name/install pairs, stamps dropped
-    assert _plugin_install_entries(str(home)) == [(r[0], r[1]) for r in records]
+    assert clacoto_plugin_registry_entries(str(home)) == [(r[0], r[1]) for r in records]
 
 
 def test_plugin_enabled_settings_rule(tmp_path):
     """Enablement rule: user, project on top, `local` on top of the project, explicit false — false."""
-    from clacoto_path import clacoto_path_plugin_enabled
+    from clacoto.clacoto.clacoto_extensions import clacoto_plugin_enabled as clacoto_path_plugin_enabled
 
     home = tmp_path / 'home'
     (home / '.claude').mkdir(parents=True)
@@ -204,7 +181,7 @@ def test_plugin_enabled_settings_rule(tmp_path):
 
 def test_plugin_enabled_survives_broken_settings(tmp_path):
     """A broken or foreign `settings.json` — not enabled, but no crash: the hook lives without settings."""
-    from clacoto_path import clacoto_path_plugin_enabled
+    from clacoto.clacoto.clacoto_extensions import clacoto_plugin_enabled as clacoto_path_plugin_enabled
 
     home = tmp_path / 'home'
     (home / '.claude').mkdir(parents=True)

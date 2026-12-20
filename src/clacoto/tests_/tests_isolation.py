@@ -489,6 +489,28 @@ pytest_terminal_summary = tests_isolation_terminal_summary
 pytest_cmdline_main = tests_isolation_cmdline_main
 
 
+def tests_isolation_basetemp(request) -> str:
+    """The run's basetemp with a trailing separator, '' when the session has no temp tree yet.
+
+    Search: run basetemp for the per-test sweeps, temp tree root detection for cache purge
+
+    The one place the plugin asks "what does the run own on disk": the module sweep and the
+    scoped cache purge both key on it, and a session without a usable temp factory answers ''
+    (the sweeps then take their strict branch: evict everything keyed by a path, clear everything
+    declared scoped — doubt is the reason to clear, never to keep). The path is given as the
+    factory reports it — the module sweep compares against where modules were really loaded from,
+    a scoped cache resolves the root itself before matching its resolved keys.
+    """
+    factory = getattr(request.config, '_tmp_path_factory', None)
+    if factory is None:
+        return ''
+    try:
+        return str(Path(factory.getbasetemp())) + os.sep
+    except (OSError, AttributeError):
+        return ''
+
+
+
 def _tests_isolation_retention_defaults(config) -> None:
     """The strict tmp_path retention every suite carrying the plugin inherits: one session kept,
     and only the failed tests' dirs.
@@ -709,7 +731,7 @@ def _clacoto_module_cache(request):
     patch a stale object while the code under test re-imports a fresh one.
     """
     yield
-    root = _tests_isolation_basetemp(request)
+    root = tests_isolation_basetemp(request)
     if not root:
         return
     for name, module in list(sys.modules.items()):
@@ -719,25 +741,6 @@ def _clacoto_module_cache(request):
             del sys.modules[name]
 
 
-def _tests_isolation_basetemp(request) -> str:
-    """The run's basetemp with a trailing separator, '' when the session has no temp tree yet.
-
-    Search: run basetemp for the per-test sweeps, temp tree root detection for cache purge
-
-    The one place the plugin asks "what does the run own on disk": the module sweep and the
-    scoped cache purge both key on it, and a session without a usable temp factory answers ''
-    (the sweeps then take their strict branch: evict everything keyed by a path, clear everything
-    declared scoped — doubt is the reason to clear, never to keep). The path is given as the
-    factory reports it — the module sweep compares against where modules were really loaded from,
-    a scoped cache resolves the root itself before matching its resolved keys.
-    """
-    factory = getattr(request.config, '_tmp_path_factory', None)
-    if factory is None:
-        return ''
-    try:
-        return str(Path(factory.getbasetemp())) + os.sep
-    except (OSError, AttributeError):
-        return ''
 
 
 @pytest.fixture(autouse=True)
@@ -1231,6 +1234,6 @@ def _clacoto_tests_memory_guard(request):
     """
     rss0 = _tests_isolation_rss_mib()
     yield
-    tests_isolation_cache_reset(basetemp=_tests_isolation_basetemp(request))
+    tests_isolation_cache_reset(basetemp=tests_isolation_basetemp(request))
     _tests_isolation_malloc_trim()
     _tests_isolation_mem_record(request.node.nodeid, _tests_isolation_rss_mib() - rss0)

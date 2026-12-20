@@ -48,6 +48,8 @@ what `cct status` (`clacoto.clacoto.clacoto_versions`) prints so a mismatch is n
 """
 import importlib
 import importlib.metadata
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -60,6 +62,20 @@ CLACOTO_EXTENSIONS_CONTRACT = 1
 # The base version for a checkout/submodule that is not pip-installed (keep in sync with
 # pyproject.toml). A pip install reports its own version through importlib.metadata.
 CLACOTO_BASE_VERSION = '0.1.82'
+
+# Where Claude Code stores the «plugin is enabled» decision and the plugin installations
+# registry. The plugin-mode helpers live in the core (rule 6: the universal tools know no
+# plugins; rule 8: the plugin registry is core state).
+CLAUDE_SETTINGS_DIR_ENV = 'CLAUDE_CONFIG_DIR'
+CLAUDE_SETTINGS_PROJECT = ('.claude/settings.json', '.claude/settings.local.json')
+_CLAUDE_SETTINGS_TRUE = ('1', 'true', 'yes', 'on')
+_PLUGIN_ENABLED = {}          # decision cache: settings do not change during a run
+_PLUGIN_INSTALLS_DIR = 'plugins'
+_PLUGIN_INSTALLED_FILE = 'installed_plugins.json'
+_PLUGIN_MANIFEST = '.claude-plugin/plugin.json'
+_DEPENDS_ON = 'clacoto'
+_PLUGIN_FLOORS = {}           # floor-search cache: home -> [(name, floor)]
+_PLUGIN_FLOOR_LABELS = ('hooks', 'scripts', 'harness')
 
 
 def clacoto_extensions() -> list:
@@ -165,6 +181,163 @@ def clacoto_extensions_usage_signal_providers() -> list:
     except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_path)
         pass
     return rows
+
+
+
+def clacoto_plugin_enabled(name, cwd=None, home=None) -> bool:
+    """Whether the plugin `name` is enabled in the Claude Code settings — by the directory name, without plugin names.
+
+    Search: is the plugin enabled in settings, which plugins are enabled in settings.json, plugin enabled by directory name
+
+    Places, in increasing priority: the user's `~/.claude/settings.json` (the directory can be
+    reassigned via `CLAUDE_CONFIG_DIR`), then the project's `.claude/settings.json` and
+    `.claude/settings.local.json` — the project overrides the user. The key —
+    `enabledPlugins`, a name of the form `<name>@<anything>`; a value from a later place
+    overrides an earlier one, an explicit false turns it off. The key is not found anywhere — disabled.
+
+    Args:
+        name: plugin name — the part of the registry key before `@`.
+        cwd: project whose settings to inspect; empty — the current directory.
+        home: home whose settings to inspect; empty — `$HOME`.
+
+    Returns:
+        bool: whether the plugin is enabled by the settings.
+    """
+    try:
+        here = str(cwd) if cwd else os.getcwd()
+    except OSError:                       # directory is gone — the home decision remains
+        here = ''
+    key = (str(name), here, str(home) if home else '')
+    if key in _PLUGIN_ENABLED:
+        return _PLUGIN_ENABLED[key]
+    config = os.environ.get(CLAUDE_SETTINGS_DIR_ENV, '').strip()
+    files = [os.path.join(config or os.path.join(str(home) if home else
+                                                 os.path.expanduser('~'), '.claude'),
+                          'settings.json')]
+    if here:
+        files.extend(os.path.join(here, *rel.split('/')) for rel in CLAUDE_SETTINGS_PROJECT)
+    state = False
+    for setting in files:
+        try:
+            with open(setting, encoding='utf-8', errors='replace') as fh:
+                plugins = json.load(fh).get('enabledPlugins')
+        except (OSError, ValueError, AttributeError):     # no file / not JSON / not a dictionary
+            continue
+        if not isinstance(plugins, dict):
+            continue
+        prefix = f'{name}@'
+        for one, value in plugins.items():
+            if str(one).startswith(prefix):
+                state = (value is True or
+                         (isinstance(value, str) and value.strip().lower()
+                          in _CLAUDE_SETTINGS_TRUE))
+    _PLUGIN_ENABLED[key] = state
+    return state
+
+
+def clacoto_plugin_registry_entries(home: str) -> list:
+    """`(name, installPath)` pairs from the installations registry: key `<name>@<marketplace>`, value — a list of records or a single record.
+
+    Search: plugin install entries, installed plugins registry pairs, plugin installation paths.
+    """
+    return [(name, install) for name, install, *_ in clacoto_plugin_registry_records(home)]
+
+
+def clacoto_plugin_registry_records(home: str) -> list:
+    """`(name, installPath, version, lastUpdated, installedAt)` per registry record, in registry order.
+
+    Search: plugin install records version stamps, newest registry record fields.
+
+    The rich sibling of `clacoto_plugin_registry_entries`: the fields that mark WHICH installation is the
+    newest. A cache holds several versions of a plugin and the registry can list more than one
+    record per name; a reader that wants the installed truth takes the newest record by name.
+    Absent or non-string fields read as ''.
+    """
+    base = os.environ.get(CLAUDE_SETTINGS_DIR_ENV) or os.path.join(home, '.claude')
+    try:
+        with open(os.path.join(base, _PLUGIN_INSTALLS_DIR, _PLUGIN_INSTALLED_FILE), encoding='utf-8') as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    rows = data.get('plugins') if isinstance(data, dict) else None
+    if not isinstance(rows, dict):
+        rows = data if isinstance(data, dict) else {}   # a flat dictionary of keys is also accepted
+    out = []
+    for key, value in rows.items():
+        if not isinstance(key, str) or '@' not in key:
+            continue
+        for entry in (value if isinstance(value, list) else [value]):
+            if isinstance(entry, dict) and isinstance(entry.get('installPath'), str) and entry['installPath']:
+                extra = [entry.get(field) if isinstance(entry.get(field), str) else ''
+                         for field in ('version', 'lastUpdated', 'installedAt')]
+                out.append((key.split('@', 1)[0], entry['installPath'], *extra))
+    return out
+
+
+def clacoto_plugin_depends_on(install_path: str) -> bool:
+    """Whether the plugin manifest `.claude-plugin/plugin.json` lists a dependency on clacoto.
+
+    Search: plugin depends on clacoto, plugin manifest dependency check, clacoto dependency name.
+
+    The dependency — a string (`clacoto` or `clacoto@<marketplace>`) or an object with a `name`
+    field of the same kind; a dictionary of dependencies is accepted by its keys.
+    """
+    try:
+        with open(os.path.join(install_path, _PLUGIN_MANIFEST), encoding='utf-8') as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    deps = data.get('dependencies') if isinstance(data, dict) else None
+    if isinstance(deps, dict):
+        deps = list(deps)
+    if not isinstance(deps, (list, tuple)):
+        return False
+    for dep in deps:
+        name = dep if isinstance(dep, str) else (dep.get('name') if isinstance(dep, dict) else None)
+        if isinstance(name, str) and (name == _DEPENDS_ON or name.startswith(_DEPENDS_ON + '@')):
+            return True
+    return False
+
+
+def clacoto_plugin_floors(home=None) -> list:
+    """All floors of installed plugins: `(name, floor)` for those that depend on clacoto.
+
+    Search: floors of installed plugins, plugin hooks scripts directories, plugin floors from the installations registry
+
+    The installations registry — `<settings dir>/plugins/installed_plugins.json` (the directory is configurable
+    via `CLAUDE_CONFIG_DIR`); key `<name>@<marketplace>`, value — a list of records by scopes or a
+    single record. The installation directories `hooks/` and `scripts/` count as floors — the ones that exist in it,
+    if the `.claude-plugin/plugin.json` manifest lists a dependency on clacoto (`clacoto`,
+    `clacoto@<marketplace>`, or an object with a `name` field). One plugin gives several pairs — one per
+    floor directory. The former `harness/` is accepted for one more release as a fallback floor.
+
+    Whether it is enabled does not enter here; `clacoto_plugin_floor_dirs` filters the enabled ones.
+    The search is cached per process.
+    """
+    key = home if home is not None else os.path.expanduser('~')
+    if key not in _PLUGIN_FLOORS:
+        floors = []
+        for name, install in clacoto_plugin_registry_entries(key):
+            if not clacoto_plugin_depends_on(install):
+                continue
+            for label in _PLUGIN_FLOOR_LABELS:
+                floor = os.path.join(install, label)
+                if os.path.isdir(floor):
+                    floors.append((name, os.path.abspath(floor)))
+        _PLUGIN_FLOORS[key] = floors
+    return _PLUGIN_FLOORS[key]
+
+
+def clacoto_plugin_floor_dirs(home=None) -> list:
+    """The floors of enabled plugins, in registry order.
+
+    Search: enabled plugin floor directories, plugin floors on the path, plugin-mode roots.
+
+    The core asks for these when it needs the enabled plugin floors (shadow checks, path roots);
+    a disabled plugin gives no floor here. The universal `clacoto_path` knows no plugins.
+    """
+    return [floor for name, floor in clacoto_plugin_floors(home)
+            if clacoto_plugin_enabled(name)]
 
 
 def _provider_row(name: str, mode: str, ref: str) -> dict:

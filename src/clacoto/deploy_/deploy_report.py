@@ -25,7 +25,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 DEPLOY_PRECHECK_ORDER = ('conventions',
                          'cyrillic', 'lint', 'debt', 'env', 'alias', 'docs', 'isolation', 'api',
                          'lock',
-                         'layers', 'eco', 'channels', 'surface',
+                         'layers', 'eco', 'channels', 'surface', 'tools_face',
                          'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'conflict', 'private',
                          'commits', 'plugin', 'hooks', 'memory')

@@ -89,7 +89,7 @@ month that was two different documents with one name.
 | `datetime_rules.md` | Datetime Rules — time and time zones |
 | `db_sync.md` | Db sync — database comparison, migration rehearsal, SQL building |
 | `deploy_integrate.md` | Deploy Integrate — the integration loop in one command |
-| `deploy_precheck.md` | Deploy Precheck — twenty-seven checks of what leaves for prod |
+| `deploy_precheck.md` | Deploy Precheck — twenty-eight checks of what leaves for prod |
 | `deploy_rules.md` | Deploy Rules — Blue-Green deploy |
 | `deploy_sha.md` | Static deploy to surge and the hash check |
 | `dictionary_spell_check_ru.md` | Dictionary Spell Check RU — typos in prose via the system dictionary |

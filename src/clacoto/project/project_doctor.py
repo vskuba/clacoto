@@ -287,6 +287,11 @@ def project_doctor_shadowing(root: str = '.') -> DoctorCheck:
         roots = [str(root), *[str(one) for one in clacoto_tool_dirs(root)]]
         roots.append(str(clacoto_path.clacoto_path_layer_root()))
         roots += clacoto_path.clacoto_path_topic_dirs()
+        try:
+            from clacoto.clacoto.clacoto_extensions import clacoto_plugin_floor_dirs
+            roots += clacoto_plugin_floor_dirs()
+        except ImportError:
+            pass
         rows = clacoto_path.clacoto_path_conflicts(roots)
         if not rows:
             return True, 'the merge is clean'

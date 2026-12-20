@@ -229,18 +229,18 @@ def _render_via_console(exe_name: str, model: dict, path: str = '') -> str:
 def _plugin_sidecars() -> list:
     """`(install_path, sidecar_data)` for every enabled installed plugin with a readable renderer sidecar.
 
-    The registry and the enabled decision are the `clacoto_path` helpers (the same ones the
-    sections seam and the plugin floors read) — a wheel ships no `clacoto_path`, so the import
-    is failure-soft: no plugin mode.
+    The registry and the enabled decision are the core plugin helpers (the same ones the
+    sections seam and the plugin floors read).
     """
     try:
-        from clacoto_path import (_plugin_depends_on_clacoto,  # noqa: PLC0415 — the plugin-mode seam
-                                  _plugin_install_entries, clacoto_path_plugin_enabled)
+        from clacoto.clacoto.clacoto_extensions import (  # noqa: PLC0415 — the plugin-mode seam
+            clacoto_plugin_depends_on, clacoto_plugin_enabled,
+            clacoto_plugin_registry_entries)
     except ImportError:
         return []
     out, seen = [], set()
     try:
-        entries = _plugin_install_entries(os.path.expanduser('~'))
+        entries = clacoto_plugin_registry_entries(os.path.expanduser('~'))
     except Exception:                                   # noqa: BLE001 — a broken registry is "no plugins"
         return []
     for name, install in entries:
@@ -248,7 +248,7 @@ def _plugin_sidecars() -> list:
             continue
         seen.add(install)
         try:
-            if not _plugin_depends_on_clacoto(install) or not clacoto_path_plugin_enabled(name):
+            if not clacoto_plugin_depends_on(install) or not clacoto_plugin_enabled(name):
                 continue
             with open(os.path.join(install, CLACOTO_STATS_RENDERER_SIDECAR), encoding='utf-8') as fh:
                 data = json.load(fh)

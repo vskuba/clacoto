@@ -368,15 +368,16 @@ def _dependent_src_dirs(root) -> list:
 def _dependent_plugin_roots() -> list:
     """The install paths of installed enabled clacoto-dependent plugins (plugin mode); failure-soft."""
     try:
-        from clacoto_path import (_plugin_depends_on_clacoto,  # noqa: PLC0415 — the plugin-mode seam
-                                  _plugin_install_entries, clacoto_path_plugin_enabled)
-        entries = _plugin_install_entries(os.path.expanduser('~'))
-    except Exception:  # noqa: BLE001 — no clacoto_path (a wheel) or a broken registry: no plugin mode
+        from clacoto.clacoto.clacoto_extensions import (  # noqa: PLC0415 — the plugin-mode seam
+            clacoto_plugin_depends_on, clacoto_plugin_enabled,
+            clacoto_plugin_registry_entries)
+        entries = clacoto_plugin_registry_entries(os.path.expanduser('~'))
+    except Exception:  # noqa: BLE001 — a broken registry: no plugin mode
         return []
     out = []
     for name, install in entries:
         try:
-            if not _plugin_depends_on_clacoto(install) or not clacoto_path_plugin_enabled(name):
+            if not clacoto_plugin_depends_on(install) or not clacoto_plugin_enabled(name):
                 continue
             root = Path(install).resolve()
         except Exception:  # noqa: BLE001 — one plugin's failure degrades alone
