@@ -160,12 +160,14 @@ def _changes_git_file(path: Path):
 
 
 def _changes_module_file(key: str, cwd: str = ''):
-    """The file a run key names: the layer/plugin floors answer first, then the tool's own project.
+    """The file a run key names: the tool's own project roots first, then the layer floors.
 
     Search: resolve run key to module file, project tool file lookup.
 
     A key is a module address (`tool_.tool_find`) or a function address (`tool_find.tool_find`):
     the last segment is tried as the function too. None — no file answers (the caller skips it).
+    A project tool lives under `.clacoto/tools`, `.clacoto`, or the legacy roots — the project's
+    tool directories, not the project root itself, are the cores the module resolver reads.
     """
     try:
         from clacoto_path import clacoto_path_module_path  # noqa: PLC0415 — the layout seam
@@ -175,6 +177,11 @@ def _changes_module_file(key: str, cwd: str = ''):
     if cwd:
         top = _changes_repo_root(Path(cwd))
         if top is not None:
+            try:
+                from clacoto.project.project import clacoto_tool_dirs  # noqa: PLC0415
+                roots.extend(str(one) for one in clacoto_tool_dirs(top))
+            except Exception:                # noqa: BLE001 — project resolution is failure-soft
+                pass
             roots.append(str(top))     # a project tool lives in its own repository first
     roots.append(None)                 # then the layer checkout and the plugin floors
     for core in roots:

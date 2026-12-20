@@ -99,6 +99,22 @@ def test_create_maturity_honours_the_threshold_settings():
     assert C.config_retro_matured_create({'occurrences': 5, 'sessions': 2, 'days': 1})
 
 
+def test_improve_maturity_needs_three_shows_and_honours_the_setting():
+    """A shown-not-run improve matures at three occurrences; the setting raises the bar."""
+    assert not C.config_retro_matured_improve({'occurrences': 2})
+    assert C.config_retro_matured_improve({'occurrences': 3})
+    assert config_setting_set({'loop.improve_min_occurrences': 5})['ok']
+    assert not C.config_retro_matured_improve({'occurrences': 4})
+    assert C.config_retro_matured_improve({'occurrences': 5})
+
+
+def test_archive_days_defaults_to_thirty_and_honours_the_setting():
+    """The archive window is the 30-day default and follows its setting."""
+    assert C.config_retro_archive_days() == 30
+    assert config_setting_set({'loop.archive_days': 45})['ok']
+    assert C.config_retro_archive_days() == 45
+
+
 
 def _channels(value):
     assert config_setting_set({'retro.channels': value})['ok']

@@ -226,17 +226,23 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
     The rows every report call must pass so the topic gate judges against what the machine's
     search actually indexes: the project's own tool roots, the installed extensions' floors,
     the shared layer — the one root resolver `tool_find_roots` (extra=`root` when the caller
-    names one). Records fold to one row per module, the first record's summary riding.
+    names one). `root` is a project root or a tool root: a project root expands to its real
+    tool directories (`.clacoto/tools` first), so the project's tools reach the gate too.
+    Records fold to one row per module, the first record's summary riding.
 
     Returns:
         list: `[{'module', 'summary', 'path'}]`; empty — the floor walk failed (an ungated
         report stays what it was: journal-only topics).
     """
+    from clacoto.project.project import clacoto_tool_dirs
     from clacoto.tool_.tool_catalog import tool_catalog_module_name
     from clacoto.tool_.tool_find_roots import tool_find_roots
 
+    extra = None
+    if root:
+        extra = [str(one) for one in clacoto_tool_dirs(root)] or [root]
     try:
-        bases, _skipped = tool_find_roots(extra=[root] if root else None)
+        bases, _skipped = tool_find_roots(extra=extra)
     except Exception:  # noqa: BLE001 — an unresolvable catalog leaves the report ungated
         return []
     out, seen = [], set()
@@ -303,9 +309,10 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
 
     Returns:
         dict: the versioned report `{version, generated, days, scope, jaccard, remove_days,
-        weights, finds, counts, decisions, ready_to_close, settled}`. `decisions` — active rows
-        (status `new`, including re-opened settled ones; rejected, hidden `later` and settled
-        rows dropped), each `{id, kind, key, title, status, weight, occurrences, sessions,
+        weights, archive_days, finds, counts, decisions, ready_to_close, settled, archived}`.
+        `decisions` — active rows
+        (status `new`, including re-opened settled ones; rejected, hidden `later`, archived and
+        settled rows dropped), each `{id, kind, key, title, status, weight, occurrences, sessions,
         projects, days, first_t, last_t, first, last, minutes, marks, evidence, nearest, suggest}`.
         `marks` — one `[t, project, who]` entry per piece of evidence (who: 0 the journal,
         1 a contributed signal): the stamps behind the row, so a renderer (the Retro section)
@@ -313,7 +320,8 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
         `ready_to_close` — accepted improve/fix rows quiet since their settle time (suggest
         `done`); `settled` — accepted (create awaiting its tool) and done rows. A settled row
         carries `settled_t`/`settled`/`settle_note`; a re-opened row carries `reopened: True`
-        and only post-settle evidence.
+        and only post-settle evidence. `archived` — active rows whose last signal is older than
+        `loop.archive_days`; they leave the active list and carry `archived_t`/`archived`.
     """
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_clusters
 
@@ -363,6 +371,16 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                                          weights, short_map))
     decisions.extend(_memory_decisions(now, weights, light, inventory))
     _apply_state(decisions, state, now, inventory, events, signals, weights, threshold, short_map)
+    from clacoto.config_.config_retro import config_retro_archive_days
+    archive_days = config_retro_archive_days()
+    for decision in decisions:
+        if decision.get('status') != 'new':
+            continue
+        last_t = float(decision.get('last_t') or 0)
+        if last_t and now - last_t >= archive_days * 86400:
+            decision['status'] = 'archived'
+            decision['archived_t'] = int(now)
+            decision['archived'] = _day(now)
     if not light:
         for decision in decisions:
             if decision['status'] != 'new':
@@ -376,11 +394,13 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     active = sorted((d for d in decisions if d['status'] == 'new'), key=rank)
     ready = sorted((d for d in decisions if d['status'] == 'ready_to_close'), key=rank)
     settled = sorted((d for d in decisions if d['status'] in ('accepted', 'done')), key=rank)
+    archived = sorted((d for d in decisions if d['status'] == 'archived'), key=rank)
     counts = _counts(active)
     counts['ready_to_close'] = len(ready)
     counts['accepted'] = sum(1 for d in settled if d['status'] == 'accepted')
     counts['done'] = sum(1 for d in settled if d['status'] == 'done')
     counts['settled'] = len(settled)
+    counts['archived'] = len(archived)
     finds = [e for e in events if e.get('kind') == 'find']
     # `days` in the contract is the window the events were loaded for; with no window asked (0 —
     # all time) it reports the span the journal actually covers, not a bare zero.
@@ -388,10 +408,11 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             'days': days or _days_span(events),
             'scope': scope, 'jaccard': threshold,
             'remove_days': remove_days, 'weights': weights,
+            'archive_days': archive_days,
             'finds': {'total': len(finds), 'weak': sum(1 for e in finds if e.get('weak')),
                       'zero': sum(1 for e in finds if not e.get('hits'))},
             'counts': counts, 'decisions': active,
-            'ready_to_close': ready, 'settled': settled}
+            'ready_to_close': ready, 'settled': settled, 'archived': archived}
 
 
 def tool_usage_decisions_state_path() -> Path:
@@ -599,6 +620,8 @@ def tool_usage_decisions_format(report: dict, top: int | None = None) -> str:
         head += f"; {counts['ready_to_close']} ready to close"
     if counts.get('settled'):
         head += f"; {counts['settled']} settled ({counts.get('done', 0)} done)"
+    if counts.get('archived'):
+        head += f"; {counts['archived']} archived"
     lines = [head + ':']
     if not decisions:
         lines.append('  none — no signal in the window')
@@ -633,6 +656,14 @@ def tool_usage_decisions_format(report: dict, top: int | None = None) -> str:
             lines.append(f"  {decision['id']}  {decision['kind']}  [{decision['status']}]"
                          f"  settled {decision.get('settled', '?')}"
                          f"  {decision.get('title') or decision['key']}{note}")
+    archived = report.get('archived', [])
+    if archived:
+        lines += ['', f"Archived: {counts.get('archived', 0)} with no new signal for "
+                      f"{report.get('archive_days', '?')} days (left the active list; new "
+                      "evidence returns them):"]
+        for decision in archived:
+            lines.append(f"  {decision['id']}  {decision['kind']}  archived "
+                         f"{decision.get('archived', '?')}  {decision.get('title') or decision['key']}")
     return '\n'.join(lines)
 
 
@@ -1162,6 +1193,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                 show_events.setdefault(key, []).append(event)
     reword_hits = {d.get('evidence', {}).get('search_journal', [{}])[0].get('best', {}).get('hit')
                    for d in by_key.values() if d['kind'] == TOOL_USAGE_DECISION_IMPROVE}
+    from clacoto.config_.config_retro import config_retro_matured_improve
     out = []
     for tool in inventory:
         if tool.get('project_owned') is False:
@@ -1185,7 +1217,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
             sessions = {str(e.get('session')) for e in rows if e.get('session')}
             projects = sorted({_project(e) for e in rows} - {''})
             last_t = max((e.get('t', 0) for e in rows), default=now)
-            out.append({'id': _decision_id(TOOL_USAGE_DECISION_IMPROVE, module),
+            decision = {'id': _decision_id(TOOL_USAGE_DECISION_IMPROVE, module),
                         'kind': TOOL_USAGE_DECISION_IMPROVE, 'key': module,
                         'title': f'{module} shown but never run', 'query': tool.get('summary', module),
                         'status': 'new', 'occurrences': shown[key], 'sessions': len(sessions),
@@ -1198,7 +1230,10 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                         'evidence': {'search_journal': [{'shown': shown[key], 'run': 0,
                                                          'sibling_runs': sib_runs, 'sibling_shown': sib_shown,
                                                          'summary': tool.get('summary', '')}]},
-                        'nearest': [], 'suggest': {}})
+                        'nearest': [], 'suggest': {}}
+            if not config_retro_matured_improve(decision):
+                continue
+            out.append(decision)
         elif days == 0 or days >= remove_days:
             age = _tool_age_days(str(tool.get('path') or ''), now)
             if age is not None and age < remove_days:
@@ -1571,6 +1606,9 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
         ran = any(e.get('kind') == 'run' and e.get('t', 0) > settle
                   and tool_usage_name_key(e.get('name', ''), short_map) == key for e in events)
         if not shows or ran:
+            return None
+        from clacoto.config_.config_retro import config_retro_matured_improve
+        if not config_retro_matured_improve({'occurrences': len(shows)}):
             return None
         stamps = [e.get('t', 0) for e in shows]
         sessions = {str(e.get('session')) for e in shows if e.get('session')}

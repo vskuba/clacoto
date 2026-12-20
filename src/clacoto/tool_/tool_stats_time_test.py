@@ -133,6 +133,10 @@ def test_cls_head_cuts_the_segments_keeps_the_rest():
     assert tool_stats_time_cls_head(
         {'command': "export CLACOTO_RETRO_OUT='x; y'; cd /x && toytask new y"}) \
         == 'toytask new y'
+    long_contract = 'x' * 1500
+    assert tool_stats_time_cls_head(
+        {'command': f"export CLACOTO_RETRO_OUT='{long_contract}'; fakeagent ask q"}) \
+        == 'fakeagent ask q'
     assert tool_stats_time_cls_head({'file_path': '/x/y.py'}, '/x/y.py') == '/x/y.py'   # fallback
     long_head = tool_stats_time_cls_head({'command': 'cd /x && ' + 'a ' * 300})
     assert len(long_head) == TOOL_STATS_TIME_CLS_HEAD_LEN

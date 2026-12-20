@@ -116,7 +116,7 @@ def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=
         events = tool_usage_load(days=1)
     bind_memo: dict = {}
     finds = [e for e in events
-             if str(e.get('kind') or '') == 'find' and str(e.get('tool') or '') == 'tool_find'
+             if str(e.get('kind') or '') == 'find'
              and str(e.get('query') or '').strip() and tool_usage_event_live(e)
              and _outcome_draft_under(e.get('cwd'), root, bind_memo)]
     if not finds:

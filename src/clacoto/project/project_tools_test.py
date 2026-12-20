@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -1700,13 +1701,18 @@ def _weak_journal(tmp_path):
     """A synthetic machine journal: weak searches of two projects about the sample tool's topic.
 
     The queries are on-topic to the project inventory (greet / person / name) so the topic gate
-    keeps the missing-tool cluster; a foreign-topic query is noise the decisions report drops."""
+    keeps the missing-tool cluster; a foreign-topic query is noise the decisions report drops.
+    The timestamps sit near now so the active decisions stay inside the 30-day archive window."""
     journal = tmp_path / 'usage.jsonl'
-    lines = [{'t': 100, 'kind': 'find', 'project': 'acme', 'session': 's1', 'cwd': str(tmp_path / 'acme'),
+    base = int(time.time()) - 1000
+    lines = [{'t': base, 'kind': 'find', 'project': 'acme', 'session': 's1',
+              'cwd': str(tmp_path / 'acme'),
               'query': 'greet a person by name', 'hits': [], 'n': 0, 'best': 0.0, 'weak': True},
-             {'t': 200, 'kind': 'find', 'project': 'acme', 'session': 's2', 'cwd': str(tmp_path / 'acme'),
+             {'t': base + 100, 'kind': 'find', 'project': 'acme', 'session': 's2',
+              'cwd': str(tmp_path / 'acme'),
               'query': 'greet a person', 'hits': [], 'n': 0, 'best': 0.1, 'weak': True},
-             {'t': 300, 'kind': 'find', 'project': 'other', 'session': 's3', 'cwd': str(tmp_path / 'other'),
+             {'t': base + 200, 'kind': 'find', 'project': 'other', 'session': 's3',
+              'cwd': str(tmp_path / 'other'),
               'query': 'greet a person by name', 'hits': [], 'n': 0, 'best': 0.0, 'weak': True}]
     journal.write_text('\n'.join(json.dumps(e, ensure_ascii=False) for e in lines), encoding='utf-8')
     return journal

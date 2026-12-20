@@ -142,7 +142,10 @@ def test_shown_not_run_improve_closes_on_a_post_settle_run(tmp_path):
     inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
     shown = _find(NOW - DAY, 'hello', hits=['demo_.demo_hello'], best=1.0)
     shown['weak'] = False
-    events = [shown, _run(NOW - 2 * DAY, 'demo_.demo_other', 0),
+    events = [shown,
+              _find(NOW - 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s2'),
+              _find(NOW - 3 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s3'),
+              _run(NOW - 2 * DAY, 'demo_.demo_other', 0),
               _run(NOW - 3 * DAY, 'demo_.demo_other', 0)]                 # a mature window
     improve = _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE)[0]
     assert improve['key'] == 'demo_.demo_hello'
@@ -156,11 +159,18 @@ def test_shown_not_run_improve_closes_on_a_post_settle_run(tmp_path):
     resolved = _report(ran, inventory, state=state, now=NOW + 2 * DAY)
     assert all(d['id'] != improve['id'] for d in resolved['decisions'] + resolved['ready_to_close'])
     assert tool_usage_decisions_decide(improve['id'], 'done', path=state_file, report=resolved)['ok']
-    # Fresh shows with no run since the settle re-open it.
+    # Fresh shows with no run since the settle re-open it once they reach the threshold; one or
+    # two shows are still a note (the absence claim is rebuilt from post-settle evidence only).
     shown_again = events + [_find(NOW + 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0)]
     reopened = _report(shown_again, inventory, state=state, now=NOW + 3 * DAY)
+    assert [d['id'] for d in reopened['ready_to_close']] == [improve['id']]
+    shown_thrice = events + [
+        _find(NOW + 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s4'),
+        _find(NOW + 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s5'),
+        _find(NOW + 3 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s6')]
+    reopened = _report(shown_thrice, inventory, state=state, now=NOW + 4 * DAY)
     row = next(d for d in reopened['decisions'] if d['id'] == improve['id'])
-    assert row['reopened'] is True and row['occurrences'] == 1
+    assert row['reopened'] is True and row['occurrences'] == 3
 
 
 def test_settled_id_is_stable_across_settle_and_reopen(tmp_path):

@@ -258,11 +258,13 @@ def tool_stats_time_cls_head(input_value, fallback: str = '') -> str:
     A session command names its real work AFTER its setup (`cd <scratchpad> && <subagent command> …`,
     `S=…; timeout 900 bin/cai …`); the display head (72 characters) hides it. The result is a
     classifier input, not a page value — only the display head is cached, so nothing longer ships.
+    Setup is cut before the cap: a long environment value (the retro contract is over a thousand
+    characters) must not hide the real command behind the 800-character working window.
     """
     command = input_value.get('command') if isinstance(input_value, dict) else None
     if not isinstance(command, str) or not command.strip():
         return fallback
-    text = ' '.join(command.split())[:2 * TOOL_STATS_TIME_CLS_HEAD_LEN]
+    text = ' '.join(command.split())
     for _ in range(8):                       # segments come in runs: cd A && B=1 && timeout 9 cmd
         before = text
         for pattern in (_TIME_CD_SEGMENT, _TIME_SETUP_SEGMENT, _TIME_ENV_SEGMENT,

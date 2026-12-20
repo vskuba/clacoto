@@ -541,7 +541,7 @@ def test_skip_case_insensitive_and_no_draft_noop(repo):
 
 def _find(query, t, cwd, hits=None, session='s1'):
     hits = hits if hits is not None else ['clacoto.demo_.demo_tool']
-    return {'kind': 'find', 'tool': 'tool_find', 'query': query, 't': t, 'session': session,
+    return {'kind': 'find', 'query': query, 't': t, 'session': session,
             'cwd': str(cwd), 'hits': hits, 'shown': hits}
 
 

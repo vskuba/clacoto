@@ -187,3 +187,25 @@ def config_retro_matured_create(decision: dict) -> bool:
     min_sessions = int(config_setting_get('loop.create_min_sessions', default=2))
     min_days = int(config_setting_get('loop.create_min_days', default=2))
     return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
+
+
+def config_retro_matured_improve(decision: dict) -> bool:
+    """Whether a shown-but-not-used IMPROVE candidate has reached its repetition threshold.
+
+    Search: improve decision maturity, shown not run threshold, improve candidate occurrences.
+    """
+    occurrences = int(decision.get('occurrences') or 0)
+    min_occurrences = int(config_setting_get('loop.improve_min_occurrences', default=3))
+    return occurrences >= min_occurrences
+
+
+def config_retro_archive_days() -> int:
+    """Days without a new signal before an active decision is archived.
+
+    Search: archive silent decisions, decision archive window, archive days setting.
+    """
+    try:
+        days = int(config_setting_get('loop.archive_days', default=30))
+    except (TypeError, ValueError):
+        days = 30
+    return max(days, 1)

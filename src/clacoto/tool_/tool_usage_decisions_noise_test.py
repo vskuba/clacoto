@@ -170,13 +170,15 @@ def test_under_run_family_keeps_shown_never_run():
     inventory = [{'module': 'release_.release_branch', 'summary': 'delete the branch'},
                  {'module': 'release_.release_', 'summary': 'release the package'}]
     events = [_find(NOW - DAY, 'release branch', hits=['release_.release_branch'], session='s1'),
+              _find(NOW - 2 * DAY, 'release branch', hits=['release_.release_branch'], session='s2'),
+              _find(NOW - 3 * DAY, 'release branch', hits=['release_.release_branch'], session='s3'),
               _find(NOW - DAY, 'release package', hits=['release_.release_'], session='s1'),
               _find(NOW - DAY, 'release package', hits=['release_.release_'], session='s2'),
               _find(NOW - DAY, 'release package', hits=['release_.release_'], session='s3'),
               _run(NOW - DAY, 'release_.release_', 0, session='s1'),
               _find(NOW - 2 * DAY, 'release package', hits=['release_.release_'], session='s2'),
               _find(NOW - 3 * DAY, 'release package', hits=['release_.release_'], session='s3')]
-    # siblings run 1 < shown 5 over a mature window: the family does not convert — a defect stands
+    # siblings run 1 < shown 7 over a mature window: the family does not convert — a defect stands
     improves = _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE)
     assert [d['key'] for d in improves] == ['release_.release_branch']
 

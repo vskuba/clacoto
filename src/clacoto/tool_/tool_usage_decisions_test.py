@@ -66,7 +66,10 @@ def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
     hello['weak'] = False                                   # a strong find that showed the tool
     inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'},
                  {'module': 'demo_.demo_idle', 'summary': 'idle'}]
-    events = [hello, _run(NOW - 2 * DAY, 'demo_.demo_other', 0),
+    events = [hello,
+              _find(NOW - 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s2'),
+              _find(NOW - 3 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s3'),
+              _run(NOW - 2 * DAY, 'demo_.demo_other', 0),
               _run(NOW - 3 * DAY, 'demo_.demo_other', 0)]   # a mature window: three distinct days
     report = _report(events, inventory)
     improve = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)
@@ -120,10 +123,47 @@ def test_idle_decisions_need_a_mature_window():
     thin = _report([shown], inventory)                                    # one day — no idle rows
     assert _by_kind(thin, TOOL_USAGE_DECISION_IMPROVE) == []
     assert _by_kind(thin, TOOL_USAGE_DECISION_REMOVE) == []
-    mature = _report([shown, _run(NOW - DAY, 'demo_.demo_other', 0),
+    mature = _report([shown,
+                      _find(NOW - DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s2'),
+                      _find(NOW - 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s3'),
+                      _run(NOW - DAY, 'demo_.demo_other', 0),
                       _run(NOW - 2 * DAY, 'demo_.demo_other', 0)], inventory)
     assert [d['key'] for d in _by_kind(mature, TOOL_USAGE_DECISION_IMPROVE)] == ['demo_.demo_hello']
     assert [d['key'] for d in _by_kind(mature, TOOL_USAGE_DECISION_REMOVE)] == ['demo_.demo_idle']
+
+
+def test_shown_not_run_improve_needs_the_configured_occurrences():
+    """Two shows are still a note; the third show makes the improve candidate."""
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
+    shows = [_find(NOW - DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session=f's{i}')
+             for i in range(1, 5)]
+    runs = [_run(NOW - 2 * DAY, 'demo_.demo_other', 0),
+            _run(NOW - 3 * DAY, 'demo_.demo_other', 0)]          # a mature window
+    assert _by_kind(_report(shows[:2] + runs, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
+    assert len(_by_kind(_report(shows[:3] + runs, inventory), TOOL_USAGE_DECISION_IMPROVE)) == 1
+    from clacoto.config_.config_setting import config_setting_set
+    assert config_setting_set({'loop.improve_min_occurrences': 4})['ok']
+    assert _by_kind(_report(shows[:3] + runs, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
+    assert len(_by_kind(_report(shows + runs, inventory), TOOL_USAGE_DECISION_IMPROVE)) == 1
+
+
+def test_silent_decisions_are_archived_after_the_configured_days():
+    """A create with no new signal for 30 days leaves the active list into archived."""
+    report = _report(_weak_pair())
+    create = _by_kind(report, TOOL_USAGE_DECISION_CREATE)[0]
+    assert report['archive_days'] == 30 and report['archived'] == []
+    fresh = _report(_weak_pair(), now=NOW + 27 * DAY)             # 29 days after the last signal
+    assert [d['id'] for d in _by_kind(fresh, TOOL_USAGE_DECISION_CREATE)] == [create['id']]
+    old = _report(_weak_pair(), now=NOW + 29 * DAY)               # 31 days after the last signal
+    assert _by_kind(old, TOOL_USAGE_DECISION_CREATE) == []
+    assert [d['id'] for d in old['archived']] == [create['id']]
+    assert old['counts']['archived'] == 1 and old['counts']['active'] == 0
+    assert old['archived'][0]['status'] == 'archived'
+    from clacoto.config_.config_setting import config_setting_set
+    assert config_setting_set({'loop.archive_days': 60})['ok']
+    kept = _report(_weak_pair(), now=NOW + 29 * DAY)
+    assert [d['id'] for d in _by_kind(kept, TOOL_USAGE_DECISION_CREATE)] == [create['id']]
+    assert kept['archived'] == []
 
 
 def test_shown_and_run_join_by_normalized_name():
