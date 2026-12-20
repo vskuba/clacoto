@@ -247,10 +247,13 @@ This is not a stub, but a working path. "I want to log in" does not find the pan
 word `login` is nowhere near it — but the map shows `uvicorn_panel`, and the second query already
 hits. **An honest "not found, here is the map" is cheaper than a confidently wrong answer.**
 
-From 06.12.2026 the weakness is measured by two numbers: the best coverage below `TOOL_FIND_WEAK`
-and the weight of the best finding below `TOOL_FIND_WEAK_WEIGHT` (10.0) — a family match with small
-coverage but real weight (for example, code_map on "node-type schema icon") is no longer declared
-weak, and "I want to log in" (weight 1.6) stays weak.
+The verdict is one law, not a constant per surface: the top hit's weight is compared with the
+settings `search.found_min_weight` (default 25.0) and `search.weak_min_weight` (default 0.0 — no
+weak band), over the coverage/lead rules `tool_find_score_confidence`. Below the weak floor the
+search is **not found** (`none`) — the hook prints `→ not found ⚠`, never a ✓; in the weak band
+(`0 < weak < found`) it is the yellow `?`; at or above the found floor the coverage and lead
+rules decide `confident` or `weak`. The hook, the journal, the statistics and outcome memory all
+read that one verdict, so the owner changes the threshold on Settings → "Search & memory".
 
 ## 6. Project search: your own modules on top of the shared layer
 

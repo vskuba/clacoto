@@ -74,11 +74,12 @@ from clacoto.clacoto.clacoto_alias import clacoto_alias_rows, clacoto_alias_warn
 from clacoto.tool_.tool_find_rerank import tool_find_rerank_choice, tool_find_rerank_text
 from clacoto.tool_.tool_find_score import (TOOL_FIND_CONFIDENT_COVERAGE, TOOL_FIND_CONFIDENT_MARGIN,
                                    TOOL_FIND_CONFIDENT_MIN_COVERAGE, TOOL_FIND_CONFIDENT_SOLO_MARGIN,
-                                   TOOL_FIND_CONFIDENT_WEIGHT, TOOL_FIND_CYRILLIC, TOOL_FIND_EN_ENDINGS,
+                                   TOOL_FIND_CYRILLIC, TOOL_FIND_EN_ENDINGS,
                                    TOOL_FIND_EN_MIN_ROOT, TOOL_FIND_ENDINGS, TOOL_FIND_MIN_ROOT,
                                    TOOL_FIND_RU_EN_FILE, TOOL_FIND_SELF, TOOL_FIND_SPLIT, TOOL_FIND_STOP,
-                                   TOOL_FIND_WEAK, TOOL_FIND_WEAK_WEIGHT, _is_test, _ru_en_map, _stem,
+                                   TOOL_FIND_WEAK, _is_test, _ru_en_map, _stem,
                                    _tokens, tool_find_score_confidence as tool_find_confidence,
+                                   tool_find_score_floor_verdict as tool_find_floor_verdict,
                                    tool_find_score_is_self as tool_find_is_self,
                                    tool_find_score_query_groups as tool_find_query_groups,
                                    tool_find_score_translate_ru as tool_find_translate_ru)
@@ -166,7 +167,10 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     `TOOL_FIND_FRAGMENT`. A synonym word from the table counts toward coverage with the
     multiplier `TOOL_FIND_SYNONYM` — the weak-coverage warning stays honest even with the
     refinement. So a query that matched by a single fragment honestly falls below
-    `TOOL_FIND_WEAK`, and the CLI prints a map instead of invented output.
+    `TOOL_FIND_WEAK`, and the CLI prints a map instead of invented output. The confident verdict
+    additionally needs the top weight at or above `search.found_min_weight` (default 25.0, the
+    one setting the hook, journal, statistics and outcome memory read); below it the answer is
+    `not found` — a weak band may be opened with `search.weak_min_weight`.
 
     ⚠ The match is lexical with a refinement: endings are stripped, words of a group from
     `tool_find_synonyms.txt` are called to help when exact kinship did not come out. A
@@ -248,27 +252,18 @@ def tool_find_score(query: str, records, limit: int = 0, root=None,
                            tests, extra=rows)
 
 
-def tool_find_weak(found: list[dict]) -> bool:
-    """Call the output weak: best coverage below `TOOL_FIND_WEAK` and no finding weighs enough.
+def tool_find_weak(found: list[dict], words: int = 0) -> bool:
+    """Whether the output is not a confident answer — the one verdict, not a second threshold.
 
-    Search: is the search output weak, best coverage below threshold, call the find result weak
+    Search: is the search output weak, below the found weight floor, call the find result weak
 
-    ⚠ A single moderate coverage is not yet a verdict: family matches (several functions of one
-    topic, each covering part of the query words) give coverage below the threshold, but the
-    weight of the top finding is then no worse than two name-field matches
-    (`TOOL_FIND_WEIGHT['name']` × 2 = 10) — such output is already an answer, and a map instead
-    of it only adds noise. Both thresholds sit in measured gaps (the bench and the journal):
-    coverage 0.8 between the weak fragment query (0.73) and the lowest strong row (0.82);
-    weight 10 between the weak query (6.18) and the lightest weight-saved strong row (11.47).
-
-    Findings with no `coverage` count as full coverage — the shared fallback path of the
-    project entry hands back local records shaped for the printer but not scored (there was
-    no corpus to score against), so their weight says nothing about coverage either; the
-    normal path scores them here, and they carry a real `coverage` like every other row.
+    This is `tool_find_score_confidence` with the top-hit weight floor from the settings
+    (`search.found_min_weight`, default 25.0): anything but `confident` — a weak band `?`, a
+    miss (no findings, or below the weak floor) — is `True`. Findings with no weight stay
+    `weak` (never a confident ✓ without a number).
     """
-    best = max((f.get('coverage', 1.0) for f in found), default=0.0)
-    top = max((f.get('weight', 0.0) for f in found), default=0.0)
-    return best < TOOL_FIND_WEAK and top < TOOL_FIND_WEAK_WEIGHT
+    verdict, _weight = tool_find_confidence(found, words=words)
+    return verdict != 'confident'
 
 
 def tool_find_semantic_needed(found: list[dict], forced: bool = False) -> bool:
@@ -805,7 +800,7 @@ def _tool_find_search(ns) -> None:
         print(block)
 
     best = max((f['coverage'] for f in found), default=0.0)
-    _log(query, found)
+    _log(query, found, verdict)
 
     if shown:
         print()
@@ -844,7 +839,7 @@ def _tool_find_search(ns) -> None:
     if rerank_line:
         print(rerank_line)
 
-    weak = tool_find_weak(found)
+    weak = verdict != 'confident'
     tool_find_journal_flat(query, found, rerank=choice, saved_recipe=saved, weak=weak,
                            cache=cache_flag, memory=memory['memory'])
 
@@ -856,13 +851,18 @@ def _tool_find_search(ns) -> None:
         print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
 
 
-def _log(query: str, found: list[dict]) -> None:
+def _log(query: str, found: list[dict], verdict: str = '') -> None:
     """A direct search — into the `tool_usage` statistics journal (project `tool_find`); the write never raises."""
     from clacoto.tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
     keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
     best = max((f.get('coverage', 0.0) for f in found), default=0.0)
+    top = float((found[0] if found else {}).get('weight') or 0.0)
+    if verdict not in ('confident', 'weak', 'none'):
+        verdict, _weight = tool_find_confidence(
+            found, words=len(tool_find_query_groups(query)))
     tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
-                   best=round(best, 2), weak=tool_find_weak(found), repo=Path.cwd().name)
+                   best=round(best, 2), weak=verdict != 'confident', verdict=verdict,
+                   top_weight=round(top, 2), repo=Path.cwd().name)
 
 
 def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | None:
@@ -889,7 +889,9 @@ def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | No
 
     result = tool_find_steps(query, roots=roots, search=search)
     for step in result['steps']:
-        _log(step['text'], step['found'])
+        verdict, _weight = tool_find_confidence(
+            step['found'], words=len(tool_find_query_groups(step['text'])))
+        _log(step['text'], step['found'], verdict)
     answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
         'One ranked list — `--flat`; there the words of neighbouring steps '
         'mix the ranking.')

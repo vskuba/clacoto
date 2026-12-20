@@ -159,11 +159,11 @@ def test_confident_step_shows_check_with_the_top_weight(tmp_path):
     _add(_journal(tmp_path), 'capture a page screenshot',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
          steps=[_step('capture a page screenshot', lexical='browser_capture_shot',
-                      weight=13.3, verdict='confident')])
+                      weight=30.0, verdict='confident')])
 
     lines = _text({'session_id': SESSION}).splitlines()
 
-    assert lines == ['Search: "capture a page screenshot" → browser_capture_shot ✓ (w 13.3)']
+    assert lines == ['Search: "capture a page screenshot" → browser_capture_shot ✓ (w 30)']
 
 
 def test_verdict_none_reads_nothing_found_without_a_check(tmp_path):
@@ -177,9 +177,10 @@ def test_verdict_none_reads_nothing_found_without_a_check(tmp_path):
     assert lines == ['Search: "zyx wvu query" — nothing found']
 
 
-def test_weak_verdict_asks_even_when_a_tool_was_chosen(tmp_path):
+def test_weak_verdict_asks_even_when_a_tool_was_chosen(tmp_path, monkeypatch):
     """The `weak` verdict turns the final `✓` into `?` even when the reranker chose a tool at a
     confident score: the mark tells the verdict of the finding, not the fact of a choice."""
+    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '2.0')
     _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
          steps=[_step('page screenshot', lexical='deposit_page', reranker='deposit_page',
                       score=0.9, weight=2.2, verdict='weak')])
@@ -187,6 +188,50 @@ def test_weak_verdict_asks_even_when_a_tool_was_chosen(tmp_path):
     lines = _text({'session_id': SESSION}).splitlines()
 
     assert lines == ['Search: "page screenshot" → deposit_page ? (w 2.2; 0.90)']
+
+
+def test_weight_below_the_floor_says_not_found_not_the_tool(tmp_path):
+    """The owner's 24.65: a stored confident verdict from an older floor is clamped to the current
+    setting — the line says "not found ⚠", names no tool as the answer, and still shows the weight."""
+    _add(_journal(tmp_path), 'headless chrome screenshot of a page with console errors',
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         steps=[_step('headless chrome screenshot of a page with console errors',
+                      lexical='web_drive_eval', reranker='web_drive_eval',
+                      score=0.9, weight=24.65, verdict='confident')])
+
+    lines = _text({'session_id': SESSION}).splitlines()
+
+    assert lines == ['Search: "headless chrome screenshot of a page with console errors" '
+                     '→ not found ⚠ (w 24.65; 0.90)']
+    assert 'web_drive_eval' not in lines[0] and '✓' not in lines[0]
+
+
+def test_weight_floor_follows_the_setting(tmp_path, monkeypatch):
+    """One setting is the source of truth: the same record reads found above the floor and not
+    found below it when the owner changes `search.found_min_weight`."""
+    _add(_journal(tmp_path), 'capture a page screenshot',
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         steps=[_step('capture a page screenshot', lexical='browser_capture_shot',
+                      reranker='browser_capture_shot', score=0.95, weight=30.0,
+                      verdict='confident')])
+
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '25.0')
+    assert '→ browser_capture_shot ✓ (w 30; 0.95)' in _text({'session_id': SESSION})
+
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '40.0')
+    assert '→ not found ⚠ (w 30; 0.95)' in _text({'session_id': SESSION})
+
+
+def test_weak_band_is_optional_and_comes_from_the_setting(tmp_path, monkeypatch):
+    """With the default 0.0 weak band a weight below the found floor is a miss; setting
+    `search.weak_min_weight` below it opens the yellow `?` band without touching the found floor."""
+    _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         steps=[_step('page screenshot', lexical='deposit_page', reranker='deposit_page',
+                      score=0.9, weight=10.0, verdict='weak')])
+
+    assert '→ not found ⚠ (w 10; 0.90)' in _text({'session_id': SESSION})
+    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '5.0')
+    assert '→ deposit_page ? (w 10; 0.90)' in _text({'session_id': SESSION})
 
 
 def test_legacy_record_without_kind_renders_as_chain(tmp_path):
@@ -330,6 +375,9 @@ def _journal_to_tmp(tmp_path, monkeypatch):
     """The journal and cursor directory — under tmp_path, the color is off: the home cache and ANSI pass by."""
     monkeypatch.setattr(journal, 'TOOL_FIND_JOURNAL_DIR', tmp_path)
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path / RECIPES))
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    monkeypatch.delenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', raising=False)
+    monkeypatch.delenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', raising=False)
     monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')     # text without ANSI: the lines are comparable
     monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', SESSION)
@@ -347,9 +395,11 @@ def _hook_env(tmp_path):
     is just the ordinary launch outside pytest.
     """
     env = {key: value for key, value in os.environ.items()
-           if key not in (journal.TOOL_FIND_JOURNAL_FILE_ENV, 'PYTEST_CURRENT_TEST')}
+           if key not in (journal.TOOL_FIND_JOURNAL_FILE_ENV, 'PYTEST_CURRENT_TEST',
+                          'CLACOTO_SEARCH_FOUND_MIN_WEIGHT', 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT')}
 
-    return {**env, 'HOME': str(tmp_path), gate.RECIPE_SHOW_COLOR_ENV: '0'}
+    return {**env, 'HOME': str(tmp_path), gate.RECIPE_SHOW_COLOR_ENV: '0',
+            'CLACOTO_SETTINGS_FILE': str(tmp_path / 'settings.json')}
 
 
 def _cursor(tmp_path, session):

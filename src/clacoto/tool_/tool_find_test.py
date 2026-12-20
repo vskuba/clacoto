@@ -845,7 +845,7 @@ def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
     """An ordinary call — a card with a counter, `--all` — the former list; the journal — over the whole list."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
-    calls = _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
+    calls = _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=30.0 - n)
                                              for n in range(5)]})
 
     tf_module.tool_find_main(['нужен', 'кэш'])
@@ -885,7 +885,7 @@ def test_cli_skips_semantic_and_hints_on_strong_card(monkeypatch, capsys):
     """A strong card: the top-up is not called at all — instead of a block, one hint line."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
-    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
+    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=30.0 - n)
                                       for n in range(5)]})
     asked = []
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
@@ -901,7 +901,7 @@ def test_cli_sem_and_all_force_semantic_on_strong_card(monkeypatch, capsys):
     """`--sem` and `--all` call the top-up even on a strong card; the hint is then out of place."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
-    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
+    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=30.0 - n)
                                       for n in range(5)]})
     asked = []
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
@@ -938,7 +938,7 @@ def test_cli_disabled_semantic_stays_out_of_sight(monkeypatch, capsys):
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     monkeypatch.setenv('TOOL_FIND_SEMANTIC', '0')
     # cyrillic-key: Russian query terms — fake-layer keys for the Russian query under test (data)
-    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=9.0 - n)
+    _cli_layer(monkeypatch, {'кэш': [_rec(f'k_{n}', f'k_/k_{n}.py', weight=30.0 - n)
                                       for n in range(5)]})
     asked = []
     monkeypatch.setattr(tf_module, 'tool_find_semantic_hits',
@@ -1029,10 +1029,10 @@ def test_synonym_table_reads_shipped_plus_learned_cache(tmp_path, monkeypatch):
 
 def test_margin_path_needs_a_real_lead():
     """A partial-coverage top stands alone only at a 1.5x lead — the 5% lead that once passed is doubt now: two guesses, not an answer."""
-    near = [_rec('widget_box', 'web_/widget_box.py', 7.0), _rec('widget_store', 'web_/widget_store.py', 5.0)]
+    near = [_rec('widget_box', 'web_/widget_box.py', 35.0), _rec('widget_store', 'web_/widget_store.py', 25.0)]
     near[0]['coverage'] = 0.6
     near[1]['coverage'] = 0.5
-    far = [near[0], _rec('widget_store', 'web_/widget_store.py', 4.0)]
+    far = [near[0], _rec('widget_store', 'web_/widget_store.py', 20.0)]
     far[1]['coverage'] = 0.5
     assert tf_module.tool_find_confidence(near)[0] == 'weak'       # 7.0 / 5.0 = 1.4 — under the line
     assert tf_module.tool_find_confidence(far)[0] == 'confident'   # 7.0 / 4.0 = 1.75 — alone
@@ -1040,9 +1040,9 @@ def test_margin_path_needs_a_real_lead():
 
 def test_margin_path_needs_half_the_query_words():
     """A top resting on less than half the query words never wears the check, however far it leads."""
-    half = [_rec('widget_box', 'web_/widget_box.py', 20.0)]
+    half = [_rec('widget_box', 'web_/widget_box.py', 100.0)]
     half[0]['coverage'] = 0.5
-    thin = [_rec('widget_box', 'web_/widget_box.py', 20.0)]
+    thin = [_rec('widget_box', 'web_/widget_box.py', 100.0)]
     thin[0]['coverage'] = 0.45
     assert tf_module.tool_find_confidence(half)[0] == 'confident'
     assert tf_module.tool_find_confidence(thin)[0] == 'weak'
@@ -1051,8 +1051,8 @@ def test_margin_path_needs_half_the_query_words():
 def test_single_word_query_is_decided_by_its_lead():
     """Every hit containing the single word of such a query covers it wholly — so the check there
     is earned by a 1.1x lead over the runner-up, not by the coverage."""
-    tied = [_rec('widget_box', 'web_/widget_box.py', 6.0), _rec('widget_store', 'web_/widget_store.py', 5.6)]
-    ahead = [tied[0], _rec('widget_store', 'web_/widget_store.py', 5.0)]
+    tied = [_rec('widget_box', 'web_/widget_box.py', 30.0), _rec('widget_store', 'web_/widget_store.py', 28.0)]
+    ahead = [tied[0], _rec('widget_store', 'web_/widget_store.py', 25.0)]
     assert tf_module.tool_find_confidence(tied, words=1)[0] == 'weak'        # within 10% — one guess twice written
     assert tf_module.tool_find_confidence(ahead, words=1)[0] == 'confident'  # 6.0 / 5.0 = 1.2 — the word chose it
     assert tf_module.tool_find_confidence(tied, words=2)[0] == 'confident'   # two words wholly covered — the cover speaks
@@ -1060,8 +1060,8 @@ def test_single_word_query_is_decided_by_its_lead():
 
 def test_widget_row_of_the_owner_example_is_not_confident():
     """'frobnicate the widget': the row matching only `widget` and leading by 5% once wore the check — now it is doubt."""
-    rows = [_rec('cloudflare_widget_box', 'web_/cloudflare_widget_box.py', 5.27),
-            _rec('widget_resize', 'web_/widget_resize.py', 5.1)]
+    rows = [_rec('cloudflare_widget_box', 'web_/cloudflare_widget_box.py', 26.35),
+            _rec('widget_resize', 'web_/widget_resize.py', 25.5)]
     for row in rows:
         row['coverage'] = 0.5
     assert tf_module.tool_find_confidence(rows, words=2)[0] == 'weak'
@@ -1175,7 +1175,7 @@ def _cli_layer(monkeypatch, by_word):
     return calls
 
 
-def _rec(name, where, weight=5.0):
+def _rec(name, where, weight=30.0):
     """A shared-layer hit record — the form `tool_find()` returns."""
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,

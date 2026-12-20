@@ -738,18 +738,17 @@ def _retro_nearest(query: str) -> str:
     """The nearest existing tool for an intent, by the shared ranker; '' when nothing is near.
 
     `tool_find_score` ranks the inventories with the SAME scorer `tool_find` uses — one ranker,
-    no second similarity engine. A top hit weighing at or above the search's own weak threshold
-    (or covering the query words at it) is a near tool: the candidate reads "improve <tool>".
+    no second similarity engine. The top hit must be a confident answer by `tool_find_weak` over
+    the one weight floor (`search.found_min_weight`): the candidate reads "improve <tool>".
     """
-    from clacoto.tool_.tool_find import TOOL_FIND_WEAK, TOOL_FIND_WEAK_WEIGHT  # noqa: PLC0415
+    from clacoto.tool_.tool_find import tool_find_query_groups, tool_find_weak  # noqa: PLC0415
     top = _retro_nearest_detail(query)[0:1]
     if not top:
         return ''
     try:
-        weight, coverage = float(top[0].get('weight') or 0), float(top[0].get('coverage') or 0)
-    except (TypeError, ValueError):
-        return ''
-    if weight < TOOL_FIND_WEAK_WEIGHT and coverage < TOOL_FIND_WEAK:
+        if tool_find_weak(top, words=len(tool_find_query_groups(query))):
+            return ''
+    except Exception:  # noqa: BLE001 — an unreadable floor leaves the candidate unnamed-but-new
         return ''
     return str(top[0].get('name') or '')
 

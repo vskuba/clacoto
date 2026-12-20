@@ -31,24 +31,27 @@ def test_verdict_zero_hits_is_a_miss():
     assert _tool_stats_search_verdict({}) == 'none'
 
 
-def test_verdict_old_event_by_score():
-    """An old event without a verdict is classified by its stored top score (best coverage)."""
-    assert _tool_stats_search_verdict({'hits': ['a'], 'best': 0.95}) == 'confident'
-    assert _tool_stats_search_verdict({'hits': ['a'], 'best': 0.4}) == 'weak'
-    assert _tool_stats_search_verdict({'hits': ['a'], 'top_score': 0.8}) == 'confident'
+def test_verdict_old_score_is_never_confident():
+    """An old event without a verdict keeps its stored coverage out of the verdict: there is no
+    second score floor, so a high `best` stays '?' (unknown) — never a confident ✓."""
+    assert _tool_stats_search_verdict({'hits': ['a'], 'best': 0.95}) == 'unknown'
+    assert _tool_stats_search_verdict({'hits': ['a'], 'best': 0.4}) == 'unknown'
+    assert _tool_stats_search_verdict({'hits': ['a'], 'top_score': 0.8}) == 'unknown'
 
 
-def test_verdict_old_scoreless_is_unknown_never_confident():
-    """An old event with neither verdict nor score stays '?' (unknown) — never a confident ✓."""
+def test_verdict_old_flag_is_weak_never_confident():
+    """An old event without a verdict uses its `weak` flag: true — weak, false — unknown (never ✓)."""
     assert _tool_stats_search_verdict({'hits': ['a']}) == 'unknown'
-    assert _tool_stats_search_verdict({'hits': ['a'], 'weak': True}) == 'unknown'
+    assert _tool_stats_search_verdict({'hits': ['a'], 'weak': True}) == 'weak'
 
 
 def test_searchlog_collapse_and_verdicts(tmp_path):
     """Identical queries collapse with a count; the verdict and tool ride in the item metadata."""
-    events = [_find('capture a page', ['web_.shot.cap'], best=0.95, shown=['cap'], t=NOW - 100),
-              _find('capture a page', ['web_.shot.cap'], best=0.95, shown=['cap'], t=NOW - 50),
-              _find('weak hit', ['x.y.z'], best=0.3, shown=['z'], t=NOW - 200),
+    events = [_find('capture a page', ['web_.shot.cap'], best=0.95, shown=['cap'], t=NOW - 100,
+                    verdict='confident'),
+              _find('capture a page', ['web_.shot.cap'], best=0.95, shown=['cap'], t=NOW - 50,
+                    verdict='confident'),
+              _find('weak hit', ['x.y.z'], best=0.3, shown=['z'], t=NOW - 200, verdict='weak'),
               _find('no match', [], best=0.0, t=NOW - 300)]
     model = _model(tmp_path, events)
     sea = next(s for s in model['sections'] if s['id'] == 'search')

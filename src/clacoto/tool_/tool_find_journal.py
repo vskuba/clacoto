@@ -298,14 +298,27 @@ def _journal_note(record: dict) -> None:
 def _step_of(step) -> dict:
     """One step of the record: nine choice fields; the extra — pass by, a missing field — empty (the record is read differently)."""
     step = step if isinstance(step, dict) else {}
+    verdict = str(step.get('verdict') or '')
+    if verdict not in ('confident', 'weak', 'none'):
+        score = _score_of(step.get('lexical_score'))
+        fallback = 'weak' if step.get('weak') else 'confident'
+        if score is None:
+            verdict = fallback
+        else:
+            try:
+                from clacoto.tool_.tool_find_score import tool_find_score_floor_verdict
+                verdict = tool_find_score_floor_verdict(score, fallback)
+            except Exception:                               # noqa: BLE001 — a record without a verdict must still be written
+                verdict = 'weak' if step.get('weak') else 'confident'
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
             'lexical_score': _score_of(step.get('lexical_score')),
             'reranker': _tool_name(step.get('reranker')), 'reranker_score': _score_of(step.get('reranker_score')),
             'reranker_none': bool(step.get('reranker_none')), 'affinity_moved': bool(step.get('affinity_moved')),
-            'weak': bool(step.get('weak')),
+            'weak': verdict != 'confident',
             # the verdict of the top hit — `tool_find_score_confidence` over the step's findings; a step
-            # built without it (an old caller) gets the honest half of it from the `weak` flag
-            'verdict': str(step.get('verdict') or ('weak' if step.get('weak') else 'confident')),
+            # built without one is clamped to the same weight floors, and a step without a weight keeps
+            # the honest half of it from the `weak` flag
+            'verdict': verdict,
             # search memory M3, M4: the result-cache status of the step ('hit' | 'miss') and the
             # memory it read ('trusted' | 'similar' | 'draft' | 'none'); an old caller without
             # them reads miss / none
@@ -318,11 +331,12 @@ def _chain_step(step) -> dict:
     found = step.get('found') or []
     top = found[0] if found and isinstance(found[0], dict) else {}
     rerank = step.get('rerank') if isinstance(step.get('rerank'), dict) else {}
+    verdict = _verdict_of(found, str(step.get('text') or ''))
     return {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
             'reranker_none': bool(rerank.get('none')), 'affinity_moved': bool(step.get('moved')),
-            'weak': bool(step.get('weak')), 'verdict': _verdict_of(found, str(step.get('text') or '')),
+            'weak': verdict != 'confident', 'verdict': verdict,
             'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none')}
 
 
@@ -331,11 +345,12 @@ def _flat_step(query: str, hits, rerank=None, weak=None, cache='miss', memory='n
     hits = [hit for hit in (hits or []) if isinstance(hit, dict)]
     top = hits[0] if hits else {}
     rerank = rerank if isinstance(rerank, dict) else {}
+    verdict = _verdict_of(hits, str(query or ''))
     return {'text': str(query or ''), 'lexical': _tool_name(top.get('name')),
             'lexical_score': _score_of(top.get('weight')),
             'reranker': _tool_name(rerank.get('head')), 'reranker_score': rerank.get('score'),
-            'reranker_none': bool(rerank.get('none')), 'affinity_moved': False, 'weak': bool(weak),
-            'verdict': _verdict_of(hits, str(query or '')),
+            'reranker_none': bool(rerank.get('none')), 'affinity_moved': False,
+            'weak': verdict != 'confident', 'verdict': verdict,
             'cache': str(cache or 'miss'), 'memory': str(memory or 'none')}
 
 

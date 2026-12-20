@@ -83,7 +83,7 @@ from clacoto.tool_.tool_stats_tests import (tool_stats_tests_coverage_collect,
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_LEGACY_BUCKET,
                                            TOOL_STATS_LAYER_BUCKET,
-                                           TOOL_STATS_OTHER_BUCKET, TOOL_STATS_SEARCH_CONFIDENT_SCORE,
+                                           TOOL_STATS_OTHER_BUCKET,
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_known_roots,
                                            _tool_stats_norm, _tool_stats_project_for_cwd,
@@ -456,9 +456,8 @@ TOOL_STATS_SLOT_WAIT_BORN = '2026-12-19'
 # Where the hook puts report files (`--html`/`--pdf` in the `/tool-stats` command).
 TOOL_STATS_REPORTS_DIR = f'{CLACOTO_DIR}/report'  # relative to the project root; a visible folder
 TOOL_STATS_REPORTS_ENV = 'TOOL_STATS_REPORTS_DIR'  # override from the environment or the project .env.local
-# The search-log verdict marks live in `tool_stats_base` (the threshold constant
-# TOOL_STATS_SEARCH_CONFIDENT_SCORE lives there with the shared helpers the collectors take);
-# `_tool_stats_search_verdict` below reads it.
+# The search-log verdict marks come from the search's own verdict (`search.found_min_weight`);
+# `_tool_stats_search_verdict` below reads the field and keeps no second score floor.
 
 # The HTML page belongs to a renderer extension (rule 6: the base discovers it through the
 # `clacoto.stats_renderer` group, it names none). When none is installed the base says plainly
@@ -1642,18 +1641,18 @@ def _tool_stats_search_verdict(event: dict) -> str:
     Search: search log verdict, confident weak none mark, classify a find hit confidence.
 
     A zero-hit search is a miss ('none'). When the event carries an explicit `verdict`
-    (confident/weak/none) it wins. Otherwise the stored top score (`top_score`, else the lexical
-    `best` coverage) decides: at or above TOOL_STATS_SEARCH_CONFIDENT_SCORE — confident, below —
-    weak. An old event with neither verdict nor score is 'unknown' (a yellow ?, never a ✓).
+    (confident/weak/none) it wins — the search wrote it through the one weight floor
+    (`search.found_min_weight`). An old event without a verdict and with no hits is already
+    `none`; with hits it is 'weak' when the old `weak` flag says so, otherwise 'unknown' (a
+    yellow ?, never a confident ✓). There is no second score floor here.
     """
     if not (event.get('hits') or []):
         return 'none'
     verdict = event.get('verdict')
     if verdict in ('confident', 'weak', 'none'):
         return verdict
-    score = event.get('top_score', event.get('best'))
-    if isinstance(score, (int, float)):
-        return 'confident' if score >= TOOL_STATS_SEARCH_CONFIDENT_SCORE else 'weak'
+    if event.get('weak'):
+        return 'weak'
     return 'unknown'
 
 
@@ -3610,7 +3609,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 tb.setdefault('tool_durs', {}).setdefault(key, []).append(round(sec, 2))
         elif kind == 'find':
             hits = {tool_usage_name_key(str(h)) for h in event.get('hits') or []}
-            zero = not hits
+            verdict = _tool_stats_search_verdict(event)
+            zero = not hits or verdict == 'none'
             followed = False
             if hits:
                 i = bisect.bisect_left(run_times, t)
@@ -3622,14 +3622,13 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             ov['searches'] = ov.get('searches', 0) + 1
             ov['searches_zero'] = ov.get('searches_zero', 0) + (1 if zero else 0)
             ov['searches_hits'] = ov.get('searches_hits', 0) + (0 if zero else 1)
-            ov['searches_weak'] = ov.get('searches_weak', 0) + (1 if event.get('weak') else 0)
+            ov['searches_weak'] = ov.get('searches_weak', 0) + (1 if verdict == 'weak' else 0)
             ov['searches_followed'] = ov.get('searches_followed', 0) + (1 if followed else 0)
             sb = _tool_stats_slot(data['search'], day, proj)
-            verdict = _tool_stats_search_verdict(event)
             sb['finds'] = sb.get('finds', 0) + 1
             sb['hits'] = sb.get('hits', 0) + (0 if zero else 1)
             sb['zero'] = sb.get('zero', 0) + (1 if zero else 0)
-            sb['weak'] = sb.get('weak', 0) + (1 if event.get('weak') else 0)
+            sb['weak'] = sb.get('weak', 0) + (1 if verdict == 'weak' else 0)
             sb['followed'] = sb.get('followed', 0) + (1 if followed else 0)
             # The console-style search log: one line per query (identical queries collapse client-side
             # with a ×N badge), newest first. The verdict drives the left mark — confident ✓, weak ?,

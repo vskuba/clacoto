@@ -159,5 +159,6 @@ def test_bench_cli_help_prints_usage(capsys):
 
 
 def _hit(name, coverage=0.9):
-    """A hit of the search-record shape: a name and coverage — the verdict needs nothing else."""
-    return {'kind': 'func', 'where': f'acme_/{name}.py', 'name': name, 'coverage': coverage}
+    """A hit of the search-record shape: a name, coverage and a weight above the found floor."""
+    return {'kind': 'func', 'where': f'acme_/{name}.py', 'name': name, 'coverage': coverage,
+            'weight': 30.0}

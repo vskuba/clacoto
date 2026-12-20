@@ -16,7 +16,7 @@ answers on the dev set from 62% to 72% (Clacoto) and from 76% to 94% (Acme).
 
 The top-up is called lazily: the index and the encoder cost the process about two seconds, so with
 a confident lexical output (`tool_find.tool_find_semantic_needed`: no fewer than
-`TOOL_FIND_SEMANTIC_HITS` findings and the best coverage not below `TOOL_FIND_WEAK`) it is not
+`TOOL_FIND_SEMANTIC_HITS` findings and the shared search verdict not weak) it is not
 called at all — instead of the block one line "by meaning — `--sem`" is printed. An explicit call is
 forced by the `--sem` flag (like `--all`).
 

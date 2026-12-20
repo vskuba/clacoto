@@ -46,13 +46,13 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert abs(record['t'] - time.time()) < 60          # the write time is not a string and not a date
     assert record['steps'][0] == {'text': 'check the rollout in prod', 'lexical': 'db_query',
                                   'lexical_score': 1.7, 'reranker': 'logs_rollout', 'reranker_score': 1.0,
-                                  'reranker_none': False, 'affinity_moved': False, 'weak': False,
-                                  'verdict': 'weak',      # weight 1.7 is below the confident floor
+                                  'reranker_none': False, 'affinity_moved': False, 'weak': True,
+                                  'verdict': 'none',      # weight 1.7 is below the weak/found floor
                                   'cache': 'miss', 'memory': 'none'}
     assert record['steps'][1]['reranker'] == 'logs_errors' and record['steps'][1]['affinity_moved'] is True
     assert record['steps'][2] == {'text': 'write a comment in Jira', 'lexical': None, 'lexical_score': None,
                                   'reranker': None, 'reranker_score': None,
-                                  'reranker_none': False, 'affinity_moved': False, 'weak': False,
+                                  'reranker_none': False, 'affinity_moved': False, 'weak': True,
                                   'verdict': 'none',      # no findings at all
                                   'cache': 'miss', 'memory': 'none'}
     assert record['cache'] == 'miss' and record['memory'] == 'none'   # record-level flags (M3)
@@ -73,7 +73,7 @@ def test_flat_record_is_one_step_holding_the_query():
     assert record['query'] == 'take a page screenshot'
     assert record['steps'] == [{'text': 'take a page screenshot', 'lexical': 'browser_capture_shot',
                                 'lexical_score': None, 'reranker': 'browser_capture_shot', 'reranker_score': 0.95,
-                                'reranker_none': False, 'affinity_moved': False, 'weak': False,
+                                'reranker_none': False, 'affinity_moved': False, 'weak': True,
                                 'verdict': 'weak',        # the fake top carries no weight — no reason to trust it
                                 'cache': 'miss', 'memory': 'none'}]
     assert record['saved_recipe'] is None                 # there was no recipe — null, not an empty dict
@@ -88,7 +88,7 @@ def test_reranker_that_believed_no_one_is_remembered():
     step, = journal.tool_find_journal_load()[0]['steps']
 
     assert step == {'text': 'something new', 'lexical': 'db_query', 'lexical_score': None, 'reranker': None,
-                    'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False, 'weak': False,
+                    'reranker_score': 0.05, 'reranker_none': True, 'affinity_moved': False, 'weak': True,
                     'verdict': 'weak', 'cache': 'miss', 'memory': 'none'}
 
 
@@ -100,7 +100,7 @@ def test_empty_flat_search_still_writes_its_query():
 
     assert record['steps'] == [{'text': 'an unclear query', 'lexical': None, 'lexical_score': None,
                                 'reranker': None, 'reranker_score': None,
-                                'reranker_none': False, 'affinity_moved': False, 'weak': False,
+                                'reranker_none': False, 'affinity_moved': False, 'weak': True,
                                 'verdict': 'none', 'cache': 'miss', 'memory': 'none'}]
 
 
@@ -118,8 +118,8 @@ def test_weak_search_is_remembered_as_a_miss():
 
 def test_one_word_query_reads_the_verdict_by_the_lead():
     """The journal counts the query's content words itself: the same rows read `weak` for a one-word query and `confident` for a two-word one — there the cover promises nothing, here it promises all."""
-    tied = [{'name': 'widget_box', 'weight': 6.0, 'coverage': 1.0},
-            {'name': 'widget_store', 'weight': 5.6, 'coverage': 1.0}]
+    tied = [{'name': 'widget_box', 'weight': 30.0, 'coverage': 1.0},
+            {'name': 'widget_store', 'weight': 28.0, 'coverage': 1.0}]
 
     journal.tool_find_journal_flat('widget', tied)
     journal.tool_find_journal_flat('widget box', tied)
@@ -128,6 +128,24 @@ def test_one_word_query_reads_the_verdict_by_the_lead():
 
     assert one['steps'][0]['verdict'] == 'weak'         # both hold `widget` wholly — one guess, twice written
     assert two['steps'][0]['verdict'] == 'confident'    # both words wholly covered — another matter
+
+
+def test_verdict_follows_the_weight_floor_setting(tmp_path, monkeypatch):
+    """The journal writes the verdict through the same settings the hook reads: raising
+    `search.found_min_weight` turns the same hit from confident to not found, and an explicit
+    weak band below it writes weak."""
+    hits = [{'name': 'browser_capture', 'weight': 10.0, 'coverage': 1.0}]
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '5.0')
+    journal.tool_find_journal_flat('capture a page screenshot', hits)
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '20.0')
+    journal.tool_find_journal_flat('capture a page screenshot', hits)
+    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', '5.0')
+    journal.tool_find_journal_flat('capture a page screenshot', hits)
+
+    low, high, band = journal.tool_find_journal_load()
+    assert low['steps'][0]['verdict'] == 'confident'
+    assert high['steps'][0]['verdict'] == 'none' and high['steps'][0]['weak'] is True
+    assert band['steps'][0]['verdict'] == 'weak' and band['steps'][0]['weak'] is True
 
 
 def test_step_fields_survive_junk():

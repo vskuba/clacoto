@@ -462,8 +462,9 @@ from `DSH_SESSION_ID` exactly as Claude Code's comes from `CLAUDE_CODE_SESSION_I
 
 ### 13.1. Missing tools — candidates
 
-A weak search (`weak`: the best coverage below `TOOL_FIND_WEAK`, the search did not trust its own
-output) used to be printed as a raw query list. Now `src/clacoto/tool_/tool_usage_weak.py` counts
+A weak search (`weak`: the shared verdict of `tool_find_score`, below the one weight floor
+`search.found_min_weight` and the coverage/lead rules, the search did not trust its own output)
+used to be printed as a raw query list. Now `src/clacoto/tool_/tool_usage_weak.py` counts
 and clusters them, and `cct usage` prints a **"Missing tools — candidates"** table instead:
 
 - normalization is the search's own folding: case, punctuation, Russian and English stop words

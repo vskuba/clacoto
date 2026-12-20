@@ -58,14 +58,16 @@ def test_flat_search_is_not_a_chain():
     assert all(b.get('assembled', 0) == 0 for d in data.values() for b in d.values())
 
 
-def test_step_verdict_score_and_unknown():
-    """A scoreless old step stays 'unknown' (never ✓); a low score is weak; no tool is a miss."""
-    steps = [_step('a', 'a_.a', score=0.9), _step('b', 'b_.b', score=0.3),
-             _step('c', 'c_.c'), _step('d', None)]
+def test_step_verdict_explicit_and_weak_flag():
+    """An explicit verdict wins; a low score is not a second verdict; an old `weak` flag is
+    weak, a scoreless step without it stays 'unknown' (never ✓), and no tool is a miss."""
+    steps = [_step('a', 'a_.a', verdict='confident'), _step('b', 'b_.b', verdict='weak'),
+             _step('c', 'c_.c', score=0.9, weak=False), _step('d', 'd_.d', score=0.3, weak=True),
+             _step('e', None)]
     imp = [_chain('q', steps, NOW - 100)]
     _data, items = tool_stats_recipes_collect([], imp, CWD, NOW)
     meta = next(iter(items['chains'].values()))
-    assert meta['verdicts'] == ['confident', 'weak', 'unknown', 'none']
+    assert meta['verdicts'] == ['confident', 'weak', 'unknown', 'weak', 'none']
 
 
 # ── Source 2: chains actually executed (the usage run source, like Tools) ──

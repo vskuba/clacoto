@@ -66,7 +66,8 @@ from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 # `_ru_en_map` and `_stem` are tool_find internals on purpose: the Cyrillic action test reuses the
 # dictionary and its stemming instead of growing a second Russian morphology here.
 from clacoto.tool_.tool_find import (TOOL_FIND_CYRILLIC, _ru_en_map, _stem,
-                                     tool_find, tool_find_semantic_needed, tool_find_weak)
+                                     tool_find, tool_find_query_groups, tool_find_semantic_needed,
+                                     tool_find_weak)
 from clacoto.tool_.tool_find_affinity import tool_find_affinity, tool_find_affinity_namespace, tool_find_affinity_pair
 from clacoto.tool_.tool_find_journal import tool_find_journal_chain
 from clacoto.tool_.tool_find_semantic import (tool_find_semantic_block_text, tool_find_semantic_hint,
@@ -272,8 +273,8 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
         dict: `steps` — the list of `{'text', 'variants', 'found', 'weak', 'seen', 'moved'}`:
         `found` — the step's findings, the first one chosen for the chain; `seen` — in how many
         wordings it surfaced; `moved` — affinity changed the step's first place; `weak` — the
-        step's output is weak by `tool_find_weak` (coverage below `TOOL_FIND_WEAK` and the top
-        finding's weight below `TOOL_FIND_WEAK_WEIGHT`) or there are no findings at all.
+        step's output is not confident by `tool_find_weak` (the shared weight floors and the
+        coverage/lead rules) or there are no findings at all.
 
     ⚠ The chain is chosen by brute force over the top-`TOOL_FIND_STEPS_CHOICE` of each step: on
     six steps that is 729 combinations — instant; towards dozens of steps the brute force does
@@ -293,7 +294,8 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
         pool, _ = _vote(variants, probe)
         read = tool_find_memory_read(text, bases)
         steps.append({'text': text, 'variants': variants, 'pool': pool,
-                      'weak': not pool or tool_find_weak([entry['record'] for entry in pool]),
+                      'weak': not pool or tool_find_weak([entry['record'] for entry in pool],
+                                                         words=len(tool_find_query_groups(text))),
                       'cache': tool_find_memory_cache_status(), 'memory': read['memory'],
                       'memory_read': read})
 
@@ -389,6 +391,8 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
         read = step.get('memory_read') or {'memory': step.get('memory') or 'none'}
         verdict, _weight = tool_find_confidence(step.get('found') or [],
                                                 words=len(tool_find_query_groups(query_text)))
+        step['verdict'] = verdict
+        step['weak'] = verdict != 'confident'
         lines.extend(tool_find_memory_lines(read, step.get('found') or [], verdict, bases))
 
         if not step['found']:
@@ -682,6 +686,7 @@ def _log(result: dict) -> None:
     ⚠ Without this the chain is invisible to the journal: `tool_find` writes the event only from its
     own CLI, and here it is called as a function. The write never throws.
     """
+    from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups
     from clacoto.tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_func_key, tool_usage_key, tool_usage_log
     for step in result['steps']:
         found = step.get('found', [])
@@ -689,8 +694,14 @@ def _log(result: dict) -> None:
         shown = [tool_usage_func_key(f) if f.get('kind') == 'func'
                  else tool_usage_key(f) or str(f.get('where') or '') for f in found]
         best = max((f.get('coverage', 0.0) for f in found), default=0.0)
+        top = float((found[0] if found else {}).get('weight') or 0.0)
+        verdict = step.get('verdict')
+        if verdict not in ('confident', 'weak', 'none'):
+            verdict, _weight = tool_find_confidence(
+                found, words=len(tool_find_query_groups(str(step.get('text') or ''))))
         tool_usage_log('find', 'tool_find_steps', query=step['text'], hits=keys, n=len(found),
-                       best=round(best, 2), weak=bool(step.get('weak')), repo=Path.cwd().name,
+                       best=round(best, 2), weak=verdict != 'confident', verdict=verdict,
+                       top_weight=round(top, 2), repo=Path.cwd().name,
                        shown=[s for s in shown if s])
 
 

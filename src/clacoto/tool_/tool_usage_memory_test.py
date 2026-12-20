@@ -98,8 +98,9 @@ def test_redundant_record_is_skipped_by_the_feed(proj):
                 if (d.get('memory') or {}).get('source') == 'other-tool']
 
 
-def test_redundancy_probe_marks_a_tool_that_already_ranks_confident(proj):
+def test_redundancy_probe_marks_a_tool_that_already_ranks_confident(proj, monkeypatch):
     """The Do tool already ranks confident for the queries: the full report marks the record redundant."""
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '5.0')
     query = 'render a widget by name'                  # the tool's own wording: a confident real hit
     intent = outcome_intent_id(query)
     store.outcome_store_trusted_save(proj, intent, _record(queries=[query]))
@@ -127,8 +128,9 @@ def test_search_words_are_english_and_mask_values(proj):
 # ── the one-command apply ──
 
 
-def test_apply_edits_the_search_line_probes_and_marks_redundant(proj):
+def test_apply_edits_the_search_line_probes_and_marks_redundant(proj, monkeypatch):
     """Apply edits the Search line, the probe finds the tool confident, the record turns redundant and fades."""
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '5.0')
     query = 'fuzzle the quokka widget'
     intent = outcome_intent_id(query)
     store.outcome_store_trusted_save(proj, intent, _record(queries=[query]))
@@ -347,8 +349,9 @@ def test_no_store_means_no_memory_decisions(tmp_path, monkeypatch):
     assert not [d for d in report['decisions'] if d.get('memory')]
 
 
-def test_usage_cli_apply_is_one_command(proj):
+def test_usage_cli_apply_is_one_command(proj, monkeypatch):
     """`cct usage --apply <id>` (project_tools_usage apply=): report → id → edit + probe + redundant."""
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '5.0')
     from clacoto.project.project_tools import project_tools_usage
     query = 'fuzzle the quokka widget'
     intent = outcome_intent_id(query)

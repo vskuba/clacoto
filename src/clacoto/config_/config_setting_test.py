@@ -303,6 +303,7 @@ def test_the_base_rows_are_the_seams_the_card_named():
     """The base rows: the original three seams and the tool-loop settings."""
     rows = {row.key: row for row in CLACOTO_SETTINGS_BASE}
     assert set(rows) == {'memory.similarity', 'tests.slots', 'report.refresh_s',
+                         'search.found_min_weight', 'search.weak_min_weight',
                          'retro.channels', 'loop.enabled', 'loop.ask_every',
                          'loop.daily_max', 'loop.min_weight', 'loop.quiet_hours',
                          'loop.create_min_occurrences', 'loop.create_min_sessions',
@@ -310,6 +311,12 @@ def test_the_base_rows_are_the_seams_the_card_named():
                          'loop.archive_days'}
     assert rows['memory.similarity'].env == 'CLACOTO_MEMORY_SIMILARITY'
     assert rows['memory.similarity'].default == 0.80
+    assert rows['search.found_min_weight'].env == 'CLACOTO_SEARCH_FOUND_MIN_WEIGHT'
+    assert rows['search.found_min_weight'].default == 25.0
+    assert rows['search.found_min_weight'].tab == 'memory'
+    assert rows['search.weak_min_weight'].env == 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT'
+    assert rows['search.weak_min_weight'].default == 0.0
+    assert rows['search.weak_min_weight'].tab == 'memory'
     assert rows['tests.slots'].tab == 'tests'
     assert rows['report.refresh_s'].env == 'CLACOTO_STATS_REFRESH'
     assert rows['report.refresh_s'].default == 900
@@ -326,6 +333,23 @@ def test_the_base_rows_are_the_seams_the_card_named():
     assert rows['loop.create_min_days'].default == 2
     assert rows['loop.improve_min_occurrences'].default == 3
     assert rows['loop.archive_days'].default == 30
+
+
+def test_search_weight_floors_follow_env_over_setting_over_default(tmp_path, monkeypatch):
+    """The two search verdict floors are one declaration in the registry and obey the store's
+    precedence: environment overrides a saved value, which overrides the declared default."""
+    _store(tmp_path, monkeypatch)
+    for name in ('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT'):
+        monkeypatch.delenv(name, raising=False)
+    assert config_setting_get('search.found_min_weight', env={}) == 25.0
+    assert config_setting_get('search.weak_min_weight', env={}) == 0.0
+    assert config_setting_set({'search.found_min_weight': 40.0, 'search.weak_min_weight': 5.0},
+                              who='test', env={})['ok']
+    assert config_setting_get('search.found_min_weight', env={}) == 40.0
+    assert config_setting_get('search.weak_min_weight', env={}) == 5.0
+    env = {'CLACOTO_SEARCH_FOUND_MIN_WEIGHT': '10', 'CLACOTO_SEARCH_WEAK_MIN_WEIGHT': '2'}
+    assert config_setting_get('search.found_min_weight', env=env) == 10.0
+    assert config_setting_get('search.weak_min_weight', env=env) == 2.0
 
 
 def _spy(seen, unused):

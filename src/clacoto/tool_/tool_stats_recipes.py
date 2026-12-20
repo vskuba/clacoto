@@ -50,7 +50,6 @@ from clacoto.tool_.recipe.tool_recipe_store import (TOOL_RECIPE_FOLDER, tool_rec
                                                     tool_recipe_store_saved,
                                                     tool_recipe_store_root_of)
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET,
-                                           TOOL_STATS_SEARCH_CONFIDENT_SCORE,
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_cwd_bucket, _tool_stats_norm,
                                            _tool_stats_project_for_cwd, _tool_stats_tool_label,
@@ -339,9 +338,9 @@ def _chain_step_tool(step: dict) -> str:
 def _chain_step_verdict(step: dict) -> str:
     """One chain step → 'confident' | 'weak' | 'none' | 'unknown' (the per-step mark).
 
-    An explicit `verdict` wins; a step with no tool is a miss ('none'); otherwise the reranker
-    score decides (at or above the search confident threshold — confident, below — weak), the
-    `weak` flag marks weak, and a scoreless old step stays 'unknown' (a yellow ?, never a ✓).
+    An explicit `verdict` wins; a step with no tool is a miss ('none'); an old step with the
+    `weak` flag is weak, and a scoreless old step without the flag stays 'unknown' (a yellow ?,
+    never a ✓) — the verdict comes from the one `search.found_min_weight`, no second floor.
     """
     step = step if isinstance(step, dict) else {}
     verdict = step.get('verdict')
@@ -349,9 +348,6 @@ def _chain_step_verdict(step: dict) -> str:
         return verdict
     if not _chain_step_tool(step):
         return 'none'
-    score = step.get('reranker_score')
-    if isinstance(score, (int, float)):
-        return 'confident' if score >= TOOL_STATS_SEARCH_CONFIDENT_SCORE else 'weak'
     if step.get('weak'):
         return 'weak'
     return 'unknown'

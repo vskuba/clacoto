@@ -67,7 +67,7 @@ if __package__ in (None, ''):
 from clacoto.project.project import clacoto_env_value
 from clacoto.project.project_files import project_files_index
 from clacoto.tool_.tool_find import (TOOL_FIND_CARD_TOP, TOOL_FIND_CYRILLIC, TOOL_FIND_ENTRY,
-                             TOOL_FIND_LIMIT, TOOL_FIND_WEAK, _roots, _roots_line, _run, tool_find,
+                             TOOL_FIND_LIMIT, _roots, _roots_line, _run, tool_find,
                              tool_find_card, tool_find_map, tool_find_map_text, tool_find_query_groups,
                              tool_find_score, tool_find_semantic_needed, tool_find_text, tool_find_weak)
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_FLOOR
@@ -338,7 +338,7 @@ class ToolFindProject(ABC):
         # When the shared layer did not answer, the reason is already named by the line above;
         # coverage on those records is the scorer's too — the warning reads it like any other.
         best = max((hit.get('coverage', 0.0) for hit in hits), default=0.0)
-        if tool_find_weak(hits):
+        if tool_find_weak(hits, words=len(tool_find_query_groups(query))):
             chart = tool_find_map(roots=self._roots_all(), warn=False)
             blocks.append(self._weak_note(query, best) + '\n\n' + tool_find_map_text(chart))
 
@@ -517,7 +517,7 @@ class ToolFindProject(ABC):
 
         from clacoto.tool_.tool_find_memory import tool_find_memory_cache_status
         tool_find_journal_flat(query, found, rerank=choice, saved_recipe=self._saved_recipe,
-                               weak=tool_find_weak(found),
+                               weak=tool_find_weak(found, words=len(tool_find_query_groups(query))),
                                cache=tool_find_memory_cache_status(), memory=self._memory)
 
     def _wrapped(self, result: dict, probe) -> dict:
@@ -638,17 +638,20 @@ class ToolFindProject(ABC):
         The journal project is `CLACOTO_NAME` (written by the `project_tools_main` dispatcher), and
         without it — the entry name: for an old `bin/<name>` the label stayed `<name>`.
         """
+        from clacoto.tool_.tool_find import tool_find_confidence
         from clacoto.tool_.tool_usage import (TOOL_USAGE_HITS, TOOL_USAGE_PROJECT_ENV,
                                       tool_usage_key, tool_usage_log)
         keys = list(dict.fromkeys(key for key in (tool_usage_key(hit) for hit in hits) if key))[:TOOL_USAGE_HITS]
-        # Quality by coverage — now the field of every record, the local rows included; a local
-        # finding that weighed into the top is not weak either.
+        # Quality by coverage — now the field of every record, the local rows included. The
+        # verdict is the shared one: the weight floor, coverage and lead, never a second rule.
         best = max((hit.get('coverage', 0.0) for hit in hits), default=0.0)
-        own = any(hit.get('local') for hit in hits)
+        top = float((hits[0] if hits else {}).get('weight') or 0.0)
+        verdict, _weight = tool_find_confidence(hits, words=len(tool_find_query_groups(query)))
         tool_usage_log('find', clacoto_env_value(TOOL_USAGE_PROJECT_ENV)
                        or os.path.basename(self.entry().split()[0]), query=query,
                        hits=keys, n=len(hits), best=round(best, 2),
-                       weak=best < TOOL_FIND_WEAK and not own)
+                       weak=verdict != 'confident', verdict=verdict,
+                       top_weight=round(top, 2))
 
     def _halves(self, query: str, cap: int) -> tuple[list[dict], list[dict], Exception | None]:
         """The two halves of the output: the project's own (`local()`) and the shared layer's — both scored.

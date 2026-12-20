@@ -351,7 +351,7 @@ def test_cyrillic_concessive_tail_stays_with_previous_step():
 # ————— voting and affinity —————
 
 def test_weak_flag_and_empty_step():
-    """A weak step output — coverage below TOOL_FIND_WEAK and weight below TOOL_FIND_WEAK_WEIGHT — is `weak`; an empty step is also `weak`."""
+    """A weak step output — below the shared weight floor/coverage rules — is `weak`; an empty step is also `weak`."""
     result = tool_find_steps('step one, then step two',
                              search=_search_by({'step one': [_rec('aa_one', coverage=0.2, weight=1.6)],
                                                 'step two': []}))
@@ -725,7 +725,7 @@ def _steps(*found_lists):
 # ————— substitutes —————
 
 
-def _rec(name, where='', kind='func', coverage=0.9, weight=7.0):
+def _rec(name, where='', kind='func', coverage=0.9, weight=30.0):
     """A record of the `tool_find` record kind: the needed fields, without the rest of the inventory."""
     return {'kind': kind, 'where': where or f'ns_/{name}.py', 'name': name,
             'summary': '', 'text': '', 'cli': False, 'subs': (),

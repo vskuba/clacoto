@@ -26,7 +26,6 @@ What lives here:
 * `_tool_stats_tool_label` — the readable tool label (consecutive duplicate path segments collapse);
 * `_tool_stats_quantile` — the nearest-rank quantile the Tests section's JS mirror follows;
 * `_tool_stats_known_roots` — the repositories the stats knows (coverage counts over their files);
-* `TOOL_STATS_SEARCH_CONFIDENT_SCORE` — the score at or above which a find is "confident";
 * `_tool_stats_root` / `_tool_stats_slot` — the collection root of a run, one day×project bucket;
 * `_tool_stats_event_project` / `_tool_stats_session_cwds` — the project bucket of one event (the
   resolved cwd wins, the journal label is the fallback) and the session→folder map behind it;
@@ -67,10 +66,9 @@ from clacoto.claude_.session.claude_session_transcript import claude_session_tra
 from clacoto.tool_.tool_find_journal import tool_find_journal_load
 
 # The search-log verdict marks mirror the PostToolUse show hook: a confident exact match is a green
-# ✓, a found-but-not-confident hit a yellow ?, a miss pale-pink "nothing found". The find.show event
-# carries a `verdict` (confident/weak/none) once the search writes it; older events are classified by
-# their stored top score, and a scoreless old event stays '?' (unknown) — never a confident ✓.
-TOOL_STATS_SEARCH_CONFIDENT_SCORE = 0.75
+# ✓, a found-but-not-confident hit a yellow ?, a miss pale-pink "nothing found". The one threshold
+# is `search.found_min_weight` in `tool_find_score`; this module keeps no second score floor —
+# an event without an explicit verdict stays '?' (unknown) or weak, never a confident ✓.
 
 # ── the ONE bucketing place (day keys and the rolling-24 h hour keys, model 21) ────────────────
 # How long the model ships hour buckets for: the 24 h window plus its compare twin, so the page

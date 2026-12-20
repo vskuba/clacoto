@@ -165,6 +165,19 @@ CLACOTO_SETTINGS_BASE: tuple = (
                   bounds=(0.50, 0.95), step=0.01, tab='memory', order=10,
                   env='CLACOTO_MEMORY_SIMILARITY', owner='tool_/outcome/outcome_match.py',
                   since='0.1.67'),
+    ConfigSetting(key='search.found_min_weight', label='Found floor weight', kind='float',
+                  default=25.0,
+                  help='The top-hit weight from which a search line reads as found (✓); below '
+                       'it the hook says not found, and the journal, statistics and outcome '
+                       'memory use the same floor.',
+                  bounds=(1.0, 1000.0), step=0.1, tab='memory', group='verdict', order=20,
+                  env='CLACOTO_SEARCH_FOUND_MIN_WEIGHT', owner='tool_/tool_find_score.py'),
+    ConfigSetting(key='search.weak_min_weight', label='Weak band floor weight', kind='float',
+                  default=0.0,
+                  help='The lower edge of the weak band (a yellow ?) when it is below the found '
+                       'floor; 0 — no weak band, so everything below the found floor is a miss.',
+                  bounds=(0.0, 1000.0), step=0.1, tab='memory', group='verdict', order=30,
+                  env='CLACOTO_SEARCH_WEAK_MIN_WEIGHT', owner='tool_/tool_find_score.py'),
     ConfigSetting(key='tests.slots', label='Parallel full-suite runs', kind='int', default=2,
                   help='How many FULL-suite runs one machine allows at once; further runs wait '
                        'their turn, and the number never exceeds the core count.',

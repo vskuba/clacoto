@@ -390,6 +390,14 @@ CONFIG_ENV_VARS = (
                  'stored outcome must be to a new query to answer it by meaning (the shared '
                  'encoder); <= 0 — matching by meaning off; a non-number — the default',
                  default='0.80', owner='tool_/outcome/outcome_match.py'),
+    ConfigEnvVar('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', 'the search.found_min_weight top-hit floor: '
+                 'from this weight a search line reads found (the hook shows a check); below it '
+                 'the search is not found; a non-number — the default',
+                 default='25.0', owner='tool_/tool_find_score.py'),
+    ConfigEnvVar('CLACOTO_SEARCH_WEAK_MIN_WEIGHT', 'the search.weak_min_weight weak-band floor: '
+                 'the lower edge of the yellow ? band below the found floor; 0 — no weak band '
+                 '(everything below found is a miss); a non-number — the default',
+                 default='0.0', owner='tool_/tool_find_score.py'),
     ConfigEnvVar('CLACOTO_MEMORY_POOL_DIR', 'the machine pool of universal learned outcomes (an '
                  'outcome solved with layer tools, shareable across projects); empty — '
                  '~/.cache/clacoto/memory/universal', owner='tool_/outcome/outcome_match.py'),

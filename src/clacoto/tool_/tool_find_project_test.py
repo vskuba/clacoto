@@ -408,7 +408,7 @@ def test_cli_passes_words_and_limit_to_shared_search(project, monkeypatch, capsy
 def test_cli_flat_skips_semantic_and_hints_on_strong_card(project, monkeypatch, capsys):
     """Confident lexicon: the project entry does not call the top-up — instead of a block, one hint line."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
-    _layer(monkeypatch, [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)])
+    _layer(monkeypatch, [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=30.0 - n) for n in range(5)])
     asked = []
     monkeypatch.setattr(base_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
 
@@ -421,7 +421,7 @@ def test_cli_flat_skips_semantic_and_hints_on_strong_card(project, monkeypatch, 
 def test_cli_flat_sem_flag_forces_semantic(project, monkeypatch, capsys):
     """`--sem` is an explicit call: the top-up is called even on confident lexicon, the hint is not printed."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
-    _layer(monkeypatch, [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)])
+    _layer(monkeypatch, [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=30.0 - n) for n in range(5)])
     asked = []
     monkeypatch.setattr(base_module, 'tool_find_semantic_hits', lambda *a, **k: asked.append(1) or [])
 
@@ -476,6 +476,7 @@ def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, ca
     The base does not implement the chain — it hands it to `tool_find_steps`; the gluing is checked:
     a local-index record without `kind` enters the step, and the step's shared layer did not sink in
     the neighbour's words."""
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '1.0')
     calls = _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],  # cyrillic-key: Russian query phrases — test data for the Russian search
                                     'покажи репозиторий': []})  # cyrillic-key: tool_find_steps chain — handled elsewhere
     _offline_affinity(monkeypatch)
@@ -499,6 +500,7 @@ def test_cli_multi_step_answers_chain_with_local_module(project, monkeypatch, ca
 
 def test_cli_chain_journals_one_event_per_step(project, monkeypatch, capsys):
     """The chain in the journal — one event per step, as in `tool_find_steps`: not the whole query and not twice."""
+    monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_WEIGHT', '1.0')
     _layer_by(monkeypatch, {'разовый запрос к базе': [_shared('db_query', 'db_/db_query.py')],  # cyrillic-key: Russian query phrases — test data for the Russian search
                             'покажи репозиторий': []})  # cyrillic-key: tool_find_steps chain — handled elsewhere
     _offline_affinity(monkeypatch)
@@ -797,7 +799,7 @@ def test_shadowed_layer_modules_leave_the_answer_on_floors(monkeypatch):
 
 def test_show_card_flag_matches_shared_cli(project, monkeypatch):
     """The project output follows the same law as the common CLI: without a flag a card, with `--all` a list."""
-    shared = [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=6.0 - n) for n in range(5)]
+    shared = [_shared(f'db_q{n}', f'db_/db_{n}.py', weight=30.0 - n) for n in range(5)]
     _layer(monkeypatch, shared)
     finder = _Finder([project])
 
