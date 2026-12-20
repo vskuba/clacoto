@@ -72,6 +72,10 @@ def test_weak_and_ambiguous_plan_lists_numbered_choices_compactly():
                                        verdict='confident')
     assert confident['choices'] == [] and confident['ambiguous'] is False
 
+    none = tool_find_choices_plan('demo tool', [_hit('a', 10.0), _hit('b', 9.0)],
+                                  verdict='none')
+    assert none['choices'] == []
+
 
 def test_choice_limits_follow_env_over_setting_over_default(env, monkeypatch):
     """The margin and K settings are read through the one setting registry."""

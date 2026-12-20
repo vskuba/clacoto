@@ -46,9 +46,9 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert record['steps'][0] == {'text': 'check the rollout in prod', 'lexical': 'db_query',
                                   'lexical_score': 1.7, 'confidence': 5.0,
                                   'affinity_moved': False, 'weak': True,
-                                  'verdict': 'none',      # confidence 5% is below the found floor
+                                  'verdict': 'none',      # confidence 5% is below the weak floor
                                   'cache': 'miss', 'memory': 'none',
-                                  'choices': [_choice('db_query')], 'ambiguous': False}
+                                  'choices': [], 'ambiguous': False}
     assert record['steps'][1]['affinity_moved'] is True
     assert record['steps'][1]['choices'] == [_choice('logs_count')]
     assert record['steps'][2] == {'text': 'write a comment in Jira', 'lexical': None, 'lexical_score': None,
@@ -57,7 +57,7 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
                                   'cache': 'miss', 'memory': 'none',
                                   'choices': [], 'ambiguous': False}
     assert record['cache'] == 'miss' and record['memory'] == 'none'   # record-level flags (M3)
-    assert record['choices'] == [_choice('db_query'), _choice('logs_count')]
+    assert record['choices'] == [_choice('logs_count')]
     assert record['verdict'] == 'none' and record['ambiguous'] is False
     assert record['saved_recipe'] == {'title': 'check the rollout and write in Jira', 'similarity': 0.42}
     assert 'reranker' not in record['steps'][0] and 'reranker_score' not in record['steps'][0]
@@ -153,6 +153,20 @@ def test_verdict_follows_the_confidence_floor_setting(tmp_path, monkeypatch):
     assert low['steps'][0]['verdict'] == 'confident'
     assert high['steps'][0]['verdict'] == 'none' and high['steps'][0]['weak'] is True
     assert band['steps'][0]['verdict'] == 'weak' and band['steps'][0]['weak'] is True
+
+
+def test_weak_band_journals_weak_and_numbered_choices():
+    """The owner case at 74.5% writes verdict weak and the numbered choices the hook shows."""
+    hits = [{'name': 'web_drive_eval', 'where': 'web_drive_eval.py',
+             'summary': 'Drive a browser page.', 'weight': 25.32,
+             'coverage': 1.0, 'confidence': 74.5}]
+    journal.tool_find_journal_flat(
+        'headless chrome screenshot of a page with console errors', hits)
+
+    step = journal.tool_find_journal_load()[0]['steps'][0]
+    assert step['confidence'] == 74.5
+    assert step['verdict'] == 'weak' and step['weak'] is True
+    assert step['choices'] and step['choices'][0]['name'] == 'web_drive_eval'
 
 
 def test_step_fields_survive_junk():

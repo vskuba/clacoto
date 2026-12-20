@@ -171,7 +171,8 @@ def tool_find(query: str, limit: int = TOOL_FIND_LIMIT, root=None,
     `TOOL_FIND_WEAK`, and the CLI prints a map instead of invented output. The confident verdict
     additionally needs the top's confidence percent at or above `search.found_min_percent`
     (default 80.0, the one setting the hook, journal, statistics and outcome memory read); below
-    it the answer is `not found` — a weak band may be opened with `search.weak_min_percent`.
+    it the weak band (default 50.0–80.0, `search.weak_min_percent`) offers the numbered choices
+    to the agent, and below the weak floor the answer is `not found`.
 
     ⚠ The match is lexical with a refinement: endings are stripped, words of a group from
     `tool_find_synonyms.txt` are called to help when exact kinship did not come out. A

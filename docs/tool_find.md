@@ -250,13 +250,14 @@ hits. **An honest "not found, here is the map" is cheaper than a confidently wro
 The verdict is one law, not a constant per surface: the top hit's confidence — its weight as a
 percent of the weight a perfect hit would get for the same query (every query term in its
 strongest field, same boosts, full coverage; clamped 0–100) — is compared with the settings
-`search.found_min_percent` (default 80.0) and `search.weak_min_percent` (default 0.0 — no weak
-band), over the coverage/lead rules `tool_find_score_confidence`. The raw weight grows with query
-length, so the floor is normalized, never absolute. Below the weak floor the search is **not
-found** (`none`) — the hook prints `→ not found ⚠ (closest: <tool> <percent>%)`, never a ✓; in the
-weak band (`0 < weak < found`) it is the yellow `?`; at or above the found floor the coverage
-and lead rules decide `confident` or `weak`. The hook, the journal, the statistics and outcome memory all
-read that one verdict, so the owner changes the threshold on Settings → "Search & memory".
+`search.found_min_percent` (default 80.0) and `search.weak_min_percent` (default 50.0), over the
+coverage/lead rules `tool_find_score_confidence`. The raw weight grows with query length, so the
+floor is normalized, never absolute. Below the weak floor the search is **not found** (`none`) —
+the hook prints `→ not found ⚠ (closest: <tool> <percent>%)`, never a ✓; in the weak band
+(`weak ≤ confidence < found`, 50–80 by default) it is the yellow `?` and the hook prints the
+numbered choices for the agent to rerank; at or above the found floor the coverage and lead rules
+decide `confident` or `weak`. The hook, the journal, the statistics and outcome memory all read
+that one verdict, so the owner changes the thresholds on Settings → "Search & memory".
 
 ## 6. Project search: your own modules on top of the shared layer
 
@@ -672,9 +673,11 @@ the result line: a confident, unambiguous answer lists nothing. Two settings on 
 | `search.ambiguous_margin` | `1.5` | the lead ratio: a runner-up exists and `top_weight < margin × runner_up_weight` — ambiguous, even when the top passed the confident floor |
 | `search.choices_k` | `3` | how many top candidates are listed as numbered choices |
 
-A result below the found floor stays `→ not found ⚠` (never a ✓), but its candidates are still
-listed instead of a dead end. The block is compact: one line per choice — number, tool/function
-label, one-line description, and the ready run line (`cct <module>`) — followed by one instruction:
+The weak band (`50 ≤ confidence < 80` by default) is the agent's reranking step: the hook prints
+the numbered choices, never a ✓ or ⚠. A result below the weak floor stays `→ not found ⚠ (closest:
+<tool> <percent>%)` (never a ✓) and lists no choices. The block is compact: one line per choice —
+number, tool/function label, one-line description, and the ready run line (`cct <module>`) —
+followed by one instruction:
 
 ```text
 1. browser_capture_shot — take a page screenshot — run: cct browser_.browser_capture_shot
@@ -745,13 +748,12 @@ there is no parsing of someone else's output by regularities at all; the hook re
   check reads the step's `verdict` — `✓` green, the top hit is **confident** (`tool_find_confidence`:
   the weight over the floor, and either the query words covered — for a one-word query, whose
   cover promises nothing, at a 1.1 lead — or at least half the words covered at a 1.5 lead
-  over the runner-up), `?` yellow — **weak**, a candidate was shown but the query was not
-  answered, `— nothing found` red — **none**; `→ not found ⚠` when a candidate's weight is below
-  the found floor, naming the closest tool only as `(closest: tool 41%)`; `→` — the arrow to the
-  choice (orange); `↺` — the step moved by affinity; `(82%)` — the confidence of the top
-  finding. A weak or ambiguous search adds the numbered
-  choices and the instruction (also in `hookSpecificOutput.additionalContext` for the agent,
-  §6.5). The show is one-shot: after the show the cursor at the time of the
+  over the runner-up), `?` yellow — **weak**, the agent reranks the numbered choices, `— nothing
+  found` red — **none**; `→ not found ⚠` when a candidate's confidence is below the weak floor,
+  naming the closest tool only as `(closest: tool 41%)`; `→` — the arrow to the choice (orange);
+  `↺` — the step moved by affinity; `(82%)` — the confidence of the top finding. A weak or
+  ambiguous search adds the numbered choices and the instruction (also in
+  `hookSpecificOutput.additionalContext` for the agent, §6.5). The show is one-shot: after the show the cursor at the time of the
   last shown record; the next call is silent; the exit code is always `0`; its own error — a silent
   skip. The color is turned off by `CLAUDE_RECIPE_SHOW_COLOR=0`; the color does not get into the
   journal. The session table that shows the recipes graduated with the session machinery —

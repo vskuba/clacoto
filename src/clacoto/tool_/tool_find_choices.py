@@ -66,9 +66,9 @@ def tool_find_choices_plan(query: str, found: list, verdict: str | None = None,
 
     The verdict comes from the one confidence floor (`tool_find_score_confidence`) when the caller
     did not pass it. A result is ambiguous when a runner-up exists and the top's weight is below
-    `margin` times the runner-up's; the default margin is a lead ratio of 1.5. Below the found
-    floor (verdict `none`) the candidates are still listed: the hook says "not found" and offers
-    the top candidates instead of a dead end.
+    `margin` times the runner-up's; the default margin is a lead ratio of 1.5. Below the weak
+    floor (verdict `none`) the hook says "not found" and names only the closest tool, so no
+    choices are offered there; the weak band and an ambiguous confident top get the choices.
 
     Returns:
         dict: `{'choices': [...], 'ambiguous': bool, 'verdict': str}`.
@@ -89,6 +89,8 @@ def tool_find_choices_plan(query: str, found: list, verdict: str | None = None,
     top = _weight_of(rows[0])
     second = _weight_of(rows[1]) if len(rows) > 1 else 0.0
     ambiguous = bool(len(rows) > 1 and top > 0 and second > 0 and top < limit * second)
+    if verdict == 'none':
+        return {'choices': [], 'ambiguous': ambiguous, 'verdict': verdict}
     if verdict == 'confident' and not ambiguous:
         return {'choices': [], 'ambiguous': False, 'verdict': verdict}
     return {'choices': [_choice_of(row) for row in rows[:count]],

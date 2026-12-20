@@ -35,11 +35,12 @@ does not draw emojis. Signs: `→` orange; the tool name of the lexical pick —
 the final tool of a **confident** step: the journal said the top hit has enough confidence
 (`verdict: confident`, the one `search.found_min_percent` floor); `?` yellow — the step is
 **weak**: a candidate was shown but its confidence or lead does not answer the query, the mark
-promises nothing; a numeric confidence below the found floor says `→ not found ⚠` (yellow),
-never a ✓ — the closest tool is named only inside `(closest: …)`; when the search found nothing at all the
-line ends with "nothing found" in red, without any check — a checkmark on an empty answer lies;
+promises nothing and the numbered choices are listed for the agent to rerank; a numeric
+confidence below the weak floor says `→ not found ⚠` (yellow), never a ✓ — the closest tool is
+named only inside `(closest: …)`; when the search found nothing at all the line ends with
+"nothing found" in red, without any check — a checkmark on an empty answer lies;
 `↺` — the step was reshuffled by connection with neighbors; `(82%)` — the confidence of the top
-finding, normalized to the perfect hit for the query; below the found floor the tail names the
+finding, normalized to the perfect hit for the query; below the weak floor the tail names the
 closest tool as `(closest: web_drive_eval 41%)`; for a saved recipe only the top is shown (title
 and similarity), its steps — in the recipes journal itself. A weak or ambiguous search lists
 the numbered choices and the same block rides in `hookSpecificOutput.additionalContext` for the
@@ -129,8 +130,8 @@ def claude_hook_recipe_show_step_parts(step: dict) -> list:
     ⚠ The order and spaces of the parts repeat the hook line byte for byte after painting:
     change the view — only here, otherwise the terminal and the report will show different things.
     The mark of the final tool reads the step's **verdict** (`tool_find_confidence`, written into
-    the journal): `confident` — the green `✓`, `weak` — the yellow `?` (a candidate, not an
-    answer), `none` — below the confidence floor the line says `not found ⚠` and names the
+    the journal): `confident` — the green `✓`, `weak` — the yellow `?` (the agent reranks the
+    numbered choices), `none` — below the weak floor the line says `not found ⚠` and names the
     closest tool only inside `(closest: …)`, while an empty answer stays the red "nothing found"
     without any check. A numeric confidence is always clamped by the current setting, so a
     stored verdict from an older floor cannot keep a ✓; a record without a confidence keeps its
@@ -221,7 +222,7 @@ def _recipe_lines(record: dict) -> list:
     if str(record.get('kind') or TOOL_FIND_JOURNAL_KIND_CHAIN) == TOOL_FIND_JOURNAL_KIND_FLAT:
         step = steps[0] if steps else {}
         return ([f'Search: "{query}" {_step_marks(step)}']
-                + _choice_lines(step.get('choices') or record.get('choices') or []))
+                + _choice_lines(_shown_choices(step, record)))
 
     lines = [f'Recipe: "{query}"', *_step_lines(steps)]
     saved = _saved_line(record)
@@ -236,9 +237,33 @@ def _step_lines(steps: list) -> list:
     for n, step in enumerate(steps, 1):
         label = _short(step.get('text') or '', LABEL_MAX_CHARS)
         lines.append(f'{n}. "{label}" {_step_marks(step)}')
-        lines.extend(_choice_lines(step.get('choices') or []))
+        lines.extend(_choice_lines(_shown_choices(step)))
 
     return lines
+
+
+def _shown_choices(step: dict, record: dict | None = None) -> list:
+    """The choices a step may show: the weak band and an ambiguous top, never a not-found miss."""
+    if _verdict_of(step) == 'none':
+        return []
+    return step.get('choices') or ((record or {}).get('choices') or [])
+
+
+def _record_choices(record: dict) -> list:
+    """The record choices that are still shown under the current weak floor."""
+    steps = record.get('steps') or []
+    if steps:
+        live = [step for step in steps if _verdict_of(step) != 'none']
+        if not live:
+            return []
+        from clacoto.tool_.tool_find_choices import tool_find_choices_record_choices   # the layer: at call time
+        found = tool_find_choices_record_choices(
+            {'choices': [choice for step in live for choice in (step.get('choices') or [])]})
+        return found or tool_find_choices_record_choices(record)
+    if str(record.get('verdict') or '') == 'none':
+        return []
+    from clacoto.tool_.tool_find_choices import tool_find_choices_record_choices     # the layer: at call time
+    return tool_find_choices_record_choices(record)
 
 
 def _choice_lines(choices: list) -> list:
@@ -260,12 +285,11 @@ def _pending_and_context(session: str, shown: list) -> list:
     for index, record in enumerate(shown):
         try:
             from clacoto.tool_.tool_find_choices import (tool_find_choices_context,
-                                                         tool_find_choices_pending_save,
-                                                         tool_find_choices_record_choices)
-            choices = tool_find_choices_record_choices(record)
+                                                         tool_find_choices_pending_save)
+            choices = _record_choices(record)
             if not choices:
                 continue
-            if not any(tool_find_choices_record_choices(item) for item in shown[index + 1:]):
+            if not any(_record_choices(item) for item in shown[index + 1:]):
                 tool_find_choices_pending_save(session, record)
             contexts.append(tool_find_choices_context(choices))
         except Exception:                                   # noqa: BLE001 — a broken layer must not break the show
@@ -277,10 +301,11 @@ def _step_marks(step: dict) -> str:
     """The step choice signs: what the lexical search found, the verdict and the confidence.
 
     The lexical choice — the final tool in green for a confident step; the verdict of the top
-    hit — the last mark: `confident` — green `✓`, `weak` — yellow `?`: a candidate was shown but
-    the query was not answered; `none` with a candidate — yellow `not found ⚠`, no check, and with
-    no candidate — "nothing found" in red. `(82%)` — the confidence of the top finding. `↺` — the
-    step was reshuffled by connection with neighbors. Neither choice nor score — "— nothing found".
+    hit — the last mark: `confident` — green `✓`, `weak` — yellow `?`: the agent reranks the
+    numbered choices; `none` with a candidate — yellow `not found ⚠` and only the closest tool,
+    no check, and with no candidate — "nothing found" in red. `(82%)` — the confidence of the
+    top finding. `↺` — the step was reshuffled by connection with neighbors. Neither choice nor
+    score — "— nothing found".
     """
     out = []
     for kind, text in claude_hook_recipe_show_step_parts(step):
@@ -327,8 +352,9 @@ def _verdict_of(step: dict) -> str:
     """The verdict of the step's top hit: `confident` / `weak` / `none`, clamped by the confidence floor.
 
     The stored `verdict` is the journal's word, but the confidence is the number the owner's
-    `search.found_min_percent` setting names: a numeric `confidence` below the weak floor is
-    `none`, in the weak band below the found floor it is `weak`, and at or above the found floor
+    `search.found_min_percent` setting names: a numeric `confidence` below the weak floor
+    (`search.weak_min_percent`, default 50.0) is `none`, in the weak band below the found floor
+    it is `weak`, and at or above the found floor
     the stored coverage/margin verdict stands — raising the setting immediately turns old
     records into not found, lowering it revives an old `none` with a real confidence. A record
     without a numeric confidence keeps its stored verdict, or falls back to the `weak` flag

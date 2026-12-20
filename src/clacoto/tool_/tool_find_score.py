@@ -82,13 +82,13 @@ TOOL_FIND_WEAK = 0.8            # match quality below which the output is called
 
 # The confidence floors are NOT constants here: they are the settings `search.found_min_percent`
 # (default 80.0 — a percent of the perfect hit for this query) and `search.weak_min_percent`
-# (default 0.0 — no weak band). Both the hook and the journal call
-# `tool_find_score_confidence`, so the setting outranks everything. A raw weight grows with the
+# (default 50.0 — the weak band in which the agent reranks numbered choices). Both the hook
+# and the journal call `tool_find_score_confidence`, so the setting outranks everything. A raw weight grows with the
 # query length: 25.0 called the one-word "precheck" (weight 5.8, the right tool) not found. The
 # normalized percent compares the top hit with the weight a perfect hit would get for the same
 # query — every query term in its strongest field, the same project/deprecated/avoid boosts and
-# full coverage. A weak band, when a reader sets 0 < weak < found, puts [weak, found) into the
-# yellow `?`; below it the search is a miss.
+# full coverage. The weak band (50.0–80.0 by default) puts [weak, found) into the yellow `?`
+# and the numbered choices the agent picks from; below it the search is a miss.
 #
 # The confident verdict, unlike `weak`, is about the **top** hit, not the whole output — it
 # is what the shows journal records and the console line marks. A green check promises "this
@@ -104,8 +104,8 @@ TOOL_FIND_CONFIDENT_MIN_COVERAGE = 0.5   # the margin road closes below it: half
 TOOL_FIND_CONFIDENT_SOLO_MARGIN = 1.1    # a one-word query: the lead a full-coverage top needs — its coverage proves nothing here
 TOOL_FIND_CONFIDENT_COVERAGE = TOOL_FIND_WEAK   # the words of the query covered — the same honest line as `weak`
 
-# The settings keys and the weak-band sentinel: 0.0 — no weak band, everything below the found
-# floor is a miss (the owner's default: a low confidence says "not found", not a timid "maybe").
+# The settings keys and the weak-band sentinel: 0.0 disables the band, so everything below the
+# found floor is a miss; the default 50.0 opens the weak band where the agent reranks choices.
 TOOL_FIND_SCORE_FOUND_SETTING = 'search.found_min_percent'
 TOOL_FIND_SCORE_WEAK_SETTING = 'search.weak_min_percent'
 TOOL_FIND_SCORE_WEAK_BAND_OFF = 0.0
@@ -226,9 +226,10 @@ def tool_find_score_confidence(found: list[dict], words: int = 0) -> tuple[str, 
     Search: is the top hit confident, verdict of a search top, confident weak none ranking verdict
 
     The confidence floor is `search.found_min_percent` (default 80.0), and the weak band below
-    it is `search.weak_min_percent` (default 0.0 — off): below the weak floor the verdict is
-    `none` (a miss), in the band — `weak`, at or above the found floor the top leaves no
-    doubt if either the matched words cover the query (`TOOL_FIND_CONFIDENT_COVERAGE`) — with
+    it is `search.weak_min_percent` (default 50.0): below the weak floor the verdict is
+    `none` (a miss), in the band — `weak` (the agent picks from numbered choices), at or above
+    the found floor the top leaves no doubt if either the matched words cover the query
+    (`TOOL_FIND_CONFIDENT_COVERAGE`) — with
     one exception: a one-word query (`words == 1`) is covered wholly by every hit that
     contains the word, so there the top must also lead the runner-up by
     `TOOL_FIND_CONFIDENT_SOLO_MARGIN`. Or the top stands on partial coverage no thinner than

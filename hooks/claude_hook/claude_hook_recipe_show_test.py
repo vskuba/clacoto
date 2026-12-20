@@ -207,8 +207,8 @@ def test_confidence_below_the_floor_says_not_found_with_the_closest(tmp_path):
 
 
 def test_confidence_floor_follows_the_setting(tmp_path, monkeypatch):
-    """One setting is the source of truth: the same record reads found above the floor and not
-    found below it when the owner changes `search.found_min_percent`."""
+    """One setting is the source of truth: the same record reads found above the floor, in the
+    weak band below it, and not found only when the weak band is closed."""
     _add(_journal(tmp_path), 'capture a page screenshot',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
          steps=[_step('capture a page screenshot', lexical='browser_capture_shot',
@@ -218,12 +218,15 @@ def test_confidence_floor_follows_the_setting(tmp_path, monkeypatch):
     assert '→ browser_capture_shot ✓ (82%)' in _text({'session_id': SESSION})
 
     monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_PERCENT', '90.0')
+    assert '→ browser_capture_shot ? (82%)' in _text({'session_id': SESSION})
+
+    monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', '0.0')
     assert '→ not found ⚠ (closest: browser_capture_shot 82%)' in _text({'session_id': SESSION})
 
 
 def test_weak_band_is_optional_and_comes_from_the_setting(tmp_path, monkeypatch):
-    """With the default 0.0 weak band a confidence below the found floor is a miss; setting
-    `search.weak_min_percent` below it opens the yellow `?` band without touching the found floor."""
+    """The default 50.0 weak band keeps a confidence below it a miss; setting
+    `search.weak_min_percent` lower opens the yellow `?` band without touching the found floor."""
     _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
          steps=[_step('page screenshot', lexical='deposit_page',
                       weight=10.0, confidence=10.0, verdict='weak')])
@@ -367,29 +370,53 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
 
 
 def test_choices_ride_additional_context_inside_hook_specific_output(tmp_path):
-    """Weak/ambiguous choices reach the agent as hookSpecificOutput.additionalContext and leave pending state."""
-    choice = {'name': 'tool_find', 'label': 'tool_find', 'tool': 'clacoto.tool_.tool_find',
-              'where': 'src/clacoto/tool_/tool_find.py', 'summary': 'Find a tool by intent.',
-              'run': 'cct clacoto.tool_.tool_find'}
-    step = _step('weak query', lexical='tool_find', weight=10.0, verdict='none',
+    """The owner case at 74.5% is the weak band: numbered choices reach the agent as
+    hookSpecificOutput.additionalContext, leave pending state, and the line is neither ✓ nor ⚠."""
+    choice = {'name': 'web_drive_eval', 'label': 'web_drive_eval', 'tool': 'web_drive_eval',
+              'where': 'web_drive_eval.py', 'summary': 'Drive a browser page.',
+              'run': 'cct web_drive_eval'}
+    step = _step('headless chrome screenshot of a page with console errors',
+                 lexical='web_drive_eval', weight=25.32, confidence=74.5, verdict='confident',
                  choices=[choice], ambiguous=False)
-    _add(_journal(tmp_path), 'weak query', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT,
-         steps=[step], search_id='sid-hook')
+    _add(_journal(tmp_path), 'headless chrome screenshot of a page with console errors',
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, steps=[step], search_id='sid-hook')
 
     said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
 
     assert said['hookSpecificOutput']['hookEventName'] == 'PostToolUse'
     context = said['hookSpecificOutput']['additionalContext']
-    assert context.splitlines()[0].startswith('1. tool_find')
+    assert context.splitlines()[0].startswith('1. web_drive_eval')
     from clacoto.tool_.tool_find_choices import (TOOL_FIND_CHOICES_INSTRUCTION,
                                                  tool_find_choices_pending_load)
     assert context.splitlines()[-1] == TOOL_FIND_CHOICES_INSTRUCTION
     assert len(context.splitlines()) <= 6                      # compact choice block
-    assert '1. tool_find' in said['systemMessage']
-    assert 'not found' in said['systemMessage']
+    assert '1. web_drive_eval' in said['systemMessage']
+    assert '→ web_drive_eval ?' in said['systemMessage']
+    assert 'not found' not in said['systemMessage']
+    assert '✓' not in said['systemMessage'] and '⚠' not in said['systemMessage']
     pending = tool_find_choices_pending_load(SESSION)
     assert pending and pending['search_id'] == 'sid-hook'
-    assert pending['choices'][0]['run'] == 'cct clacoto.tool_.tool_find'
+    assert pending['choices'][0]['run'] == 'cct web_drive_eval'
+
+
+def test_below_the_weak_floor_lists_no_choices_and_names_the_closest(tmp_path):
+    """Below 50% the line is not found ⚠ with the closest tool, no numbered choices and no pending state."""
+    choice = {'name': 'web_drive_eval', 'label': 'web_drive_eval', 'tool': 'web_drive_eval',
+              'where': 'web_drive_eval.py', 'summary': 'Drive a browser page.',
+              'run': 'cct web_drive_eval'}
+    step = _step('headless chrome screenshot of a page with console errors',
+                 lexical='web_drive_eval', weight=20.0, confidence=41.0, verdict='weak',
+                 choices=[choice], ambiguous=False)
+    _add(_journal(tmp_path), 'headless chrome screenshot of a page with console errors',
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, steps=[step], search_id='sid-none')
+
+    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+
+    assert said['systemMessage'].strip() == ('Search: "headless chrome screenshot of a page with '
+                                             'console errors" → not found ⚠ (closest: web_drive_eval 41%)')
+    assert 'hookSpecificOutput' not in said
+    from clacoto.tool_.tool_find_choices import tool_find_choices_pending_load
+    assert tool_find_choices_pending_load(SESSION) is None
 
 
 # ── the implementation details: below the public ones (code_rules.md, §3) ──
