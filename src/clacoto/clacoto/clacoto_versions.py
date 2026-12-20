@@ -11,6 +11,14 @@ extension's version, declared `min_api_level` and verdict. It reads only: the pi
 the installed-plugins registry and the plugin manifests; nothing is written, no install is
 refreshed.
 
+The universal side rides along (the tools row of the report, contract.md): today the universal
+tools are the core's own tree — the row says `clacoto-tools: bundled (same tree)` and takes its
+major from the tools face (`clacoto_tools_api`); after the split the `clacoto-tools` distribution
+is discovered in the metadata, and the row carries its version, the range the core declares
+(the core's own metadata wins, a constant answers for a checkout) and an in-range verdict — a
+tools install outside the core's range is one honest line, never a hidden skew. Tools know
+nothing of core; core is the one reading tools metadata.
+
 Two discovery sources, merged by name (the pip entry point wins — the pip install is
 canonical, the same rule as the report sections):
 
@@ -31,6 +39,7 @@ saying what to update, and the exit code stays 0 — a status command informs, i
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -43,6 +52,19 @@ CLACOTO_VERSIONS_MANIFEST_BLOCK = 'clacoto'
 # The plugin manifest path inside an install directory.
 CLACOTO_VERSIONS_MANIFEST = '.claude-plugin/plugin.json'
 
+# The pip distribution name of the universal side (contract.md); '' major means the face
+# module is out of reach and the constant below answers for the tools major.
+CLACOTO_TOOLS_DIST = 'clacoto-tools'
+# The floor of the range the core builds against (contract.md: the lowest tools Y that
+# carries what the core uses). The core's own distribution metadata overrides it when
+# the split has landed and the core really declares the dependency.
+CLACOTO_TOOLS_FLOOR = '1.0'
+# The tools major fallback when `clacoto_tools_api` (the face module) is not importable.
+CLACOTO_TOOLS_MAJOR_FALLBACK = 1
+
+# A PEP 508 specifier of one comparator: `>=1.0`, `<2`.
+CLACOTO_VERSIONS_SPECIFIER = re.compile(r'(>=|<=|==|!=|>|<)\s*([0-9][0-9a-zA-Z.]*)')
+
 
 def clacoto_versions() -> dict:
     """The installed base and extensions with their versions, API levels and verdicts.
@@ -50,10 +72,12 @@ def clacoto_versions() -> dict:
     Search: installed versions report, base api level and extension min api levels, mismatches.
 
     Returns:
-        dict: `{'base': {name, version, api_level, source}, 'extensions': [{name, version,
+        dict: `{'base': {name, version, api_level, source}, 'tools': {name, source, version,
+        range, major, fits, problem}, 'extensions': [{name, version,
         min_api_level, min_base_version, source, problem}], 'problems': N}`. `source` is
         `pip`/`checkout` for the base and `pip`/`plugin` for an extension; `problem` is '' when
-        the extension fits, else one line saying what to update. Failure-soft throughout: a
+        the extension fits, else one line saying what to update. The `tools` row is the universal
+        side — `clacoto_tools_state()` in full. Failure-soft throughout: a
         broken registry, manifest or registration degrades alone, never raises.
     """
     try:
@@ -64,14 +88,16 @@ def clacoto_versions() -> dict:
         source = 'checkout'
     base = {'name': 'clacoto', 'version': _base_version(),
             'api_level': CLACOTO_API_LEVEL, 'source': source}
+    tools = clacoto_tools_state()
     merged = {}
     for row in _plugin_rows():
         merged[row['name']] = row
     for row in _entry_rows():
         merged[row['name']] = row          # the pip install is canonical
     extensions = list(merged.values())
-    return {'base': base, 'extensions': extensions,
-            'problems': sum(1 for one in extensions if one['problem'])}
+    return {'base': base, 'tools': tools, 'extensions': extensions,
+            'problems': sum(1 for one in extensions if one['problem'])
+                      + (0 if tools['fits'] else 1)}
 
 
 def clacoto_versions_text(report: dict) -> str:
@@ -80,10 +106,14 @@ def clacoto_versions_text(report: dict) -> str:
     Search: versions status table, mismatch lines, status report text.
     """
     base = report['base']
-    lines = [f'clacoto {base["version"]} ({base["source"]}) — API level {base["api_level"]}']
+    lines = [f'clacoto {base["version"]} ({base["source"]}) — API level {base["api_level"]}',
+             clacoto_tools_line(report['tools'])]
     extensions = report['extensions']
     if not extensions:
         lines.append('no extensions discovered (entry points and installed plugins)')
+        if report['tools'].get('problem'):
+            lines.append(f'{report["problems"]} mismatch(es) — update the base or the tools '
+                         f'named above (cct status --json for the model)')
         return '\n'.join(lines)
     lines.append(f'extensions ({len(extensions)}):')
     width = max(len(one['name']) for one in extensions)
@@ -98,6 +128,100 @@ def clacoto_versions_text(report: dict) -> str:
     else:
         lines.append('all extensions fit the installed base')
     return '\n'.join(lines)
+
+
+def clacoto_tools_state() -> dict:
+    """The universal tools as the core sees them: where they live, their version, the verdict.
+
+    Search: clacoto-tools version, tools range verdict, bundled same tree, installed tools
+    distribution, out of range warning.
+
+    The ONE reader of the tools side (contract.md: tools know nothing of core, core is the one
+    reading tools metadata). Before the split the universal packages are the core's own tree —
+    `source` is `bundled`, no version answers, and the major comes from the tools face module.
+    After it the `clacoto-tools` distribution is discovered in the pip metadata — `source` is
+    `installed` and the range the core declares decides `fits`: metadata first, the floor
+    constant plus the face major as the checkout fallback.
+
+    Returns:
+        dict: `{'name', 'source', 'version', 'range', 'major', 'fits', 'problem'}`. `source` is
+        `bundled` or `installed`; `version` is '' while bundled; `range` is the specifier part
+        of what the core declares (`>=1.0,<2`); `fits` is False only for an installed tools
+        outside that range; `problem` is '' or the one line saying what to update. Failure-soft
+        throughout: a broken metadata backend degrades to the bundled shape, never raises.
+    """
+    version, installed = '', False
+    try:
+        import importlib.metadata
+        version = importlib.metadata.version(CLACOTO_TOOLS_DIST)
+        installed = True
+    except Exception:  # noqa: BLE001 — no distribution: the same tree carries the tools
+        pass
+    major = _tools_face_major()
+    spec = _core_declared_tools_range() or f'>={CLACOTO_TOOLS_FLOOR},<{major + 1}'
+    fits, problem = True, ''
+    if installed:
+        fits = _range_fits(version, spec)
+        if not fits:
+            problem = (f'{CLACOTO_TOOLS_DIST} {version} is outside the range the core declares '
+                       f'({CLACOTO_TOOLS_DIST}{spec}) — update the tools or the core')
+    return {'name': CLACOTO_TOOLS_DIST, 'source': 'installed' if installed else 'bundled',
+            'version': version, 'range': spec, 'major': major, 'fits': fits, 'problem': problem}
+
+
+def clacoto_tools_line(tools: dict, verbose: bool = True) -> str:
+    """The tools row in one line: what `cct status` and the find header print.
+
+    Search: tools line for status, find header tools version, bundled (same tree) wording.
+    """
+    if tools['source'] != 'installed':
+        face = f' — face major {tools["major"]}' if verbose else ''
+        return f'{CLACOTO_TOOLS_DIST}: bundled (same tree){face}'
+    warn = '' if tools['fits'] else f' — MISMATCH: {tools["problem"]}'
+    return (f'{CLACOTO_TOOLS_DIST} {tools["version"]} (installed) — '
+            f'core range {CLACOTO_TOOLS_DIST}{tools["range"]}{warn}')
+
+
+def _tools_face_major() -> int:
+    """The tools major from the face module (`clacoto_tools_api`); the constant without it."""
+    try:
+        import clacoto_tools_api  # noqa: PLC0415 — the face travels with the tools side
+        return int(clacoto_tools_api.CLACOTO_TOOLS_API_MAJOR)
+    except Exception:  # noqa: BLE001 — out of reach (a wheel without the root module): fallback
+        return CLACOTO_TOOLS_MAJOR_FALLBACK
+
+
+def _core_declared_tools_range() -> str:
+    """The tools range the core's own distribution declares; '' for a checkout without metadata."""
+    try:
+        import importlib.metadata
+        requires = importlib.metadata.requires('clacoto') or []
+    except Exception:  # noqa: BLE001 — no core metadata: the constants answer
+        return ''
+    for line in requires:
+        head = line.split(';')[0]                      # the marker half is not the name
+        name = re.split(r'[<>=!~\[(\s]', head, maxsplit=1)[0].strip().lower().replace('_', '-')
+        if name == CLACOTO_TOOLS_DIST:
+            spec = head[len(name):].strip().strip('()')
+            return spec
+    return ''
+
+
+def _range_fits(version: str, spec: str) -> bool:
+    """Whether a X.Y.Z version sits inside `>=a.b,<c` — the contract's shape, plain arithmetic."""
+    got = _version_tuple(version)
+    found = CLACOTO_VERSIONS_SPECIFIER.findall(spec)
+    if not got or not found:
+        return True                                   # nothing to check the version against
+    for op, bound in found:
+        want = _version_tuple(bound)
+        if not want:
+            continue
+        if ((op == '>=' and got < want) or (op == '>' and got <= want)
+                or (op == '<=' and got > want) or (op == '<' and got >= want)
+                or (op == '==' and got != want) or (op == '!=' and got == want)):
+            return False
+    return True
 
 
 def _entry_rows() -> list:

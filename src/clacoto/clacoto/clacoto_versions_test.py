@@ -2,7 +2,8 @@
 
 Search: clacoto_versions tests, cct status report, version mismatch flag, plugin manifest row.
 
-The entry-point and plugin seams are faked per test; nothing here installs or reads the real
+The entry-point and plugin seams are faked per test; the tools row is simulated with a fake
+`clacoto-tools` distribution in a throwaway site dir. Nothing here installs or reads the real
 machine's registry beyond the read-only base version.
 """
 import json
@@ -113,6 +114,70 @@ def test_cli_json_round_trips(monkeypatch, capsys):
     assert 'API level' in capsys.readouterr().out
 
 
+# ------------------------------------------------------------------- the tools row (the split)
+
+
+def test_tools_row_bundled_says_the_same_tree(monkeypatch):
+    """Before the split no distribution answers: the row names the same tree, never a problem."""
+    import importlib.metadata
+
+    def _missing(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, 'version', _missing)
+    row = cv.clacoto_tools_state()
+    assert row['source'] == 'bundled' and row['version'] == ''
+    assert row['fits'] and not row['problem']
+    assert 'clacoto-tools: bundled (same tree)' in cv.clacoto_tools_line(row)
+
+
+def test_tools_row_installed_carries_the_version(tmp_path, monkeypatch):
+    """After the split the fake distribution answers: the version, the range, a silent verdict."""
+    monkeypatch.syspath_prepend(str(_fake_tools_dist(tmp_path)))
+    row = cv.clacoto_tools_state()
+    assert row['source'] == 'installed' and row['version'] == '1.2.3'
+    assert row['fits'] and not row['problem'] and row['range']
+    line = cv.clacoto_tools_line(row)
+    assert 'clacoto-tools 1.2.3 (installed)' in line and 'core range clacoto-tools' in line
+
+
+def test_versions_report_carries_the_tools_problem(tmp_path, monkeypatch):
+    """An installed tools outside the core's range is a row, a problem count and a MISMATCH line."""
+    monkeypatch.setattr(cv, 'clacoto_extensions_report', lambda: [])
+    monkeypatch.setattr(cv, '_plugin_rows', lambda: [])
+    monkeypatch.syspath_prepend(str(_fake_tools_dist(tmp_path, '5.0.0')))
+    rep = cv.clacoto_versions()
+    assert rep['tools']['name'] == 'clacoto-tools' and not rep['tools']['fits']
+    assert rep['problems'] == 1
+    text = cv.clacoto_versions_text(rep)
+    assert 'clacoto-tools 5.0.0' in text and 'MISMATCH' in text
+    assert '1 mismatch(es)' in text
+
+
+def test_range_comes_from_the_core_metadata(monkeypatch):
+    """What the core's own metadata declares wins over the constant fallback."""
+    import importlib.metadata
+
+    monkeypatch.setattr(importlib.metadata, 'version', lambda name: '1.0.0')
+    monkeypatch.setattr(importlib.metadata, 'requires',
+                        lambda name: ['clacoto-tools (>=2.0,<3); extra == "x"']
+                        if name == 'clacoto' else None)
+    row = cv.clacoto_tools_state()
+    assert row['range'] == '>=2.0,<3'
+    assert not row['fits'] and 'outside the range' in row['problem']
+
+
+def test_range_fits_compares_plainly():
+    """The verdict is arithmetic on version tuples — the contract's `>=a,<b`, no library."""
+    assert cv._range_fits('1.2.3', '>=1.0,<2')
+    assert cv._range_fits('1.0', '>=1.0,<2')
+    assert not cv._range_fits('2.0.0', '>=1.0,<2')
+    assert not cv._range_fits('0.9.9', '>=1.0,<2')
+    assert cv._range_fits('1.2.3', '')          # nothing to check the version against
+    assert cv._range_fits('1.2.3', '>=1.0,<2.0')
+    assert not cv._range_fits('1.2.3', '!=1.2.3')
+
+
 def _entry(name, version='1.0.0', min_api=0, min_base='0.0.0', problem=None):
     """A fake pip-mode report row."""
     return {'name': name, 'version': version, 'min_api_level': min_api,
@@ -123,3 +188,17 @@ def _plugin(name, version='1.0.0', min_api=0, min_base='0.0.0', problem=None):
     """A fake plugin-mode report row."""
     return {'name': name, 'version': version, 'min_api_level': min_api,
             'min_base_version': min_base, 'source': 'plugin', 'problem': problem}
+
+
+def _fake_tools_dist(tmp_path, version='1.2.3'):
+    """A `clacoto-tools` installed into a throwaway site dir — the state after the split."""
+    site = tmp_path / 'site'
+    dist = site / f'clacoto_tools-{version}.dist-info'
+    dist.mkdir(parents=True)
+    (dist / 'METADATA').write_text(
+        f'Metadata-Version: 2.1\nName: clacoto-tools\nVersion: {version}\n', encoding='utf-8')
+    pkg = site / 'clacoto' / 'image_'
+    pkg.mkdir(parents=True)
+    (pkg / 'image_probe.py').write_text('def image_probe():\n    """A probe."""\n',
+                                        encoding='utf-8')
+    return site

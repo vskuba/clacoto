@@ -405,6 +405,14 @@ def test_model_shape_and_sections(tmp_path):
         assert len(desc) <= 60 and not desc.endswith('.'), (section['id'], len(desc))
 
 
+def test_model_meta_carries_the_tools_row(tmp_path):
+    """Model 33: the universal tools row rides in meta — pages show it without reading the core."""
+    tools = _model(tmp_path)['meta']['tools']
+    assert tools['name'] == 'clacoto-tools'
+    assert tools['source'] in ('bundled', 'installed')
+    assert bool(tools['problem']) == (not tools['fits'])
+
+
 def test_model_time_section_ships_the_category_split(tmp_path):
     """Model 31: the Time page answers "what should I cut next" with the approved blocks.
 

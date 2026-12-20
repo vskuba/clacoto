@@ -105,7 +105,7 @@ TOOL_STATS_TOP = 25
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 32  # 5: the All tools table declares value `tabs` (origin) in its spec;
+TOOL_STATS_MODEL_VERSION = 33  # 5: the All tools table declares value `tabs` (origin) in its spec;
                               # 6: a section layout may stack `left_below` cards under the left chart
                               # 7: a timeseries may carry `refs` (horizontal reference lines over
                               #    the max of a named metric) — the Tests page memory cap/look lines
@@ -305,6 +305,9 @@ TOOL_STATS_MODEL_VERSION = 32  # 5: the All tools table declares value `tabs` (o
                               # 32: the Time page answers 'what to cut next' — per-category goal flags with a gain
                               #     bar, watcher loops excluded, hours over goal ranking, command heads;
                               #     extension sections declare the capability keys they answer.
+                              # 33: `meta` carries `tools` — the universal side of the coming split
+                              #     (`clacoto_versions.clacoto_tools_state`: version, source, the core's
+                              #     declared range, the verdict); Overview and About show it (contract.md).
 TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
@@ -886,6 +889,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'data_first': data_first,
             'custom_since': since, 'custom_until': until,
             'show_queries': bool(show_queries),
+            # The universal tools row (model 33, contract.md): where the tools live, their version,
+            # the range the core declares and the verdict — Overview and About show it, an
+            # out-of-range install raises the warning flag there.
+            'tools': _tool_stats_tools_state(),
             # The selector's options come from the project rule and the machine's registry — not from
             # the labels the journals happened to carry (owner 19.12): the connected projects, the one
             # layer/plugins entry and the one legacy entry. `project_keys` stays every bucket the
@@ -1724,6 +1731,22 @@ def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> l
         slot = by_day.get(day, {'searches': 0, 'runs': 0, 'misses': 0})
         out.append({'date': day, **slot})
     return list(reversed(out))
+
+
+def _tool_stats_tools_state() -> dict:
+    """The universal tools row for the model's meta — one call, failure-soft.
+
+    The stats model is the dashboard's only window onto the layer, so the tools version the
+    core sees rides along (`meta['tools']`, model 33). Read here, at collection time, through
+    the core's own reader — the stats never parse distribution files themselves. An
+    unreachable reader costs the key its content, not the model: an empty dict, and the
+    dashboard shows nothing instead of guessing.
+    """
+    try:
+        from clacoto.clacoto.clacoto_versions import clacoto_tools_state  # noqa: PLC0415
+        return clacoto_tools_state()
+    except Exception:  # noqa: BLE001 — the row is informative; its reader must not stop collection
+        return {}
 
 
 def _tool_stats_data_first(sections: list) -> str:

@@ -63,7 +63,10 @@ A normal call from a project (`PYTHONPATH=.clacoto/core python3 -m clacoto.tool_
 its own tools without leading arguments. The first printed line is the list of roots that were
 really searched (`Search roots: [acme-service-ai/.clacoto/tools], [clacoto]`): blindness to the
 project layer is visible at once, not an hour later over a silently rebuilt bicycle. No git, or
-no namespaces in it — silence, not a warning: cwd can be anything.
+no namespaces in it — silence, not a warning: cwd can be anything. Behind the list rides the
+universal tools layer, named once for the whole search: `— clacoto-tools: bundled (same tree)`
+while the tools live in the core tree, `— clacoto-tools 1.2.3` once the distribution
+`clacoto-tools` is installed (its directory then joins the list as a root of its own).
 
 A root is a directory whose subdirectories are namespaces (like `clacoto` itself: the `ci_/`
 package with `ci_*.py` files). The root inventory is built by the same `tool_catalog` — there
@@ -306,7 +309,7 @@ The output where the local index adds what the shared layer does not see — the
 is scored on the same scale and sorts by its weight, no special place at the top:
 
 ```
-Search roots: [acme-service-ai/.clacoto], [clacoto]
+Search roots: [acme-service-ai/.clacoto], [clacoto] — clacoto-tools: bundled (same tree)
 
   📄 report_/report_query.py            [acme-service-ai/.clacoto]  (weight 6.9)
       run: cct report_.report_query

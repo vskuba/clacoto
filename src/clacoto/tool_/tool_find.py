@@ -90,6 +90,7 @@ from clacoto.tool_.tool_find_roots import (TOOL_FIND_ROOTS_ENV, TOOL_FIND_ROOTS_
                                    tool_find_roots_extensions as _extension_roots,
                                    tool_find_roots_git_toplevel as _git_toplevel,
                                    tool_find_roots_has_namespaces as _has_namespaces,
+                                   tool_find_roots_layer_text as _layer_text,
                                    tool_find_roots_scan as _scan, tool_find_roots_tag as _tag)
 
 TOOL_FIND_LIMIT = 12
@@ -606,6 +607,8 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
             record['project'] = not base['default']  # the mark of its own root: the chain walk gives such finds a bonus
             if not base['default'] or len(bases) > 1:
                 record['root'] = base['tag']
+            if base.get('layer'):  # shared-layer rows say which distribution carries them
+                record['layer'] = base['layer']
             records.append(record)
             rank_of.append(rank)
 
@@ -914,8 +917,18 @@ def _head(item: dict) -> str:
 
 
 def _roots_line(bases: list[dict]) -> str:
-    """The output header: which roots really went through the search, in ranking order."""
-    return 'Search roots: ' + ', '.join(f"[{base['tag']}]" for base in bases)
+    """The output header: which roots really went through the search, in ranking order.
+
+    Once per run the line names the universal tools too — the installed version after the
+    split, `bundled (same tree)` until it lands — so the reader sees what really answered
+    without opening the status report.
+    """
+    line = 'Search roots: ' + ', '.join(f"[{base['tag']}]" for base in bases)
+    for base in bases:
+        layer = base.get('layer') or {}
+        if layer and layer.get('kind') != 'clacoto':
+            return line + ' — ' + _layer_text(layer)
+    return line
 
 
 def _run(base: Path, where: str, runner: str = '') -> str:

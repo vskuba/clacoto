@@ -570,6 +570,10 @@ the repositories' versions.
   brought no commits does not bump; a repo that declares no version skips; nothing is pushed.
 * `cct status` (`clacoto.clacoto.clacoto_versions`) prints the installed version and API
   level of the base and every extension on this machine — read-only — and flags mismatches.
+  The second line names the universal tools half: while they are bundled it says
+  `clacoto-tools: bundled (same tree)`; once `clacoto-tools` installs as its own distribution,
+  the line carries its version and the range the core declares, and an installed pair outside
+  that range counts as a mismatch.
 
 **The API level.**
 

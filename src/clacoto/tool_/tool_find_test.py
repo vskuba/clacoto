@@ -1067,6 +1067,73 @@ def test_widget_row_of_the_owner_example_is_not_confident():
     assert tf_module.tool_find_confidence(rows, words=2)[0] == 'weak'
 
 
+# ----------------------------------------------------------- the universal tools layer (split)
+
+
+@pytest.fixture
+def tools_site(tmp_path, monkeypatch):
+    """An installed `clacoto-tools` on the path: the state after the split, once per test."""
+    site = _tools_site(tmp_path)
+    monkeypatch.syspath_prepend(str(site))
+    roots_module.tool_find_roots_tools_layer.cache_clear()
+    yield site
+    roots_module.tool_find_roots_tools_layer.cache_clear()
+
+
+def test_bundled_tools_layer_tags_the_shared_root(layer, monkeypatch):
+    """Today: no distribution answers, the shared root is tagged `bundled`, the header says so."""
+    import clacoto.clacoto.clacoto_versions as cv_module
+    monkeypatch.setattr(cv_module, 'clacoto_tools_state',
+                        lambda: {'source': 'bundled', 'version': ''})
+    roots_module.tool_find_roots_tools_layer.cache_clear()
+    bases, _ = tf_module._roots([], root=layer)
+    shared = [base for base in bases if base['default']]
+    assert shared and shared[0]['layer']['kind'] == 'bundled'
+    assert 'clacoto-tools: bundled (same tree)' in tf_module._roots_line(bases)
+
+
+def test_installed_tools_layer_gets_its_own_root_and_tag(tools_site, layer):
+    """After the split: the tools distribution is a root of its own, tagged with its version."""
+    roots, meta = roots_module.tool_find_roots_tools_layer()
+    assert meta == {'source': 'installed', 'version': '1.2.3'}
+    assert Path(tools_site / 'clacoto').resolve() in roots
+    bases, _ = tf_module._roots([], root=layer)
+    by_kind = {base.get('layer', {}).get('kind'): base for base in bases}
+    assert by_kind['clacoto-tools']['layer']['version'] == '1.2.3'
+    assert by_kind['clacoto']['base'] == Path(layer).resolve()
+    head = tf_module._roots_line(bases)
+    assert head.count('clacoto-tools 1.2.3') == 1        # the version stands once in the header
+
+
+def test_installed_tools_rows_carry_the_layer_tag(tools_site, layer):
+    """A hit from the tools root names the distribution that carries it: source + version."""
+    hits = tool_find('image probe', root=layer)
+    tools_hit = [one for one in hits if 'image_probe' in one['name']]
+    assert tools_hit and tools_hit[0]['layer'] == {'kind': 'clacoto-tools',
+                                                   'version': '1.2.3', 'core': ''}
+
+
+def test_shared_install_is_one_root_tagged_with_both_versions(tmp_path, monkeypatch):
+    """The split wheel shares `site-packages/clacoto`: one root, the tag names both halves."""
+    site = tmp_path / 'site'
+    core = site / 'clacoto'
+    _write(core / 'ns_/ns_thing.py', '''
+        def ns_thing(x):
+            """Exactly nothing useful."""
+    ''')
+    dist = site / 'clacoto_tools-1.2.3.dist-info'
+    dist.mkdir(parents=True)
+    (dist / 'METADATA').write_text(
+        'Metadata-Version: 2.1\nName: clacoto-tools\nVersion: 1.2.3\n', encoding='utf-8')
+    monkeypatch.syspath_prepend(str(site))
+    roots_module.tool_find_roots_tools_layer.cache_clear()
+    bases, _ = tf_module._roots([], root=core)
+    shared = [base for base in bases if base['default']]
+    assert shared[0]['layer']['kind'] == 'shared' and shared[0]['layer']['version'] == '1.2.3'
+    assert sum(1 for base in bases if base['base'] == core.resolve()) == 1   # inventoried once
+    roots_module.tool_find_roots_tools_layer.cache_clear()
+
+
 @pytest.fixture(autouse=True)
 def _no_env_roots(monkeypatch):
     """A foreign machine's environment variable must not mix its roots into the tests."""
@@ -1113,3 +1180,17 @@ def _rec(name, where, weight=5.0):
     return {'kind': 'func', 'where': where, 'name': name, 'summary': f'Tool {name}',
             'text': '', 'search': '', 'cli': False, 'line': 1,
             'score': weight, 'coverage': 1.0, 'weight': weight}
+
+
+def _tools_site(tmp_path, version='1.2.3'):
+    """A fake `clacoto-tools` distribution: a dist-info and a `clacoto/image_` beside it."""
+    site = tmp_path / 'site'
+    dist = site / f'clacoto_tools-{version}.dist-info'
+    dist.mkdir(parents=True)
+    (dist / 'METADATA').write_text(
+        f'Metadata-Version: 2.1\nName: clacoto-tools\nVersion: {version}\n', encoding='utf-8')
+    _write(site / 'clacoto/image_/image_probe.py', '''
+        def image_probe(x):
+            """The probe picture of the installed tools half."""
+    ''')
+    return site
