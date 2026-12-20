@@ -20,7 +20,7 @@
 | `lint` | the profile's `lint` command, when set | the same |
 | `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§3); `--full` forces the suite, a batch always runs it. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§2) | the same |
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
-| `dependent` | only when the integrated repo is the base: the `dependent_tests` commands of the discovered extensions (plugin mode + entry points, `deploy_.deploy_dependent`), run against the integration worktree on an interpreter resolved **against the extension** — its `dependent_python` profile key (a path or an env-var name), its `.venv`, or the `.venv` of the checkout behind a worktree copy, each probed to carry the extension's declared deps | the first red command stops the run like any check, with its log saved; an extension whose deps no found interpreter carries is a `skip` row with that reason, never a false failure |
+| `dependent` | only when the integrated repo is the base: the `dependent_tests` commands of the discovered extensions (plugin mode + entry points, `deploy_.deploy_dependent`), run against the integration worktree on an interpreter resolved **against the extension** — its `dependent_python` profile key (a path, an env-var name, or `{land_python}` for a land-owned venv carrying its pins), its `.venv`, or the `.venv` of the checkout behind a worktree copy, each probed to carry the extension's declared deps | the first red command stops the run like any check, with its log saved; an extension whose deps no found interpreter carries is a `skip` row with that reason, never a false failure |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run |
 | `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant), the generated docs regenerate, the bump is committed with the profile identity (`release: vX.Y.Z`) and tagged `vX.Y.Z` **locally**; `--no-bump` opts out, a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
@@ -61,17 +61,24 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
   the base checkout; without it the main checkout behind the running base layer is used.
   Before the test step the loop reads the base's CURRENT local default-branch sha, archives
   that commit into the integrate directory (`<worktree-root>/<repo>-land/<sha>/base`) and
-  creates or reuses a **land-owned** overlay venv beside it (`.../<sha>/venv`) — `uv venv`
-  when available, else `python -m venv --without-pip`. The venv's `.pth` puts the snapshot's
-  `src/` and root first on the path, followed by the site-packages of the extension's
-  previous interpreter and the running base, so the extension's own deps remain importable
-  and no shared venv is ever written. For that step `{python}` and `{land_python}` resolve
-  to the land venv, `{base}` to the snapshot root, and the test environment also starts with
+  creates or reuses a **land-owned** overlay venv beside it — under
+  `.../<sha>/<lock-hash>/venv` when the extension commits `requirements-pinned.txt` or
+  `uv.lock`, else `.../<sha>/venv` — `uv venv` when available, else
+  `python -m venv --without-pip`. The cache key is `(base sha, lock hash)`: changing either
+  gets a fresh venv, while a rerun reuses the pair. The extension's own pinned dependencies
+  are installed into the land venv from `requirements-pinned.txt` (or exported from
+  `uv.lock` with `uv`); a pin newer than the fallback interpreter's installed copy wins, and
+  the fallback is never modified. The venv's `.pth` puts the snapshot's `src/` and root
+  first on the path, followed by the site-packages of the extension's previous interpreter
+  and the running base, so the extension's own deps remain importable and no shared venv is
+  ever written. For that step `{python}` and `{land_python}` resolve to the land venv,
+  `{base}` to the snapshot root, and the test environment also starts with
   `PYTHONPATH=<snapshot>/src:<snapshot>`; the other checks keep the main interpreter. The
-  test step detail starts `base <repo> @ <sha>`, and every `deploy.integrate` journal event
-  carries `base_sha`, `base_branch` and `base_repo`. A dependency with no resolvable base
-  checkout fails the test step with reason `base_dependency` instead of testing an old
-  snapshot.
+  test step detail starts `base <repo> @ <sha>` (and names the lock hash when pins are
+  installed), and every `deploy.integrate` journal event carries `base_sha`, `base_branch`,
+  `base_repo` and `base_lock`. A dependency with no resolvable base checkout, or a pinned
+  install that cannot complete, fails the test step with reason `base_dependency` instead of
+  testing an old snapshot.
 * The checks run **in the integration worktree**, under the main checkout's interpreter,
   with a **sanitized environment**: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*`
   are dropped from the inherited environment — an inherited `PYTHONPATH` pointing at

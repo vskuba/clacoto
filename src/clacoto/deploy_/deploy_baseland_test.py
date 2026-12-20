@@ -8,8 +8,11 @@ import json
 import os
 import subprocess
 import sys
+import zipfile
 
 from pathlib import Path
+
+import pytest
 
 from clacoto.deploy_ import deploy_baseland as bl
 
@@ -104,6 +107,66 @@ def test_prepare_builds_a_cached_land_venv_seeing_the_base_src(tmp_path):
     assert done.stdout.strip() == 'second'
 
 
+def test_prepare_installs_the_extensions_pinned_dependency(tmp_path):
+    """A pin newer than the fallback interpreter's copy wins; the fallback stays untouched."""
+    base = _base_repo(tmp_path)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    fallback_python = _fallback_with_package(tmp_path, 'pinnedkit', '1.0')
+    wheel2 = _wheel(tmp_path, 'pinnedkit', '2.0')
+    (ext / 'requirements-pinned.txt').write_text(
+        f'pinnedkit @ file://{wheel2}\n', encoding='utf-8')
+    _, sha = bl.deploy_baseland_sha(base)
+    land_root = tmp_path / 'land'
+
+    prepared = bl.deploy_baseland_prepare(
+        ext, base, sha, land_root, fallback_python=str(fallback_python))
+    assert prepared['mode'] == 'venv', prepared['error']
+    assert prepared['lock_sha']
+    assert _package_version(prepared['python'], 'pinnedkit') == '2.0'
+    assert _package_version(fallback_python, 'pinnedkit') == '1.0'
+    assert Path(prepared['venv']).is_relative_to(land_root / sha / prepared['lock_sha'])
+
+    again = bl.deploy_baseland_prepare(
+        ext, base, sha, land_root, fallback_python=str(fallback_python))
+    assert again['python'] == prepared['python']
+
+    wheel3 = _wheel(tmp_path, 'pinnedkit', '3.0')
+    (ext / 'requirements-pinned.txt').write_text(
+        f'pinnedkit @ file://{wheel3}\n', encoding='utf-8')
+    moved = bl.deploy_baseland_prepare(
+        ext, base, sha, land_root, fallback_python=str(fallback_python))
+    assert moved['lock_sha'] != prepared['lock_sha']
+    assert moved['python'] != prepared['python']
+    assert _package_version(moved['python'], 'pinnedkit') == '3.0'
+
+
+def test_prepare_exports_uv_lock_when_no_requirements_export_is_committed(tmp_path):
+    """A repo with only `uv.lock` gets its locked pins installed into the land venv."""
+    uv = bl._baseland_which('uv')
+    if not uv:
+        pytest.skip('uv is not installed')
+    base = _base_repo(tmp_path)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    fallback_python = _fallback_with_package(tmp_path, 'pinnedkit', '1.0')
+    wheel = _wheel(tmp_path, 'pinnedkit', '2.0')
+    (ext / 'pyproject.toml').write_text(
+        '[project]\nname = "extdemo"\nversion = "0.1.0"\nrequires-python = ">=3.10"\n'
+        f'dependencies = ["pinnedkit @ file://{wheel}"]\n', encoding='utf-8')
+    locked = subprocess.run([uv, 'lock', '--offline'], cwd=str(ext), capture_output=True,
+                            text=True, env={**os.environ, 'UV_OFFLINE': '1'}, timeout=60)
+    assert locked.returncode == 0, locked.stderr
+    _, sha = bl.deploy_baseland_sha(base)
+
+    prepared = bl.deploy_baseland_prepare(
+        ext, base, sha, tmp_path / 'land', fallback_python=str(fallback_python))
+    assert prepared['mode'] == 'venv', prepared['error']
+    assert Path(prepared['lock_file']).name == 'uv.lock'
+    assert _package_version(prepared['python'], 'pinnedkit') == '2.0'
+    assert _package_version(fallback_python, 'pinnedkit') == '1.0'
+
+
 def test_prepare_keeps_the_fallback_interpreter_untouched(tmp_path):
     """The overlay lives only in the land dir; the fallback interpreter's files stay untouched."""
     base = _base_repo(tmp_path)
@@ -121,6 +184,42 @@ def test_prepare_keeps_the_fallback_interpreter_untouched(tmp_path):
     after = {str(one): one.stat().st_mtime_ns
              for one in fallback_root.rglob('*') if one.is_file()}
     assert after == before
+
+
+def _fallback_with_package(tmp_path, name, version) -> Path:
+    """A throwaway venv interpreter that already carries an older package version."""
+    venv = tmp_path / f'fallback-{version}'
+    subprocess.run([sys.executable, '-m', 'venv', '--without-pip', str(venv)],
+                   check=True, capture_output=True, text=True, timeout=60)
+    site = next(venv.glob('lib/python*/site-packages'))
+    (site / name).mkdir()
+    (site / name / '__init__.py').write_text(f"__version__ = {version!r}\n", encoding='utf-8')
+    return venv / 'bin' / 'python'
+
+
+def _wheel(tmp_path, name, version) -> Path:
+    """A minimal pure-python wheel whose package exposes its version."""
+    path = tmp_path / f'{name}-{version}-py3-none-any.whl'
+    dist = f'{name}-{version}.dist-info'
+    files = {
+        f'{name}/__init__.py': f"__version__ = {version!r}\n",
+        f'{dist}/METADATA': f'Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n',
+        f'{dist}/WHEEL': 'Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\n'
+                         'Tag: py3-none-any\n',
+        f'{dist}/RECORD': '',
+    }
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for entry, body in files.items():
+            archive.writestr(entry, body)
+    return path
+
+
+def _package_version(python, name) -> str:
+    """The version of a package as the given interpreter imports it."""
+    done = subprocess.run([str(python), '-c', f'import {name}; print({name}.__version__)'],
+                          capture_output=True, text=True, check=False, cwd='/')
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
 
 
 def _base_repo(tmp_path) -> Path:

@@ -14,13 +14,18 @@ local default-branch commit without writing into any shared virtual environment:
   read from `pyproject.toml` / the plugin manifest; the base itself never names an extension;
 * base resolution — the declared checkout, else the main checkout of the running base layer;
 * a cached source snapshot of the base commit (`git archive` into the land directory) and a
-  land-owned overlay virtual environment beside it, cached by the base sha: the snapshot's
-  `src` and root sit first on the interpreter's path (through a `.pth` file), followed by the
-  site-packages of the interpreter the extension already used and of the running base, so the
-  extension's own dependencies and the base's current code are both visible;
-* the result names the base sha the extension was tested against for the step detail and the
-  deploy journal.
+  land-owned overlay virtual environment beside it, cached by the base sha and the extension's
+  lock hash: the snapshot's `src` and root sit first on the interpreter's path (through a
+  `.pth` file), followed by the site-packages of the interpreter the extension already used
+  and of the running base, so the extension's own dependencies and the base's current code
+  are both visible;
+* the extension's own pinned dependencies (`requirements-pinned.txt`, or `uv.lock` exported
+  when no export is committed) are installed into the land venv, so a pin newer than the
+  fallback interpreter's installed copy wins and the shared interpreter is never touched;
+* the result names the base sha and lock hash the extension was tested against for the step
+  detail and the deploy journal.
 """
+import hashlib
 import io
 import json
 import os
@@ -49,14 +54,18 @@ DEPLOY_BASELAND_PYTHON_TOKEN = 'land_python'
 # The base distribution name is this package's own name (rule 6 names no extension).
 DEPLOY_BASELAND_DEPENDENCY = 'clacoto'
 
-# Files carrying the extension's dependency declarations.
+# Files carrying the extension's dependency declarations and its pinned lock/export.
 DEPLOY_BASELAND_PYPROJECT = 'pyproject.toml'
 DEPLOY_BASELAND_MANIFEST = '.claude-plugin/plugin.json'
+DEPLOY_BASELAND_REQUIREMENTS = 'requirements-pinned.txt'
+DEPLOY_BASELAND_LOCK = 'uv.lock'
 
 # The false-like spellings a boolean profile value may carry.
 _BASELAND_FALSE = ('', '0', 'false', 'no', 'off', 'n')
-# A base command's ceiling, seconds: snapshot/venv creation is local and quick.
+# A base command's ceiling, seconds: snapshot/venv creation is local and quick; installing a
+# pinned dependency graph may clone a VCS pin or build a wheel, so it gets its own longer one.
 _BASELAND_COMMAND_TIMEOUT = 180.0
+_BASELAND_INSTALL_TIMEOUT = 600.0
 # The requirement name at the start of a PEP 508 declaration.
 _BASELAND_REQUIREMENT_NAME = re.compile(r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)')
 
@@ -140,35 +149,44 @@ def deploy_baseland_sha(base_repo) -> tuple:
 
 def deploy_baseland_prepare(extension, base_repo, base_sha, land_root,
                             fallback_python='', profile=None) -> dict:
-    """Prepare the cached source snapshot + land-owned overlay venv for one base sha.
+    """Prepare the cached source snapshot + land-owned overlay venv for one base sha and lock.
 
     Search: prepare base master overlay, land owner venv, cached base sha snapshot, extension
-    test interpreter environment.
+    test interpreter environment, install pinned dependencies into land venv.
 
-    The snapshot and venv live under `land_root / <base_sha>` (`base/` and `venv/`), so a later
-    land at the same base sha reuses them, while a moved base master gets a fresh pair. The
-    venv carries a `.pth` file putting the snapshot's `src` and root before the extension's
-    previous interpreter and the running base's site-packages — the extension code still wins
-    through its own PYTHONPATH floors, while the base is the current master, never an old
-    installed copy. When no venv can be created the snapshot still answers in `overlay` mode
-    on the fallback interpreter; the caller sets PYTHONPATH as well.
+    The snapshot lives under `land_root / <base_sha> / base` and the venv under
+    `land_root / <base_sha> / <lock_hash> / venv` when the extension commits a lock/export
+    (else under `land_root / <base_sha> / venv`), so a later land at the same base sha and
+    lock reuses them, while a moved base master or lock gets a fresh pair. The venv carries a
+    `.pth` file putting the snapshot's `src` and root before the extension's previous
+    interpreter and the running base's site-packages — the extension code still wins through
+    its own PYTHONPATH floors, while the base is the current master, never an old installed
+    copy. The extension's pinned dependencies (`requirements-pinned.txt`, or `uv.lock`
+    exported with `uv`) are installed into the land venv; a pin newer than the fallback
+    interpreter wins, and the fallback is never modified. When no lock is present and no venv
+    can be created the snapshot still answers in `overlay` mode on the fallback interpreter;
+    the caller sets PYTHONPATH as well. A lock with no land venv fails instead of testing a
+    stale interpreter.
 
     Returns:
         dict: `{'python', 'base_repo', 'base_sha', 'base_src', 'base_root', 'land_root',
-        'venv', 'mode', 'error'}` — `mode` is `venv` or `overlay`; `error` is '' unless the
-        venv could not be made.
+        'venv', 'mode', 'error', 'lock_file', 'lock_sha'}` — `mode` is `venv` or `overlay`;
+        `error` is '' unless the venv could not be made; `lock_sha` is '' for no lock.
     """
     extension = Path(extension)
     base_repo = Path(base_repo)
     land_root = Path(land_root)
-    cache = land_root / base_sha
-    snapshot = _baseland_snapshot(base_repo, base_sha, cache / 'base')
+    lock = _baseland_lock(extension)
+    base_cache = land_root / base_sha
+    venv_cache = base_cache / lock['hash'] if lock['hash'] else base_cache
+    snapshot = _baseland_snapshot(base_repo, base_sha, base_cache / 'base')
     bridge = _baseland_bridge_dirs(extension, base_repo, fallback_python, profile)
-    python, mode, error = _baseland_venv(cache, snapshot, bridge, fallback_python)
+    python, mode, error = _baseland_venv(venv_cache, snapshot, bridge, fallback_python,
+                                          extension=extension, lock=lock)
     return {'python': python, 'base_repo': str(base_repo), 'base_sha': base_sha,
             'base_src': str(snapshot / 'src'), 'base_root': str(snapshot),
-            'land_root': str(cache), 'venv': str(cache / 'venv'), 'mode': mode,
-            'error': error}
+            'land_root': str(venv_cache), 'venv': str(venv_cache / 'venv'), 'mode': mode,
+            'error': error, 'lock_file': lock['file'], 'lock_sha': lock['hash']}
 
 
 def _baseland_profile(root, profile=None) -> dict:
@@ -434,11 +452,37 @@ def _baseland_snapshot(base_repo, base_sha, dest) -> Path:
     return dest
 
 
-def _baseland_venv(cache, snapshot, bridge, fallback_python) -> tuple:
+def _baseland_lock(extension) -> dict:
+    """The extension's committed lock/export: `{'hash', 'file', 'source'}` (empty when absent)."""
+    root = Path(extension)
+    pins = root / DEPLOY_BASELAND_REQUIREMENTS
+    lockfile = root / DEPLOY_BASELAND_LOCK
+    present = [(name, path) for name, path in ((DEPLOY_BASELAND_REQUIREMENTS, pins),
+                                               (DEPLOY_BASELAND_LOCK, lockfile))
+               if path.is_file()]
+    if not present:
+        return {'hash': '', 'file': '', 'source': ''}
+    digest = hashlib.sha256()
+    for name, path in present:
+        try:
+            data = path.read_bytes()
+        except OSError as bad:
+            raise RuntimeError(f'cannot read {path}: {bad}') from bad
+        digest.update(name.encode('utf-8'))
+        digest.update(b'\0')
+        digest.update(data)
+        digest.update(b'\0')
+    source = 'requirements' if pins.is_file() else 'uv.lock'
+    chosen = pins if pins.is_file() else lockfile
+    return {'hash': digest.hexdigest(), 'file': str(chosen), 'source': source}
+
+
+def _baseland_venv(cache, snapshot, bridge, fallback_python, extension=None, lock=None) -> tuple:
     """Create/reuse the land-owned overlay venv: `(python, mode, error)`."""
     cache = Path(cache)
     venv = cache / 'venv'
     python = venv / 'bin' / 'python'
+    lock = lock or {'hash': '', 'file': '', 'source': ''}
     error = ''
     if not python.is_file():
         if venv.exists():
@@ -447,10 +491,15 @@ def _baseland_venv(cache, snapshot, bridge, fallback_python) -> tuple:
         if not python.is_file() and not error:
             error = 'the venv exists without bin/python'
     if not python.is_file():
+        if lock['hash']:
+            raise RuntimeError(f'the land venv for pinned deps could not be created: '
+                               f'{error or "no bin/python"}')
         fallback = fallback_python or sys.executable
         return str(fallback), 'overlay', error or 'no land venv could be created'
     site_dir = _baseland_venv_site_dir(venv, python)
     if not site_dir:
+        if lock['hash']:
+            raise RuntimeError('the land venv for pinned deps has no site-packages')
         return str(fallback_python or sys.executable), 'overlay', 'the land venv has no site-packages'
     lines = [str(Path(snapshot) / 'src'), str(snapshot)]
     lines.extend(one for one in bridge if str(one) not in lines)
@@ -462,8 +511,111 @@ def _baseland_venv(cache, snapshot, bridge, fallback_python) -> tuple:
         if not pth.is_file() or pth.read_text(encoding='utf-8') != text:
             pth.write_text(text, encoding='utf-8')
     except OSError as bad:
+        if lock['hash']:
+            raise RuntimeError(f'cannot write {pth.name}: {bad}') from bad
         return str(fallback_python or sys.executable), 'overlay', f'cannot write {pth.name}: {bad}'
+    if lock['hash']:
+        failed = _baseland_install_pins(extension, lock, cache, venv, python)
+        if failed:
+            shutil.rmtree(venv, ignore_errors=True)
+            raise RuntimeError(f'cannot install pinned dependencies from {lock["file"]} '
+                               f'({lock["hash"][:12]}): {failed}')
     return str(python), 'venv', ''
+
+
+def _baseland_install_pins(extension, lock, cache, venv, python) -> str:
+    """Install the extension's locked requirements into the land venv; '' on success/cached."""
+    marker = Path(venv) / '.baseland-lock'
+    if marker.is_file():
+        try:
+            if marker.read_text(encoding='utf-8').strip() == lock['hash']:
+                return ''
+        except OSError:
+            pass
+    try:
+        requirements = _baseland_requirements_file(extension, lock, cache)
+    except RuntimeError as bad:
+        return str(bad)
+    if not requirements:
+        return 'no requirements file could be prepared'
+    uv = _baseland_which('uv')
+    env = dict(os.environ)
+    if uv:
+        cmd = [uv, 'pip', 'install', '--python', str(python), '-r', requirements]
+    else:
+        ensure = _baseland_run([str(python), '-m', 'ensurepip', '--upgrade'],
+                               cwd=str(extension), timeout=_BASELAND_INSTALL_TIMEOUT, env=env)
+        if ensure[0] != 0:
+            return f'pip is unavailable in the land venv: {ensure[1][-300:]}'
+        cmd = [str(python), '-m', 'pip', 'install', '-r', requirements]
+    done = _baseland_run(cmd, cwd=str(extension), timeout=_BASELAND_INSTALL_TIMEOUT, env=env)
+    if done[0] != 0:
+        return done[1][-400:] or f'command exited {done[0]}'
+    try:
+        marker.write_text(lock['hash'] + '\n', encoding='utf-8')
+    except OSError as bad:
+        return f'cannot write {marker.name}: {bad}'
+    return ''
+
+
+def _baseland_requirements_file(extension, lock, cache) -> str:
+    """A requirements file filtered of the base distribution, ready for the land venv install."""
+    cache = Path(cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    source = lock.get('source')
+    if source == 'requirements':
+        try:
+            text = Path(lock['file']).read_text(encoding='utf-8')
+        except OSError as bad:
+            raise RuntimeError(f'cannot read {lock["file"]}: {bad}') from bad
+    elif source == 'uv.lock':
+        export = cache / 'requirements-uv-lock.txt'
+        uv = _baseland_which('uv')
+        if not uv:
+            raise RuntimeError('uv is required to export uv.lock for the land venv')
+        base_cmd = [uv, 'export', '--frozen', '--no-emit-project', '--no-hashes',
+                    '--format', 'requirements-txt', '--output-file', str(export)]
+        done = _baseland_run([*base_cmd, '--no-emit-package', DEPLOY_BASELAND_DEPENDENCY],
+                             cwd=str(extension), timeout=_BASELAND_INSTALL_TIMEOUT,
+                             env=dict(os.environ))
+        if done[0] != 0:
+            done = _baseland_run(base_cmd, cwd=str(extension),
+                                 timeout=_BASELAND_INSTALL_TIMEOUT, env=dict(os.environ))
+        if done[0] != 0:
+            raise RuntimeError(f'uv export failed: {done[1][-300:]}')
+        try:
+            text = export.read_text(encoding='utf-8')
+        except OSError as bad:
+            raise RuntimeError(f'cannot read exported requirements {export}: {bad}') from bad
+    else:
+        return ''
+    lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith('#'):
+            name = _baseland_requirement_name(stripped.split('@', 1)[0])
+            if name == DEPLOY_BASELAND_DEPENDENCY:
+                continue
+        lines.append(line)
+    out = cache / 'requirements-land.txt'
+    try:
+        out.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    except OSError as bad:
+        raise RuntimeError(f'cannot write {out}: {bad}') from bad
+    return str(out)
+
+
+def _baseland_run(cmd, cwd='', timeout=_BASELAND_COMMAND_TIMEOUT, env=None) -> tuple:
+    """Run one land-owned command: `(returncode or None, combined output)`."""
+    try:
+        done = subprocess.run(cmd, cwd=str(cwd) if cwd else None, capture_output=True, text=True,
+                              check=False, timeout=timeout, env=env)
+    except subprocess.TimeoutExpired as bad:
+        part = ''.join(one for one in (bad.stdout, bad.stderr) if isinstance(one, str))
+        return None, part + f'\ntimed out after {timeout:g} s'
+    except OSError as bad:
+        return 127, f'could not run: {bad}'
+    return done.returncode, (done.stdout or '') + (done.stderr or '')
 
 
 def _baseland_venv_create(venv, fallback_python) -> str:
@@ -497,8 +649,17 @@ def _baseland_which(name) -> str:
     found = shutil.which(name) or ''
     if found:
         return found
-    candidate = Path.home() / '.local' / 'bin' / name
-    return str(candidate) if candidate.is_file() and os.access(candidate, os.X_OK) else ''
+    homes = [Path.home()]
+    try:
+        import pwd  # noqa: PLC0415 — Unix account home differs when HOME is redirected
+        homes.append(Path(pwd.getpwuid(os.getuid()).pw_dir))
+    except (ImportError, KeyError, OSError):
+        pass
+    for home in dict.fromkeys(homes):
+        candidate = home / '.local' / 'bin' / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return ''
 
 
 def _baseland_venv_site_dir(venv, python) -> str:

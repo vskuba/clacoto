@@ -19,6 +19,10 @@ the profile's own `{repo}`/`{worktree}`. The command sets its own `PYTHONPATH`/`
 against `{base}` and runs in the extension root, so the extension's tests import the integrated
 base, not the installed snapshot.
 
+`dependent_python: "{land_python}"` asks the base integration to prepare a land-owned venv
+for this extension (its pinned lock/export installed, the current base overlaid) instead of
+pointing at a shared interpreter; the loop resolves the token before running the command.
+
 ⚠ The interpreter belongs to the extension, never to the base by default. A dependent test
 imports the extension's code, which imports the extension's dependencies; the base's venv
 carries only the base's own, and a bare system python carries neither — running there produces
@@ -119,7 +123,10 @@ def deploy_dependent_python(root) -> str:
     Search: extension interpreter for dependent tests, plugin venv python resolution,
     interpreter with the extension's deps, dependent_python profile key.
 
-    The candidates, in order, each probed by `deploy_dependent_probe`:
+    A profile key `dependent_python` of `{land_python}` is returned as the token itself: the
+    base integration prepares the land-owned venv for it (pinned lock/export + current base)
+    and fills the command's tokens before running. Otherwise the candidates, in order, each
+    probed by `deploy_dependent_probe`:
     1. the profile key `dependent_python` — a path, or the NAME of an environment variable
        holding one (the extension may name any interpreter it likes);
     2. `<root>/.venv/bin/python` — the extension's own virtual environment;
@@ -128,6 +135,11 @@ def deploy_dependent_python(root) -> str:
     Never the base's interpreter and never the bare system python: neither carries the
     extension's deps unless it happens to be one of the candidates above.
     """
+    raw = _dependent_profile_dict(root).get(DEPLOY_DEPENDENT_PYTHON_KEY)
+    if isinstance(raw, str) and raw.strip() == '{land_python}':
+        # The base integration owns the token: it builds the land venv from the extension's
+        # lock and the integrated base before running the command (see deploy_integrate).
+        return raw.strip()
     for py in _dependent_python_candidates(root):
         ok, _why = deploy_dependent_probe(py, root)
         if ok:

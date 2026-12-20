@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from clacoto.deploy_ import deploy_dependent as dd
 
 
@@ -152,6 +154,16 @@ def test_python_profile_key_names_an_env_var_or_a_path(tmp_path, monkeypatch):
     assert dd.deploy_dependent_python(ext) == str(other)
     _profile(ext, {'dependent_python': str(other)})
     assert dd.deploy_dependent_python(ext) == str(other)
+
+
+def test_python_land_token_is_left_for_the_integration(tmp_path, monkeypatch):
+    """`dependent_python: "{land_python}"` asks the base integration to build the land venv."""
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    _profile(ext, {'dependent_python': '{land_python}'})
+    monkeypatch.setattr(dd, 'deploy_dependent_probe',
+                        lambda py, root: pytest.fail('the token must not be probed as a path'))
+    assert dd.deploy_dependent_python(ext) == '{land_python}'
 
 
 def test_python_none_when_no_candidate_carries_the_deps(tmp_path, monkeypatch):

@@ -170,6 +170,26 @@ def test_dependent_runs_the_declared_command_against_the_worktree(tmp_path, monk
     assert (ext / 'out.txt').read_text(encoding='utf-8').strip() == res['worktree']
 
 
+def test_dependent_land_python_token_builds_a_land_venv_for_the_extension(tmp_path, monkeypatch):
+    """`dependent_python: "{land_python}"` resolves to a land-owned venv and fills both tokens."""
+    repo = _base_repo(tmp_path)
+    _profile(repo)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [
+        {'root': ext, 'command': 'echo "{python}|{land_python}" > seen.txt',
+         'python': '{land_python}'}])
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    seen = (ext / 'seen.txt').read_text(encoding='utf-8').strip().split('|')
+    assert len(set(seen)) == 1 and Path(seen[0]).is_file()
+    assert Path(seen[0]).is_relative_to(tmp_path / 'base' / 'ext-land')
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'ok'
+
+
 def test_dependent_skips_an_extension_without_a_carrying_interpreter(tmp_path, monkeypatch):
     """A plan whose `python` is empty — no interpreter carries the extension's deps — skips.
 

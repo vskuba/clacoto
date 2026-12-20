@@ -86,10 +86,12 @@ in the base), running each declared command in the extension root with `{base}` 
 integration worktree (plus `{python}`, `{extension}`, `{layer_src}`, `{repo}`, `{worktree}`).
 `{python}` is resolved against the EXTENSION, not the base: the extension's own `.venv`, or an
 interpreter its profile names through `dependent_python` — verified by an import probe to carry
-the extension's declared deps. The base's interpreter and the system python are never a default:
-a dependent test imports the extension's code, which imports the extension's dependencies. An
-extension whose deps no found interpreter carries reports `skip: no interpreter with the
-extension's deps` instead of a false failure. A base change that breaks an extension's contract —
+the extension's declared deps. A `dependent_python` of `{land_python}` makes the loop build a
+land-owned venv (current base overlaid, the extension's pinned lock/export installed) and use
+it; both `{python}` and `{land_python}` in the command resolve to that interpreter. The base's
+interpreter and the system python are never a default: a dependent test imports the extension's
+code, which imports the extension's dependencies. An extension whose deps no found interpreter
+carries reports `skip: no interpreter with the extension's deps` instead of a false failure. A base change that breaks an extension's contract —
 a page render the extension holds against the base, say — is caught here before landing; an
 extension that declares nothing contributes nothing and the step skips.
 
@@ -996,6 +998,9 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 prepared = deploy_baseland_prepare(wt, base_repo, base_sha, land_root,
                                                    fallback_python=python, profile=profile)
                 base_note = f'base {base_repo.name} @ {base_sha}'
+                if prepared.get('lock_sha'):
+                    res['base_lock'] = prepared['lock_sha']
+                    base_note += f' lock {prepared["lock_sha"][:12]}'
                 step_fill = {**fill, 'python': prepared['python'],
                              DEPLOY_BASELAND_PYTHON_TOKEN: prepared['python'],
                              'base': prepared['base_root']}
@@ -1118,14 +1123,30 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
         started = time.monotonic()
         root = plan['root']
         python = str(plan.get('python') or '')
+        land_token = '{' + DEPLOY_BASELAND_PYTHON_TOKEN + '}'
+        if python == land_token:
+            try:
+                _base_branch, base_sha = deploy_baseland_sha(main)
+                land_root = base / f'{root.name}-land'
+                prepared = deploy_baseland_prepare(root, main, base_sha, land_root,
+                                                   fallback_python=project_setup_python(str(main)),
+                                                   profile=None)
+                python = prepared['python']
+            except (RuntimeError, OSError) as err:
+                message = str(err)
+                _row(res, 'dependent', started, 'fail', f'{root.name}: {message}',
+                     reason='base_dependency', error=_first_line(message))
+                raise RuntimeError(f'land venv for dependent tests of {root.name} failed: '
+                                   f'{message}') from err
         if not python:
             _row(res, 'dependent', started, 'skip',
                  f"{root.name}: skip: no interpreter with the extension's deps "
                  f'(give it a .venv or declare {DEPLOY_DEPENDENT_PYTHON_KEY} in its profile)')
             continue
         ran += 1
-        fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
-                'layer_src': layer_src, 'base': str(wt), 'extension': str(root)}
+        fill = {'python': python, 'land_python': python, 'repo': str(main),
+                'worktree': str(wt), 'layer_src': layer_src, 'base': str(wt),
+                'extension': str(root)}
         argv = deploy_profile_command(plan['command'], fill)
         rc, out = _check_run(argv, root, env)
         last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
@@ -1430,7 +1451,8 @@ def _journal_run(res: dict) -> None:
         source = {'branch': ','.join(branches), 'branches': branches}
         base = {'base_sha': res.get('base_sha', ''),
                 'base_branch': res.get('base_branch', ''),
-                'base_repo': res.get('base_repo', '')}
+                'base_repo': res.get('base_repo', ''),
+                'base_lock': res.get('base_lock', '')}
         for row in res['steps']:
             clacoto_journal_append('deploy.integrate',
                                    {'repo': res['repo'], 'run': str(res.get('run') or ''),
