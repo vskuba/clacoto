@@ -20,16 +20,15 @@ def claude_hook_gate_retro_out(event: dict) -> dict:
 
     Search: retro OUT hook entry, append retro contract to a configured subagent task.
     """
-    from clacoto.clacoto.clacoto_retro import CLACOTO_RETRO_ASK
-    from clacoto.config_.config_retro import (CONFIG_RETRO_OUT_ENV, config_retro_channel_match,
-                                             config_retro_channels_get)
+    from clacoto.clacoto.clacoto_retro import (CLACOTO_RETRO_ASK, _clacoto_retro_channels_get)
+    from clacoto.config_.config_retro import CONFIG_RETRO_OUT_ENV, config_retro_channel_match
     event = event or {}
     tool = str(event.get('tool_name') or '')
     original = event.get('tool_input')
     if not tool or not isinstance(original, dict):
         return {}
     try:
-        channels = config_retro_channels_get()
+        channels = _clacoto_retro_channels_get()
     except Exception:  # noqa: BLE001 — a hook that cannot read settings leaves the call as it was
         return {}
     command = original.get('command') if isinstance(original.get('command'), str) else ''

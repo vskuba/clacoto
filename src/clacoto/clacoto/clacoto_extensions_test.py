@@ -19,6 +19,19 @@ def test_discovery_normalizes_a_registration_and_resolves_roots(tmp_path, monkey
     assert ce.clacoto_extensions_tool_roots() == [(tmp_path / 'src').resolve()]
 
 
+def test_registration_keeps_retro_channels_rows(tmp_path, monkeypatch):
+    """Optional retro_channels rows survive normalization as plain dicts; non-dicts drop."""
+    _points(monkeypatch, [_Point('ext_one', _registration(tmp_path, retro_channels=[
+        {'name': 'toy', 'tool': 'Bash', 'out': '^toy', 'in': '^toy claim', 'extra': 'dropped'},
+        'not-a-row', {'tool': 'Read', 'in': 'answer'},
+    ]))])
+    found = ce.clacoto_extensions()[0]
+    assert found['retro_channels'] == [
+        {'name': 'toy', 'tool': 'Bash', 'out': '^toy', 'in': '^toy claim'},
+        {'tool': 'Read', 'in': 'answer'},
+    ]
+
+
 def test_callable_registration_is_called(tmp_path, monkeypatch):
     """An entry point may resolve to a factory returning the registration."""
     _points(monkeypatch, [_Point('ext_one', lambda: _registration(tmp_path))])

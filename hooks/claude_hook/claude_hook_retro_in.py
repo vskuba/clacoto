@@ -22,9 +22,9 @@ def claude_hook_retro_in(event: dict) -> dict:
     global _RETRO_EXAMPLE
     event = event or {}
     try:
-        from clacoto.clacoto.clacoto_retro import CLACOTO_RETRO_ASK, clacoto_retro_parse
-        from clacoto.config_.config_retro import (config_retro_channel_match,
-                                                  config_retro_channels_get)
+        from clacoto.clacoto.clacoto_retro import (CLACOTO_RETRO_ASK, _clacoto_retro_channels_get,
+                                                   clacoto_retro_parse)
+        from clacoto.config_.config_retro import config_retro_channel_match
         from clacoto.tool_.tool_retro_signal import tool_retro_signal_add
         from clacoto.tool_.tool_usage import tool_usage_event_project
         if _RETRO_EXAMPLE is None:
@@ -37,7 +37,7 @@ def claude_hook_retro_in(event: dict) -> dict:
             from clacoto.tool_.tool_stats_time import tool_stats_time_cls_head
             command = tool_stats_time_cls_head({'command': command})
         subject = command or path
-        channels = config_retro_channels_get()
+        channels = _clacoto_retro_channels_get()
         matched = any(config_retro_channel_match(channel, 'in', tool, subject)
                       for channel in channels)
         if not matched:

@@ -45,7 +45,7 @@ from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import (claude_session_transcript_index,
                                                                claude_session_transcript_path)
-from clacoto.config_.config_retro import config_retro_channel_command_match
+from clacoto.clacoto.clacoto_retro import _clacoto_retro_channel_command_match
 from clacoto.tool_.tool_stats_time import tool_stats_time_cls_head
 from clacoto.tool_.tool_usage import tool_usage_name_key
 
@@ -331,7 +331,7 @@ def _outcome_tool_category(name: str, tool_input: dict) -> str:
         return 'agent'
     if name == 'Bash':
         command = tool_stats_time_cls_head(tool_input)
-        if config_retro_channel_command_match(command):
+        if _clacoto_retro_channel_command_match(command):
             return 'agent'
         if _outcome_is_clacoto_command(command):
             return ''

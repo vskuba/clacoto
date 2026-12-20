@@ -5,8 +5,7 @@ Search: retro contract tests, retro parser tests, retro instruction shape tests.
 import os
 
 from clacoto.clacoto import clacoto_retro as R
-
-
+from clacoto.config_.config_setting import config_setting_set
 
 
 def test_instruction_carries_every_key_and_the_fence():
@@ -80,6 +79,56 @@ def test_hash_is_canonical_over_key_order():
     assert R.clacoto_retro_hash(one) == R.clacoto_retro_hash(two)
     assert R.clacoto_retro_hash(one) != R.clacoto_retro_hash({'suggestions': ['b']})
 
+
+
+def test_extension_channels_are_appended_and_the_owner_wins_a_duplicate(monkeypatch):
+    """Extension rows join the configured list; an owner row of the same name wins, bad rows drop."""
+    _channels([
+        {'name': 'native', 'tool': 'Agent', 'out': '', 'in': '', 'out_field': 'prompt'},
+        {'name': 'toy', 'tool': 'Bash', 'out': '^owner-toy', 'in': '^owner-toy'},
+    ])
+    monkeypatch.setattr(R, '_clacoto_retro_extension_channels', lambda: [
+        {'name': 'native', 'tool': 'Read', 'out': '', 'in': 'ignored'},
+        {'name': 'toy', 'tool': 'Read', 'out': '', 'in': 'ignored'},
+        {'name': 'ext-toy', 'tool': 'Bash', 'out': r'^ext-toy\s', 'in': r'^ext-toy\s'},
+        {'name': 'bad-regex', 'tool': 'Bash', 'out': '('},
+        {'tool': 'Read', 'in': 'ext-only', 'out_field': ''},
+    ])
+    rows = R._clacoto_retro_channels_get()
+    assert [row['name'] for row in rows] == ['native', 'toy', 'ext-toy']
+    assert rows[1]['tool'] == 'Bash' and rows[1]['out'] == '^owner-toy'
+    assert rows[2] == {'name': 'ext-toy', 'tool': 'Bash', 'out': r'^ext-toy\s',
+                       'in': r'^ext-toy\s', 'out_field': 'prompt'}
+
+
+def test_entry_point_retro_channels_reach_the_channel_reader(monkeypatch):
+    """A pip-mode clacoto.extensions registration contributes its channels to the retro reader."""
+    import importlib.metadata
+    from clacoto.clacoto import clacoto_extensions as ce
+
+    class _Point:
+        name = 'toy-ext'
+
+        def load(self):
+            return {'contract': 1, 'name': 'toy-ext', 'min_base_version': '0.1',
+                    'retro_channels': [
+                        {'name': 'toy-ext', 'tool': 'Bash', 'out': r'^toytask\s',
+                         'in': r'^toytask\s'},
+                    ]}
+
+    monkeypatch.setattr(importlib.metadata, 'entry_points',
+                        lambda group=None: [_Point()] if group == ce.CLACOTO_EXTENSIONS_GROUP else [])
+    monkeypatch.setattr(
+        'clacoto.clacoto.clacoto_stats_sections._plugin_retro_channels', lambda: [])
+    rows = R._clacoto_retro_channels_get()
+    assert [row['name'] for row in rows] == ['native', 'toy-ext']
+    assert rows[1]['out'] == r'^toytask\s'
+
+
+
+
+def _channels(value):
+    assert config_setting_set({'retro.channels': value})['ok']
 
 
 def _answer(block='{"searched_not_found": []}', *, pre='', post=''):

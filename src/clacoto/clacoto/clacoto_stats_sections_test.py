@@ -272,6 +272,20 @@ def test_sidecar_path_escape_is_rejected(tmp_path, monkeypatch):
     assert cs.clacoto_stats_sections() == []
 
 
+def test_plugin_retro_channels_come_from_the_sidecar(tmp_path, monkeypatch):
+    """The optional retro_channels rows of an enabled plugin's sidecar reach the retro reader."""
+    _points(monkeypatch, [])
+    rows = [
+        {'name': 'toy', 'tool': 'Bash', 'out': '^toytask', 'in': '^toytask wait'},
+        {'name': 'toy-file', 'tool': 'Read', 'in': 'answer'},
+    ]
+    _fake_plugin(tmp_path, monkeypatch, sidecar={
+        'contract': 1, 'sections': [], 'retro_channels': rows})
+    assert cs._plugin_retro_channels() == rows
+    monkeypatch.setattr(cs, '_plugin_newest_installs', lambda: {})
+    assert cs._plugin_retro_channels() == rows
+
+
 def test_plugin_tool_roots_come_from_the_sidecar(tmp_path, monkeypatch):
     """The optional tool_roots resolve inside the install path — the stats origin reads them."""
     _points(monkeypatch, [])
@@ -580,7 +594,8 @@ def _fake_plugin(tmp_path, monkeypatch, *, enabled=True, depends=True, sidecar=N
     """Build an installed-plugin tree (registry + settings + manifest + sidecar) under a temp HOME.
 
     The real `clacoto_path` helpers read it: the enabled decision, the registry, the manifest
-    dependency. `sys.path`/`sys.modules` are snapshotted so the sidecar import leaves no residue.
+    dependency. `sys.path` is snapshotted so the sidecar import leaves no residue; the autouse
+    module-cache fixture evicts the module imported from this temp install tree.
     Returns `(install_path, module_name)`.
     """
     home = tmp_path / 'home'
@@ -619,7 +634,6 @@ def _fake_plugin(tmp_path, monkeypatch, *, enabled=True, depends=True, sidecar=N
     monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, 'path', list(sys.path))
-    monkeypatch.setattr(sys, 'modules', dict(sys.modules))
     return install, mod_name
 
 

@@ -66,10 +66,12 @@ name clacoto.config_.config_local:config_local_ensure
 name clacoto.config_.config_local:config_local_get
 name clacoto.config_.config_local:config_local_mode_ok
 name clacoto.config_.config_local:config_local_values
+name clacoto.config_.config_retro:CONFIG_RETRO_CHANNEL_FIELD
 name clacoto.config_.config_retro:CONFIG_RETRO_OUT_ENV
 name clacoto.config_.config_retro:config_retro_archive_days
 name clacoto.config_.config_retro:config_retro_channel_command_match
 name clacoto.config_.config_retro:config_retro_channel_match
+name clacoto.config_.config_retro:config_retro_channels_error
 name clacoto.config_.config_retro:config_retro_channels_get
 name clacoto.config_.config_retro:config_retro_matured_create
 name clacoto.config_.config_retro:config_retro_matured_improve

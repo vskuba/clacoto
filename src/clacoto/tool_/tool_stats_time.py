@@ -86,7 +86,7 @@ from datetime import datetime
 from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_index
-from clacoto.config_.config_retro import config_retro_channel_command_match
+from clacoto.clacoto.clacoto_retro import _clacoto_retro_channel_command_match
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_project_for_cwd,
                                            _tool_stats_slot, _tool_stats_top_words)
 
@@ -308,7 +308,7 @@ def tool_stats_time_norm_head(command: str) -> str:
         keep.append(words[1])
         if first == 'gh' and words[1] in ('pr', 'run', 'repo') and len(words) > 2:
             keep.append(words[2])
-    elif len(words) > 1 and config_retro_channel_command_match(head):
+    elif len(words) > 1 and _clacoto_retro_channel_command_match(head):
         keep.append(words[1])
     elif first == 'bash' and words[1:2] in (['-c'], ['-lc']) and len(words) > 2:
         keep = [first, words[2].strip('"\'|;&')]
@@ -334,7 +334,7 @@ def tool_stats_time_classify(tool: str, args: str = '') -> str:
         if tool_re and not tool_re.fullmatch(tool):
             continue
         if arg_re == TOOL_STATS_TIME_CHANNEL_ARGS:
-            if config_retro_channel_command_match(args):
+            if _clacoto_retro_channel_command_match(args):
                 return cat
             continue
         if arg_re and not arg_re.search(args):

@@ -26,6 +26,9 @@ resolving to a registration dict (contract 1):
         "scripts_floor": "/abs/path/scripts",
         "skills": "/abs/path/skills",
         "usage_signals": "my_extension.retro:usage_signals",
+        "retro_channels": [                # optional retro OUT/IN channel rows
+            {"name": "my-agent", "tool": "Bash", "out": "^my-agent ask", "in": "^my-agent wait"},
+        ],
     }
 
 Discovery is failure-soft (the `claude_plugin_ext` rule): a missing, broken or throwing
@@ -36,10 +39,12 @@ versioned by `contract` independently of the base version.
 
 This module is the DISCOVERY side only. It returns registrations and tool roots; the search
 (`tool_find._roots`) appends the roots, the existing name-based extension points keep their
-own route. Of the registration's fields the base consumes two today: `tool_roots` (the one
-resolver `tool_find_roots.tool_find_roots_extension_rows`), and `usage_signals` — resolved and
+own route. Of the registration's fields the base consumes three today: `tool_roots` (the one
+resolver `tool_find_roots.tool_find_roots_extension_rows`), `usage_signals` — resolved and
 called here (`clacoto_extensions_usage_signal_providers()`) so a pip-installed extension's contributed
-signals reach the decisions report (`tool_.tool_usage_decisions`) in a consumer venv. Wiring
+signals reach the decisions report (`tool_.tool_usage_decisions`) in a consumer venv — and
+`retro_channels`, the extension's OUT/IN channel rows merged by the core retro reader
+next to the owner's `retro.channels` setting (owner rows win a duplicate name). Wiring
 hooks/skills from a registration stays the extension's side.
 `clacoto_extensions_report()` keeps the skipped registrations too, each with its reason —
 what `cct status` (`clacoto.clacoto.clacoto_versions`) prints so a mismatch is never silent.
@@ -442,7 +447,20 @@ def _normalize(registration, fallback_name: str) -> dict | None:
             'hooks_floor': str(registration.get('hooks_floor') or ''),
             'scripts_floor': str(registration.get('scripts_floor') or ''),
             'skills': str(registration.get('skills') or ''),
-            'usage_signals': str(registration.get('usage_signals') or '')}
+            'usage_signals': str(registration.get('usage_signals') or ''),
+            'retro_channels': _retro_channels(registration.get('retro_channels'))}
+
+
+def _retro_channels(value) -> list:
+    """A registration's optional `retro_channels` rows, kept as plain dicts for the retro reader."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    out = []
+    for row in value:
+        if isinstance(row, dict):
+            out.append({key: row.get(key) for key in
+                        ('name', 'tool', 'out', 'in', 'out_field') if key in row})
+    return out
 
 
 def _api_level(value) -> int:

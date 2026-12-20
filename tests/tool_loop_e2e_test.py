@@ -482,6 +482,101 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     assert 'archived' in archived['counts'] and archived['counts']['archived'] >= 1
 
 
+def _install_fake_dsh_plugin(sb):
+    """An enabled, clacoto-dependent plugin whose sidecar declares the DSH retro channels."""
+    install = sb.home / '.claude' / 'plugins' / 'cache' / 'clacoto-dsh' / '0.1.35'
+    (install / '.claude-plugin').mkdir(parents=True)
+    (install / '.clacoto').mkdir()
+    (install / 'scripts').mkdir()
+    (install / '.claude-plugin' / 'plugin.json').write_text(json.dumps({
+        'name': 'clacoto-dsh', 'version': '0.1.35', 'dependencies': ['clacoto@clacoto']}),
+        encoding='utf-8')
+    (install / '.clacoto' / 'stats_sections.json').write_text(json.dumps({
+        'contract': 1,
+        'retro_channels': [
+            {'name': 'dsh-board', 'tool': 'Bash',
+             'out': r'^dsh-board (new|ask)\b',
+             'in': r'^dsh-board (wait|answer|history|collect)\b'},
+            {'name': 'dsh-answer-file', 'tool': 'Read', 'out': '',
+             'in': r'dsh-wait-|/answer'},
+        ],
+    }), encoding='utf-8')
+    claude = sb.home / '.claude'
+    (claude / 'plugins').mkdir(parents=True, exist_ok=True)
+    (claude / 'settings.json').write_text(json.dumps(
+        {'enabledPlugins': {'clacoto-dsh@clacoto-dsh': True}}), encoding='utf-8')
+    (claude / 'plugins' / 'installed_plugins.json').write_text(json.dumps({'plugins': {
+        'clacoto-dsh@clacoto-dsh': [{'installPath': str(install), 'version': '0.1.35'}]}}),
+        encoding='utf-8')
+
+
+def test_dsh_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_path, monkeypatch):
+    """The plugin sidecar's channels catch a fake dsh-board answer with no owner settings row."""
+    sb = Sandbox(tmp_path / 'e2e-dsh-channels')
+    sb.audit_env(monkeypatch)
+    _install_fake_dsh_plugin(sb)
+    from clacoto.clacoto.clacoto_retro import _clacoto_retro_channels_get
+    from clacoto.tool_.tool_stats import tool_stats_model
+
+    rows = {row['name']: row for row in _clacoto_retro_channels_get()}
+    assert {'native', 'dsh-board', 'dsh-answer-file'} <= set(rows)
+    assert rows['dsh-board']['in'] == r'^dsh-board (wait|answer|history|collect)\b'
+
+    # OUT: a configured Bash channel gets the contract marker even though the owner set no row.
+    command = 'dsh-board new /acme "tally grommets" --ask "tally the grommets"'
+    out = sb.hook('gate/claude_hook_gate_retro_out.py', {
+        'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+        'tool_input': {'command': command}, 'session_id': 's1', 'cwd': str(sb.project)},
+        DAY1, 's1')
+    assert out.returncode == 0, out.stderr
+    updated = json.loads(out.stdout)['hookSpecificOutput']['updatedInput']['command']
+    assert updated.startswith('export CLACOTO_RETRO_OUT=') and updated.endswith(command)
+
+    # IN: a dsh-board wait output (the board answer reaches the main agent through Bash).
+    sb.answer.write_text(_retro_answer('grommet saddle tally'), encoding='utf-8')
+    answer = sb.answer.read_text(encoding='utf-8')
+    in_event = {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
+                'tool_input': {'command': 'dsh-board wait c1'}, 'session_id': 's1',
+                'cwd': str(sb.project),
+                'tool_response': {'stdout': answer, 'stderr': '', 'interrupted': False}}
+    got = sb.hook('claude_hook_retro_in.py', in_event, DAY1 + 60, 's1')
+    assert got.returncode == 0, got.stderr
+    records = _signals(sb)
+    assert len(records) == 1
+    assert records[0]['session'] == 's1'
+    assert records[0]['items']['searched_not_found'][0]['query'] == 'grommet saddle tally'
+
+    # IN through history and a Read of the answer file use the same plugin channel rows.
+    history = {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
+               'tool_input': {'command': 'dsh-board history c1'}, 'session_id': 's1',
+               'cwd': str(sb.project),
+               'tool_response': {'stdout': _retro_answer('saddle grommets tally'),
+                                 'stderr': '', 'interrupted': False}}
+    assert sb.hook('claude_hook_retro_in.py', history, DAY1 + 120, 's1').returncode == 0
+    read_file = {'hook_event_name': 'PostToolUse', 'tool_name': 'Read',
+                 'tool_input': {'file_path': '/tmp/dsh-wait-abc/answer.md'}, 'session_id': 's1',
+                 'cwd': str(sb.project),
+                 'tool_response': {'content': _retro_answer('tally grommets on saddle')}}
+    assert sb.hook('claude_hook_retro_in.py', read_file, DAY1 + 180, 's1').returncode == 0
+    assert len(_signals(sb)) == 3
+
+    # Retro page: the core store is what the report counts.
+    model = tool_stats_model(
+        days=90, root=str(sb.project), now=DAY1 + 240,
+        usage_path=str(sb.usage_file),
+        recipes_path=str(sb.cache_dir / 'recipes.jsonl'),
+        missing_path=str(sb.cache_dir / 'missing.jsonl'),
+        journal_path=str(sb.journal_file),
+        tokens_cache_path=str(sb.cache_dir / 'tokens.json'),
+        outcome_cache_path=str(sb.cache_dir / 'outcomes.json'),
+        time_cache_path=str(sb.cache_dir / 'time.json'),
+        catalog=[], roster=[])
+    retro_section = next(section for section in model['sections']
+                         if section['id'] == 'retro')
+    day_bucket = retro_section['data']['2026-12-20']['acme']
+    assert day_bucket['records'] == 3, retro_section['data']
+
+
 def _retro_answer(query):
     block = {
         'searched_not_found': [{'query': query,

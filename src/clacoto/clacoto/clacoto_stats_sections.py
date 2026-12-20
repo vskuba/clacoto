@@ -53,7 +53,9 @@ interpreter) would silently lose every extension section. The second source is a
                    "module": "my_extension.stats_sections", "factory": "subagents"}],
      "tool_roots": ["scripts"],
      "usage_signals": [{"name": "retro", "path": "scripts",
-                        "module": "my_extension.retro", "factory": "usage_signals"}]}
+                        "module": "my_extension.retro", "factory": "usage_signals"}],
+     "retro_channels": [{"name": "my-agent", "tool": "Bash",
+                         "out": "^my-agent ask", "in": "^my-agent wait"}]}
 
 `path` is a plugin-relative directory added to `sys.path` for the import (it must stay inside the
 plugin); `module`/`factory` name the same registration object the entry point resolves to. The
@@ -63,7 +65,10 @@ mode — `clacoto_stats_plugin_tool_root_rows` serves them to the one extension-
 origin classification share; only the newest installed record of a plugin contributes. The
 optional `usage_signals` rows are the plugin-mode half of the one contributed-signal resolver
 (`clacoto_extensions.clacoto_extensions_usage_signal_providers`, `docs/ecosystem.md` §3.3); each names a
-callable `usage_signals() -> list` of signal records. Only
+callable `usage_signals() -> list` of signal records. The optional `retro_channels` rows are
+channel dicts in the `retro.channels` shape; the core retro reader
+(`clacoto.clacoto.clacoto_retro._clacoto_retro_channels_get`) merges them with the owner
+setting, so a plugin-mode install catches its answers without a Settings edit. Only
 ENABLED installed plugins are read (the `clacoto_path` settings decision, the same one the plugin
 floors use). Entry points win a duplicate section id; the sidecar fills what they cannot see.
 
@@ -296,6 +301,25 @@ def clacoto_retro_sources(window: dict) -> list:
             if record is not None:
                 out.append(record)
     return out
+
+
+def _plugin_retro_channels() -> list:
+    """Raw `retro_channels` rows from the newest sidecar of every enabled plugin, failure-soft.
+
+    The retro-config reader validates and dedupes the rows; this helper only walks the same
+    enabled, clacoto-dependent, newest-install sidecars as the tool roots and providers.
+    """
+    out = []
+    newest = _plugin_newest_installs()
+    for plugin, install, data in _plugin_sidecars():
+        if newest and newest.get(plugin, install) != install:
+            continue                     # a stale record of a plugin the registry lists newer
+        for row in data.get('retro_channels') or []:
+            if isinstance(row, dict):
+                out.append(row)
+    return out
+
+
 
 
 def _retro_source_collects() -> list:

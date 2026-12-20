@@ -21,7 +21,9 @@ import json
 import os
 import re
 
-from clacoto.config_.config_retro import CONFIG_RETRO_OUT_ENV
+from clacoto.config_.config_retro import (CONFIG_RETRO_CHANNEL_FIELD, CONFIG_RETRO_OUT_ENV,
+                                             config_retro_channel_match, config_retro_channels_error,
+                                             config_retro_channels_get)
 
 # The keys of a retro object, in the order the instruction shows them.
 CLACOTO_RETRO_KEYS = ('searched_not_found', 'hand_written', 'gate_blocks', 'time_sinks',
@@ -171,6 +173,68 @@ def clacoto_retro_hash(normalized: dict) -> str:
     payload = json.dumps(normalized if isinstance(normalized, dict) else {},
                          sort_keys=True, ensure_ascii=False, separators=(',', ':'))
     return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
+def _clacoto_retro_channels_get() -> list:
+    """The owner's configured channels followed by extension-declared channels.
+
+    The owner's `retro.channels` rows come first; an extension row with a duplicate name loses.
+    Extension rows come from the `clacoto.extensions` registrations and the installed plugins'
+    sidecar, so a plugin starts catching its answers without a Settings edit.
+    """
+    rows = list(config_retro_channels_get())
+    seen = {row['name'] for row in rows}
+    for channel in _clacoto_retro_extension_channels():
+        norm = _clacoto_retro_channel_row(channel, f'channel {len(rows) + 1}')
+        if norm is None or norm['name'] in seen:
+            continue
+        rows.append(norm)
+        seen.add(norm['name'])
+    return rows
+
+
+def _clacoto_retro_channel_command_match(command: str, tool: str = 'Bash') -> bool:
+    """Whether a shell command belongs to an owner or extension retro channel."""
+    text = str(command or '')
+    if not text:
+        return False
+    for channel in _clacoto_retro_channels_get():
+        if str(channel.get('tool') or '').lower() != str(tool or '').lower():
+            continue
+        if config_retro_channel_match(channel, 'out', tool, text) \
+                or config_retro_channel_match(channel, 'in', tool, text):
+            return True
+    return False
+
+
+def _clacoto_retro_channel_row(channel, fallback_name: str) -> dict | None:
+    """One well-formed extension channel row normalized; a malformed row drops."""
+    if not isinstance(channel, dict) or config_retro_channels_error([channel]):
+        return None
+    return {
+        'name': str(channel.get('name') or fallback_name),
+        'tool': str(channel.get('tool') or '').strip(),
+        'out': str(channel.get('out') or ''),
+        'in': str(channel.get('in') or ''),
+        'out_field': str(channel.get('out_field') or CONFIG_RETRO_CHANNEL_FIELD).strip(),
+    }
+
+
+def _clacoto_retro_extension_channels() -> list:
+    """Channels declared by installed extensions in both install modes, failure-soft."""
+    rows = []
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions
+        for extension in clacoto_extensions():
+            rows.extend(extension.get('retro_channels') or [])
+    except Exception:  # noqa: BLE001 — pip discovery is one optional source
+        pass
+    try:
+        from clacoto.clacoto.clacoto_stats_sections import _plugin_retro_channels
+        rows.extend(_plugin_retro_channels())
+    except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_path)
+        pass
+    return rows
 
 
 def _clacoto_retro_json(text):

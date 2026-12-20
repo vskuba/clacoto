@@ -189,6 +189,11 @@ extension = {
     "skills": str(Path(__file__).parent / "skills"),
     # Optional contributed-signal provider (same contract as usage_signals):
     "usage_signals": "clacoto_example.retro:usage_signals",
+    # Optional OUT/IN channels in the retro.channels shape: the base's retro hooks read them
+    # next to the owner's setting, so the extension catches its own answers without a Settings row.
+    "retro_channels": [
+        {"name": "my-agent", "tool": "Bash", "out": "^my-agent ask", "in": "^my-agent wait"},
+    ],
 }
 ```
 
@@ -386,6 +391,10 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   "usage_signals": [
     {"name": "dsh", "path": "scripts", "module": "dsh_.dsh_retro_store", "factory": "dsh_retro_usage_signals"}
   ],
+  "retro_channels": [
+    {"name": "dsh-board", "tool": "Bash", "out": "^dsh-board (new|ask)\\b",
+     "in": "^dsh-board (wait|answer|history)\\b"}
+  ],
   "tool_roots": ["scripts"]
 }
 ```
@@ -401,6 +410,12 @@ same idea as `.clacoto/env.json` (§3.4), a declaration that travels in commits,
   Together with the `usage_signals` field of the `clacoto.extensions` registration it forms the
   one provider resolver `clacoto_extensions_usage_signal_providers()`; a provider discovered on both routes
   (pip-installed and enabled plugin) is kept once, entry point first.
+* `retro_channels[]` (optional) — channel rows in the `retro.channels` shape
+  (`{name, tool, out, in, out_field}`). The core retro reader
+  (`clacoto.clacoto.clacoto_retro._clacoto_retro_channels_get`) appends them after the owner's
+  configured rows, skipping malformed rows and any name the owner already defined.
+  The plugin-mode bridge for the retro OUT/IN hooks: an enabled, clacoto-dependent plugin's
+  answers are caught without editing Settings. Only the newest installed record contributes.
 
 **Retro records — the core store.** The report's **Retro** section belongs to the base: its
 candidate list is the render of ONE tool-decisions report (`tool_.tool_usage_decisions`), and the
