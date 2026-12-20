@@ -8,6 +8,7 @@ in the test with an independent keccak. No network: the signer is a public test
 key, no transactions are sent.
 """
 import functools
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -140,7 +141,7 @@ def test_cli_signs_authorization_with_selfcheck():
          '{"name": "USD Coin", "version": "2", "contract": "' + TOKEN['contract'] + '"}',
          '--chain', str(CHAIN), '--to', TO, '--value', str(VALUE), '--nonce', NONCE,
          '--before', str(BEFORE)],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+        cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert ADDR in proc.stdout and RECEIVE_TYPEHASH in proc.stdout
 

@@ -5,6 +5,7 @@ hands out a fixed screen, `dumpsys` answers with pre-written text, and the time 
 What is checked is what decides the outcome of a check: where the finger goes on a foreign screen,
 what gets sent to the shell, and whether the screen counts as woken.
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -227,14 +228,14 @@ def test_adb_input_wake_full_reports_focus_that_stayed_stuck(monkeypatch):
 def test_adb_input_cli_without_key_exits_with_arg_error():
     """`key` without a name — code 1 and «error in the arguments», without a stack and without an adb call."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_input', 'key'], cwd=str(REPO),
-                          env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+                          env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error in the arguments' in proc.stderr
 
 
 def test_adb_input_cli_refuses_non_ascii_text():
     """The refusal to type non-ASCII reaches the operator, adb is not called."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_input', 'text', 'привет'],  # cyrillic-key: non-ASCII input rejection under test (adb_input isascii)
-                          cwd=str(REPO), env={'PYTHONPATH': str(REPO)},
+                          cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error:' in proc.stderr and 'cannot be typed' in proc.stderr
 

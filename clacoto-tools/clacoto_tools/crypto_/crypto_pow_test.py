@@ -6,6 +6,7 @@ digest parsed into a bit string. Solving is checked against reference nonces (a
 deterministic brute force) and a hash recomputed in the test.
 """
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -110,4 +111,4 @@ def _cli(*args) -> subprocess.CompletedProcess:
     """The module's CLI as a subprocess on this same tree — no network, no external files."""
     return subprocess.run(
         [sys.executable, '-m', 'clacoto.crypto_.crypto_pow', *args],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+        cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)

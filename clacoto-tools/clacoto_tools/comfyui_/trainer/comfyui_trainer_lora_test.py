@@ -6,6 +6,7 @@ recovery after a broken start, the tqdm progress parse, the trainer dying before
 the weights and the lora pull (an empty file is not a lora, the farm untouched).
 The clocks are substituted: no 20–30 s pauses in the test.
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -261,7 +262,7 @@ def test_pull_keeps_weights_on_farm_when_file_came_empty(monkeypatch, tmp_path):
 def test_cli_help_names_farm_options():
     """Smoke: the `--help` CLI does not touch the farm and lists the run parameters."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.comfyui_.trainer.comfyui_trainer_lora', '--help'],
-                          cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True,
+                          cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True,
                           text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert '--farm-ssh' in proc.stdout and '--dataset' in proc.stdout and '--buckets' in proc.stdout

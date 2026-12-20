@@ -6,6 +6,7 @@ the measurement file lives in `tmp_path`, the time comes from stand-in clocks. W
 is what the module exists for: how «did not stir» differs from «moved», and when a measurement
 has the right to call the screen frozen.
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -213,7 +214,7 @@ def test_adb_state_last_of_broken_file_is_no_measurement(monkeypatch, tmp_path):
 def test_adb_state_cli_last_without_measurements_says_so(tmp_path):
     """The first run — «there were no measurements yet» and code 0, the comparison is not invented."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_state', 'last'], cwd=str(REPO),
-                          env={'PYTHONPATH': str(REPO), 'TMPDIR': str(tmp_path)},
+                          env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO), 'TMPDIR': str(tmp_path)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0 and 'there were no measurements yet' in proc.stdout
 

@@ -4,6 +4,7 @@
 what line goes to the device. What is checked: `-d` (without it logcat does not exit), the level
 and tag filters, the selection by process and the error messages.
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -123,7 +124,7 @@ def test_adb_log_level_check_accepts_spoken_names():
 def test_adb_log_cli_bad_level_exits_before_calling_adb():
     """A level letter from the six — code 1 and the list of levels, adb is not touched."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_log', 'read', '--level', 'Q'],
-                          cwd=str(REPO), env={'PYTHONPATH': str(REPO)},
+                          cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 1 and 'error:' in proc.stderr and 'V, D, I, W, E, F' in proc.stderr
 

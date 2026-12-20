@@ -5,6 +5,7 @@ places 0, base symlinks 2/2. The check must name WHAT dropped off — otherwise
 the night build silently yields a generic face. A separate test covers a bug:
 the module calls `comfyui_trainer_wrap` without importing it.
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -94,7 +95,7 @@ def test_farm_failure_is_not_swallowed(monkeypatch):
 def test_cli_help_names_farm_options():
     """Smoke: the `--help` CLI does not touch the farm and lists the parameters."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.comfyui_.trainer.comfyui_trainer_toolkit',
-                           '--help'], cwd=REPO, env={'PYTHONPATH': str(REPO)},
+                           '--help'], cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr
     assert '--farm-ssh' in proc.stdout and '--farm-container' in proc.stdout

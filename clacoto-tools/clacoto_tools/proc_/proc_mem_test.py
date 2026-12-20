@@ -5,6 +5,7 @@ what is checked is the real parsing, not a mock call. The smoke CLI test reads t
 `/proc/meminfo` only on Linux — read-only, no writes and no network.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -93,7 +94,7 @@ def test_stat_is_all_or_nothing_when_a_line_breaks_midway(monkeypatch, tmp_path)
 def test_cli_prints_json_summary_and_exits_zero():
     """Smoke: `python -m proc_.proc_mem` on a live machine — JSON with the same arithmetic, code 0."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.proc_.proc_mem'],
-                          cwd=REPO, env={'PYTHONPATH': str(REPO)},
+                          cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr
     out = json.loads(proc.stdout)

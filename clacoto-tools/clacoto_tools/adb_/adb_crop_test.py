@@ -6,6 +6,7 @@ screen, the scale of the seen size and the backward walk of the point to the scr
 is not shrunk is visible from the pixels.
 """
 import io
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -234,5 +235,5 @@ def _fake_node(monkeypatch, node: dict):
 def _cli(*args):
     """The call of `python -m adb_.adb_crop` without a device; return (code, stderr or stdout)."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.adb_.adb_crop', *args], cwd=str(REPO),
-                          env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+                          env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     return proc.returncode, (proc.stdout if proc.returncode == 0 else proc.stderr)

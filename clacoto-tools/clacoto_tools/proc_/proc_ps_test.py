@@ -323,7 +323,7 @@ def test_cli_list_prints_rows_from_the_given_root(tmp_path):
     """`-m proc_.proc_ps list --root fake` — pid and comm in stdout, code 0."""
     root = _proc_tree(tmp_path / 'proc', {5: {'comm': 'demo', 'cmdline': ['demo', '--run']}})
     proc = subprocess.run([sys.executable, '-m', 'clacoto.proc_.proc_ps', 'list', '--root', str(root)],
-                          cwd=REPO, env={'PYTHONPATH': str(REPO)},
+                          cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr
     assert 'demo' in proc.stdout and '5' in proc.stdout
@@ -332,7 +332,7 @@ def test_cli_list_prints_rows_from_the_given_root(tmp_path):
 def test_cli_stat_without_pid_explains_and_exits_one():
     """`stat` without `--pid` — a clear error in stderr and code 1, not a traceback."""
     proc = subprocess.run([sys.executable, '-m', 'clacoto.proc_.proc_ps', 'stat'],
-                          cwd=REPO, env={'PYTHONPATH': str(REPO)},
+                          cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 1 and '--pid' in proc.stderr
 

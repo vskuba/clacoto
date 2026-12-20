@@ -116,7 +116,7 @@ def test_file_walk_cli_counts_without_service_dirs(tmp_path):
     tree = _tree(tmp_path)
     proc = subprocess.run(
         [sys.executable, '-m', 'clacoto.file_.file_walk', str(tree), '--suffix', '.py', '--count'],
-        cwd=REPO, env={'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
+        cwd=REPO, env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)}, capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == '3'
 

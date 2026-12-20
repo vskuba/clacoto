@@ -423,5 +423,5 @@ def _docker(monkeypatch, *, docker=True, v2=True, returncode=0, stdout='', stder
 def _cli(*args):
     """The same CLI as by hand: `-m symfony_.symfony_` in an isolated directory, without docker."""
     return subprocess.run([sys.executable, '-m', 'clacoto.symfony.symfony', *args],
-                          cwd=str(REPO), env={'PYTHONPATH': str(REPO)},
+                          cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)

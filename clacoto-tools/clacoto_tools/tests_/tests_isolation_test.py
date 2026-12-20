@@ -20,6 +20,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 SRC = Path(__file__).resolve().parents[2]
 
 # What the child asserts about itself — the shape of a run that leaked would fail these.
@@ -100,6 +102,7 @@ def test_temp_home_child_writes_nothing_real(tmp_path):
     assert child_attributable() == before      # the temp-home child left the real journal untouched
 
 
+@pytest.mark.clacoto_real_env
 def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     """A real-home session with an explicit temp journal records exactly one `tests.run` event
     there (never the real journal): the counts, the partial suite kind, the integrate trigger, the
