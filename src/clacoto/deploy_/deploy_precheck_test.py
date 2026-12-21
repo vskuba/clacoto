@@ -663,6 +663,7 @@ def test_private_check_words_scan_every_tracked_file_not_only_departing(tmp_path
 
 def test_private_check_words_stop_and_missing_file_note(tmp_path, monkeypatch):
     """A denylist hit stops the deploy; no file — the honest note, and the shapes run anyway."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
     spot = tmp_path / 'listed.txt'
     spot.write_text('AcmeCorp\n', encoding='utf-8')
     (tmp_path / 'a.md').write_text('vendor at AcmeCorp on 80.90.110.23\n', encoding='utf-8')
@@ -673,9 +674,95 @@ def test_private_check_words_stop_and_missing_file_note(tmp_path, monkeypatch):
 
     monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(tmp_path / 'gone.txt'))
     found = pc._check_private(tmp_path, ['a.md'])
-    assert any(one['what'] == 'skipped: no private words file' and not one['level']
-               for one in found)
+    assert any(one['what'] == 'skipped: private repository — denylist words do not apply'
+               and not one['level'] for one in found)
     assert any('public IPv4' in one['what'] for one in found)
+
+
+def test_private_check_skips_words_on_a_private_repository(tmp_path, monkeypatch):
+    """A private repo exists to hold the names: no word stops, one note, shapes still run."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    spot = tmp_path / 'listed.txt'
+    spot.write_text('AcmeCorp\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(spot))
+    repo = _private_visibility_repo(tmp_path)
+    _git(repo, 'add', 'a.md')
+    monkeypatch.setattr(pc, 'shutil', types.SimpleNamespace(which=lambda name: '/usr/bin/gh'))
+    monkeypatch.setattr(pc, '_gh_visibility', lambda base: 'PRIVATE')
+
+    found = pc._check_private(repo, ['a.md'])
+
+    assert not any('private word' in one['what'] for one in found)
+    assert any(one['what'] == 'skipped: private repository — denylist words do not apply'
+               and not one['level'] for one in found)
+    assert any('public IPv4' in one['what'] and one['level'] == DEPLOY_PRECHECK_STOP
+               for one in found)
+
+
+def test_private_check_words_stop_on_a_public_repository(tmp_path, monkeypatch):
+    """A public repo keeps the denylist gate: the word still stops the deploy."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    spot = tmp_path / 'listed.txt'
+    spot.write_text('AcmeCorp\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(spot))
+    repo = _private_visibility_repo(tmp_path)
+    monkeypatch.setattr(pc, 'shutil', types.SimpleNamespace(which=lambda name: '/usr/bin/gh'))
+    monkeypatch.setattr(pc, '_gh_visibility', lambda base: 'PUBLIC')
+
+    found = pc._check_private(repo, ['a.md'])
+
+    assert any('private word `AcmeCorp`' in one['what'] and one['level'] == DEPLOY_PRECHECK_STOP
+               for one in found)
+
+
+def test_private_check_gh_unavailable_uses_file_presence_marker(tmp_path, monkeypatch):
+    """No gh answer — the denylist file's presence still marks a public repo; absence is private."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    spot = tmp_path / 'listed.txt'
+    spot.write_text('AcmeCorp\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(spot))
+    repo = _private_visibility_repo(tmp_path)
+    asked = []
+    monkeypatch.setattr(pc, 'shutil', types.SimpleNamespace(which=lambda name: None))
+    monkeypatch.setattr(pc, '_gh_visibility', lambda base: asked.append(base) or 'PUBLIC')
+
+    found = pc._check_private(repo, ['a.md'])
+    assert any('private word `AcmeCorp`' in one['what'] for one in found)
+    assert asked == []
+
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(tmp_path / 'gone.txt'))
+    found = pc._check_private(repo, ['a.md'])
+    assert any(one['what'] == 'skipped: private repository — denylist words do not apply'
+               and not one['level'] for one in found)
+    assert not any('private word' in one['what'] for one in found)
+    assert asked == []
+
+    # gh present but unable to answer (failed call) — the same marker fallback.
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(spot))
+    monkeypatch.setattr(pc, 'shutil', types.SimpleNamespace(which=lambda name: '/usr/bin/gh'))
+    monkeypatch.setattr(pc, '_gh_visibility', lambda base: None)
+    found = pc._check_private(repo, ['a.md'])
+    assert any('private word `AcmeCorp`' in one['what'] for one in found)
+
+
+def test_private_and_commits_share_one_gh_visibility_call(tmp_path, monkeypatch):
+    """`private` and `commits` in one run ask gh once: the visibility answer is cached."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    words = tmp_path / 'words.txt'
+    words.write_text('AcmeCorp\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(words))
+    monkeypatch.delenv('CLACOTO_COMMIT_TRAILER', raising=False)
+    repo = _commits_repo(tmp_path)
+    _git(repo, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git')
+    _commit(repo, 'deploy_: subject')
+    asked = []
+    monkeypatch.setattr(pc, 'shutil', types.SimpleNamespace(which=lambda name: '/usr/bin/gh'))
+    monkeypatch.setattr(pc, '_gh_visibility', lambda base: asked.append(base) or 'PUBLIC')
+
+    pc._check_private(repo, [])
+    pc._check_commits(repo, going=None)
+
+    assert len(asked) == 1
 
 
 # ————— the commits check: synthetic repos, gh mocked —————
@@ -1332,6 +1419,16 @@ def _notes_module(lead: str) -> str:
 
     return ('"""Notes: keeps them.\n\nSearch: notes keep.\n"""\n\n\n'
             f'{blocks[lead]}\n\n\n{blocks[other]}\n')
+
+
+def _private_visibility_repo(tmp_path):
+    """A github.com-remote repo with one departing file; gh is mocked, never called for real."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    _git(repo, 'init', '-q')
+    _git(repo, 'remote', 'add', 'origin', 'https://github.com/o/r.git')
+    (repo / 'a.md').write_text('vendor AcmeCorp on 80.90.110.23\n', encoding='utf-8')
+    return repo
 
 
 def _words_absent(tmp_path, monkeypatch):

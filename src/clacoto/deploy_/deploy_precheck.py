@@ -47,7 +47,7 @@ every deploy, and it is needed exactly every time.
 | `smoke`       | `deploy_smoke`     | a live entry point broken — the suite imports modules one by one and never sees the call site |
 | `conflict`    | `deploy_conflict`  | a file still carrying both sides of a conflict (`<<<<<<<` with `>>>>>>>`), or an index with an unmerged path — half a merge deploys as a broken artifact |
 | `hooks`       | `deploy_hooks`     | a registered hook that is gone, a card naming another event than the wiring, a hook that dies on the event it is handed, a hook over its budget or a budget over five times the measured median |
-| `private`     | `code_private`    | traces of the private machine in a public repo: denylist words, routable IPv4, real-domain e-mail |
+| `private`     | `code_private`    | traces of the private machine — public repositories only; private repos skip the words; routable IPv4, real-domain e-mail still run |
 | `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 | `plugin`      | `deploy_plugin`   | a hooks.json entry points at a file that does not exist, or a skill without frontmatter — the plugin loads with a hole in it |
 | `memory`      | journal `tests.memory` | the last full suite's peak RSS took more than 85 % of the check profile's `MemoryMax` — the next run risks the OOM wall (`look`, never a stop) |
@@ -244,6 +244,11 @@ _BASE_REF_ACTIVE = None
 DEPLOY_PRECHECK_DEBT_SHOW = 5
 _LINT_ROWS_CACHE: dict = {}                # (root, tree fingerprint) -> deduped code_lint rows
 
+# The gh visibility answer is asked at most once per precheck run: `private` and `commits`
+# share it. Keyed by the base path and the current `_gh_visibility` object so a test's
+# monkeypatched answer does not leak between repositories or fixtures.
+_VISIBILITY_CACHE: dict = {}
+
 # The trailer a project may require on every departing commit (`Co-Authored-By:`).
 # ⚠ Absent by default: the layer does not invent obligations for a foreign project.
 DEPLOY_PRECHECK_TRAILER_ENV = 'CLACOTO_COMMIT_TRAILER'
@@ -337,6 +342,7 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False, base=None) -> list[
     global _BASE_REF_ACTIVE
     chosen, sha = _base_resolve(root_path, base)
     _BASE_REF_ACTIVE = chosen
+    _VISIBILITY_CACHE.clear()
     try:
         # ⚠ A name of `DEPLOY_PRECHECK_NOTE_SECTIONS` is a report section carrying a message about
         # the set itself — there is no check behind it to run.
@@ -375,6 +381,7 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False, base=None) -> list[
                               'where': '', 'what': f'check crashed: {bad}'})
     finally:
         _BASE_REF_ACTIVE = None
+        _VISIBILITY_CACHE.clear()
 
     return found
 
@@ -1746,15 +1753,20 @@ def _check_keys(base: Path, going) -> list[dict]:
 
 
 def _check_private(base: Path, going) -> list[dict]:
-    """Traces of the private machine in a public repo: denylist words and shapes that always run.
+    """Traces of the private machine: public repositories only; private repos skip the words.
 
     ## ⚠⚠ The word list is NOT in the repo — that is the whole point
 
     A file naming the owner's brands and machines cannot live where the secret is
     hidden from the world: it sits in `~/.config/clacoto/private-words.txt`
-    (`CLACOTO_PRIVATE_WORDS_FILE`). No file — the words part is skipped with a
-    note, and the **shape** detectors run anyway: a routable IPv4 and an e-mail at
-    a real domain need no config to recognize.
+    (`CLACOTO_PRIVATE_WORDS_FILE`). The list is per machine, not per repository,
+    so it applies only to public repositories: a private repository exists to hold
+    those names and is held by no word. Public is decided by `_commits_public`
+    (gh visibility on a github.com remote, else the file-presence marker), asked
+    once per run. On a private repository the words are skipped with one note, and
+    the **shape** detectors still run: a routable IPv4 and an e-mail at a real
+    domain need no config to recognize. No words file on a public repository —
+    the words part is skipped with its own note, and the shapes run anyway.
 
     ⚠ The denylist is judged over **every tracked file**, not only the departing
     lines: a name usually arrived earlier and sits in an untouched file. A folder
@@ -1763,8 +1775,14 @@ def _check_private(base: Path, going) -> list[dict]:
     """
     words = code_private_words()
     allow = code_private_allow()
-    out = [] if words['present'] else [_note('private', 'skipped: no private words file')]
-    tracked = code_private_tracked_files(base) if words['present'] else []
+    public = _commits_public(base, words)
+    out = []
+    if not public:
+        out.append(_note('private', 'skipped: private repository — denylist words do not apply'))
+    elif not words['present']:
+        out.append(_note('private', 'skipped: no private words file'))
+    words_on = public and words['present']
+    tracked = code_private_tracked_files(base) if words_on else []
     # ⚠ The full sweep skips the build junk: an `.egg-info/` row is a generated
     # filename list, a word hit there is a name, not a leak.
     files = ([p for p in file_walk(base, prune=lambda d: str(d).endswith('.egg-info'))]
@@ -1785,7 +1803,8 @@ def _check_private(base: Path, going) -> list[dict]:
                             'what': hit['what']})
         selected = [(one, code_private_file(one, words=None)) for one in files]
     else:
-        selected = [(one, code_private_file(one, words=words)) for one in files]
+        selected = [(one, code_private_file(one, words=words if words_on else None))
+                    for one in files]
 
     for one, hits in selected:
         rel = _short(base, one)
@@ -1796,9 +1815,10 @@ def _check_private(base: Path, going) -> list[dict]:
                         'where': f"{rel}:{hit['line']}",
                         'what': hit['what']})
 
-    for bad in words['bad']:
-        out.append({'check': 'private', 'level': DEPLOY_PRECHECK_LOOK,
-                    'where': words['path'], 'what': f'`{bad}` — line is not a valid regex'})
+    if words_on:
+        for bad in words['bad']:
+            out.append({'check': 'private', 'level': DEPLOY_PRECHECK_LOOK,
+                        'where': words['path'], 'what': f'`{bad}` — line is not a valid regex'})
 
     return out
 
@@ -1893,10 +1913,25 @@ def _commits_public(base: Path, words) -> bool:
     """
     url = _git(base, 'remote', 'get-url', 'origin') or ''
     if 'github.com' in url and shutil.which('gh'):
-        visibility = _gh_visibility(base)
+        visibility = _visibility_answer(base)
         if visibility is not None:
             return visibility == 'PUBLIC'
     return bool(words['present'])
+
+
+def _visibility_answer(base: Path):
+    """The gh visibility answer for one repository, asked at most once per precheck run.
+
+    Search: gh visibility once per run, share visibility between private and commits.
+
+    ⚠ The cache is cleared at the start and end of every `deploy_precheck` run, and
+    keyed by the base path plus the current `_gh_visibility` object so a test's
+    monkeypatched answer is never reused for another repository or fixture.
+    """
+    key = (str(base), _gh_visibility)
+    if key not in _VISIBILITY_CACHE:
+        _VISIBILITY_CACHE[key] = _gh_visibility(base)
+    return _VISIBILITY_CACHE[key]
 
 
 def _gh_visibility(base: Path):
