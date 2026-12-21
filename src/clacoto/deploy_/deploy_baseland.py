@@ -24,6 +24,11 @@ local default-branch commit without writing into any shared virtual environment:
   fallback interpreter's installed copy wins and the shared interpreter is never touched;
 * the result names the base sha and lock hash the extension was tested against for the step
   detail and the deploy journal.
+
+Everything this module writes under the temp root is self-cleaning: the snapshot moves into
+its `<base_sha>` cache place in place, run scratch is removed when a run ends whatever the
+verdict, scratch of a crashed run goes at the next run's start, and base dirs of commits
+beyond the newest few are dropped (`deploy_.deploy_workdirs`).
 """
 import hashlib
 import io
@@ -36,13 +41,15 @@ import site
 import subprocess
 import sys
 import tarfile
-import tempfile
 
 from pathlib import Path
 
 from clacoto_tools.config_.config_root import config_root_layer_checkout, config_root_main_root
 from clacoto_tools.git_.git_command import git_command_run
 from clacoto_tools.git_.git_ref import git_ref_default_branch, git_ref_rev_parse
+
+from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_guard, deploy_workdirs_retain,
+                                             deploy_workdirs_scratch, deploy_workdirs_sweep)
 
 # The profile keys an extension uses to declare its base dependency and optionally its checkout.
 DEPLOY_BASELAND_PROFILE = '.clacoto/dsh.json'
@@ -176,6 +183,12 @@ def deploy_baseland_prepare(extension, base_repo, base_sha, land_root,
     extension = Path(extension)
     base_repo = Path(base_repo)
     land_root = Path(land_root)
+    # The owner principle at work here: stale scratch of crashed runs goes first, the base dirs
+    # of older commits go with it (the newest few stay), and a full temp volume stops the run
+    # before the venv build pours onto it (`deploy_.deploy_workdirs`).
+    deploy_workdirs_sweep(land_root)
+    deploy_workdirs_retain(land_root)
+    deploy_workdirs_guard(land_root, tool='deploy_baseland')
     lock = _baseland_lock(extension)
     base_cache = land_root / base_sha
     venv_cache = base_cache / lock['hash'] if lock['hash'] else base_cache
@@ -433,19 +446,18 @@ def _baseland_snapshot(base_repo, base_sha, dest) -> Path:
     if rc != 0:
         detail = (err or out or b'').decode('utf-8', 'replace').strip()
         raise RuntimeError(f'cannot snapshot base {base_sha[:12]}: {detail[:300]}')
-    tmp = Path(tempfile.mkdtemp(prefix='base-', dir=str(parent)))
     try:
-        with tarfile.open(fileobj=io.BytesIO(out), mode='r:') as tar:
-            try:
-                tar.extractall(tmp, filter='data')
-            except TypeError:                            # Python without extraction filters
-                tar.extractall(tmp)
-        (tmp / '.baseland-sha').write_text(base_sha + '\n', encoding='utf-8')
-        if dest.exists():
-            shutil.rmtree(dest)
-        os.replace(tmp, dest)
+        with deploy_workdirs_scratch(parent, 'base-', tool='deploy_baseland') as tmp:
+            with tarfile.open(fileobj=io.BytesIO(out), mode='r:') as tar:
+                try:
+                    tar.extractall(tmp, filter='data')
+                except TypeError:                            # Python without extraction filters
+                    tar.extractall(tmp)
+            (tmp / '.baseland-sha').write_text(base_sha + '\n', encoding='utf-8')
+            if dest.exists():
+                shutil.rmtree(dest)
+            os.replace(tmp, dest)
     except Exception as bad:
-        shutil.rmtree(tmp, ignore_errors=True)
         if isinstance(bad, (RuntimeError, OSError)):
             raise
         raise RuntimeError(f'cannot snapshot base {base_sha[:12]}: {bad}') from bad

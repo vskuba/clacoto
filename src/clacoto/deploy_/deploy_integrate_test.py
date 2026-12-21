@@ -11,7 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-import types
+import time
 
 from pathlib import Path
 
@@ -19,6 +19,8 @@ import pytest
 
 import clacoto.deploy_.deploy_integrate as di
 from clacoto_tools.config_.config_root import config_root_git
+from clacoto.deploy_ import deploy_workdirs as wd
+from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
 from clacoto.deploy_.deploy_integrate import (deploy_integrate, deploy_integrate_format,
                                               deploy_integrate_profile)
 from clacoto.docs_.docs_about import DOCS_ABOUT_TOOLS_MANIFEST
@@ -1126,7 +1128,7 @@ def test_main_returns_zero_on_success_and_one_on_failure(tmp_path, capsys, monke
     verdict to turn on it — the selection lane has its own tests below.
     """
     user = f'pytest-{tmp_path.name}'
-    monkeypatch.setattr(di, 'getpass', types.SimpleNamespace(getuser=lambda: user))
+    monkeypatch.setattr(di, 'deploy_workdirs_root', lambda worktree_root='': Path('/tmp') / user)
     monkeypatch.setattr(di, '_fast_select', lambda wt, default, python: {
         'full': True, 'tests': [], 'reasons': ['the CLI verdict, not the selection']})
     repo = _repo(tmp_path)
@@ -1583,10 +1585,42 @@ def test_a_successful_land_sweeps_the_old_check_logs(tmp_path):
     assert [one.name for one in sorted(base.glob('demo-integrate-*.log'))] == names[1:]
 
 
+def test_a_failing_run_leaves_no_scratch_and_still_caps_the_logs(tmp_path):
+    """The owner principle does not wait for a green verdict: a stopped run cleans its logs
+    to the cap, sweeps what a killed run left, and leaves no scratch of its own."""
+    repo = _repo(tmp_path)
+    _git(repo, 'branch', 'flat')
+    _profile(repo)
+    base = tmp_path / 'base'
+    base.mkdir()
+    now = time.time()
+    for i in range(1, 8):                               # an old pile: seven logs
+        spot = base / f'demo-integrate-check-2024010{i}-120000.log'
+        spot.write_text('tail\n', encoding='utf-8')
+        os.utime(spot, (now - (8 - i) * 3600, now - (8 - i) * 3600))
+    zombie = base / 'demo-land' / 'base-zombie01'        # a killed run's scratch
+    zombie.mkdir(parents=True)
+    (zombie / wd.DEPLOY_WORKDIRS_OWNER_FILE).write_text(
+        json.dumps({'pid': 4294967295, 'tool': 'deploy_integrate', 'started': 0}),
+        encoding='utf-8')                                # an owner pid that cannot exist
+    _profile(repo, test='false')                        # the loop stops at the test step
+
+    res = _run(repo, ['flat'], tmp_path)
+
+    assert not res['ok']
+    assert not zombie.exists()                          # swept at the run start, verdict aside
+    assert len(list(base.glob('demo-integrate-*.log'))) <= 5   # the pile capped by the finally
+    assert _scratch_dirs(base) == []                    # and nothing of this run stayed
+
+    res = di.deploy_integrate_gc(repo, worktree_root=str(base))
+    assert not res['workdirs']['sweep']['dropped']      # the safety net finds nothing left
+    assert not res['workdirs']['retained']['dropped']
+
+
 def test_main_gc_cleans_from_the_command_line(tmp_path, capsys, monkeypatch):
     """`--gc` without refs cleans instead of integrating and stays out of /tmp/<user>."""
     user = f'pytest-{tmp_path.name}'
-    monkeypatch.setattr(di, 'getpass', types.SimpleNamespace(getuser=lambda: user))
+    monkeypatch.setattr(di, 'deploy_workdirs_root', lambda worktree_root='': Path('/tmp') / user)
     repo = _repo(tmp_path)
     base = Path('/tmp') / user
     try:

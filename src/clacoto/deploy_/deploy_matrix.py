@@ -25,8 +25,11 @@ The profile keys (`.clacoto/dsh.json`):
 The same matrix is available outside land:
 
     cct deploy_.deploy_matrix <repo> [--full|--fast]
+
+The matrix environments are caches, not litter: they live under the land root's `matrix`
+road, keep only the newest keys per sha, lock, dist and version, and a run's scratch is
+gone when the run ends whatever the verdict (`deploy_.deploy_workdirs`).
 """
-import getpass
 import hashlib
 import io
 import json
@@ -43,6 +46,10 @@ from clacoto.deploy_.deploy_baseland import (_baseland_bridge_dirs, _baseland_lo
                                               _baseland_requirement_name, _baseland_run,
                                               _baseland_venv_create, _baseland_venv_site_dir)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
+from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_format, deploy_workdirs_gc,
+                                             deploy_workdirs_guard, deploy_workdirs_retain,
+                                             deploy_workdirs_root, deploy_workdirs_scratch,
+                                             deploy_workdirs_start, deploy_workdirs_sweep)
 from clacoto.project.project_setup import project_setup_python
 
 # The profile this module reads: the same per-repo check profile deploy_integrate reads.
@@ -295,6 +302,12 @@ def deploy_matrix_deps_run(root, profile, command, fill=None, env=None, base_sha
         return {'ok': True, 'detail': '', 'error': '', 'failed': None, 'runs': [], 'log': ''}
     land_root = Path(land_root)
     cache_root = land_root / 'matrix'
+    # The owner principle before any venv is built: the crashed runs' scratch goes, the older
+    # versions of every level go with it, and a full temp volume stops the matrix here rather
+    # than as an ENOSPC in the middle of a suite (`deploy_.deploy_workdirs`).
+    deploy_workdirs_sweep(land_root)
+    deploy_workdirs_retain(land_root)
+    deploy_workdirs_guard(land_root, tool='deploy_matrix')
     ends = deploy_matrix_ends(root, profile, cache=str(cache_root / 'sources'))
     lock = _baseland_lock(root)
     lock_part = lock['hash'] or 'nolock'
@@ -358,6 +371,11 @@ def deploy_matrix_downstream_run(root, specs, fill=None, env=None, base_sha='',
         return {'ok': True, 'detail': '', 'error': '', 'failed': None, 'runs': [], 'log': ''}
     land_root = Path(land_root)
     cache_root = land_root / 'matrix'
+    # Same hygiene as the deps half: stale scratch out, older downstream versions out, a full
+    # volume answered before the first venv (`deploy_.deploy_workdirs`).
+    deploy_workdirs_sweep(land_root)
+    deploy_workdirs_retain(land_root)
+    deploy_workdirs_guard(land_root, tool='deploy_matrix')
     lock = _baseland_lock(root)
     lock_part = lock['hash'] or 'nolock'
     ref = candidate_ref or base_sha or 'HEAD'
@@ -422,8 +440,7 @@ def deploy_matrix_run(repo, fast=True, worktree_root='', profile=None,
     base_sha = _matrix_git_head(root) or ''
     if not base_sha:
         raise RuntimeError(f'{root} is not a git checkout: the matrix snapshots a commit')
-    land_base = (Path(worktree_root) if worktree_root
-                 else Path('/tmp') / getpass.getuser())
+    land_base = deploy_workdirs_root(worktree_root)
     land_root = land_base / f'{root.name}-land'
     fallback_python = _matrix_fallback_python(root)
     env = deploy_profile_env()
@@ -433,6 +450,9 @@ def deploy_matrix_run(repo, fast=True, worktree_root='', profile=None,
     res = {'ok': False, 'repo': root.name, 'root': str(root), 'base_sha': base_sha,
            'deps': None, 'downstream': None, 'detail': '', 'error': '', 'log': ''}
     try:
+        # The temp root tidies itself before the matrix starts: the crashed runs' scratch and
+        # the base dirs older than the newest few go first (`deploy_.deploy_workdirs`).
+        deploy_workdirs_start(land_base, repo=root.name, tool='deploy_matrix')
         names = deploy_matrix_deps(root, profile)
         deps_result = {'ok': True, 'detail': '', 'error': '', 'failed': None, 'runs': [],
                        'log': ''}
@@ -499,26 +519,36 @@ def deploy_matrix_format(res: dict) -> str:
 
 
 def deploy_matrix_main(argv=None) -> int:
-    """The public CLI: `cct deploy_.deploy_matrix <repo> [--full|--fast] [--json]`.
+    """The public CLI: `cct deploy_.deploy_matrix <repo> [--full|--fast] [--gc] [--json]`.
 
-    Search: command line matrix runner, public CI script entry, run deploy matrix.
+    Search: command line matrix runner, public CI script entry, run deploy matrix, matrix
+    temp directories gc.
     """
     import argparse
     ap = argparse.ArgumentParser(
         prog='deploy_matrix',
         description='Run the repo dependency matrix (floor/newest matrix_deps and downstream) '
                     'outside land.')
-    ap.add_argument('repo', help='the repository checkout to run the matrix for')
+    ap.add_argument('repo', nargs='?', default='',
+                    help='the repository checkout to run the matrix for')
     ap.add_argument('--fast', action='store_true',
                     help='the default: run the fast test selection when the selector answers')
     ap.add_argument('--full', action='store_true',
                     help='force the full suite in every matrix environment')
     ap.add_argument('--worktree-root', default='',
                     help='base directory for the cached matrix land venvs (default /tmp/<user>)')
+    ap.add_argument('--gc', action='store_true',
+                    help='instead of running: sweep the stale scratch and keep only the newest '
+                         'cached versions per level of the land trees, then print the sizes')
     ap.add_argument('--json', action='store_true', help='print the result as JSON')
     ns = ap.parse_args(argv)
     if ns.fast and ns.full:
         ap.error('--fast and --full contradict: choose one')
+    if ns.gc:
+        print(deploy_workdirs_format(deploy_workdirs_gc(ns.worktree_root)))
+        return 0
+    if not ns.repo:
+        ap.error('a repo is required (or name --gc alone)')
     try:
         res = deploy_matrix_run(ns.repo, fast=not ns.full, worktree_root=ns.worktree_root)
     except RuntimeError as err:
@@ -638,29 +668,23 @@ def _matrix_git_snapshot(repo, ref, cache, version='') -> Path:
     if done.returncode != 0:
         detail = (done.stderr or done.stdout or b'').decode('utf-8', 'replace').strip()
         raise RuntimeError(f'cannot snapshot {repo.name} at {ref}: {detail[-300:]}')
-    tmp = Path(_matrix_mkdtemp(cache))
     try:
-        with tarfile.open(fileobj=io.BytesIO(done.stdout), mode='r:') as tar:
-            try:
-                tar.extractall(tmp, filter='data')
-            except TypeError:                            # Python without extraction filters
-                tar.extractall(tmp)
-        (tmp / '.matrix-ref').write_text(stamp + '\n', encoding='utf-8')
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if dest.exists():
-            shutil.rmtree(dest)
-        os.replace(tmp, dest)
+        with deploy_workdirs_scratch(cache, 'matrix-', tool='deploy_matrix') as tmp:
+            with tarfile.open(fileobj=io.BytesIO(done.stdout), mode='r:') as tar:
+                try:
+                    tar.extractall(tmp, filter='data')
+                except TypeError:                            # Python without extraction filters
+                    tar.extractall(tmp)
+            (tmp / '.matrix-ref').write_text(stamp + '\n', encoding='utf-8')
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.exists():
+                shutil.rmtree(dest)
+            os.replace(tmp, dest)
     except Exception as bad:
-        shutil.rmtree(tmp, ignore_errors=True)
         if isinstance(bad, (RuntimeError, OSError)):
             raise
         raise RuntimeError(f'cannot snapshot {repo.name} at {ref}: {bad}') from bad
     return dest
-
-
-def _matrix_mkdtemp(parent) -> str:
-    import tempfile
-    return tempfile.mkdtemp(prefix='matrix-', dir=str(parent))
 
 
 def _matrix_venv(cache, source_paths, bridge, fallback_python, dist='', version='') -> str:

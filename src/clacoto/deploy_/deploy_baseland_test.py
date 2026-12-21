@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import zipfile
 
 from pathlib import Path
@@ -15,6 +16,8 @@ from pathlib import Path
 import pytest
 
 from clacoto.deploy_ import deploy_baseland as bl
+from clacoto.deploy_ import deploy_workdirs as wd
+from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
 
 
 def test_depends_reads_profile_pyproject_optional_deps_and_manifest(tmp_path):
@@ -184,6 +187,81 @@ def test_prepare_keeps_the_fallback_interpreter_untouched(tmp_path):
     after = {str(one): one.stat().st_mtime_ns
              for one in fallback_root.rglob('*') if one.is_file()}
     assert after == before
+
+
+def test_a_run_leaves_no_scratch_and_a_later_run_finishes_a_crashed_one(tmp_path):
+    """The owner principle for the land cache: a run leaves no scratch; a later run sweeps
+    what a killed run left and retires the base dirs of commits older than the kept few."""
+    base = _base_repo(tmp_path)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    land = tmp_path / 'repo-land'                        # land-form name: hygiene acts here
+    _, sha1 = bl.deploy_baseland_sha(base)
+    res = bl.deploy_baseland_prepare(ext, base, sha1, land, fallback_python=sys.executable)
+    assert not res['error'], res['error']
+    assert _scratch_dirs(land) == []                     # the snapshot moved into its cache place
+
+    _age(land / sha1, hours=3)                           # the key stops counting as just used
+    _commit(base, 'src/clacoto/__init__.py', "MARK = 'second'\n", 'move master')
+    _, sha2 = bl.deploy_baseland_sha(base)
+    zombie = land / 'base-zombie01'                      # what a killed run left behind
+    zombie.mkdir()
+    (zombie / wd.DEPLOY_WORKDIRS_OWNER_FILE).write_text(
+        json.dumps({'pid': 4294967295, 'tool': 'deploy_baseland', 'started': 0}),
+        encoding='utf-8')                                # an owner pid that cannot exist
+
+    res = bl.deploy_baseland_prepare(ext, base, sha2, land, fallback_python=sys.executable)
+
+    assert not res['error'], res['error']
+    assert not zombie.exists()                           # swept at the run start: owner is dead
+
+    _commit(base, 'src/clacoto/__init__.py', "MARK = 'third'\n", 'move master again')
+    _, sha3 = bl.deploy_baseland_sha(base)
+    res = bl.deploy_baseland_prepare(ext, base, sha3, land, fallback_python=sys.executable)
+    assert not res['error'], res['error']
+
+    # The quota bites only once more keys exist than the run reuses: with two kept, the third
+    # commit's start of a run retires the oldest — key 1, three idle hours old, goes.
+    res = bl.deploy_baseland_prepare(ext, base, sha3, land, fallback_python=sys.executable)
+    assert not res['error'], res['error']
+    assert not (land / sha1).exists()                    # retained: aged past busy and quota
+    assert (land / sha2).is_dir() and (land / sha3 / 'base').is_dir()
+    assert _scratch_dirs(land) == []
+
+
+def test_a_failing_run_leaves_no_scratch_behind(tmp_path):
+    """A prepare that dies mid-snapshot still cleans its scratch — the finally is the owner."""
+    base = _base_repo(tmp_path)
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    land = tmp_path / 'repo-land'
+    _, sha = bl.deploy_baseland_sha(base)
+    blocker = land / sha / 'base'
+    blocker.parent.mkdir(parents=True)
+    blocker.write_text('not a directory', encoding='utf-8')   # the atomic move cannot land here
+
+    with pytest.raises(OSError):
+        bl.deploy_baseland_prepare(ext, base, sha, land, fallback_python=sys.executable)
+
+    assert _scratch_dirs(land) == []
+
+
+def _age(path: Path, hours: int) -> None:
+    """Make a cache key look last used `hours` ago — down to its newest floor."""
+    when = time.time() - hours * 3600
+    try:
+        os.utime(path, (when, when))
+    except OSError:
+        pass
+    for here, dirs, files in os.walk(path):
+        for name in dirs + files:
+            spot = Path(here) / name
+            if spot.is_symlink():                       # a venv's links carry no use signal
+                continue
+            try:
+                os.utime(spot, (when, when))
+            except OSError:
+                pass
 
 
 def _fallback_with_package(tmp_path, name, version) -> Path:

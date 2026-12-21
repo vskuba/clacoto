@@ -149,9 +149,13 @@ the integration branch, (with `--land`) the default branch and the local release
 written. The bump step after a landing is a row, not a gate: a refusal there does not undo
 the land — the work already landed, and the dirty tree refuses the next land until a human
 looks. A landing that brought no commits (a green rerun) does not bump.
+
+The temp root is self-cleaning: the run sweeps the scratch a crashed run left, keeps the
+worktrees reused in place, the check logs capped and the `<repo>-land` base dirs at the
+newest few, and a run's own scratch is gone when it ends whatever the verdict; a full
+volume stops the run with a pointer to `--gc` (`deploy_.deploy_workdirs`).
 """
 import argparse
-import getpass
 import itertools
 import json
 import os
@@ -189,6 +193,8 @@ from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_dep
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.deploy_.deploy_version import deploy_version_release
+from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_gc, deploy_workdirs_guard,
+                                             deploy_workdirs_root, deploy_workdirs_start)
 from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
 from clacoto_tools.git_.git_commit import git_commit_ahead, git_commit_patch_id, git_commit_patch_ids
 from clacoto_tools.git_.git_pick import git_pick_apply
@@ -300,14 +306,20 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
     if not refs:
         raise RuntimeError('name at least one commit or branch to integrate')
     name = main.name
-    base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
+    base = deploy_workdirs_root(worktree_root)
     res = {'ok': False, 'repo': name, 'run': _run_id(),
            'main': str(main), 'worktree': str(base / f'{name}-integrate'),
            'branch': f'{name}-integrate', 'source_branches': [],
            'default': '', 'picked': [], 'kept': [], 'ahead': [],
            'head': '', 'steps': [], 'error': '', 'log': '', 'batch': False, 'skipped': [],
            'culprits': [], 'runs': 1, 'bisect': []}
+    groomed = False
     try:
+        # The owner principle before anything heavy: the crashed runs' scratch and the base
+        # dirs older than the newest few go now, and the temp volume answers for space before
+        # the first suite, not with an ENOSPC in its middle (`deploy_.deploy_workdirs`).
+        deploy_workdirs_start(base, repo=name, tool='deploy_integrate')
+        deploy_workdirs_guard(base / f'{name}-land', tool='deploy_integrate')
         res['source_branches'] = _source_branches(main, refs)
         res['default'] = git_ref_default_branch(main)
         base_tip = _git(main, 'rev-parse', res['default'])
@@ -334,6 +346,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
             _phase(res, 'land', _land, res, main, base_tip)
             _bump(res, main, profile, no_bump)
             _gc_logs(res, base)
+            groomed = True
         else:
             res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
             _row(res, 'land', time.monotonic(), 'skip',
@@ -341,6 +354,15 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         res['ok'] = True
     except RuntimeError as err:
         res['error'] = str(err)
+    finally:
+        # The owner principle on the way out too: a run that failed or was interrupted leaves
+        # no pile of check logs either — the land path groomed them above with a row, every
+        # other exit does it here in silence, success or Ctrl-C alike.
+        if not groomed:
+            try:
+                _gc_logs_files(base, name)
+            except OSError:
+                pass
 
     _journal_run(res)
 
@@ -379,13 +401,18 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
         raise RuntimeError(f'{main} is not a git repository')
     if not refs:
         raise RuntimeError('name at least one branch to integrate')
-    base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
+    base = deploy_workdirs_root(worktree_root)
     res = {'ok': False, 'batch': True, 'repo': main.name, 'run': _run_id(), 'main': str(main),
            'worktree': str(base / f'{main.name}-integrate'), 'branch': f'{main.name}-integrate',
            'source_branches': [], 'default': '', 'picked': [], 'kept': [], 'ahead': [],
            'head': '', 'steps': [], 'error': '', 'log': '', 'skipped': [], 'culprits': [],
            'runs': 0, 'bisect': []}
+    groomed = False
     try:
+        # Same hygiene as the single loop: the temp root is swept and trimmed, and asked for
+        # room, before the batch pays for its first suite (`deploy_.deploy_workdirs`).
+        deploy_workdirs_start(base, repo=main.name, tool='deploy_integrate')
+        deploy_workdirs_guard(base / f'{main.name}-land', tool='deploy_integrate')
         res['source_branches'] = _source_branches(main, refs)
         res['default'] = git_ref_default_branch(main)
         base_tip = _git(main, 'rev-parse', res['default'])
@@ -412,6 +439,7 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
             _phase(res, 'land', _land, res, main, base_tip)
             _bump(res, main, profile, no_bump)
             _gc_logs(res, base)
+            groomed = True
         else:
             res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
             _row(res, 'land', time.monotonic(), 'skip',
@@ -425,6 +453,14 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
                                f'; the rest is ready on {res["branch"]}'))
     except RuntimeError as err:
         res['error'] = str(err)
+    finally:
+        # Same exit hygiene as the single loop: failed, interrupted or Ctrl-C, a batch leaves
+        # no pile of check logs either.
+        if not groomed:
+            try:
+                _gc_logs_files(base, main.name)
+            except OSError:
+                pass
 
     _journal_run(res)
 
@@ -492,35 +528,45 @@ def deploy_integrate_gc(repo, worktree_root='') -> dict:
 
     Search: prune integrate check logs, clean /tmp integrate leftovers, prune stale integration
     worktree registrations, deploy integrate gc, temp cleanup after a successful land, plugin
-    cache housekeeping once a day from gc.
+    cache housekeeping once a day from gc, clean land base dirs, report temp dir sizes.
 
     Removes every `<repo>-integrate-*.log` under the log directory except the newest
     `DEPLOY_INTEGRATE_LOG_KEEP` (by modification time), and runs `git worktree prune` when a
     registration of THIS loop's integration worktree went stale (its directory removed by
     hand). The third half folds in here is the once-a-day plugin cache sweep
     (`deploy_plugin_cache_housekeep`) — the machine's own tidiness, failure-soft: cleaning the
-    cache never breaks or fails the gc. ⚠ Nothing else is touched: never another file, another
-    directory, another repo's logs, a live worktree or any ref.
+    cache never breaks or fails the gc. The fourth half is the temp tree of the land tools:
+    `deploy_workdirs_gc` sweeps the scratch of crashed runs under `<repo>-land` and drops the
+    base dirs beyond the newest few per key level, reporting the bytes it freed. ⚠ Nothing
+    else is touched: never another file, another directory, another repo's logs, a live
+    worktree or any ref.
 
     Args:
         repo: the repository whose outputs are cleaned (any checkout of it).
         worktree_root: override for the log/worktree base; empty — `/tmp/<user>`.
 
     Returns:
-        dict: `{'ok', 'repo', 'main', 'base', 'dropped', 'kept', 'worktrees', 'cache', 'error'}` —
-        `dropped`/`kept` are the log paths, `worktrees` the stale registrations pruned, `cache`
-        the plugin cache housekeeping outcome (`{'ran', 'reason', ...}`).
+        dict: `{'ok', 'repo', 'main', 'base', 'dropped', 'kept', 'worktrees', 'cache',
+        'workdirs', 'error'}` — `dropped`/`kept` are the log paths, `worktrees` the stale
+        registrations pruned, `cache` the plugin cache housekeeping outcome (`{'ran', 'reason',
+        ...}`), `workdirs` the temp sweep report (`{'dropped', 'kept', 'freed'}`, None when the
+        gc raised before reaching it).
     """
     main = config_root_main_root(Path(repo).resolve())
     name = main.name
-    base = Path(worktree_root) if worktree_root else Path('/tmp') / getpass.getuser()
+    base = deploy_workdirs_root(worktree_root)
     res = {'ok': False, 'repo': name, 'main': str(main), 'base': str(base),
-           'dropped': [], 'kept': [], 'worktrees': [], 'cache': None, 'error': ''}
+           'dropped': [], 'kept': [], 'worktrees': [], 'cache': None, 'workdirs': None,
+           'error': ''}
     try:
         if not config_root_git(main, 'rev-parse', '--git-dir'):
             raise RuntimeError(f'{main} is not a git repository')
         res['dropped'], res['kept'] = _gc_logs_files(base, name)
         res['worktrees'] = _gc_worktrees(main, base, name)
+        # The land half: this repo's `<repo>-land` scratch of crashed runs and its base dirs
+        # beyond the newest few go too — the same `deploy_.deploy_workdirs` every run applies
+        # at its start, here offered on demand with the size report it frees.
+        res['workdirs'] = deploy_workdirs_gc(str(base / f'{name}-land'))
         res['ok'] = True
     except (RuntimeError, OSError) as err:
         res['error'] = str(err)
@@ -549,8 +595,9 @@ def _main(argv: list) -> int:
     ap.add_argument('--gc', action='store_true',
                     help='clean instead of integrating: drop this repo’s check logs beyond the '
                          'newest 5 under /tmp/<user>, prune stale git worktree registrations of '
-                         'its integration worktree, run the plugin cache sweep if a day passed; '
-                         'touches nothing else')
+                         'its integration worktree, sweep the <repo>-land scratch of crashed '
+                         'runs and its base dirs beyond the newest 2, run the plugin cache sweep '
+                         'if a day passed; touches nothing else')
     ap.add_argument('--batch', action='store_true',
                     help='batch mode even for one ref (two or more branch refs run it '
                          'anyway): pick all, run the checks once, on red bisect the set and '
@@ -1509,13 +1556,20 @@ def _gc_cache_summary(out: dict) -> str:
 
 
 def _gc_format(res: dict) -> str:
-    """The gc report: what fell of the logs, what registrations were pruned, the cache half."""
+    """The gc report: logs, stale registrations, the land temp dirs, the cache half."""
     lines = [f'gc {res["repo"]} in {res["base"]}:']
     lines.append(f'gc   logs: dropped {len(res["dropped"])}, kept the newest {len(res["kept"])}'
                  + (': ' + ', '.join(Path(one).name for one in res['dropped'])
                     if res['dropped'] else ''))
     lines.append('gc   worktrees: pruned stale registration(s): ' + ', '.join(res['worktrees'])
                  if res['worktrees'] else 'gc   worktrees: no stale registrations')
+    wd = res.get('workdirs')
+    if wd is None:
+        lines.append('gc   temp dirs: not reached')
+    else:
+        gone = len(wd['sweep']['dropped']) + len(wd['retained']['dropped'])
+        lines.append(f'gc   temp dirs: dropped {gone}, freed {wd["freed"] / 1e9:.2f} GB under '
+                     f'{wd["root"]}')
     lines.append('gc   plugin cache: ' + _gc_cache_summary(res.get('cache') or {}))
     if not res['ok']:
         lines.append(f'FAILED: {res["error"]}')

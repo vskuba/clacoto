@@ -15,6 +15,8 @@ import pytest
 
 import clacoto.deploy_.deploy_integrate as di
 import clacoto.deploy_.deploy_matrix as dm
+from clacoto.deploy_ import deploy_workdirs as wd
+from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
 
 
 # ————— dependency range and source resolution —————
@@ -105,6 +107,42 @@ def test_matrix_venv_cache_is_keyed_by_base_sha_lock_and_version(tmp_path):
     newest_venv = cache / base_sha / 'nolock' / 'fakedep' / '1.1.0' / 'venv'
     assert (floor_venv / 'bin' / 'python').is_file()
     assert (newest_venv / 'bin' / 'python').is_file()
+
+
+def test_a_green_matrix_run_leaves_no_scratch_in_the_temp_root(tmp_path):
+    """Both matrix ends pass and the temp root holds only caches — no run scratch survives."""
+    dep = _matrix_dep_repo(tmp_path, broken_at='')
+    repo = _matrix_repo(tmp_path, dep)
+
+    res = _matrix_run_land(repo, tmp_path)
+
+    assert res['ok'], res['error']
+    assert _scratch_dirs(tmp_path / 'base') == []
+
+
+def test_a_red_matrix_run_leaves_no_scratch_and_sweeps_a_crashed_one(tmp_path):
+    """A matrix that stops at the broken newest leaves nothing; its next start sweeps the
+    scratch a killed run left, whatever the verdict."""
+    dep = _matrix_dep_repo(tmp_path, broken_at='1.1.0')
+    repo = _matrix_repo(tmp_path, dep)
+
+    res = _matrix_run_land(repo, tmp_path)
+    base = tmp_path / 'base'
+
+    assert not res['ok'] and 'newest 1.1.0 failed' in res['error']
+    assert _scratch_dirs(base) == []                     # a stopped run cleans up after itself
+
+    zombie = base / f'{repo.name}-land' / 'matrix-dead0001'   # a killed run's snapshot
+    zombie.mkdir(parents=True)
+    (zombie / wd.DEPLOY_WORKDIRS_OWNER_FILE).write_text(
+        json.dumps({'pid': 4294967295, 'tool': 'deploy_matrix', 'started': 0}),
+        encoding='utf-8')                                # an owner pid that cannot exist
+
+    res = _matrix_run_land(repo, tmp_path)
+
+    assert not res['ok']
+    assert not zombie.exists()                           # swept at the run start: owner is dead
+    assert _scratch_dirs(base) == []
 
 
 # ————— downstream suites against the candidate build —————
