@@ -136,12 +136,3 @@ src/clacoto/mysql_/mysql_rehearse.py:101:*  # docstring quoting the before/after
 src/clacoto/mysql_/mysql_rehearse.py:201:*  # same markers in the tally docstring
 src/clacoto/mysql_/mysql_rehearse.py:2[012][0-9]:*  # the marker strings the tally greps for — data
 src/clacoto/pdf_/pdf_spans.py:1:*  # docstring sample of spaced-out Cyrillic extraction garbage
-
-# Bilingual Search-line phrases for the 14-day search-miss sweep: the Russian half is
-# search DATA — `cct find` must match the user's original wording. The guard truncates the
-# hit before the Russian half, so the allowance is per file.
-src/clacoto/browser/browser_flow.py:*  # browser flow Search data
-src/clacoto/github_/github_pages.py:*  # public page Search data
-src/clacoto/sentry_/sentry_api.py:*  # Sentry API Search data
-src/clacoto/ssh_/ssh_x.py:*  # prod state Search data
-src/clacoto/symfony/symfony.py:*  # Symfony console Search data
