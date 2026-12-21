@@ -78,7 +78,7 @@ def test_classify_the_named_shapes():
         ('Bash', 'cct find "check the deployment" | head', 'tools'),
         ('Bash', 'PYTHONPATH=. timeout 280 python -m mysql_.mysql_remote --rows "SELECT 1"',
          'tools'),
-        ('Bash', 'docker exec dating_mysql mysql -N -e "SELECT NOW()"', 'tools'),
+        ('Bash', 'docker exec shop_mysql mysql -N -e "SELECT NOW()"', 'tools'),
         ('Bash', 'bin/app logs rollout prod shop-apm --wait 600', 'tools'),
         ('Bash', 'pip install -r requirements.txt', 'build'),
         ('Bash', 'uv pip install pytest', 'build'),
