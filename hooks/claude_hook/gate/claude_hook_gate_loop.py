@@ -10,7 +10,10 @@ direct create-tool instruction and the ready task, never mid-task. The two setti
 independent; universal auto commits in the universal-tools checkout and never pushes or publishes
 (publishing stays a manual step). For a public user only project candidates are offered; in
 maintainer mode a matured universal candidate is also offered, naming the universal-tools
-checkout. The threshold stored below 3 is clamped to 3 with a warning.
+checkout. The threshold stored below 3 is clamped to 3 with a warning. The Stop row runs this
+check FIRST (live audit 2026-12-21: a slow sibling must never starve it), and every evaluation
+journals one `loop.verdict` line — the counts, thresholds, mode and suppression reason — so the
+hook is diagnosable from the journal.
 """
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
         'valve': 'CLAUDE_GATE_LOOP_PASS'}

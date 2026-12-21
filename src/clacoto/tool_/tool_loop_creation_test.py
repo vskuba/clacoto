@@ -1,7 +1,9 @@
 """Tests of the creation hook: project-only candidates, maturity, throttle, quiet hours, cap.
 
-Search: creation hook tests, project tool candidate nudge tests, stop hook throttle tests.
+Search: creation hook tests, project tool candidate nudge tests, stop hook throttle tests,
+loop verdict journaling tests, checked-and-empty stamp tests.
 """
+import json
 import time
 
 from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
@@ -272,6 +274,149 @@ def test_retro_signals_mature_into_a_project_candidate(monkeypatch, tmp_path):
     answer = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='s1'))
     assert answer['decision'] == 'block'
     assert 'export_invoice_pdf' in answer['reason']
+
+
+# ── fix 3: every verdict journaled as `loop.verdict`, plus the checked-and-empty stamp ──
+
+
+def test_every_silent_path_journals_its_verdict_reason(tmp_path, monkeypatch):
+    """Synthetic, quiet hours, disabled, stop-active, none-matured, error: each writes its line.
+
+    Search: loop verdict suppression reasons journaling
+    """
+    journal = _journal(monkeypatch, tmp_path)
+    _wire(monkeypatch, [])                        # a real-shaped report with no decisions
+    assert config_setting_set({'loop.quiet_hours': ''})['ok']
+    assert L.tool_loop_creation_nudge(_event(session_id='s-empty')) == {}
+    monkeypatch.setattr(L, 'tool_usage_synthetic_origin', lambda *a, **k: 'probe')
+    assert L.tool_loop_creation_nudge(_event(session_id='s-syn')) == {}
+    monkeypatch.setattr(L, 'tool_usage_synthetic_origin', lambda *a, **k: '')
+    assert config_setting_set({'loop.quiet_hours': '00:00-24:00'})['ok']
+    assert L.tool_loop_creation_nudge(_event(session_id='s-quiet')) == {}
+    assert config_setting_set({'loop.quiet_hours': ''})['ok']
+    assert config_setting_set({'loop.enabled': False})['ok']
+    assert L.tool_loop_creation_nudge(_event(session_id='s-off')) == {}
+    assert config_setting_set({'loop.enabled': True})['ok']
+    assert L.tool_loop_creation_nudge(_event(session_id='s-act', stop_hook_active=True)) == {}
+
+    def boom(*a, **k):
+        raise RuntimeError('decisions exploded')
+
+    monkeypatch.setattr(L, 'tool_usage_decisions', boom)
+    assert L.tool_loop_creation_nudge(_event(session_id='s-err')) == {}
+
+    rows = _verdicts(journal)
+    assert {one['reason'] for one in rows} == \
+        {'none-matured', 'synthetic', 'quiet-hours', 'disabled', 'stop-hook-active', 'error'}
+    empty = next(one for one in rows if one['reason'] == 'none-matured')
+    assert empty['seen'] == 0 and empty['matured'] == 0 and empty['fired'] is False
+    err = next(one for one in rows if one['reason'] == 'error')
+    assert 'RuntimeError' in err['detail'] and 'decisions exploded' in err['detail']
+    # the checked-and-empty stamp: the throttle state proves the loop woke and found nothing
+    state = L._tool_loop_ask_state_load()
+    assert state['s-empty']['empty_t'] and state['s-empty']['empty_seen'] == 0
+
+
+def test_fired_rate_and_daily_verdicts_carry_counts_and_mode(tmp_path, monkeypatch):
+    """The fire journals name/mode/thresholds; the same clock journals rate-limit, then daily-max.
+
+    Search: loop verdict fired counts mode thresholds
+    """
+    journal = _journal(monkeypatch, tmp_path)
+    _wire(monkeypatch, [_decision()])
+    assert config_setting_set({'loop.quiet_hours': '', 'loop.ask_every': 60,
+                               'loop.daily_max': 1})['ok']
+    now = time.mktime((time.localtime().tm_year, time.localtime().tm_mon,
+                       time.localtime().tm_mday, 10, 0, 0, 0, 0, -1))
+    monkeypatch.setattr(L.time, 'time', lambda: now)
+    assert L.tool_loop_creation_nudge(_event(session_id='s1'))['decision'] == 'block'
+    assert L.tool_loop_creation_nudge(_event(session_id='s1')) == {}        # inside ask_every
+    monkeypatch.setattr(L.time, 'time', lambda: now + 61 * 60)              # past the interval
+    assert L.tool_loop_creation_nudge(_event(session_id='s1')) == {}        # daily_max reached
+
+    rows = _verdicts(journal)
+    assert [one['reason'] for one in rows] == ['fired', 'rate-limit', 'daily-max']
+    fired = rows[0]
+    assert fired['fired'] is True and fired['name'] == 'toy_tool'
+    assert fired['scope'] == 'project' and fired['mode'] == 'auto'
+    assert fired['seen'] == 1 and fired['matured'] == 1
+    assert fired['threshold_occurrences'] == 3 and fired['threshold_sessions'] == 2
+    assert fired['threshold_days'] == 2
+    assert rows[1]['fired'] is False and rows[2]['fired'] is False
+
+
+def test_full_chain_three_misses_over_two_sessions_mature_nudge_and_journal(tmp_path, monkeypatch):
+    """Fix 2+3 end to end: 3 retro misses over 2 sessions → matured → auto nudge → verdict line.
+
+    The live audit's missing chain, reproduced on fixtures: memory statements are the only
+    create pipeline that runs, and the maturity law needs a real spread over sessions or days.
+    Here a hand-solved intent is stated three times by two cards on two days; the Stop hook in
+    the default auto mode must block with a direct create task, and `loop.verdict` must carry
+    the numbers an auditor would otherwise reconstruct from silence.
+
+    Search: full chain memory create maturity stop nudge verdict journal
+    """
+    import clacoto.tool_.outcome.outcome_base as B
+    from clacoto.tool_.outcome.outcome import outcome_draft_explicit
+
+    root = tmp_path / 'proj'
+    (root / '.clacoto').mkdir(parents=True)
+    monkeypatch.chdir(root)
+    journal = _journal(monkeypatch, tmp_path)
+    day0 = time.mktime((time.localtime().tm_year, time.localtime().tm_mon,
+                        time.localtime().tm_mday, 10, 0, 0, 0, 0, -1))
+    clock = [day0]
+    monkeypatch.setattr(B.time, 'time', lambda: clock[0])
+    record = {'outcome': 'Export the invoice as a PDF', 'kind': 'own-code', 'do': [],
+              'look': [], 'avoid': '', 'guard': ''}
+    for statement, (session, offset) in enumerate((('card-a', 0), ('card-a', 600),
+                                                   ('card-b', 86400))):
+        clock[0] = day0 + offset
+        assert outcome_draft_explicit(root, 'export the invoice pdf', record,
+                                      source='retro', session=session)
+    assert statement == 2                             # three statements ran
+
+    # the hook's surroundings stay test-owned: empty journal/signals/state, real decisions engine
+    monkeypatch.setattr(L, 'tool_find_roots_git_toplevel', lambda p: str(root))
+    monkeypatch.setattr(L, 'tool_usage_bash_owner', lambda p: 'proj')
+    monkeypatch.setattr(L, 'tool_usage_journal_load', lambda *a, **k: [])
+    monkeypatch.setattr(L, 'tool_usage_decisions_inventory', lambda path: [])
+    monkeypatch.setattr(L, 'tool_usage_decisions_signals', lambda: [])
+    monkeypatch.setattr(L, 'tool_usage_decisions_state_load', lambda: {})
+    monkeypatch.setattr(L, 'tool_usage_synthetic_origin', lambda *a, **k: '')
+    monkeypatch.setattr(L, '_synthetic_origin_env', lambda: '')
+    assert config_setting_set({'loop.quiet_hours': ''})['ok']
+
+    answer = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='main-sess'))
+
+    assert answer['decision'] == 'block'
+    assert '1 project tool candidate ready' in answer['reason']
+    assert 'Create the project tool directly' in answer['reason']
+    rows = _verdicts(journal)
+    fired = [one for one in rows if one['fired']]
+    assert len(fired) == 1, rows
+    verdict = fired[0]
+    assert verdict['reason'] == 'fired' and verdict['mode'] == 'auto'
+    assert verdict['seen'] >= 1 and verdict['matured'] >= 1
+    assert verdict['scope'] == 'project' and verdict['name']
+    assert verdict['name'] in answer['reason']
+
+
+def _journal(monkeypatch, tmp_path):
+    """Point the unified journal at a temp file and answer with its path."""
+    path = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(path))
+    return path
+
+
+def _verdicts(path):
+    """The `loop.verdict` payloads written so far, payload keys spread into the row."""
+    if not path.is_file():
+        return []
+    rows = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+    return [dict(one['payload'], kind=one['kind'], session=one.get('session', ''))
+            for one in rows if one.get('kind') == 'loop.verdict']
+
 
 def _decision(**overrides):
     row = {'id': 'create-1', 'kind': 'create', 'key': 'toy', 'title': 'toy',

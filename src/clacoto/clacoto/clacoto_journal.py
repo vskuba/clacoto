@@ -143,6 +143,10 @@ CLACOTO_JOURNAL_KINDS = {
     'hook.timing': {'text_fields': ('skipped',), 'human_fields': ()},
     'gate.decision': {'text_fields': ('key', 'valve_used'), 'human_fields': ()},
     'gate.stray_file': {'text_fields': ('key', 'root', 'files'), 'human_fields': ()},
+    # One creation-hook evaluation at a Stop: the verdict counts, the thresholds, the mode and the
+    # suppression reason (`tool_loop_creation`). Machine facts — the candidate name is a snake_case
+    # tool suggestion, the detail an exception line; no prompt text ever rides along.
+    'loop.verdict': {'text_fields': ('name', 'detail'), 'human_fields': ()},
     'deploy.integrate': {'text_fields': ('repo', 'step', 'log', 'summary', 'run',
                                                   'reason', 'error', 'branch', 'branches'),
                        'human_fields': ()},

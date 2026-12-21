@@ -453,7 +453,21 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     assert sb.hook('gate/claude_hook_gate_loop.py', quiet, DAY2 + 20 * 60, 'q1').returncode == 0
     sb.settings({'loop.quiet_hours': ''})
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
-    assert 'w1' not in asks and 'q1' not in asks
+    # Fix 3 (live audit 2026-12-21): a check that reached the report and offered nothing stamps
+    # `empty_t` + `empty_seen` (checked-and-empty) with no asks; a suppression BEFORE the report
+    # (quiet hours) leaves no row at all — absence of a stamp is not proof the loop was awake.
+    assert 'q1' not in asks
+    assert asks['w1']['asks'] == [] and asks['w1']['empty_t'] and asks['w1']['empty_seen'] >= 1
+    verdicts = [e for e in _journal_events(sb.journal_file) if e.get('kind') == 'loop.verdict']
+    assert all(e['payload']['reason'] for e in verdicts)      # every line names its reason
+    by_session_last: dict = {}
+    for one in verdicts:
+        by_session_last[one['session']] = one['payload']
+    assert by_session_last['w1']['reason'] == 'none-matured'
+    assert by_session_last['q1']['reason'] == 'quiet-hours'
+    assert by_session_last['d1']['reason'] == 'daily-max'
+    assert by_session_last['i1']['reason'] == 'fired'
+    assert by_session_last['i1']['name'] == 'grommet_saddle_tally'
 
     # 7. The default auto path needs no human step: the fake subagent follows the direct
     #    creation instruction and writes + commits the project tool without an ask.
@@ -716,15 +730,19 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
     assert 'yes / later / never' not in direct_reason
     sb.settings({'loop.universal_create_mode': 'ask'})
 
-    # An invalid checkout path warns once and stays project-only.
+    # An ABSENT checkout path (the live case of 2026-12-21: the setting named a deleted card
+    # worktree) is maintainer mode OFF: the stop offers the project tool as ever, ONE stderr line
+    # names the absent path, and no stale "staying project-only" warning rides the block reason.
     sb.settings({'loop.universal_checkout': str(tmp_path / 'not-a-checkout')})
     probe = sb.hook('gate/claude_hook_gate_loop.py',
                     {'hook_event_name': 'Stop', 'session_id': 'm2', 'cwd': str(sb.project)},
                     DAY1 + 120, 'm2')
     assert probe.returncode == 2
     probe_reason = probe.stderr
-    assert 'staying project-only' in probe_reason
     assert 'create a project tool for' in probe_reason
+    assert 'universal tool candidate' not in probe_reason
+    assert 'staying project-only' not in probe_reason
+    assert 'clacoto loop:' in probe_reason and 'does not exist' in probe_reason
 
 
 def _retro_answer(query):

@@ -15,6 +15,14 @@ tool-new skill (tool + test + lint + probe, commit in that checkout) and report 
 auto commits in the maintainer checkout only and never pushes or publishes; publishing the public
 repository stays a manual step. The creation threshold is at least 3: a stored value below 3 is
 clamped to 3 with a warning. The hook only offers, the agent follows its own rules.
+
+Every evaluation journals one `loop.verdict` event — candidates seen, the effective thresholds,
+the matured count, the mode (auto/ask) and the suppression reason (synthetic / quiet-hours /
+rate-limit / daily-max / none-matured, plus fired / disabled / stop-hook-active / error) — so the
+hook is diagnosable from the journal instead of from the absence of files. A check that ran the
+report and found nothing offerable also stamps the session's row in `loop-asks.json` with
+`empty_t` (the checked-and-empty stamp): the state file then proves the loop was awake even when
+it stayed silent.
 """
 import fcntl
 import json
@@ -25,6 +33,7 @@ from pathlib import Path
 from clacoto_tools.config_.config_retro import (config_retro_matured_create, config_retro_matured_universal,
                                           config_retro_quiet_now)
 from clacoto_tools.config_.config_setting import config_setting_get
+from clacoto.clacoto.clacoto_journal import clacoto_journal_append
 from clacoto.tool_.tool_usage import (tool_usage_synthetic_origin, _synthetic_origin_env)
 from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
 from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISION_CREATE,
@@ -50,6 +59,8 @@ TOOL_LOOP_UNIVERSAL_CREATE_MODE_CHOICES = ('ask', 'auto')
 TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING = 'loop.create_min_occurrences'
 TOOL_LOOP_CREATE_MIN_OCCURRENCES_DEFAULT = 3
 TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR = 3
+# The journal event one is written per nudge evaluation: the verdict, never the prompt body.
+TOOL_LOOP_VERDICT_KIND = 'loop.verdict'
 
 
 def tool_loop_creation_settings_registration() -> dict:
@@ -122,23 +133,35 @@ def tool_loop_creation_threshold(value=None) -> dict:
 def tool_loop_creation_nudge(event: dict) -> dict:
     """The creation hook's Stop verdict: a block with the ask and task, or `{}` to release.
 
+    Every path journals one `loop.verdict` event before returning — the suppression reason, the
+    create candidates seen, the matured count, the effective thresholds and the mode — and a
+    check that reached the report with nothing offerable stamps the session's `empty_t` in the
+    throttle state (checked-and-empty). Journaling is failure-soft: it never changes the answer.
+
     Search: creation hook stop verdict, project tool candidates ask, matured create decision,
-    automatic project tool creation.
+    automatic project tool creation, loop verdict journaling.
     """
     event = event or {}
+    cwd = str(event.get('cwd') or '')
+    session = str(event.get('session_id') or '') or cwd
+    facts = {'seen': 0, 'matured': 0, 'mode': '', 'name': '', 'scope': '', 'threshold': {}}
+
+    def silent(reason: str, project: str = '', detail: str = '') -> dict:
+        """Journal this evaluation's verdict with a suppression reason; the hook releases."""
+        _tool_loop_verdict_journal(reason, session, cwd, project, detail=detail, **facts)
+        return {}
+
     try:
         if event.get('stop_hook_active'):
-            return {}
+            return silent('stop-hook-active')
         if not bool(config_setting_get('loop.enabled', default=True)):
-            return {}
-        cwd = str(event.get('cwd') or '')
+            return silent('disabled')
         if not cwd:
-            return {}
-        session = str(event.get('session_id') or '') or cwd
+            return silent('no-cwd')
         if tool_usage_synthetic_origin(session, cwd) or _synthetic_origin_env():
-            return {}
+            return silent('synthetic')
         if config_retro_quiet_now():
-            return {}
+            return silent('quiet-hours')
         now = time.time()
         ask_every = int(config_setting_get('loop.ask_every', default=60))
         daily_max = int(config_setting_get('loop.daily_max', default=3))
@@ -146,11 +169,11 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         row = state.get(session) if isinstance(state.get(session), dict) else {}
         last_t = float(row.get('last_t') or 0)
         if last_t and now - last_t < ask_every * 60:
-            return {}
+            return silent('rate-limit')
         asks = row.get('asks') if isinstance(row.get('asks'), list) else []
         today = time.strftime('%Y-%m-%d', time.localtime(now))
         if sum(1 for stamp in asks if _tool_loop_day(stamp) == today) >= daily_max:
-            return {}
+            return silent('daily-max')
         root = tool_find_roots_git_toplevel(Path(cwd)) or Path(cwd)
         project = tool_usage_bash_owner(root)
         events = tool_usage_journal_load('', 0, project)
@@ -165,6 +188,10 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         universal_mode = _tool_loop_universal_create_mode()
         threshold = tool_loop_creation_threshold()
         threshold_warning = threshold['warning']
+        facts['mode'] = create_mode
+        facts['threshold'] = _tool_loop_thresholds(threshold['value'])
+        facts['seen'] = sum(1 for decision in (report.get('decisions') or [])
+                            if decision.get('kind') == TOOL_USAGE_DECISION_CREATE)
         universal_active = bool(mode['enabled'] and mode['valid'])
         checkout = mode['checkout']
         candidates = []
@@ -184,10 +211,21 @@ def tool_loop_creation_nudge(event: dict) -> dict:
             if suggest.get('name') and matured and float(decision.get('weight') or 0) >= min_weight:
                 candidates.append(decision)
         if not candidates:
-            return {}
+            # checked-and-empty: the report ran and offered nothing. The session's row keeps its
+            # ask history and gains the stamp — the state file proves the loop was awake even
+            # when it stayed silent (earlier suppressions never reach this stamp).
+            state[session] = {**row, 'last_t': last_t, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
+                              'empty_t': now, 'empty_seen': facts['seen']}
+            _tool_loop_ask_state_save(state)
+            facts['matured'] = 0
+            return silent('none-matured', project=project)
+        facts['matured'] = len(candidates)
         top = candidates[0]
         top_scope = str((top.get('suggest') or {}).get('scope') or 'project')
         name = str((top.get('suggest') or {}).get('name') or top.get('key') or 'a new tool')
+        facts['name'], facts['scope'] = name, top_scope
+        if top_scope == 'universal':
+            facts['mode'] = universal_mode
         count = len(candidates)
         plural = 's' if count != 1 else ''
         if top_scope == 'universal' and universal_mode == 'auto':
@@ -230,9 +268,49 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         state[session] = {'last_t': now, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
                           'decisions': [d.get('id') for d in candidates[:5]]}
         _tool_loop_ask_state_save(state)
+        _tool_loop_verdict_journal('fired', session, cwd, project, fire=True, **facts)
         return {'decision': 'block', 'reason': reason}
-    except Exception:  # noqa: BLE001 — a hook that cannot compute never holds the turn
-        return {}
+    except Exception as bad:  # noqa: BLE001 — a hook that cannot compute never holds the turn
+        return silent('error', detail=f'{type(bad).__name__}: {bad}')
+
+
+def _tool_loop_thresholds(min_occurrences: int) -> dict:
+    """The effective create thresholds: the occurrence floor plus the configured spread floors.
+
+    Search: creation thresholds snapshot, loop verdict thresholds, effective maturity numbers.
+    """
+    return {'occurrences': int(min_occurrences),
+            'sessions': int(config_setting_get('loop.create_min_sessions', default=2)),
+            'days': int(config_setting_get('loop.create_min_days', default=2))}
+
+
+def _tool_loop_verdict_journal(reason: str, session: str, cwd: str, project: str, *,
+                               fire: bool = False, seen: int = 0, matured: int = 0,
+                               mode: str = '', name: str = '', scope: str = '',
+                               threshold: dict | None = None, detail: str = '') -> None:
+    """One `loop.verdict` journal event for this nudge evaluation — the verdict, never the text.
+
+    Failure-soft on purpose: a journal that cannot be written must not change what the hook
+    answers, and must not raise through the Stop row. The envelope (session, project, cwd, the
+    synthetic marking) is filled by `clacoto_journal_append`; the payload carries the counts,
+    the effective thresholds and the suppression reason — the numbers the live audit of 2026-12-21
+    had to reconstruct from the absence of files.
+
+    Search: loop verdict journal event, nudge suppression reason, creation hook diagnosis trail.
+    """
+    payload = {'reason': reason, 'fired': bool(fire), 'seen': int(seen), 'matured': int(matured),
+               'mode': str(mode or ''), 'name': str(name or '')[:80], 'scope': str(scope or '')}
+    if isinstance(threshold, dict):
+        for one in ('occurrences', 'sessions', 'days'):
+            if one in threshold:
+                payload[f'threshold_{one}'] = int(threshold[one] or 0)
+    if detail:
+        payload['detail'] = str(detail)[:160]
+    try:
+        clacoto_journal_append(TOOL_LOOP_VERDICT_KIND, payload, session=session,
+                               project=project, cwd=cwd)
+    except Exception:  # noqa: BLE001 — the verdict stands without its journal line
+        pass
 
 
 def _tool_loop_creation_mode() -> str:
