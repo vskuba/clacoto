@@ -10,6 +10,7 @@ runs deselect them (the budget plan adds `-m "not e2e"` — see `tests_budget`),
 serially (no `-n`): the budget is generous for a loaded machine, but parallel xdist workers are
 exactly the load that made the live entry points miss their old timeout.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -304,7 +305,137 @@ def test_e2e_smoke_on_the_current_checkout():
     assert not stops, '\n'.join(one['what'] for one in stops)
 
 
+def test_pip_fallback_prefers_the_matching_data_venv_and_probes_it(tmp_path):
+    """A pip project without `.venv`: the layer-matched plugin data venv that imports the tools wins.
+
+    The neighbour sorting earlier lacks clacoto_tools and is rejected by the probe; the canonical
+    `<name>-<name>` data directory is the one selected for the layer's dispatcher.
+    """
+    home = tmp_path / 'home'
+    layer = _fake_layer(tmp_path, 'demo-plugin')
+    data = home / '.claude' / 'plugins' / 'data'
+    _fake_python(data / 'demo-plugin-aaa' / 'venv' / 'bin' / 'python', 'NEIGHBOUR', probe_ok=False)
+    _fake_python(data / 'demo-plugin-demo-plugin' / 'venv' / 'bin' / 'python', 'OURS')
+
+    done = _cct(layer / 'bin' / 'cct', ['find', 'hello'], _pip_project(tmp_path), home, python=None)
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith('OURS ')
+    assert 'NEIGHBOUR' not in done.stdout
+    assert 'has no .venv/bin/cct' in done.stderr
+
+
+def test_pip_fallback_rejects_a_data_venv_without_tools_for_the_layer_venv(tmp_path):
+    """A data venv without clacoto_tools is skipped: the layer checkout's own `.venv` answers."""
+    home = tmp_path / 'home'
+    layer = _fake_layer(tmp_path, 'demo-plugin')
+    data = home / '.claude' / 'plugins' / 'data'
+    _fake_python(data / 'demo-plugin-demo-plugin' / 'venv' / 'bin' / 'python', 'BAD', probe_ok=False)
+    _fake_python(layer / '.venv' / 'bin' / 'python', 'LAYER')
+
+    done = _cct(layer / 'bin' / 'cct', ['find', 'hello'], _pip_project(tmp_path), home, python=None)
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith('LAYER ')
+    assert 'BAD' not in done.stdout
+
+
+def test_pip_fallback_matches_the_layer_marketplace_data_venv(tmp_path):
+    """A cached plugin layer selects its own `<name>-<marketplace>` data venv, not a sorting neighbour."""
+    home = tmp_path / 'home'
+    layer = home / '.claude' / 'plugins' / 'cache' / 'acme' / 'demo-plugin' / '1.0.0'
+    (layer / 'bin').mkdir(parents=True)
+    shutil.copy(REPO / 'bin' / 'cct', layer / 'bin' / 'cct')
+    (layer / '.claude-plugin').mkdir()
+    (layer / '.claude-plugin' / 'plugin.json').write_text(
+        json.dumps({'name': 'demo-plugin', 'version': '1.0.0'}), encoding='utf-8')
+    data = home / '.claude' / 'plugins' / 'data'
+    _fake_python(data / 'demo-plugin-aaa' / 'venv' / 'bin' / 'python', 'NEIGHBOUR', probe_ok=False)
+    _fake_python(data / 'demo-plugin-acme' / 'venv' / 'bin' / 'python', 'MATCHED')
+
+    done = _cct(layer / 'bin' / 'cct', ['list'], _pip_project(tmp_path), home, python=None)
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith('MATCHED ')
+    assert 'NEIGHBOUR' not in done.stdout
+
+
+def test_pip_fallback_without_a_capable_interpreter_exits_two_with_one_hint(tmp_path):
+    """No candidate imports clacoto_tools: exit 2, one install line on stderr, never a traceback."""
+    home = tmp_path / 'home'
+    layer = _fake_layer(tmp_path, 'demo-plugin')
+    data = home / '.claude' / 'plugins' / 'data'
+    _fake_python(data / 'demo-plugin-demo-plugin' / 'venv' / 'bin' / 'python', 'BAD', probe_ok=False)
+    project = _pip_project(tmp_path)
+    (project / 'requirements-clacoto.txt').write_text('clacoto\n', encoding='utf-8')
+
+    done = _cct(layer / 'bin' / 'cct', ['find', 'hello'], project, home, python=None)
+
+    assert done.returncode == 2, done.stderr
+    lines = [line for line in done.stderr.splitlines() if line.strip()]
+    assert len(lines) == 1, done.stderr
+    assert 'install' in lines[0].lower()
+    assert 'Traceback (most recent call last)' not in done.stderr
+    assert 'No module named' not in done.stderr
+
+
+def test_stale_plugin_cache_entry_hands_over_to_the_enabled_install(tmp_path):
+    """A stale cache bin on PATH follows installed_plugins.json to the enabled layer's entry."""
+    home = tmp_path / 'home'
+    old = home / '.claude' / 'plugins' / 'cache' / 'clacoto' / 'clacoto' / '0.1.120'
+    new = home / '.claude' / 'plugins' / 'cache' / 'clacoto' / 'clacoto' / '0.1.125'
+    (old / 'bin').mkdir(parents=True)
+    shutil.copy(REPO / 'bin' / 'cct', old / 'bin' / 'cct')
+    (old / '.claude-plugin').mkdir()
+    (old / '.claude-plugin' / 'plugin.json').write_text(
+        json.dumps({'name': 'clacoto', 'version': '0.1.120'}), encoding='utf-8')
+    (new / 'bin').mkdir(parents=True)
+    entry = new / 'bin' / 'cct'
+    entry.write_text('#!/bin/sh\necho NEW_LAYER "$@"\n', encoding='utf-8')
+    entry.chmod(0o755)
+    registry = home / '.claude' / 'plugins' / 'installed_plugins.json'
+    registry.write_text(json.dumps({'version': 2, 'plugins': {
+        'clacoto@clacoto': [{'installPath': str(new), 'version': '0.1.125'}]}}), encoding='utf-8')
+
+    done = _cct(old / 'bin' / 'cct', ['find', 'hello'], _pip_project(tmp_path), home, python=None)
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ['NEW_LAYER', 'find', 'hello']
+
+
 # ————— internals —————
+
+def _pip_project(tmp_path):
+    """A pip project root: `.clacoto/tools` and no `.venv` console script."""
+    root = tmp_path / 'project'
+    (root / '.clacoto' / 'tools').mkdir(parents=True)
+    return root
+
+
+def _fake_layer(tmp_path, name):
+    """A fake plugin/layer checkout carrying this entry and a manifest named `name`."""
+    root = tmp_path / 'layer'
+    (root / 'bin').mkdir(parents=True)
+    shutil.copy(REPO / 'bin' / 'cct', root / 'bin' / 'cct')
+    (root / 'src' / 'clacoto').mkdir(parents=True)
+    (root / '.claude-plugin').mkdir()
+    (root / '.claude-plugin' / 'plugin.json').write_text(
+        json.dumps({'name': name, 'version': '0.0.0'}), encoding='utf-8')
+    return root
+
+
+def _fake_python(path, marker, probe_ok=True):
+    """An executable fake `python`: silent on probe `-c`, prints `marker` on the dispatch run."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    probe = 'exit 0' if probe_ok else 'exit 1'
+    path.write_text(
+        '#!/bin/sh\n'
+        'if [ "$1" = "-c" ]; then ' + probe + '; fi\n'
+        f'echo "{marker} $*"\n',
+        encoding='utf-8')
+    path.chmod(0o755)
+    return path
+
 
 def _bin_cct(args, cwd, home):
     """`bin/cct` of this checkout as an outside caller runs it: clean env, our interpreter pinned."""

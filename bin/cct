@@ -33,16 +33,84 @@
 # Interpreter: the userConfig answer `python` (CLAUDE_PLUGIN_OPTION_PYTHON) or legacy
 # env (CLACOTO_PLUGIN_PYTHON, CLACOTO_PYTHON, the former PROJECT_AI_PYTHON), then the
 # project's .venv on the way up, then the plugin venv in the data directory
-# (${CLAUDE_PLUGIN_DATA} exists only for hook processes, so plus a glob by directory name),
-# otherwise python3 — search runs on plain python3, dependencies are needed only by the
-# tools themselves. An answer from the environment outranks the layer's own console script
-# outside a project (case 3): a caller that pinned an interpreter wants this code to run on it.
+# (${CLAUDE_PLUGIN_DATA} exists only for hook processes, so plus the exact data directory of
+# this plugin, then a glob by directory name), otherwise python3 — search runs on plain
+# python3, dependencies are needed only by the tools themselves. An answer from the
+# environment outranks the layer's own console script outside a project (case 3): a caller
+# that pinned an interpreter wants this code to run on it. The 2b fallback runs the layer
+# against the root with an interpreter that imports `clacoto_tools` for that layer: the
+# matching plugin data venv is preferred, then the layer checkout's own `.venv`; every
+# candidate is probed (once per run) and none, including bare python3, is used when the
+# probe fails — the entry exits 2 with one install hint instead of a traceback.
+#
+# The layer: when this entry runs from a plugin cache directory, it follows the enabled
+# `installPath` of its plugin in `installed_plugins.json` instead of answering from whichever
+# cache directory a session's PATH happened to hold. A checkout always answers for itself.
 set -euo pipefail
 # The entry as it really is, and the layer that holds it: <layer>/bin/cct -> <layer>. The
 # resolved path, not `dirname $0` — a global `~/.local/bin/cct` is a symlink into the layer,
 # and `~/.local` is neither a layer nor a project.
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
 PLUGIN="$(dirname "$(dirname "$SELF")")"
+
+# A session PATH can still hold the cache directory of a plugin version that was replaced by
+# an update. This entry's own layer is then stale: when it runs from a plugin cache, hand the
+# call to the entry of the installPath the registry says is installed/enabled. A checkout (or
+# a symlink into one) is not a cache copy and keeps answering for itself.
+cct_plugin_reexec_enabled() {
+    case "$SELF" in
+        */plugins/cache/*) ;;
+        *) return 0 ;;
+    esac
+    [ -n "${CCT_PLUGIN_ENTRY_RESOLVED:-}" ] && return 0
+    local settings registry name target want
+    [ -n "${HOME:-}" ] || return 0
+    settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+    registry=""
+    if [ -f "$settings/plugins/installed_plugins.json" ]; then
+        registry="$settings/plugins/installed_plugins.json"
+    elif [ -f "$settings/installed_plugins.json" ]; then
+        registry="$settings/installed_plugins.json"
+    fi
+    [ -n "$registry" ] || return 0
+    name=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+        "$PLUGIN/.claude-plugin/plugin.json" 2>/dev/null | head -n 1) || true
+    [ -n "$name" ] || name=clacoto
+    command -v python3 >/dev/null 2>&1 || return 0
+    target=$(python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        data = json.load(fh)
+except Exception:
+    raise SystemExit(1)
+rows = data.get("plugins") if isinstance(data, dict) else None
+if not isinstance(rows, dict):
+    raise SystemExit(1)
+found = []
+for key, value in rows.items():
+    if not isinstance(key, str) or key.split("@", 1)[0] != sys.argv[2]:
+        continue
+    for entry in value if isinstance(value, list) else [value]:
+        if not isinstance(entry, dict):
+            continue
+        path = str(entry.get("installPath") or "").strip()
+        if path:
+            version = str(entry.get("version") or "")
+            nums = tuple(int(part) for part in version.split(".") if part.isdigit())
+            found.append(((str(entry.get("lastUpdated") or ""),
+                           str(entry.get("installedAt") or ""), nums), path))
+if not found:
+    raise SystemExit(1)
+found.sort(key=lambda item: item[0])
+sys.stdout.write(found[-1][1])
+' "$registry" "$name" 2>/dev/null) || return 0
+    [ -n "$target" ] && [ -x "$target/bin/cct" ] || return 0
+    want=$(readlink -f "$target/bin/cct" 2>/dev/null || true)
+    [ -n "$want" ] && [ "$want" != "$SELF" ] || return 0
+    CCT_PLUGIN_ENTRY_RESOLVED=1 exec "$target/bin/cct" "$@"
+}
+cct_plugin_reexec_enabled "$@"
 
 # Sync the installed plugin's data-directory venv to this plugin version before using it. The
 # stamp file is checked in the shell (no extra interpreter on the fast path); only a stale venv
@@ -69,6 +137,115 @@ cct_plugin_venv_sync() {
     PYTHONPATH="$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}" \
     "$1" -c 'import sys; from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure; r = claude_plugin_venv_ensure(create_missing=False); line = r.get("line") if not r.get("ok") and r.get("action") not in ("current", "absent") else ""; line and sys.stderr.write(line + chr(10))' >&2
     return 0
+}
+
+cct_plugin_name() {
+    local name
+    name=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+        "$PLUGIN/.claude-plugin/plugin.json" 2>/dev/null | head -n 1) || true
+    printf '%s\n' "${name:-clacoto}"
+}
+
+# Probe one interpreter once per run: it must import clacoto_tools with this layer on the
+# path. The answer is cached by path, so a candidate named twice is spawned once.
+declare -A CCT_PYTHON_PROBED=()
+
+cct_python_fits() {
+    local py="$1" key path
+    key="$py"
+    if [ "${CCT_PYTHON_PROBED[$key]+x}" = x ]; then
+        [ "${CCT_PYTHON_PROBED[$key]}" = 1 ]
+        return
+    fi
+    if [ ! -x "$py" ]; then
+        CCT_PYTHON_PROBED[$key]=0
+        return 1
+    fi
+    if [ -d "$PLUGIN/src/clacoto" ]; then
+        path="$PROOT/.clacoto/tools:$PLUGIN:$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts${PYTHONPATH:+:$PYTHONPATH}"
+    else
+        path="$PROOT/.clacoto/tools:$PLUGIN:$PLUGIN/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
+    fi
+    if PYTHONPATH="$path" CLACOTO_PATH_ROOT="$PLUGIN" \
+            "$py" -c "import clacoto_tools" >/dev/null 2>&1; then
+        CCT_PYTHON_PROBED[$key]=1
+        return 0
+    fi
+    CCT_PYTHON_PROBED[$key]=0
+    return 1
+}
+
+# The 2b fallback interpreter: an explicit answer, the plugin data venv matching this layer
+# (exact name, then the layer's marketplace, then the name glob), the layer checkout's own
+# .venv, the project's .venv, and finally python3 — every one probed. No fit — empty result.
+cct_pick_fallback_python() {
+    local name data base market cand resolved
+    local -a candidates=()
+    for cand in "${CLAUDE_PLUGIN_OPTION_PYTHON:-}" "${CLACOTO_PLUGIN_PYTHON:-}" \
+                "${CLACOTO_PYTHON:-}" "${PROJECT_AI_PYTHON:-}"; do
+        [ -n "$cand" ] || continue
+        if cct_python_fits "$cand"; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    name=$(cct_plugin_name)
+    data="${CLAUDE_PLUGIN_DATA:-}"
+    if [ -n "$data" ]; then
+        for cand in "$data/venv/bin/python" "$data/venv/bin/python3"; do
+            if cct_python_fits "$cand"; then
+                printf '%s' "$cand"
+                return 0
+            fi
+        done
+    fi
+    base="${HOME:-}/.claude/plugins/data"
+    market=""
+    case "$PLUGIN" in
+        */plugins/cache/*/*/*)
+            market=$(basename "$(dirname "$(dirname "$PLUGIN")")")
+            ;;
+    esac
+    if [ -n "$market" ]; then
+        candidates+=("$base/$name-$market/venv/bin/python" \
+                     "$base/$name-$market/venv/bin/python3")
+    fi
+    candidates+=("$base/$name-$name/venv/bin/python" "$base/$name-$name/venv/bin/python3" \
+                 "$base/$name/venv/bin/python" "$base/$name/venv/bin/python3")
+    for cand in "${candidates[@]}"; do
+        if cct_python_fits "$cand"; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    for cand in "$base/$name"-*/venv/bin/python "$base/$name"-*/venv/bin/python3; do
+        [ -e "$cand" ] || continue
+        if cct_python_fits "$cand"; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    for cand in "$PLUGIN/.venv/bin/python" "$PLUGIN/.venv/bin/python3"; do
+        if cct_python_fits "$cand"; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    if [ -n "$VENV" ]; then
+        if cct_python_fits "$VENV"; then
+            printf '%s' "$VENV"
+            return 0
+        fi
+    fi
+    for cand in python3 python; do
+        resolved=$(command -v "$cand" 2>/dev/null || true)
+        [ -n "$resolved" ] || continue
+        if cct_python_fits "$resolved"; then
+            printf '%s' "$resolved"
+            return 0
+        fi
+    done
+    return 1
 }
 
 d="$PWD"
@@ -107,16 +284,19 @@ while :; do
     d=$(dirname "$d")
 done
 
+PIP_FALLBACK=""                    # 2b without the project console script: strict interpreter pick
+PIP_HINT=""
 if [ -n "$PIP" ]; then                             # the pip layout: `.clacoto/` without `core`
     ENTRY="$PROOT/.venv/bin/cct"
     if [ -x "$ENTRY" ] && [ "$(readlink -f "$ENTRY")" != "$SELF" ]; then
         exec "$ENTRY" "$@"                         # the console script resolves the project itself
     fi
+    PIP_FALLBACK=1
     if [ -f "$PROOT/requirements-clacoto.txt" ]; then
-        echo "cct: $PROOT has no .venv/bin/cct — install the layer: \
-$PROOT/.venv/bin/pip install -r requirements-clacoto.txt" >&2
+        PIP_HINT="cct: $PROOT has no .venv/bin/cct — install the layer: \
+$PROOT/.venv/bin/pip install -r requirements-clacoto.txt"
     else
-        echo "cct: $PROOT has no .venv/bin/cct — install the pip layer into the project's .venv" >&2
+        PIP_HINT="cct: $PROOT has no .venv/bin/cct — install the pip layer into the project's .venv"
     fi
 fi                                                 # without it — the plugin's layer runs against the root
 
@@ -130,18 +310,30 @@ if [ -z "$PROOT" ] && [ -z "${CLAUDE_PLUGIN_OPTION_PYTHON:-${CLACOTO_PLUGIN_PYTH
     fi
 fi
 
-PY="${CLAUDE_PLUGIN_OPTION_PYTHON:-${CLACOTO_PLUGIN_PYTHON:-${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}}}"
-[ -n "$PY" ] || PY="$VENV"
-if [ -z "$PY" ]; then
-    [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ -x "$CLAUDE_PLUGIN_DATA/venv/bin/python" ] \
-        && PY="$CLAUDE_PLUGIN_DATA/venv/bin/python"
+if [ -n "$PIP_FALLBACK" ]; then
+    if ! PY=$(cct_pick_fallback_python); then
+        if [ -f "$PROOT/requirements-clacoto.txt" ]; then
+            echo "cct: $PROOT has no .venv/bin/cct and no Python imports clacoto_tools — install the pip layer: $PROOT/.venv/bin/pip install -r requirements-clacoto.txt" >&2
+        else
+            echo "cct: $PROOT has no .venv/bin/cct and no Python imports clacoto_tools — install the layer: cd $PLUGIN && python3 -m venv .venv && .venv/bin/pip install -e ." >&2
+        fi
+        exit 2
+    fi
+    [ -n "$PIP_HINT" ] && printf '%s\n' "$PIP_HINT" >&2
+else
+    PY="${CLAUDE_PLUGIN_OPTION_PYTHON:-${CLACOTO_PLUGIN_PYTHON:-${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}}}"
+    [ -n "$PY" ] || PY="$VENV"
+    if [ -z "$PY" ]; then
+        [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ -x "$CLAUDE_PLUGIN_DATA/venv/bin/python" ] \
+            && PY="$CLAUDE_PLUGIN_DATA/venv/bin/python"
+    fi
+    if [ -z "$PY" ]; then
+        for c in "$HOME"/.claude/plugins/data/clacoto*/venv/bin/python; do
+            [ -x "$c" ] && PY=$c && break
+        done
+    fi
+    [ -n "$PY" ] || PY=python3
 fi
-if [ -z "$PY" ]; then
-    for c in "$HOME"/.claude/plugins/data/clacoto*/venv/bin/python; do
-        [ -x "$c" ] && PY=$c && break
-    done
-fi
-[ -n "$PY" ] || PY=python3
 if [ -n "$PROOT" ]; then                 # project: its own tools first, the layer is the base
     [ -d "$CORE" ] || CORE="$PLUGIN"     # a transition project without .clacoto/core: take the layer from the plugin
     export CLACOTO_PATH_ROOT="$CORE"     # the tools bootstrap may be installed; the base root is this layer
