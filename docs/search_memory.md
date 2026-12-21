@@ -31,7 +31,10 @@ tokens connect.
 The outcome of a find is what solved the task NEXT in the same session, from the find until the
 window closes. The window closes at the next find of the session, a new user prompt, or 15 minutes
 (`tool_find_outcome`, the classifier's own gap). The classifier is the one source of truth for the
-kind:
+kind. The numbered-choice path has its own bounded link window (`docs/tool_find.md` §6.5): a
+`none_fit` choice stays linkable for `search.choice_link_minutes` (default 15) or
+`search.choice_link_calls` (default 5) observed tool calls before the next find, and a later
+offered run links as `used_after_pick` — a `chosen`-provenance outcome that overrides the miss.
 
 | Classifier kind | Record kind | Verified? |
 |-----------------|-------------|-----------|

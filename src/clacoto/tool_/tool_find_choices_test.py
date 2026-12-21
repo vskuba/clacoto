@@ -6,6 +6,7 @@ any model service are never touched. The search path makes no model subprocess o
 import json
 import os
 import socket
+import time
 import subprocess
 import urllib.request
 from pathlib import Path
@@ -47,7 +48,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv('TOOL_MISSING_FILE', str(tmp_path / 'missing.jsonl'))
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
     for name in ('CLACOTO_SEARCH_FOUND_MIN_PERCENT', 'CLACOTO_SEARCH_WEAK_MIN_PERCENT',
-                 'CLACOTO_SEARCH_AMBIGUOUS_MARGIN', 'CLACOTO_SEARCH_CHOICES_K'):
+                 'CLACOTO_SEARCH_AMBIGUOUS_MARGIN', 'CLACOTO_SEARCH_CHOICES_K',
+                 'CLACOTO_SEARCH_CHOICE_LINK_MINUTES', 'CLACOTO_SEARCH_CHOICE_LINK_CALLS'):
         monkeypatch.delenv(name, raising=False)
     return root
 
@@ -98,6 +100,9 @@ def test_capture_chosen_links_journal_and_learns_memory(env):
               if (e.get('payload') or {}).get('search_id') == 'sid-1']
     assert events and events[-1]['payload']['outcome'] == 'chosen:demo_.demo_do'
     assert events[-1]['session'] == session
+    assert events[-1]['payload']['rank'] == 1
+    assert events[-1]['payload']['picked_from_list'] is True
+    assert events[-1]['payload']['rank_1'] is True
     state = store.outcome_store_local_load(env, outcome_intent_id('demo tool choice'))
     assert state and state.get('record', {}).get('do') == ['cct demo_.demo_do']
     read = tool_find_memory_read('demo tool choice')
@@ -114,6 +119,82 @@ def test_pending_closes_as_none_fit_when_no_listed_tool_runs(env):
               if (e.get('payload') or {}).get('search_id') == 'sid-1']
     assert events and events[-1]['payload']['outcome'] == 'none_fit'
     assert Path(os.environ['TOOL_MISSING_FILE']).exists()
+
+
+def test_a_later_run_inside_the_window_links_as_used_after_pick(env):
+    """A none_fit keeps a bounded link window; a later offered run overrides it with its rank."""
+    _pending(env, search_id='sid-late')
+    first = _choice()
+    second = dict(_choice('demo_other'), label='demo_other', tool='demo_.demo_other',
+                  run='cct demo_.demo_other')
+    record = {'t': time.time(), 'session': 's-1', 'cwd': str(env), 'kind': 'flat',
+              'query': 'demo tool choice', 'search_id': 'sid-late',
+              'choices': [first, second],
+              'steps': [{'text': 'demo tool choice', 'choices': [first, second],
+                         'ambiguous': False}]}
+    assert tool_find_choices_pending_save('s-1', record)
+    assert tool_find_choices_close('s-1') == 'none_fit'
+    assert tool_find_choices_pending_load('s-1') is None
+    assert choices.tool_find_choices_link_load('s-1') is not None
+    assert tool_find_choices_capture('s-1', ['demo_.demo_other']) == 'used_after_pick'
+    assert choices.tool_find_choices_link_load('s-1') is None
+    events = [e for e in clacoto_journal_load(kind='find.choice')
+              if (e.get('payload') or {}).get('search_id') == 'sid-late']
+    assert [e['payload']['outcome'] for e in events] == ['none_fit', 'used_after_pick']
+    used = events[-1]['payload']
+    assert used['rank'] == 2 and used['picked_from_list'] is True and used['rank_1'] is False
+    assert 'none_fit' in used['note'] and used['overrides'] == 'none_fit'
+    assert used['run_name'] == 'demo_.demo_other'
+    effective = choices.tool_find_choices_journal_outcomes(clacoto_journal_load())
+    assert effective['sid-late']['outcome'] == 'used_after_pick'
+    assert effective['sid-late']['rank'] == 2
+    memory = store.outcome_store_local_load(env, outcome_intent_id('demo tool choice'))
+    assert memory and memory.get('record', {}).get('do') == ['cct demo_.demo_other']
+
+
+def test_a_later_run_outside_the_link_window_does_not_link(env, monkeypatch):
+    """The minute bound closes the window: a run after it keeps the none_fit outcome."""
+    monkeypatch.setenv('CLACOTO_SEARCH_CHOICE_LINK_MINUTES', '1')
+    record = {'t': time.time() - 120, 'session': 's-1', 'cwd': str(env), 'kind': 'flat',
+              'query': 'demo tool choice', 'search_id': 'sid-old',
+              'choices': [_choice()],
+              'steps': [{'text': 'demo tool choice', 'choices': [_choice()]}]}
+    assert tool_find_choices_pending_save('s-1', record)
+    assert tool_find_choices_close('s-1') == 'none_fit'
+    assert tool_find_choices_capture('s-1', ['demo_.demo_do']) == ''
+    events = [e for e in clacoto_journal_load(kind='find.choice')
+              if (e.get('payload') or {}).get('search_id') == 'sid-old']
+    assert [e['payload']['outcome'] for e in events] == ['none_fit']
+
+
+def test_a_later_run_in_another_session_does_not_link(env):
+    """The link window belongs to one session; another session's run leaves none_fit alone."""
+    _pending(env, session='s-1', search_id='sid-one')
+    assert tool_find_choices_close('s-1') == 'none_fit'
+    assert tool_find_choices_capture('s-2', ['demo_.demo_do']) == ''
+    events = [e for e in clacoto_journal_load(kind='find.choice')
+              if (e.get('payload') or {}).get('search_id') == 'sid-one']
+    assert [e['payload']['outcome'] for e in events] == ['none_fit']
+
+
+def test_the_call_limit_and_next_find_close_the_link_window(env, monkeypatch):
+    """Unrelated calls spend the M-call budget; a new find closes the window immediately."""
+    monkeypatch.setenv('CLACOTO_SEARCH_CHOICE_LINK_CALLS', '2')
+    _pending(env, search_id='sid-calls')
+    assert tool_find_choices_close('s-1') == 'none_fit'
+    assert tool_find_choices_capture('s-1', ['demo_.other']) == ''
+    assert choices.tool_find_choices_link_load('s-1') is not None
+    assert tool_find_choices_capture('s-1', ['demo_.other2']) == ''
+    assert choices.tool_find_choices_link_load('s-1') is None
+    assert tool_find_choices_capture('s-1', ['demo_.demo_do']) == ''
+    monkeypatch.setenv('CLACOTO_SEARCH_CHOICE_LINK_CALLS', '5')
+    _pending(env, search_id='sid-next')
+    assert tool_find_choices_close('s-1') == 'none_fit'
+    assert not tool_find_choices_pending_save('s-1', {
+        't': time.time(), 'session': 's-1', 'cwd': str(env), 'kind': 'flat',
+        'query': 'next search', 'search_id': 'sid-new', 'choices': []})
+    assert choices.tool_find_choices_link_load('s-1') is None
+    assert tool_find_choices_capture('s-1', ['demo_.demo_do']) == ''
 
 
 def test_cct_module_capture_and_usage_hook_route(env):
@@ -169,7 +250,7 @@ def _choice(name='demo_do'):
 
 
 def _pending(root, session='s-1', search_id='sid-1', query='demo tool choice'):
-    record = {'t': 1.0, 'session': session, 'cwd': str(root), 'kind': 'flat',
+    record = {'t': time.time(), 'session': session, 'cwd': str(root), 'kind': 'flat',
               'query': query, 'search_id': search_id, 'choices': [_choice()],
               'steps': [{'text': query, 'choices': [_choice()], 'ambiguous': False}]}
     assert tool_find_choices_pending_save(session, record)

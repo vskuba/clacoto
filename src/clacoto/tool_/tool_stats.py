@@ -113,7 +113,10 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 39  # 39: the origin split reads the declared console names — a dotless
+TOOL_STATS_MODEL_VERSION = 40  # 40: the search choice outcome model: used_after_pick (a later run
+                               #     linked inside the bounded window), optional rank/rank_1/picked_from_list
+                               #     fields and effective one-outcome-per-search counting;
+                               # 39: the origin split reads the declared console names — a dotless
                                #     run name owned through the extension point (`console_scripts`,
                                #     docs/ecosystem.md §3.1) classifies as an extension tool; the
                                #     Bash detector journals such calls as the plugin's runs too
@@ -2638,6 +2641,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                           {'label': 'own code / shell / answer', 'metric': 'outcome_solved'},
                           {'label': 'nothing', 'metric': 'outcome_nothing'},
                           {'label': 'chosen', 'metric': 'chosen'},
+                          {'label': 'used after pick', 'metric': 'used_after_pick'},
+                          {'label': 'picked from list', 'num': 'choice_picked',
+                           'den': 'choice_total', 'word': 'picked'},
+                          {'label': 'rank 1 pick', 'num': 'choice_rank1',
+                           'den': 'choice_ranked', 'word': 'ranked'},
                           {'label': 'none_fit', 'metric': 'none_fit'}],
                  'mirrors': 's_used', 'who': 'usage runs + transcripts · 15-min window',
                  'goto': 'outcomes_day'},
@@ -4364,7 +4372,6 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     stray = [e for e in journal if e.get('kind') == 'gate.stray_file']
     integrates = [e for e in journal if e.get('kind') == 'deploy.integrate']
     shows = [e for e in journal if e.get('kind') == 'find.show']
-    choices = [e for e in journal if e.get('kind') == 'find.choice']
     runs = [e for e in journal if e.get('kind') == 'tool.run']
 
     # Model 30 (the Search redesign §6): the memory lifecycle counted per day×project from the
@@ -4390,30 +4397,51 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         elif mkind == 'memory.demoted':
             mbucket['mem_demoted'] = mbucket.get('mem_demoted', 0) + 1
 
-    # The agent's choice outcomes (model 35): a shown weak/ambiguous search ends either in a
-    # listed tool being run (`chosen:<tool>`) or in `none_fit`. Counted per day×project next to
-    # the shown searches; the raw per-search rows ride in the Search page's `choices` item map.
-    for event in choices:
-        ct = float(event.get('t') or 0)
-        cproj = _tool_stats_event_project(event, recipes_path, root, aliases)
+    # The agent's choice outcomes (model 35/39): a shown weak/ambiguous search ends either in a
+    # listed tool being run (`chosen:<tool>`), no fit (`none_fit`), or a later run inside the
+    # bounded link window (`used_after_pick`, overriding an earlier none_fit). The public outcome
+    # model gives one effective row per search id; count it once per day×project and keep the
+    # per-search rows (with the optional rank fields) in the Search page's `choices` item map.
+    try:
+        from clacoto.tool_.tool_find_choices import tool_find_choices_journal_outcomes
+        choice_outcomes = tool_find_choices_journal_outcomes(journal)
+    except Exception:                                      # noqa: BLE001 — stats stands without the reader
+        choice_outcomes = {}
+    for search_id, row in choice_outcomes.items():
+        ct = float(row.get('t') or 0)
+        cproj = _tool_stats_event_project(row, recipes_path, root, aliases)
         if cproj is None:
             cproj = TOOL_STATS_OTHER_BUCKET
-        payload = event.get('payload') or {}
-        outcome = str(payload.get('outcome') or '')
+        outcome = str(row.get('outcome') or '')
         cbucket = _tool_stats_slot(data['search'], _key(ct), cproj)
         if outcome.startswith('chosen:'):
             cbucket['chosen'] = cbucket.get('chosen', 0) + 1
         elif outcome == 'none_fit':
             cbucket['none_fit'] = cbucket.get('none_fit', 0) + 1
+        elif outcome == 'used_after_pick':
+            cbucket['used_after_pick'] = cbucket.get('used_after_pick', 0) + 1
         else:
             continue
-        search_id = str(payload.get('search_id') or '')
+        cbucket['choice_total'] = cbucket.get('choice_total', 0) + 1
+        if outcome.startswith('chosen:') or outcome == 'used_after_pick':
+            if row.get('picked_from_list'):
+                cbucket['choice_picked'] = cbucket.get('choice_picked', 0) + 1
+            if int(row.get('rank') or 0) > 0:
+                cbucket['choice_ranked'] = cbucket.get('choice_ranked', 0) + 1
+            if row.get('rank_1'):
+                cbucket['choice_rank1'] = cbucket.get('choice_rank1', 0) + 1
         if search_id:
             items['search'].setdefault('choices', {})[search_id] = {
-                'query': str(payload.get('query') or '')[:120], 'project': cproj,
-                'outcome': outcome, 'tool': str(payload.get('tool') or ''),
-                'name': str(payload.get('name') or ''), 'run': str(payload.get('run') or ''),
-                't': ct}
+                'query': str(row.get('query') or '')[:120], 'project': cproj,
+                'outcome': outcome, 'tool': str(row.get('tool') or ''),
+                'name': str(row.get('name') or ''), 'run': str(row.get('run') or ''),
+                't': ct, 'rank': int(row.get('rank') or 0),
+                'picked_from_list': bool(row.get('picked_from_list')),
+                'rank_1': bool(row.get('rank_1')),
+                'run_name': str(row.get('run_name') or ''),
+                'run_t': row.get('run_t'), 'via': str(row.get('via') or ''),
+                'note': str(row.get('note') or ''),
+                'overrides': str(row.get('overrides') or '')}
 
     for event in timings:
         t = float(event.get('t') or 0)

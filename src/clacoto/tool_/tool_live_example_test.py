@@ -237,13 +237,63 @@ def test_a_newer_captured_choice_chain_beats_an_older_retro_loop(tmp_path):
     assert steps['rerank']['confidence'] == 100.0
     assert steps['rerank']['ambiguous'] is True
     assert steps['rerank']['choices'][1]['tool'] == 'pkg.web_shot'
-    assert steps['outcome']['state'] == 'partly'
-    assert steps['outcome']['outcome'] == 'none_fit'
+    assert steps['outcome']['state'] == 'works'
+    assert steps['outcome']['outcome'] == 'used_after_pick'
+    assert steps['outcome']['rank'] == 2 and steps['outcome']['rank_1'] is False
+    assert steps['outcome']['picked_from_list'] is True
+    assert steps['outcome']['source'] == 'later_tool_run'
     assert 'none_fit' in steps['outcome']['note'] and 'later tool.run' in steps['outcome']['note']
     assert steps['outcome']['later_run']['choice'] == 2
-    assert steps['task']['after_outcome'] is True and steps['task']['linked'] is False
+    assert steps['task']['after_outcome'] is True and steps['task']['linked'] is True
+    assert steps['task']['ran'] == 'pkg.web_shot'
     assert steps['task']['t'] == show_t + 100.0
     assert chain['reconstructed'] == ['prompt']
+
+
+def test_a_later_choice_run_outside_the_link_window_is_not_linked(tmp_path):
+    """The bounded window keeps an expired later run as none_fit, with the window note."""
+    project = tmp_path / 'secretproj'
+    (project / '.clacoto').mkdir(parents=True)
+    journal = _choice_chain_journal(project, run_t=4000.0)
+    chain = tool_live_example_chain(journal=journal)
+    steps = {s['id']: s for s in chain['steps']}
+    assert steps['outcome']['outcome'] == 'none_fit'
+    assert steps['outcome']['state'] == 'partly'
+    assert 'link window' in steps['outcome']['note']
+    assert steps['task']['linked'] is False
+
+
+def test_a_later_choice_run_in_another_session_is_not_linked(tmp_path):
+    """The link window belongs to the searching session; another session's run does not link."""
+    project = tmp_path / 'secretproj'
+    (project / '.clacoto').mkdir(parents=True)
+    journal = _choice_chain_journal(project, run_t=3100.0, run_session='other-session')
+    chain = tool_live_example_chain(journal=journal)
+    steps = {s['id']: s for s in chain['steps']}
+    assert steps['outcome']['outcome'] == 'none_fit'
+    assert steps['outcome']['state'] == 'works'
+    assert 'task' not in steps
+
+
+def _choice_chain_journal(project, *, run_t, run_session='card-new'):
+    query = 'screenshot of a web page'
+    show_t = 3000.0
+    return [
+        {'t': show_t, 'kind': 'find.show', 'session': 'card-new', 'cwd': str(project),
+         'payload': {'query': query, 'memory': 'none', 'search_id': 's-chain',
+                     'choices': [
+                         {'tool': 'pkg.browser_capture', 'label': 'browser_capture',
+                          'summary': 'Capture a page.', 'run': 'cct pkg.browser_capture'},
+                         {'tool': 'pkg.web_shot', 'label': 'web_shot',
+                          'summary': 'Take a screenshot.', 'run': 'cct pkg.web_shot'}],
+                     'steps': [{'text': query, 'lexical': 'browser_capture',
+                                'lexical_score': 21.16, 'confidence': 100.0,
+                                'verdict': 'confident', 'ambiguous': True}]}},
+        {'t': show_t + 80.0, 'kind': 'find.choice', 'session': 'card-new', 'cwd': str(project),
+         'payload': {'search_id': 's-chain', 'query': query, 'outcome': 'none_fit'}},
+        {'t': run_t, 'kind': 'tool.run', 'session': run_session, 'cwd': str(project),
+         'payload': {'name': 'pkg.web_shot', 'via': 'cli'}},
+    ]
 
 
 def _local(project, query, state):

@@ -39,6 +39,33 @@ def test_an_empty_journal_still_answers_the_reference_shape():
     assert any('Outcome: chosen' in row for row in _rows(cases['rerank']))
 
 
+def test_a_linked_used_after_pick_shows_the_rank_and_override_note(tmp_path):
+    """The About rerank case reads the public outcome fields and does not call it a plain miss."""
+    root = tmp_path / 'proj'
+    (root / '.clacoto').mkdir(parents=True)
+    journal = _journal() + [
+        {'t': 3000.0, 'kind': 'find.show', 'session': 'card-z', 'origin': 'dsh-subagent',
+         'cwd': str(root),
+         'payload': {'kind': 'flat', 'query': 'screenshot of a web page', 'memory': 'none',
+                     'search_id': 's-link', 'choices': [
+                         {'tool': 'pkg.first', 'label': 'first', 'summary': 'First.',
+                          'run': 'cct pkg.first'},
+                         {'tool': 'pkg.web_shot', 'label': 'web_shot',
+                          'summary': 'Take a screenshot.', 'run': 'cct pkg.web_shot'}]}},
+        {'t': 3080.0, 'kind': 'find.choice', 'session': 'card-z', 'origin': 'dsh-subagent',
+         'payload': {'search_id': 's-link', 'query': 'screenshot of a web page',
+                     'outcome': 'none_fit'}},
+        {'t': 3100.0, 'kind': 'tool.run', 'session': 'card-z', 'cwd': str(root),
+         'payload': {'name': 'pkg.web_shot', 'via': 'cli'}},
+    ]
+    data = tool_search_results_cases(journal=journal, now=1797768000)
+    cases = {case['id']: case for case in data['cases']}
+    text = '\n'.join(_rows(cases['rerank']))
+    assert 'Outcome: used_after_pick' in text and 'rank 2' in text
+    assert 'earlier none_fit overridden' in text
+    assert cases['rerank']['state'] == 'works'
+
+
 def _cases():
     return tool_search_results_cases(journal=_journal(), now=1797768000)
 

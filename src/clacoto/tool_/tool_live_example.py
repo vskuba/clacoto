@@ -336,8 +336,10 @@ def _tool_live_example_choice_payload(payload):
     outcome = str(payload.get('outcome') or '')
     if outcome.startswith('chosen:'):
         chosen = chosen or outcome.split(':', 1)[1]
-    none_fit = bool(payload.get('none_fit')) or outcome == 'none_fit' \
-        or str(payload.get('choice') or '') in ('none', 'none_fit')
+    used_after_pick = outcome == 'used_after_pick'
+    none_fit = (not used_after_pick) and (
+        bool(payload.get('none_fit')) or outcome == 'none_fit'
+        or str(payload.get('choice') or '') in ('none', 'none_fit'))
     if not choices and not chosen and not none_fit:
         return None
     rows = []
@@ -353,8 +355,17 @@ def _tool_live_example_choice_payload(payload):
             rows.append({'n': index, 'tool': str(item), 'label': str(item),
                          'summary': '', 'run': ''})
     return {'choices': rows, 'chosen': str(chosen or ''), 'none_fit': none_fit,
-            'has_choices': bool(rows), 'has_outcome': bool(chosen or none_fit)}
-
+            'has_choices': bool(rows), 'has_outcome': bool(chosen or none_fit
+                                                           or used_after_pick),
+            'outcome_raw': outcome, 'used_after_pick': used_after_pick,
+            'rank': payload.get('rank') or 0,
+            'picked_from_list': payload.get('picked_from_list'),
+            'rank_1': payload.get('rank_1'),
+            'note': str(payload.get('note') or ''),
+            'run_name': str(payload.get('run_name') or ''),
+            'run_t': payload.get('run_t'),
+            'via': str(payload.get('via') or ''),
+            'overrides': str(payload.get('overrides') or '')}
 
 def _tool_live_example_choice_capture(journal, record, search, tool_row, query, project):
     """The captured choices/outcome when the search hook journals it; None before that seam."""
@@ -374,7 +385,7 @@ def _tool_live_example_choice_capture(journal, record, search, tool_row, query, 
     session = str(record.get('session') or '')
     start = _tool_live_example_t(search)
     end = float(record.get('ts') or 0)
-    for event in journal:
+    for event in sorted(journal, key=_tool_live_example_t):
         if event.get('kind') not in ('find.choice', 'search.choice'):
             continue
         payload = event.get('payload') or {}
@@ -394,15 +405,44 @@ def _tool_live_example_choice_capture(journal, record, search, tool_row, query, 
             continue
         if captured.get('has_choices') and base is None:
             base = captured
-        if captured.get('has_outcome') and outcome is None:
+        if captured.get('has_outcome'):
             outcome = captured
             outcome['t'] = _tool_live_example_t(event) or None
+    if search_id:
+        try:
+            from clacoto.tool_.tool_find_choices import tool_find_choices_journal_outcomes
+            effective = tool_find_choices_journal_outcomes(journal).get(search_id)
+        except Exception:                                   # noqa: BLE001 — a reader must not break
+            effective = None
+        if effective and effective.get('outcome'):
+            overlay = _tool_live_example_choice_payload({
+                'choices': effective.get('choices') or [],
+                'outcome': effective.get('outcome'),
+                'tool': effective.get('tool') or '',
+                'name': effective.get('name') or '',
+                'run': effective.get('run') or '',
+                'run_name': effective.get('run_name') or '',
+                'rank': effective.get('rank'),
+                'picked_from_list': effective.get('picked_from_list'),
+                'rank_1': effective.get('rank_1'),
+                'note': effective.get('note') or '',
+                'run_t': effective.get('run_t'),
+                'via': effective.get('via') or '',
+                'overrides': effective.get('overrides') or ''})
+            if overlay is not None:
+                overlay['t'] = effective.get('t') or overlay.get('t')
+                if not overlay.get('choices') and base:
+                    overlay['choices'] = base.get('choices') or []
+                outcome = overlay
     if base is None and outcome is None:
         return None
-    choices = (base or {}).get('choices') or []
+    choices = (base or {}).get('choices') or (outcome or {}).get('choices') or []
+    if base is None and choices:
+        base = {'choices': choices}
     chosen = (outcome or {}).get('chosen') or ''
     none_fit = bool((outcome or {}).get('none_fit'))
-    return {
+    used_after_pick = bool((outcome or {}).get('used_after_pick'))
+    out = {
         'choices': [
             {**row, 'tool': _tool_live_example_clean(row.get('tool'), project),
              'label': _tool_live_example_clean(row.get('label'), project),
@@ -417,8 +457,28 @@ def _tool_live_example_choice_capture(journal, record, search, tool_row, query, 
         'captured': bool(outcome),
         'choices_captured': bool(choices),
         'outcome_captured': bool(outcome),
+        'used_after_pick': used_after_pick,
+        'rank': int((outcome or {}).get('rank') or 0),
+        'picked_from_list': bool((outcome or {}).get('picked_from_list')),
+        'rank_1': bool((outcome or {}).get('rank_1')),
+        'note': str((outcome or {}).get('note') or ''),
+        'run_name': str((outcome or {}).get('run_name') or ''),
+        'run_t': (outcome or {}).get('run_t'),
+        'via': str((outcome or {}).get('via') or ''),
+        'overrides': str((outcome or {}).get('overrides') or ''),
     }
-
+    if used_after_pick:
+        rank = int((outcome or {}).get('rank') or 0)
+        row = out['choices'][rank - 1] if 0 < rank <= len(out['choices']) else {}
+        out['later_run'] = {
+            't': float((outcome or {}).get('run_t') or (outcome or {}).get('t') or 0),
+            'name': out['run_name'] or '',
+            'tool': str(row.get('tool') or out['chosen_tool'] or ''),
+            'label': str(row.get('label') or ''),
+            'via': out['via'],
+            'choice': rank,
+        }
+    return out
 
 def _tool_live_example_choice_later_run(journal, search, captured, root):
     """The first later real tool.run matching a listed choice, before the next real search."""
@@ -462,7 +522,7 @@ def _tool_live_example_choice_later_run(journal, search, captured, root):
 
 def _tool_live_example_rerank(search_step, task, captured, root, project, query, journal,
                               record, search, tool_row, later_run=None):
-    """The Rerank step and the agent's outcome; real capture, partly linked, else planned."""
+    """The Rerank step and the agent's outcome; real capture, linked or partly, else planned."""
     if captured is None and str((search_step or {}).get('verdict') or '') == 'confident':
         return None, None
     if captured is None:
@@ -479,9 +539,12 @@ def _tool_live_example_rerank(search_step, task, captured, root, project, query,
                         (picked.get('tool') if picked else chosen) or '', project),
                     'none_fit': not bool(chosen), 't': None, 'captured': False,
                     'choices_captured': False, 'outcome_captured': False}
+    if later_run is None:
+        later_run = captured.get('later_run')
     choices_captured = bool(captured.get('choices_captured'))
     outcome_captured = bool(captured.get('outcome_captured'))
     outcome_none_fit = bool(captured.get('none_fit'))
+    used_after_pick = bool(captured.get('used_after_pick'))
     if outcome_captured:
         outcome_state = 'partly' if (outcome_none_fit and later_run is not None) else 'works'
     else:
@@ -495,26 +558,37 @@ def _tool_live_example_rerank(search_step, task, captured, root, project, query,
               'verdict': (search_step or {}).get('verdict'),
               'ambiguous': bool((search_step or {}).get('ambiguous')),
               'state': rerank_state, 'reconstructed': not choices_captured}
-    note = ''
+    note = str(captured.get('note') or '')
     if outcome_state == 'partly' and later_run is not None:
         later = _tool_live_example_clean(
             str(later_run.get('label') or later_run.get('tool') or ''), project)
         if outcome_none_fit:
-            note = ('The hook recorded none_fit from the next tool call; a later tool.run '
+            note = ('The hook recorded none_fit; a later tool.run '
                     f'({later}) matches a listed choice but was not linked because the '
-                    'pending choice had already closed.')
+                    'bounded link window had closed (next find, time or tool-call limit).')
         else:
             note = ('The hook has no captured outcome; a later tool.run '
                     f'({later}) matches a listed choice, so the outcome is only partly captured.')
+    elif not note and used_after_pick:
+        note = ('A later tool.run matches a listed choice and links as used after pick, '
+                'overriding the earlier none_fit.')
     outcome = {'id': 'outcome', 'kind': 'outcome', 't': t or task.get('t'),
                'query': _tool_live_example_clean(query, project),
                'tool': _tool_live_example_clean(
                    captured.get('chosen_tool') or captured.get('chosen')
                    or ('' if outcome_none_fit else (task.get('tool') or '')), project),
-               'outcome': 'none_fit' if outcome_none_fit else 'chosen',
-               'source': 'next_tool_call', 'state': outcome_state,
+               'outcome': ('used_after_pick' if used_after_pick
+                           else 'none_fit' if outcome_none_fit else 'chosen'),
+               'source': 'later_tool_run' if used_after_pick else 'next_tool_call',
+               'state': outcome_state,
                'reconstructed': not outcome_captured,
                'note': note,
+               'rank': int(captured.get('rank') or 0),
+               'picked_from_list': bool(captured.get('picked_from_list')),
+               'rank_1': bool(captured.get('rank_1')),
+               'run_name': str(captured.get('run_name') or ''),
+               'run_t': captured.get('run_t'),
+               'overrides': str(captured.get('overrides') or ''),
                'later_run': later_run}
     return rerank, outcome
 
@@ -813,7 +887,8 @@ def _tool_live_example_captured_candidate(show, journal, find_tools):
     if not captured or not captured.get('choices_captured'):
         return None
     search_step = _tool_live_example_step(show, tool_row)
-    later_run = _tool_live_example_choice_later_run(journal, show, captured, root)
+    later_run = captured.get('later_run') or _tool_live_example_choice_later_run(
+        journal, show, captured, root)
     rerank, outcome = _tool_live_example_rerank(
         search_step, {'tool': tool, 't': None}, captured, root, project, query, journal,
         record, show, tool_row, later_run=later_run)
@@ -836,13 +911,14 @@ def _tool_live_example_captured_candidate(show, journal, find_tools):
     if later_run is not None:
         choice_label = _tool_live_example_clean(
             later_run.get('label') or later_run.get('tool') or '', project)
+        linked = outcome.get('outcome') == 'used_after_pick'
         task = {'id': 'task', 'kind': 'task', 't': float(later_run.get('t') or 0),
                 'tool': _tool_live_example_clean(
                     later_run.get('tool') or later_run.get('name') or '', project),
                 'ran': _tool_live_example_clean(later_run.get('name') or '', project),
                 'via': str(later_run.get('via') or ''),
                 'text': f'matched choice {later_run.get("choice") or ""}: {choice_label}'.strip(),
-                'reconstructed': False, 'after_outcome': True, 'linked': False,
+                'reconstructed': False, 'after_outcome': True, 'linked': linked,
                 'note': outcome.get('note') or ''}
         steps.append(task)
     score = 3 + 3 + (1 if task is not None else 0) + (1 if outcome.get('state') in

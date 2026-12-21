@@ -1656,6 +1656,44 @@ def test_agent_choice_outcomes_count_on_the_search_page(tmp_path):
     assert choices['sid-none']['outcome'] == 'none_fit'
 
 
+def test_used_after_pick_overrides_none_fit_once_in_stats(tmp_path):
+    """A later offered run links inside the window; stats count one effective outcome and its rank."""
+    root = tmp_path / 'proj'
+    journal = _write(tmp_path, 'journal.jsonl', [
+        {'v': 1, 't': NOW - 3500, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+         'cwd': str(root),
+         'payload': {'kind': 'flat', 'query': 'screenshot of a web page', 'search_id': 'sid-link',
+                     'choices': [
+                         {'tool': 'acme_.first', 'label': 'first', 'summary': 'First.',
+                          'run': 'cct acme_.first'},
+                         {'tool': 'acme_.paint', 'label': 'paint', 'summary': 'Paint.',
+                          'run': 'cct acme_.paint'}]}},
+        {'v': 1, 't': NOW - 3400, 'kind': 'find.choice', 'session': 's1', 'project': 'proj',
+         'cwd': str(root),
+         'payload': {'search_id': 'sid-link', 'query': 'screenshot of a web page',
+                     'outcome': 'none_fit', 'cwd': str(root)}},
+        {'v': 1, 't': NOW - 3450, 'kind': 'find.choice', 'session': 's2', 'project': 'proj',
+         'cwd': str(root),
+         'payload': {'search_id': 'sid-miss', 'query': 'another miss',
+                     'outcome': 'none_fit', 'cwd': str(root)}},
+        {'v': 1, 't': NOW - 3300, 'kind': 'tool.run', 'session': 's1', 'project': 'proj',
+         'cwd': str(root), 'payload': {'name': 'acme_.paint', 'rc': 0}}])
+    model = _model(tmp_path, journal_path=journal,
+                   usage_path=_write(tmp_path, 'u.jsonl', []),
+                   recipes_path=_write(tmp_path, 'r.jsonl', []),
+                   missing_path=_write(tmp_path, 'm.jsonl', []))
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    metrics = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
+    assert metrics.get('used_after_pick') == 1
+    assert metrics.get('none_fit', 0) == 1 and metrics.get('chosen', 0) == 0
+    assert metrics.get('choice_total') == 2 and metrics.get('choice_picked') == 1
+    assert metrics.get('choice_ranked') == 1 and metrics.get('choice_rank1', 0) == 0
+    row = sea['items']['choices']['sid-link']
+    assert row['outcome'] == 'used_after_pick' and row['rank'] == 2
+    assert row['picked_from_list'] is True and row['rank_1'] is False
+    assert 'none_fit' in row['note'] and row['overrides'] == 'none_fit'
+
+
 def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
     """The confident rate divides by verdict-carrying shows, not every show: a verdict-less old
     search cannot say confident and must not drag the rate toward zero."""

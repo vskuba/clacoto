@@ -418,7 +418,8 @@ def tool_usage_probe(inventory: list, search, limit: int = TOOL_USAGE_PROBE_LIMI
 
 
 def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | None = None,
-                     window_min: int = TOOL_USAGE_WINDOW_MIN) -> dict:
+                     window_min: int = TOOL_USAGE_WINDOW_MIN,
+                     choice_outcomes: dict | None = None) -> dict:
     """
     Summarize the journal: run frequencies, search outcomes, a diagnosis for each untouched tool.
 
@@ -428,6 +429,10 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
         events: `tool_usage_load` events.
         inventory: `[{'module', 'summary'}]` — all project tools; without it there are no "untouched".
         probe: `tool_usage_probe` result; without it `unfindable` is not determined.
+        choice_outcomes: effective `find.choice` rows (`tool_find_choices_journal_outcomes`);
+            a `used_after_pick` row lets the matching search count as followed even when the
+            run landed after the usage window's 10 minutes, because the choice link window is
+            the bounded one that actually linked it.
 
     Returns:
         `{'finds': {'total','zero','weak','followed'}, 'runs': [(module, count)],
@@ -443,6 +448,12 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
     runs, failed, declined, shown = Counter(), Counter(), Counter(), Counter()
     finds = {'total': 0, 'zero': 0, 'weak': 0, 'followed': 0}
     misses, weak, weak_events = [], [], []
+    links = []
+    rows = (choice_outcomes.values() if isinstance(choice_outcomes, dict)
+            else (choice_outcomes or []))
+    for row in rows:
+        if isinstance(row, dict) and str(row.get('outcome') or '') == 'used_after_pick':
+            links.append(row)
     # One key per tool: the journal carries `clacoto.`-prefixed and short names too — they must
     # not split the counts of the same tool (the shown-vs-run join below compares these keys).
     short_map = tool_usage_short_map(inventory)
@@ -470,8 +481,12 @@ def tool_usage_stats(events: list, inventory: list | None = None, probe: dict | 
                 misses.append(event.get('query', ''))
             else:
                 hit_keys = {tool_usage_name_key(hit, short_map) for hit in hits}
-                if any(t >= event['t'] and t - event['t'] <= window_min * 60 and name in hit_keys
-                       for t, name in runs_at):
+                followed = any(t >= event['t'] and t - event['t'] <= window_min * 60
+                               and name in hit_keys for t, name in runs_at)
+                if not followed and links:
+                    followed = _tool_usage_choice_followed(event, hit_keys, links, short_map,
+                                                           window_min)
+                if followed:
                     finds['followed'] += 1
                 else:
                     misses.append(event.get('query', ''))
@@ -546,6 +561,39 @@ def tool_usage_format(stats: dict, top: int = 10, total_tools: int = 0,
         lines += ['', 'Queries without an outcome (latest):'] + [
             f'  "{q}"' for q in list(dict.fromkeys(stats['misses']))[-10:]]
     return '\n'.join(lines)
+
+
+def _tool_usage_choice_followed(event: dict, hit_keys: set, links: list, short_map: dict,
+                                window_min: int = TOOL_USAGE_WINDOW_MIN) -> bool:
+    """Whether a search's effective `used_after_pick` row links a hit outside the usage window."""
+    query = str(event.get('query') or '').strip().lower()
+    if not query:
+        return False
+    session = str(event.get('session') or '')
+    try:
+        from clacoto.tool_.tool_find_choices import tool_find_choices_link_limits
+        link_minutes = float(tool_find_choices_link_limits()[0])
+    except Exception:                                      # noqa: BLE001 — keep the base window
+        link_minutes = float(window_min)
+    limit = max(float(window_min), link_minutes) * 60
+    for row in links:
+        if str(row.get('query') or '').strip().lower() != query:
+            continue
+        row_session = str(row.get('session') or '')
+        if session and row_session and session != row_session:
+            continue
+        try:
+            t = float(row.get('t') or 0)
+            found_t = float(event.get('t') or 0)
+        except (TypeError, ValueError):
+            continue
+        if t < found_t or (limit >= 0 and t - found_t > limit):
+            continue
+        names = (row.get('run_name'), row.get('tool'), row.get('name'))
+        keys = {tool_usage_name_key(str(name or ''), short_map) for name in names}
+        if keys & hit_keys:
+            return True
+    return False
 
 
 def _tool_usage_unique(keys) -> list:
@@ -699,8 +747,16 @@ def _main(argv=None) -> int:
     if not events:
         print('journal is empty')
         return 0
-    text = tool_usage_format(tool_usage_stats(events), a.top, weak_all=a.weak,
-                             all_projects=cross, jaccard=a.jaccard)
+    choice_outcomes = {}
+    if not a.file:
+        try:
+            from clacoto.clacoto.clacoto_journal import clacoto_journal_load
+            from clacoto.tool_.tool_find_choices import tool_find_choices_journal_outcomes
+            choice_outcomes = tool_find_choices_journal_outcomes(clacoto_journal_load(days=a.days))
+        except Exception:                                  # noqa: BLE001 — usage stands without links
+            choice_outcomes = {}
+    text = tool_usage_format(tool_usage_stats(events, choice_outcomes=choice_outcomes), a.top,
+                             weak_all=a.weak, all_projects=cross, jaccard=a.jaccard)
     report = tool_usage_decisions(events, inventory, signals, state, light=True, **common)
     print(text + '\n\n' + tool_usage_decisions_top(report))
     return 0

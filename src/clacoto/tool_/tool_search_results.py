@@ -332,11 +332,20 @@ def _case_rerank(rerank, outcome, shows):
                          'tone': 'muted'})
     rows.append({'kind': 'out', 'text': 'Pick one, or say none fits.'})
     if state == 'works' and live_state == 'works':
-        if str(outcome.get('outcome') or '') == 'none_fit':
+        outcome_name = str(outcome.get('outcome') or '')
+        if outcome_name == 'none_fit':
             rows.append({'kind': 'prompt', 'text': 'none fits'})
             rows.append({'kind': 'out',
                          'text': 'Outcome: none_fit — captured from the agent’s next tool call',
                          'tone': 'warn'})
+        elif outcome_name == 'used_after_pick':
+            chosen = outcome.get('tool') or ''
+            if chosen:
+                rows.append({'kind': 'prompt', 'text': str(chosen)})
+            rank = int(outcome.get('rank') or 0)
+            text = ('Outcome: used_after_pick — a later tool.run matched a listed choice'
+                    + (f' at rank {rank}' if rank else ''))
+            rows.append({'kind': 'out', 'text': text, 'tone': 'good'})
         else:
             chosen = outcome.get('tool') or (
                 (choices[0].get('tool') or choices[0].get('label')) if not live_choices else '')
@@ -372,14 +381,13 @@ def _case_rerank(rerank, outcome, shows):
 
 
 def _case_none_fits(rerank, journal):
-    real = None
-    for event in journal:
-        if event.get('kind') != 'find.choice':
-            continue
-        payload = event.get('payload') or {}
-        if str(payload.get('outcome') or '') == 'none_fit':
-            real = payload
-            break
+    try:
+        from clacoto.tool_.tool_find_choices import tool_find_choices_journal_outcomes
+        outcomes = tool_find_choices_journal_outcomes(journal)
+    except Exception:                                       # noqa: BLE001 — a case must not break
+        outcomes = {}
+    real = next((row for row in outcomes.values()
+                 if str(row.get('outcome') or '') == 'none_fit'), None)
     if real is not None:
         rows = [{'kind': 'meta', 'text': 'No candidate fits the task.'},
                 {'kind': 'out', 'text': 'Pick one, or say none fits.'},

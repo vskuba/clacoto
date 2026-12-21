@@ -418,7 +418,17 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     if not events and not probe:
         return (f'the journal is empty: no runs or searches yet (it is written from a '
                 f'{project_entry_shown()} call; search — {project_entry_shown()} find "<what you need>")')
-    text = tool_usage_format(tool_usage_stats(events, inventory, ranks), top, len(inventory),
+    choice_outcomes = {}
+    if not path:
+        try:
+            from clacoto.clacoto.clacoto_journal import clacoto_journal_load
+            from clacoto.tool_.tool_find_choices import tool_find_choices_journal_outcomes
+            choice_outcomes = tool_find_choices_journal_outcomes(clacoto_journal_load(days=days))
+        except Exception:                                  # noqa: BLE001 — usage stands without links
+            choice_outcomes = {}
+    text = tool_usage_format(tool_usage_stats(events, inventory, ranks,
+                                              choice_outcomes=choice_outcomes),
+                             top, len(inventory),
                              weak_all=weak, all_projects=cross, jaccard=jaccard)
     report = tool_usage_decisions(events, inventory, tool_usage_decisions_signals(),
                                   tool_usage_decisions_state_load(), light=True, **common)

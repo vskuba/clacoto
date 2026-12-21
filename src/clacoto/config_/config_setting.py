@@ -193,6 +193,21 @@ CLACOTO_SETTINGS_BASE: tuple = (
                        'search is weak or ambiguous (1 to 10).',
                   bounds=(1, 10), step=1, tab='memory', group='choices', order=50,
                   env='CLACOTO_SEARCH_CHOICES_K', owner='tool_/tool_find_choices.py'),
+    ConfigSetting(key='search.choice_link_minutes', label='Choice link window, minutes',
+                  kind='int', default=15,
+                  help='After a search choice closes as none_fit, how many minutes the same '
+                       'session stays open for a later run of an offered candidate to link as '
+                       'used after pick; the next find closes it sooner.',
+                  bounds=(1, 1440), step=1, unit='min', tab='memory', group='choices',
+                  order=60, env='CLACOTO_SEARCH_CHOICE_LINK_MINUTES',
+                  owner='tool_/tool_find_choices.py'),
+    ConfigSetting(key='search.choice_link_calls', label='Choice link window, tool calls',
+                  kind='int', default=5,
+                  help='How many observed tool calls after a shown search stay inside its '
+                       'choice link window; a later run of an offered candidate inside the '
+                       'window links as used after pick.',
+                  bounds=(1, 100), step=1, tab='memory', group='choices', order=70,
+                  env='CLACOTO_SEARCH_CHOICE_LINK_CALLS', owner='tool_/tool_find_choices.py'),
     ConfigSetting(key='tests.slots', label='Parallel full-suite runs', kind='int', default=2,
                   help='How many FULL-suite runs one machine allows at once; further runs wait '
                        'their turn, and the number never exceeds the core count.',

@@ -105,6 +105,19 @@ def test_stats_counts_runs_find_outcome_and_failures():
     assert got['misses'] == ['empty', 'no run'] and got['shown']['b_.b_y'] == 2
 
 
+def test_usage_counts_a_linked_used_after_pick_followed_outside_its_ten_minute_window():
+    """A search links through the choice window even when the run lands after the usage window."""
+    ev = [{'t': 1000, 'kind': 'find', 'query': 'screenshot of a web page',
+           'hits': ['pkg.web_shot'], 'session': 's1'},
+          {'t': 1700, 'kind': 'run', 'name': 'pkg.web_shot', 'rc': 0, 'session': 's1'}]
+    plain = tool_usage_stats(ev)
+    assert plain['finds']['followed'] == 0 and plain['misses'] == ['screenshot of a web page']
+    linked = {'sid-1': {'outcome': 'used_after_pick', 'query': 'screenshot of a web page',
+                        'session': 's1', 'tool': 'pkg.web_shot', 't': 1700}}
+    got = tool_usage_stats(ev, choice_outcomes=linked)
+    assert got['finds']['followed'] == 1 and got['misses'] == []
+
+
 def test_name_key_normalizes_the_journal_forms():
     """The journal carries three forms of one tool name — the pip prefix, the short stem and the
     full module — and the counters must see them as one tool."""

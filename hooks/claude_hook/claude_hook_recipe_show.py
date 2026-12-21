@@ -287,10 +287,16 @@ def _pending_and_context(session: str, shown: list) -> list:
             from clacoto.tool_.tool_find_choices import (tool_find_choices_context,
                                                          tool_find_choices_pending_save)
             choices = _record_choices(record)
+            # The newest shown record is the session's next find even when it has no choices:
+            # saving/closing it ends the previous search's pending choice and link window.
+            if index == len(shown) - 1:
+                if choices:
+                    tool_find_choices_pending_save(session, record)
+                else:
+                    tool_find_choices_pending_save(
+                        session, {**record, 'choices': [], 'steps': []})
             if not choices:
                 continue
-            if not any(_record_choices(item) for item in shown[index + 1:]):
-                tool_find_choices_pending_save(session, record)
             contexts.append(tool_find_choices_context(choices))
         except Exception:                                   # noqa: BLE001 — a broken layer must not break the show
             continue

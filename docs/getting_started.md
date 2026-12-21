@@ -228,12 +228,15 @@ or reply that none fits". The agent picks in its normal next step; the hook writ
 model call, no subprocess and no network request.
 
 The choice is captured mechanically: the next Bash call that runs `cct <module>` or imports a
-listed tool journals `find.choice` with `outcome: chosen:<tool>` and the search's id, and the next
-similar query reads that tool from memory with `(from memory)`. A turn that ends without using a
-listed tool closes the pending choice as `none_fit` — the miss signal used by the tool loop and
-the dashboard's Search page. The full protocol and the two settings sit in `docs/tool_find.md`
-§6.5; the universal optional `ai_/ai_llm_rerank.py` client remains for other callers, but nothing
-in search imports or calls it.
+listed tool journals `find.choice` with `outcome: chosen:<tool>`, its rank and the search's id,
+and the next similar query reads that tool from memory with `(from memory)`. A turn that ends
+without using a listed tool closes the pending choice as `none_fit` — the miss signal used by the
+tool loop and the dashboard's Search page — but the search stays open for a bounded link window
+(`search.choice_link_minutes`, default `15`; `search.choice_link_calls`, default `5`; same
+session, until the next find). A later run of an offered candidate writes `used_after_pick` with
+its rank, overriding the earlier `none_fit`, and `cct usage` counts the search as followed. The
+full protocol and the settings sit in `docs/tool_find.md` §6.5; the universal optional
+`ai_/ai_llm_rerank.py` client remains for other callers, but nothing in search imports or calls it.
 
 ## 6. Semantic search: the synonym extra pass
 
@@ -484,4 +487,5 @@ tool_.tool_find "<what you need>"` (or `cct find`). Not found — write your own
   venv moved), user hooks — a python with the layer's dependencies.
 - **No numbered choices appear** — the result may be confident and unambiguous; check
   `search.ambiguous_margin` and `search.choices_k` on Settings → "Search & memory", and that the
-  `PostToolUse` Bash hook is installed (`docs/tool_find.md`, §6.5).
+  `PostToolUse` Bash hook is installed (`docs/tool_find.md`, §6.5). The link window knobs are
+  `search.choice_link_minutes` and `search.choice_link_calls` in the same group.

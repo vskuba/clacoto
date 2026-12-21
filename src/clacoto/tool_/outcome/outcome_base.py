@@ -113,7 +113,9 @@ OUTCOME_DRAFT_PROMOTE_STATED = 1
 
 # Draft sources whose outcome is a main-session statement, not an inference and not a retro
 # signal (see OUTCOME_DRAFT_PROMOTE_STATED, OUTCOME_RETRO_SIGNAL_SOURCES). `chosen` is the
-# agent's pick of a listed search choice — a main-session decision, trusted at once.
+# agent's pick of a listed search choice — a main-session decision, trusted at once. A later run
+# inside the bounded choice link window (`used_after_pick`) settles through the same `chosen`
+# provenance and overrides the earlier none_fit.
 OUTCOME_DRAFT_STATED_SOURCES = ('stated', 'chosen')
 
 # Draft sources whose provenance is a card's retro block. A RETRO-SOURCED entry is SIGNAL material
@@ -767,7 +769,8 @@ def outcome_base_confirm(intent, tool, root=None, query: str = '', worked: bool 
     a full invocation (`cct ...` / `python -m ...`). The existing draft (or trusted record) is
     re-shaped to kind `tool`, its Do set to the confirmed invocation, its signal ban spent, and
     settled through the normal settle law with source `confirmed` — or `chosen` for the
-    agent-as-reranker pick, which keeps that provenance while using the same confirm path
+    agent-as-reranker pick (including a later `used_after_pick` link), which keeps that
+    provenance while using the same confirm path
     (trusted at once, lint-gated, and a correction replaces a differing trusted record). Worked
     False records the tool draft but cannot promote. Returns the intent id, or '' when there was
     no store or nothing to confirm.

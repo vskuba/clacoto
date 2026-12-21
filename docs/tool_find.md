@@ -684,6 +684,8 @@ the result line: a confident, unambiguous answer lists nothing. Two settings on 
 |---------|---------|---------|
 | `search.ambiguous_margin` | `1.5` | the lead ratio: a runner-up exists and `top_weight < margin × runner_up_weight` — ambiguous, even when the top passed the confident floor |
 | `search.choices_k` | `3` | how many top candidates are listed as numbered choices |
+| `search.choice_link_minutes` | `15` | after `none_fit`, how many minutes the same session stays open to link a later offered run as `used_after_pick` |
+| `search.choice_link_calls` | `5` | how many observed tool calls stay inside that link window |
 
 The weak band (`50 ≤ confidence < 80` by default) is the agent's reranking step: the hook prints
 the numbered choices, never a ✓ or ⚠. A result below the weak floor stays `→ not found ⚠ (closest:
@@ -711,7 +713,8 @@ usage reader (`tool_usage_bash.py`) parses the command's runs and imports, inclu
 function, or its where/label), the pending state is closed with a `find.choice` journal event:
 
 ```text
-payload: search_id, query, outcome: "chosen:<tool>", tool, name, run, cwd
+payload: search_id, query, outcome: "chosen:<tool>", tool, name, run, cwd,
+         rank, picked_from_list, rank_1, run_name, run_t, via
 ```
 
 The event shares the search's `search_id` with the `find.show` record, so one id threads the
@@ -720,16 +723,38 @@ UserPromptSubmit) closes any still-open pending choice as `none_fit` when no lis
 — that is the miss signal for the tool loop. The miss registry (`tool_missing`, §6.7) also gets
 the `none_fit` step.
 
-**Memory.** A `chosen` outcome is trusted at once (`outcome_base.py`, `OUTCOME_DRAFT_STATED_SOURCES`)
-and stored as an outcome record whose Do is `cct <module>`. The next similar query reads it from
-memory: the learned block names that tool and says `(from memory)` (`tool_find_memory.py`). The
-`none_fit` outcome is a miss signal, not a learned answer.
+**Link window.** After `none_fit` the search stays open for linking in the same session, until
+the next find, `search.choice_link_minutes` minutes, or `search.choice_link_calls` observed tool
+calls (the linking call counts). A later `tool.run` of one of the offered candidates, or of a
+tool whose module matches one, writes another `find.choice` with the same `search_id`:
 
-**Journal compatibility.** `find.show` steps now carry `choices` and `ambiguous` (and the record
-`search_id`, `choices`, `ambiguous`, `verdict`); no `reranker`, `reranker_score`, or
+```text
+payload: search_id, query, outcome: "used_after_pick", tool, name, run, cwd,
+         rank, picked_from_list, rank_1, run_name, run_t, via, note, overrides: "none_fit"
+```
+
+The `rank` is the 1-based position in the shown list; `picked_from_list` and `rank_1` feed the
+rerank quality counters. The `note` records that this overrides the earlier `none_fit`; readers
+take the effective outcome per `search_id`, so the search counts as used rather than missed.
+Stop and UserPromptSubmit keep the link window; a new find clears it.
+
+**Memory.** A `chosen` or `used_after_pick` outcome is trusted at once
+(`outcome_base.py`, `OUTCOME_DRAFT_STATED_SOURCES`) and stored as an outcome record whose Do is
+`cct <module>`. The next similar query reads it from memory: the learned block names that tool
+and says `(from memory)` (`tool_find_memory.py`). The `none_fit` outcome is a miss signal, not a
+learned answer.
+
+**Journal compatibility.** New `find.choice` fields (`rank`, `picked_from_list`, `rank_1`,
+`run_name`, `run_t`, `via`, `note`, `overrides`) are optional: old `chosen:<tool>` / `none_fit`
+records without them still parse and render, and the old `find.choice` payload shape is
+unchanged when no link field applies. `find.show` steps carry `choices` and `ambiguous` (and the
+record `search_id`, `choices`, `ambiguous`, `verdict`); no `reranker`, `reranker_score`, or
 `reranker_none` fields are written. Old journal records that still have those fields parse and
-render without them — the fields are ignored. Statistics (model version 33) counts `chosen` and
-`none_fit` per day and project and ships the per-search choice rows to the dashboard.
+render without them — the fields are ignored. Statistics (model version 40) counts `chosen`,
+`used_after_pick` and `none_fit` once per effective search id per day and project, ships the
+per-search rows (with the optional rank fields) to the dashboard, and derives the picked-from-list
+and rank-1 rates from the public outcome fields. `cct usage` also counts a linked
+`used_after_pick` search as followed even when its run landed past the 10-minute usage window.
 
 ## 6.6. Show journal: search writes, hook shows
 

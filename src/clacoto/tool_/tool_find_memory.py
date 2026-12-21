@@ -990,7 +990,7 @@ def _new_since_last_time(read, found, verdict, bases) -> str:
 
 
 def _memory_chosen(root, intent) -> bool:
-    """Whether the record of this intent came from an agent's listed-choice pick; failure-soft."""
+    """Whether the record came from a listed-choice pick (immediate or used_after_pick)."""
     if not root or not intent:
         return False
     try:
