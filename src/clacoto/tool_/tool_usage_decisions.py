@@ -356,7 +356,8 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     runs_at = [(e.get('t', 0), tool_usage_name_key(e.get('name', ''), short_map))
                for e in events if e.get('kind') == 'run']
     weak = [e for e in events if e.get('kind') == 'find' and e.get('weak')]
-    clusters = tool_usage_weak_clusters(weak, runs_at, jaccard=threshold, now=now)
+    clusters = tool_usage_weak_clusters(weak, runs_at, jaccard=threshold, now=now,
+                                        with_queries=True)
 
     decisions: list[dict] = []
     by_key: dict[str, dict] = {}
@@ -1008,6 +1009,7 @@ def _cluster_decision(cluster: dict, kind: str, now: float, weights: dict) -> di
                               cluster['last_t'], 0.0, now, weights),
             'marks': [list(one) for one in cluster.get('marks') or []],
             'evidence': {'search_journal': [{'count': cluster['count'], 'examples': cluster['examples'],
+                                             'search_queries': cluster.get('search_queries') or [],
                                              'sessions': cluster['sessions'],
                                              'sessions_ids': list(cluster.get('session_ids') or []),
                                              'projects': cluster['projects'],
@@ -1832,10 +1834,12 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
         hits = list(best_event.get('hits') or [])
         counts = Counter(str(e.get('query') or '').strip() for e in matched)
         examples = [q for q, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]
+        from clacoto.tool_.tool_usage_weak import _weak_queries
         runs_at = [(e.get('t', 0), tool_usage_name_key(e.get('name', ''), short_map))
                    for e in events if e.get('kind') == 'run' and e.get('t', 0) > settle]
         evidence['search_journal'] = [{
             'count': len(matched), 'examples': examples,
+            'search_queries': _weak_queries(matched),
             'sessions': len({str(e.get('session')) for e in matched if e.get('session')}),
             'projects': sorted({_project(e) for e in matched} - {''}),
             'first': _day(min(e.get('t', 0) for e in matched)),

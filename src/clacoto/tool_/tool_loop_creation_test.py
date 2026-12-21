@@ -155,7 +155,7 @@ def test_improve_candidate_in_ask_mode_tells_the_agent_to_record_the_answer(monk
 
 
 def test_human_message_is_short_coloured_and_agent_gets_the_task(monkeypatch):
-    """The human sees 2–4 short coloured lines; the agent reason keeps the full task."""
+    """The human sees the header, every distinct search text and the answer; agent keeps the task."""
     monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
     decision = _decision(
         kind='improve_description', key='clacoto.deploy_.deploy_precheck',
@@ -164,40 +164,53 @@ def test_human_message_is_short_coloured_and_agent_gets_the_task(monkeypatch):
         missing='base branch flag', occurrences=6, sessions=3, suggest={},
         evidence={'search_journal': [{
             'count': 6, 'sessions': 3, 'first': '2026-12-01', 'last': '2026-12-20',
-            'best': {'hit': 'deploy_precheck', 'score': 0.82}}]})
+            'best': {'hit': 'deploy_precheck', 'score': 0.82},
+            'search_queries': [
+                {'query': 'old base branch question', 't': 100,
+                 'best': {'hit': 'deploy_precheck', 'score': 0.4}},
+                {'query': 'base branch flag', 't': 300,
+                 'best': {'hit': 'deploy_precheck', 'score': 0.82}},
+                {'query': 'middle base flag', 't': 200,
+                 'best': {'hit': 'deploy_precheck', 'score': 0.6}},
+                {'query': 'base branch flag', 't': 250,
+                 'best': {'hit': 'deploy_precheck', 'score': 0.82}}]}]})
     _wire(monkeypatch, [decision])
     _create_mode_setting(monkeypatch, 'ask')
     answer = L.tool_loop_creation_nudge(_event())
     human = answer['systemMessage']
     plain = re.sub(r'\x1b\[[0-9;]*m', '', human)
     lines = plain.splitlines()
-    assert len(lines) == 3
-    assert lines[0].startswith('Tool loop: improve deploy_precheck ← "base branch flag"')
-    assert '6 signals, 3 sessions' in lines[0]
-    assert lines[1].startswith('↳ evidence: 6 signals — ')
-    assert '6 weak searches' in lines[1]
-    assert lines[2].startswith('↳ answer: yes / later / never')
-    assert 'cct-loop-answer create-1 yes|later|never' in lines[2]
+    assert len(lines) == 5
+    assert lines[0] == 'Tool loop: improve deploy_precheck ← "base branch flag"'
+    assert lines[1] == '  "base branch flag"  → deploy_precheck 82%'
+    assert lines[2] == '  "middle base flag"  → deploy_precheck 60%'
+    assert lines[3] == '  "old base branch question"  → deploy_precheck 40%'
+    assert lines[4].startswith('↳ answer: yes / later / never')
+    assert 'cct-loop-answer create-1 yes|later|never' in lines[4]
     assert all(len(line) <= 120 for line in lines)
-    assert '(82%)' in lines[1] and '(0.82)' not in lines[1]
+    assert '(0.82)' not in human and '(82%)' not in human
+    assert re.search(r'\d{4}-\d{2}-\d{2}', human) is None
+    for absent in ('signals', 'sessions', 'weak searches', '↳ evidence:'):
+        assert absent not in human
     segments = [_painted_segments(line) for line in human.splitlines()]
     assert all(len({code for code, text in line if text.strip()}) > 1
                for line in segments)
     parts = L._tool_loop_human_lines(decision, True, 'clacoto.deploy_.deploy_precheck',
                                      True, [])
-    header_parts, evidence_parts, answer_parts = parts
+    header_parts, first_parts, second_parts, third_parts, answer_parts = parts
     assert _role_code(header_parts, 'Tool loop: ') == show.RECIPE_SHOW_BLUE
     assert _role_code(header_parts, 'improve') == show.RECIPE_SHOW_GREEN
     assert _role_code(header_parts, 'deploy_precheck') == show.RECIPE_SHOW_GREEN
     assert _role_code(header_parts, '←') == show.RECIPE_SHOW_ORANGE
     assert _role_code(header_parts, '"base branch flag"') == show.RECIPE_SHOW_BLUE
-    assert _role_code(header_parts, '·') == show.RECIPE_SHOW_DIM
-    assert _role_code(header_parts, '6') == show.RECIPE_SHOW_BLUE
-    assert _role_code(header_parts, '3') == show.RECIPE_SHOW_BLUE
-    assert _role_code(evidence_parts, '↳ evidence: ') == show.RECIPE_SHOW_DIM
-    assert _role_code(evidence_parts, '2026-12-01…2026-12-20') == show.RECIPE_SHOW_BLUE
-    assert _role_code(evidence_parts, '82%') == show.RECIPE_SHOW_BLUE
-    assert _role_code(evidence_parts, 'deploy_precheck') == show.RECIPE_SHOW_GREEN
+    for query_parts, text, percent in (
+            (first_parts, '"base branch flag"', '82%'),
+            (second_parts, '"middle base flag"', '60%'),
+            (third_parts, '"old base branch question"', '40%')):
+        assert _role_code(query_parts, text) == show.RECIPE_SHOW_BLUE
+        assert _role_code(query_parts, '→') == show.RECIPE_SHOW_ORANGE
+        assert _role_code(query_parts, 'deploy_precheck') == show.RECIPE_SHOW_GREEN
+        assert _role_code(query_parts, percent) == show.RECIPE_SHOW_BLUE
     assert _role_code(answer_parts, '↳ answer: ') == show.RECIPE_SHOW_DIM
     assert _role_code(answer_parts, 'yes') == show.RECIPE_SHOW_GREEN
     assert _role_code(answer_parts, 'later') == show.RECIPE_SHOW_YELLOW
@@ -222,37 +235,62 @@ def test_stop_merge_keeps_the_short_human_line_and_the_agent_task(monkeypatch):
     assert merged['decision'] == 'block'
 
 
-def test_human_evidence_collapses_to_count_and_top_two_one_liners(monkeypatch):
-    """Evidence is the count plus the top two one-liners, never the whole wall."""
+def test_human_message_lists_every_distinct_query_newest_first_and_caps_at_ten(monkeypatch):
+    """The human query column dedupes, orders newest first, shows ten and dim `+N more`."""
     monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
-    decision = _decision(occurrences=6, evidence={'search_journal': [
-        {'count': 6, 'sessions': 3, 'first': '2026-12-01', 'last': '2026-12-20',
-         'best': {'hit': 'toy_tool', 'score': 0.82}},
-        {'shown': 4, 'never': True},
-        {'shown': 9, 'never': True}]})
+    queries = []
+    for index in range(12):
+        queries.append({'query': f'need {index:02d}', 't': 100 + index,
+                        'best': {'hit': 'toy_tool', 'score': 0.5}})
+    queries.append({'query': 'need 05', 't': 50,
+                    'best': {'hit': 'toy_tool', 'score': 0.9}})
+    decision = _decision(evidence={'search_journal': [{
+        'best': {'hit': 'toy_tool', 'score': 0.5}, 'search_queries': queries}]})
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
-    raw = answer['systemMessage']
-    human = re.sub(r'\x1b\[[0-9;]*m', '', raw)
-    assert '6 signals' in human and 'shown 4' in human
-    assert 'shown 9' not in human
-    assert '(0.82)' not in human
-    assert show.RECIPE_SHOW_BLUE + '6' in raw
-    assert all(len(line) <= 120 for line in human.splitlines())
+    human = answer['systemMessage']
+    plain = re.sub(r'\x1b\[[0-9;]*m', '', human)
+    lines = plain.splitlines()
+    assert len(lines) == 13
+    assert lines[0] == 'Tool loop: create toy_tool ← "toy"'
+    assert lines[1] == '  "need 11"  → toy_tool 50%'
+    assert lines[10] == '  "need 02"  → toy_tool 50%'
+    assert lines[11] == '  +2 more'
+    assert lines[12].startswith('↳ auto: create the tool now')
+    assert human.count('"need 05"') == 1
+    assert 'need 00' not in human and 'need 01' not in human
+    assert all(len(line) <= 120 for line in lines)
+    assert re.search(r'\d{4}-\d{2}-\d{2}', human) is None
+    for absent in ('signals', 'sessions', 'weak searches', '↳ evidence:'):
+        assert absent not in human
+    parts = L._tool_loop_human_lines(decision, False, 'toy_tool', False, [])
+    assert _role_code(parts[1], '"need 11"') == show.RECIPE_SHOW_BLUE
+    assert _role_code(parts[1], '→') == show.RECIPE_SHOW_ORANGE
+    assert _role_code(parts[1], 'toy_tool') == show.RECIPE_SHOW_GREEN
+    assert _role_code(parts[1], '50%') == show.RECIPE_SHOW_BLUE
+    assert _role_code(parts[11], '  +2 more') == show.RECIPE_SHOW_DIM
 
 
 def test_human_message_honours_color_off(monkeypatch):
     """`CLAUDE_RECIPE_SHOW_COLOR=0` leaves the same short lines without ANSI."""
     monkeypatch.setenv('CLAUDE_RECIPE_SHOW_COLOR', '0')
     decision = _decision(evidence={'search_journal': [{
-        'count': 3, 'sessions': 2, 'first': '2026-12-01', 'last': '2026-12-20',
-        'best': {'hit': 'toy_tool', 'score': 0.82}}]})
+        'best': {'hit': 'toy_tool', 'score': 0.82},
+        'search_queries': [
+            {'query': 'older need', 't': 1,
+             'best': {'hit': 'toy_tool', 'score': 0.5}},
+            {'query': 'base branch flag', 't': 2,
+             'best': {'hit': 'toy_tool', 'score': 0.82}}]}]})
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
     human = answer['systemMessage']
     assert '\x1b[' not in human
     assert human.splitlines()[0].startswith('Tool loop: create toy_tool')
-    assert '(82%)' in human
+    assert human.splitlines()[1] == '  "base branch flag"  → toy_tool 82%'
+    assert 'older need' in human and '82%' in human
+    assert re.search(r'\d{4}-\d{2}-\d{2}', human) is None
+    for absent in ('signals', 'sessions', 'weak searches', '↳ evidence:'):
+        assert absent not in human
 
 
 def test_answer_command_uses_plugin_runner_not_project_cct(monkeypatch, tmp_path):

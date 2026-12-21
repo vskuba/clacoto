@@ -93,7 +93,7 @@ def tool_usage_weak_tokens(query: str) -> frozenset:
 
 
 def tool_usage_weak_clusters(events: list, runs_at=(), jaccard: float | None = None,
-                             now: float | None = None) -> list:
+                             now: float | None = None, with_queries: bool = False) -> list:
     """Group weak search events into intent clusters, counted and ranked.
 
     Search: group weak searches into intent clusters, counted and ranked clusters, cluster the missing tool queries
@@ -120,6 +120,8 @@ def tool_usage_weak_clusters(events: list, runs_at=(), jaccard: float | None = N
         `best` — the top hit and score of the best-covered search of the cluster;
         `class` — `TOOL_USAGE_WEAK_NO_TOOL` or `TOOL_USAGE_WEAK_REWORD`;
         `rank` — count × max(sessions, 1) × 2^(-age_days / half-life), rounded to 2.
+        When `with_queries` is true, each row also carries `search_queries` — every distinct
+        search text behind the cluster, newest first, each with its best hit and score.
     """
     threshold = TOOL_USAGE_WEAK_JACCARD if jaccard is None else jaccard
     now = time.time() if now is None else now
@@ -147,7 +149,7 @@ def tool_usage_weak_clusters(events: list, runs_at=(), jaccard: float | None = N
             picked = {'tokens': tokens, 'raw': raw, 'events': []}
             groups.append(picked)
         picked['events'].append(event)
-    rows = [_weak_row(group, runs_at, now) for group in groups]
+    rows = [_weak_row(group, runs_at, now, with_queries=with_queries) for group in groups]
     return sorted(rows, key=lambda r: (-r['rank'], -r['last_t'], r['key']))
 
 
@@ -291,7 +293,7 @@ def _weak_jaccard(left: frozenset, right: frozenset) -> float:
     return len(left & right) / len(union) if union else 0.0
 
 
-def _weak_row(group: dict, runs_at: list, now: float) -> dict:
+def _weak_row(group: dict, runs_at: list, now: float, with_queries: bool = False) -> dict:
     """One cluster's counted row: the fields of the contract, JSON-safe."""
     events = group['events']
     stamps = [e.get('t', 0) for e in events]
@@ -304,29 +306,53 @@ def _weak_row(group: dict, runs_at: list, now: float) -> dict:
     hit = str(hits[0]) if hits else ''
     age_days = max(0.0, (now - last_t) / 86400)
     rank = len(events) * max(len(sessions), 1) * 2 ** (-age_days / TOOL_USAGE_WEAK_HALF_LIFE)
-    return {'key': ' '.join(sorted(group['tokens'])) or f"raw:{group['raw']}",
-            'count': len(events),
-            'days': len({_weak_day(t) for t in stamps}),
-            'sessions': len(sessions), 'projects': projects,
-            # The ids behind the count (capped): the decisions report unions them with the sessions
-            # of the contributed signals, so a cluster joined by one card's record counts two
-            # distinct sessions — a max of the two numbers would not.
-            'session_ids': sorted(sessions)[:TOOL_USAGE_WEAK_SESSION_IDS],
-            'first_t': first_t, 'last_t': last_t,
-            'first': _weak_day(first_t), 'last': _weak_day(last_t),
-            'examples': _weak_examples(events),
-            # When and where the cluster was seen, per piece of evidence: `[[t, project, who], …]`
-            # (who 0 — the journal). The decisions report folds these onto its rows so a renderer
-            # (the Retro section) buckets a candidate per day×project from the SAME grouping,
-            # never re-clustering the events a second way.
-            'marks': [[int(e.get('t', 0)), _weak_project(e), 0] for e in events],
-            'best': {'score': score, 'hit': hit},
-            'class': TOOL_USAGE_WEAK_NO_TOOL if score < TOOL_USAGE_WEAK_TOOL or not hit
-            else TOOL_USAGE_WEAK_REWORD,
-            'followed': any(t >= e.get('t', 0) and t - e.get('t', 0) <= TOOL_USAGE_WINDOW_MIN * 60
-                            and name in (e.get('hits') or [])
-                            for e in events for t, name in runs_at),
-            'rank': round(rank, 2)}
+    row = {'key': ' '.join(sorted(group['tokens'])) or f"raw:{group['raw']}",
+           'count': len(events),
+           'days': len({_weak_day(t) for t in stamps}),
+           'sessions': len(sessions), 'projects': projects,
+           # The ids behind the count (capped): the decisions report unions them with the sessions
+           # of the contributed signals, so a cluster joined by one card's record counts two
+           # distinct sessions — a max of the two numbers would not.
+           'session_ids': sorted(sessions)[:TOOL_USAGE_WEAK_SESSION_IDS],
+           'first_t': first_t, 'last_t': last_t,
+           'first': _weak_day(first_t), 'last': _weak_day(last_t),
+           'examples': _weak_examples(events),
+           # When and where the cluster was seen, per piece of evidence: `[[t, project, who], …]`
+           # (who 0 — the journal). The decisions report folds these onto its rows so a renderer
+           # (the Retro section) buckets a candidate per day×project from the SAME grouping,
+           # never re-clustering the events a second way.
+           'marks': [[int(e.get('t', 0)), _weak_project(e), 0] for e in events],
+           'best': {'score': score, 'hit': hit},
+           'class': TOOL_USAGE_WEAK_NO_TOOL if score < TOOL_USAGE_WEAK_TOOL or not hit
+           else TOOL_USAGE_WEAK_REWORD,
+           'followed': any(t >= e.get('t', 0) and t - e.get('t', 0) <= TOOL_USAGE_WINDOW_MIN * 60
+                           and name in (e.get('hits') or [])
+                           for e in events for t, name in runs_at),
+           'rank': round(rank, 2)}
+    if with_queries:
+        row['search_queries'] = _weak_queries(events)
+    return row
+
+
+def _weak_queries(events: list) -> list:
+    """All distinct search texts behind a cluster, newest first, each with its best hit."""
+    rows = {}
+    ordered = sorted(events, key=lambda event: (-float(event.get('t') or 0),
+                                                ' '.join(str(event.get('query') or '').split())))
+    for event in ordered:
+        query = ' '.join(str(event.get('query') or '').split())
+        if not query:
+            continue
+        score = round(float(event.get('best') or 0.0), 2)
+        hits = list(event.get('hits') or [])
+        hit = str(hits[0]) if hits else ''
+        row = rows.get(query)
+        if row is None:
+            rows[query] = {'query': query, 't': int(float(event.get('t') or 0)),
+                           'best': {'score': score, 'hit': hit}}
+        elif score > row['best']['score']:
+            row['best'] = {'score': score, 'hit': hit}
+    return list(rows.values())
 
 
 def _weak_examples(events: list) -> list:

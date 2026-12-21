@@ -29,6 +29,23 @@ def test_weak_cluster_becomes_a_create_decision():
     assert decision['evidence']['search_journal'][0]['count'] == 2
 
 
+def test_cluster_evidence_holds_every_distinct_query_newest_first():
+    """The decision evidence carries every distinct query newest first with its own best hit."""
+    events = [
+        _find(NOW - 4 * DAY, 'send a fax to email', hits=['fax_send'], best=0.82, session='s1'),
+        _find(NOW - 3 * DAY, 'send fax to email', hits=['fax_send'], best=0.7, session='s1'),
+        _find(NOW - 2 * DAY, 'send fax to email', hits=['fax_send'], best=0.4, session='s2'),
+        _find(NOW - DAY, 'send a fax to email', hits=['other'], best=0.5, session='s2'),
+    ]
+    report = _report(events)
+    queries = report['decisions'][0]['evidence']['search_journal'][0]['search_queries']
+    assert [row['query'] for row in queries] == ['send a fax to email', 'send fax to email']
+    assert queries[0]['t'] == NOW - DAY
+    assert queries[0]['best'] == {'score': 0.82, 'hit': 'fax_send'}
+    assert queries[1]['t'] == NOW - 2 * DAY
+    assert queries[1]['best'] == {'score': 0.7, 'hit': 'fax_send'}
+
+
 def test_decision_id_is_stable_across_runs():
     first = _report(_weak_pair())['decisions'][0]['id']
     again = _report(_weak_pair() + [_find(NOW - DAY, 'fax to email', session='s3')])

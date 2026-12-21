@@ -16,10 +16,14 @@ mode (`loop.universal_checkout` names a valid checkout) a matured universal cand
 too, and its prompt names that checkout and asks the agent to work there on a new branch.
 
 The ready task comes from `tool_usage_decisions_task`; the hook only offers it, the agent follows
-its own tool-new rules. The Stop answer carries a short coloured `systemMessage` for the human
-(2–4 lines, at most 120 columns, evidence collapsed to the count plus the top two one-liners)
-and keeps the full task, nearest tools, evidence and layer rules in the agent-facing `reason`.
-The human line reuses the search-show roles: label/query/number blue, action/tool/yes green,
+its own tool-new rules. The Stop answer carries a short coloured `systemMessage` for the human:
+one header line (`Tool loop: improve <tool> ← "<need>"`), one line per distinct search text
+behind the signal (newest first; at most ten, then a dim `+N more`), each quoted like the search
+line with its best tool and percent (`  "base branch flag"  → deploy_precheck 82%`), then the
+answer line. It carries no dates, session counts or bare signal counts, and keeps every line
+within 120 columns. The agent-facing `reason` keeps the full task, nearest tools, evidence
+(including dates and sessions) and layer rules.
+The human lines reuse the search-show roles: label/query/number blue, action/tool/yes green,
 arrow orange, later yellow, never red, separators and field labels dim; a best-hit score is
 shown as a percent.
 A missing event, a broken report or a failed state write releases the turn rather than blocking it.

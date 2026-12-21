@@ -32,7 +32,6 @@ it stayed silent.
 import fcntl
 import json
 import os
-import re
 import shlex
 import time
 from pathlib import Path
@@ -73,20 +72,11 @@ TOOL_LOOP_CREATE_MIN_OCCURRENCES_DEFAULT = 3
 TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR = 3
 # The journal event one is written per nudge evaluation: the verdict, never the prompt body.
 TOOL_LOOP_VERDICT_KIND = 'loop.verdict'
-# The human line: 2–4 short lines, never a wall; evidence is a count plus the top two one-liners.
+# The human line: one header, one line per distinct search text (newest first, max 10), the answer.
 TOOL_LOOP_HUMAN_LINE_MAX = 120
-TOOL_LOOP_HUMAN_EVIDENCE_MAX = 2
-TOOL_LOOP_HUMAN_EVIDENCE_CHARS = 100
+TOOL_LOOP_HUMAN_QUERIES_MAX = 10
 # The installed plugin's answer runner: it always imports the plugin's own code, not a project's pin.
 TOOL_LOOP_ANSWER_RUNNER_NAME = 'cct-loop-answer'
-# Human evidence tokens: a best-hit score becomes a percent like the search line, and numbers,
-# dates, separators and the best tool get their own search-show roles.
-_TOOL_LOOP_HUMAN_SCORE_RE = re.compile(r'(\bbest\b[^()]*\()(\d+(?:\.\d+)?)(\))')
-_TOOL_LOOP_HUMAN_TOKEN_RE = re.compile(
-    r'(?P<number>\d{4}-\d{2}-\d{2}(?:…\d{4}-\d{2}-\d{2})?|\d+(?:\.\d+)?%?)'
-    r'|(?P<separator>[·—…,;:()])'
-    r'|(?P<word>[^\s·—…,;:()]+)'
-    r'|(?P<space>\s+)')
 
 
 def tool_loop_creation_settings_registration() -> dict:
@@ -444,110 +434,123 @@ def _tool_loop_human_plain(parts: list) -> str:
     return ''.join(str(text) for _view, text in parts)
 
 
-def _tool_loop_human_percent(text: str) -> str:
-    """Show a best-hit score as a percent, the way the search line does."""
-    def replace(match):
-        value = float(match.group(2))
-        if value > 1:
-            return match.group(0)
-        return f'{match.group(1)}{value * 100:.0f}%{match.group(3)}'
-    return _TOOL_LOOP_HUMAN_SCORE_RE.sub(replace, str(text))
+def _tool_loop_human_percent(score) -> str:
+    """A best-hit score as the search line's percent: `0.82` becomes `82%`."""
+    try:
+        value = float(score)
+    except (TypeError, ValueError):
+        return ''
+    return f'{value * 100:.0f}%' if value <= 1 else f'{value:.0f}%'
 
 
-def _tool_loop_human_text_parts(text: str) -> list:
-    """Colour numbers, separators, a leading label and the best tool in one evidence one-liner."""
-    rest = str(text)
-    parts = []
-    label = re.match(r'^([A-Za-z_][A-Za-z0-9_]*:)', rest)
-    if label:
-        parts.append(('dim', label.group(1)))
-        rest = rest[label.end():]
-    previous = ''
-    for match in _TOOL_LOOP_HUMAN_TOKEN_RE.finditer(rest):
-        token = match.group(0)
-        kind = match.lastgroup
-        if kind == 'number':
-            role = 'number'
-        elif kind == 'separator':
-            role = 'dim'
-        elif kind == 'space':
-            role = 'plain'
-        else:
-            role = 'tool_final' if previous == 'best' else 'plain'
-        parts.append((role, token))
-        if kind == 'word':
-            previous = token.lower()
-        elif kind != 'space':
-            previous = ''
-    return parts
+def _tool_loop_human_stamp(value) -> float:
+    """A row's sort stamp as a number; a missing or broken stamp sorts oldest."""
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
-def _tool_loop_human_stats_parts(decision: dict) -> list:
-    """The signal and session counts on the human header line, numbers in the number role."""
-    occurrences = int(decision.get('occurrences') or 0)
-    sessions = int(decision.get('sessions') or 0)
-    return [('number', str(occurrences)),
-            ('plain', f' signal{"" if occurrences == 1 else "s"}'),
-            ('dim', ', '),
-            ('number', str(sessions)),
-            ('plain', f' session{"" if sessions == 1 else "s"}')]
+def _tool_loop_human_query_rows(decision: dict) -> list:
+    """Every distinct search text behind the signal, newest first, with its best hit."""
+    evidence = decision.get('evidence') or {}
+    rows = []
+    for item in evidence.get('search_journal') or []:
+        if not isinstance(item, dict):
+            continue
+        default_best = item.get('best') if isinstance(item.get('best'), dict) else {}
+        candidates = (item.get('search_queries') or item.get('queries')
+                      or item.get('examples') or [])
+        if not isinstance(candidates, (list, tuple)):
+            candidates = []
+        for candidate in candidates:
+            if isinstance(candidate, dict):
+                query = ' '.join(str(candidate.get('query') or candidate.get('text') or '').split())
+                best = candidate.get('best') if isinstance(candidate.get('best'), dict) else {}
+                hit = candidate.get('hit') or best.get('hit') or default_best.get('hit') or ''
+                score = candidate.get('score')
+                if score is None:
+                    score = candidate.get('confidence')
+                if score is None:
+                    score = best.get('score', default_best.get('score'))
+                when = candidate.get('t') or candidate.get('ts') or 0
+            else:
+                query = ' '.join(str(candidate or '').split())
+                hit = default_best.get('hit') or ''
+                score = default_best.get('score')
+                when = 0
+            if not query:
+                continue
+            rows.append({'query': query, 'hit': str(hit or ''),
+                         'score': score, 't': when})
+    if not rows:
+        for item in evidence.get('memory') or []:
+            if not isinstance(item, dict):
+                continue
+            queries = item.get('queries') or []
+            if not isinstance(queries, (list, tuple)):
+                continue
+            for query in queries:
+                normalized = ' '.join(str(query or '').split())
+                if normalized:
+                    rows.append({'query': normalized, 'hit': '', 'score': None, 't': 0})
+    if rows and any(_tool_loop_human_stamp(row.get('t')) for row in rows):
+        rows.sort(key=lambda row: (-_tool_loop_human_stamp(row.get('t')), row['query']))
+    seen = set()
+    distinct = []
+    for row in rows:
+        if row['query'] in seen:
+            continue
+        seen.add(row['query'])
+        distinct.append(row)
+    return distinct
+
+
+def _tool_loop_human_query_line(row: dict) -> list:
+    """One query line: quoted query, then the best tool and its percent, in search-show roles."""
+    query = str(row.get('query') or '')
+    raw_hit = str(row.get('hit') or '')
+    percent = _tool_loop_human_percent(row.get('score'))
+    if not raw_hit and not percent:
+        fixed = 2 + len('""')
+        query = _tool_loop_short(query, max(8, TOOL_LOOP_HUMAN_LINE_MAX - fixed))
+        return [('plain', '  '), ('query', f'"{query}"')]
+    tool = raw_hit or '—'
+    tool = tool.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
+    tool = _tool_loop_short(tool, 48)
+    tail = [('plain', '  '), ('arrow', '→'), ('plain', ' '), ('tool_final', tool)]
+    if percent:
+        tail.extend([('plain', ' '), ('number', percent)])
+    fixed = 2 + len('""') + len(_tool_loop_human_plain(tail))
+    query = _tool_loop_short(query, max(8, TOOL_LOOP_HUMAN_LINE_MAX - fixed))
+    return [('plain', '  '), ('query', f'"{query}"')] + tail
 
 
 def _tool_loop_human_header(decision: dict, improve: bool, name: str) -> list:
-    """The first human line: search-show roles for label, action, tool, arrow, query and numbers."""
+    """The one-line header: `Tool loop: improve tool ← "need"`, with search-show roles."""
     action = 'improve' if improve else 'create'
     tool = str(name or 'the tool')
     if improve:
         tool = tool.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
     tool = _tool_loop_short(tool, 48)
     query = _tool_loop_human_query(decision, improve, tool)
-    stats = _tool_loop_human_stats_parts(decision)
     head = [('label', 'Tool loop: '), ('action', action), ('plain', ' '),
             ('tool_final', tool), ('plain', ' '), ('arrow', '←'), ('plain', ' ')]
-    tail = [('plain', ' '), ('dim', '·'), ('plain', ' ')] + stats
-    fixed = (len(_tool_loop_human_plain(head)) + len('""')
-             + len(_tool_loop_human_plain(tail)))
+    fixed = len(_tool_loop_human_plain(head)) + len('""')
     query = _tool_loop_short(query, max(8, TOOL_LOOP_HUMAN_LINE_MAX - fixed))
-    return head + [('query', f'"{query}"')] + tail
-
-
-def _tool_loop_human_evidence(decision: dict) -> list:
-    """The top evidence one-liners, each within the human cap."""
-    try:
-        from clacoto.tool_.tool_usage_decisions import _evidence_lines
-        lines = _evidence_lines(decision)
-    except Exception:  # noqa: BLE001 — the human line never fails the hook
-        lines = []
-    return [_tool_loop_short(line, TOOL_LOOP_HUMAN_EVIDENCE_CHARS)
-            for line in lines[:TOOL_LOOP_HUMAN_EVIDENCE_MAX] if str(line).strip()]
-
-
-def _tool_loop_human_evidence_parts(decision: dict) -> list:
-    """The evidence line: count plus the top two one-liners, within 120 columns, role-coloured."""
-    lines = _tool_loop_human_evidence(decision)
-    if not lines:
-        return []
-    count = int(decision.get('occurrences') or 0) or len(lines)
-    prefix = [('dim', '↳ evidence: '), ('number', str(count)),
-              ('plain', f' signal{"" if count == 1 else "s"}'), ('dim', ' — ')]
-    budget = TOOL_LOOP_HUMAN_LINE_MAX - len(_tool_loop_human_plain(prefix))
-    cap = max(12, (budget - 3 * (len(lines) - 1)) // len(lines))
-    shown = [_tool_loop_short(_tool_loop_human_percent(line), cap) for line in lines]
-    parts = list(prefix)
-    for index, line in enumerate(shown):
-        if index:
-            parts.append(('dim', ' · '))
-        parts.extend(_tool_loop_human_text_parts(line))
-    return parts
+    return head + [('query', f'"{query}"')]
 
 
 def _tool_loop_human_lines(decision: dict, improve: bool, name: str, ask: bool,
                            warnings: list) -> list:
     """The short human lines as `(view, text)` parts, never the agent's wall."""
     lines = [_tool_loop_human_header(decision, improve, name)]
-    evidence = _tool_loop_human_evidence_parts(decision)
-    if evidence:
-        lines.append(evidence)
+    queries = _tool_loop_human_query_rows(decision)
+    for row in queries[:TOOL_LOOP_HUMAN_QUERIES_MAX]:
+        lines.append(_tool_loop_human_query_line(row))
+    more = len(queries) - TOOL_LOOP_HUMAN_QUERIES_MAX
+    if more > 0:
+        lines.append([('dim', f'  +{more} more')])
     if ask:
         short = _tool_loop_answer_short(decision.get('id'))
         lines.append([('dim', '↳ answer: '), ('answer_good', 'yes'), ('dim', ' / '),
@@ -565,7 +568,7 @@ def _tool_loop_human_lines(decision: dict, improve: bool, name: str, ask: bool,
 
 def _tool_loop_human_message(decision: dict, improve: bool, name: str, ask: bool,
                              warnings: list) -> str:
-    """The short coloured human message: 2–4 lines, never the agent's wall.
+    """The short coloured human message: header, query column, answer, never the agent's wall.
 
     Search: short coloured tool loop nudge, human system message, answer line
     """

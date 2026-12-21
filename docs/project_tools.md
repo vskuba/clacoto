@@ -586,7 +586,10 @@ Each decision carries:
   `occurrences × max(sessions, 1) × (1 + project_bonus × max(projects − 1, 0)) × 2^(−age_days / half_life) + minutes_weight × minutes_lost`
   (defaults `half_life 14`, `project_bonus 0.5`, `minutes_weight 0.1`; override with `--weights '{"half_life":…}'`);
 - `evidence` grouped by source — `search_journal`, `run_journal`, `inventory`, `contributed`
-  (each contributed item names its source, card/session id and date);
+  (each contributed item names its source, card/session id and date); a `search_journal` item
+  carries `search_queries` — every distinct search text behind the cluster, newest first,
+  each with its best hit and score (the human nudge quotes them; `examples` keeps the top three
+  most frequent phrasings);
 - `nearest` — the nearest existing tools, found by running the layer search on the cluster's
   representative query (a diagnostic lookup: it is guarded with `TOOL_USAGE_OFF=1` so it writes
   nothing to the journal); each row carries `key`, `summary`, `weight` and the search `confidence`;
@@ -715,9 +718,9 @@ single repo's create `universal`;
 1 a contributed signal) — is what the base's Retro section buckets into its day×project marks, so
 the page, the pending line and this report read one grouping; `ready_to_close` the accepted improve/fix rows quiet since settle; `settled`
 the `accepted` and `done` rows (each carries `settled_t`, `settled`, `settle_note`). Rejected and
-hidden `later` decisions are dropped. ⚠ `title`, `examples` and contributed `note`/`what` are
-people's words: a report shown to a human outside the project must not quote them — counts, ids
-and weights are safe. The journal stays read-only; only `--decide` and
+hidden `later` decisions are dropped. ⚠ `title`, `examples`, `search_queries` and contributed
+`note`/`what` are people's words: a report shown to a human outside the project must not quote
+them — counts, ids and weights are safe. The journal stays read-only; only `--decide` and
 `tool_.tool_loop_answer` write the state file.
 
 #### 13.3.1. Noise filters (derived from the live journal)
