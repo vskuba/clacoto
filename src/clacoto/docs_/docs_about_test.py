@@ -145,15 +145,26 @@ def test_two_interpreters_render_the_same_tools_figures(tmp_path):
 
 
 def test_committed_tools_manifest_tracks_the_pinned_distribution():
-    """The committed manifest names the pinned revision and stays in sync with the install."""
+    """The committed manifest tracks where this tree carries the tools side: the pinned git+
+    revision of the split layout, the workspace member's own manifest in a monorepo."""
     root = Path(da.__file__).resolve().parents[3]
     manifest = da.docs_about_tools_manifest(root)
     assert manifest['distribution'] == 'clacoto-tools'
     assert manifest['namespaces'] == sorted(set(manifest['namespaces']))
     assert len(manifest['namespaces']) > 0
-    pinned = (root / 'requirements-pinned.txt').read_text(encoding='utf-8')
-    assert (f'clacoto-tools @ git+https://github.com/vskuba/clacoto-tools'
-            f'@{manifest["revision"]}') in pinned
+    member = root / 'clacoto-tools'
+    if member.is_dir():
+        # the monorepo: the member beside the core is the distribution the manifest mirrors
+        import tomllib
+        declared = tomllib.loads((member / 'pyproject.toml').read_text(encoding='utf-8'))
+        assert manifest['version'] == declared['project']['version']
+        actual = sorted(d.name for d in (member / 'clacoto_tools').iterdir()
+                        if d.is_dir() and not d.name.startswith('_') and any(d.glob('*.py')))
+        assert manifest['namespaces'] == actual
+    else:
+        pinned = (root / 'requirements-pinned.txt').read_text(encoding='utf-8')
+        assert (f'clacoto-tools @ git+https://github.com/vskuba/clacoto-tools'
+                f'@{manifest["revision"]}') in pinned
     spec = importlib.util.find_spec('clacoto_tools')
     if spec and spec.origin:
         tools_root = Path(spec.origin).resolve().parent
