@@ -567,6 +567,41 @@ def test_the_ceiling_of_a_record_never_cuts_a_gate(fake, monkeypatch):
     assert 'thoughtful' not in outcome['skipped']
 
 
+def test_a_cut_record_check_leaves_a_journal_record(monkeypatch, tmp_path):
+    """A record over `CLACOTO_HOOK_RECORD_CAP_MS` is cut; `hook.timing` records the drop.
+
+    `CLACOTO_HOOK_TIMING=0` is set to prove the dropped-answer record is unconditional: the
+    normal timing event is off, but the lost answer still leaves its journal entry.
+    """
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '20')
+    monkeypatch.setenv(ch.CLACOTO_HOOK_TIMING_ENV, '0')
+
+    def sleepy(data):
+        time.sleep(0.3)                              # far over the 20 ms ceiling
+        return {'systemMessage': 'the answer that is dropped'}
+
+    module = types.ModuleType('fake_check_dropped')
+    setattr(module, 'check_dropped', sleepy)
+    monkeypatch.setitem(sys.modules, 'fake_check_dropped', module)
+    checks = {'dropped': {'file': 'hooks/claude_hook/fake/dropped.py',
+                          'module': 'fake_check_dropped', 'func': 'check_dropped',
+                          'tools': (), 'kind': 'record', 'budget_ms': 100}}
+    events = {('Stop', ''): ('dropped',)}
+    raw = json.dumps({'hook_event_name': 'Stop', 'session_id': 's-drop'}).encode('utf-8')
+    monkeypatch.setattr(sys, 'stdin', _Pipe(raw))
+    assert ch.clacoto_hook_main(['Stop'], checks=checks, events=events) == 0
+
+    rows = [json.loads(line) for line in journal.read_text(encoding='utf-8').splitlines()]
+    timing = [row for row in rows if row['kind'] == 'hook.timing']
+    assert len(timing) == 1
+    assert timing[0]['session'] == 's-drop'
+    why = timing[0]['payload']['skipped']['dropped']
+    assert 'ceiling' in why and 'stopped over the' in why
+    assert 'answer that is dropped' not in journal.read_text(encoding='utf-8')
+
+
 def test_record_cap_default_is_declared_and_the_env_is_registered():
     """The ceiling is a declared variable: a value in the environment is obeyed, a typo — not.
 

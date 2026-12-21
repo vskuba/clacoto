@@ -44,7 +44,9 @@ offered run links as `used_after_pick` — a `chosen`-provenance outcome that ov
 | `unclear` / `nothing` | — | no draft |
 
 `tool_find_outcome_actions` reads the window's tool_use actions (name + input) in memory only — the
-raw material the draft masks into Do (the run argv) and Look (paths read). Nothing raw is persisted.
+raw material the draft masks into Do (the run argv) and Look (paths read). It seeks the tool_use line
+byte offsets saved in the parse cache instead of re-reading the transcript from the start; the cache
+keeps timestamps and offsets only, so nothing raw is persisted.
 
 ## 3. The draft lifecycle
 

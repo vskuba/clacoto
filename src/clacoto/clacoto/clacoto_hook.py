@@ -63,8 +63,9 @@ answer dropped, one line said in `stderr`. Gates keep waiting — a deny is wort
 * its time is measured; the answer is merged into one JSON (see below). The same numbers land
   in the unified event journal as one `hook.timing` event **by default** (the append costs a
   hundredth of a millisecond, the wall time is unchanged); `CLACOTO_HOOK_TIMING=0` turns the
-  event off, and with `CLACOTO_HOOK_TIMING=1` one `stderr` line lists the per-check
-  milliseconds and the total as well.
+  event off — except when a record check is cut by the ceiling and its answer dropped: that
+  loss always leaves its `hook.timing` record; with `CLACOTO_HOOK_TIMING=1` one `stderr` line
+  lists the per-check milliseconds and the total as well.
 * a check of the `gate` kind that **decided** — denied, allowed, asked, or was released by
   its valve — is journaled as one `gate.decision` event here, in the dispatcher, which is
   the one place seeing every check's raw answer: name, verdict, target (`key` — a written
@@ -273,9 +274,10 @@ CLACOTO_HOOK_TOOL_EVENTS = ('PreToolUse', 'PostToolUse')
 
 # The env of the dispatcher's timing. Unset — the `hook.timing` journal event is written
 # anyway (measured at a hundredth of a millisecond per append, the wall time unchanged);
-# `0` — off entirely, the journal event included; any other value — the same numbers
-# additionally print one `stderr` line. The journal's own kill switches keep governing
-# the write (`TOOL_USAGE_OFF`, the pytest guard).
+# `0` — off entirely, the journal event included — except a record check cut by the wall-time
+# ceiling: a dropped answer always leaves its `hook.timing` record, so the loss is never
+# silent; any other value — the same numbers additionally print one `stderr` line. The
+# journal's own kill switches keep governing the write (`TOOL_USAGE_OFF`, the pytest guard).
 CLACOTO_HOOK_TIMING_ENV = 'CLACOTO_HOOK_TIMING'
 
 # A leading `NAME=value` assignment of a command line: the journal key of a Bash decision
@@ -576,8 +578,9 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None,
             parts = ' '.join(f'{name}={ms:.0f}' for name, ms in sorted(spoken['timings'].items()))
             print(f'clacoto_hook {label}: {parts} total={spoken["total_ms"]:.0f} '
                   f'budget={spoken["budget_ms"]:.0f} ms', file=sys.stderr)
-        if timing != '0':
-            _clacoto_hook_journal_timing(label, data, spoken)         # on by default; `0` — off
+        if timing != '0' or _clacoto_hook_has_drop(spoken):
+            _clacoto_hook_journal_timing(label, data, spoken)         # on by default; `0` — off,
+            # except a dropped answer: the cut must leave a record in the existing journal
         if outcome['answer']:
             print(json.dumps(outcome['answer'], ensure_ascii=False))
         return 0
@@ -718,6 +721,19 @@ def _clacoto_hook_journal_gate(name: str, entry: dict, event: str, kind: str,
         pass
 
 
+def _clacoto_hook_has_drop(outcome: dict) -> bool:
+    """Whether a record check was cut by the wall-time ceiling and its answer dropped.
+
+    Search: record ceiling dropped answer journal record
+
+    The dispatcher already names the cut in `skipped` (`stopped over the N ms ceiling`) and
+    prints it to stderr; this predicate makes the existing `hook.timing` journal record
+    unconditional, so `CLACOTO_HOOK_TIMING=0` cannot turn a lost answer silent.
+    """
+    return any(str(why).startswith('stopped over the ') and 'ceiling' in str(why)
+               for why in ((outcome or {}).get('skipped') or {}).values())
+
+
 def _clacoto_hook_journal_key(data: dict) -> str:
     """What the decision was about: a written path, or a command's first token — its head only.
 
@@ -749,9 +765,9 @@ def _clacoto_hook_journal_timing(target: str, data: dict, outcome: dict) -> None
     What lands: the event target, the per-check milliseconds, the total and the event's
     budget, and who was skipped with why — the record-cap cuts among them. On by default
     (a measured hundredth of a millisecond per append, the wall time unchanged);
-    `CLACOTO_HOOK_TIMING=0` turns the event off — the `stderr` line stays the opt-in half
-    of the flag. The journal's own kill switches (`TOOL_USAGE_OFF`, the pytest guard)
-    keep governing the write.
+    `CLACOTO_HOOK_TIMING=0` turns the event off — except a dropped answer, which always
+    leaves this record; the `stderr` line stays the opt-in half of the flag. The journal's
+    own kill switches (`TOOL_USAGE_OFF`, the pytest guard) keep governing the write.
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append

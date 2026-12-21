@@ -53,6 +53,24 @@ def transcripts(tmp_path, monkeypatch):
     return write
 
 
+def test_refresh_large_transcript_draft(repo, transcripts):
+    """A long real-size transcript still yields the window's Do/Look on cold and warm passes."""
+    rows = [_use('Read', NOW - 9000 + i // 20,
+                 {'file_path': '/p/old-%d.md' % i, 'padding': 'x' * 240})
+            for i in range(4000)]
+    rows += [_use('Bash', NOW - 1990,
+                  {'command': 'cd /x && cct demo_.demo_tool resend 550e8400-e29b-41d4-a716-446655440000'}),
+             _use('Read', NOW - 1985, {'file_path': str(repo / 'README.md')})]
+    path = transcripts('s1', rows)
+    assert os.path.getsize(path) > 500_000
+    events = [_find('resend callback', NOW - 2000, repo), _run('clacoto.demo_.demo_tool', NOW - 1980)]
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 1
+    state = S.outcome_store_local_load(repo, outcome_intent_id('resend callback'))
+    assert state['record']['do'] == ['cct demo_.demo_tool resend <uuid>']
+    assert state['record']['look'] == ['README.md']
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 0    # watermark advanced
+
+
 def test_refresh_used_draft(repo):
     """A found tool that ran → a tool draft, Do names the tool, worked, finalized when the window closed."""
     intent = outcome_intent_id('demo stats')

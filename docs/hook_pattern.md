@@ -130,8 +130,9 @@ The loop: records and gates go first in the table's order, shows last. The **fir
 the gates and shows after it are skipped, the records still run. A check whose `valve` is open
 is skipped **before its module is imported**; a check that falls over prints one line to
 `stderr` and the event goes on. The timings of the run land in the event journal as one
-`hook.timing` event **by default** (`CLACOTO_HOOK_TIMING=0` — off); `CLACOTO_HOOK_TIMING=1`
-also adds the dispatcher's own `stderr` line.
+`hook.timing` event **by default** (`CLACOTO_HOOK_TIMING=0` — off, except a dropped record
+answer still leaves its `hook.timing` record); `CLACOTO_HOOK_TIMING=1` also adds the
+dispatcher's own `stderr` line.
 Whatever the checks said, the process prints **one merged JSON** — contexts and messages
 joined, `PreToolUse` carrying its deny inside `hookSpecificOutput`, the rest top-level — and
 exits 0; the dispatcher's own breakage is silence and 0 too.

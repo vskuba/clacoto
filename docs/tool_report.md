@@ -221,8 +221,9 @@ active days in proportion to the day's tokens; only sessions with a transcript c
 **Search outcomes.** The classifier (`tool_find_outcome`) is read-only: it derives each find's outcome
 from the usage runs (the Tools source) and the transcript's next assistant actions, and persists no
 learned store. It reuses `claude_session_transcript_index` and keeps a transcript **parse cache**
-(`~/.cache/clacoto/stats-outcomes.json`) keyed by device/inode/mtime/size — categories and timestamps
-only, the same discipline as the token cache, so an unchanged transcript is not read again. A Bash
+(`~/.cache/clacoto/stats-outcomes.json`) keyed by device/inode/mtime/size — categories, timestamps
+and tool_use line byte offsets only, the same discipline as the token cache, so an unchanged
+transcript is not read again; window actions seek those offsets rather than rereading the file. A Bash
 command is inspected only to tell cct/clacoto and dsh-board from ordinary shell work; the command text
 is never stored. Only the sessions that have a find are read.
 

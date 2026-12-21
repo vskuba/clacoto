@@ -270,6 +270,46 @@ def test_actions_no_transcript_empty(tmp_path):
     assert end == NOW - 3600 + O.TOOL_FIND_OUTCOME_GAP_MIN * 60
     assert actions == []
 
+def test_actions_large_transcript_reads_incrementally(transcripts, tmp_path, monkeypatch):
+    """A long transcript is parsed once into saved offsets; a warm window/appended line is not
+    re-read from byte zero and still returns the tool_use inputs in memory only."""
+    rows = [_use('Read', NOW - 9000 + i // 20,
+                 {'file_path': '/p/old-%d.md' % i, 'padding': 'x' * 240})
+            for i in range(4000)]
+    rows += [_use('Read', NOW - 3500, {'file_path': '/p/a.md'}),
+             _use('Edit', NOW - 3400, {'file_path': '/p/b.py'})]
+    path = transcripts('s1', rows)
+    cache = str(tmp_path / 'outcomes.json')
+    find = _find('q', [], NOW - 3600)
+    O.tool_find_outcome_collect([find], cache_path=cache)
+    state = json.loads(open(cache, encoding='utf-8').read())[path]
+    assert state['offset'] == os.path.getsize(path) > 500_000
+    assert len(state['tool_lines']) == len(rows)               # timestamps + offsets, no inputs
+    assert '/p/a.md' not in open(cache, encoding='utf-8').read()
+
+    starts = []
+    real_scan = O._outcome_scan
+
+    def _scan(path_arg, start, prior):
+        starts.append(start)
+        return real_scan(path_arg, start, prior)
+
+    monkeypatch.setattr(O, '_outcome_scan', _scan)
+    end, actions = O.tool_find_outcome_actions(find, [find], cache_path=cache)
+    assert starts == []                                        # unchanged: no scan at all
+    assert [name for _t, name, _inp in actions] == ['Read', 'Edit']
+    assert actions[0][2]['file_path'] == '/p/a.md'
+
+    second = _find('new q', [], NOW - 300)
+    append = _use('Read', NOW - 200, {'file_path': '/p/new.md'})
+    before = state['offset']
+    with open(path, 'ab') as out:
+        out.write((json.dumps(append) + '\n').encode('utf-8'))
+    os.utime(path, (NOW + 1, NOW + 1))
+    end, actions = O.tool_find_outcome_actions(second, [find, second], cache_path=cache)
+    assert starts == [before]                                  # only the appended bytes were scanned
+    assert [inp['file_path'] for _t, _n, inp in actions] == ['/p/new.md']
+
 
 def _ts(epoch):
     return datetime.fromtimestamp(epoch, timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')

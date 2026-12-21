@@ -250,12 +250,17 @@ def _clacoto_retro_channels_get() -> list:
     return list(rows)
 
 
-def _clacoto_retro_channel_command_match(command: str, tool: str = 'Bash') -> bool:
-    """Whether a shell command belongs to an owner or extension retro channel."""
+def _clacoto_retro_channel_command_match(command: str, tool: str = 'Bash', channels=None) -> bool:
+    """Whether a shell command belongs to an owner or extension retro channel.
+
+    `channels` is an already-resolved channel list for callers scanning many commands at once
+    (a transcript scan resolves the sources once, not once per command); None resolves now.
+    """
     text = str(command or '')
     if not text:
         return False
-    for channel in _clacoto_retro_channels_get():
+    rows = _clacoto_retro_channels_get() if channels is None else channels
+    for channel in rows:
         if str(channel.get('tool') or '').lower() != str(tool or '').lower():
             continue
         if config_retro_channel_match(channel, 'out', tool, text) \

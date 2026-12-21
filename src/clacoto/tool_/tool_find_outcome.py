@@ -23,17 +23,19 @@ cannot prove it (the run may be unrelated orchestrator work), so it is shown gre
 This module is read-only: it classifies outcomes from the journal/usage events and the transcripts
 and persists NO learned store. The only file it writes is a transcript parse cache keyed by each
 file's device/inode/mtime/size (the discipline of `tool_stats_tokens`), so an unchanged transcript is
-not read again — that cache holds categories and timestamps, never a learned outcome.
+not read again — that cache holds categories, timestamps and the byte offsets of tool_use lines,
+never a learned outcome or a tool input.
 
 `tool_find_outcome_actions` reads one find's window a second way — the tool_use actions themselves
 (name + input, in memory only) — the raw material the outcome draft (`tool_.outcome.outcome_draft`)
 masks into Do/Look before anything is stored. The classification stays here, one source of truth.
 
-Privacy: only the category, the tool names and the timestamps leave this module in the persisted
-cache. A Bash command is inspected to tell cct/clacoto and a configured subagent command from ordinary shell work, but
-only the resulting category is cached — never a command body, a file content or a transcript text.
-The window-actions reader returns inputs in memory only; its caller masks values to placeholders
-before any storage (design P6, `docs/search_memory.md`).
+Privacy: only the category, the tool names, the timestamps and the tool_use line byte offsets leave
+this module in the persisted cache. A Bash command is inspected to tell cct/clacoto and a configured
+subagent command from ordinary shell work, but only the resulting category is cached — never a
+command body, a file content or a transcript text. The window-actions reader seeks the cached
+offsets and returns the typed inputs in memory only; its caller masks values to placeholders before
+any storage (design P6, `docs/search_memory.md`).
 
 Self-contained: the classification, the kinds and the transcript action reader live here so the
 stats search log (and, later, the search itself) import one source of truth.
@@ -46,7 +48,8 @@ from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import (claude_session_transcript_index,
                                                                claude_session_transcript_path)
-from clacoto.clacoto.clacoto_retro import _clacoto_retro_channel_command_match
+from clacoto.clacoto.clacoto_retro import (
+    _clacoto_retro_channel_command_match, _clacoto_retro_channels_get)
 from clacoto.tool_.tool_stats_time import tool_stats_time_cls_head
 from clacoto.tool_.tool_usage import tool_usage_name_key
 
@@ -66,6 +69,9 @@ TOOL_FIND_OUTCOME_AFFINITY_HITS = 3
 TOOL_FIND_OUTCOME_CACHE = '~/.cache/clacoto/stats-outcomes.json'
 # Bound the cached actions per transcript so a long session cannot grow the cache without limit.
 TOOL_FIND_OUTCOME_ACTIONS_CAP = 4000
+# Bound the cached tool-use line offsets too: the offsets are small, but a long session still must
+# not grow the cache without a ceiling. Only timestamps/offsets are kept, never a tool input.
+TOOL_FIND_OUTCOME_TOOL_LINES_CAP = 20000
 # Bytes hashed at the start and at the cached offset to tell an append from a rewrite.
 _OUTCOME_FINGERPRINT_BYTES = 256
 
@@ -124,20 +130,24 @@ def tool_find_outcome_collect(events: list, since: float = 0.0, cache_path: str 
     return {id(event): _outcome_classify(event, runs_by, finds_by, actions, gap) for event in finds}
 
 
-def tool_find_outcome_actions(find: dict, events: list) -> tuple:
+def tool_find_outcome_actions(find: dict, events: list, cache_path: str = '') -> tuple:
     """One find's window end and its tool_use actions — the outcome draft's raw material.
 
     Search: window actions of a find, tool_use inputs after a search, the draft Do Look source.
 
     The window is the classifier's own (`_outcome_end`: the next find of the session or the gap).
     The actions are the assistant tool_use blocks inside it as ``(epoch, name, input)`` — Read
-    paths for Look, Bash commands for the Do argv. Returned IN MEMORY ONLY: nothing is cached or
-    persisted here; the caller (`tool_.outcome.outcome_draft`) masks values to placeholders before
-    any storage (design P6). Failure-soft: an unreadable transcript contributes no actions.
+    paths for Look, Bash commands for the Do argv. The typed inputs are assembled in memory from
+    the transcript lines the parse cache points at (timestamps + byte offsets only are persisted;
+    never a name input, command body or transcript text), and an unchanged/appended transcript is
+    not re-read from byte zero: the saved offset advances past the lines already consumed. The
+    caller (`tool_.outcome.outcome_draft`) masks values to placeholders before any storage
+    (design P6). Failure-soft: an unreadable transcript contributes no actions.
 
     Args:
         find: the find event whose window is read.
         events: the live usage events (the next find of the session cuts the window).
+        cache_path: the transcript parse cache file; empty — the default layout.
 
     Returns:
         (end, actions): the window end epoch and the sorted, capped action list.
@@ -152,22 +162,40 @@ def tool_find_outcome_actions(find: dict, events: list) -> tuple:
     for rows in finds_by.values():
         rows.sort()
     end = _outcome_end(moment, finds_by, session, gap)
-    actions: list = []
     path = claude_session_transcript_path(session, str(find.get('cwd') or ''))
     if not path:
         path = claude_session_transcript_index().get(session, '')
     if not path:
-        return end, actions
+        return end, []
+    cache = _outcome_cache_load(cache_path)
+    state, changed = _outcome_cached_state(cache, path)
+    if changed:
+        _outcome_cache_save(cache, cache_path)
+    if not state:
+        return end, []
+    rows = [(float(t), int(off)) for t, off in (state.get('tool_lines') or [])
+            if moment < float(t) <= end]
+    if not rows:
+        return end, []
+    actions = _outcome_actions_from_offsets(path, rows, moment, end)
+    return end, actions
+
+
+def _outcome_actions_from_offsets(path: str, rows: list, moment: float, end: float) -> list:
+    """Read only the cached assistant lines of the window; parse their tool_use blocks in memory."""
+    actions: list = []
     try:
-        with open(path, encoding='utf-8') as handle:
-            for line in handle:
-                if '"tool_use"' not in line:
-                    continue
+        with open(path, 'rb') as handle:
+            for offset in sorted({int(off) for _t, off in rows}):
+                handle.seek(offset)
+                line = handle.readline()
+                if not line.endswith(b'\n'):
+                    continue                              # incomplete line: not consumed yet
                 try:
-                    entry = json.loads(line)
-                except ValueError:
+                    entry = json.loads(line.decode('utf-8'))
+                except (ValueError, UnicodeDecodeError):
                     continue
-                if entry.get('type') != 'assistant':
+                if not isinstance(entry, dict) or entry.get('type') != 'assistant':
                     continue
                 stamp = _outcome_stamp(entry.get('timestamp'))
                 if not stamp or not moment < stamp <= end:
@@ -182,7 +210,7 @@ def tool_find_outcome_actions(find: dict, events: list) -> tuple:
     except OSError:
         pass
     actions.sort(key=lambda row: row[0])
-    return end, actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:]
+    return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:]
 
 
 def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict, gap: float) -> dict:
@@ -260,17 +288,9 @@ def _outcome_actions(sessions: set, since: float, cache_path: str) -> dict:
         path = index.get(sid)
         if not path:
             continue
-        try:
-            info = os.stat(path)
-        except OSError:
+        state, _changed = _outcome_cached_state(cache, path)
+        if not state:
             continue
-        state = cache.get(path) or {}
-        unchanged = (state.get('dev') == info.st_dev and state.get('ino') == info.st_ino
-                     and state.get('mtime') == info.st_mtime and state.get('size') == info.st_size
-                     and isinstance(state.get('actions'), list))
-        if not unchanged:
-            state = _outcome_cache_read(path, info, state)
-            cache[path] = state
         rows = [(float(t), str(c)) for t, c in state['actions'] if not since or float(t) >= since]
         if rows:
             out[sid] = rows
@@ -278,6 +298,29 @@ def _outcome_actions(sessions: set, since: float, cache_path: str) -> dict:
     cache = {path: state for path, state in cache.items() if path in live}
     _outcome_cache_save(cache, cache_path)
     return out
+
+
+def _outcome_cached_state(cache: dict, path: str) -> tuple:
+    """The cached parse state of one transcript, refreshed only for appended/new bytes.
+
+    Returns (state, changed): a missing/unreadable file gives ({}, False); an unchanged file
+    reuses its cached actions and tool-line offsets; an append scans only the bytes past the
+    saved offset; a rewrite/truncation falls back to a full read.
+    """
+    try:
+        info = os.stat(path)
+    except OSError:
+        return {}, False
+    state = cache.get(path) or {}
+    unchanged = (state.get('dev') == info.st_dev and state.get('ino') == info.st_ino
+                 and state.get('mtime') == info.st_mtime and state.get('size') == info.st_size
+                 and isinstance(state.get('actions'), list)
+                 and isinstance(state.get('tool_lines'), list))
+    if unchanged:
+        return state, False
+    state = _outcome_cache_read(path, info, state)
+    cache[path] = state
+    return state, True
 
 
 def _outcome_cache_read(path: str, info, old: dict) -> dict:
@@ -293,14 +336,17 @@ def _outcome_cache_read(path: str, info, old: dict) -> dict:
         and old.get('dev') == info.st_dev and old.get('ino') == info.st_ino
         and isinstance(offset, int) and 0 < offset <= info.st_size
         and isinstance(old.get('actions'), list)
+        and isinstance(old.get('tool_lines'), list)
         and _outcome_append_matches(path, offset, old.get('head'), old.get('tail'))
     )
     start = offset if can_append else 0
     prior = old.get('actions') if can_append else []
-    actions, new_offset, head, tail = _outcome_scan(path, start, prior)
+    actions, new_offset, head, tail, new_lines = _outcome_scan(path, start, prior)
+    lines = (list(old.get('tool_lines') or []) if can_append else []) + list(new_lines)
+    lines.sort(key=lambda row: row[0])
     return {'v': 2, 'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime,
             'size': info.st_size, 'offset': new_offset, 'head': head, 'tail': tail,
-            'actions': actions}
+            'actions': actions, 'tool_lines': lines[-TOOL_FIND_OUTCOME_TOOL_LINES_CAP:]}
 
 
 def _outcome_append_matches(path: str, offset: int, head: str | None, tail: str | None) -> bool:
@@ -322,13 +368,17 @@ def _outcome_append_matches(path: str, offset: int, head: str | None, tail: str 
 
 
 def _outcome_scan(path: str, start: int, prior: list) -> tuple:
-    """Read complete lines from ``start``; answer (actions, offset, head, tail) with categories only.
+    """Read complete lines from ``start``; answer (actions, offset, head, tail, tool_lines).
 
-    A trailing line without a newline is left for the next read: the new offset points at its first
-    byte, so a later append completes it without duplicating or losing it.
+    The actions are categories only; `tool_lines` is the byte offset of each assistant line with a
+    tool_use block paired with its timestamp — never a tool input. A trailing line without a
+    newline is left for the next read: the new offset points at its first byte, so a later append
+    completes it without duplicating or losing it.
     """
     actions = list(prior)
+    tool_lines: list = []
     offset = start
+    channels = _outcome_retro_channels_get()
     try:
         with open(path, 'rb') as handle:
             handle.seek(start)
@@ -341,15 +391,25 @@ def _outcome_scan(path: str, start: int, prior: list) -> tuple:
                     offset = line_start
                     break
                 offset = handle.tell()
-                _outcome_consume_line(line, actions)
+                _outcome_consume_line(line, actions, tool_lines, line_start, channels)
             head = _outcome_fingerprint(handle, 0, min(_OUTCOME_FINGERPRINT_BYTES, offset))
             tail = _outcome_fingerprint(
                 handle, max(0, offset - _OUTCOME_FINGERPRINT_BYTES),
                 min(_OUTCOME_FINGERPRINT_BYTES, offset))
     except OSError:
-        return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:], start, '', ''
+        return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:], start, '', '', []
     actions.sort(key=lambda row: row[0])
-    return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:], offset, head, tail
+    tool_lines.sort(key=lambda row: row[0])
+    return (actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:], offset, head, tail,
+            tool_lines[-TOOL_FIND_OUTCOME_TOOL_LINES_CAP:])
+
+
+def _outcome_retro_channels_get() -> list:
+    """Resolve the retro channel rows once per transcript scan (failed resolution — empty)."""
+    try:
+        return list(_clacoto_retro_channels_get())
+    except Exception:                                  # noqa: BLE001 — matching is failure-soft
+        return []
 
 
 def _outcome_fingerprint(handle, start: int, length: int) -> str:
@@ -358,9 +418,16 @@ def _outcome_fingerprint(handle, start: int, length: int) -> str:
     return hashlib.sha256(handle.read(max(0, length))).hexdigest()
 
 
-def _outcome_consume_line(line: bytes, actions: list) -> None:
-    """Append one complete transcript line's category actions; malformed/non-assistant lines drop."""
+def _outcome_consume_line(line: bytes, actions: list, tool_lines: list = None,
+                          offset: int = 0, channels: list = None) -> None:
+    """Append one complete transcript line's category actions; malformed/non-assistant lines drop.
+
+    An assistant line with a tool_use block also records its timestamp and byte offset in
+    `tool_lines` (the window-actions reader seeks there instead of re-reading the file).
+    """
     if b'"tool_use"' not in line and b'"text"' not in line:
+        return
+    if b'assistant' not in line:
         return
     try:
         entry = json.loads(line.decode('utf-8'))
@@ -374,30 +441,35 @@ def _outcome_consume_line(line: bytes, actions: list) -> None:
     content = (entry.get('message') or {}).get('content')
     if not isinstance(content, list):
         return
+    saw_tool = False
     for block in content:
         if not isinstance(block, dict):
             continue
         if block.get('type') == 'tool_use':
+            saw_tool = True
             cat = _outcome_tool_category(str(block.get('name') or ''),
-                                         block.get('input') or {})
+                                         block.get('input') or {}, channels=channels)
             if cat:
                 actions.append((moment, cat))
         elif block.get('type') == 'text' and str(block.get('text') or '').strip():
             actions.append((moment, 'text'))
+    if saw_tool and tool_lines is not None:
+        tool_lines.append([moment, int(offset)])
 
 
 def _outcome_read(path: str) -> list:
     """Read one transcript's assistant actions as ``[(epoch, category), …]``; categories only, no text."""
-    actions, _offset, _head, _tail = _outcome_scan(path, 0, [])
+    actions, _offset, _head, _tail, _lines = _outcome_scan(path, 0, [])
     return actions
 
 
-def _outcome_tool_category(name: str, tool_input: dict) -> str:
+def _outcome_tool_category(name: str, tool_input: dict, channels: list = None) -> str:
     """An assistant tool_use → its outcome category, or '' for a read-only/other tool that solves nothing.
 
     A Bash command is inspected only to classify it: a configured subagent channel → a subagent,
     a cct/clacoto invocation → '' (a tool run, journaled elsewhere), anything else → shell. The
-    command text is never stored.
+    command text is never stored. `channels` is the already-resolved retro channel list of a
+    transcript scan (None resolves it for a one-off call).
     """
     if name in _OUTCOME_CODE_TOOLS:
         return 'code'
@@ -407,7 +479,7 @@ def _outcome_tool_category(name: str, tool_input: dict) -> str:
         return 'agent'
     if name == 'Bash':
         command = tool_stats_time_cls_head(tool_input)
-        if _clacoto_retro_channel_command_match(command):
+        if _clacoto_retro_channel_command_match(command, channels=channels):
             return 'agent'
         if _outcome_is_clacoto_command(command):
             return ''
