@@ -32,16 +32,14 @@
 #
 # Interpreter: the userConfig answer `python` (CLAUDE_PLUGIN_OPTION_PYTHON) or legacy
 # env (CLACOTO_PLUGIN_PYTHON, CLACOTO_PYTHON, the former PROJECT_AI_PYTHON), then the
-# project's .venv on the way up, then the plugin venv in the data directory
-# (${CLAUDE_PLUGIN_DATA} exists only for hook processes, so plus the exact data directory of
-# this plugin, then a glob by directory name), otherwise python3 — search runs on plain
-# python3, dependencies are needed only by the tools themselves. An answer from the
-# environment outranks the layer's own console script outside a project (case 3): a caller
-# that pinned an interpreter wants this code to run on it. The 2b fallback runs the layer
-# against the root with an interpreter that imports `clacoto_tools` for that layer: the
-# matching plugin data venv is preferred, then the layer checkout's own `.venv`; every
-# candidate is probed (once per run) and none, including bare python3, is used when the
-# probe fails — the entry exits 2 with one install hint instead of a traceback.
+# matching plugin venv in the data directory (${CLAUDE_PLUGIN_DATA} exists only for hook
+# processes, so plus the exact data directory of this plugin, then a glob by directory name),
+# the layer checkout's own .venv, the project's .venv on the way up, otherwise python3.
+# Every candidate is probed once per run for `import clacoto_tools` with the layer it runs on
+# the path. An environment answer that fails the probe is reported with one note and skipped;
+# no candidate, bare python3 included, is used when the probe fails, and none at all exits 2
+# with one install hint instead of a traceback. An answer from the environment still outranks
+# the layer's own console script outside a project (case 3) when it passes the probe.
 #
 # The layer: when this entry runs from a plugin cache directory, it follows the enabled
 # `installPath` of its plugin in `installed_plugins.json` instead of answering from whichever
@@ -140,9 +138,9 @@ cct_plugin_venv_sync() {
 }
 
 cct_plugin_name() {
-    local name
+    local layer="${1:-$PLUGIN}" name
     name=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-        "$PLUGIN/.claude-plugin/plugin.json" 2>/dev/null | head -n 1) || true
+        "$layer/.claude-plugin/plugin.json" 2>/dev/null | head -n 1) || true
     printf '%s\n' "${name:-clacoto}"
 }
 
@@ -151,7 +149,7 @@ cct_plugin_name() {
 declare -A CCT_PYTHON_PROBED=()
 
 cct_python_fits() {
-    local py="$1" key path
+    local py="$1" key path prefix
     key="$py"
     if [ "${CCT_PYTHON_PROBED[$key]+x}" = x ]; then
         [ "${CCT_PYTHON_PROBED[$key]}" = 1 ]
@@ -161,12 +159,16 @@ cct_python_fits() {
         CCT_PYTHON_PROBED[$key]=0
         return 1
     fi
-    if [ -d "$PLUGIN/src/clacoto" ]; then
-        path="$PROOT/.clacoto/tools:$PLUGIN:$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts${PYTHONPATH:+:$PYTHONPATH}"
-    else
-        path="$PROOT/.clacoto/tools:$PLUGIN:$PLUGIN/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
+    prefix=""
+    if [ -n "$PROOT" ]; then
+        prefix="$PROOT/.clacoto/tools:"
     fi
-    if PYTHONPATH="$path" CLACOTO_PATH_ROOT="$PLUGIN" \
+    if [ -d "$LAYER/src/clacoto" ]; then
+        path="${prefix}$LAYER:$LAYER/src:$LAYER/hooks:$LAYER/scripts${PYTHONPATH:+:$PYTHONPATH}"
+    else
+        path="${prefix}$LAYER:$LAYER/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
+    fi
+    if PYTHONPATH="$path" CLACOTO_PATH_ROOT="$LAYER" \
             "$py" -c "import clacoto_tools" >/dev/null 2>&1; then
         CCT_PYTHON_PROBED[$key]=1
         return 0
@@ -175,35 +177,41 @@ cct_python_fits() {
     return 1
 }
 
-# The 2b fallback interpreter: an explicit answer, the plugin data venv matching this layer
-# (exact name, then the layer's marketplace, then the name glob), the layer checkout's own
-# .venv, the project's .venv, and finally python3 — every one probed. No fit — empty result.
-cct_pick_fallback_python() {
+# The interpreter for every case: an explicit environment answer, the plugin data venv
+# matching the active layer (exact name, then the layer's marketplace, then the name glob),
+# the layer checkout's own .venv, the project's .venv, and finally python3 — every one probed.
+# The first environment answer that fails the probe is remembered for the one stderr note.
+CCT_BAD_ENV=""
+CCT_PICKED=""
+cct_pick_python() {
     local name data base market cand resolved
     local -a candidates=()
     for cand in "${CLAUDE_PLUGIN_OPTION_PYTHON:-}" "${CLACOTO_PLUGIN_PYTHON:-}" \
                 "${CLACOTO_PYTHON:-}" "${PROJECT_AI_PYTHON:-}"; do
         [ -n "$cand" ] || continue
         if cct_python_fits "$cand"; then
-            printf '%s' "$cand"
+            CCT_PICKED="$cand"
             return 0
         fi
+        if [ -z "$CCT_BAD_ENV" ]; then
+            CCT_BAD_ENV="$cand"
+        fi
     done
-    name=$(cct_plugin_name)
+    name=$(cct_plugin_name "$LAYER")
     data="${CLAUDE_PLUGIN_DATA:-}"
     if [ -n "$data" ]; then
         for cand in "$data/venv/bin/python" "$data/venv/bin/python3"; do
             if cct_python_fits "$cand"; then
-                printf '%s' "$cand"
+                CCT_PICKED="$cand"
                 return 0
             fi
         done
     fi
     base="${HOME:-}/.claude/plugins/data"
     market=""
-    case "$PLUGIN" in
+    case "$LAYER" in
         */plugins/cache/*/*/*)
-            market=$(basename "$(dirname "$(dirname "$PLUGIN")")")
+            market=$(basename "$(dirname "$(dirname "$LAYER")")")
             ;;
     esac
     if [ -n "$market" ]; then
@@ -214,26 +222,34 @@ cct_pick_fallback_python() {
                  "$base/$name/venv/bin/python" "$base/$name/venv/bin/python3")
     for cand in "${candidates[@]}"; do
         if cct_python_fits "$cand"; then
-            printf '%s' "$cand"
+            CCT_PICKED="$cand"
             return 0
         fi
     done
     for cand in "$base/$name"-*/venv/bin/python "$base/$name"-*/venv/bin/python3; do
         [ -e "$cand" ] || continue
         if cct_python_fits "$cand"; then
-            printf '%s' "$cand"
+            CCT_PICKED="$cand"
             return 0
         fi
     done
-    for cand in "$PLUGIN/.venv/bin/python" "$PLUGIN/.venv/bin/python3"; do
+    for cand in "$LAYER/.venv/bin/python" "$LAYER/.venv/bin/python3"; do
         if cct_python_fits "$cand"; then
-            printf '%s' "$cand"
+            CCT_PICKED="$cand"
             return 0
         fi
     done
+    if [ "$PLUGIN" != "$LAYER" ]; then
+        for cand in "$PLUGIN/.venv/bin/python" "$PLUGIN/.venv/bin/python3"; do
+            if cct_python_fits "$cand"; then
+                CCT_PICKED="$cand"
+                return 0
+            fi
+        done
+    fi
     if [ -n "$VENV" ]; then
         if cct_python_fits "$VENV"; then
-            printf '%s' "$VENV"
+            CCT_PICKED="$VENV"
             return 0
         fi
     fi
@@ -241,7 +257,7 @@ cct_pick_fallback_python() {
         resolved=$(command -v "$cand" 2>/dev/null || true)
         [ -n "$resolved" ] || continue
         if cct_python_fits "$resolved"; then
-            printf '%s' "$resolved"
+            CCT_PICKED="$resolved"
             return 0
         fi
     done
@@ -310,29 +326,26 @@ if [ -z "$PROOT" ] && [ -z "${CLAUDE_PLUGIN_OPTION_PYTHON:-${CLACOTO_PLUGIN_PYTH
     fi
 fi
 
-if [ -n "$PIP_FALLBACK" ]; then
-    if ! PY=$(cct_pick_fallback_python); then
-        if [ -f "$PROOT/requirements-clacoto.txt" ]; then
-            echo "cct: $PROOT has no .venv/bin/cct and no Python imports clacoto_tools — install the pip layer: $PROOT/.venv/bin/pip install -r requirements-clacoto.txt" >&2
-        else
-            echo "cct: $PROOT has no .venv/bin/cct and no Python imports clacoto_tools — install the layer: cd $PLUGIN && python3 -m venv .venv && .venv/bin/pip install -e ." >&2
-        fi
-        exit 2
-    fi
-    [ -n "$PIP_HINT" ] && printf '%s\n' "$PIP_HINT" >&2
+if [ -n "$PROOT" ]; then
+    [ -d "$CORE" ] || CORE="$PLUGIN"
+    LAYER="$(readlink -f "$CORE" 2>/dev/null || printf '%s' "$CORE")"
 else
-    PY="${CLAUDE_PLUGIN_OPTION_PYTHON:-${CLACOTO_PLUGIN_PYTHON:-${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}}}"
-    [ -n "$PY" ] || PY="$VENV"
-    if [ -z "$PY" ]; then
-        [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ -x "$CLAUDE_PLUGIN_DATA/venv/bin/python" ] \
-            && PY="$CLAUDE_PLUGIN_DATA/venv/bin/python"
+    LAYER="$PLUGIN"
+fi
+if ! cct_pick_python; then
+    if [ -n "$PIP_FALLBACK" ] && [ -f "$PROOT/requirements-clacoto.txt" ]; then
+        echo "cct: $PROOT has no .venv/bin/cct and no Python imports clacoto_tools — install the pip layer: $PROOT/.venv/bin/pip install -r requirements-clacoto.txt" >&2
+    else
+        echo "cct: no Python imports clacoto_tools for $LAYER — install the layer: cd $LAYER && python3 -m venv .venv && .venv/bin/pip install -e ." >&2
     fi
-    if [ -z "$PY" ]; then
-        for c in "$HOME"/.claude/plugins/data/clacoto*/venv/bin/python; do
-            [ -x "$c" ] && PY=$c && break
-        done
-    fi
-    [ -n "$PY" ] || PY=python3
+    exit 2
+fi
+PY="$CCT_PICKED"
+if [ -n "$CCT_BAD_ENV" ] && [ "$CCT_BAD_ENV" != "$PY" ]; then
+    printf 'cct: the configured python %s cannot import clacoto_tools — using %s; clear the plugin'\''s `python` option or point it at a venv with the layer\n' "$CCT_BAD_ENV" "$PY" >&2
+fi
+if [ -n "$PIP_FALLBACK" ] && [ -n "$PIP_HINT" ]; then
+    printf '%s\n' "$PIP_HINT" >&2
 fi
 if [ -n "$PROOT" ]; then                 # project: its own tools first, the layer is the base
     [ -d "$CORE" ] || CORE="$PLUGIN"     # a transition project without .clacoto/core: take the layer from the plugin

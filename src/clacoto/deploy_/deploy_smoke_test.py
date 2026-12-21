@@ -403,6 +403,82 @@ def test_stale_plugin_cache_entry_hands_over_to_the_enabled_install(tmp_path):
     assert done.stdout.split() == ['NEW_LAYER', 'find', 'hello']
 
 
+def test_configured_env_python_without_tools_is_skipped_in_a_pip_project(tmp_path):
+    """The userConfig python that cannot import the tools is skipped, with one note, in a pip project."""
+    home = tmp_path / 'home'
+    layer = _fake_layer(tmp_path, 'demo-plugin')
+    data = home / '.claude' / 'plugins' / 'data'
+    good = _fake_python(data / 'demo-plugin-demo-plugin' / 'venv' / 'bin' / 'python', 'DATA')
+    bad = _fake_python(tmp_path / 'bad-env-python', 'ENV', probe_ok=False)
+
+    done = _cct(layer / 'bin' / 'cct', ['find', 'hello'], _pip_project(tmp_path), home,
+                python=None, env={'CLAUDE_PLUGIN_OPTION_PYTHON': bad})
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith('DATA ')
+    assert done.stderr.count('the configured python') == 1, done.stderr
+    assert str(bad) in done.stderr and str(good) in done.stderr
+    assert "clear the plugin's `python` option" in done.stderr
+
+
+def test_configured_env_python_without_tools_is_skipped_in_a_submodule_project(tmp_path):
+    """The same probe in case 2a: the bad env answer falls to the project layer's own .venv."""
+    home = tmp_path / 'home'
+    layer = _fake_layer(tmp_path, 'demo-plugin')
+    project = tmp_path / 'project'
+    (project / '.clacoto' / 'tools').mkdir(parents=True)
+    (project / '.clacoto' / 'core').symlink_to(layer, target_is_directory=True)
+    good = _fake_python(layer / '.venv' / 'bin' / 'python', 'LAYER')
+    bad = _fake_python(tmp_path / 'bad-env-python', 'ENV', probe_ok=False)
+
+    done = _cct(layer / 'bin' / 'cct', ['find', 'hello'], project, home,
+                python=None, env={'CLAUDE_PLUGIN_OPTION_PYTHON': bad})
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith('LAYER ')
+    assert done.stderr.count('the configured python') == 1, done.stderr
+    assert str(bad) in done.stderr and str(good) in done.stderr
+    assert 'No module named' not in done.stderr
+
+
+def test_configured_env_python_without_tools_uses_checkout_venv_in_case_three(tmp_path):
+    """No project: a bad env answer falls to the checkout's .venv python in place, with no console script."""
+    home = tmp_path / 'home'
+    layer = _fake_layer(tmp_path, 'demo-plugin')
+    good = _fake_python(layer / '.venv' / 'bin' / 'python', 'CHECKOUT')
+    (tmp_path / 'nowhere').mkdir()
+    bad = _fake_python(tmp_path / 'bad-env-python', 'ENV', probe_ok=False)
+
+    assert not (layer / '.venv' / 'bin' / 'cct').exists()
+    done = _cct(layer / 'bin' / 'cct', ['find', 'hello'], tmp_path / 'nowhere', home,
+                python=None, env={'CLAUDE_PLUGIN_OPTION_PYTHON': bad})
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith('CHECKOUT ')
+    assert done.stderr.count('the configured python') == 1, done.stderr
+    assert str(bad) in done.stderr and str(good) in done.stderr
+    assert 'No module named' not in done.stderr
+
+
+def test_configured_env_python_without_tools_and_no_candidate_exits_two_with_one_line(tmp_path):
+    """No interpreter passes anywhere: exit 2 with one install line and no configured-python note."""
+    home = tmp_path / 'home'
+    layer = _fake_layer(tmp_path, 'demo-plugin')
+    (tmp_path / 'nowhere').mkdir()
+    bad = _fake_python(tmp_path / 'bad-env-python', 'ENV', probe_ok=False)
+
+    done = _cct(layer / 'bin' / 'cct', ['find', 'hello'], tmp_path / 'nowhere', home,
+                python=None, env={'CLAUDE_PLUGIN_OPTION_PYTHON': bad})
+
+    assert done.returncode == 2, done.stderr
+    lines = [line for line in done.stderr.splitlines() if line.strip()]
+    assert len(lines) == 1, done.stderr
+    assert 'install' in lines[0].lower()
+    assert 'the configured python' not in done.stderr
+    assert 'Traceback (most recent call last)' not in done.stderr
+    assert 'No module named' not in done.stderr
+
+
 # ————— internals —————
 
 def _pip_project(tmp_path):
@@ -442,14 +518,16 @@ def _bin_cct(args, cwd, home):
     return _cct(REPO / 'bin' / 'cct', args, cwd, home)
 
 
-def _cct(entry, args, cwd, home, python=sys.executable):
+def _cct(entry, args, cwd, home, python=sys.executable, env=None):
     """Any entry point, run the way the machine runs it: an empty environment, an interpreter by hand.
 
     `python=None` pins nothing — that is how a person on a bare machine calls `cct`, and the only
-    way to see which interpreter the entry chose.
+    way to see which interpreter the entry chose. Extra `env` entries model inherited configuration.
     """
-    env = {'HOME': str(home), 'PATH': '/usr/bin:/bin'}
+    child = {'HOME': str(home), 'PATH': '/usr/bin:/bin'}
     if python:
-        env['CLACOTO_PYTHON'] = str(python)
-    return subprocess.run(['bash', str(entry), *args], cwd=str(cwd), env=env,
+        child['CLACOTO_PYTHON'] = str(python)
+    if env:
+        child.update({str(key): str(value) for key, value in env.items()})
+    return subprocess.run(['bash', str(entry), *args], cwd=str(cwd), env=child,
                           capture_output=True, text=True, timeout=120)

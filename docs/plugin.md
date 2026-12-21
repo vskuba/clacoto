@@ -35,11 +35,14 @@ project; with `tools/` but no `core` (the pip layout) it execs the project's own
 `<root>/.venv/bin/cct`, same args and cwd; without any project — a search over the layer's
 universal tools from the plugin's directory. A pip project without that console script still
 runs the plugin's layer against the root, but only on an interpreter that imports
-`clacoto_tools` for that layer: the matching plugin data-directory venv is preferred, then the
-layer checkout's own `.venv`; every candidate is probed once per run, bare `python3` included,
-and when none imports the tools the entry exits 2 with one install line on stderr instead of a
-traceback. When this entry runs from a plugin cache directory, it follows the `installPath` of
-its plugin in `~/.claude/plugins/installed_plugins.json` — a stale cache directory left on a
+`clacoto_tools` for that layer. The same probe applies to an interpreter named by the
+environment in every case: when the configured python cannot import the tools, the entry prints
+one note, skips it, and continues down the candidate list — the matching plugin data-directory
+venv, the layer checkout's own `.venv`, the project's `.venv`, then `python3`. Every candidate
+is probed once per run, and when none imports the tools the entry exits 2 with one install line
+on stderr instead of a traceback. When this entry runs from a plugin cache directory, it follows
+the `installPath` of its plugin in `~/.claude/plugins/installed_plugins.json` — a stale cache
+directory left on a
 session's PATH does not answer with its old layer; a checkout always answers for itself.
 
 ## There is no doubled gate
@@ -81,9 +84,11 @@ the exact fix command (`<venv>/bin/python -m pip install -r requirements-pinned.
 a traceback, and does not retry on every call for the same plugin version. The interpreter is
 chosen the same way everywhere:
 the `python` userConfig (`CLAUDE_PLUGIN_OPTION_PYTHON`) → `CLACOTO_PYTHON` → the project's `.venv` →
-the plugin's venv → python3. The pip fallback (no `.clacoto/core`, no project console script)
-probes for `clacoto_tools` and takes the plugin data-directory venv matching the layer, then
-the layer checkout's `.venv`; python3 is used only when the same probe passes.
+the plugin's venv → python3. The entry point `bin/cct` probes every candidate for
+`clacoto_tools` with the layer it runs on the path, in every project layout: an environment
+answer that fails is reported with one note and skipped; the plugin data-directory venv
+matching the layer, the layer checkout's `.venv`, the project's `.venv`, and python3 are tried
+in that order, and python3 is used only when the same probe passes.
 
 ## Update and removal
 
