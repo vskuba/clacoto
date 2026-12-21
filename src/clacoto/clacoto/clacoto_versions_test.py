@@ -117,7 +117,7 @@ def test_cli_json_round_trips(monkeypatch, capsys):
 # ------------------------------------------------------------------- the tools row (the split)
 
 
-def test_tools_row_missing_names_the_install(monkeypatch):
+def test_tools_row_missing_names_the_install(tmp_path, monkeypatch):
     """After the split no distribution answers: the row names the missing install as a problem."""
     import importlib.metadata
 
@@ -125,11 +125,50 @@ def test_tools_row_missing_names_the_install(monkeypatch):
         raise importlib.metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(importlib.metadata, 'version', _missing)
+    monkeypatch.setattr(cv, 'CLACOTO_TOOLS_CHECKOUT_PYPROJECT', tmp_path / 'nope.toml')
     row = cv.clacoto_tools_state()
     assert row['source'] == 'missing' and row['version'] == ''
     assert not row['fits'] and 'is not installed' in row['problem']
     line = cv.clacoto_tools_line(row)
     assert 'clacoto-tools: missing' in line and 'clacoto-tools is not installed' in line
+
+
+def test_tools_row_checkout_reads_the_member_manifest(tmp_path, monkeypatch):
+    """In a monorepo checkout the member's own manifest is the version: a source, not a miss."""
+    import importlib.metadata
+
+    def _missing(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, 'version', _missing)
+    member = tmp_path / 'clacoto-tools' / 'pyproject.toml'
+    member.parent.mkdir(parents=True)
+    member.write_text('[project]\nname = "clacoto-tools"\nversion = "1.4.0"\n',
+                      encoding='utf-8')
+    monkeypatch.setattr(cv, 'CLACOTO_TOOLS_CHECKOUT_PYPROJECT', member)
+    row = cv.clacoto_tools_state()
+    assert row['source'] == 'checkout' and row['version'] == '1.4.0'
+    assert row['fits'] and not row['problem']
+    assert 'clacoto-tools 1.4.0 (checkout)' in cv.clacoto_tools_line(row)
+
+
+def test_tools_row_checkout_outside_the_range_speaks_up(tmp_path, monkeypatch):
+    """A member newer than the core's declared range is a mismatch, not a silent checkout row."""
+    import importlib.metadata
+
+    def _missing(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, 'version', _missing)
+    member = tmp_path / 'clacoto-tools' / 'pyproject.toml'
+    member.parent.mkdir(parents=True)
+    member.write_text('[project]\nname = "clacoto-tools"\nversion = "9.0.0"\n',
+                      encoding='utf-8')
+    monkeypatch.setattr(cv, 'CLACOTO_TOOLS_CHECKOUT_PYPROJECT', member)
+    row = cv.clacoto_tools_state()
+    assert row['source'] == 'checkout' and not row['fits']
+    assert 'outside the range' in row['problem']
+    assert 'MISMATCH' in cv.clacoto_tools_line(row)
 
 
 def test_tools_row_installed_carries_the_version(tmp_path, monkeypatch):

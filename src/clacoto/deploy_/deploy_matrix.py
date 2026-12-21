@@ -61,6 +61,8 @@ DEPLOY_MATRIX_HASH_CHARS = 12
 DEPLOY_MATRIX_TIMEOUT = 3600.0
 # A version tag: optional v, numeric release segments (the contract's X.Y.Z shape).
 _MATRIX_VERSION = re.compile(r'^[vV]?(\d+(?:\.\d+)*)$')
+# The package a monorepo release tag names: `clacoto-v1.2.3`, `clacoto-tools-v1.0.1`.
+_MATRIX_TAG_PACKAGE = re.compile(r'^(clacoto-tools|clacoto)-(?=[vV]?\d)')
 _MATRIX_REQUIREMENT = re.compile(r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)')
 _MATRIX_SPECIFIER = re.compile(r'(~=|==|!=|<=|>=|<|>)\s*([A-Za-z0-9][A-Za-z0-9._+-]*)')
 _MATRIX_SAFE = re.compile(r'[^A-Za-z0-9._-]+')
@@ -194,7 +196,7 @@ def deploy_matrix_ends(root, profile=None, cache='') -> list:
     for name in names:
         declared = _matrix_declared_range(root, name)
         source = deploy_matrix_source(root, name, profile)
-        tags = _matrix_source_tags(source, cache_root)
+        tags = _matrix_source_tags(source, cache_root, dep=name)
         versioned = [(one, _matrix_version_key(one)) for one in tags]
         versioned = [(tag, key, _matrix_clean_version(tag)) for tag, key in versioned if key]
         if not versioned:
@@ -572,16 +574,30 @@ def _matrix_requirement_url(root, dep):
     return None
 
 
-def _matrix_source_tags(source, cache=None) -> list:
-    """Every version-looking git tag of a local checkout or a git URL, newest-agnostic."""
+def _matrix_source_tags(source, cache=None, dep='') -> list:
+    """Every version-looking git tag of a local checkout or a git URL, newest-agnostic.
+
+    A monorepo's release tag names its package; a dependency takes the tags naming it plus
+    the bare ones that predate the merge, and never the sibling package's.
+    """
     repo = _matrix_source_repo(source, cache)
     if repo is not None:
         rc, out = _baseland_run(['git', '-C', str(repo), 'tag', '--list'],
                                 timeout=120.0, env=dict(os.environ))
         if rc == 0:
             return [one.strip() for one in out.splitlines()
-                    if _matrix_version_key(one.strip())]
+                    if _matrix_version_key(one.strip())
+                    and not (dep and _matrix_tag_package(one) not in ('', dep))]
     return []
+
+
+def _matrix_tag_package(tag) -> str:
+    """The package a release tag names; '' for a bare tag.
+
+    Search: monorepo tag package, prefixed release tag, clacoto-tools tag.
+    """
+    match = _MATRIX_TAG_PACKAGE.match(str(tag or '').strip())
+    return match.group(1) if match else ''
 
 
 def _matrix_source_snapshot(source, tag, cache, version='') -> Path:
@@ -830,14 +846,18 @@ def _matrix_norm(name) -> str:
 
 
 def _matrix_clean_version(text) -> str:
-    """The version of a tag without its leading v."""
-    value = str(text or '').strip()
+    """The version of a tag without its package prefix and its leading v."""
+    value = _MATRIX_TAG_PACKAGE.sub('', str(text or '').strip())
     return value[1:] if value[:1] in ('v', 'V') else value
 
 
 def _matrix_version_key(text):
-    """A comparable key for a numeric release version; None when it is not a release tag."""
-    value = str(text or '').strip()
+    """A comparable key for a numeric release version; None when it is not a release tag.
+
+    A monorepo's tag names its package — `clacoto-v1.2.3`, `clacoto-tools-v1.0.1` — and keys
+    as the plain version it carries.
+    """
+    value = _MATRIX_TAG_PACKAGE.sub('', str(text or '').strip())
     if value[:1] in ('v', 'V'):
         value = value[1:]
     match = _MATRIX_VERSION.match(value) or _MATRIX_VERSION.match('v' + value)

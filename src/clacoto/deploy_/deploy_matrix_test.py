@@ -157,6 +157,37 @@ def test_deploy_matrix_cli_runs_the_same_matrix_outside_land(tmp_path):
                                   str(root)]) == 0
 
 
+# ————— monorepo tags —————
+
+def test_prefixed_tags_key_as_their_version_and_name_their_package():
+    """`clacoto-v1.2.3` and `clacoto-tools-v1.2.3` key as 1.2.3 and say whose release they are."""
+    assert dm._matrix_version_key('clacoto-v1.2.3') == (1, 2, 3)
+    assert dm._matrix_version_key('clacoto-tools-v1.2.3') == (1, 2, 3)
+    assert dm._matrix_version_key('v1.2.3') == (1, 2, 3)
+    assert dm._matrix_clean_version('clacoto-tools-v1.2.3') == '1.2.3'
+    assert dm._matrix_tag_package('clacoto-v1.2.3') == 'clacoto'
+    assert dm._matrix_tag_package('clacoto-tools-v1.2.3') == 'clacoto-tools'
+    assert dm._matrix_tag_package('v1.2.3') == ''
+
+
+def test_source_tags_keep_the_dependency_own_and_the_bare(tmp_path):
+    """A dependency takes the tags naming it plus the bare ones, never the sibling package's."""
+    src = tmp_path / 'mono-src'
+    src.mkdir()
+    _matrix_git(src, 'init', '-q', '-b', 'master')
+    _matrix_commit(src, 'a.txt', 'x\n', 'base')
+    _matrix_git(src, 'tag', 'v0.9.0')
+    _matrix_git(src, 'tag', 'clacoto-v1.1.0')
+    _matrix_git(src, 'tag', 'clacoto-tools-v1.0.1')
+
+    core = dm._matrix_source_tags(src, dep='clacoto')
+    tools = dm._matrix_source_tags(src, dep='clacoto-tools')
+
+    assert {'v0.9.0', 'clacoto-v1.1.0'} <= set(core)
+    assert 'clacoto-tools-v1.0.1' not in core
+    assert 'clacoto-tools-v1.0.1' in tools
+
+
 # ————— helpers —————
 
 _MATRIX_IDENTITY = {'GIT_AUTHOR_NAME': 'Test Author', 'GIT_AUTHOR_EMAIL': 'author@example.com',

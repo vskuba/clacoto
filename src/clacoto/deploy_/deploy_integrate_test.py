@@ -1829,6 +1829,26 @@ def test_batch_runs_the_declared_golden_regeneration(tmp_path, monkeypatch):
     assert 'golden/dashboard.html' in counters['detail']
 
 
+def test_landed_packages_names_the_packages_the_landing_touched(tmp_path):
+    """Files under the member dir are the tools package's, the rest the core's."""
+    repo = _repo(tmp_path)
+    (repo / 'clacoto-tools').mkdir()
+    _commit(repo, 'clacoto-tools/net.py', 'X = 1\n', 'member file')
+    _commit(repo, 'note.txt', 'core file\n', 'core file')
+    ahead = _git(repo, 'log', '--format=%h %s', 'HEAD~2..HEAD').splitlines()
+    assert di._landed_packages(repo, ahead) == ('core', 'tools')
+    one = _git(repo, 'log', '--format=%h %s', 'HEAD~2..HEAD~1').splitlines()
+    assert di._landed_packages(repo, one) == ('tools',)
+
+
+def test_landed_packages_of_a_one_package_repo_is_core(tmp_path):
+    """Without the member dir the repo is one package — every landing touches the core."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'note.txt', 'core note\n', 'core note')
+    ahead = _git(repo, 'log', '--format=%h %s', 'HEAD~1..HEAD').splitlines()
+    assert di._landed_packages(repo, ahead) == ('core',)
+
+
 def _counters_repo(tmp_path) -> Path:
     """A synthetic repo carrying the two shared-counter files at level 5, names two, version 8."""
     repo = _repo(tmp_path)
