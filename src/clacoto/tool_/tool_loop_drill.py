@@ -150,6 +150,17 @@ TOOL_LOOP_DRILL_SCAFFOLD_MODULES = {'hello_world'}
 TOOL_LOOP_DRILL_TOKEN_MIN = 3
 # A step's evidence line is read in a terminal: wrap it there, not in the report file.
 TOOL_LOOP_DRILL_DETAIL_WIDTH = 84
+# The error text of a dead session is one line in the report: parsed from the CLI's JSON when it
+# says is_error, else the last meaningful stderr line. The cap carries the provider's message
+# without dumping the whole stderr.
+TOOL_LOOP_DRILL_ERROR_CAP = 400
+# Stderr banners that are noise, not the cause of a failed session.
+TOOL_LOOP_DRILL_STDERR_WARNINGS = ('claude.ai connectors are disabled',)
+# Variables that override the claude.ai login inside the headless sessions.
+TOOL_LOOP_DRILL_AUTH_ENV = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL')
+# The report note when one of those variables is set and --login-auth was not asked for.
+TOOL_LOOP_DRILL_AUTH_NOTE = ('an API key in the environment overrides the claude.ai login; '
+                             'rerun with --login-auth to drop it for the drill sessions')
 
 
 def tool_loop_drill_settings() -> dict:
@@ -207,7 +218,7 @@ def tool_loop_drill_paths(root) -> dict:
             'home': str(home)}
 
 
-def tool_loop_drill_env(root, name: str = '') -> dict:
+def tool_loop_drill_env(root, name: str = '', login_auth: bool = False) -> dict:
     """The environment overlay a drill session runs under: isolated stores, drill label, markers.
 
     Search: drill environment overlay, redirect usage journal for a drill, CLACOTO_DRILL env
@@ -215,6 +226,9 @@ def tool_loop_drill_env(root, name: str = '') -> dict:
     Args:
         root: the drill project root.
         name: the project label; empty — `tool_loop_drill_name(root)`.
+        login_auth: drop `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` from
+            the headless sessions' environment (the overlay marks them `None`, which the runner
+            removes from the child environment).
 
     Returns:
         dict: the overlay to merge into a child environment — the store paths of
@@ -224,7 +238,7 @@ def tool_loop_drill_env(root, name: str = '') -> dict:
         needs its own home for its credentials and its plugin.
     """
     paths = tool_loop_drill_paths(root)
-    return {
+    overlay = {
         'CLACOTO_NAME': name or tool_loop_drill_name(root),
         TOOL_LOOP_DRILL_ENV: '1',
         'TOOL_USAGE_FILE': paths['usage'],
@@ -243,6 +257,9 @@ def tool_loop_drill_env(root, name: str = '') -> dict:
         **{key: value for key, value in TOOL_LOOP_DRILL_QUIETED},
         **{key: paths['home'] for key in TOOL_LOOP_DRILL_HOME_ENV},
     }
+    if login_auth:
+        overlay.update({key: None for key in TOOL_LOOP_DRILL_AUTH_ENV})
+    return overlay
 
 
 def tool_loop_drill_name(root) -> str:
@@ -303,7 +320,8 @@ def tool_loop_drill_prompts(need: str) -> dict:
 
 
 def tool_loop_drill_create(need: str, base: str = '', name: str = '',
-                           sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFAULT) -> dict:
+                           sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFAULT,
+                           login_auth: bool = False) -> dict:
     """Create the throwaway drill project: git init, a README, the layer's own setup, the marker.
 
     Search: create throwaway drill project, drill project git init, drill marker file
@@ -313,6 +331,7 @@ def tool_loop_drill_create(need: str, base: str = '', name: str = '',
         base: where to create it; empty — the temporary directory (`TMPDIR`).
         name: the project directory to create; empty — `drill-<slug of the need>-<stamp>`.
         sessions: planned miss sessions (stored for the report header and the marker).
+        login_auth: drop the API-key/auth variables from the headless sessions' environment.
 
     Returns:
         dict: the run context `{'root', 'name', 'need', 'sessions', 'paths', 'env', 'scaffold',
@@ -357,7 +376,8 @@ def tool_loop_drill_create(need: str, base: str = '', name: str = '',
     Path(paths['marker']).write_text(json.dumps(marker, ensure_ascii=False, indent=1) + '\n',
                                      encoding='utf-8')
     return {'root': str(root), 'name': label, 'need': need, 'sessions': int(sessions or 0),
-            'paths': paths, 'env': tool_loop_drill_env(root, label), 'scaffold': scaffold,
+            'paths': paths, 'env': tool_loop_drill_env(root, label, login_auth=login_auth),
+            'login_auth': bool(login_auth), 'scaffold': scaffold,
             'machine': _drill_machine_stores(), 'created_t': time.time()}
 
 
@@ -379,7 +399,10 @@ def tool_loop_drill_runner(claude: str = 'claude', timeout: int = TOOL_LOOP_DRIL
 
     def run(prompt: str, cwd: str, env: dict, session_id: str) -> dict:
         """One headless session: run the CLI, report the rc and the session id it used."""
-        merged = {**os.environ, **env, 'CLAUDE_CODE_SESSION_ID': session_id}
+        # A `None` value in the overlay means "remove this inherited variable" (--login-auth).
+        merged = {key: value for key, value in {**os.environ, **env}.items()
+                  if value is not None}
+        merged['CLAUDE_CODE_SESSION_ID'] = session_id
         attempts = [*argv_head, '-p', prompt, '--output-format', 'json', '--session-id', session_id]
         fallback = [*argv_head, '-p', prompt, '--output-format', 'json']
         last = {'rc': 127, 'session_id': session_id, 'stdout': '', 'error': 'claude not started'}
@@ -393,10 +416,12 @@ def tool_loop_drill_runner(claude: str = 'claude', timeout: int = TOOL_LOOP_DRIL
             except subprocess.TimeoutExpired:
                 last['error'] = f'timed out after {timeout}s'
                 break
-            last = {'rc': proc.returncode, 'session_id': _drill_session_of(proc.stdout, session_id),
+            failed_json = _drill_stdout_json(proc.stdout).get('is_error')
+            rc = 1 if failed_json and proc.returncode == 0 else proc.returncode
+            last = {'rc': rc, 'session_id': _drill_session_of(proc.stdout, session_id),
                     'stdout': (proc.stdout or '')[:4000],
-                    'error': (proc.stderr or '').strip()[:400]}
-            if proc.returncode == 0:
+                    'error': _drill_session_error(proc.stdout, proc.stderr)}
+            if rc == 0:
                 break
             if 'session-id' not in str(proc.stderr or ''):
                 break                       # a real failure, not an unsupported flag
@@ -444,7 +469,7 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
                         keep: bool = False, runner=None, claude: str = 'claude',
                         base: str = '', name: str = '',
                         timeout: int = TOOL_LOOP_DRILL_SESSION_TIMEOUT,
-                        ask_verdict: bool = True) -> dict:
+                        ask_verdict: bool = True, login_auth: bool = False) -> dict:
     """The whole drill: build the project, run the sessions, read the chain back, report the steps.
 
     Search: run the tool loop drill, drill step table report, drill sessions headless run
@@ -460,6 +485,7 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
         name: the project directory to create; empty — derived from the need and the clock.
         timeout: seconds per headless session.
         ask_verdict: also ask the creation hook directly when the journal has no verdict line.
+        login_auth: drop the API-key/auth variables from the headless sessions' environment.
 
     Returns:
         dict: the report — `{'need', 'project', 'root', 'kept', 'steps', 'passed', 'first_fail',
@@ -468,7 +494,8 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
         `pass` / `fail` / `skip`).
     """
     runner = runner or tool_loop_drill_runner(claude, timeout=timeout)
-    ctx = tool_loop_drill_create(need, base=base, name=name, sessions=sessions)
+    ctx = tool_loop_drill_create(need, base=base, name=name, sessions=sessions,
+                                 login_auth=login_auth)
     prompts = tool_loop_drill_prompts(need)
     results = []
     try:
@@ -610,6 +637,8 @@ def tool_loop_drill_main(argv=None) -> int:
                      help='seconds per headless session')
     run.add_argument('--no-verdict', action='store_true',
                      help='do not ask the creation hook directly when the journal is silent')
+    run.add_argument('--login-auth', action='store_true',
+                     help='drop ANTHROPIC_API_KEY/AUTH_TOKEN/BASE_URL from drill session environments')
     run.add_argument('--json', action='store_true', help='print the whole report as JSON')
     parsed = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
     if parsed.command != 'run':
@@ -618,7 +647,8 @@ def tool_loop_drill_main(argv=None) -> int:
     try:
         report = tool_loop_drill_run(parsed.need, sessions=parsed.sessions, keep=parsed.keep,
                                      claude=parsed.claude, base=parsed.base, name=parsed.name,
-                                     timeout=parsed.timeout, ask_verdict=not parsed.no_verdict)
+                                     timeout=parsed.timeout, ask_verdict=not parsed.no_verdict,
+                                     login_auth=parsed.login_auth)
     except Exception as bad:  # noqa: BLE001 — the harness says what broke, it does not traceback
         print(f'drill could not run: {type(bad).__name__}: {bad}', file=sys.stderr)
         return 2
@@ -689,12 +719,54 @@ def _drill_write_settings(path: str, label: str) -> None:
                           encoding='utf-8')
 
 
+def _drill_stdout_json(stdout: str) -> dict:
+    """The CLI's JSON result object from stdout; an empty dict when stdout is not JSON."""
+    text = str(stdout or '').strip()
+    if not text:
+        return {}
+    candidates = [text, *reversed([line.strip() for line in text.splitlines() if line.strip()])]
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def _drill_last_stderr_line(stderr: str) -> str:
+    """The last meaningful stderr line: blank lines and known warning banners are skipped."""
+    for line in reversed(str(stderr or '').splitlines()):
+        text = line.strip()
+        if not text:
+            continue
+        if any(marker in text for marker in TOOL_LOOP_DRILL_STDERR_WARNINGS):
+            continue
+        return text
+    return ''
+
+
+def _drill_session_error(stdout: str, stderr: str = '') -> str:
+    """The cause of a failed session: JSON `is_error` first, else the last meaningful stderr line.
+
+    `--output-format json` carries the real provider failure on stdout
+    (`{"is_error": true, "api_error_status": 400, "result": "Credit balance is too low"}`), while
+    stderr may hold only a credentials warning banner; reading stderr first hides the cause.
+    """
+    data = _drill_stdout_json(stdout)
+    if data.get('is_error'):
+        parts = [str(data.get(key)) for key in ('api_error_status', 'result')
+                 if data.get(key) not in (None, '')]
+        text = ' '.join(parts).strip()
+        if text:
+            return text[:TOOL_LOOP_DRILL_ERROR_CAP]
+    return _drill_last_stderr_line(stderr)[:TOOL_LOOP_DRILL_ERROR_CAP]
+
+
 def _drill_session_of(stdout: str, fallback: str) -> str:
     """The session id the CLI reported, else the one the harness asked for."""
-    try:
-        data = json.loads(stdout or '')
-    except ValueError:
-        return fallback
+    data = _drill_stdout_json(stdout)
     got = str(data.get('session_id') or data.get('sessionId') or '').strip()
     return got or fallback
 
@@ -722,7 +794,10 @@ class _drill_environment:
     def __enter__(self):
         for key, value in self.overlay.items():
             self.saved[key] = os.environ.get(key)
-            os.environ[key] = value
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         return self
 
     def __exit__(self, *_exc):
@@ -1110,7 +1185,7 @@ def _drill_miss_detail(misses: dict, events: list, runner_errors: list) -> tuple
     if runner_errors:
         return False, (f'{len(runner_errors)} session(s) did not finish cleanly '
                        f'(rc {runner_errors[0].get("rc")}: '
-                       f'{str(runner_errors[0].get("error") or "")[:60]})')
+                       f'{str(runner_errors[0].get("error") or "")[:TOOL_LOOP_DRILL_ERROR_CAP]})')
     return False, 'no miss recorded: nothing in the store says the search found no tool'
 
 
@@ -1198,7 +1273,8 @@ def _drill_report(ctx: dict, results: list, steps: list, kept: bool) -> dict:
             'created_tool': _drill_created_tool(ctx).get('module', ''),
             'session_log': [{'phase': one.get('phase'), 'rc': one.get('rc'),
                              'session_id': one.get('session_id'),
-                             'error': str(one.get('error') or '')[:120]} for one in results],
+                             'error': str(one.get('error') or '')[:TOOL_LOOP_DRILL_ERROR_CAP]}
+                            for one in results],
             'notes': _drill_notes(ctx, kept)}
 
 
@@ -1209,6 +1285,9 @@ def _drill_notes(ctx: dict, kept: bool) -> list:
              'card retro store is read from the drill\'s own (empty) home']
     notes.append(f'project kept: {ctx["root"]}' if kept
                  else 'project removed (--keep leaves it for a look)')
+    if not ctx.get('login_auth') and any(
+            str(os.environ.get(key) or '').strip() for key in TOOL_LOOP_DRILL_AUTH_ENV):
+        notes.append(TOOL_LOOP_DRILL_AUTH_NOTE)
     return notes
 
 

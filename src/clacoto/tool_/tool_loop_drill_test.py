@@ -6,6 +6,7 @@ verdict event) into the drill's own stores, so every step is judged by the same 
 a live run.
 """
 import json
+import os
 import time
 import uuid
 from pathlib import Path
@@ -116,6 +117,67 @@ def test_drill_records_stay_out_of_the_machine_stores(tmp_path, monkeypatch):
     events = [json.loads(line) for line in
               (root / '.clacoto' / 'journal' / 'usage.jsonl').read_text().splitlines()]
     assert events and all(event['project'] == label for event in events)
+
+
+def test_session_error_reports_the_json_api_error_not_the_stderr_banner(tmp_path):
+    """The JSON stdout carries the real provider failure; the stderr banner is not the cause."""
+    stdout = json.dumps({'is_error': True, 'api_error_status': 400,
+                         'result': 'Credit balance is too low'})
+    stderr = ('\u26a0 claude.ai connectors are disabled because ANTHROPIC_API_KEY is set\n')
+    script = _error_claude(tmp_path / 'fake-claude', stdout=stdout, stderr=stderr, rc=1)
+    runner = D.tool_loop_drill_runner(claude=str(script), timeout=60)
+    answer = runner('any prompt', str(tmp_path), {}, str(uuid.uuid4()))
+    assert answer['rc'] == 1
+    assert answer['error'] == '400 Credit balance is too low'
+    report = D.tool_loop_drill_run(NEED, sessions=1, base=str(tmp_path), ask_verdict=False,
+                                   runner=runner)
+    miss = next(one for one in report['steps'] if one['id'] == 'miss')
+    assert '400 Credit balance is too low' in miss['detail']
+    assert 'claude.ai connectors' not in miss['detail']
+    assert report['session_log'][0]['error'] == '400 Credit balance is too low'
+
+
+def test_session_error_falls_back_to_the_last_meaningful_stderr_line(tmp_path):
+    """Without JSON `is_error`, the last real stderr line wins and is capped at 400 chars."""
+    long_line = 'request failed: ' + 'x' * 500
+    stderr = ('first line\n'
+              '\u26a0 claude.ai connectors are disabled because ANTHROPIC_API_KEY is set\n'
+              '\n'
+              f'{long_line}\n')
+    script = _error_claude(tmp_path / 'fake-claude', stdout='not json\n', stderr=stderr, rc=1)
+    runner = D.tool_loop_drill_runner(claude=str(script), timeout=60)
+    answer = runner('any prompt', str(tmp_path), {}, str(uuid.uuid4()))
+    assert answer['rc'] == 1
+    assert answer['error'] == long_line[:D.TOOL_LOOP_DRILL_ERROR_CAP]
+    assert len(answer['error']) == D.TOOL_LOOP_DRILL_ERROR_CAP
+    assert 'claude.ai connectors' not in answer['error']
+
+
+def test_login_auth_drops_anthropic_variables_from_sessions_only(tmp_path, monkeypatch, capsys):
+    """The auth override gets a report note; --login-auth removes the vars from session env only."""
+    for key in D.TOOL_LOOP_DRILL_AUTH_ENV:
+        monkeypatch.setenv(key, 'secret-' + key)
+    trace = tmp_path / 'trace.json'
+    script = _fake_claude(tmp_path / 'fake-claude', trace)
+    report = D.tool_loop_drill_run(NEED, sessions=1, base=str(tmp_path), ask_verdict=False,
+                                   runner=D.tool_loop_drill_runner(claude=str(script), timeout=60))
+    calls = json.loads(trace.read_text(encoding='utf-8'))
+    assert calls[0]['env']['ANTHROPIC_API_KEY'] == 'secret-ANTHROPIC_API_KEY'
+    assert D.TOOL_LOOP_DRILL_AUTH_NOTE in report['notes']
+    assert D.TOOL_LOOP_DRILL_AUTH_NOTE in D.tool_loop_drill_table(report)
+
+    trace2 = tmp_path / 'trace2.json'
+    script2 = _fake_claude(tmp_path / 'fake-claude-2', trace2)
+    code = D.tool_loop_drill_main(['run', '--need', NEED, '--sessions', '1', '--no-verdict',
+                                   '--login-auth', '--claude', str(script2),
+                                   '--base', str(tmp_path), '--json'])
+    assert code == 1
+    report2 = json.loads(capsys.readouterr().out)
+    calls2 = json.loads(trace2.read_text(encoding='utf-8'))
+    for key in D.TOOL_LOOP_DRILL_AUTH_ENV:
+        assert calls2[0]['env'][key] == ''
+        assert os.environ[key] == 'secret-' + key, 'the caller environment is untouched'
+    assert D.TOOL_LOOP_DRILL_AUTH_NOTE not in report2['notes']
 
 
 def test_default_runner_starts_the_executable_once_per_session(tmp_path):
@@ -287,12 +349,26 @@ def _fake_claude(spot: Path, trace: Path) -> Path:
         'row = {"argv": sys.argv[1:], "cwd": os.getcwd(),\n'
         '       "env": {key: os.environ.get(key, "") for key in\n'
         '               ("CLACOTO_DRILL", "TOOL_USAGE_FILE", "CLAUDE_CODE_SESSION_ID",\n'
-        '                "CLACOTO_JOURNAL_FILE", "CLACOTO_SETTINGS_FILE", "HOME")}}\n'
+        '                "CLACOTO_JOURNAL_FILE", "CLACOTO_SETTINGS_FILE", "HOME",\n'
+        '                "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",\n'
+        '                "ANTHROPIC_BASE_URL")}}\n'
         'old = []\n'
         'if os.path.exists(trace):\n'
         '    old = json.loads(open(trace).read() or "[]")\n'
         'open(trace, "w").write(json.dumps(old + [row]))\n'
         'print(json.dumps({"is_error": False, "result": "NONE", "session_id":\n'
         '                  os.environ.get("CLAUDE_CODE_SESSION_ID", "")}))\n', encoding='utf-8')
+    spot.chmod(0o755)
+    return spot
+
+
+def _error_claude(spot: Path, stdout: str = '', stderr: str = '', rc: int = 1) -> Path:
+    """A stand-in `claude` that prints the given streams and exits with the given code."""
+    spot.write_text(
+        '#!/usr/bin/env python3\n'
+        'import sys\n'
+        f'sys.stdout.write({stdout!r})\n'
+        f'sys.stderr.write({stderr!r})\n'
+        f'raise SystemExit({int(rc)})\n', encoding='utf-8')
     spot.chmod(0o755)
     return spot
