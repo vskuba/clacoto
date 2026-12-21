@@ -1,7 +1,7 @@
 """
 Sentry HTTP API (v0): org region, issues, tags, events — no poking at endpoints by hand.
 
-Search: Sentry API issues events tags, organization region endpoint, watch the error stream of a project.
+Search: Sentry API issues events tags, organization region endpoint, watch the error stream of a project, Sentry API: issues, event count by release, resolve.
 
 The module was born where one must watch, from outside, the error stream of a
 foreign project: the API traps are written so you would not spot them right
@@ -225,7 +225,7 @@ def sentry_api_issues_top(org: str, project: str | int = -1, period: str = '24h'
                           token: str | None = None, base: str | None = None) -> list:
     """Top issues by frequency (`sort=freq`) over the `period` window (`24h`, `72h`, `7d`).
 
-    Search: top sentry issues by frequency, most frequent errors in the window, what breaks most in the last week
+    Search: top sentry issues by frequency, most frequent errors in the window, what breaks most in the last week, Sentry API: issues, top issues
 
     Args:
         project: the project id or -1 — across all.
@@ -295,7 +295,7 @@ def sentry_api_event_counts(org: str, project, start: str, end: str, query: str 
                             token: str | None = None, base: str | None = None) -> list:
     """Event counters over a window (Discover): `[{<fields>, 'count': N}, …]`.
 
-    Search: event counters over a window, discover query counts by fields, how many events per group per day
+    Search: event counters over a window, discover query counts by fields, how many events per group per day, Sentry API: event count by release
 
     Args:
         project: the project id.
@@ -319,7 +319,7 @@ def sentry_api_issue_resolve(org: str, issue_id, in_release: str = '',
                              token: str | None = None, base: str | None = None) -> dict:
     """Resolve an issue; with `in_release` — as resolved in a release.
 
-    Search: resolve a sentry issue, mark the issue resolved in release, close the error group
+    Search: resolve a sentry issue, mark the issue resolved in release, close the error group, Sentry API: issues, event count by release, resolve, top issues
 
     Raises:
         SentryForbidden: the token lacks the `event:write` scope (a read-only token

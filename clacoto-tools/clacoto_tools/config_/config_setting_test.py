@@ -305,13 +305,15 @@ def test_the_base_rows_are_the_seams_the_card_named():
     assert set(rows) == {'memory.similarity', 'tests.slots', 'report.refresh_s',
                          'search.found_min_percent', 'search.weak_min_percent',
                          'search.ambiguous_margin', 'search.choices_k',
+                         'search.choice_link_minutes', 'search.choice_link_calls',
                          'retro.channels', 'loop.enabled', 'loop.ask_every',
                          'loop.daily_max', 'loop.min_weight', 'loop.quiet_hours',
                          'loop.create_min_occurrences', 'loop.create_min_sessions',
                          'loop.create_min_days', 'loop.improve_min_occurrences',
                          'loop.archive_days', 'loop.universal_checkout',
                          'loop.universal_min_occurrences', 'loop.universal_min_sessions',
-                         'loop.universal_min_days'}
+                         'loop.universal_min_days', 'dashboard.layout.project',
+                         'dashboard.layout.global'}
     assert rows['memory.similarity'].env == 'CLACOTO_MEMORY_SIMILARITY'
     assert rows['memory.similarity'].default == 0.70
     assert rows['search.found_min_percent'].env == 'CLACOTO_SEARCH_FOUND_MIN_PERCENT'
@@ -326,10 +328,21 @@ def test_the_base_rows_are_the_seams_the_card_named():
     assert rows['search.choices_k'].env == 'CLACOTO_SEARCH_CHOICES_K'
     assert rows['search.choices_k'].default == 3
     assert rows['search.choices_k'].tab == 'memory'
+    assert rows['search.choice_link_minutes'].env == 'CLACOTO_SEARCH_CHOICE_LINK_MINUTES'
+    assert rows['search.choice_link_minutes'].default == 15
+    assert rows['search.choice_link_minutes'].tab == 'memory'
+    assert rows['search.choice_link_calls'].env == 'CLACOTO_SEARCH_CHOICE_LINK_CALLS'
+    assert rows['search.choice_link_calls'].default == 5
+    assert rows['search.choice_link_calls'].tab == 'memory'
     assert rows['tests.slots'].tab == 'tests'
     assert rows['report.refresh_s'].env == 'CLACOTO_STATS_REFRESH'
     assert rows['report.refresh_s'].default == 900
     assert rows['retro.channels'].kind == 'json'
+    assert rows['dashboard.layout.project'].kind == 'json'
+    assert rows['dashboard.layout.project'].default == {}
+    assert rows['dashboard.layout.global'].kind == 'json'
+    assert rows['dashboard.layout.project'].tab == 'report'
+    assert rows['dashboard.layout.project'].group == 'layout'
     assert rows['retro.channels'].default == [{'name': 'native', 'tool': 'Agent', 'out': '',
                                                'in': '', 'out_field': 'prompt'}]
     assert rows['loop.enabled'].default is True

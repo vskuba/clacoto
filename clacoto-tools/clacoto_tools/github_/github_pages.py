@@ -1,6 +1,6 @@
 """Publish a local HTML page as a public GitHub Pages page.
 
-Search: publish HTML as GitHub Pages, public page link dry run, secret scan before publishing.
+Search: publish HTML as GitHub Pages, public page link dry run, secret scan before publishing, publish html page publicly on github pages gitlab pages, publish html page publicly on github pages.
 
 The page lives with the author (a folder with html and images), and a guest
 opens the link `https://OWNER.github.io/NAME/` — no account, no login, from a
@@ -90,7 +90,7 @@ def github_pages_publish(source, repo_name, title=None, index_ok=False, forbid=(
                          lang='ru', yes=False, wait_timeout=GITHUB_PAGES_WAIT_TIMEOUT) -> dict:
     """Build an HTML page and publish it as a public GitHub Pages page.
 
-    Search: publish html page publicly, github pages, gitlab pages, public link, page without login, open to other people, share a page
+    Search: publish html page publicly, github pages, gitlab pages, public link, page without login, open to other people, share a page, publish html page publicly on github pages gitlab pages, publish html page publicly on github pages
 
     By default (`yes=False`) it is a **dry run**: nothing is created or
     pushed; the target, the file list with sizes and a reminder that this

@@ -1,7 +1,7 @@
 """
 Symfony project console commands (php-fpm in docker-compose) from Python: run, one-off php84 run.
 
-Search: bin/console from python, symfony console in the php-fpm container, console command of a docker symfony project
+Search: bin/console from python, symfony console in the php-fpm container, console command of a docker symfony project, check verify validate monolog handler levels in the built Symfony container, check monolog handler levels in the built Symfony container
 
 "bin/console from the host shell is unusable: the container's config cache is built
 at `compose up`, and a one-off `docker run` without memory_limit/xdebug gives
@@ -57,7 +57,7 @@ def symfony_console_run(args: str, cwd: str = None, timeout: int = 180,
                         console_bin: str = SYMFONY_CONSOLE_BIN, env: dict = None) -> tuple:
     """Run a console command in the php-fpm container (compose exec, v2 preferred).
 
-    Search: run a symfony console command, bin console in the live container, doctrine command without memory exhausted
+    Search: run a symfony console command, bin console in the live container, doctrine command without memory exhausted, check verify validate monolog handler levels in the built Symfony container, check monolog handler levels in the built Symfony container
 
     "php-fpm from docker-compose exec: the container's config cache is built at
     `up`, while a one-off `docker run` without memory_limit/xdebug.mode=debug

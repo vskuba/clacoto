@@ -110,6 +110,62 @@ def test_adopt_findings_name_the_fix_line(tmp_path):
     assert found[0]['check'] == adopt.TESTS_ISOLATION_ADOPT_CHECK
 
 
+def test_adopt_clean_on_tools_conftest_spelling(tmp_path):
+    """The `clacoto_tools` spelling of the plugin module is the same adoption as the core one."""
+    _write_conftest(tmp_path, "pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n")
+    assert adopt.tests_isolation_adopt_drift(tmp_path) == []
+
+
+def test_adopt_clean_on_pyproject_pytest11_entry_point(tmp_path):
+    """A `[project.entry-points.pytest11]` entry naming an isolation module adopts without conftest."""
+    for spelling in ('clacoto.tests_.tests_isolation', 'clacoto_tools.tests_.tests_isolation'):
+        repo = tmp_path / spelling.split('.', 1)[0]
+        repo.mkdir()
+        (repo / 'pyproject.toml').write_text(
+            '[project]\nname = "notes-app"\n'
+            '[project.entry-points.pytest11]\n'
+            f'"{spelling}" = "{spelling}"\n', encoding='utf-8')
+        _write_test(repo)
+        assert adopt.tests_isolation_adopt_drift(repo) == [], spelling
+
+
+def test_adopt_clean_on_pytest_ini_addopts(tmp_path):
+    """`-p <isolation module>` in `pytest.ini` addopts loads the plugin through pytest itself."""
+    (tmp_path / 'pytest.ini').write_text(
+        '[pytest]\naddopts = -q -p clacoto_tools.tests_.tests_isolation\n', encoding='utf-8')
+    _write_test(tmp_path)
+    assert adopt.tests_isolation_adopt_drift(tmp_path) == []
+
+
+def test_adopt_clean_on_pyproject_addopts(tmp_path):
+    """The same `-p` adoption in `[tool.pytest.ini_options]` addopts is accepted too."""
+    (tmp_path / 'pyproject.toml').write_text(
+        '[tool.pytest.ini_options]\n'
+        'addopts = "-p clacoto_tools.tests_.tests_isolation"\n', encoding='utf-8')
+    _write_test(tmp_path)
+    assert adopt.tests_isolation_adopt_drift(tmp_path) == []
+
+
+def test_adopt_stop_on_pyproject_entry_point_for_another_module(tmp_path):
+    """A pytest11 entry naming an unrelated plugin does not adopt the isolation."""
+    (tmp_path / 'pyproject.toml').write_text(
+        '[project]\nname = "notes-app"\n'
+        '[project.entry-points.pytest11]\n'
+        '"other" = "some_other_plugin"\n', encoding='utf-8')
+    _write_test(tmp_path)
+    found = adopt.tests_isolation_adopt_drift(tmp_path)
+    assert [one['level'] for one in found] == [adopt.TESTS_ISOLATION_ADOPT_STOP]
+
+
+def test_adopt_stop_on_addopts_for_another_plugin(tmp_path):
+    """`-p another_plugin` in addopts is not the isolation; the suite still runs on the real home."""
+    (tmp_path / 'pytest.ini').write_text(
+        '[pytest]\naddopts = -p some_other_plugin\n', encoding='utf-8')
+    _write_test(tmp_path)
+    found = adopt.tests_isolation_adopt_drift(tmp_path)
+    assert [one['level'] for one in found] == [adopt.TESTS_ISOLATION_ADOPT_STOP]
+
+
 def _write_conftest(base: Path, text: str) -> None:
     (base / 'conftest.py').write_text(text, encoding='utf-8')
 

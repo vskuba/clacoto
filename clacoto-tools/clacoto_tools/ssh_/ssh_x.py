@@ -1,6 +1,6 @@
 """A command to a remote stack: the script arrives as is, quotes are not eaten.
 
-Search: a command to a remote stack, quotes survive the ssh hop, docker exec inside ssh without eating quotes
+Search: a command to a remote stack, quotes survive the ssh hop, docker exec inside ssh without eating quotes, prod server state containers and files, prod server state: containers and files
 
 The farm is a second computer, and until now every trip to it rewrote the
 incantation from scratch: `ssh host "docker exec -i container sh -c '...'"`.
@@ -32,7 +32,8 @@ def ssh_x(target: str, script, *, container: str = '', args: dict = None,
     """Execute a script on a remote host (or in a container of its stack).
 
     Search: ssh to production; ssh into prod; run a script on a remote host;
-    remote command over ssh; execute script in remote container; ssh stdin script.
+    remote command over ssh; execute script in remote container; ssh stdin script;
+    prod server state, containers and files on the prod server; prod server state: containers and files.
 
     The script goes as is, via stdin: no quotes are eaten on the way, values
     do not show up in the process list.

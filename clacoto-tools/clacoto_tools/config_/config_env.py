@@ -410,6 +410,14 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_SEARCH_CHOICES_K', 'the search.choices_k count: how many top '
                  'candidates the hook lists as numbered choices on a weak or ambiguous search; '
                  'a non-number — the default', default='3', owner='tool_/tool_find_choices.py'),
+    ConfigEnvVar('CLACOTO_SEARCH_CHOICE_LINK_MINUTES', 'the search.choice_link_minutes window: '
+                 'how many minutes after a choice closes as none_fit the same session stays '
+                 'open for a later tool.run of an offered candidate; a non-number — the default',
+                 default='15', owner='tool_/tool_find_choices.py'),
+    ConfigEnvVar('CLACOTO_SEARCH_CHOICE_LINK_CALLS', 'the search.choice_link_calls window: how '
+                 'many observed tool calls after a shown search stay inside its choice link '
+                 'window; a non-number — the default', default='5',
+                 owner='tool_/tool_find_choices.py'),
     ConfigEnvVar('CLACOTO_MEMORY_POOL_DIR', 'the machine pool of universal learned outcomes (an '
                  'outcome solved with layer tools, shareable across projects); empty — '
                  '~/.cache/clacoto/memory/universal', owner='tool_/outcome/outcome_match.py'),

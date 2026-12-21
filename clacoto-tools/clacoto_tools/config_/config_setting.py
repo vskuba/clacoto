@@ -193,6 +193,21 @@ CLACOTO_SETTINGS_BASE: tuple = (
                        'search is weak or ambiguous (1 to 10).',
                   bounds=(1, 10), step=1, tab='memory', group='choices', order=50,
                   env='CLACOTO_SEARCH_CHOICES_K', owner='tool_/tool_find_choices.py'),
+    ConfigSetting(key='search.choice_link_minutes', label='Choice link window, minutes',
+                  kind='int', default=15,
+                  help='After a search choice closes as none_fit, how many minutes the same '
+                       'session stays open for a later run of an offered candidate to link as '
+                       'used after pick; the next find closes it sooner.',
+                  bounds=(1, 1440), step=1, unit='min', tab='memory', group='choices',
+                  order=60, env='CLACOTO_SEARCH_CHOICE_LINK_MINUTES',
+                  owner='tool_/tool_find_choices.py'),
+    ConfigSetting(key='search.choice_link_calls', label='Choice link window, tool calls',
+                  kind='int', default=5,
+                  help='How many observed tool calls after a shown search stay inside its '
+                       'choice link window; a later run of an offered candidate inside the '
+                       'window links as used after pick.',
+                  bounds=(1, 100), step=1, tab='memory', group='choices', order=70,
+                  env='CLACOTO_SEARCH_CHOICE_LINK_CALLS', owner='tool_/tool_find_choices.py'),
     ConfigSetting(key='tests.slots', label='Parallel full-suite runs', kind='int', default=2,
                   help='How many FULL-suite runs one machine allows at once; further runs wait '
                        'their turn, and the number never exceeds the core count.',
@@ -205,6 +220,24 @@ CLACOTO_SETTINGS_BASE: tuple = (
                        'the background spawn off.',
                   bounds=(300, 7200), step=60, unit='s', tab='report', order=10,
                   env='CLACOTO_STATS_REFRESH', owner='clacoto/clacoto_stats_cache.py'),
+    # The dashboard page constructor's server store. The two keys are one family by scope:
+    # `dashboard.layout.project` holds the layouts per project and `dashboard.layout.global`
+    # the layouts shared by all projects; each value is JSON keyed by page id. The browser
+    # keeps only an offline cache; the server rows are the truth, so a layout survives a
+    # browser or machine change.
+    ConfigSetting(key='dashboard.layout.project', label='Dashboard layout — this project',
+                  kind='json', default={},
+                  help='Saved page-constructor layouts per project: JSON '
+                       '{projects: {<project id>: {pages: {<page id>: layout state}}}}; the '
+                       'dashboard reads and writes it through the settings action, '
+                       'localStorage is only the offline cache.',
+                  tab='report', group='layout', order=20),
+    ConfigSetting(key='dashboard.layout.global', label='Dashboard layout — all projects',
+                  kind='json', default={},
+                  help='Saved page-constructor layouts shared by all projects: JSON '
+                       '{pages: {<page id>: layout state}}; the dashboard reads and writes it '
+                       'through the settings action, localStorage is only the offline cache.',
+                  tab='report', group='layout', order=30),
     # The tool loop: subagent retro channels and the project-tool creation hook. A channel is
     # data, never a name in the base: the default is the native Agent tool, the owner adds
     # other tools and the command/path patterns that recognize their calls.
