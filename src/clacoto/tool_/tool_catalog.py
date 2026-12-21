@@ -118,9 +118,9 @@ TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # path to the file; '' 
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # directory for the default name (tests)
 TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
 TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
-TOOL_CATALOG_CACHE_VERSION = 6    # cache format; editing record fields — +1
-                                  # (4: the module exit contract field; 3: the src/clacoto layout;
-                                  #  2: the hooks/scripts floors)
+TOOL_CATALOG_CACHE_VERSION = 7    # cache format; editing record fields — +1
+                                  # (7: the module rare-by-design flag; 4: the module exit contract
+                                  #  field; 3: the src/clacoto layout; 2: the hooks/scripts floors)
 # The exit-code contract a module declares in its docstring, the ONE parser the decisions, the
 # catalog and the usage stats share. A module writes one line per kind of non-zero answer:
 #   Crash codes: 70            — a traceback or an unhandled defect (also 70 and signals by default)
@@ -155,6 +155,18 @@ def tool_catalog_exit_contract(doc: str) -> dict:
         kind = TOOL_CATALOG_EXIT_KINDS[match.group(1).lower()]
         found.setdefault(kind, set()).update(int(x) for x in re.findall(r'-?\d+', match.group(2)))
     return {kind: tuple(sorted(codes)) for kind, codes in found.items() if codes}
+
+
+def tool_catalog_rare_doc(doc: str) -> bool:
+    """Whether a module docstring declares the tool rare by design (`Rare: …`).
+
+    Search: rare by design declaration, module rare flag, rare alternative docstring.
+
+    A shown-but-never-run tool is not an unused description when its docstring says it is a
+    rare alternative; the decisions page uses the same parser as the catalog records.
+    """
+    return any(re.match(r'\s*rare\s*:', line, re.IGNORECASE)
+               for line in str(doc or '').splitlines())
 
 
 TOOL_CATALOG_CACHE_DIGITS = 12    # hex digits of the root hash in the file name of the slot
@@ -911,7 +923,9 @@ def _functions(base: Path, package: str = '') -> list[dict]:
         if '/' not in where and where in TOOL_CATALOG_BOOTSTRAP:
             continue                               # the layer's path bootstrap, not a tool
         guard, subs, called, imports = _cli_map(tree)
-        exit_contract = tool_catalog_exit_contract(ast.get_docstring(tree) or '')
+        module_doc = ast.get_docstring(tree) or ''
+        exit_contract = tool_catalog_exit_contract(module_doc)
+        module_rare = tool_catalog_rare_doc(module_doc)
 
         for node in tree.body:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -937,6 +951,7 @@ def _functions(base: Path, package: str = '') -> list[dict]:
                 'subs': subs,
                 'imports': imports,
                 'exit': exit_contract,
+                'rare': module_rare,
                 'line': node.lineno,
             })
 

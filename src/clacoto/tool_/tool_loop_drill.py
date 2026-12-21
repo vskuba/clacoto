@@ -486,7 +486,8 @@ def tool_loop_drill_verdict(ctx: dict, session_id: str = '') -> dict:
     probe_env = {**ctx['env'], TOOL_LOOP_DRILL_PRIVATE_HOME: ctx['paths']['home']}
     try:
         with _drill_environment(probe_env):
-            answer = tool_loop_creation_nudge({'cwd': ctx['root'], 'session_id': session})
+            answer = tool_loop_creation_nudge({'cwd': ctx['root'], 'session_id': session},
+                                              compute=True)
     except Exception as bad:  # noqa: BLE001 — a verdict probe never breaks the report
         return {'fired': False, 'reason': 'error', 'detail': f'{type(bad).__name__}: {bad}',
                 'message': ''}

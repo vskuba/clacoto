@@ -1,7 +1,8 @@
 """The creation hook: offer matured tool candidates at a turn end.
 
 Search: creation hook tool candidates, Stop hook ask hourly, matured create decisions,
-tool-new nudge, loop settings, universal tool candidates, automatic project tools.
+tool-new nudge, loop settings, universal tool candidates, automatic project tools,
+background verdict cache, verdict-being-computed.
 
 A Stop hook runs this at a turn end, never mid-task. It is throttled per project session by
 `loop.ask_every` minutes and `loop.daily_max` prompts per local day, honours `loop.quiet_hours`,
@@ -21,18 +22,27 @@ maintainer checkout only and never pushes or publishes; publishing the public re
 manual step. The creation threshold is at least 3: a stored value below 3 is clamped to 3 with a
 warning. The hook only offers, the agent follows its own rules.
 
+The hook does not run the decisions report itself. A small per-project verdict cache under
+`~/.cache/clacoto/usage/loop-verdicts/` holds matured candidates and their timestamp; a detached
+worker builds it. On a missing, failed or old verdict the hook starts that worker at most once per
+`loop.ask_every` minutes per project, honours one lock per project with stale-lock recovery, and
+returns immediately with the `verdict-being-computed` reason. Before offering it drops candidates
+settled or created since the computation and verdicts older than six hours. The explicit
+`compute=True` path stays synchronous for `tool_loop_drill_verdict`.
+
 Every evaluation journals one `loop.verdict` event — candidates seen, the effective thresholds,
 the matured count, the mode (auto/ask) and the suppression reason (synthetic / quiet-hours /
-rate-limit / daily-max / none-matured, plus fired / disabled / stop-hook-active / error) — so the
-hook is diagnosable from the journal instead of from the absence of files. A check that ran the
-report and found nothing offerable also stamps the session's row in `loop-asks.json` with
-`empty_t` (the checked-and-empty stamp): the state file then proves the loop was awake even when
-it stayed silent.
+rate-limit / daily-max / none-matured, plus fired / disabled / stop-hook-active / error /
+verdict-being-computed) — so the hook is diagnosable from the journal instead of from the absence
+of files. A check that read the verdict and found nothing offerable also stamps the session's row
+in `loop-asks.json` with `empty_t` (the checked-and-empty stamp): the state file then proves the
+loop was awake even when it stayed silent.
 """
 import fcntl
 import json
 import os
 import shlex
+import sys
 import time
 from pathlib import Path
 
@@ -44,17 +54,24 @@ from clacoto_tools.config_.config_root import (config_root_layer_checkout,
                                                config_root_layer_up)
 from clacoto_tools.config_.config_setting import config_setting_get
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+from clacoto.clacoto.clacoto_background import (clacoto_background_lock_acquire,
+                                               clacoto_background_lock_release,
+                                               clacoto_background_spawn)
 from clacoto.tool_.tool_usage import (tool_usage_synthetic_origin, _synthetic_origin_env)
 from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
-from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISION_CREATE,
-                                                TOOL_USAGE_DECISION_IMPROVE,
-                                                tool_usage_decisions, tool_usage_decisions_inventory,
-                                                tool_usage_decisions_signals,
-                                                tool_usage_decisions_state_load,
-                                                tool_usage_decisions_task)
-from clacoto.tool_.tool_usage_journal import tool_usage_journal_load
 from clacoto.tool_.tool_find_roots import tool_find_roots_git_toplevel
 from clacoto.tool_.tool_loop_universal import tool_loop_universal_mode
+from clacoto.tool_.tool_loop_verdict import (TOOL_LOOP_VERDICT_LOCK_STALE_S,
+                                             tool_loop_verdict_candidates,
+                                             tool_loop_verdict_compute,
+                                             tool_loop_verdict_decisions_state,
+                                             tool_loop_verdict_fresh,
+                                             tool_loop_verdict_lock_fresh,
+                                             tool_loop_verdict_lock_path,
+                                             tool_loop_verdict_log_path,
+                                             tool_loop_verdict_load,
+                                             tool_loop_verdict_mark_started,
+                                             tool_loop_verdict_started_t)
 
 # The throttle state outside any repository; read at call time so a temporary HOME redirects it.
 TOOL_LOOP_ASK_STATE = '~/.cache/clacoto/usage/loop-asks.json'
@@ -77,6 +94,32 @@ TOOL_LOOP_HUMAN_LINE_MAX = 120
 TOOL_LOOP_HUMAN_QUERIES_MAX = 10
 # The installed plugin's answer runner: it always imports the plugin's own code, not a project's pin.
 TOOL_LOOP_ANSWER_RUNNER_NAME = 'cct-loop-answer'
+# Heavy report names stay off the hook's import path; they resolve lazily when the synchronous
+# compute path or the worker calls them, and tests may still monkeypatch them on this module.
+_TOOL_LOOP_LAZY = {
+    'tool_usage_decisions': ('clacoto.tool_.tool_usage_decisions', 'tool_usage_decisions'),
+    'tool_usage_decisions_inventory': ('clacoto.tool_.tool_usage_decisions',
+                                       'tool_usage_decisions_inventory'),
+    'tool_usage_decisions_signals': ('clacoto.tool_.tool_usage_decisions',
+                                     'tool_usage_decisions_signals'),
+    'tool_usage_decisions_state_load': ('clacoto.tool_.tool_usage_decisions',
+                                        'tool_usage_decisions_state_load'),
+    'tool_usage_decisions_task': ('clacoto.tool_.tool_usage_decisions',
+                                  'tool_usage_decisions_task'),
+    'tool_usage_journal_load': ('clacoto.tool_.tool_usage_journal', 'tool_usage_journal_load'),
+}
+
+
+def __getattr__(name: str):
+    """Resolve the heavy report helpers on first use, keeping the hook import light."""
+    target = _TOOL_LOOP_LAZY.get(name)
+    if target is None:
+        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    module_name, attr = target
+    import importlib
+    value = getattr(importlib.import_module(module_name), attr)
+    globals()[name] = value
+    return value
 
 
 def tool_loop_creation_settings_registration() -> dict:
@@ -148,16 +191,21 @@ def tool_loop_creation_threshold(value=None) -> dict:
     return {'value': number, 'warning': ''}
 
 
-def tool_loop_creation_nudge(event: dict) -> dict:
-    """The creation hook's Stop verdict: a block with the ask and task, or `{}` to release.
+def tool_loop_creation_nudge(event: dict, *, compute: bool = False) -> dict:
+    """The creation hook's Stop verdict: offer a cached matured candidate, or release.
 
-    Every path journals one `loop.verdict` event before returning — the suppression reason, the
-    create candidates seen, the matured count, the effective thresholds and the mode — and a
-    check that reached the report with nothing offerable stamps the session's `empty_t` in the
-    throttle state (checked-and-empty). Journaling is failure-soft: it never changes the answer.
+    By default the hook only reads the stored per-project verdict and the throttle state, so it
+    answers within its Stop budget even when the report is cold or slow; a detached background
+    worker builds the verdict at most once per `loop.ask_every` minutes and stores it atomically.
+    `compute=True` is the explicit synchronous path (the live drill and the direct verdict
+    probe): it builds and stores the verdict in this process before offering, preserving the
+    old immediate answer.
 
-    Search: creation hook stop verdict, project tool candidates ask, matured create decision,
-    automatic project tool creation, loop verdict journaling.
+    Every path journals one `loop.verdict` event before returning — including the new
+    `verdict-being-computed` reason while no ready verdict exists — and a check against a ready
+    verdict with nothing offerable stamps the session's `empty_t` in the throttle state.
+
+    Search: creation hook Stop verdict, offer cached matured candidate, loop nudge with background worker.
     """
     event = event or {}
     cwd = str(event.get('cwd') or '')
@@ -194,67 +242,47 @@ def tool_loop_creation_nudge(event: dict) -> dict:
             return silent('daily-max')
         root = tool_find_roots_git_toplevel(Path(cwd)) or Path(cwd)
         project = tool_usage_bash_owner(root)
-        from clacoto.project.project_files import project_files_journal_labels
-        labels = {str(one).lower() for one in project_files_journal_labels(project, root) if one}
-        labels.add(str(project).lower())
-        events = [event for event in tool_usage_journal_load('', 0)
-                  if _tool_loop_event_mine(event, labels, root)]
-        inventory = tool_usage_decisions_inventory(str(root))
-        signals = [signal for signal in tool_usage_decisions_signals()
-                   if _tool_loop_signal_mine(signal, labels)]
-        decisions_state = tool_usage_decisions_state_load()
-        report = tool_usage_decisions(events, inventory, signals, decisions_state, days=0,
-                                      scope='project', light=False, projects=labels)
-        min_weight = float(config_setting_get('loop.min_weight', default=1.0))
         mode = tool_loop_universal_mode()
         create_mode = _tool_loop_creation_mode()
         universal_mode = _tool_loop_universal_create_mode()
-        threshold = tool_loop_creation_threshold()
-        threshold_warning = threshold['warning']
+        if compute:
+            record = tool_loop_verdict_compute(root, project, now=now)
+            tool_loop_verdict_mark_started(root, now)
+        else:
+            started_worker = _tool_loop_worker_start(root, project, now, ask_every)
+            record = tool_loop_verdict_load(root)
+            if not record:
+                detail = 'worker started' if started_worker else 'waiting for the background verdict'
+                return silent('verdict-being-computed', project=project, detail=detail)
+            if not record.get('ok'):
+                if tool_loop_verdict_fresh(record, now):
+                    return silent('error', project=project,
+                                  detail=str(record.get('error') or 'the background worker failed'))
+                return silent('verdict-being-computed', project=project, detail='the verdict is old')
+            if not tool_loop_verdict_fresh(record, now):
+                return silent('verdict-being-computed', project=project, detail='the verdict is old')
+        facts['seen'] = int(record.get('seen') or 0)
+        facts['threshold'] = record.get('threshold') if isinstance(record.get('threshold'), dict) else {}
+        threshold_warning = str(record.get('threshold_warning') or '')
         facts['mode'] = create_mode
-        facts['threshold'] = _tool_loop_thresholds(threshold['value'])
-        owned = [decision for decision in (report.get('decisions') or [])
-                 if _tool_loop_decision_mine(decision, labels)]
-        facts['seen'] = sum(1 for decision in owned
-                            if decision.get('kind') in (TOOL_USAGE_DECISION_CREATE,
-                                                        TOOL_USAGE_DECISION_IMPROVE))
-        universal_active = bool(mode['enabled'] and mode['valid'])
-        checkout = mode['checkout']
+        min_weight = float(config_setting_get('loop.min_weight', default=1.0))
+        decisions_state = tool_loop_verdict_decisions_state()
+        universal_active = bool(mode.get('enabled') and mode.get('valid'))
+        checkout = str(mode.get('checkout') or '')
         candidates = []
-        for decision in owned:
-            kind = decision.get('kind')
-            if kind == TOOL_USAGE_DECISION_CREATE:
-                suggest = decision.get('suggest') or {}
-                scope = str(suggest.get('scope') or '')
-                if scope == 'project':
-                    matured = (config_retro_matured_create(decision) if not threshold_warning
-                               else _tool_loop_creation_matured_project(
-                                   decision, threshold['value']))
-                elif scope == 'universal' and universal_active:
-                    matured = (config_retro_matured_universal(decision) if not threshold_warning
-                               else _tool_loop_creation_matured_universal(
-                                   decision, threshold['value']))
-                else:
-                    continue
-                if (suggest.get('name') and matured
-                        and float(decision.get('weight') or 0) >= min_weight):
-                    candidates.append(decision)
-            elif kind == TOOL_USAGE_DECISION_IMPROVE:
-                scope = _tool_loop_improve_scope(decision, inventory)
-                if scope == 'project':
-                    matured = _tool_loop_creation_matured_improve(decision, threshold,
-                                                                  universal=False)
-                elif scope == 'universal' and universal_active:
-                    matured = _tool_loop_creation_matured_improve(decision, threshold,
-                                                                  universal=True)
-                else:
-                    continue
-                if matured and float(decision.get('weight') or 0) >= min_weight:
-                    candidates.append(decision)
+        for candidate in tool_loop_verdict_candidates(record, decisions_state, now):
+            try:
+                weight = float(candidate.get('weight') or 0)
+            except (TypeError, ValueError):
+                weight = 0.0
+            scope = _tool_loop_candidate_scope(candidate)
+            if scope == 'universal' and not universal_active:
+                continue
+            if weight < min_weight:
+                continue
+            candidates.append(candidate)
         if not candidates:
-            # checked-and-empty: the report ran and offered nothing. The session's row keeps its
-            # ask history and gains the stamp — the state file proves the loop was awake even
-            # when it stayed silent (earlier suppressions never reach this stamp).
+            # checked-and-empty against a ready verdict: offer nothing and prove the loop woke.
             state[session] = {**row, 'last_t': last_t, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
                               'empty_t': now, 'empty_seen': facts['seen']}
             _tool_loop_ask_state_save(state)
@@ -262,10 +290,8 @@ def tool_loop_creation_nudge(event: dict) -> dict:
             return silent('none-matured', project=project)
         facts['matured'] = len(candidates)
         top = candidates[0]
-        top_kind = top.get('kind')
-        improve = top_kind == TOOL_USAGE_DECISION_IMPROVE
-        top_scope = (_tool_loop_improve_scope(top, inventory) if improve
-                     else str((top.get('suggest') or {}).get('scope') or 'project'))
+        improve = _tool_loop_candidate_improve(top)
+        top_scope = _tool_loop_candidate_scope(top)
         name = (str(top.get('improve_tool') or top.get('key') or 'the tool') if improve
                 else str((top.get('suggest') or {}).get('name') or top.get('key') or 'a new tool'))
         facts['name'], facts['scope'] = name, top_scope
@@ -344,12 +370,12 @@ def tool_loop_creation_nudge(event: dict) -> dict:
                                'and use this task:')
             instruction = instruction + '\n' + answer_line
         warning_parts = []
-        if mode['enabled'] and not mode['valid']:
-            warning_parts.append(mode['warning'])
+        if mode.get('enabled') and not mode.get('valid'):
+            warning_parts.append(mode.get('warning'))
         if threshold_warning:
             warning_parts.append(threshold_warning)
         reason = '\n\n'.join(warning_parts + [question + '\n' + instruction + '\n\n'
-                                                + tool_usage_decisions_task(top)])
+                                                + _tool_loop_candidate_task(top)])
         ask = not ((top_scope == 'universal' and universal_mode == 'auto')
                    or (top_scope != 'universal' and create_mode == 'auto'))
         system_message = _tool_loop_human_message(top, improve=improve, name=name, ask=ask,
@@ -362,6 +388,102 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         return {'decision': 'block', 'reason': reason, 'systemMessage': system_message}
     except Exception as bad:  # noqa: BLE001 — a hook that cannot compute never holds the turn
         return silent('error', detail=f'{type(bad).__name__}: {bad}')
+
+
+def _tool_loop_verdict_spawn_allowed() -> bool:
+    """Whether an automatic background verdict worker may spawn right now.
+
+    The shared background spawn guards (the stats refresh owner): the explicit off switch, a
+    pytest run, and a probe/smoke/deploy mark. A test that wants the spawn clears them, exactly
+    as the stats spawn tests do.
+    """
+    from clacoto.clacoto.clacoto_stats_cache import clacoto_stats_cache_spawn_allowed
+    return clacoto_stats_cache_spawn_allowed()
+
+
+def _tool_loop_worker_nice() -> None:
+    """Lower the detached worker's priority: the report yields to the person's work."""
+    os.nice(10)
+
+
+def _tool_loop_worker_spawn(root, project: str) -> bool:
+    """Spawn the detached verdict worker for one project, handing it the held lock.
+
+    The child is `python -m clacoto.tool_.tool_loop_worker`: a new session (it outlives the
+    hook), low priority, stdin from /dev/null, stdout/stderr appended to the project log beside
+    the verdict. The layer's package and checkout roots go on its PYTHONPATH, so the worker is
+    importable from a checkout and an installed wheel alike. The spawn is failure-soft.
+    """
+    here = os.path.realpath(__file__)
+    package_dir = os.path.dirname(os.path.dirname(os.path.dirname(here)))
+    checkout = os.path.dirname(package_dir)
+    env = dict(os.environ)
+    old = env.get('PYTHONPATH', '')
+    env['PYTHONPATH'] = os.pathsep.join([package_dir, checkout] + ([old] if old else []))
+    env.pop('PYTEST_CURRENT_TEST', None)
+    return clacoto_background_spawn(
+        [sys.executable, '-m', 'clacoto.tool_.tool_loop_worker', '--root', str(root),
+         '--project', str(project)],
+        str(tool_loop_verdict_lock_path(root)), str(tool_loop_verdict_log_path(root)),
+        env=env, cwd=str(root), preexec_fn=_tool_loop_worker_nice)
+
+
+def _tool_loop_worker_start(root, project: str, now: float, ask_every: int) -> bool:
+    """Start one background verdict worker when due, with the project lock and start stamp.
+
+    At most one worker per project runs: a live lock (including a live pid in a young lock)
+    stops a second spawn. The start stamp is written before the child starts, so an empty result
+    or a crash is still attempted at most once per `loop.ask_every` minutes. A dead pid's lock
+    and an old lock are stale and recovered here.
+    """
+    if not _tool_loop_verdict_spawn_allowed():
+        return False
+    now = float(now or time.time())
+    every_s = max(0, int(ask_every)) * 60
+    started = tool_loop_verdict_started_t(root)
+    if started and now - started < every_s:
+        return False
+    if tool_loop_verdict_lock_fresh(root, now):
+        return False
+    lock = str(tool_loop_verdict_lock_path(root))
+    if not clacoto_background_lock_acquire(lock, TOOL_LOOP_VERDICT_LOCK_STALE_S, now,
+                                           check_pid=True):
+        return False
+    if started and now - tool_loop_verdict_started_t(root) < every_s:
+        clacoto_background_lock_release(lock, TOOL_LOOP_VERDICT_LOCK_STALE_S, now, check_pid=True)
+        return False
+    if not tool_loop_verdict_mark_started(root, now):
+        clacoto_background_lock_release(lock, TOOL_LOOP_VERDICT_LOCK_STALE_S, now, check_pid=True)
+        return False
+    if not _tool_loop_worker_spawn(root, project):
+        clacoto_background_lock_release(lock, TOOL_LOOP_VERDICT_LOCK_STALE_S, now, check_pid=True)
+        return False
+    return True
+
+
+def _tool_loop_candidate_scope(candidate: dict) -> str:
+    """The stored scope of one candidate (project/universal), project when absent."""
+    if 'loop_scope' in candidate:
+        return str(candidate.get('loop_scope') or 'project')
+    if candidate.get('kind') == 'improve_description':
+        return 'project'
+    return str((candidate.get('suggest') or {}).get('scope') or 'project')
+
+
+def _tool_loop_candidate_improve(candidate: dict) -> bool:
+    """Whether one candidate is an IMPROVE row, from its stored marker or its kind."""
+    if 'loop_improve' in candidate:
+        return bool(candidate.get('loop_improve'))
+    return candidate.get('kind') == 'improve_description'
+
+
+def _tool_loop_candidate_task(candidate: dict) -> str:
+    """The ready task text stored by the worker; a fallback build for an old cache file."""
+    task = str(candidate.get('loop_task') or '')
+    if task:
+        return task
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_task
+    return tool_usage_decisions_task(candidate)
 
 
 def _tool_loop_short(text, limit: int) -> str:

@@ -284,7 +284,9 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
             out.append({'module': module, 'summary': str(record.get('summary') or ''),
                         'path': str(where_path), 'project_owned': owned,
                         'same_project': bool(owner is not None and (where_path == owner
-                                                                    or owner in where_path.parents))})
+                                                                    or owner in where_path.parents)),
+                        'exit': record.get('exit') or {},
+                        'rare': bool(record.get('rare'))})
     return out
 
 
@@ -1220,7 +1222,91 @@ def _tool_first_commit_t(file: Path) -> float | None:
         return None
 
 
+_GIT_ADD_MARK = '__CLACOTO_FIRST_ADD__'
+
+
+def _git_toplevel_dir(file: Path) -> Path | None:
+    """The nearest directory above a file that owns a `.git` entry, or None."""
+    for parent in file.parents:
+        if (parent / '.git').exists():
+            return parent
+    return None
+
+
+def _tool_first_commit_many(files: list[Path]) -> dict[Path, float | None]:
+    """First-add commit times for many files, one history walk per repository.
+
+    The per-file `git log --follow` calls are the slow part of an inventory-wide report: a
+    layer with hundreds of tools paid hundreds of subprocesses on every fresh worker. One
+    reverse history walk per repository rebuilds the rename chains from its `--name-status`
+    rows, so a file moved several times still answers with the commit that first added its
+    oldest name. A path not tracked in the repository stays None for the caller's mtime.
+    """
+    out: dict[Path, float | None] = {file: None for file in files}
+    groups: dict[Path, list[tuple[Path, str]]] = {}
+    for file in files:
+        root = _git_toplevel_dir(file)
+        if root is None:
+            continue
+        try:
+            rel = file.relative_to(root).as_posix()
+        except ValueError:
+            continue
+        groups.setdefault(root, []).append((file, rel))
+    for root, items in groups.items():
+        try:
+            got = subprocess.run(
+                ['git', '-C', str(root), 'log', '--reverse',
+                 '--format=' + _GIT_ADD_MARK + '%ct', '--name-status', '-M', '--no-merges'],
+                capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if got.returncode != 0:
+            continue
+        first: dict[str, float] = {}
+        current = None
+        for line in got.stdout.splitlines():
+            if line.startswith(_GIT_ADD_MARK):
+                try:
+                    current = float(line[len(_GIT_ADD_MARK):])
+                except ValueError:
+                    current = None
+                continue
+            if current is None or '	' not in line:
+                continue
+            parts = line.split('	')
+            status = parts[0]
+            if status.startswith('A') and len(parts) >= 2:
+                first.setdefault(parts[1], current)
+            elif status.startswith('R') and len(parts) >= 3:
+                old, new = parts[1], parts[2]
+                first.setdefault(new, first.get(old, current))
+        for file, rel in items:
+            out[file] = first.get(rel)
+    return out
+
+
 _AGE_CACHE: dict = {}
+
+
+def _tool_ages_prefill(paths: list[str], now: float) -> None:
+    """Fill the age cache for an inventory in batched git queries instead of one per file."""
+    files = [(path, Path(path)) for path in paths if path and path not in _AGE_CACHE
+             and Path(path).is_file()]
+    if not files:
+        return
+    firsts = _tool_first_commit_many([file for _, file in files])
+    for path, file in files:
+        if path in _AGE_CACHE:
+            continue
+        first = firsts.get(file)
+        if first is None:
+            try:
+                first = file.stat().st_mtime
+            except OSError:
+                _AGE_CACHE[path] = None
+                continue
+        _AGE_CACHE[path] = max((now - first) / 86400.0, 0.0)
 
 
 def _tool_age_days(path: str, now: float) -> float | None:
@@ -1277,6 +1363,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
     reword_hits = {d.get('evidence', {}).get('search_journal', [{}])[0].get('best', {}).get('hit')
                    for d in by_key.values() if d['kind'] == TOOL_USAGE_DECISION_IMPROVE}
     from clacoto_tools.config_.config_retro import config_retro_matured_improve
+    _tool_ages_prefill([str(tool.get('path') or '') for tool in inventory], now)
     out = []
     for tool in inventory:
         if tool.get('project_owned') is False:
@@ -1742,21 +1829,27 @@ def _declarations(module: str, inventory: list | None) -> dict:
     the module file named in the inventory (`path`); a tool with no file or no declaration gets
     the defaults (only 70 / a signal is a crash, not rare by design).
     """
-    path = next((t.get('path', '') for t in (inventory or []) if t.get('module') == module), '')
+    row = next((t for t in (inventory or []) if t.get('module') == module), None)
+    path = str((row or {}).get('path', ''))
     if path in _DOC_DECL_CACHE:
         return _DOC_DECL_CACHE[path]
-    doc = ''
-    if path:
-        try:
-            doc = ast.get_docstring(ast.parse(Path(path).read_text(encoding='utf-8'))) or ''
-        except (OSError, SyntaxError, ValueError):
-            doc = ''
-    from clacoto.tool_.tool_catalog import tool_catalog_exit_contract  # noqa: PLC0415 — one parser
-    contract = tool_catalog_exit_contract(doc)
+    if row is not None and 'exit' in row:
+        contract = row.get('exit') if isinstance(row.get('exit'), dict) else {}
+        rare = bool(row.get('rare'))
+    else:
+        doc = ''
+        if path:
+            try:
+                doc = ast.get_docstring(ast.parse(Path(path).read_text(encoding='utf-8'))) or ''
+            except (OSError, SyntaxError, ValueError):
+                doc = ''
+        from clacoto.tool_.tool_catalog import (tool_catalog_exit_contract,  # noqa: PLC0415
+                                                tool_catalog_rare_doc)
+        contract = tool_catalog_exit_contract(doc)
+        rare = tool_catalog_rare_doc(doc)
     crash = set(contract.get('crash') or ())
     refusal = set(contract.get('refusal') or ()) | set(contract.get('usage') or ()) \
         | set(contract.get('no_result') or ())
-    rare = any(re.match(r'\s*rare\s*:', line, re.IGNORECASE) for line in doc.splitlines())
     decl = {'crash': crash, 'refusal': refusal, 'rare': rare}
     _DOC_DECL_CACHE[path] = decl
     return decl

@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -226,6 +227,22 @@ class Sandbox:
                               input=json.dumps(event), env=self.env(now, session),
                               text=True, capture_output=True, timeout=90)
 
+    def stop_offer(self, event, now, session=None, timeout=120):
+        """Call the loop Stop hook until it offers, waiting for a background worker.
+
+        The first call may start the detached worker and release the turn; later calls at the
+        same fake time reuse that worker's stored verdict. A call already answered by a ready
+        verdict returns on the first attempt.
+        """
+        deadline = time.monotonic() + timeout
+        answer = None
+        while time.monotonic() < deadline:
+            answer = self.hook('gate/claude_hook_gate_loop.py', event, now, session)
+            if answer.returncode != 0:
+                return answer
+            time.sleep(0.1)
+        return answer
+
     def decisions(self, now):
         got = self.cct('usage', '--decisions', '--json', now=now)
         assert got.returncode == 0, got.stderr
@@ -322,8 +339,7 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
         assert extra_miss.returncode == 0, extra_miss.stderr
     sb.settings({'loop.create_min_occurrences': 3, 'loop.create_min_sessions': 1,
                  'loop.create_min_days': 1, 'loop.min_weight': 0.0})
-    universal_probe = sb.hook(
-        'gate/claude_hook_gate_loop.py',
+    universal_probe = sb.stop_offer(
         {'hook_event_name': 'Stop', 'session_id': 'u1', 'cwd': str(sb.project)},
         DAY1 + 25 * 60, 'u1')
     assert universal_probe.returncode == 2, universal_probe.stderr
@@ -401,7 +417,7 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     # 6. Stop creates directly by default: the default auto path needs no human ask and
     #    still throttles the session; the two switches stay independent.
     primary = {'hook_event_name': 'Stop', 'session_id': 'p1', 'cwd': str(sb.project)}
-    auto = sb.hook('gate/claude_hook_gate_loop.py', primary, DAY2 + 15 * 60, 'p1')
+    auto = sb.stop_offer(primary, DAY2 + 15 * 60, 'p1')
     assert auto.returncode == 2
     auto_reason = auto.stderr
     assert '1 project tool candidate ready' in auto_reason
@@ -422,9 +438,9 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
 
     # Explicit ask still works when the owner turns the project switch off.
     sb.settings({'loop.create_mode': 'ask'})
-    asked = sb.hook('gate/claude_hook_gate_loop.py',
-                    {'hook_event_name': 'Stop', 'session_id': 'k1', 'cwd': str(sb.project)},
-                    DAY2 + 16 * 60, 'k1')
+    asked = sb.stop_offer(
+        {'hook_event_name': 'Stop', 'session_id': 'k1', 'cwd': str(sb.project)},
+        DAY2 + 16 * 60, 'k1')
     assert asked.returncode == 2
     assert 'create a project tool for grommet_saddle_tally? yes / later / never' in asked.stderr
     assert 'Ask the user first' in asked.stderr
@@ -432,14 +448,14 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
 
     # The throttle settings: interval, daily cap, minimum weight, quiet hours.
     interval = {'hook_event_name': 'Stop', 'session_id': 'i1', 'cwd': str(sb.project)}
-    assert sb.hook('gate/claude_hook_gate_loop.py', interval, DAY2 + 20 * 60, 'i1').returncode == 2
-    assert sb.hook('gate/claude_hook_gate_loop.py', interval, DAY2 + 20 * 60 + 61 * 60, 'i1').returncode == 2
+    assert sb.stop_offer(interval, DAY2 + 20 * 60, 'i1').returncode == 2
+    assert sb.stop_offer(interval, DAY2 + 20 * 60 + 61 * 60, 'i1').returncode == 2
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     assert len(asks['i1']['asks']) == 2
 
     daily = {'hook_event_name': 'Stop', 'session_id': 'd1', 'cwd': str(sb.project)}
     sb.settings({'loop.daily_max': 1})
-    assert sb.hook('gate/claude_hook_gate_loop.py', daily, DAY2 + 25 * 60, 'd1').returncode == 2
+    assert sb.stop_offer(daily, DAY2 + 25 * 60, 'd1').returncode == 2
     assert sb.hook('gate/claude_hook_gate_loop.py', daily, DAY2 + 26 * 60 + 61 * 60, 'd1').returncode == 0
     sb.settings({'loop.daily_max': 3})
 
@@ -649,7 +665,7 @@ def test_threshold_seven_waits_for_the_seventh_miss(tmp_path, monkeypatch):
     sb.audit_env(monkeypatch)
     sb.settings({'search.found_min_percent': 60.0,
                  'loop.create_min_occurrences': 7, 'loop.create_min_sessions': 1,
-                 'loop.create_min_days': 1, 'loop.min_weight': 0.0})
+                 'loop.create_min_days': 1, 'loop.min_weight': 0.0, 'loop.ask_every': 1})
     for index in range(6):
         miss = sb.cct('find', 'grommet saddle tally test', now=DAY1 + index * 60, session='s1')
         assert miss.returncode == 0, miss.stderr
@@ -659,9 +675,9 @@ def test_threshold_seven_waits_for_the_seventh_miss(tmp_path, monkeypatch):
     assert early.returncode == 0, early.stderr
     seventh = sb.cct('find', 'grommet saddle tally test', now=DAY1 + 11 * 60, session='s1')
     assert seventh.returncode == 0, seventh.stderr
-    late = sb.hook('gate/claude_hook_gate_loop.py',
-                   {'hook_event_name': 'Stop', 'session_id': 't7', 'cwd': str(sb.project)},
-                   DAY1 + 12 * 60, 't7')
+    late = sb.stop_offer(
+        {'hook_event_name': 'Stop', 'session_id': 't7', 'cwd': str(sb.project)},
+        DAY1 + 12 * 60, 't7')
     assert late.returncode == 2, late.stderr
     assert '1 project tool candidate ready' in late.stderr
 
@@ -677,7 +693,7 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
     (checkout / 'universal_tools.json').write_text('{"marker": true}', encoding='utf-8')
     sb.settings({'loop.universal_checkout': str(checkout),
                  'loop.create_min_occurrences': 3, 'loop.create_min_sessions': 1,
-                 'loop.create_min_days': 1, 'loop.min_weight': 0.0})
+                 'loop.create_min_days': 1, 'loop.min_weight': 0.0, 'loop.ask_every': 1})
 
     # A universal-shaped need: a generic look that is not project-tied. The drafted intent
     # already repeated twice, and the human note confirms it as the third occurrence.
@@ -703,9 +719,9 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
     assert chart and chart[0]['suggest']['scope'] == 'universal'
 
     # The Stop hook offers the universal tool, naming the checkout.
-    asked = sb.hook('gate/claude_hook_gate_loop.py',
-                    {'hook_event_name': 'Stop', 'session_id': 'm1', 'cwd': str(sb.project)},
-                    DAY1 + 90, 'm1')
+    asked = sb.stop_offer(
+        {'hook_event_name': 'Stop', 'session_id': 'm1', 'cwd': str(sb.project)},
+        DAY1 + 90 * 60, 'm1')
     assert asked.returncode == 2
     reason = asked.stderr
     assert 'universal tool candidate' in reason
@@ -716,9 +732,9 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
 
     # Universal auto is its own switch: direct creation in the checkout, commit, and no publish.
     sb.settings({'loop.universal_create_mode': 'auto'})
-    direct = sb.hook('gate/claude_hook_gate_loop.py',
-                     {'hook_event_name': 'Stop', 'session_id': 'm-auto', 'cwd': str(sb.project)},
-                     DAY1 + 100, 'm-auto')
+    direct = sb.stop_offer(
+        {'hook_event_name': 'Stop', 'session_id': 'm-auto', 'cwd': str(sb.project)},
+        DAY1 + 100 * 60, 'm-auto')
     assert direct.returncode == 2
     direct_reason = direct.stderr
     assert 'create a universal tool' in direct_reason
@@ -734,9 +750,9 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
     # worktree) is maintainer mode OFF: the stop offers the project tool as ever, ONE stderr line
     # names the absent path, and no stale "staying project-only" warning rides the block reason.
     sb.settings({'loop.universal_checkout': str(tmp_path / 'not-a-checkout')})
-    probe = sb.hook('gate/claude_hook_gate_loop.py',
-                    {'hook_event_name': 'Stop', 'session_id': 'm2', 'cwd': str(sb.project)},
-                    DAY1 + 120, 'm2')
+    probe = sb.stop_offer(
+        {'hook_event_name': 'Stop', 'session_id': 'm2', 'cwd': str(sb.project)},
+        DAY1 + 120 * 60, 'm2')
     assert probe.returncode == 2
     probe_reason = probe.stderr
     assert 'create a project tool for' in probe_reason

@@ -31,6 +31,11 @@ import os
 import sys
 import time
 
+from clacoto.clacoto.clacoto_background import (clacoto_background_lock_acquire,
+                                               clacoto_background_lock_fresh,
+                                               clacoto_background_lock_release,
+                                               clacoto_background_spawn)
+
 # The stable machine-wide report folder: stats.html, stats.json, about.html, the lock and the log.
 CLACOTO_STATS_CACHE_DIR = '~/.cache/clacoto/report'
 # Explicit override of that folder: a preview/test dashboard process uses its own state dir.
@@ -127,11 +132,8 @@ def clacoto_stats_cache_lock_fresh(now: float = 0.0) -> bool:
         or a stale one (a crashed refresher's, takeable).
     """
     now = float(now or time.time())
-    try:
-        st = os.stat(clacoto_stats_cache_paths()[2])
-    except OSError:
-        return False
-    return now - st.st_mtime < CLACOTO_STATS_LOCK_STALE_S
+    return clacoto_background_lock_fresh(clacoto_stats_cache_paths()[2],
+                                         CLACOTO_STATS_LOCK_STALE_S, now)
 
 
 def clacoto_stats_cache_due(now: float = 0.0) -> bool:
@@ -170,27 +172,8 @@ def clacoto_stats_cache_lock_acquire(now: float = 0.0) -> bool:
         bool: True — the lock is ours; False — another refresher holds it (or the folder is
         unwritable — the refresh simply does not happen, never an exception).
     """
-    now = float(now or time.time())
-    lock = clacoto_stats_cache_paths()[2]
-    try:
-        os.makedirs(os.path.dirname(lock), exist_ok=True)
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-    except FileExistsError:
-        if clacoto_stats_cache_lock_fresh(now):
-            return False
-        try:
-            os.unlink(lock)
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-        except OSError:
-            return False
-    except OSError:
-        return False
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            handle.write(f'{os.getpid()} {now}\n')
-    except OSError:
-        return False
-    return True
+    return clacoto_background_lock_acquire(clacoto_stats_cache_paths()[2],
+                                           CLACOTO_STATS_LOCK_STALE_S, now)
 
 
 def clacoto_stats_cache_lock_release() -> None:
@@ -202,19 +185,8 @@ def clacoto_stats_cache_lock_release() -> None:
     manual `--refresh` that took the lock. A foreign fresh lock is left alone — its owner is
     still at work. A stale lock is dropped anyway: its owner is gone.
     """
-    lock = clacoto_stats_cache_paths()[2]
-    try:
-        with open(lock, encoding='utf-8') as handle:
-            text = handle.read()
-        pid = int(text.split()[0])
-    except (OSError, ValueError, IndexError):
-        pid = -1
-    if pid not in (os.getpid(), -1) and clacoto_stats_cache_lock_fresh():
-        return
-    try:
-        os.unlink(lock)
-    except OSError:
-        pass
+    clacoto_background_lock_release(clacoto_stats_cache_paths()[2],
+                                    CLACOTO_STATS_LOCK_STALE_S)
 
 
 def clacoto_stats_cache_spawn() -> bool:
@@ -234,29 +206,18 @@ def clacoto_stats_cache_spawn() -> bool:
     """
     if not clacoto_stats_cache_lock_acquire():
         return False
-    try:
-        import subprocess                                   # the rare spawn path only
-        here = os.path.realpath(__file__)
-        package_dir = os.path.dirname(os.path.dirname(os.path.dirname(here)))   # the dir holding `clacoto`
-        root = os.path.dirname(package_dir)                 # the checkout root (hooks floor, docs)
-        env = dict(os.environ)
-        old = env.get('PYTHONPATH', '')
-        env['PYTHONPATH'] = os.pathsep.join([package_dir, root] + ([old] if old else []))
-        env.pop('PYTEST_CURRENT_TEST', None)
-        folder = clacoto_stats_cache_dir()
-        os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, 'refresh.log'), 'ab') as log:
-            child = subprocess.Popen(
-                [sys.executable, '-m', 'clacoto.tool_.tool_stats', '--refresh', '--quiet'],
-                stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                start_new_session=True, preexec_fn=_clacoto_stats_cache_nice,
-                env=env, cwd=os.getcwd())
-        with open(clacoto_stats_cache_paths()[2], 'w', encoding='utf-8') as handle:
-            handle.write(f'{child.pid} {time.time()}\n')
-        return True
-    except OSError:
-        clacoto_stats_cache_lock_release()
-        return False
+    here = os.path.realpath(__file__)
+    package_dir = os.path.dirname(os.path.dirname(os.path.dirname(here)))   # the dir holding `clacoto`
+    root = os.path.dirname(package_dir)                 # the checkout root (hooks floor, docs)
+    env = dict(os.environ)
+    old = env.get('PYTHONPATH', '')
+    env['PYTHONPATH'] = os.pathsep.join([package_dir, root] + ([old] if old else []))
+    env.pop('PYTEST_CURRENT_TEST', None)
+    folder = clacoto_stats_cache_dir()
+    return clacoto_background_spawn(
+        [sys.executable, '-m', 'clacoto.tool_.tool_stats', '--refresh', '--quiet'],
+        clacoto_stats_cache_paths()[2], os.path.join(folder, 'refresh.log'),
+        env=env, cwd=os.getcwd(), preexec_fn=_clacoto_stats_cache_nice)
 
 
 def clacoto_stats_cache_spawn_allowed() -> bool:

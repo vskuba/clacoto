@@ -17,6 +17,7 @@ from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
 from claude_hook import claude_hook_recipe_show as show
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 from clacoto.tool_ import tool_loop_creation as L
+from clacoto.tool_ import tool_loop_verdict as V
 from clacoto.tool_ import tool_retro_signal as S
 
 
@@ -364,7 +365,8 @@ def test_foreign_repeated_signals_do_not_offer_a_candidate_in_this_project(
     monkeypatch.setattr(L, 'tool_usage_synthetic_origin', lambda *a, **k: '')
     monkeypatch.setattr(L, '_synthetic_origin_env', lambda: '')
     assert config_setting_set({'loop.quiet_hours': ''})['ok']
-    assert L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='s1')) == {}
+    assert L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='s1'),
+                                      compute=True) == {}
 
 
 def test_project_candidate_auto_creates_without_asking(monkeypatch):
@@ -529,7 +531,7 @@ def test_retro_signals_mature_into_a_project_candidate(monkeypatch, tmp_path):
     monkeypatch.setattr('clacoto.tool_.tool_usage_decisions._nearest_tools',
                         lambda *a, **k: [])
     assert config_setting_set({'loop.quiet_hours': ''})['ok']
-    answer = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='s1'))
+    answer = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='s1'), compute=True)
     assert answer['decision'] == 'block'
     assert 'export_invoice_pdf' in answer['reason']
 
@@ -645,7 +647,8 @@ def test_full_chain_three_misses_over_two_sessions_mature_nudge_and_journal(tmp_
     monkeypatch.setattr(L, '_synthetic_origin_env', lambda: '')
     assert config_setting_set({'loop.quiet_hours': ''})['ok']
 
-    answer = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='main-sess'))
+    answer = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='main-sess'),
+                                         compute=True)
 
     assert answer['decision'] == 'block'
     assert '1 project tool candidate ready' in answer['reason']
@@ -658,6 +661,134 @@ def test_full_chain_three_misses_over_two_sessions_mature_nudge_and_journal(tmp_
     assert verdict['seen'] >= 1 and verdict['matured'] >= 1
     assert verdict['scope'] == 'project' and verdict['name']
     assert verdict['name'] in answer['reason']
+
+
+
+def test_hook_sleeping_report_returns_within_budget_and_starts_one_worker(monkeypatch, tmp_path):
+    """The Stop hook only starts a detached worker; a slow report is never run in the hook."""
+    home = tmp_path / 'home'
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    monkeypatch.delenv('CLACOTO_STATS_REFRESH', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    _wire(monkeypatch, [], sync=False)
+    monkeypatch.setattr(L, 'tool_usage_decisions', lambda *a, **k: time.sleep(2))
+    spawned = []
+
+    class FakeChild:
+        pid = 4242
+
+    def fake_popen(argv, **kwargs):
+        spawned.append(argv)
+        return FakeChild()
+
+    monkeypatch.setattr(subprocess, 'Popen', fake_popen)
+    start = time.perf_counter()
+    answer = L.tool_loop_creation_nudge(_event(session_id='slow'))
+    elapsed = time.perf_counter() - start
+    assert answer == {}
+    assert elapsed < 0.2
+    assert len(spawned) == 1
+    assert any('tool_loop_worker' in str(arg) for arg in spawned[0])
+
+
+def test_two_stops_with_empty_result_compute_once_per_project(monkeypatch, tmp_path):
+    """An empty worker result is still attempted at most once per ask_every minutes."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    monkeypatch.delenv('CLACOTO_STATS_REFRESH', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    _wire(monkeypatch, [], sync=False)
+    spawned = []
+
+    class FakeChild:
+        pid = 4343
+
+    monkeypatch.setattr(subprocess, 'Popen',
+                        lambda argv, **kwargs: (spawned.append(argv), FakeChild())[1])
+    root = Path('/tmp/proj')
+    assert config_setting_set({'loop.ask_every': 60, 'loop.quiet_hours': ''})['ok']
+    first = L.tool_loop_creation_nudge(_event(session_id='empty-1'))
+    assert first == {} and len(spawned) == 1
+    V.tool_loop_verdict_save(root, {
+        'schema': 1, 'root': str(root.resolve()), 'project': 'proj', 'computed_t': time.time(),
+        'ok': True, 'error': '', 'seen': 0, 'threshold': {}, 'threshold_warning': '',
+        'candidates': []})
+    second = L.tool_loop_creation_nudge(_event(session_id='empty-1'))
+    assert second == {} and len(spawned) == 1
+    assert L._tool_loop_ask_state_load()['empty-1']['empty_t']
+
+
+def test_stale_verdict_is_not_offered_and_ready_verdict_is_offered_once(monkeypatch, tmp_path):
+    """A ready verdict is offered on the next Stop; an old one waits for a refresh."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'decisions.json'))
+    _wire(monkeypatch, [_decision()], sync=False)
+    monkeypatch.setattr(L, '_tool_loop_worker_start', lambda *a, **k: False)
+    assert config_setting_set({'loop.ask_every': 60, 'loop.quiet_hours': '',
+                               'loop.create_min_occurrences': 3})['ok']
+    root = Path('/tmp/proj')
+    now = time.time()
+    V.tool_loop_verdict_compute(root, 'proj', now=now)
+    first = L.tool_loop_creation_nudge(_event(session_id='offer-1'))
+    assert first['decision'] == 'block'
+    second = L.tool_loop_creation_nudge(_event(session_id='offer-1'))
+    assert second == {}
+    V.tool_loop_verdict_compute(root, 'proj', now=now - V.TOOL_LOOP_VERDICT_MAX_AGE_S - 1)
+    stale = L.tool_loop_creation_nudge(_event(session_id='stale-1'))
+    assert stale == {}
+
+
+def test_decided_or_created_candidate_is_dropped_after_computation(monkeypatch, tmp_path):
+    """A candidate settled since the verdict, or whose created file now exists, is not offered."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    state_path = tmp_path / 'decisions.json'
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(state_path))
+    root = tmp_path / 'proj'
+    root.mkdir()
+    monkeypatch.setattr(L, 'tool_find_roots_git_toplevel', lambda cwd: str(root))
+    monkeypatch.setattr(L, 'tool_usage_bash_owner', lambda owner: 'proj')
+    _wire(monkeypatch, [_decision(suggest={
+        'name': 'toy_tool', 'scope': 'project', 'place': '.clacoto/tools/toy_/toy_tool.py'})],
+          sync=False)
+    monkeypatch.setattr(L, '_tool_loop_worker_start', lambda *a, **k: False)
+    assert config_setting_set({'loop.ask_every': 60, 'loop.quiet_hours': '',
+                               'loop.create_min_occurrences': 3})['ok']
+    now = time.time()
+    V.tool_loop_verdict_compute(root, 'proj', now=now)
+    state_path.write_text(json.dumps({'create-1': {'action': 'later', 'ts': now + 1}}),
+                          encoding='utf-8')
+    decided = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='decided-1'))
+    assert decided == {}
+    state_path.write_text('{}', encoding='utf-8')
+    place = root / '.clacoto' / 'tools' / 'toy_' / 'toy_tool.py'
+    place.parent.mkdir(parents=True)
+    place.write_text('# toy\n', encoding='utf-8')
+    created = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='created-1'))
+    assert created == {}
+
+
+def test_dead_worker_lock_is_recovered_for_a_new_start(monkeypatch, tmp_path):
+    """A lock naming a dead pid is stale immediately and the next due tick starts a worker."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    monkeypatch.delenv('CLACOTO_STATS_REFRESH', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    _wire(monkeypatch, [], sync=False)
+    assert config_setting_set({'loop.ask_every': 60, 'loop.quiet_hours': ''})['ok']
+    root = Path('/tmp/proj')
+    lock = V.tool_loop_verdict_lock_path(root)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text('999999 ' + str(time.time()) + '\n', encoding='utf-8')
+    spawned = []
+
+    class FakeChild:
+        pid = 4444
+
+    monkeypatch.setattr(subprocess, 'Popen',
+                        lambda argv, **kwargs: (spawned.append(argv), FakeChild())[1])
+    assert L.tool_loop_creation_nudge(_event(session_id='dead-1')) == {}
+    assert len(spawned) == 1
 
 
 def _journal(monkeypatch, tmp_path):
@@ -724,8 +855,13 @@ def _event(**overrides):
     return row
 
 
-def _wire(monkeypatch, report):
-    """Stub the event/inventory/signal/state and report calls the hook reads."""
+def _wire(monkeypatch, report, sync=True):
+    """Stub the event/inventory/signal/state and report calls the hook reads.
+
+    By default the background start is replaced by an in-process synchronous compute, so the
+    hook's offer logic is exercised from the report fixture; the background tests pass
+    `sync=False` and stub the spawn instead.
+    """
     monkeypatch.setattr(L, 'tool_find_roots_git_toplevel', lambda cwd: str(cwd))
     monkeypatch.setattr(L, 'tool_usage_bash_owner', lambda root: 'proj')
     monkeypatch.setattr(L, 'tool_usage_journal_load', lambda *a, **k: [])
@@ -736,6 +872,12 @@ def _wire(monkeypatch, report):
     monkeypatch.setattr(L, 'tool_usage_decisions_task', lambda decision: 'TASK-TEXT')
     monkeypatch.setattr(L, 'tool_usage_synthetic_origin', lambda *a, **k: '')
     monkeypatch.setattr(L, '_synthetic_origin_env', lambda: '')
+    if sync:
+        def _sync_start(root, project, now, ask_every):
+            L.tool_loop_verdict_compute(root, project, now=now)
+            return False
+
+        monkeypatch.setattr(L, '_tool_loop_worker_start', _sync_start)
 
 
 def _create_mode_setting(monkeypatch, value):

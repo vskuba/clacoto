@@ -368,6 +368,7 @@ def tool_find_score_translate_ru(query: str) -> str:
     return ' '.join(dict.fromkeys(out)) if out else query
 
 
+@lru_cache(maxsize=4096)
 def _tokens(text: str) -> list[str]:
     """Words of a string: lower case, `ё`→`е`, without short words and without filler words.
 

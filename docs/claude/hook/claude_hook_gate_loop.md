@@ -7,8 +7,10 @@
 
 ## 1. What the gate offers
 
-The gate reads matured CREATE and IMPROVE decisions from the tool-decisions report at a turn end,
-never mid-task. It keeps only evidence that belongs to this project: journal events whose label
+The gate offers matured CREATE and IMPROVE decisions at a turn end, never mid-task. It reads
+them from the per-project background verdict, not from the full tool-decisions report: a detached
+worker computes the report outside the hook (see §4). The worker keeps only evidence that belongs
+to this project: journal events whose label
 is one of the project's labels or whose cwd is under the root, contributed signals whose project
 label is one of those labels, and decisions whose marks name this project (memory rows without a
 project mark stay). For a public user only project-scope candidates are offered. In maintainer
@@ -66,6 +68,26 @@ warning shown in the hook reason and in the settings row state.
 The state lives at `~/.cache/clacoto/usage/loop-asks.json` under a lock, keyed by session; it
 keeps the last prompt time, recent prompt stamps and the decision ids already offered.
 
+## 4. Background verdict and cache
+
+The Stop hook never builds the tool-decisions report. It answers from a small per-project JSON
+verdict under `~/.cache/clacoto/usage/loop-verdicts/`, so the hook stays inside its 200 ms budget
+even when the catalog and the report are cold. When the current verdict is missing, failed, or
+older than six hours, the hook starts a detached low-priority worker at most once per
+`loop.ask_every` minutes per project and releases the turn with the `verdict-being-computed`
+reason. A per-project lock lets only one worker run at a time; a lock older than 30 minutes, or
+one naming a dead pid, is taken over. The start stamp is written before the spawn, so an empty
+result or a crashed worker still waits out the interval before the next attempt.
+
+The worker stores matured candidates atomically with their computation timestamp, project,
+thresholds and mode metadata in `verdict-<root hash>.json`. The next Stop filters that list
+before offering: a candidate settled in `loop-asks.json` at or after the computation timestamp is
+dropped, and a CREATE candidate whose target file already exists is dropped. The stored verdict is
+not offered after six hours. The explicit synchronous path (`compute=True`) remains for the loop
+drill, so `tool_loop_drill_verdict` still computes and journals its line directly. The worker entry
+`python -m clacoto.tool_.tool_loop_worker` is self-contained; a future common hook background
+worker can call the same verdict computation.
+
 ## Rakes
 
 1. **A hook that cannot compute must not hold the turn** — every failure path answers `{}`
@@ -79,6 +101,10 @@ keeps the last prompt time, recent prompt stamps and the decision ids already of
 6. **The hook only offers** — the agent follows the tool-new rules
 7. **The threshold floor is 3** — the dashboard refuses lower values; a lower stored value is
    clamped to 3 with a warning
+8. **The Stop hook never computes the report** — it reads the ready verdict or starts one worker
+   per project interval and answers immediately
+9. **A stored verdict is re-checked before offering** — candidates decided or created since the
+   computation, and verdicts older than six hours, are never offered
 
 ## How to check
 
