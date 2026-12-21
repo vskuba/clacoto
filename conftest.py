@@ -70,7 +70,7 @@ except Exception:                        # a tools-only checkout has no core ali
 # The shared session-isolation plugin: the temporary home, the console environment drops, the
 # real-home report, the per-test memory discipline and the per-worker memory watch live there
 # (one place, also usable by other suites).
-pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
+pytest_plugins = ['clacoto_tools.tests_.tests_isolation', 'clacoto_settings_source_plugin']
 
 
 def pytest_sessionstart(session):

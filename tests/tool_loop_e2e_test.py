@@ -68,9 +68,11 @@ class Sandbox:
             '    time.time = lambda: _now\n'
             '    time.time_ns = lambda: int(_now * 1_000_000_000)\n'
             'try:\n'
-            '    from clacoto_tools.config_.config_setting import config_setting_register\n'
+            '    from clacoto_tools.config_.config_setting import ConfigSetting, config_setting_register\n'
             '    from clacoto.tool_.tool_loop_creation import tool_loop_creation_settings_registration\n'
-            '    config_setting_register(tool_loop_creation_settings_registration()["settings"])\n'
+            '    rows = [ConfigSetting.from_dict(row) for row in\n'
+            '            tool_loop_creation_settings_registration()["settings"]]\n'
+            '    config_setting_register(rows)\n'
             'except Exception:\n'
             '    pass\n',
             encoding='utf-8')
@@ -230,10 +232,12 @@ class Sandbox:
         return json.loads(got.stdout)
 
     def settings(self, values):
-        from clacoto_tools.config_.config_setting import (config_setting_register,
+        from clacoto_tools.config_.config_setting import (ConfigSetting, config_setting_register,
                                                            config_setting_set)
         from clacoto.tool_.tool_loop_creation import tool_loop_creation_settings_registration
-        config_setting_register(tool_loop_creation_settings_registration()['settings'])
+        rows = [ConfigSetting.from_dict(row) for row in
+                tool_loop_creation_settings_registration()['settings']]
+        config_setting_register(rows)
         answer = config_setting_set(values)
         assert answer['ok'], answer
         return answer

@@ -5,7 +5,7 @@ Search: creation hook tests, project tool candidate nudge tests, stop hook throt
 import time
 
 from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
-from clacoto_tools.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 from clacoto.tool_ import tool_loop_creation as L
 from clacoto.tool_ import tool_retro_signal as S
 
@@ -54,14 +54,6 @@ def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch)
     assert 'TASK-TEXT' in answer['reason']
 
 
-def _create_mode_setting(monkeypatch, value):
-    """Point the hook's mode reader at one value for this test."""
-    real = L.config_setting_get
-    monkeypatch.setattr(L, 'config_setting_get',
-                        lambda key, default=None, env=None: value
-                        if key == L.TOOL_LOOP_CREATE_MODE_SETTING else real(key, default, env))
-
-
 def test_creation_mode_setting_registration_declares_ask_and_auto():
     """The core entry point declares loop.create_mode with ask as the default."""
     registration = L.tool_loop_creation_settings_registration()
@@ -74,6 +66,15 @@ def test_creation_mode_setting_registration_declares_ask_and_auto():
     assert row['label'] == 'Create tools automatically, without asking'
     assert 'universal' in row['help'].lower()
     assert row['order'] < 70
+
+
+def test_creation_mode_setting_round_trips_through_the_store():
+    """The visible setting accepts auto and ask through the base's settings store."""
+    assert config_setting_get('loop.create_mode') == 'ask'
+    assert config_setting_set({'loop.create_mode': 'auto'})['ok']
+    assert config_setting_get('loop.create_mode') == 'auto'
+    assert config_setting_set({'loop.create_mode': 'ask'})['ok']
+    assert config_setting_get('loop.create_mode') == 'ask'
 
 
 def test_creation_mode_defaults_to_ask_and_reads_auto(monkeypatch):
@@ -203,3 +204,11 @@ def _wire(monkeypatch, report):
     monkeypatch.setattr(L, 'tool_usage_decisions_task', lambda decision: 'TASK-TEXT')
     monkeypatch.setattr(L, 'tool_usage_synthetic_origin', lambda *a, **k: '')
     monkeypatch.setattr(L, '_synthetic_origin_env', lambda: '')
+
+
+def _create_mode_setting(monkeypatch, value):
+    """Point the hook's mode reader at one value for this test."""
+    real = L.config_setting_get
+    monkeypatch.setattr(L, 'config_setting_get',
+                        lambda key, default=None, env=None: value
+                        if key == L.TOOL_LOOP_CREATE_MODE_SETTING else real(key, default, env))

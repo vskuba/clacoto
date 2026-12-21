@@ -69,17 +69,6 @@ def tool_loop_creation_settings_registration() -> dict:
     }
 
 
-def _tool_loop_creation_mode() -> str:
-    """The creation hook's mode, `ask` or `auto`; an unknown value falls back to `ask`.
-
-    Search: read creation mode setting, auto create project tools, loop create_mode.
-    """
-    mode = str(config_setting_get(TOOL_LOOP_CREATE_MODE_SETTING,
-                                  default=TOOL_LOOP_CREATE_MODE_DEFAULT)
-               or TOOL_LOOP_CREATE_MODE_DEFAULT).strip().lower()
-    return 'auto' if mode == 'auto' else 'ask'
-
-
 def tool_loop_creation_nudge(event: dict) -> dict:
     """The creation hook's Stop verdict: a block with the ask and task, or `{}` to release.
 
@@ -177,6 +166,17 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         return {'decision': 'block', 'reason': reason}
     except Exception:  # noqa: BLE001 — a hook that cannot compute never holds the turn
         return {}
+
+
+def _tool_loop_creation_mode() -> str:
+    """The creation hook's mode, `ask` or `auto`; an unknown value falls back to `ask`.
+
+    Search: read creation mode setting, auto create project tools, loop create_mode.
+    """
+    mode = str(config_setting_get(TOOL_LOOP_CREATE_MODE_SETTING,
+                                  default=TOOL_LOOP_CREATE_MODE_DEFAULT)
+               or TOOL_LOOP_CREATE_MODE_DEFAULT).strip().lower()
+    return 'auto' if mode == 'auto' else 'ask'
 
 
 def _tool_loop_ask_state_path() -> Path:
