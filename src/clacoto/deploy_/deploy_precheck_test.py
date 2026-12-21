@@ -14,6 +14,7 @@ from pathlib import Path
 
 import clacoto.deploy_.deploy_precheck as pc
 import clacoto.docs_.docs_blocks as db
+from clacoto.docs_.docs_about import DOCS_ABOUT_TOOLS_MANIFEST
 from clacoto.deploy_.deploy_precheck import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_STOP,
                                      deploy_precheck, deploy_precheck_format,
                                      deploy_precheck_stopped, deploy_precheck_main)
@@ -382,6 +383,17 @@ def test_docs_check_passes_after_regenerate(tmp_path):
     _docs_layer(tmp_path)
     db.docs_blocks_regenerate(tmp_path)
     assert pc._check_docs(tmp_path, []) == []
+
+
+def test_docs_check_reads_the_tools_figures_from_the_committed_manifest(tmp_path, monkeypatch):
+    """The precheck's drift check uses the same manifest source, with or without clacoto_tools."""
+    _docs_layer(tmp_path)
+    db.docs_blocks_regenerate(tmp_path)
+    monkeypatch.setattr('importlib.util.find_spec', lambda name: None)
+    assert pc._check_docs(tmp_path, []) == []
+    (tmp_path / DOCS_ABOUT_TOOLS_MANIFEST).unlink()
+    stops = [one for one in pc._check_docs(tmp_path, []) if one['level'] == 'stop']
+    assert any('clacoto_tools.json' in one['what'] for one in stops)
 
 
 def test_docs_check_reports_a_drifted_block(tmp_path):
@@ -1264,6 +1276,12 @@ def _docs_layer(root):
     mark = root / db.DOCS_BLOCKS_LAYER_MARK
     mark.parent.mkdir(parents=True, exist_ok=True)
     mark.write_text('', encoding='utf-8')
+    manifest = root / DOCS_ABOUT_TOOLS_MANIFEST
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({
+        'distribution': 'clacoto-tools', 'version': '1.0.0', 'revision': 'test',
+        'namespaces': ['demo_'],
+    }), encoding='utf-8')
     # the prose docs state the tree's own package count, so the docs check stays clean
     count = db.docs_about_package_count(root)
     (root / 'docs').mkdir(parents=True, exist_ok=True)

@@ -4,8 +4,10 @@ A fake tree is built in `tmp_path`: gate modules, a hook registry, a tools dir, 
 The renderers are checked on real files, not on mocks; the CLI is checked by its exit code
 and what it writes.
 """
+import json
 from pathlib import Path
 
+import clacoto.docs_.docs_about as da
 import clacoto.docs_.docs_blocks as db
 
 
@@ -137,6 +139,17 @@ def test_drift_reports_drifted_content(tmp_path):
     assert findings[0]['level'] == 'stop'
 
 
+def test_drift_reports_a_renderer_failure_as_a_loud_stop(tmp_path):
+    """A renderer that fails loudly (absent tools manifest) is a stop finding, never a crash."""
+    root = _fake_tree(tmp_path)
+    db.docs_blocks_regenerate(root)
+    (root / da.DOCS_ABOUT_TOOLS_MANIFEST).unlink()
+    findings = db.docs_blocks_drift(root)
+    stops = [one for one in findings if one['where'] == 'docs/about/clacoto.html']
+    assert stops and all(one['level'] == 'stop' for one in stops)
+    assert any('clacoto_tools.json' in one['what'] for one in stops)
+
+
 def test_regenerate_creates_missing_files_and_is_idempotent(tmp_path):
     """Missing files are created and a second pass changes nothing."""
     results = db.docs_blocks_regenerate(tmp_path)
@@ -232,4 +245,10 @@ def _fake_tree(root: Path) -> Path:
     docs.mkdir(parents=True)
     (docs / 'readme.md').write_text('# Gates\n\nProse around the table.\n', encoding='utf-8')
     (root / 'docs' / 'readme.md').write_text('# Docs\n\nContents below.\n', encoding='utf-8')
+    manifest = root / da.DOCS_ABOUT_TOOLS_MANIFEST
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({
+        'distribution': 'clacoto-tools', 'version': '1.0.0', 'revision': 'test',
+        'namespaces': ['demo_'],
+    }), encoding='utf-8')
     return root

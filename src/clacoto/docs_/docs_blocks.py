@@ -248,9 +248,10 @@ def docs_blocks_drift(root, registry=None) -> list:
 
     Search: docs drift findings, check blocks against renderers, report stale generated docs
 
-    One dict per finding — `where` (the file), `level` (`stop` for content and markers, `look`
-    for a missing file), `what` (the finding, naming the regenerate command). A file whose
-    block matches its renderer is not reported; the function never raises on a missing file.
+    One dict per finding — `where` (the file), `level` (`stop` for content, markers and a
+    renderer that fails loudly, `look` for a missing file), `what` (the finding, naming the
+    regenerate command). A file whose block matches its renderer is not reported; the function
+    never raises on a missing file or a failed renderer.
     """
     registry = DOCS_BLOCKS if registry is None else registry
     root = Path(root)
@@ -271,7 +272,14 @@ def docs_blocks_drift(root, registry=None) -> list:
             continue
         start = text.index(begin) + len(begin)
         stop = text.index(end, start)
-        if text[start:stop].strip('\n') != render(root).strip('\n'):
+        try:
+            body = render(root)
+        except Exception as exc:  # noqa: BLE001 — a missing source is a loud stop, never 0 or a crash
+            findings.append({'where': where, 'level': DOCS_BLOCKS_LEVEL_STOP,
+                             'what': (f'block `{name}` in {rel} cannot render: {exc} — '
+                                      f'fix the source and regenerate with `{DOCS_BLOCKS_REGENERATE}`')})
+            continue
+        if text[start:stop].strip('\n') != body.strip('\n'):
             findings.append({'where': where, 'level': DOCS_BLOCKS_LEVEL_STOP,
                              'what': f'block `{name}` in {rel} drifted from its renderer — regenerate with `{DOCS_BLOCKS_REGENERATE}`'})
     return findings

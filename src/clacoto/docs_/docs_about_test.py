@@ -5,6 +5,12 @@ dispatcher, a skill, a hooks.json and the extension discovery constants. Each re
 checked on real files; a bare tree is checked for graceful degradation, and the registered
 blocks are checked to converge through the docs_blocks engine.
 """
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -22,6 +28,7 @@ def test_glance_counts_namespaces_modules_tests_tables_skills(tmp_path):
     out = da.docs_about_glance(_fake_tree(tmp_path))
     assert '<div class="stats">' in out
     assert '<b>5</b><span>namespaces</span>' in out
+    assert '<b>2</b><span>tools namespaces</span>' in out
     assert '<b>10</b><span>modules</span>' in out
     assert '<b>1</b><span>tests</span>' in out
     assert '<b>2</b><span>hook checks</span>' in out
@@ -64,6 +71,95 @@ def test_namespaces_group_mapped_namespaces_into_families(tmp_path):
 def test_namespaces_without_src_is_a_note(tmp_path):
     """A bare tree catalogs nothing and says so."""
     assert 'fact-note' in da.docs_about_namespaces(tmp_path)
+
+
+def test_tools_figures_come_from_the_manifest_not_the_interpreter(tmp_path, monkeypatch):
+    """The tools figures are read from the committed manifest; the interpreter is never asked."""
+    root = _fake_tree(tmp_path)
+    _write_tools_manifest(root, namespaces=('adb_', 'mysql_', 'web_', 'x11'), version='9.9.9')
+
+    def _never(name):
+        raise AssertionError(f'find_spec({name!r}) must not be consulted')
+
+    monkeypatch.setattr(importlib.util, 'find_spec', _never)
+    glance = da.docs_about_glance(root)
+    namespaces = da.docs_about_namespaces(root)
+    assert '<b>4</b><span>tools namespaces</span>' in glance
+    assert '4 universal namespaces' in namespaces
+    assert '9.9.9' in namespaces
+
+
+def test_tools_manifest_missing_fails_loudly_not_zero(tmp_path, monkeypatch):
+    """Absent clacoto_tools/manifest is a loud error, never a rendered 0 tools namespaces card."""
+    root = _fake_tree(tmp_path)
+    (root / da.DOCS_ABOUT_TOOLS_MANIFEST).unlink()
+    monkeypatch.setattr(importlib.util, 'find_spec', lambda name: None)
+    with pytest.raises(RuntimeError, match='clacoto_tools.json'):
+        da.docs_about_glance(root)
+    with pytest.raises(RuntimeError, match='clacoto_tools.json'):
+        da.docs_about_namespaces(root)
+
+
+def test_tools_manifest_malformed_fails_loudly(tmp_path):
+    """An unreadable or empty manifest is an error, never a silent 0."""
+    root = _fake_tree(tmp_path)
+    path = root / da.DOCS_ABOUT_TOOLS_MANIFEST
+    path.write_text('{"version": "1.0.0", "namespaces": []}\n', encoding='utf-8')
+    with pytest.raises(RuntimeError, match='namespaces'):
+        da.docs_about_glance(root)
+    path.write_text('not json\n', encoding='utf-8')
+    with pytest.raises(RuntimeError, match='unreadable'):
+        da.docs_about_glance(root)
+    path.write_text('{"namespaces": ["demo_"]}\n', encoding='utf-8')
+    with pytest.raises(RuntimeError, match='version'):
+        da.docs_about_glance(root)
+
+
+def test_two_interpreters_render_the_same_tools_figures(tmp_path):
+    """One interpreter with clacoto_tools and one without render byte-identical blocks."""
+    root = _fake_tree(tmp_path)
+    _write_tools_manifest(root, namespaces=('adb_', 'mysql_', 'web_'), version='1.0.0')
+    repo = Path(da.__file__).resolve().parents[3]
+    code = ('import sys\n'
+            'from clacoto.docs_.docs_about import docs_about_glance, docs_about_namespaces\n'
+            'root = sys.argv[1]\n'
+            'print(docs_about_glance(root))\n'
+            'print(docs_about_namespaces(root))\n')
+    env = {**os.environ, 'PYTHONPATH': str(repo / 'src'), 'PYTHONDONTWRITEBYTECODE': '1'}
+
+    def _render(interpreter, extra):
+        got = subprocess.run([interpreter, *extra, '-c', code, str(root)], cwd=str(repo),
+                             env=env, capture_output=True, text=True, timeout=120)
+        assert got.returncode == 0, got.stderr
+        return got.stdout
+
+    # The venv interpreter imports clacoto_tools; -S drops site-packages so it does not.
+    with_tools = _render(sys.executable, [])
+    without_tools = _render(sys.executable, ['-S'])
+    assert with_tools == without_tools
+    assert '<b>3</b><span>tools namespaces</span>' in with_tools
+    assert '3 universal namespaces' in with_tools
+    other = shutil.which('python3')
+    if other and Path(other).resolve() != Path(sys.executable).resolve():
+        assert _render(other, []) == with_tools
+
+
+def test_committed_tools_manifest_tracks_the_pinned_distribution():
+    """The committed manifest names the pinned revision and stays in sync with the install."""
+    root = Path(da.__file__).resolve().parents[3]
+    manifest = da.docs_about_tools_manifest(root)
+    assert manifest['distribution'] == 'clacoto-tools'
+    assert manifest['namespaces'] == sorted(set(manifest['namespaces']))
+    assert len(manifest['namespaces']) > 0
+    pinned = (root / 'requirements-pinned.txt').read_text(encoding='utf-8')
+    assert (f'clacoto-tools @ git+https://github.com/vskuba/clacoto-tools'
+            f'@{manifest["revision"]}') in pinned
+    spec = importlib.util.find_spec('clacoto_tools')
+    if spec and spec.origin:
+        tools_root = Path(spec.origin).resolve().parent
+        actual = sorted(d.name for d in tools_root.iterdir()
+                        if d.is_dir() and not d.name.startswith('_') and any(d.glob('*.py')))
+        assert manifest['namespaces'] == actual
 
 
 def test_hooks_table_rows_come_from_both_tables(tmp_path):
@@ -279,6 +375,17 @@ def test_committed_packaged_copy_matches_the_checkout_page():
     assert (root / da.DOCS_ABOUT_PACKAGED).read_bytes() == (root / da.DOCS_ABOUT_PAGE).read_bytes()
 
 
+def _write_tools_manifest(root: Path, *, namespaces=('demo_', 'mysql_'), version='1.0.0') -> Path:
+    """Write the committed tools manifest into a fake tree."""
+    path = root / da.DOCS_ABOUT_TOOLS_MANIFEST
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        'distribution': 'clacoto-tools', 'version': version, 'revision': 'test',
+        'namespaces': list(namespaces),
+    }, indent=2) + '\n', encoding='utf-8')
+    return path
+
+
 @pytest.fixture(autouse=True)
 def _no_installed_extensions(monkeypatch):
     """The installed-extension discovery reads the live environment (entry points + the plugin
@@ -352,4 +459,5 @@ def _fake_tree(root: Path) -> Path:
     (hooks / 'hooks.json').write_text(
         '{"hooks": {"PreToolUse": [{"matcher": "Write|Edit", "hooks": [{"type": "command",'
         ' "command": "hook.sh", "args": ["PreToolUse:Write|Edit"]}]}]}}\n', encoding='utf-8')
+    _write_tools_manifest(root)
     return root

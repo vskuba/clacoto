@@ -21,6 +21,7 @@ import clacoto.deploy_.deploy_integrate as di
 from clacoto_tools.config_.config_root import config_root_git
 from clacoto.deploy_.deploy_integrate import (deploy_integrate, deploy_integrate_format,
                                               deploy_integrate_profile)
+from clacoto.docs_.docs_about import DOCS_ABOUT_TOOLS_MANIFEST
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
 
 
@@ -1898,6 +1899,12 @@ def _docs_repo(tmp_path) -> Path:
     mod = repo / 'src' / 'clacoto' / 'demo' / 'mod.py'
     mod.parent.mkdir(parents=True)
     mod.write_text('"""A demo module."""\n', encoding='utf-8')
+    manifest = repo / DOCS_ABOUT_TOOLS_MANIFEST
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({
+        'distribution': 'clacoto-tools', 'version': '1.0.0', 'revision': 'test',
+        'namespaces': ['demo_'],
+    }), encoding='utf-8')
     docs_blocks_regenerate(repo)
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'the rendered docs')

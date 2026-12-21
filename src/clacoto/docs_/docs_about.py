@@ -19,12 +19,13 @@ facts, so reading the core's registration tables and constants is core reading c
 seam tables and constants are still parsed from the tree with `ast` (a docs run describes the
 tree it is pointed at, and is never broken by importing the code it reads); the installed
 extension list alone comes from live discovery — the `clacoto.extensions` entry-point group
-and the enabled clacoto-dependent plugins through the core plugin-registry helpers. A
-missing directory degrades to a note row, never a crash; the same tree always renders the
-same bytes, so a regenerated page never drifts on its own.
+and the enabled clacoto-dependent plugins through the core plugin-registry helpers. The tools
+figures come from the committed manifest next to this page (`DOCS_ABOUT_TOOLS_MANIFEST`), never
+from whichever interpreter's importable `clacoto_tools`; a missing or malformed manifest raises
+loudly instead of rendering 0. A missing directory degrades to a note row, never a crash; the
+same tree always renders the same bytes, so a regenerated page never drifts on its own.
 """
 import ast
-import importlib.util
 import json
 import os
 import tomllib
@@ -38,6 +39,11 @@ DOCS_ABOUT_PAGE = 'docs/about/clacoto.html'
 # page here on every `--docs` run; a test guards the two byte-for-byte. The package-data glob
 # `**/*.html` ships it; `docs_about_packaged` reads it via importlib.resources.
 DOCS_ABOUT_PACKAGED = 'src/clacoto/docs_/about/clacoto.html'
+
+# The committed manifest of the pinned `clacoto-tools` distribution's universal namespaces.
+# The About blocks render the tools figures from this file, so every interpreter — with or
+# without an importable `clacoto_tools` — produces the same bytes; absent, the renderer raises.
+DOCS_ABOUT_TOOLS_MANIFEST = 'src/clacoto/docs_/about/clacoto_tools.json'
 
 # The module the hook tables live in, relative to the tree root.
 DOCS_ABOUT_HOOK_MODULE = 'src/clacoto/clacoto/clacoto_hook.py'
@@ -101,9 +107,10 @@ def docs_about_glance(root) -> str:
 
     Search: about page counts, layer size numbers, stat cards renderer
 
-    Counts core namespaces, modules and tests under `src/clacoto`, the installed tools
-    namespaces from `clacoto-tools`, the hook checks and event rows of the dispatcher, and the
-    skills. A tree without `src/clacoto` degrades to a note row.
+    Counts core namespaces, modules and tests under `src/clacoto`, the tools namespaces from the
+    committed `clacoto-tools` manifest, the hook checks and event rows of the dispatcher, and the
+    skills. A tree without `src/clacoto` degrades to a note row; a tree without the manifest
+    raises (`docs_about_tools_manifest`) instead of rendering 0 tools namespaces.
     """
     src = Path(root) / 'src' / 'clacoto'
     if not src.is_dir():
@@ -118,7 +125,7 @@ def docs_about_glance(root) -> str:
                 if name.endswith('_test.py'):
                     tests += 1
     stats = [('namespaces', len(namespaces)),
-             ('tools namespaces', len(_about_tools_namespaces())),
+             ('tools namespaces', len(_about_tools_namespaces(root))),
              ('modules', modules), ('tests', tests)]
     hook_tables = _about_hook_tables(root)
     if hook_tables is not None:
@@ -164,7 +171,7 @@ def docs_about_namespaces(root) -> str:
     all_chips = ''.join(_about_ns_chip(name, subjects.get(name)) for name, _ in namespaces)
     show_all = (f'<details class="showall"><summary>Show all {len(namespaces)} namespaces '
                 f'(alphabetical)</summary><div class="fam-chips">{all_chips}</div></details>')
-    tools_note = _about_tools_note()
+    tools_note = _about_tools_note(root)
     return (_about_caption(caption) + tools_note + '<div class="fammap">' + ''.join(blocks)
             + '</div>' + show_all)
 
@@ -426,10 +433,46 @@ def docs_about_package_count(root) -> int:
     The same count the About page shows for the core (`_about_namespaces` below), so a figure
     written into prose can be checked against the tree instead of typed by hand:
     `docs_blocks_prose_numbers` compares a stated number with this one and stops on a drift.
-    Universal tool packages come from the installed `clacoto-tools` distribution and are counted
+    Universal tool packages come from the committed `clacoto-tools` manifest and are counted
     separately (`_about_tools_namespaces`), never as if they lived under this tree.
     """
     return len(_about_namespaces(root))
+
+
+def docs_about_tools_manifest(root) -> dict:
+    """The pinned `clacoto-tools` figures from the committed manifest, or a loud error.
+
+    Search: tools namespaces manifest, pinned clacoto-tools count, deterministic about tools
+
+    The manifest carries the distribution version, the pinned revision and the sorted universal
+    namespace names. Reading it instead of `importlib.util.find_spec('clacoto_tools')` makes
+    every interpreter render the same figures, with or without an importable tools package. A
+    missing, unreadable or empty manifest raises `RuntimeError` — the renderer must never fall
+    back to 0 when the tools source is absent.
+    """
+    path = Path(root) / DOCS_ABOUT_TOOLS_MANIFEST
+    if not path.is_file():
+        raise RuntimeError(
+            f'no `{DOCS_ABOUT_TOOLS_MANIFEST}` — the About tools figures come from the committed '
+            'clacoto-tools manifest, not from whichever interpreter can import clacoto_tools')
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f'`{DOCS_ABOUT_TOOLS_MANIFEST}` is unreadable: {exc}') from exc
+    if not isinstance(data, dict):
+        raise RuntimeError(f'`{DOCS_ABOUT_TOOLS_MANIFEST}` must hold a JSON object')
+    namespaces = data.get('namespaces')
+    if (not isinstance(namespaces, list) or not namespaces
+            or not all(isinstance(one, str) and one for one in namespaces)):
+        raise RuntimeError(
+            f'`{DOCS_ABOUT_TOOLS_MANIFEST}` carries no non-empty namespaces list')
+    version = data.get('version')
+    if not isinstance(version, str) or not version:
+        raise RuntimeError(f'`{DOCS_ABOUT_TOOLS_MANIFEST}` carries no distribution version')
+    return {'distribution': str(data.get('distribution') or 'clacoto-tools'),
+            'version': version,
+            'revision': str(data.get('revision') or ''),
+            'namespaces': list(namespaces)}
 
 
 # --- The private helpers ---
@@ -450,32 +493,18 @@ def _about_namespaces_in(src):
     return sorted(found, key=lambda pair: pair[0])
 
 
-def _about_tools_namespaces():
-    """The universal namespace directories of the separate `clacoto_tools` package root."""
-    try:
-        spec = importlib.util.find_spec('clacoto_tools')
-        root = Path(spec.origin).resolve().parent if spec and spec.origin else None
-    except Exception:  # noqa: BLE001 — no tools distribution: no extra namespaces to count
-        return []
-    if root is None:
-        return []
-    return _about_namespaces_in(root)
+def _about_tools_namespaces(root):
+    """The universal namespace names listed by the committed `clacoto-tools` manifest."""
+    return docs_about_tools_manifest(root)['namespaces']
 
 
-def _about_tools_note():
-    """A short line naming the installed `clacoto_tools` root and its version."""
-    namespaces = _about_tools_namespaces()
-    if not namespaces:
-        return ''
-    version = ''
-    try:
-        import importlib.metadata
-        version = importlib.metadata.version('clacoto-tools')
-    except Exception:  # noqa: BLE001 — a checkout without metadata still names the root
-        version = ''
-    version = version or '?'
+def _about_tools_note(root):
+    """A short line naming the manifest's universal namespaces and distribution version."""
+    manifest = docs_about_tools_manifest(root)
+    namespaces = manifest['namespaces']
     return (_about_caption(f'{len(namespaces)} universal namespaces come from the separate '
-                           f'`clacoto_tools` root, distribution `clacoto-tools` {version}'))
+                           f'`clacoto_tools` root, distribution `clacoto-tools` '
+                           f'{manifest["version"]}'))
 
 
 def _about_ns_subject(namespace_dir):

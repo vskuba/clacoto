@@ -6,6 +6,7 @@ walk it as a tree, but it never shadows the real layer package the generator sub
 rendered by the real `docs_blocks_regenerate`, so the conflict is the real one: both sides
 changed the same glance line from their own code.
 """
+import json
 import os
 from importlib.util import find_spec
 import shutil
@@ -18,7 +19,7 @@ from clacoto_tools.config_.config_env import config_env_page
 from clacoto.deploy_ import deploy_regen as _regen_mod
 from clacoto.deploy_.deploy_regen import (deploy_regen_conflicts,
                                           deploy_regen_pages_and_blocks)
-from clacoto.docs_.docs_about import DOCS_ABOUT_PACKAGED, DOCS_ABOUT_PAGE
+from clacoto.docs_.docs_about import DOCS_ABOUT_PACKAGED, DOCS_ABOUT_PAGE, DOCS_ABOUT_TOOLS_MANIFEST
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
 from clacoto_tools.git_ import git_pick as m
 
@@ -228,6 +229,12 @@ def _layer_repo(tmp_path) -> Path:
     mod = repo / 'src' / 'clacoto' / 'demo' / 'mod.py'
     mod.parent.mkdir(parents=True)
     mod.write_text('"""A demo module."""\n', encoding='utf-8')
+    manifest = repo / DOCS_ABOUT_TOOLS_MANIFEST
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({
+        'distribution': 'clacoto-tools', 'version': '1.0.0', 'revision': 'test',
+        'namespaces': ['demo_'],
+    }), encoding='utf-8')
     docs_blocks_regenerate(repo)
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'the rendered docs')
