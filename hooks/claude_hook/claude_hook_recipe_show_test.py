@@ -40,15 +40,38 @@ def test_nothing_new_says_nothing_and_writes_no_cursor(tmp_path):
 
 
 def test_paint_parts_uses_the_search_palette_and_color_switch(monkeypatch):
-    """The shared painter colours label/query blue, arrow orange, tool green, warning yellow."""
+    """The shared painter colours each role with the search line's own palette constants."""
     monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV, raising=False)
+    assert gate.RECIPE_SHOW_PART_COLORS['label'] == gate.RECIPE_SHOW_BLUE
+    assert gate.RECIPE_SHOW_PART_COLORS['query'] == gate.RECIPE_SHOW_BLUE
+    assert gate.RECIPE_SHOW_PART_COLORS['arrow'] == gate.RECIPE_SHOW_ORANGE
+    assert gate.RECIPE_SHOW_PART_COLORS['tool_final'] == gate.RECIPE_SHOW_GREEN
+    assert gate.RECIPE_SHOW_PART_COLORS['check_final'] == gate.RECIPE_SHOW_GREEN
+    assert gate.RECIPE_SHOW_PART_COLORS['check_weak'] == gate.RECIPE_SHOW_YELLOW
+    assert gate.RECIPE_SHOW_PART_COLORS['nothing'] == gate.RECIPE_SHOW_RED
+    assert gate.RECIPE_SHOW_PART_COLORS['action'] == gate.RECIPE_SHOW_GREEN
+    assert gate.RECIPE_SHOW_PART_COLORS['number'] == gate.RECIPE_SHOW_BLUE
+    assert gate.RECIPE_SHOW_PART_COLORS['dim'] == gate.RECIPE_SHOW_DIM
+    assert gate.RECIPE_SHOW_PART_COLORS['answer_good'] == gate.RECIPE_SHOW_GREEN
+    assert gate.RECIPE_SHOW_PART_COLORS['answer_weak'] == gate.RECIPE_SHOW_YELLOW
+    assert gate.RECIPE_SHOW_PART_COLORS['answer_miss'] == gate.RECIPE_SHOW_RED
+    assert gate.RECIPE_SHOW_PART_COLORS['command'] == gate.RECIPE_SHOW_BLUE
     line = gate.claude_hook_recipe_show_paint_parts([
         ('label', 'Search: '), ('query', '"q"'), ('plain', ' '), ('arrow', '→'),
-        ('plain', ' '), ('tool_final', 'tool'), ('warning', ' ⚠')])
+        ('plain', ' '), ('tool_final', 'tool'), ('warning', ' ⚠'), ('dim', ' · '),
+        ('number', '6'), ('action', 'improve'), ('answer_good', 'yes'),
+        ('answer_weak', 'later'), ('answer_miss', 'never'), ('command', 'cct-loop-answer')])
     assert line.startswith(gate.RECIPE_SHOW_BLUE + 'Search: ')
     assert gate.RECIPE_SHOW_ORANGE + '→' in line
     assert gate.RECIPE_SHOW_GREEN + 'tool' in line
     assert gate.RECIPE_SHOW_YELLOW + ' ⚠' in line
+    assert gate.RECIPE_SHOW_DIM + ' · ' in line
+    assert gate.RECIPE_SHOW_BLUE + '6' in line
+    assert gate.RECIPE_SHOW_GREEN + 'improve' in line
+    assert gate.RECIPE_SHOW_GREEN + 'yes' in line
+    assert gate.RECIPE_SHOW_YELLOW + 'later' in line
+    assert gate.RECIPE_SHOW_RED + 'never' in line
+    assert gate.RECIPE_SHOW_BLUE + 'cct-loop-answer' in line
     assert line.endswith(gate.RECIPE_SHOW_RESET)
     monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')
     assert gate.claude_hook_recipe_show_paint_parts([

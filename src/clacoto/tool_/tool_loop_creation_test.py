@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
+from claude_hook import claude_hook_recipe_show as show
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 from clacoto.tool_ import tool_loop_creation as L
 from clacoto.tool_ import tool_retro_signal as S
@@ -178,9 +179,31 @@ def test_human_message_is_short_coloured_and_agent_gets_the_task(monkeypatch):
     assert lines[2].startswith('↳ answer: yes / later / never')
     assert 'cct-loop-answer create-1 yes|later|never' in lines[2]
     assert all(len(line) <= 120 for line in lines)
-    assert '\x1b[38;5;75mTool loop: ' in human
-    assert '\x1b[38;5;208m←' in human
-    assert '\x1b[38;5;41mdeploy_precheck' in human
+    assert '(82%)' in lines[1] and '(0.82)' not in lines[1]
+    segments = [_painted_segments(line) for line in human.splitlines()]
+    assert all(len({code for code, text in line if text.strip()}) > 1
+               for line in segments)
+    parts = L._tool_loop_human_lines(decision, True, 'clacoto.deploy_.deploy_precheck',
+                                     True, [])
+    header_parts, evidence_parts, answer_parts = parts
+    assert _role_code(header_parts, 'Tool loop: ') == show.RECIPE_SHOW_BLUE
+    assert _role_code(header_parts, 'improve') == show.RECIPE_SHOW_GREEN
+    assert _role_code(header_parts, 'deploy_precheck') == show.RECIPE_SHOW_GREEN
+    assert _role_code(header_parts, '←') == show.RECIPE_SHOW_ORANGE
+    assert _role_code(header_parts, '"base branch flag"') == show.RECIPE_SHOW_BLUE
+    assert _role_code(header_parts, '·') == show.RECIPE_SHOW_DIM
+    assert _role_code(header_parts, '6') == show.RECIPE_SHOW_BLUE
+    assert _role_code(header_parts, '3') == show.RECIPE_SHOW_BLUE
+    assert _role_code(evidence_parts, '↳ evidence: ') == show.RECIPE_SHOW_DIM
+    assert _role_code(evidence_parts, '2026-12-01…2026-12-20') == show.RECIPE_SHOW_BLUE
+    assert _role_code(evidence_parts, '82%') == show.RECIPE_SHOW_BLUE
+    assert _role_code(evidence_parts, 'deploy_precheck') == show.RECIPE_SHOW_GREEN
+    assert _role_code(answer_parts, '↳ answer: ') == show.RECIPE_SHOW_DIM
+    assert _role_code(answer_parts, 'yes') == show.RECIPE_SHOW_GREEN
+    assert _role_code(answer_parts, 'later') == show.RECIPE_SHOW_YELLOW
+    assert _role_code(answer_parts, 'never') == show.RECIPE_SHOW_RED
+    assert _role_code(answer_parts, 'cct-loop-answer create-1 yes|later|never') == (
+        show.RECIPE_SHOW_BLUE)
     assert 'Layer rules' not in human and 'Task:' not in human
     assert 'TASK-TEXT' in answer['reason']
     assert "Record the owner's answer:" in answer['reason']
@@ -209,19 +232,27 @@ def test_human_evidence_collapses_to_count_and_top_two_one_liners(monkeypatch):
         {'shown': 9, 'never': True}]})
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
-    human = re.sub(r'\x1b\[[0-9;]*m', '', answer['systemMessage'])
+    raw = answer['systemMessage']
+    human = re.sub(r'\x1b\[[0-9;]*m', '', raw)
     assert '6 signals' in human and 'shown 4' in human
     assert 'shown 9' not in human
+    assert '(0.82)' not in human
+    assert show.RECIPE_SHOW_BLUE + '6' in raw
     assert all(len(line) <= 120 for line in human.splitlines())
 
 
 def test_human_message_honours_color_off(monkeypatch):
     """`CLAUDE_RECIPE_SHOW_COLOR=0` leaves the same short lines without ANSI."""
     monkeypatch.setenv('CLAUDE_RECIPE_SHOW_COLOR', '0')
-    _wire(monkeypatch, [_decision()])
+    decision = _decision(evidence={'search_journal': [{
+        'count': 3, 'sessions': 2, 'first': '2026-12-01', 'last': '2026-12-20',
+        'best': {'hit': 'toy_tool', 'score': 0.82}}]})
+    _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
-    assert '\x1b[' not in answer['systemMessage']
-    assert answer['systemMessage'].splitlines()[0].startswith('Tool loop: create toy_tool')
+    human = answer['systemMessage']
+    assert '\x1b[' not in human
+    assert human.splitlines()[0].startswith('Tool loop: create toy_tool')
+    assert '(82%)' in human
 
 
 def test_answer_command_uses_plugin_runner_not_project_cct(monkeypatch, tmp_path):
@@ -249,6 +280,7 @@ def test_answer_command_uses_plugin_runner_not_project_cct(monkeypatch, tmp_path
     assert done.returncode == 2
     assert 'usage:' in done.stderr
     assert 'PROJECT_CCT_USED' not in done.stderr
+
 
 
 def test_nudge_offers_only_candidates_with_evidence_in_this_project(monkeypatch):
@@ -595,6 +627,40 @@ def _journal(monkeypatch, tmp_path):
     path = tmp_path / 'events.jsonl'
     monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(path))
     return path
+
+
+_ANSI_CODE_RE = re.compile(r'\x1b\[([0-9;]*)m')
+
+
+def _painted_segments(line):
+    """The `(code, text)` segments of one painted line, with the active role code."""
+    segments = []
+    active = ''
+    dim = False
+    pos = 0
+    for match in _ANSI_CODE_RE.finditer(line):
+        if match.start() > pos:
+            code = show.RECIPE_SHOW_DIM if dim and active == show.RECIPE_SHOW_BLUE else active
+            segments.append((code, line[pos:match.start()]))
+        params = match.group(1)
+        if params == '0':
+            active = ''
+            dim = False
+        elif params == '2':
+            dim = True
+        else:
+            active = match.group(0)
+        pos = match.end()
+    if pos < len(line):
+        code = show.RECIPE_SHOW_DIM if dim and active == show.RECIPE_SHOW_BLUE else active
+        segments.append((code, line[pos:]))
+    return segments
+
+
+def _role_code(parts, text):
+    """The palette code of the role segment with exactly this text."""
+    return next(show.RECIPE_SHOW_PART_COLORS.get(role, show.RECIPE_SHOW_BLUE)
+                for role, piece in parts if piece == text)
 
 
 def _verdicts(path):

@@ -32,6 +32,7 @@ it stayed silent.
 import fcntl
 import json
 import os
+import re
 import shlex
 import time
 from pathlib import Path
@@ -78,6 +79,14 @@ TOOL_LOOP_HUMAN_EVIDENCE_MAX = 2
 TOOL_LOOP_HUMAN_EVIDENCE_CHARS = 100
 # The installed plugin's answer runner: it always imports the plugin's own code, not a project's pin.
 TOOL_LOOP_ANSWER_RUNNER_NAME = 'cct-loop-answer'
+# Human evidence tokens: a best-hit score becomes a percent like the search line, and numbers,
+# dates, separators and the best tool get their own search-show roles.
+_TOOL_LOOP_HUMAN_SCORE_RE = re.compile(r'(\bbest\b[^()]*\()(\d+(?:\.\d+)?)(\))')
+_TOOL_LOOP_HUMAN_TOKEN_RE = re.compile(
+    r'(?P<number>\d{4}-\d{2}-\d{2}(?:…\d{4}-\d{2}-\d{2})?|\d+(?:\.\d+)?%?)'
+    r'|(?P<separator>[·—…,;:()])'
+    r'|(?P<word>[^\s·—…,;:()]+)'
+    r'|(?P<space>\s+)')
 
 
 def tool_loop_creation_settings_registration() -> dict:
@@ -430,29 +439,76 @@ def _tool_loop_human_query(decision: dict, improve: bool, tool: str) -> str:
     return str(decision.get('title') or decision.get('key') or tool)
 
 
-def _tool_loop_human_stats(decision: dict) -> str:
-    """The signal and session counts on the human header line."""
+def _tool_loop_human_plain(parts: list) -> str:
+    """The plain text of `(view, text)` parts, without ANSI."""
+    return ''.join(str(text) for _view, text in parts)
+
+
+def _tool_loop_human_percent(text: str) -> str:
+    """Show a best-hit score as a percent, the way the search line does."""
+    def replace(match):
+        value = float(match.group(2))
+        if value > 1:
+            return match.group(0)
+        return f'{match.group(1)}{value * 100:.0f}%{match.group(3)}'
+    return _TOOL_LOOP_HUMAN_SCORE_RE.sub(replace, str(text))
+
+
+def _tool_loop_human_text_parts(text: str) -> list:
+    """Colour numbers, separators, a leading label and the best tool in one evidence one-liner."""
+    rest = str(text)
+    parts = []
+    label = re.match(r'^([A-Za-z_][A-Za-z0-9_]*:)', rest)
+    if label:
+        parts.append(('dim', label.group(1)))
+        rest = rest[label.end():]
+    previous = ''
+    for match in _TOOL_LOOP_HUMAN_TOKEN_RE.finditer(rest):
+        token = match.group(0)
+        kind = match.lastgroup
+        if kind == 'number':
+            role = 'number'
+        elif kind == 'separator':
+            role = 'dim'
+        elif kind == 'space':
+            role = 'plain'
+        else:
+            role = 'tool_final' if previous == 'best' else 'plain'
+        parts.append((role, token))
+        if kind == 'word':
+            previous = token.lower()
+        elif kind != 'space':
+            previous = ''
+    return parts
+
+
+def _tool_loop_human_stats_parts(decision: dict) -> list:
+    """The signal and session counts on the human header line, numbers in the number role."""
     occurrences = int(decision.get('occurrences') or 0)
     sessions = int(decision.get('sessions') or 0)
-    return (f'{occurrences} signal{"" if occurrences == 1 else "s"}, '
-            f'{sessions} session{"" if sessions == 1 else "s"}')
+    return [('number', str(occurrences)),
+            ('plain', f' signal{"" if occurrences == 1 else "s"}'),
+            ('dim', ', '),
+            ('number', str(sessions)),
+            ('plain', f' session{"" if sessions == 1 else "s"}')]
 
 
 def _tool_loop_human_header(decision: dict, improve: bool, name: str) -> list:
-    """The first human line: label and query blue, arrow orange, tool green."""
+    """The first human line: search-show roles for label, action, tool, arrow, query and numbers."""
     action = 'improve' if improve else 'create'
     tool = str(name or 'the tool')
     if improve:
         tool = tool.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
     tool = _tool_loop_short(tool, 48)
     query = _tool_loop_human_query(decision, improve, tool)
-    stats = _tool_loop_human_stats(decision)
-    prefix = f'Tool loop: {action} '
-    suffix = f'" · {stats}'
-    fixed = len(prefix) + len(tool) + len(' ← "') + len(suffix)
+    stats = _tool_loop_human_stats_parts(decision)
+    head = [('label', 'Tool loop: '), ('action', action), ('plain', ' '),
+            ('tool_final', tool), ('plain', ' '), ('arrow', '←'), ('plain', ' ')]
+    tail = [('plain', ' '), ('dim', '·'), ('plain', ' ')] + stats
+    fixed = (len(_tool_loop_human_plain(head)) + len('""')
+             + len(_tool_loop_human_plain(tail)))
     query = _tool_loop_short(query, max(8, TOOL_LOOP_HUMAN_LINE_MAX - fixed))
-    return [('label', prefix), ('tool_final', tool), ('plain', ' '), ('arrow', '←'),
-            ('plain', ' "'), ('query', query), ('plain', suffix)]
+    return head + [('query', f'"{query}"')] + tail
 
 
 def _tool_loop_human_evidence(decision: dict) -> list:
@@ -467,21 +523,44 @@ def _tool_loop_human_evidence(decision: dict) -> list:
 
 
 def _tool_loop_human_evidence_parts(decision: dict) -> list:
-    """The evidence line: the count plus the top two one-liners, within 120 columns."""
+    """The evidence line: count plus the top two one-liners, within 120 columns, role-coloured."""
     lines = _tool_loop_human_evidence(decision)
     if not lines:
         return []
     count = int(decision.get('occurrences') or 0) or len(lines)
-    prefix = f'↳ evidence: {count} signal{"" if count == 1 else "s"} — '
-    budget = TOOL_LOOP_HUMAN_LINE_MAX - len(prefix)
+    prefix = [('dim', '↳ evidence: '), ('number', str(count)),
+              ('plain', f' signal{"" if count == 1 else "s"}'), ('dim', ' — ')]
+    budget = TOOL_LOOP_HUMAN_LINE_MAX - len(_tool_loop_human_plain(prefix))
     cap = max(12, (budget - 3 * (len(lines) - 1)) // len(lines))
-    shown = [_tool_loop_short(line, cap) for line in lines]
-    parts = [('plain', prefix)]
+    shown = [_tool_loop_short(_tool_loop_human_percent(line), cap) for line in lines]
+    parts = list(prefix)
     for index, line in enumerate(shown):
         if index:
-            parts.append(('plain', ' · '))
-        parts.append(('plain', line))
+            parts.append(('dim', ' · '))
+        parts.extend(_tool_loop_human_text_parts(line))
     return parts
+
+
+def _tool_loop_human_lines(decision: dict, improve: bool, name: str, ask: bool,
+                           warnings: list) -> list:
+    """The short human lines as `(view, text)` parts, never the agent's wall."""
+    lines = [_tool_loop_human_header(decision, improve, name)]
+    evidence = _tool_loop_human_evidence_parts(decision)
+    if evidence:
+        lines.append(evidence)
+    if ask:
+        short = _tool_loop_answer_short(decision.get('id'))
+        lines.append([('dim', '↳ answer: '), ('answer_good', 'yes'), ('dim', ' / '),
+                      ('answer_weak', 'later'), ('dim', ' / '), ('answer_miss', 'never'),
+                      ('plain', '   ('), ('command', short), ('plain', ')')])
+    else:
+        action = 'improve' if improve else 'create'
+        lines.append([('dim', '↳ auto: '), ('action', action), ('plain', ' the tool now')])
+    if warnings:
+        warning = _tool_loop_short('; '.join(str(one) for one in warnings),
+                                   TOOL_LOOP_HUMAN_LINE_MAX - len('↳ warning: '))
+        lines.append([('dim', '↳ warning: '), ('warning', warning)])
+    return lines
 
 
 def _tool_loop_human_message(decision: dict, improve: bool, name: str, ask: bool,
@@ -490,22 +569,8 @@ def _tool_loop_human_message(decision: dict, improve: bool, name: str, ask: bool
 
     Search: short coloured tool loop nudge, human system message, answer line
     """
-    lines = [_tool_loop_paint(_tool_loop_human_header(decision, improve, name))]
-    evidence = _tool_loop_human_evidence_parts(decision)
-    if evidence:
-        lines.append(_tool_loop_paint(evidence))
-    if ask:
-        short = _tool_loop_answer_short(decision.get('id'))
-        parts = [('plain', '↳ answer: yes / later / never   ('), ('answer', short), ('plain', ')')]
-    else:
-        action = 'improve' if improve else 'create'
-        parts = [('plain', f'↳ auto: {action} the tool now')]
-    lines.append(_tool_loop_paint(parts))
-    if warnings:
-        warning = _tool_loop_short('; '.join(str(one) for one in warnings),
-                                   TOOL_LOOP_HUMAN_LINE_MAX - len('↳ warning: '))
-        lines.append(_tool_loop_paint([('warning', '↳ warning: ' + warning)]))
-    return '\n'.join(lines)
+    return '\n'.join(_tool_loop_paint(parts)
+                     for parts in _tool_loop_human_lines(decision, improve, name, ask, warnings))
 
 
 def _tool_loop_event_mine(event: dict, labels: set, root) -> bool:

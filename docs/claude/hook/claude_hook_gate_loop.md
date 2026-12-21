@@ -19,6 +19,9 @@ The ready task comes from `tool_usage_decisions_task`; the hook only offers it, 
 its own tool-new rules. The Stop answer carries a short coloured `systemMessage` for the human
 (2–4 lines, at most 120 columns, evidence collapsed to the count plus the top two one-liners)
 and keeps the full task, nearest tools, evidence and layer rules in the agent-facing `reason`.
+The human line reuses the search-show roles: label/query/number blue, action/tool/yes green,
+arrow orange, later yellow, never red, separators and field labels dim; a best-hit score is
+shown as a percent.
 A missing event, a broken report or a failed state write releases the turn rather than blocking it.
 
 ## 2. Ask versus auto
