@@ -1,15 +1,27 @@
 # Clacoto
 
-**Clacoto — a Claude Code plugin: a shared layer of core tools and intent search for AI coding agents.**
-The base repository carries the core — hooks, journal, registry, stats, search, project wiring and
-the `cct` dispatcher — and depends on the **clacoto-tools** distribution for the universal packages
-(`tool_`, `web_`, `mysql_`, `ai_`, `adb_`…). Both halves share the PEP 420 `clacoto` namespace.
-Intent-based search (`cct find "send a message to telegram"`) returns candidates with a path,
-description and ready-to-run command line.
+**Clacoto is a Claude Code plugin that gives every project its own tested tools, created
+automatically.**
 
-The universal tools and their public API live in this repository's `clacoto-tools/` member —
-a separate distribution (`clacoto-tools`) with its own tests and version; its README is the
-reference for the tools package layout and compatibility contract.
+## Why Clacoto
+
+- **Several times faster within weeks** — the project grows its own tested tools, and the agent
+  stops writing the same thing over and over.
+- **Fully automatic** — nothing is needed from you: gaps are remembered, tools are created and
+  tested on their own (project tools are created without asking by default; switch to asking in
+  Settings).
+- **No more "I forgot" or "I assumed"** — the agent calls tested code instead of guessing:
+  exact, dependable results.
+
+Project tools are the point: nobody else has your project, so its tools cannot be downloaded or
+bought — Clacoto builds them as the agent needs them. The universal tools — search, browser,
+database, Telegram and the rest — live in this same repository, in the `clacoto-tools/` workspace
+member: one repo, two packages (`clacoto` for the core, `clacoto-tools` for the universal side),
+each with its own tests, its own version and its own release tags. Intent-based search
+(`cct find "send a message to telegram"`) returns candidates with a path, description and
+ready-to-run command line across both packages; the member's
+[`clacoto-tools/README.md`](clacoto-tools/README.md) is the reference for the tools package
+layout and the compatibility contract.
 
 ## Installing the Claude Code plugin — once per machine
 
@@ -20,8 +32,10 @@ reference for the tools package layout and compatibility contract.
 
 Run `/clacoto:setup` — it checks the environment and wires up this project's tools.
 From the first session the `cct find` search works from any directory, and the
-"search first" gates are active. The plugin's session-start environment installs the base
-requirements, including the `clacoto-tools` dependency. Details — [`docs/plugin.md`](docs/plugin.md).
+"search first" gates are active. The plugin's session-start environment installs both
+distributions of this repository: the core `clacoto` package and the universal
+`clacoto-tools`, built from the workspace member beside it. Details —
+[`docs/plugin.md`](docs/plugin.md).
 
 ## Installing the submodule — in every project
 
@@ -34,11 +48,12 @@ git submodule update --init --recursive
 
 Turnkey setup — `.clacoto/core/src/clacoto/project/bin/cct_setup`: it creates
 `.clacoto/` with a `cct` entry point, installs `.clacoto/core/requirements-tools.txt` into the
-project venv (which brings `clacoto-tools[tools]`), registers the Claude Code hooks, and shows a
-checklist of what is left (`docs/project_tools.md`, §0). The layer lives in `.clacoto/core/`,
+project venv (the `clacoto-tools[tools]` extras, resolved from this checkout's member, not from
+an external repository), registers the Claude Code hooks, and shows a checklist of what is left
+(`docs/project_tools.md`, §0). The layer lives in `.clacoto/core/`,
 project tools live in `.clacoto/tools/<topic>_/`: nothing else at the project root besides `.clacoto/`.
 
-Check that it is alive (the venv has `clacoto-tools` installed; the checkout supplies the core):
+Check that it is alive (the venv has both distributions installed, built from the checkout):
 
 ```bash
 PYTHONPATH=.clacoto/core .venv/bin/python -m clacoto.tool_.tool_find "send a message to telegram"
@@ -76,7 +91,7 @@ clacoto/
 ├── scripts/           claude_plugin/ — plugin launcher: hook dispatcher and extension points
 ├── skills/            skills: /clacoto:setup, /find, and the rest
 ├── LICENSE            MIT — the layer is open
-├── src/clacoto/       the core packages in the shared clacoto namespace (PEP 420, no __init__.py)
+├── src/clacoto/       the core, one regular `clacoto` package: the namespaces below
 │   ├── clacoto/       the nested core namespace: api, alias, extensions, versions, code_, …
 │   ├── claude_/       Claude Code sessions and statistics
 │   ├── code_/         code checks: deps, lint, surface, channel
@@ -86,33 +101,37 @@ clacoto/
 │   ├── project/       project environment, cct dispatcher, project tools
 │   ├── tool_/         tool catalog, search, usage and stats
 │   └── cct.py         the pip console entry (clacoto.cct:cct_main)
+├── clacoto-tools/     the universal side: the `clacoto_tools` package, own tests, own version
+│   └── clacoto_tools/ the 84 universal namespaces (browser_, mysql_, telegram_, …)
 ├── docs/              documentation: one topic — one file, table of contents — docs/readme.md
 └── .claude-plugin/    plugin and marketplace manifest
 ```
 
 The universal packages (84 namespaces: `mysql_`, `sql_`, `json_`, `web_`, `browser_`, `image_`,
-`ai_`, `telegram_`, `github_`, `config_`, `state_`, `docker_`, `adb_` and the rest), plus the root
-`clacoto_path.py` and `clacoto_tools_api.py` modules, ship in the separate `clacoto-tools`
-distribution and install into the same `clacoto` namespace. The base declares that dependency in
-`requirements*.txt` and `pyproject.toml`; the checkout does not carry those files.
+`ai_`, `telegram_`, `github_`, `config_`, `state_`, `docker_`, `adb_` and the rest), plus the
+`clacoto_tools.path` and `clacoto_tools.api` modules, live in the `clacoto-tools/` member and
+ship as the separate `clacoto-tools` distribution. The base declares that dependency in
+`requirements*.txt` and `pyproject.toml`, where the uv workspace resolves it to the member.
 
-The canonical import is `from clacoto.mysql_.mysql_query import …`,
-`python -m clacoto.tool_.tool_find`. The short names (`from mysql_.mysql_query import …`) still
-work during the transition: the layer's alias finder makes a short name the **same module object**
-as `clacoto.<pkg>.<mod>`, so nothing loads twice. They work anywhere the layer root is on the path —
-the `PYTHONPATH` variable (mode a), `sys.path.insert` in a file's wrapper (mode b), or
-`pythonpath` in pytest-ini with `clacoto_path` imported in conftest (mode c). Floors are appended
-after the layer root, so the project's own packages come first: `import config` in a project
-finds the project's `config`, not the layer's. A pip install (`pip install clacoto`) is a plain
-package: `import clacoto.<pkg>.<mod>` works directly, no path bootstrap; `pip install -e` is the
-dev mode, and both sides resolve the same installed `clacoto-tools` range.
+The canonical imports are `from clacoto.project.project_tools import …`,
+`from clacoto_tools.mysql_.mysql_query import …`, `python -m clacoto.tool_.tool_find`. The short
+names (`from mysql_.mysql_query import …`) still work during the transition: the layer's alias
+finder makes a short name the **same module object** as its dotted one
+(`clacoto.<pkg>.<mod>` or `clacoto_tools.<pkg>.<mod>`), so nothing loads twice. They work
+anywhere the layer root is on the path — the `PYTHONPATH` variable (mode a), `sys.path.insert` in
+a file's wrapper (mode b), or `pythonpath` in pytest-ini with `clacoto_path` imported in conftest
+(mode c). Floors are appended after the layer root, so the project's own packages come first:
+`import config` in a project finds the project's `config`, not the layer's. A pip install
+(`pip install clacoto`) is a plain package: `import clacoto.<pkg>.<mod>` works directly, no path
+bootstrap; `pip install -e` is the dev mode, and both sides resolve the same installed
+`clacoto-tools` range.
 
 Dependency halves are declared as `clacoto-tools` extras:
 `requirements.txt` is the runtime floor, `requirements-tools.txt` → `clacoto-tools[tools]`,
 `requirements-doc.txt` → `clacoto-tools[doc]`, `requirements-vision.txt` →
-`clacoto-tools[vision]`, `requirements-rerank.txt` → `clacoto-tools[rerank]`. For a source
-checkout, `pyproject.toml` pins the tools repository and revision in `[tool.uv.sources]`;
-`uv sync --extra tools` (or an already installed `clacoto-tools` in a pip venv) uses that pin.
+`clacoto-tools[vision]`, `requirements-rerank.txt` → `clacoto-tools[rerank]`. In this repository
+`pyproject.toml` declares the member in `[tool.uv.workspace]` and resolves `clacoto-tools` to it
+in `[tool.uv.sources]`, so `uv sync --extra tools` builds the universal side from the checkout.
 The requirements files stay beside the base so a project's docker can still install them by path.
 
 ## Layer extension plugins
@@ -129,9 +148,10 @@ just a pointer line.
 ## For those who edit the layer
 
 An edit here is an edit of all projects at once: public function signatures must not break,
-knowledge of any specific project does not come here. Universal tool changes belong in
-`clacoto-tools`; core and plugin changes belong here. Rules — `CLAUDE.md` and `docs/`;
-the suite: `pytest -q -n 8` — a bare suite run lands in the test sandbox and is planned by
-`tests_budget`: the change's own tests by default, the whole suite under a machine-wide slot
+knowledge of any specific project does not come here. Universal tool changes belong to the
+`clacoto-tools/` member and run their own suite; core and plugin changes belong to the rest of
+the tree — a landing bumps and tags only the packages it touched. Rules — `CLAUDE.md` and
+`docs/`; the suite: `pytest -q -n 8` — a bare suite run lands in the test sandbox and is planned
+by `tests_budget`: the change's own tests by default, the whole suite under a machine-wide slot
 (`CLACOTO_TESTS_FULL=1` forces it; `--full` on the wrapper CLI, see `docs/tests_sandbox.md`);
 in a project — via `clacoto.project.project_worktree test`.
