@@ -575,7 +575,7 @@ decisions — the retrospective and `cct usage` are one system. Four kinds, each
 | Kind | Source | Remedy |
 |------|--------|--------|
 | `create` | a weak cluster of class `no_tool`; contributed `searched_not_found` / `hand_written` / `gate_block` / `suggestion` (§13.4: a standalone one must be repeated or this project's own); a `time_sink` only adds minutes to a matching row | write a new tool |
-| `improve_description` | a weak cluster of class `described_with_other_words`; a tool the search shows but nobody runs **and** whose package siblings do not convert shows to runs (and not rare by design) | fix the docstring / "Search:" line |
+| `improve_description` | a weak cluster of class `described_with_other_words`; a tool the search shows but nobody runs **and** whose package siblings do not convert shows to runs (and not rare by design); or a `create` intent that names an existing tool whose nearest match clears the search's found threshold (the tool lacks an option or behaviour — extend that tool, do not create another) | fix the docstring / "Search:" line, or extend the existing tool |
 | `fix` | a tool that crashes — return code 70 (`tool_run`'s unhandled exception), a signal (negative rc or the shell 128+N convention), or a code the tool declares a crash; every other non-zero code is a working refusal, not a crash | fix the crash; counts, distinct days, the last error line when a contributed signal carries it |
 | `remove_merge` | a tool never shown **and** never run over a long window (`--remove-days`, default 60); never a bench / test / fixture; a tool younger than the window (its first git commit date, or the file mtime when untracked) is not a candidate until it is older than `remove_days` | retire or merge — low priority, only listed |
 
@@ -589,7 +589,14 @@ Each decision carries:
   (each contributed item names its source, card/session id and date);
 - `nearest` — the nearest existing tools, found by running the layer search on the cluster's
   representative query (a diagnostic lookup: it is guarded with `TOOL_USAGE_OFF=1` so it writes
-  nothing to the journal);
+  nothing to the journal); each row carries `key`, `summary`, `weight` and the search `confidence`;
+- `improve_from_create`, `improve_tool`, `missing`, `intent_key` — when a `create` intent is
+  reclassified as `improve_description` because it literally names its nearest tool (the module
+  stem, spaces/hyphens folded to underscores) and that match clears the found threshold (default
+  80): the row keeps the original decision `id`, names the target module, keeps the missing
+  option/behaviour as `missing` and the original intent key in `intent_key`, so an owner answer
+  recorded for the old id still reaches it. A generic query whose top search hit merely shares
+  tokens stays CREATE;
 - `suggest` (for `create`) — a name and place per `docs/code_rules.md` §1 / `docs/naming_rules.md`:
   a file carries only objects (`object[_object…]`), starts with its folder (namespace) word and
   never an action verb (actions live in function names). The concept tokens minus the action words
@@ -614,6 +621,20 @@ cct usage --decide <id> reject [--note …]   # never shown again
 cct usage --decide <id> later  [--note …]   # hidden; resurfaces after 7 days OR when weight grows ≥ 50%
 cct usage --decide <id> done   [--note 'commit …']   # terminal: the work is finished
 ```
+
+The human answer to a Stop-nudge question has its own small CLI:
+
+```bash
+cct tool_.tool_loop_answer <id> yes|later|never
+```
+
+`yes` records `accept` and prints the ready task; `later` records `snooze` for
+`loop.answer_later_days` days (default 7, bounds 1..365); `never` records `reject` and suppresses
+the decision for good. Every answer appends one `loop.answer` journal event with the machine facts
+only (id, choice, action, kind, key, name, days — never the prompt or the question text). The
+nudge's ask text names the exact command with its decision id, and the ask journal carries the
+same id. A converted `create` → `improve_description` keeps its id, so an answer given for the
+original create id still settles the improve row.
 
 **The settle-time lifecycle.** An accepted or done decision **leaves the active list**: the
 journal events before its settle time (`ts` in the state entry) no longer feed it. It
@@ -674,7 +695,8 @@ The `--json` whole-report contract (versioned, `version` currently 1):
      "evidence": {"search_journal": [{"count": 2, "examples": ["…"], "best": {"score": 0.0, "hit": null}}],
                   "contributed": [{"source": "retro", "kind": "time_sink", "date": "2026-10-12",
                                    "card": "card:1", "minutes": 12.0, "note": "…"}]},
-     "nearest": [{"key": "email_address_from_name", "summary": "…", "weight": 3.45}],
+     "nearest": [{"key": "email_address_from_name", "summary": "…", "weight": 3.45,
+                  "confidence": 100.0}],
      "suggest": {"name": "email_fax", "place": ".clacoto/tools/email_/email_fax.py",
                  "scope": "project", "rule": "docs/naming_rules.md"}}
   ],
@@ -684,17 +706,19 @@ The `--json` whole-report contract (versioned, `version` currently 1):
 ```
 
 `decisions` holds the active rows (status `new`, including re-opened settled ones with
-`reopened: true`); `projects` counts REAL projects only — a bench/probe record labels itself with
-the writer module (`tool_find`, `tool_find_steps`) and the one attribution rule
-(`tool_usage_event_project`) reads such a label as no project at all, falling to the record's
-cwd: the fake second label used to double the count and mark a single repo's create `universal`;
+`reopened: true`); `projects` counts REAL projects only — the one attribution rule
+(`tool_usage_event_project`) prefers the record's cwd (folded to its repo root) over a stale
+inherited label and treats a bench/probe label naming the writer module (`tool_find`,
+`tool_find_steps`) as no project: the fake second label used to double the count and mark a
+single repo's create `universal`;
 `marks` — one `[t, project, who]` per piece of evidence (`who` 0 the journal,
 1 a contributed signal) — is what the base's Retro section buckets into its day×project marks, so
 the page, the pending line and this report read one grouping; `ready_to_close` the accepted improve/fix rows quiet since settle; `settled`
 the `accepted` and `done` rows (each carries `settled_t`, `settled`, `settle_note`). Rejected and
 hidden `later` decisions are dropped. ⚠ `title`, `examples` and contributed `note`/`what` are
 people's words: a report shown to a human outside the project must not quote them — counts, ids
-and weights are safe. The journal stays read-only; only `--decide` writes the state file.
+and weights are safe. The journal stays read-only; only `--decide` and
+`tool_.tool_loop_answer` write the state file.
 
 #### 13.3.1. Noise filters (derived from the live journal)
 

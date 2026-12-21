@@ -147,6 +147,9 @@ CLACOTO_JOURNAL_KINDS = {
     # suppression reason (`tool_loop_creation`). Machine facts — the candidate name is a snake_case
     # tool suggestion, the detail an exception line; no prompt text ever rides along.
     'loop.verdict': {'text_fields': ('name', 'detail'), 'human_fields': ()},
+    # One human answer to a loop nudge: the decision id, the answer and the machine facts only.
+    'loop.answer': {'text_fields': ('id', 'choice', 'action', 'kind', 'key', 'name'),
+                    'human_fields': ()},
     'deploy.integrate': {'text_fields': ('repo', 'step', 'log', 'summary', 'run',
                                                   'reason', 'error', 'branch', 'branches'),
                        'human_fields': ()},

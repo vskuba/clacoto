@@ -218,7 +218,7 @@ def test_kinds_returns_a_fresh_copy():
     assert set(kinds) == {'tool.run', 'tool.find', 'tool.recipe', 'find.show', 'find.miss',
                           'find.choice',
                           'hook.timing', 'gate.decision', 'gate.stray_file', 'loop.verdict',
-                          'deploy.integrate',
+                          'loop.answer', 'deploy.integrate',
                           'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
                           'tests.memory', 'tests.coverage', 'lint.debt',
                           'setting.set', 'tests.slots.set'}

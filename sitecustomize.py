@@ -87,6 +87,11 @@ else:
         clacoto_alias_path_install()
     except Exception:
         pass
+    try:
+        from clacoto.clacoto.clacoto_settings_guard import clacoto_settings_guard_install
+        clacoto_settings_guard_install()
+    except Exception:
+        pass
 
 try:
     # Check that this is the sitecustomize site sees: call the next one on the path, skipping ourselves.

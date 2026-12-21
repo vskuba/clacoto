@@ -5,16 +5,20 @@ tool-new nudge, loop settings, universal tool candidates, automatic project tool
 
 A Stop hook runs this at a turn end, never mid-task. It is throttled per project session by
 `loop.ask_every` minutes and `loop.daily_max` prompts per local day, honours `loop.quiet_hours`,
-and offers matured CREATE decisions. For a public user (no `loop.universal_checkout`) only PROJECT
-candidates are offered. In maintainer mode a matured UNIVERSAL candidate is also offered — that
-prompt names the universal-tools checkout and the agent works there on a new branch.
+and offers matured CREATE and IMPROVE decisions, keeping only evidence that belongs to the
+project (its journal labels, cwd under the root, and its marked decisions). For a public user
+(no `loop.universal_checkout`) only PROJECT candidates are offered. In maintainer mode a matured
+UNIVERSAL candidate is also offered — that prompt names the universal-tools checkout and the
+agent works there on a new branch. A converted CREATE names its existing target tool and says
+not to create a separate tool.
 `loop.create_mode` decides how a PROJECT candidate is put to the agent (auto by default), and
 `loop.universal_create_mode` decides the same for a UNIVERSAL candidate (ask by default):
-`ask` asks yes / later / never, while `auto` tells the agent to create the tool directly with the
-tool-new skill (tool + test + lint + probe, commit in that checkout) and report after. Universal
-auto commits in the maintainer checkout only and never pushes or publishes; publishing the public
-repository stays a manual step. The creation threshold is at least 3: a stored value below 3 is
-clamped to 3 with a warning. The hook only offers, the agent follows its own rules.
+`ask` asks yes / later / never and prints `cct tool_.tool_loop_answer <id> yes|later|never`, while
+`auto` tells the agent to create or improve the tool directly with the tool-new skill (tool +
+test + lint + probe, commit in that checkout) and report after. Universal auto commits in the
+maintainer checkout only and never pushes or publishes; publishing the public repository stays a
+manual step. The creation threshold is at least 3: a stored value below 3 is clamped to 3 with a
+warning. The hook only offers, the agent follows its own rules.
 
 Every evaluation journals one `loop.verdict` event — candidates seen, the effective thresholds,
 the matured count, the mode (auto/ask) and the suppression reason (synthetic / quiet-hours /
@@ -30,13 +34,16 @@ import os
 import time
 from pathlib import Path
 
-from clacoto_tools.config_.config_retro import (config_retro_matured_create, config_retro_matured_universal,
+from clacoto_tools.config_.config_retro import (config_retro_matured_create,
+                                          config_retro_matured_improve,
+                                          config_retro_matured_universal,
                                           config_retro_quiet_now)
 from clacoto_tools.config_.config_setting import config_setting_get
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append
 from clacoto.tool_.tool_usage import (tool_usage_synthetic_origin, _synthetic_origin_env)
 from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
 from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISION_CREATE,
+                                                TOOL_USAGE_DECISION_IMPROVE,
                                                 tool_usage_decisions, tool_usage_decisions_inventory,
                                                 tool_usage_decisions_signals,
                                                 tool_usage_decisions_state_load,
@@ -69,6 +76,8 @@ def tool_loop_creation_settings_registration() -> dict:
     Search: creation hook settings registration, loop create_mode row, automatic project tools
     setting, universal automatic tools setting, settings extension contract.
     """
+    from clacoto.tool_.tool_loop_answer import (  # noqa: PLC0415 — lazy, avoids import cycles
+        tool_loop_answer_settings_registration)
     return {
         'contract': 1,
         'settings': [{
@@ -100,7 +109,7 @@ def tool_loop_creation_settings_registration() -> dict:
             'group': 'creation',
             'order': 125,
             'owner': 'tool_/tool_loop_creation.py',
-        }],
+        }] + tool_loop_answer_settings_registration()['settings'],
     }
 
 
@@ -176,12 +185,17 @@ def tool_loop_creation_nudge(event: dict) -> dict:
             return silent('daily-max')
         root = tool_find_roots_git_toplevel(Path(cwd)) or Path(cwd)
         project = tool_usage_bash_owner(root)
-        events = tool_usage_journal_load('', 0, project)
+        from clacoto.project.project_files import project_files_journal_labels
+        labels = {str(one).lower() for one in project_files_journal_labels(project, root) if one}
+        labels.add(str(project).lower())
+        events = [event for event in tool_usage_journal_load('', 0)
+                  if _tool_loop_event_mine(event, labels, root)]
         inventory = tool_usage_decisions_inventory(str(root))
-        signals = tool_usage_decisions_signals()
+        signals = [signal for signal in tool_usage_decisions_signals()
+                   if _tool_loop_signal_mine(signal, labels)]
         decisions_state = tool_usage_decisions_state_load()
         report = tool_usage_decisions(events, inventory, signals, decisions_state, days=0,
-                                      scope='project', light=False, projects={project})
+                                      scope='project', light=False, projects=labels)
         min_weight = float(config_setting_get('loop.min_weight', default=1.0))
         mode = tool_loop_universal_mode()
         create_mode = _tool_loop_creation_mode()
@@ -190,26 +204,44 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         threshold_warning = threshold['warning']
         facts['mode'] = create_mode
         facts['threshold'] = _tool_loop_thresholds(threshold['value'])
-        facts['seen'] = sum(1 for decision in (report.get('decisions') or [])
-                            if decision.get('kind') == TOOL_USAGE_DECISION_CREATE)
+        owned = [decision for decision in (report.get('decisions') or [])
+                 if _tool_loop_decision_mine(decision, labels)]
+        facts['seen'] = sum(1 for decision in owned
+                            if decision.get('kind') in (TOOL_USAGE_DECISION_CREATE,
+                                                        TOOL_USAGE_DECISION_IMPROVE))
         universal_active = bool(mode['enabled'] and mode['valid'])
         checkout = mode['checkout']
         candidates = []
-        for decision in report.get('decisions') or []:
-            if decision.get('kind') != TOOL_USAGE_DECISION_CREATE:
-                continue
-            suggest = decision.get('suggest') or {}
-            scope = str(suggest.get('scope') or '')
-            if scope == 'project':
-                matured = (config_retro_matured_create(decision) if not threshold_warning
-                           else _tool_loop_creation_matured_project(decision, threshold['value']))
-            elif scope == 'universal' and universal_active:
-                matured = (config_retro_matured_universal(decision) if not threshold_warning
-                           else _tool_loop_creation_matured_universal(decision, threshold['value']))
-            else:
-                continue
-            if suggest.get('name') and matured and float(decision.get('weight') or 0) >= min_weight:
-                candidates.append(decision)
+        for decision in owned:
+            kind = decision.get('kind')
+            if kind == TOOL_USAGE_DECISION_CREATE:
+                suggest = decision.get('suggest') or {}
+                scope = str(suggest.get('scope') or '')
+                if scope == 'project':
+                    matured = (config_retro_matured_create(decision) if not threshold_warning
+                               else _tool_loop_creation_matured_project(
+                                   decision, threshold['value']))
+                elif scope == 'universal' and universal_active:
+                    matured = (config_retro_matured_universal(decision) if not threshold_warning
+                               else _tool_loop_creation_matured_universal(
+                                   decision, threshold['value']))
+                else:
+                    continue
+                if (suggest.get('name') and matured
+                        and float(decision.get('weight') or 0) >= min_weight):
+                    candidates.append(decision)
+            elif kind == TOOL_USAGE_DECISION_IMPROVE:
+                scope = _tool_loop_improve_scope(decision, inventory)
+                if scope == 'project':
+                    matured = _tool_loop_creation_matured_improve(decision, threshold,
+                                                                  universal=False)
+                elif scope == 'universal' and universal_active:
+                    matured = _tool_loop_creation_matured_improve(decision, threshold,
+                                                                  universal=True)
+                else:
+                    continue
+                if matured and float(decision.get('weight') or 0) >= min_weight:
+                    candidates.append(decision)
         if not candidates:
             # checked-and-empty: the report ran and offered nothing. The session's row keeps its
             # ask history and gains the stamp — the state file proves the loop was awake even
@@ -221,42 +253,87 @@ def tool_loop_creation_nudge(event: dict) -> dict:
             return silent('none-matured', project=project)
         facts['matured'] = len(candidates)
         top = candidates[0]
-        top_scope = str((top.get('suggest') or {}).get('scope') or 'project')
-        name = str((top.get('suggest') or {}).get('name') or top.get('key') or 'a new tool')
+        top_kind = top.get('kind')
+        improve = top_kind == TOOL_USAGE_DECISION_IMPROVE
+        top_scope = (_tool_loop_improve_scope(top, inventory) if improve
+                     else str((top.get('suggest') or {}).get('scope') or 'project'))
+        name = (str(top.get('improve_tool') or top.get('key') or 'the tool') if improve
+                else str((top.get('suggest') or {}).get('name') or top.get('key') or 'a new tool'))
         facts['name'], facts['scope'] = name, top_scope
         if top_scope == 'universal':
             facts['mode'] = universal_mode
         count = len(candidates)
         plural = 's' if count != 1 else ''
+        noun = f'tool improvement{plural}' if improve else f'tool candidate{plural}'
+        answer_line = (f"Record the owner's answer: cct tool_.tool_loop_answer {top.get('id')} "
+                       'yes|later|never')
         if top_scope == 'universal' and universal_mode == 'auto':
-            question = (f'{count} universal tool candidate{plural} ready — create a universal '
-                        f'tool {name} in {checkout} directly, without asking')
-            instruction = ('Create the universal (layer) tool directly — do not ask the user '
-                           'first. Follow the tool-new skill (the same tool pattern: tool + '
-                           'test + lint + probe, commit in the universal-tools checkout on a new '
-                           'branch) and report after. Never push or publish — publishing the '
-                           'public repository stays a manual step. Use this task:')
+            if improve:
+                question = (f'{count} universal {noun} ready — improve {name} in {checkout} '
+                            'directly, without asking')
+                instruction = ('Improve the existing universal (layer) tool directly — do not '
+                               'ask the user first, and do not create a separate tool. Extend '
+                               'its tests and Search line, run the probe, commit in the '
+                               'universal-tools checkout on a new branch and report after. '
+                               'Never push or publish — publishing the public repository stays a '
+                               'manual step. Use this task:')
+            else:
+                question = (f'{count} universal {noun} ready — create a universal '
+                            f'tool {name} in {checkout} directly, without asking')
+                instruction = ('Create the universal (layer) tool directly — do not ask the user '
+                               'first. Follow the tool-new skill (the same tool pattern: tool + '
+                               'test + lint + probe, commit in the universal-tools checkout on a '
+                               'new branch) and report after. Never push or publish — publishing '
+                               'the public repository stays a manual step. Use this task:')
         elif top_scope == 'universal':
-            question = (f'{count} universal tool candidate{plural} ready — create a universal '
-                        f'tool {name} in {checkout}? yes / later / never')
-            instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + test + '
-                           'lint + probe, commit in the universal-tools checkout on a new branch); '
-                           'never push or publish — publishing the public repository stays a '
-                           'manual step; report after. Use this task:')
+            if improve:
+                question = (f'{count} universal {noun} ready — improve {name} in {checkout}? '
+                            'yes / later / never')
+                instruction = ('Ask the user first. On yes, improve the existing universal '
+                               '(layer) tool (tool + test + lint + probe, commit in the '
+                               'universal-tools checkout on a new branch); never push or publish '
+                               '— publishing the public repository stays a manual step; report '
+                               'after. Use this task:')
+            else:
+                question = (f'{count} universal {noun} ready — create a universal '
+                            f'tool {name} in {checkout}? yes / later / never')
+                instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + '
+                               'test + lint + probe, commit in the universal-tools checkout on '
+                               'a new branch); never push or publish — publishing the public '
+                               'repository stays a manual step; report after. Use this task:')
+            instruction = instruction + '\n' + answer_line
         elif create_mode == 'auto':
-            question = (f'{count} project tool candidate{plural} ready — create a project tool '
-                        f'for {name} directly, without asking')
-            instruction = ('Create the project tool directly — do not ask the user first. Follow '
-                           'the tool-new skill (the same tool pattern: tool + test + lint + '
-                           'probe, commit in the project checkout) and report after. Project '
-                           'mode does not create universal (layer) tools; they follow their own '
-                           'setting. Use this task:')
+            if improve:
+                question = (f'{count} project {noun} ready — improve {name} directly, without '
+                            'asking')
+                instruction = ('Improve the existing project tool directly — do not ask the user '
+                               'first, and do not create a separate tool for this intent. Extend '
+                               'its tests and Search line, run the probe, commit in the project '
+                               'checkout and report after. Project mode does not improve '
+                               'universal (layer) tools; they follow their own setting. Use '
+                               'this task:')
+            else:
+                question = (f'{count} project {noun} ready — create a project tool '
+                            f'for {name} directly, without asking')
+                instruction = ('Create the project tool directly — do not ask the user first. '
+                               'Follow the tool-new skill (the same tool pattern: tool + test + '
+                               'lint + probe, commit in the project checkout) and report after. '
+                               'Project mode does not create universal (layer) tools; they '
+                               'follow their own setting. Use this task:')
         else:
-            question = (f'{count} project tool candidate{plural} ready — create a project tool '
-                        f'for {name}? yes / later / never')
-            instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + test + '
-                           'lint + found-check, commit only with the user\'s consent) and use '
-                           'this task:')
+            if improve:
+                question = (f'{count} project {noun} ready — improve {name}? '
+                            'yes / later / never')
+                instruction = ('Ask the user first. On yes, improve the existing project tool '
+                               '(extend its tests and Search line, run the probe, commit only '
+                               'with the user\'s consent) and use this task:')
+            else:
+                question = (f'{count} project {noun} ready — create a project tool '
+                            f'for {name}? yes / later / never')
+                instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + '
+                               'test + lint + found-check, commit only with the user\'s consent) '
+                               'and use this task:')
+            instruction = instruction + '\n' + answer_line
         warning_parts = []
         if mode['enabled'] and not mode['valid']:
             warning_parts.append(mode['warning'])
@@ -272,6 +349,61 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         return {'decision': 'block', 'reason': reason}
     except Exception as bad:  # noqa: BLE001 — a hook that cannot compute never holds the turn
         return silent('error', detail=f'{type(bad).__name__}: {bad}')
+
+
+def _tool_loop_event_mine(event: dict, labels: set, root) -> bool:
+    """Whether a journal event belongs to this project: label or cwd under the root."""
+    label = str(event.get('project') or '').strip().lower()
+    if label and label in labels:
+        return True
+    cwd = str(event.get('cwd') or '')
+    if not cwd:
+        return False
+    try:
+        Path(cwd).resolve().relative_to(Path(root).resolve())
+    except (ValueError, OSError):
+        return False
+    return True
+
+
+def _tool_loop_signal_mine(signal: dict, labels: set) -> bool:
+    """Whether a contributed signal happened in this project."""
+    project = str(signal.get('project') or '').strip().lower()
+    return bool(project) and project in labels
+
+
+def _tool_loop_decision_mine(decision: dict, labels: set) -> bool:
+    """Whether a decision carries evidence from this project (memory rows have no project mark)."""
+    projects = {str(mark[1]).lower() for mark in (decision.get('marks') or [])
+                if isinstance(mark, (list, tuple)) and len(mark) > 1 and mark[1]}
+    if not projects:
+        return True
+    return bool(projects & labels)
+
+
+def _tool_loop_improve_scope(decision: dict, inventory: list | None) -> str:
+    """Where an IMPROVE target lives: a project-owned tool or the shared universal layer."""
+    key = str(decision.get('improve_tool') or decision.get('key') or '')
+    for tool in inventory or []:
+        if str(tool.get('module') or '') == key:
+            return 'universal' if tool.get('project_owned') is False else 'project'
+    return 'project'
+
+
+def _tool_loop_creation_matured_improve(decision: dict, threshold: dict,
+                                        universal: bool = False) -> bool:
+    """Whether an IMPROVE candidate is mature enough for the nudge.
+
+    A converted CREATE keeps the create thresholds (it earned the create gate); a
+    shown-but-never-run improve keeps its own occurrence threshold.
+    """
+    if decision.get('improve_from_create'):
+        if universal:
+            return (config_retro_matured_universal(decision) if not threshold.get('warning')
+                    else _tool_loop_creation_matured_universal(decision, threshold['value']))
+        return (config_retro_matured_create(decision) if not threshold.get('warning')
+                else _tool_loop_creation_matured_project(decision, threshold['value']))
+    return config_retro_matured_improve(decision)
 
 
 def _tool_loop_thresholds(min_occurrences: int) -> dict:

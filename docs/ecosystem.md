@@ -484,13 +484,17 @@ Universal candidates (`scope: universal`) are dropped unless maintainer mode is 
 (`loop.universal_checkout` in Settings); the reader and the decision engine keep the same one
 store. `loop.create_mode` decides how a matured **project** candidate reaches the agent (default
 `auto`), and `loop.universal_create_mode` does the same for a universal (layer) candidate in
-maintainer mode (default `ask`). `ask` asks yes / later / never, while `auto` tells the agent to
-create the tool directly with the tool-new skill (the same tool pattern, test, lint and probe,
-commit in that checkout) and report after. The two modes are independent. Universal auto commits
-in the maintainer checkout and never pushes or publishes — publishing the public repository stays
-a manual step. `loop.create_min_occurrences` is a whole number with a minimum of 3 and default 3;
-the dashboard refuses lower values, and a lower value read from `settings.json` is clamped to 3
-with a warning.
+maintainer mode (default `ask`). `ask` asks yes / later / never and prints
+`cct tool_.tool_loop_answer <id> yes|later|never`, while `auto` tells the agent to create or
+improve the tool directly with the tool-new skill (the same tool pattern, test, lint and probe,
+commit in that checkout) and report after. A CREATE intent that names its nearest existing tool
+and clears the found threshold becomes IMPROVE of that tool (same id), so a missing option extends
+the tool instead of creating another. `later` snoozes for `loop.answer_later_days` (default 7), `never`
+suppresses for good, and every answer is journaled as `loop.answer`. The two modes are
+independent. Universal auto commits in the maintainer checkout and never pushes or publishes —
+publishing the public repository stays a manual step. `loop.create_min_occurrences` is a whole
+number with a minimum of 3 and default 3; the dashboard refuses lower values, and a lower value
+read from `settings.json` is clamped to 3 with a warning.
 * `tool_roots[]` (optional) — the extension's tool-root directories, plugin-relative, resolved
   inside the install path. They feed the one resolver `tool_find_roots_extension_rows()`
   (`clacoto_stats_plugin_tool_roots()` is its flat projection): the **search** puts these floors

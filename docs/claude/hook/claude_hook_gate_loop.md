@@ -1,16 +1,19 @@
 # Creation hook — offer matured tools and create them directly
 
-> The Stop gate that offers matured CREATE decisions at a turn end, at most hourly.
+> The Stop gate that offers matured CREATE and IMPROVE decisions at a turn end, at most hourly.
 > `loop.create_mode` chooses whether a project candidate asks the user or tells the agent to
-> create it directly (the default is `auto`); `loop.universal_create_mode` does the same for a
-> universal (layer) candidate in maintainer mode (default `ask`).
+> create/improve it directly (the default is `auto`); `loop.universal_create_mode` does the same
+> for a universal (layer) candidate in maintainer mode (default `ask`).
 
 ## 1. What the gate offers
 
-The gate reads matured CREATE decisions from the tool-decisions report at a turn end, never
-mid-task. For a public user only project-scope candidates are offered. In maintainer mode
-(`loop.universal_checkout` names a valid checkout) a matured universal candidate is offered too,
-and its prompt names that checkout and asks the agent to work there on a new branch.
+The gate reads matured CREATE and IMPROVE decisions from the tool-decisions report at a turn end,
+never mid-task. It keeps only evidence that belongs to this project: journal events whose label
+is one of the project's labels or whose cwd is under the root, contributed signals whose project
+label is one of those labels, and decisions whose marks name this project (memory rows without a
+project mark stay). For a public user only project-scope candidates are offered. In maintainer
+mode (`loop.universal_checkout` names a valid checkout) a matured universal candidate is offered
+too, and its prompt names that checkout and asks the agent to work there on a new branch.
 
 The ready task comes from `tool_usage_decisions_task`; the hook only offers it, the agent follows
 its own tool-new rules. A missing event, a broken report or a failed state write releases the turn
@@ -20,8 +23,14 @@ rather than blocking it.
 
 | Setting | Scope | Default | `ask` | `auto` |
 |---------|-------|---------|--------|--------|
-| `loop.create_mode` | Project candidate | `auto` | asks `yes / later / never` and hands the tool-new task | tells the agent to create the project tool directly with the tool-new skill (tool + test + lint + probe, commit in the project checkout), then report after |
-| `loop.universal_create_mode` | Universal (layer) candidate | `ask` | asks `yes / later / never` and names the checkout | tells the agent to create the universal tool directly in the universal-tools checkout with the tool-new skill (tool + test + lint + probe, commit in that checkout), then report after |
+| `loop.create_mode` | Project candidate | `auto` | asks `yes / later / never`, prints `cct tool_.tool_loop_answer <id> yes\|later\|never`, and hands the task | tells the agent to create/improve the project tool directly (tool + test + lint + probe, commit in the project checkout), then report after |
+| `loop.universal_create_mode` | Universal (layer) candidate | `ask` | asks `yes / later / never`, prints the answer command, and names the checkout | tells the agent to create/improve the universal tool directly in the universal-tools checkout with the tool-new skill (tool + test + lint + probe, commit in that checkout), then report after |
+
+A CREATE decision that names its nearest existing tool and clears the found threshold is
+converted to IMPROVE of that tool, keeping its id; the prompt names the existing module and says
+not to create a separate tool. A generic query that merely matches some tool by tokens stays
+CREATE. The human answer CLI records `yes` (accept and print the task), `later` (snooze
+`loop.answer_later_days`, default 7) or `never` (suppress for good) and journals `loop.answer`.
 
 The two settings are independent: project auto never turns universal candidates into auto
 creation, and universal auto never changes project candidates. Both switches live in **Settings →
@@ -51,8 +60,8 @@ keeps the last prompt time, recent prompt stamps and the decision ids already of
 ## Rakes
 
 1. **A hook that cannot compute must not hold the turn** — every failure path answers `{}`
-2. **The two modes are independent** — project auto does not auto-create universal tools, and
-   universal auto does not auto-create project tools
+2. **The two modes are independent** — project auto does not auto-create/improve universal tools,
+   and universal auto does not auto-create/improve project tools
 3. **Universal auto never pushes or publishes** — it commits in the maintainer checkout; the
    public repository is published by a human
 4. **The throttle state is per project session and outside the repository** — a temporary HOME

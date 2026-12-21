@@ -166,27 +166,29 @@ def tool_usage_machinery_label(label: str) -> bool:
 
 
 def tool_usage_event_project(event: dict) -> str:
-    """The project an event speaks of: its own label, a machinery label excluded, else the cwd.
+    """The project an event speaks of: the working directory when it has one, else its label.
 
     Search: event project attribution, which project a journal record belongs to, bench label no
-    project
+    project, cwd outranks stale project label
 
     One rule for every reader of the journal (the weak clusters, the decisions report, the Retro
-    buckets): a bench/probe record labels itself with the writer module — that says nothing about
-    where the work happened, so the rule falls through to the record's cwd (a probe run from a
-    real checkout still belongs to it) and, with neither, to NO project. A machinery label
-    counted as a project doubles the row's project count, and a single repo's need reads as a
-    cross-project one — `tool_usage_decisions` then suggests a universal place for a project
-    tool (`credential_select`, the live case).
+    buckets): the cwd is where the work really happened, so it outranks the label a caller may
+    have inherited from another project. A bench/probe record labels itself with the writer
+    module and has no project cwd; with neither a cwd nor a usable label the record belongs to NO
+    project. A machinery label counted as a project doubles the row's project count, and a single
+    repo's need reads as a cross-project one — `tool_usage_decisions` then suggests a universal
+    place for a project tool (`credential_select`, the live case).
     """
+    cwd = str(event.get('cwd') or '').strip()
+    if cwd:
+        from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
+        owner = tool_usage_bash_owner(Path(cwd))
+        if owner:
+            return owner
     label = str(event.get('project') or '').strip()
     if label and not tool_usage_machinery_label(label):
         return label
-    cwd = str(event.get('cwd') or '')
-    if not cwd:
-        return ''
-    from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
-    return tool_usage_bash_owner(Path(cwd))
+    return ''
 
 
 def tool_usage_is_crash(rc, crash_codes=()) -> bool:

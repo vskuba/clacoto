@@ -55,6 +55,7 @@ def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch)
     assert 'create a project tool for toy_tool? yes / later / never' in answer['reason']
     assert 'tool-new skill' in answer['reason']
     assert 'TASK-TEXT' in answer['reason']
+    assert 'cct tool_.tool_loop_answer create-1 yes|later|never' in answer['reason']
 
 
 def test_creation_mode_setting_registration_declares_two_independent_switches():
@@ -62,7 +63,8 @@ def test_creation_mode_setting_registration_declares_two_independent_switches():
     registration = L.tool_loop_creation_settings_registration()
     assert registration['contract'] == 1
     rows = {row['key']: row for row in registration['settings']}
-    assert set(rows) == {'loop.create_mode', 'loop.universal_create_mode'}
+    assert set(rows) == {'loop.create_mode', 'loop.universal_create_mode',
+                         'loop.answer_later_days'}
     project = rows['loop.create_mode']
     assert project['key'] == L.TOOL_LOOP_CREATE_MODE_SETTING == 'loop.create_mode'
     assert project['kind'] == 'enum' and project['default'] == 'auto'
@@ -84,6 +86,10 @@ def test_creation_mode_setting_registration_declares_two_independent_switches():
     assert 'never pushes or publishes' in universal['help']
     assert 'publishing the public repository stays a manual step' in universal['help']
     assert universal['order'] > 120
+    answer = rows['loop.answer_later_days']
+    assert answer['kind'] == 'int' and answer['default'] == 7
+    assert answer['bounds'] == [1, 365]
+    assert 'never' in answer['help'] and 'yes' in answer['help']
 
 
 def test_creation_mode_setting_round_trips_through_the_store():
@@ -107,6 +113,81 @@ def test_creation_mode_defaults_to_auto_and_reads_ask(monkeypatch):
     assert L._tool_loop_creation_mode() == 'auto'
     _create_mode_setting(monkeypatch, 'unexpected')
     assert L._tool_loop_creation_mode() == 'ask'
+
+
+def test_improve_candidate_auto_improves_the_existing_tool_without_asking(monkeypatch):
+    """A matured IMPROVE in the default auto mode names the existing module, never a new tool."""
+    decision = _decision(kind='improve_description', key='clacoto.deploy_.deploy_precheck',
+                         title='clacoto.deploy_.deploy_precheck: deploy_precheck has no --base',
+                         improve_from_create=True, improve_tool='clacoto.deploy_.deploy_precheck',
+                         missing='deploy_precheck has no --base', suggest={})
+    _wire(monkeypatch, [decision])
+    answer = L.tool_loop_creation_nudge(_event())
+    reason = answer['reason']
+    assert answer['decision'] == 'block'
+    assert 'project tool improvement ready' in reason
+    assert 'improve clacoto.deploy_.deploy_precheck directly, without asking' in reason
+    assert 'do not create a separate tool' in reason
+    assert 'create a project tool' not in reason
+    assert 'TASK-TEXT' in reason
+
+
+def test_improve_candidate_in_ask_mode_tells_the_agent_to_record_the_answer(monkeypatch):
+    """An explicit ask offers yes/later/never and the answer CLI line for the decision id."""
+    decision = _decision(kind='improve_description', key='toy_tool',
+                         improve_from_create=True, improve_tool='toy_tool', suggest={})
+    _wire(monkeypatch, [decision])
+    _create_mode_setting(monkeypatch, 'ask')
+    answer = L.tool_loop_creation_nudge(_event())
+    assert 'project tool improvement ready — improve toy_tool? yes / later / never' in (
+        answer['reason'])
+    assert 'cct tool_.tool_loop_answer create-1 yes|later|never' in answer['reason']
+
+
+def test_nudge_offers_only_candidates_with_evidence_in_this_project(monkeypatch):
+    """A candidate whose marks name another project is not offered in this project's nudge."""
+    own = _decision(id='own-1', marks=[[1, 'proj', 1]])
+    foreign = _decision(id='foreign-1', suggest={'name': 'other_tool', 'scope': 'project'},
+                        marks=[[1, 'clacoto', 1]])
+    _wire(monkeypatch, [own, foreign])
+    answer = L.tool_loop_creation_nudge(_event())
+    assert answer['decision'] == 'block'
+    assert 'toy_tool' in answer['reason'] and 'other_tool' not in answer['reason']
+
+
+def test_creation_mode_falls_back_to_auto_when_the_setting_row_is_not_declared(monkeypatch):
+    """Plugin mode may not discover the core settings row; the default still has to be auto."""
+    real = L.config_setting_get
+    monkeypatch.setattr(L, 'config_setting_get',
+                        lambda key, default=None, env=None: default
+                        if key == L.TOOL_LOOP_CREATE_MODE_SETTING else real(key, default, env))
+    assert L._tool_loop_creation_mode() == 'auto'
+
+
+def test_foreign_repeated_signals_do_not_offer_a_candidate_in_this_project(
+        monkeypatch, tmp_path):
+    """A repeated signal from another project's cards stays out of this project's nudge."""
+    root = tmp_path / 'proj'
+    (root / '.clacoto').mkdir(parents=True)
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(L, 'tool_find_roots_git_toplevel', lambda p: str(root))
+    monkeypatch.setattr(L, 'tool_usage_bash_owner', lambda p: 'proj')
+    monkeypatch.setattr(L, 'tool_usage_journal_load', lambda *a, **k: [])
+    monkeypatch.setattr(L, 'tool_usage_decisions_inventory', lambda path: [])
+    now = time.time()
+    signals = [{'source': 'retro', 'ts': now - day * 86400, 'session': f's{day}',
+                'project': 'clacoto', 'kind': 'searched_not_found',
+                'what': 'export the invoice pdf', 'note': '', 'minutes': 0.0,
+                'card': f'card:{day}'} for day in range(3)]
+    monkeypatch.setattr(L, 'tool_usage_decisions_signals', lambda: signals)
+    monkeypatch.setattr(L, 'tool_usage_decisions_state_load', lambda: {})
+    import clacoto.tool_.tool_usage_decisions as D
+    monkeypatch.setattr(D, '_nearest_tools', lambda *a, **k: [])
+    monkeypatch.setattr(D, '_memory_decisions', lambda *a, **k: [])
+    monkeypatch.setattr(L, 'tool_usage_synthetic_origin', lambda *a, **k: '')
+    monkeypatch.setattr(L, '_synthetic_origin_env', lambda: '')
+    assert config_setting_set({'loop.quiet_hours': ''})['ok']
+    assert L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='s1')) == {}
 
 
 def test_project_candidate_auto_creates_without_asking(monkeypatch):

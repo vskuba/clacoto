@@ -13,9 +13,14 @@ Four kinds, each a different remedy:
   (`searched_not_found`, `hand_written`, `gate_block`, `suggestion` — a `time_sink` only adds its
   lost minutes to a matching row): there is no tool for the intent, write one. A contributed
   intent stands on its own only when REPEATED across cards, or when it is this project's own
-  evidence in a project-scoped report — the machine-wide store is a stream of one-off notes;
-* `improve_description` — a weak cluster of class "described with other words", or a tool
-  the search shows but nobody runs: fix the docstring / "Search:" line, not a new tool;
+  evidence in a project-scoped report — the machine-wide store is a stream of one-off notes.
+  When the intent names the nearest existing tool and that match clears the search's found
+  threshold, the CREATE is reclassified as IMPROVE of that tool (same id,
+  `improve_from_create`, `improve_tool`, `missing`, `intent_key`) so a missing option or
+  behaviour extends the existing tool instead of creating another;
+* `improve_description` — a weak cluster of class "described with other words", a tool
+  the search shows but nobody runs, or a converted CREATE whose nearest tool is the target: fix
+  the docstring / "Search:" line or extend the existing tool, not a new one;
 * `fix` — a tool that crashes (return code outside 0/1/2 — a traceback or a signal):
   counts, distinct days, the last error line when a contributed signal carries it;
 * `remove_merge` — a tool never shown and never run over a long window (default 60 days);
@@ -38,7 +43,10 @@ arrived AFTER its settle time — new crashes of that tool after the fix, new we
 that intent after the description change; older journal events no longer feed it. Settled ids
 are stable; a legacy state file is migrated in place on the next write (a `.bak` backup first).
 
-The journal is read-only here; only `--decide` writes the state file. `--json` emits the
+A human answer to the loop nudge (`cct tool_.tool_loop_answer <id> yes|later|never`) writes the
+same state (`yes` accept, `later` snooze for `loop.answer_later_days`, `never` reject forever) and
+journals `loop.answer`. The journal is read-only here; only `--decide` and the answer CLI write
+the state file. `--json` emits the
 versioned whole-report contract, `--pending` a cheap one-line summary for a hook. Synthetic
 records (bench probes, DSH card searches — `tool_usage_event_live`) are not evidence;
 `with_synthetic=True` keeps them.
@@ -387,6 +395,8 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                 continue                         # settled rows need no expensive lookup
             if decision['kind'] in (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE):
                 decision['nearest'] = _nearest_tools(decision.get('query', ''), search)
+            if decision['kind'] == TOOL_USAGE_DECISION_CREATE:
+                _reclassify_create(decision)
             if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('suggest'):
                 decision['suggest'] = _suggest_name_place(decision.get('query', ''),
                                                           decision['projects'])
@@ -415,7 +425,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             stamp = int(entry.get('ts') or 0)
         except (TypeError, ValueError):
             stamp = 0
-        if not stamp or action not in ('accept', 'reject', 'later', 'done'):
+        if not stamp or action not in ('accept', 'reject', 'later', 'snooze', 'done'):
             continue
         settle_log.append({'id': did, 'action': action, 'ts': stamp,
                            'date': _day(stamp), 'name': str(entry.get('name') or ''),
@@ -429,7 +439,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             'scope': scope, 'jaccard': threshold,
             'remove_days': remove_days, 'weights': weights,
             'archive_days': archive_days,
-            'later_days': TOOL_USAGE_DECISIONS_LATER_DAYS,
+            'later_days': tool_usage_decisions_answer_later_days(),
             'later_growth': TOOL_USAGE_DECISIONS_LATER_GROWTH,
             'finds': {'total': len(finds), 'weak': sum(1 for e in finds if e.get('weak')),
                       'zero': sum(1 for e in finds if not e.get('hits'))},
@@ -589,13 +599,24 @@ def tool_usage_decisions_task(decision: dict) -> str:
     Search: the ready task text for a tool decision, a subagent task for a new tool, name place nearest tools.
     """
     suggest = decision.get('suggest') or {}
+    improve = decision['kind'] == TOOL_USAGE_DECISION_IMPROVE
+    target = (decision.get('improve_tool') or decision['key']) if improve else ''
     name = suggest.get('name') or decision['key']
     place = suggest.get('place') or 'the project tools or the shared layer (see docs/naming_rules.md)'
-    lines = [f"Task: {decision['kind']} — {decision.get('title') or decision['key']}",
-             f"Decision id: {decision['id']}  (weight {decision['weight']})",
-             f"Suggested name: {name}", f"Suggested place: {place}",
-             f"Scope: {suggest.get('scope', 'project')} — naming rules: docs/naming_rules.md "
-             "(project packages keep the trailing underscore; the layer keeps it when in doubt)."]
+    if improve:
+        lines = [f"Task: improve — {decision.get('title') or target}",
+                 f"Decision id: {decision['id']}  (weight {decision['weight']})",
+                 f"Target tool: {target}",
+                 'Improve the existing tool — do not create a separate tool for this intent.']
+        if decision.get('missing'):
+            lines.append(f"Missing option or behaviour: {decision['missing']}")
+        lines.append(f"Tool place: {place} (its module path is {target}).")
+    else:
+        lines = [f"Task: {decision['kind']} — {decision.get('title') or decision['key']}",
+                 f"Decision id: {decision['id']}  (weight {decision['weight']})",
+                 f"Suggested name: {name}", f"Suggested place: {place}",
+                 f"Scope: {suggest.get('scope', 'project')} — naming rules: docs/naming_rules.md "
+                 "(project packages keep the trailing underscore; the layer keeps it when in doubt)."]
     nearest = decision.get('nearest') or []
     if nearest:
         lines.append('Nearest existing tools (check before writing — reuse if one fits):')
@@ -624,7 +645,8 @@ def tool_usage_decisions_task(decision: dict) -> str:
               '  - a test next to the code (NAME_test.py) on synthetic data;',
               '  - a "Search:" line in the docstring so the intent is findable;',
               '  - public functions above private ones; the __main__ guard last;',
-              f'  - verify `cct find "{decision.get("title") or name}"` returns the new tool.']
+              f'  - verify `cct find "{decision.get("title") or name}"` returns the '
+              f'{"improved" if improve else "new"} tool.']
     return '\n'.join(lines)
 
 
@@ -790,6 +812,18 @@ def tool_usage_decisions_sections() -> dict:
                           'state_load': tool_usage_decisions_state_load,
                           'suggest_name': _suggest_name_place},
             'probe': {'find': _finder}}
+
+
+def tool_usage_decisions_answer_later_days() -> int:
+    """How many days a human `later` answer snoozes a decision (the loop setting, at least 1).
+
+    Search: answer later days, snooze a tool decision, loop answer_later_days.
+    """
+    try:
+        from clacoto.tool_.tool_loop_answer import tool_loop_answer_later_days
+        return tool_loop_answer_later_days()
+    except Exception:                        # noqa: BLE001 — a missing answer module keeps 7
+        return 7
 
 
 # ── implementation details ──
@@ -1434,6 +1468,72 @@ def _memory_create_decision(record, intent, state, occurrences, now, weights, ro
     return decision
 
 
+def _improve_confidence_floor() -> float:
+    """The confidence a nearest-tool match needs to turn a CREATE into an IMPROVE.
+
+    Search: nearest tool confidence threshold, improve instead of create threshold.
+    """
+    try:
+        from clacoto.tool_.tool_find_score import tool_find_score_found_min_percent
+        return float(tool_find_score_found_min_percent())
+    except Exception:                        # noqa: BLE001 — a lookup must not break the report
+        return 80.0
+
+
+def _query_names_tool(query: str, key: str) -> bool:
+    """Whether the intent literally names the candidate tool (its module stem or function name).
+
+    A generic query (`release branch`) can score 100 on some real tool by shared tokens; that is
+    a nearest-tool lookup, not evidence that the tool is the one the user meant. The live case
+    said `deploy_precheck has no --base`: the stem is in the words (spaces, hyphens and
+    underscores fold to underscores), so the missing option belongs to that tool.
+    """
+    stem = str(key or '').split(':', 1)[0].rsplit('.', 1)[-1].strip().lower()
+    if not stem:
+        return False
+    words = re.findall(r'[a-z0-9]+', str(query or '').lower())
+    return bool(words) and stem in '_'.join(words)
+
+
+def _reclassify_create(decision: dict) -> None:
+    """Turn a CREATE whose nearest existing tool fits into IMPROVE of that tool.
+
+    The live nudge asked for a new tool while the evidence named an existing tool's missing
+    option (`deploy_precheck has no --base`). When the query names that tool and the search
+    returns it above the confidence floor, the remedy is IMPROVE of its module path, not a
+    second tool. The original id stays so a recorded owner answer (yes/later/never) still
+    reaches the intent.
+    """
+    if decision.get('kind') != TOOL_USAGE_DECISION_CREATE:
+        return
+    nearest = decision.get('nearest') or []
+    if not nearest:
+        return
+    top = nearest[0]
+    try:
+        confidence = float(top.get('confidence') or 0.0)
+    except (TypeError, ValueError):
+        confidence = 0.0
+    key = str(top.get('key') or '')
+    query = str(decision.get('query') or decision.get('title') or '')
+    if (confidence < _improve_confidence_floor() or not key
+            or not _query_names_tool(query, key)):
+        return
+    intent_key = decision.get('intent_key') or decision.get('key')
+    decision['kind'] = TOOL_USAGE_DECISION_IMPROVE
+    decision['key'] = key
+    decision['intent_key'] = intent_key
+    decision['improve_from_create'] = True
+    decision['improve_tool'] = key
+    decision['missing'] = query
+    decision['title'] = f'{key}: {query}' if query else key
+    decision['suggest'] = {}
+    decision['nearest'] = [top] + [one for one in nearest
+                                   if str(one.get('key') or '') != key]
+    decision.setdefault('evidence', {})['nearest_tool'] = [{'key': key,
+                                                            'confidence': confidence}]
+
+
 def _nearest_tools(query: str, search) -> list:
     """The nearest existing tools for an intent: the layer's search on the representative query."""
     if not str(query or '').strip():
@@ -1450,8 +1550,13 @@ def _nearest_tools(query: str, search) -> list:
         out = []
         for hit in list(hits)[:TOOL_USAGE_DECISIONS_NEAREST]:
             key = tool_usage_key(hit) or hit.get('name', '')
+            try:
+                confidence = round(float(hit.get('confidence', 0.0)), 2)
+            except (TypeError, ValueError):
+                confidence = 0.0
             out.append({'key': key, 'summary': _trim(hit.get('summary', ''), 80),
-                        'weight': round(float(hit.get('weight', 0.0)), 2)})
+                        'weight': round(float(hit.get('weight', 0.0)), 2),
+                        'confidence': confidence})
         return out
     except Exception:                        # noqa: BLE001 — a lookup must not break the report
         return []
@@ -1611,8 +1716,12 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
             decision['status'] = 'rejected'
         elif action == 'later':
             grown = decision['weight'] >= entry.get('weight', 0) * TOOL_USAGE_DECISIONS_LATER_GROWTH
-            aged = now - entry.get('ts', 0) >= TOOL_USAGE_DECISIONS_LATER_DAYS * 86400
+            aged = (now - entry.get('ts', 0)
+                    >= tool_usage_decisions_answer_later_days() * 86400)
             decision['status'] = 'new' if (grown or aged) else 'hidden'
+        elif action == 'snooze':
+            aged = now - entry.get('ts', 0) >= tool_usage_decisions_answer_later_days() * 86400
+            decision['status'] = 'new' if aged else 'hidden'
         elif action in TOOL_USAGE_DECISIONS_SETTLE_ACTIONS:
             settle = float(entry.get('ts') or 0)
             decision['settled_t'] = settle
@@ -1651,6 +1760,7 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
     ones when the decision re-opens.
     """
     kind, key = decision['kind'], decision['key']
+    intent_key = decision.get('intent_key') or key
     if kind == TOOL_USAGE_DECISION_REMOVE:
         return None                              # an absence claim has no journal evidence to refresh
     if kind == TOOL_USAGE_DECISION_FIX:
@@ -1702,10 +1812,11 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
     # A weak-cluster / contributed intent (create, or improve of the reword kind): fresh weak
     # searches of the same intent after the settle, plus fresh contributed signals for a create.
     matched = [e for e in events if e.get('kind') == 'find' and e.get('weak') and e.get('t', 0) > settle
-               and _intent_matches(key, str(e.get('query') or ''), jaccard)]
+               and _intent_matches(intent_key, str(e.get('query') or ''), jaccard)]
     fresh_signals = ([s for s in signals if s['ts'] > settle
-                      and _intent_matches(key, s.get('what') or s.get('note') or '', jaccard)]
-                     if kind == TOOL_USAGE_DECISION_CREATE else [])
+                      and _intent_matches(intent_key, s.get('what') or s.get('note') or '', jaccard)]
+                     if (kind == TOOL_USAGE_DECISION_CREATE
+                         or decision.get('improve_from_create')) else [])
     if not matched and not fresh_signals:
         return None
     stamps = [e.get('t', 0) for e in matched] + [s['ts'] for s in fresh_signals]

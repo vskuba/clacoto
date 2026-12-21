@@ -302,6 +302,57 @@ def test_nearest_tools_use_the_search_and_restore_the_env(monkeypatch):
     assert calls and os.environ['TOOL_USAGE_OFF'] == '0'    # the diagnostic lookup did not leak
 
 
+def test_nearest_existing_tool_turns_create_into_improve(monkeypatch, tmp_path):
+    """The live gap: `deploy_precheck has no --base` is IMPROVE of deploy_precheck, not a new tool.
+
+    The original CREATE id survives so a recorded owner answer still reaches the converted row.
+    """
+    from clacoto.tool_.tool_loop_answer import tool_loop_answer
+    events = [_find(NOW - 3 * DAY, 'deploy_precheck has no --base', session='s1'),
+              _find(NOW - 2 * DAY, 'deploy_precheck has no --base', session='s2')]
+
+    def weak(query, limit):
+        return [{'module': 'clacoto.deploy_.deploy_precheck', 'name': 'deploy_precheck_main',
+                 'summary': 'precheck deploy', 'weight': 10.0, 'confidence': 20.0}]
+
+    def strong(query, limit):
+        return [{'module': 'clacoto.deploy_.deploy_precheck', 'name': 'deploy_precheck_main',
+                 'summary': 'precheck deploy', 'weight': 10.0, 'confidence': 100.0}]
+
+    create = _by_kind(_report(events, search=weak, light=False),
+                      TOOL_USAGE_DECISION_CREATE)[0]
+    report = _report(events, search=strong, light=False)
+    assert _by_kind(report, TOOL_USAGE_DECISION_CREATE) == []
+    improve = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)[0]
+    assert improve['id'] == create['id']
+    assert improve['key'] == improve['improve_tool'] == 'clacoto.deploy_.deploy_precheck'
+    assert improve['title'].startswith('clacoto.deploy_.deploy_precheck:')
+    assert improve['missing'] == 'deploy_precheck has no --base'
+    assert improve['nearest'][0]['confidence'] == 100.0
+    assert 'do not create a separate tool' in tool_usage_decisions_task(improve)
+
+    state_file = str(tmp_path / 'decisions.json')
+    answer = tool_loop_answer(improve['id'], 'never', report=report, path=state_file, now=NOW)
+    assert answer['ok'] and answer['action'] == 'reject'
+    state = tool_usage_decisions_state_load(state_file)
+    after = _report(events, search=strong, light=False, state=state, now=NOW + DAY)
+    assert all(row['id'] != improve['id'] for row in after['decisions'])
+
+
+def test_nearest_match_without_the_tool_name_keeps_create():
+    """A generic query does not become IMPROVE just because some tool scores high by tokens."""
+    events = [_find(NOW - 3 * DAY, 'send a fax to email', session='s1'),
+              _find(NOW - 2 * DAY, 'fax to email', session='s2')]
+
+    def strong(query, limit):
+        return [{'module': 'clacoto.deploy_.deploy_precheck', 'name': 'deploy_precheck_main',
+                 'summary': 'precheck deploy', 'weight': 10.0, 'confidence': 100.0}]
+
+    report = _report(events, search=strong, light=False)
+    assert len(_by_kind(report, TOOL_USAGE_DECISION_CREATE)) == 1
+    assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
+
+
 def test_light_skips_nearest_and_suggest():
     report = _report(_weak_pair(), light=True)
     create = _by_kind(report, TOOL_USAGE_DECISION_CREATE)[0]

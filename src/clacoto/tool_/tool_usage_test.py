@@ -391,3 +391,11 @@ def test_event_project_falls_from_a_machinery_label_to_the_cwd():
     # copies fold to their repository by the same bash-owner rule the journal uses)
     assert tool_usage.tool_usage_event_project(
         {'project': 'tool_find', 'cwd': '/srv/work/acme'}) == 'acme'
+
+
+def test_event_project_prefers_the_cwd_over_a_stale_inherited_label():
+    """A label inherited from another checkout never outranks the directory where work happened."""
+    assert tool_usage.tool_usage_event_project(
+        {'project': 'clacoto', 'cwd': '/var/www/shop-service-ai'}) == 'shop-service-ai'
+    assert tool_usage.tool_usage_event_project(
+        {'project': 'clacoto', 'cwd': '/srv/work/acme/.claude/worktrees/card'}) == 'acme'
