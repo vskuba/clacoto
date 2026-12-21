@@ -77,8 +77,12 @@ clacoto = [
 # has no declarative per-module exclude for a direct `pip wheel .`, so the sdist step is the
 # mechanism — see tests/clacoto_pack_test.py.)
 
-# clacoto-tools is not on PyPI yet. The dependency range stays in metadata; the git source
-# pins the revision uv resolves that range against. pip users install the tools wheel or the
-# same git revision first (docs/clacoto.md, "pip install").
+# The monorepo: the universal tools live in this repository as the `clacoto-tools/` workspace
+# member — its own distribution, its own version, its own pytest config. The dependency range
+# stays in metadata (the tools are not on PyPI yet); uv resolves the range against the member.
+# pip users install the tools from the same checkout first (docs/clacoto.md, "pip install").
+[tool.uv.workspace]
+members = ["clacoto-tools"]
+
 [tool.uv.sources]
-clacoto-tools = { git = "https://github.com/vskuba/clacoto-tools", rev = "341819d05be2591c93236188eb9da6008c8f33b0" }
+clacoto-tools = { workspace = true }
