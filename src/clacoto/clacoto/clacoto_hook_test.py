@@ -49,7 +49,9 @@ def test_is_target_answers_only_for_registered_rows():
 
 def test_target_checks_and_names():
     """The checks of a target come in the table's order; the names are the wiring strings."""
-    assert ch.clacoto_hook_target_checks('Stop') == ('stray_file', 'outcome_draft', 'outcome', 'loop')
+    # The Stop row runs `loop` FIRST (the audit of 2026-12-21: a slow sibling must never
+    # starve the only hook that can grow the toolbox — see the wiring comment).
+    assert ch.clacoto_hook_target_checks('Stop') == ('loop', 'stray_file', 'outcome_draft', 'outcome')
     assert ch.clacoto_hook_target_checks('SessionEnd') == ()
     assert set(ch.clacoto_hook_target_names()) == \
         {f'{event}:{matcher}' if matcher else event for event, matcher in ch.CLACOTO_HOOK_EVENTS}
@@ -166,6 +168,63 @@ def test_gate_answer_speaks_and_record_silent(fake):
 
     assert outcome['answer'] == {'decision': 'block', 'reason': 'stop here'}
     assert fake.calls == ['journal', 'stopper']
+
+
+def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
+    """Loop-first on Stop: a sibling blowing its record ceiling cannot starve the loop's answer.
+
+    The live audit of 2026-12-21: the Stop row ran `loop` last while its siblings routinely
+    blew their wall-time ceilings (median total ≈ 2 377 ms) — the only hook that can grow the
+    toolbox must be evaluated FIRST, so even a sibling that dies over its cap cannot delay it.
+
+    Search: stop row loop first slow sibling, record ceiling starvation loop gate
+    """
+    calls = []
+
+    def _stub(module_name, func_name, body):
+        module = types.ModuleType(module_name)
+        setattr(module, func_name, body)
+        monkeypatch.setitem(sys.modules, module_name, module)
+
+    def loop_gate(data):
+        calls.append('loop')
+        return {'decision': 'block', 'reason': 'loop spoke'}
+
+    def slow_record(data):
+        calls.append('slow')
+        time.sleep(0.4)                      # far over the 20 ms ceiling armed below
+        return {'systemMessage': 'never lands'}
+
+    _stub('fake_stop_loop', 'loop_gate', loop_gate)
+    _stub('fake_stop_slow', 'slow_record', slow_record)
+    checks = {'loop': {'file': 'hooks/x.py', 'module': 'fake_stop_loop', 'func': 'loop_gate',
+                       'tools': (), 'kind': 'gate', 'budget_ms': 100},
+              'slow': {'file': 'hooks/y.py', 'module': 'fake_stop_slow', 'func': 'slow_record',
+                       'tools': (), 'kind': 'record', 'budget_ms': 100}}
+    events = {('Stop', ''): ('loop', 'slow')}
+    monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '20')
+
+    outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'},
+                                  checks=checks, events=events)
+
+    assert calls == ['loop', 'slow']                       # the table order is the run order
+    assert outcome['answer'] == {'decision': 'block', 'reason': 'loop spoke'}
+    assert 'ceiling' in outcome['skipped']['slow']         # the slow sibling was cut, the loop kept
+
+
+def test_stop_row_loop_runs_first_in_the_real_wiring():
+    """The real Stop row evaluates `loop` before every sibling (fix 4, the starvation audit).
+
+    Search: stop row wiring loop first real table
+
+    Order is the whole point: any check standing before `loop` — with its own wall-time ceiling —
+    can eat the time the Stop dispatch may spend before `loop` is reached (live audit 2026-12-21:
+    median Stop total ≈ 2 377 ms with `loop` last). `loop` heads the row, so no sibling can
+    starve the only hook that can grow the toolbox.
+    """
+    row = ch.clacoto_hook_target_checks('Stop')
+    assert row[0] == 'loop'
+    assert set(row) == {'loop', 'stray_file', 'outcome_draft', 'outcome'}
 
 
 def test_first_deny_stops_gates_and_shows_records_still_run(fake):

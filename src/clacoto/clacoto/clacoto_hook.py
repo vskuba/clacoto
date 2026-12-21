@@ -249,6 +249,10 @@ CLACOTO_HOOK_CHECKS = {
 # explicitly: the check answers for it, so the check's `tools` say it too.
 # The order inside the three M3 rows is the order the old groups ran their checks in —
 # the first one to speak was the first one to answer, and that is the behaviour kept.
+# The Stop row is deliberately NOT the old group order: `loop` runs FIRST. The live audit of
+# 2026-12-21 found the creation hook starved — its siblings routinely blow their wall-time
+# ceilings (median Stop total ≈ 2 377 ms) and a slow row ahead of it could eat the dispatch
+# before the only hook that can grow the toolbox was ever evaluated.
 CLACOTO_HOOK_EVENTS = {
     ('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit'): ('find_first', 'tool_exists',
                                                           'tool_shadow'),
@@ -258,7 +262,7 @@ CLACOTO_HOOK_EVENTS = {
     ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
     ('PostToolUse', ''): ('retro_in',),
     ('UserPromptSubmit', ''): ('stray_file', 'tool_stats', 'stats_refresh', 'outcome_draft'),
-    ('Stop', ''): ('stray_file', 'outcome_draft', 'outcome', 'loop'),
+    ('Stop', ''): ('loop', 'stray_file', 'outcome_draft', 'outcome'),
 }
 
 # The event target of the launcher argument: `Event`, or `Event:matcher`.
