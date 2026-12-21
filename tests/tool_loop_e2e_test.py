@@ -66,7 +66,13 @@ class Sandbox:
             'if _raw:\n'
             '    _now = float(_raw)\n'
             '    time.time = lambda: _now\n'
-            '    time.time_ns = lambda: int(_now * 1_000_000_000)\n',
+            '    time.time_ns = lambda: int(_now * 1_000_000_000)\n'
+            'try:\n'
+            '    from clacoto_tools.config_.config_setting import config_setting_register\n'
+            '    from clacoto.tool_.tool_loop_creation import tool_loop_creation_settings_registration\n'
+            '    config_setting_register(tool_loop_creation_settings_registration()["settings"])\n'
+            'except Exception:\n'
+            '    pass\n',
             encoding='utf-8')
 
     def write_fakeagent(self):
@@ -224,7 +230,10 @@ class Sandbox:
         return json.loads(got.stdout)
 
     def settings(self, values):
-        from clacoto_tools.config_.config_setting import config_setting_set
+        from clacoto_tools.config_.config_setting import (config_setting_register,
+                                                           config_setting_set)
+        from clacoto.tool_.tool_loop_creation import tool_loop_creation_settings_registration
+        config_setting_register(tool_loop_creation_settings_registration()['settings'])
         answer = config_setting_set(values)
         assert answer['ok'], answer
         return answer
@@ -392,6 +401,20 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     assert again.returncode == 0
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     assert len(asks['p1']['asks']) == 1 and asks['p1']['decisions'] == [target['id']]
+
+    # Auto mode turns the project prompt into a direct creation instruction; universal scope
+    # never becomes automatic.
+    sb.settings({'loop.create_mode': 'auto'})
+    auto = sb.hook('gate/claude_hook_gate_loop.py',
+                   {'hook_event_name': 'Stop', 'session_id': 'a1', 'cwd': str(sb.project)},
+                   DAY2 + 18 * 60, 'a1')
+    assert auto.returncode == 2
+    auto_reason = auto.stderr
+    assert 'create a project tool for grommet_saddle_tally directly, without asking' in auto_reason
+    assert 'Create the project tool directly' in auto_reason
+    assert 'yes / later / never' not in auto_reason
+    assert 'Universal (layer) tools are never created automatically' in auto_reason
+    sb.settings({'loop.create_mode': 'ask'})
 
     # The throttle settings: interval, daily cap, minimum weight, quiet hours.
     interval = {'hook_event_name': 'Stop', 'session_id': 'i1', 'cwd': str(sb.project)}

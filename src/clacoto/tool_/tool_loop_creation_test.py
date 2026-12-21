@@ -54,6 +54,68 @@ def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch)
     assert 'TASK-TEXT' in answer['reason']
 
 
+def _create_mode_setting(monkeypatch, value):
+    """Point the hook's mode reader at one value for this test."""
+    real = L.config_setting_get
+    monkeypatch.setattr(L, 'config_setting_get',
+                        lambda key, default=None, env=None: value
+                        if key == L.TOOL_LOOP_CREATE_MODE_SETTING else real(key, default, env))
+
+
+def test_creation_mode_setting_registration_declares_ask_and_auto():
+    """The core entry point declares loop.create_mode with ask as the default."""
+    registration = L.tool_loop_creation_settings_registration()
+    assert registration['contract'] == 1
+    row = registration['settings'][0]
+    assert row['key'] == L.TOOL_LOOP_CREATE_MODE_SETTING == 'loop.create_mode'
+    assert row['kind'] == 'enum'
+    assert row['default'] == 'ask'
+    assert row['choices'] == ['ask', 'auto']
+    assert row['label'] == 'Create tools automatically, without asking'
+    assert 'universal' in row['help'].lower()
+    assert row['order'] < 70
+
+
+def test_creation_mode_defaults_to_ask_and_reads_auto(monkeypatch):
+    """The hook asks by default, accepts auto and falls back to ask on an unknown value."""
+    _create_mode_setting(monkeypatch, 'ask')
+    assert L._tool_loop_creation_mode() == 'ask'
+    _create_mode_setting(monkeypatch, 'auto')
+    assert L._tool_loop_creation_mode() == 'auto'
+    _create_mode_setting(monkeypatch, 'unexpected')
+    assert L._tool_loop_creation_mode() == 'ask'
+
+
+def test_project_candidate_auto_creates_without_asking(monkeypatch):
+    """In auto mode a matured PROJECT candidate becomes a direct create task, not a question."""
+    _wire(monkeypatch, [_decision()])
+    _create_mode_setting(monkeypatch, 'auto')
+    answer = L.tool_loop_creation_nudge(_event())
+    reason = answer['reason']
+    assert answer['decision'] == 'block'
+    assert 'create a project tool for toy_tool directly, without asking' in reason
+    assert 'Create the project tool directly' in reason
+    assert 'do not ask the user first' in reason
+    assert 'tool-new skill' in reason and 'probe' in reason and 'report after' in reason
+    assert 'Universal (layer) tools are never created automatically' in reason
+    assert 'yes / later / never' not in reason
+
+
+def test_universal_candidate_always_asks_even_in_auto(monkeypatch):
+    """Auto never creates a universal (layer) tool: its prompt still asks the user first."""
+    _wire(monkeypatch, [_decision(suggest={'name': 'toy_universal', 'scope': 'universal'})])
+    monkeypatch.setattr(L, 'tool_loop_universal_mode', lambda: {
+        'enabled': True, 'valid': True, 'checkout': '/tmp/universal', 'warning': ''})
+    _create_mode_setting(monkeypatch, 'auto')
+    answer = L.tool_loop_creation_nudge(_event())
+    reason = answer['reason']
+    assert answer['decision'] == 'block'
+    assert 'create a universal tool toy_universal in /tmp/universal? yes / later / never' in reason
+    assert 'Universal (layer) tools are never created automatically' in reason
+    assert 'ask the user first, even when loop.create_mode is auto' in reason
+    assert 'Create the project tool directly' not in reason
+
+
 def test_ask_throttle_and_daily_cap(monkeypatch):
     """The hook asks once per session interval and stops after loop.daily_max in a day."""
     _wire(monkeypatch, [_decision()])

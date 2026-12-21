@@ -231,13 +231,14 @@ CLACOTO_HOOK_CHECKS = {
                  'func': 'claude_hook_retro_in',
                  'tools': (), 'kind': 'record', 'budget_ms': 100},
     # The creation hook: at a turn end it offers matured PROJECT CREATE decisions, at most once
-    # per loop.ask_every and loop.daily_max times a day; universal candidates are never offered.
+    # per loop.ask_every and loop.daily_max times a day, asking or creating directly per
+    # loop.create_mode; UNIVERSAL candidates always ask the user and are never auto-created.
     'loop': {'file': 'hooks/claude_hook/gate/claude_hook_gate_loop.py',
              'module': 'claude_hook.gate.claude_hook_gate_loop',
              'func': 'claude_hook_gate_loop',
              'tools': (), 'kind': 'gate', 'budget_ms': 200,
              'valve': 'CLAUDE_GATE_LOOP_PASS',
-             'asks': 'answer the project-tool candidates yes / later / never',
+             'asks': 'create project tools or answer the universal candidates',
              'follow': 'tool-new'},
 }
 

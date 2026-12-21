@@ -482,7 +482,10 @@ marking which won. The base consumes the core records directly: there is no plug
 feed, and the retired `clacoto.retro_sources` entry point / sidecar row does not feed this page.
 Universal candidates (`scope: universal`) are dropped unless maintainer mode is on
 (`loop.universal_checkout` in Settings); the reader and the decision engine keep the same one
-store.
+store. `loop.create_mode` decides how a matured **project** candidate reaches the agent: `ask`
+(default) asks yes / later / never, while `auto` tells it to create the project tool directly
+with the tool-new skill (the same tool pattern, test, lint and probe) and report after. Universal
+(layer) candidates are never auto-created — they still need the user's yes, even in `auto`.
 * `tool_roots[]` (optional) — the extension's tool-root directories, plugin-relative, resolved
   inside the install path. They feed the one resolver `tool_find_roots_extension_rows()`
   (`clacoto_stats_plugin_tool_roots()` is its flat projection): the **search** puts these floors

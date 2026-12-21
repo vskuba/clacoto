@@ -12,6 +12,9 @@ description: Create a new tool in the shared layer — "create a tool", "add a f
    (`.clacoto/core/<topic>_/`); tied to this project's addresses — project
    (`.clacoto/tools/<topic>_/`). In doubt — project; shared mechanics with addresses are split:
    mechanics into the layer, the thin wrapper with addresses into the project.
+   ⚠ `loop.create_mode=auto` lets the creation hook tell the agent to create a matured project
+   tool directly; that permission is for PROJECT scope only. A universal (layer) tool still
+   always needs the human's yes.
 
 2. **Where to edit.** A universal tool — only in the git copy of the layer (the project's
    submodule or a repository checkout): the installed plugin cache is read-only and changes on

@@ -1,15 +1,18 @@
-"""The creation hook: ask about matured tool candidates at a turn end.
+"""The creation hook: offer matured tool candidates at a turn end.
 
 Search: creation hook tool candidates, Stop hook ask hourly, matured create decisions,
-tool-new nudge, loop settings, universal tool candidates.
+tool-new nudge, loop settings, universal tool candidates, automatic project tools.
 
 A Stop hook runs this at a turn end, never mid-task. It is throttled per project session by
-`loop.ask_every` minutes and `loop.daily_max` questions per local day, honours `loop.quiet_hours`,
+`loop.ask_every` minutes and `loop.daily_max` prompts per local day, honours `loop.quiet_hours`,
 and offers matured CREATE decisions. For a public user (no `loop.universal_checkout`) only PROJECT
-candidates are offered. In maintainer mode a matured UNIVERSAL candidate is also offered — the ask
-names the universal-tools checkout and the agent works there on a new branch. On a question the
-reason hands the current agent the ready task text and the tool-new rule; the hook only asks, the
-agent follows its own rules.
+candidates are offered. In maintainer mode a matured UNIVERSAL candidate is also offered — that
+prompt names the universal-tools checkout and the agent works there on a new branch.
+`loop.create_mode` decides how a PROJECT candidate is put to the agent: `ask` (default) asks
+yes / later / never, while `auto` tells it to create the project tool directly with the tool-new
+skill (tool + test + lint + probe) and report after. UNIVERSAL (layer) candidates are never
+auto-created: even in `auto` they always ask the user first. The hook only offers, the agent
+follows its own rules.
 """
 import fcntl
 import json
@@ -36,12 +39,52 @@ TOOL_LOOP_ASK_STATE = '~/.cache/clacoto/usage/loop-asks.json'
 TOOL_LOOP_ASK_SCHEMA = 1
 # How many past asks one session keeps (enough for the daily count and a short history).
 TOOL_LOOP_ASK_HISTORY = 50
+TOOL_LOOP_CREATE_MODE_SETTING = 'loop.create_mode'
+TOOL_LOOP_CREATE_MODE_DEFAULT = 'ask'
+TOOL_LOOP_CREATE_MODE_CHOICES = ('ask', 'auto')
+
+
+def tool_loop_creation_settings_registration() -> dict:
+    """The core entry point's `loop.create_mode` row for the settings registry.
+
+    Search: creation hook settings registration, loop create_mode row, automatic project tools
+    setting, settings extension contract.
+    """
+    return {
+        'contract': 1,
+        'settings': [{
+            'key': TOOL_LOOP_CREATE_MODE_SETTING,
+            'label': 'Create tools automatically, without asking',
+            'kind': 'enum',
+            'default': TOOL_LOOP_CREATE_MODE_DEFAULT,
+            'choices': list(TOOL_LOOP_CREATE_MODE_CHOICES),
+            'help': 'In auto, the creation hook tells the agent to create matured project tools '
+                    'directly and report after; universal (layer) tools still always ask the '
+                    'user first.',
+            'tab': 'retro',
+            'group': 'creation',
+            'order': 21,
+            'owner': 'tool_/tool_loop_creation.py',
+        }],
+    }
+
+
+def _tool_loop_creation_mode() -> str:
+    """The creation hook's mode, `ask` or `auto`; an unknown value falls back to `ask`.
+
+    Search: read creation mode setting, auto create project tools, loop create_mode.
+    """
+    mode = str(config_setting_get(TOOL_LOOP_CREATE_MODE_SETTING,
+                                  default=TOOL_LOOP_CREATE_MODE_DEFAULT)
+               or TOOL_LOOP_CREATE_MODE_DEFAULT).strip().lower()
+    return 'auto' if mode == 'auto' else 'ask'
 
 
 def tool_loop_creation_nudge(event: dict) -> dict:
     """The creation hook's Stop verdict: a block with the ask and task, or `{}` to release.
 
-    Search: creation hook stop verdict, project tool candidates ask, matured create decision.
+    Search: creation hook stop verdict, project tool candidates ask, matured create decision,
+    automatic project tool creation.
     """
     event = event or {}
     try:
@@ -79,6 +122,7 @@ def tool_loop_creation_nudge(event: dict) -> dict:
                                       scope='project', light=False, projects={project})
         min_weight = float(config_setting_get('loop.min_weight', default=1.0))
         mode = tool_loop_universal_mode()
+        create_mode = _tool_loop_creation_mode()
         universal_active = bool(mode['enabled'] and mode['valid'])
         checkout = mode['checkout']
         candidates = []
@@ -105,9 +149,18 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         if top_scope == 'universal':
             question = (f'{count} universal tool candidate{plural} ready — create a universal '
                         f'tool {name} in {checkout}? yes / later / never')
-            instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + test + '
-                           'lint + found-check) in the universal-tools checkout, on a new branch '
-                           'there, and use this task:')
+            instruction = ('Universal (layer) tools are never created automatically — ask the '
+                           'user first, even when loop.create_mode is auto. On yes, follow the '
+                           'tool-new skill (tool + test + lint + found-check) in the '
+                           'universal-tools checkout, on a new branch there, and use this task:')
+        elif create_mode == 'auto':
+            question = (f'{count} project tool candidate{plural} ready — create a project tool '
+                        f'for {name} directly, without asking')
+            instruction = ('Create the project tool directly — do not ask the user first. Follow '
+                           'the tool-new skill (the same tool pattern: tool + test + lint + '
+                           'probe, commit only with the user\'s consent) and report after. '
+                           'Universal (layer) tools are never created automatically — they still '
+                           'need the user\'s yes. Use this task:')
         else:
             question = (f'{count} project tool candidate{plural} ready — create a project tool '
                         f'for {name}? yes / later / never')

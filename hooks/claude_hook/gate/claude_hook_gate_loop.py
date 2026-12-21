@@ -1,12 +1,14 @@
 """Stop hook: offer matured tool candidates at a turn end, at most hourly.
 
 Search: creation hook Stop gate, project tool candidate ask, universal tool candidate ask,
-tool-new nudge hook.
+automatic project tool creation, tool-new nudge hook.
 
 The work is `tool_loop_creation_nudge` (settings-driven, failure-soft); this module is the thin
-hook floor and the `HOOK` card. It blocks the stop with a short yes / later / never question and
-the ready task, never mid-task. For a public user only project candidates are offered; in
-maintainer mode a matured universal candidate is also offered, naming the universal-tools checkout.
+hook floor and the `HOOK` card. It blocks the stop with a short yes / later / never question, or
+in `loop.create_mode=auto` with a direct create-project-tool instruction and the ready task, never
+mid-task. UNIVERSAL (layer) candidates always ask the user first, even in auto mode. For a public
+user only project candidates are offered; in maintainer mode a matured universal candidate is also
+offered, naming the universal-tools checkout.
 """
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
         'valve': 'CLAUDE_GATE_LOOP_PASS'}
@@ -15,7 +17,8 @@ HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
 def claude_hook_gate_loop(event: dict) -> dict:
     """The creation hook's Stop answer: a block with the ask, or `{}`.
 
-    Search: creation hook Stop entry, ask about project tool candidates at turn end.
+    Search: creation hook Stop entry, ask about project tool candidates at turn end,
+    automatic project tool creation.
     """
     from clacoto.tool_.tool_loop_creation import tool_loop_creation_nudge
     return tool_loop_creation_nudge(event)
