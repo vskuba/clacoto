@@ -41,11 +41,19 @@ a systemd unit, `git@github.com` ssh notation — none is a mailbox.
 - `Chrome/141.0.0.0` — user-agent versions are shaped like addresses: a slash
   before and a tail of zeros after (`x.0.0.0`) means a version.
 - octets over 255 (`2026.12.05`, a date) — not an address at all.
+- `opencv-python-headless==5.1.0.95`, `version = "5.1.0.95"` — package releases
+  carry four segments too: a constraint (`==`, `>=`, `<=`, `~=`, `!=`), an npm
+  `@`, a `-`/`_`-led number or a `version =` line before the quad means a release
+  number, not a host.
+- `uv.lock`, `poetry.lock`, `Cargo.lock`, `package-lock.json` and
+  `*requirements*.txt` are version registries: the IPv4 shape keeps off them by
+  name. The other shapes (the e-mail, the denylist) still run in those files.
 """
 import os
 import re
 import subprocess
 
+from fnmatch import fnmatch
 from pathlib import Path
 
 CODE_PRIVATE_STOP = 'stop'
@@ -109,6 +117,21 @@ _CODE_PRIVATE_FILE_SUFFIXES = frozenset({'jpg', 'jpeg', 'png', 'gif', 'webp', 's
 # Reserved TLDs of RFC 6761 — a name that cannot receive mail cannot leak an address.
 _CODE_PRIVATE_TEST_TLDS = frozenset({'test', 'invalid', 'localhost', 'example', 'local'})
 
+# A version constraint or an npm-style `@` glued before the quad: four numbers
+# there are a package release, not a host. A `-`/`_`-led number already wore the
+# same veto before this list existed — the shape's lookbehind drops a match that
+# starts after a digit, a dot, a hyphen or a word character.
+_CODE_PRIVATE_VERSION_OPS = ('==', '>=', '<=', '~=', '!=', '@')
+
+# A `version = "..."` line (the `"version":` and `__version__ =` spellings too):
+# by convention the quoted row there is the package release, whatever shape it wears.
+_CODE_PRIVATE_VERSION_LINE = re.compile(r'version_*["\']?\s*[:=]\s*["\']?\s*$', re.IGNORECASE)
+
+# Lock and pin files are version registries: a quad on their lines is a release
+# by trade. The IPv4 shape keeps off them by name; every other shape still runs.
+_CODE_PRIVATE_PIN_FILE_GLOBS = ('uv.lock', 'poetry.lock', 'Cargo.lock',
+                                'package-lock.json', '*requirements*.txt')
+
 
 def code_private_words(path=None) -> dict:
     """The owner's denylist: {'path', 'present', 'words': [(entry, kind|compiled)], 'bad': [line]}.
@@ -142,13 +165,17 @@ def code_private_words(path=None) -> dict:
     return out
 
 
-def code_private_text(text: str, words=None) -> list[dict]:
+def code_private_text(text: str, words=None, path=None) -> list[dict]:
     """Findings in one text: {'line', 'level', 'what'}; `words` — what `code_private_words` gave.
 
     Search: scan a text for private traces; denylist match on a string.
+
+    `path` — where the text came from, if it is a file: a lock or pin list by
+    name is exempt from the IPv4 shape (a quad there is a version), the rest of
+    the shapes still judge it.
     """
     out = code_private_word_hits(text, words)
-    out += _private_shape_findings(text)
+    out += _private_shape_findings(text, skip_ip=_private_pin_named(path))
     return out
 
 
@@ -163,7 +190,7 @@ def code_private_file(path, words=None) -> list[dict]:
         return []
     if b'\0' in raw[:4096]:
         return []
-    return code_private_text(raw.decode('utf-8', errors='replace'), words=words)
+    return code_private_text(raw.decode('utf-8', errors='replace'), words=words, path=path)
 
 
 def code_private_allow(path=None) -> list:
@@ -196,8 +223,6 @@ def code_private_allowed(rel: str, number, allow) -> bool:
 
     Search: is this finding on the allowlist, exception for a found private word, suppress one finding by rule
     """
-    from fnmatch import fnmatch
-
     return any(fnmatch(rel, pat_path) and fnmatch(str(number), pat_line)
                for pat_path, pat_line, _ in allow)
 
@@ -262,15 +287,15 @@ def code_private_word_hits(text: str, words) -> list[dict]:
     return out
 
 
-def _private_shape_findings(text) -> list[dict]:
-    """Detectors that need no config: routable IPv4 and real-domain e-mail."""
+def _private_shape_findings(text, skip_ip=False) -> list[dict]:
+    """Detectors that need no config: routable IPv4 and real-domain e-mail; `skip_ip` — a lock/pin file."""
     import ipaddress
 
     docs = [ipaddress.ip_network(one) for one in _CODE_PRIVATE_DOC_RANGES]
     out = []
 
     for number, line in enumerate(text.splitlines(), 1):
-        for hit in _CODE_PRIVATE_IP.finditer(line):
+        for hit in () if skip_ip else _CODE_PRIVATE_IP.finditer(line):
             if _private_ptr_shape(line):    # a PTR line states names, not hosts
                 continue
             ip = _private_ipv4(hit)
@@ -317,7 +342,18 @@ def _private_ptr_shape(line: str) -> bool:
     return '.in-addr.arpa' in line.lower()
 
 
+def _private_pin_named(path) -> bool:
+    """A lock or pin file by name: its quads are releases by trade, the IPv4 shape keeps off."""
+    return path is not None and any(fnmatch(Path(str(path)).name, one)
+                                    for one in _CODE_PRIVATE_PIN_FILE_GLOBS)
+
+
 def _private_version(line: str, hit) -> bool:
-    """`Chrome/141.0.0.0`: a slash before and a tail of zeros after — a version, not a host."""
+    """A quad in version clothes: a constraint or `@` before, a `version =` line,
+    or the user-agent shape `Chrome/141.0.0.0` — a release, not a host."""
     before = line[:hit.start()]
+    if any(before.endswith(op) for op in _CODE_PRIVATE_VERSION_OPS):
+        return True
+    if _CODE_PRIVATE_VERSION_LINE.search(before):
+        return True
     return before.endswith('/') and hit.group(1).split('.')[-3:] == ['0', '0', '0']

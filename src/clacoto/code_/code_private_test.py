@@ -86,6 +86,45 @@ def test_detector_no_findings_from_shapes_that_only_look_like_addresses():
         assert code_private_text(text) == [], text
 
 
+def test_detector_package_versions_are_not_addresses():
+    """A four-segment release wears address clothes: a constraint or `@` glued
+    before, a `-`/`_`-led number and a `version =` line are pin shapes, not hosts."""
+    for text in ('opencv-python-headless==5.1.0.95', 'numpy>=2.1.0.5',
+                 'scipy<=3.4.5.6', 'thing~=1.2.3.4', 'other!=4.5.6.7',
+                 'left-pad@1.2.3.4', 'torch-2.1.0.0', 'torch_2.1.0.0',
+                 'version = "5.1.0.95"', 'version="2.1.0.5"',
+                 '"version": "3.4.5.6"', '__version__ = "1.2.3.4"',
+                 'version = "203.0.113.7"'):
+        assert code_private_text(text) == [], text
+
+
+def test_detector_lock_and_pin_files_skip_the_ip_shape_only(tmp_path):
+    """uv.lock and friends are version registries: quads there are releases by trade.
+    The e-mail shape still judges the same file — the exemption is IPv4, by name."""
+    for name in ('uv.lock', 'poetry.lock', 'Cargo.lock', 'package-lock.json',
+                 'requirements-pinned.txt', 'requirements.txt'):
+        spot = tmp_path / name
+        spot.write_text('opencv-python-headless==5.1.0.95\nx = "80.90.110.23"\n',
+                        encoding='utf-8')
+        assert code_private_file(spot) == [], name
+    spot = tmp_path / 'uv.lock'
+    spot.write_text('vendor = "bob@widgetcorp.io"\n', encoding='utf-8')
+    assert len(code_private_file(spot)) == 1
+
+
+def test_detector_real_addresses_still_stop_beside_the_version_vetoes(tmp_path):
+    """The vetoes must not swallow hosts: an address in a URL, after `host=` and
+    in prose still stops, on the plain path and on a non-exempt file name."""
+    for text in ('url = "http://80.90.110.23/api"', 'host=80.90.110.23',
+                 'the pool 80.90.110.23 was drained'):
+        got = code_private_text(text)
+        assert len(got) == 1 and got[0]['level'] == CODE_PRIVATE_STOP, text
+    spot = tmp_path / 'notes.md'
+    spot.write_text('the pool 80.90.110.23 was drained\n', encoding='utf-8')
+    got = code_private_file(spot)
+    assert len(got) == 1 and got[0]['level'] == CODE_PRIVATE_STOP
+
+
 def test_detector_e_mail_rules():
     """A real domain stops; example domains and GitHub noreply are the sanctioned shapes."""
     assert len(code_private_text('a = "bob@widgetcorp.io"')) == 1
