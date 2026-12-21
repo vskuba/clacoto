@@ -112,6 +112,9 @@ A suite that on day one demands fixing 642 places does not get launched on day t
 The same project, selecting what leaves (`git diff` against the base branch plus the working
 tree): **7** finds, all in files touched by this edit.
 
+The base branch defaults to the repository's default branch; `--base <ref>` compares against the
+merge-base with another ref and names it in the summary line (`N stops vs <ref> @ <sha>`).
+
 ⚠ `--whole` returns the full pass — for a one-off debt review, not for a deploy.
 
 ⚠ The selection goes **by files**, not by lines: a find in a file you touched

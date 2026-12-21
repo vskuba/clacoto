@@ -1,10 +1,11 @@
 """
 What to check before a deploy: fast static checks in one command.
 
-Search: pre-deploy checks, static checks before deploy, deploy pre-flight, precheck stops before merge, precheck before merge, precheck gate before merge.
+Search: pre-deploy checks, static checks before deploy, deploy pre-flight, precheck stops before merge, precheck before merge, precheck gate before merge, precheck against a base branch.
 
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck          # whole project
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck --only js,migrations
+    PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck --base master
 
 ## ⚠⚠ Why a separate entry point when a test suite exists
 
@@ -173,7 +174,8 @@ from clacoto.docs_.docs_blocks import (docs_blocks_drift, docs_blocks_layer_dir,
                                        docs_blocks_prose_numbers)
 from clacoto_tools.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from clacoto_tools.git_.git_commit import git_commit_ahead, git_commit_shape
-from clacoto_tools.git_.git_ref import git_ref_branch, git_ref_exists
+from clacoto_tools.git_.git_ref import (git_ref_branch, git_ref_default_branch,
+                                        git_ref_exists)
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR,
                                project_code_packages, project_is_clacoto)
@@ -228,9 +230,12 @@ DEPLOY_PRECHECK_CONVENTIONS_NOTE = ('not a Clacoto project — conventions skipp
 # `MemoryMax` is a `look` — the wall is close, the run itself is not stopped.
 DEPLOY_PRECHECK_MEMORY_RATIO = 0.85
 
-# The branch to compare against for "what is departing". ⚠ Without it the working
-# tree remains: a fresh clone or a differently named branch must not crash the set.
-DEPLOY_PRECHECK_BASE = 'origin/master'
+# The fallback base ref for "what is departing" when no local default branch can be
+# named. ⚠ Without it the working tree remains: a fresh clone or a differently named
+# branch must not crash the set.
+_DEPLOY_PRECHECK_BASE_DEFAULT = 'origin/master'
+DEPLOY_PRECHECK_BASE = _DEPLOY_PRECHECK_BASE_DEFAULT
+_BASE_REF_ACTIVE = None
 
 # The debt ratchet: how many new offenders to name in one grown-rule finding; the rest
 # goes into the count. Rows of `code_lint` are shared between the `lint` check and the
@@ -287,7 +292,7 @@ DEPLOY_PRECHECK_MIGRATION_MUTE = ('non-latin-in-query',)
 _WORD = re.compile(r'\w+')
 
 
-def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
+def deploy_precheck(root='.', only=(), skip=(), whole=False, base=None) -> list[dict]:
     """Fast pre-deploy code checks: Cyrillic, tool pattern, js, migrations.
 
     Search: lint the branch; run the linter before deploy; static code checks before release.
@@ -297,6 +302,8 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
         only: only these checks (names from `DEPLOY_PRECHECK_ORDER`); empty — all of them.
         skip: skip these.
         whole: look at the whole project, not only the departing changes.
+        base: base ref to compare against (default: the repository's default branch);
+            an explicitly named ref that does not exist raises a clear error.
 
     Returns:
         list[dict]: entries `{check, level, where, what}` — check name, strictness
@@ -325,42 +332,48 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
     the exception text. Otherwise one broken check would cancel all the others —
     right before a deploy, when the set is needed.
     """
-    base = Path(root).resolve()
-    # ⚠ A name of `DEPLOY_PRECHECK_NOTE_SECTIONS` is a report section carrying a message about
-    # the set itself — there is no check behind it to run.
-    want = [one for one in DEPLOY_PRECHECK_ORDER
-            if (not only or one in only) and one not in skip
-            and one not in DEPLOY_PRECHECK_NOTE_SECTIONS]
-    going = None if whole else _changed(base)
-    found = []
+    root_path = Path(root).resolve()
+    global _BASE_REF_ACTIVE
+    chosen, sha = _base_resolve(root_path, base)
+    _BASE_REF_ACTIVE = chosen
+    try:
+        # ⚠ A name of `DEPLOY_PRECHECK_NOTE_SECTIONS` is a report section carrying a message about
+        # the set itself — there is no check behind it to run.
+        want = [one for one in DEPLOY_PRECHECK_ORDER
+                if (not only or one in only) and one not in skip
+                and one not in DEPLOY_PRECHECK_NOTE_SECTIONS]
+        going = None if whole else _changed(root_path)
+        found = []
 
-    # ⚠⚠ A repository outside the ecosystem is judged on its own correctness only: the house
-    # rules of the layer (see `DEPLOY_PRECHECK_CONVENTIONS`) drop out, and the report says so in
-    # one line instead of leaving a third of its sections silently missing.
-    #
-    # ⚠ An `--only` naming a convention check asks for it anyway — an explicit request outranks
-    # the predicate, because `--only isolation` is a question somebody wants answered. And the
-    # note is printed only when something was really dropped: a run asked for `--only js` stays
-    # exactly as short as it was before the split existed.
-    if not project_is_clacoto(base):
-        asked = set(only) & set(DEPLOY_PRECHECK_CONVENTIONS)
-        dropped = [one for one in want
-                   if one in DEPLOY_PRECHECK_CONVENTIONS and one not in asked]
-        if dropped and 'conventions' not in skip:
-            want = [one for one in want if one not in dropped]
-            found.append(_note('conventions', DEPLOY_PRECHECK_CONVENTIONS_NOTE))
+        # ⚠⚠ A repository outside the ecosystem is judged on its own correctness only: the house
+        # rules of the layer (see `DEPLOY_PRECHECK_CONVENTIONS`) drop out, and the report says so in
+        # one line instead of leaving a third of its sections silently missing.
+        #
+        # ⚠ An `--only` naming a convention check asks for it anyway — an explicit request outranks
+        # the predicate, because `--only isolation` is a question somebody wants answered. And the
+        # note is printed only when something was really dropped: a run asked for `--only js` stays
+        # exactly as short as it was before the split existed.
+        if not project_is_clacoto(root_path):
+            asked = set(only) & set(DEPLOY_PRECHECK_CONVENTIONS)
+            dropped = [one for one in want
+                       if one in DEPLOY_PRECHECK_CONVENTIONS and one not in asked]
+            if dropped and 'conventions' not in skip:
+                want = [one for one in want if one not in dropped]
+                found.append(_note('conventions', DEPLOY_PRECHECK_CONVENTIONS_NOTE))
 
-    # ⚠ Parsing foreign files sprinkles `SyntaxWarning` (obsolete escapes in someone
-    # else's strings), and the warnings went to stderr **interleaved with the gate report**.
-    # They have nothing to do with findings: fixing them is not the job of a pre-deploy check.
-    warnings.simplefilter('ignore', SyntaxWarning)
+        # ⚠ Parsing foreign files sprinkles `SyntaxWarning` (obsolete escapes in someone
+        # else's strings), and the warnings went to stderr **interleaved with the gate report**.
+        # They have nothing to do with findings: fixing them is not the job of a pre-deploy check.
+        warnings.simplefilter('ignore', SyntaxWarning)
 
-    for name in want:
-        try:
-            found += _CHECKS[name](base, going)
-        except Exception as bad:      # noqa: BLE001 — see ⚠⚠ above
-            found.append({'check': name, 'level': DEPLOY_PRECHECK_LOOK,
-                          'where': '', 'what': f'check crashed: {bad}'})
+        for name in want:
+            try:
+                found += _CHECKS[name](root_path, going)
+            except Exception as bad:  # noqa: BLE001 — see ⚠⚠ above
+                found.append({'check': name, 'level': DEPLOY_PRECHECK_LOOK,
+                              'where': '', 'what': f'check crashed: {bad}'})
+    finally:
+        _BASE_REF_ACTIVE = None
 
     return found
 
@@ -368,9 +381,10 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False) -> list[dict]:
 def deploy_precheck_main() -> int:
     """The CLI over the checks: `python -m clacoto.deploy_.deploy_precheck [root]`.
 
-    Exit code 1 — there are `stop` findings; 0 — you can deploy.
+    Exit code 1 — there are `stop` findings; 0 — you can deploy; 2 — the named base ref
+    does not exist.
 
-    Search: precheck before deploy, deploy check command, is it safe to deploy, precheck stops before merge, precheck before merge, precheck gate before merge.
+    Search: precheck before deploy, deploy check command, is it safe to deploy, precheck stops before merge, precheck before merge, precheck gate before merge, precheck against base branch.
     """
     import argparse
 
@@ -382,16 +396,84 @@ def deploy_precheck_main() -> int:
     ap.add_argument('--full', action='store_true', help='all findings, no truncation')
     ap.add_argument('--whole', action='store_true',
                     help='the whole project, not only the departing changes (debt survey)')
+    ap.add_argument('--base', default='', metavar='REF',
+                    help='base ref to compare against (default: the repository default branch)')
     ns = ap.parse_args()
-
-    found = deploy_precheck(ns.root,
-                            only=tuple(one for one in ns.only.split(',') if one),
-                            skip=tuple(one for one in ns.skip.split(',') if one),
-                            whole=ns.whole)
-    print(deploy_precheck_format(found, show=10_000 if ns.full
-                                 else DEPLOY_PRECHECK_SHOW))
+    root_path = Path(ns.root).resolve()
+    ref = ns.base or None
+    try:
+        chosen, sha = _base_resolve(root_path, ref)
+        found = deploy_precheck(ns.root,
+                                only=tuple(one for one in ns.only.split(',') if one),
+                                skip=tuple(one for one in ns.skip.split(',') if one),
+                                whole=ns.whole, base=ref)
+    except ValueError as bad:
+        print(f'error: {bad}', file=sys.stderr)
+        return 2
+    text = deploy_precheck_format(found, show=10_000 if ns.full
+                                  else DEPLOY_PRECHECK_SHOW)
+    print(_report_with_base(text, found, chosen, sha))
 
     return 1 if deploy_precheck_stopped(found) else 0
+
+
+def _default_base_ref(base: Path) -> str:
+    """The repository's local default branch; the historical constant when none can be named.
+
+    Search: base branch default, compare against the default branch.
+
+    ⚠ The local branch is read, not a remote-tracking ref: landed work moves it ahead of the
+    remote, and the base a deploy is measured against must be the branch as it stands now.
+    """
+    try:
+        return git_ref_default_branch(base)
+    except Exception:                  # noqa: BLE001 — no git, no default branch: keep the old fallback
+        return DEPLOY_PRECHECK_BASE
+
+
+def _base_ref(base: Path) -> str:
+    """The base ref in force: an explicit `--base`, a test override, else the default branch.
+
+    Search: base branch in force, compare against base ref.
+    """
+    if _BASE_REF_ACTIVE:
+        return _BASE_REF_ACTIVE
+    if DEPLOY_PRECHECK_BASE != _DEPLOY_PRECHECK_BASE_DEFAULT:
+        return DEPLOY_PRECHECK_BASE
+    return _default_base_ref(base)
+
+
+def _base_resolve(base: Path, ref=None) -> tuple:
+    """Resolve the base ref and its commit sha; an explicitly named missing ref is an error.
+
+    Search: resolve base branch sha, check base ref exists.
+
+    Returns:
+        `(ref, sha)` — the ref name and its commit sha; an empty sha when the default base
+        cannot be resolved (a fresh clone without the default branch stays tolerant).
+    """
+    chosen = ref if ref else _base_ref(base)
+    sha = _git_answer(base, 'rev-parse', '--verify', '--quiet', f'{chosen}^{{commit}}')
+    if ref and not sha:
+        raise ValueError(f'base ref `{ref}` not found in {base} — '
+                         f'name an existing branch, tag or commit')
+    return chosen, sha
+
+
+def _report_with_base(text: str, found, ref: str, sha: str) -> str:
+    """The report with its summary line naming the base ref and commit it was measured against.
+
+    Search: precheck summary base ref sha, report against base branch.
+    """
+    stopped = deploy_precheck_stopped(found)
+    verdict = '✗ Deploy is held' if stopped else '· No blocking findings'
+    summary = f'{verdict}: {stopped} stops vs {ref} @ {sha or "?"}.'
+    lines = text.splitlines()
+    for index in range(len(lines) - 1, -1, -1):
+        if lines[index].lstrip().startswith(('✗ Deploy is held', '· No blocking findings')):
+            lines[index] = summary
+            return '\n'.join(lines)
+    return text + '\n' + summary
 
 
 def _check_cyrillic(base: Path, going) -> list[dict]:
@@ -413,7 +495,7 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
     if not spots:
         return [_note('cyrillic', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
-    moved = code_change_map(base, DEPLOY_PRECHECK_BASE) or {}
+    moved = code_change_map(base, _base_ref(base)) or {}
 
     out = []
 
@@ -493,7 +575,7 @@ def _check_debt(base: Path, going) -> list[dict]:
     (`docs/tool_pattern.md`).
 
     ⚠ Shrinking counts never hold the deploy: paying debt down is optional, adding it
-    is not. The comparison is against the **base tree** (`DEPLOY_PRECHECK_BASE`), not
+    is not. The comparison is against the **base tree** (the selected base ref), not
     the branch tip — what the repo inherits is what it may not grow on top of.
 
     ⚠ The base counts are the slow half: the base tree is unpacked once per tree hash
@@ -508,7 +590,7 @@ def _check_debt(base: Path, going) -> list[dict]:
     _debt_record(base, now, before)
 
     if before is None:
-        return [_note('debt', f'base {DEPLOY_PRECHECK_BASE} is not visible — the ratchet is silent')]
+        return [_note('debt', f'base {_base_ref(base)} is not visible — the ratchet is silent')]
 
     out = []
     for kind in sorted(set(now['counts']) | set(before['counts'])):
@@ -535,10 +617,10 @@ def _lint_rows(base: Path, spots) -> list[dict]:
     Rows of overlapping code dirs (a legacy `src/` standing above the new layout) are
     deduped by place, rule, name and line — a file must count once.
     """
-    key = (str(base), _lint_stamp(base))
+    key = (str(base), _base_ref(base), _lint_stamp(base))
     if _LINT_ROWS_CACHE.get('key') != key:
         _LINT_ROWS_CACHE.clear()
-        _LINT_ROWS_CACHE.update(key=key, rows=_code_rows(base, spots, DEPLOY_PRECHECK_BASE))
+        _LINT_ROWS_CACHE.update(key=key, rows=_code_rows(base, spots, _base_ref(base)))
 
     return _LINT_ROWS_CACHE['rows']
 
@@ -560,7 +642,7 @@ def _debt_base(base: Path, spots):
     Search: lint debt counts of the base revision, cache code_lint by tree hash.
     """
     tree = _git_answer(base, 'rev-parse', '--verify', '--quiet',
-                       f'{DEPLOY_PRECHECK_BASE}^{{tree}}')
+                       f'{_base_ref(base)}^{{tree}}')
     if not tree:
         return None
     cache = _debt_cache_file(tree)
@@ -1107,7 +1189,7 @@ def _check_tools_face(base: Path, going) -> list[dict]:
             out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
                         'where': _short(base, face_path),
                         'what': state.get('problem') or 'clacoto-tools is outside the core range'})
-    got = subprocess.run(['git', '-C', str(base), 'show', f'{DEPLOY_PRECHECK_BASE}:{rel}'],
+    got = subprocess.run(['git', '-C', str(base), 'show', f'{_base_ref(base)}:{rel}'],
                          capture_output=True, text=True, check=False)
     if got.returncode == 0:
         before = _tools_face_decl(got.stdout)
@@ -1211,10 +1293,10 @@ def _check_api(base: Path, going) -> list[dict]:
     if not spot.is_file():
         return [_note('api', f'no {rel} — skipped')]
     now = _api_decl(spot.read_text(encoding='utf-8'))
-    got = subprocess.run(['git', '-C', str(base), 'show', f'{DEPLOY_PRECHECK_BASE}:{rel}'],
+    got = subprocess.run(['git', '-C', str(base), 'show', f'{_base_ref(base)}:{rel}'],
                          capture_output=True, text=True, check=False)
     if got.returncode != 0:
-        return [_note('api', f'no {DEPLOY_PRECHECK_BASE} copy of {rel} — not compared')]
+        return [_note('api', f'no {_base_ref(base)} copy of {rel} — not compared')]
     before = _api_decl(got.stdout)
     if now is None or before is None:
         return [_note('api', 'the level/names declarations did not parse — not compared')]
@@ -1284,7 +1366,7 @@ def _check_layers(base: Path, going) -> list[dict]:
                        else DEPLOY_PRECHECK_STOP),
              'where': f"{_short(base, one['file'])}:{one['line']}",
              'what': f"{one['from']} -> core `{one['to']}`: {one['what']}"}
-            for one in code_deps_layers(base, base=DEPLOY_PRECHECK_BASE)
+            for one in code_deps_layers(base, base=_base_ref(base))
             if _going(base, one['file'], going)]
 
 
@@ -1304,7 +1386,7 @@ def _check_eco(base: Path, going) -> list[dict]:
     return [{'check': 'eco', 'level': one['level'],
              'where': f"{_short(base, one['file'])}:{one['line']}",
              'what': f"extension name `{one['name']}`: {one['what']}"}
-            for one in code_eco_reverse(base, base=DEPLOY_PRECHECK_BASE)
+            for one in code_eco_reverse(base, base=_base_ref(base))
             if _going(base, one['file'], going)]
 
 
@@ -1324,7 +1406,7 @@ def _check_channels(base: Path, going) -> list[dict]:
     return [{'check': 'channels', 'level': one['level'],
              'where': f"{_short(base, one['file'])}:{one['line']}",
              'what': f"{one['kind']} `{one['name']}`: {one['what']}"}
-            for one in code_channel_findings(base, base=DEPLOY_PRECHECK_BASE)
+            for one in code_channel_findings(base, base=_base_ref(base))
             if _going(base, one['file'], going)]
 
 
@@ -1350,7 +1432,7 @@ def _check_surface(base: Path, going) -> list[dict]:
     return [{'check': 'surface', 'level': one['level'],
              'where': f"{_short(base, one['file'])}:{one['line']}",
              'what': one['what']}
-            for one in code_surface_findings(base, base=DEPLOY_PRECHECK_BASE)
+            for one in code_surface_findings(base, base=_base_ref(base))
             if _going(base, one['file'], going)]
 
 
@@ -1569,7 +1651,7 @@ def _changed(base: Path, suffixes=('.py', '.sh', '.sql', '.js')) -> list[str]:
     """
     out = []
 
-    for args in ((['diff', '--name-only', f'{DEPLOY_PRECHECK_BASE}...HEAD'],),
+    for args in ((['diff', '--name-only', f'{_base_ref(base)}...HEAD'],),
                  (['diff', '--name-only', 'HEAD'],),
                  (['diff', '--name-only', '--cached'],)):
         got = subprocess.run(['git', '-C', str(base), *args[0]],
@@ -1607,7 +1689,7 @@ def _dropped(base: Path) -> set:
     """
     out, back = set(), set()
 
-    for args in (['diff', '-U0', f'{DEPLOY_PRECHECK_BASE}...HEAD'],
+    for args in (['diff', '-U0', f'{_base_ref(base)}...HEAD'],
                  ['diff', '-U0', 'HEAD'], ['diff', '-U0', '--cached']):
         got = subprocess.run(['git', '-C', str(base), *args],
                              capture_output=True, text=True, check=False)
@@ -1853,7 +1935,7 @@ def _show(base: Path, rel: str) -> str:
     Empty is legal: a new file could not lose a key, there is nowhere for it to come from.
     """
     got = subprocess.run(['git', '-C', str(base), 'show',
-                          f'{DEPLOY_PRECHECK_BASE}:{rel}'],
+                          f'{_base_ref(base)}:{rel}'],
                          capture_output=True, text=True, check=False)
     return got.stdout if got.returncode == 0 else ''
 

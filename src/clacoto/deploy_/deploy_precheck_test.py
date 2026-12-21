@@ -109,6 +109,80 @@ def test_changed_lists_only_tracked_code_changes(tmp_path):
     assert pc._changed(repo) == ['a.py']
 
 
+def test_changed_uses_the_merge_base_with_the_named_base_ref(tmp_path):
+    """Only files changed against the merge-base with `--base` depart; untouched files stay out."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    _git(repo, 'init', '-q')
+    (repo / 'a.py').write_text('A = 1\n', encoding='utf-8')
+    (repo / 'b.py').write_text('B = "80.90.110.23"\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base')
+    _git(repo, 'checkout', '-q', '-b', 'feature')
+    (repo / 'a.py').write_text('A = "80.90.110.23"\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'change a only')
+
+    found = pc.deploy_precheck(str(repo), only=('private',), base='main')
+    places = [one['where'] for one in found if one['level']]
+    assert places == ['a.py:1']
+    assert not any('b.py' in one['where'] for one in found)
+
+
+def test_precheck_summary_names_the_base_ref_and_its_sha(tmp_path, monkeypatch, capsys):
+    """The CLI summary line carries the base ref and the commit sha it was measured against."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    _git(repo, 'init', '-q')
+    (repo / 'a.py').write_text('A = 1\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base')
+    sha = pc._git_answer(repo, 'rev-parse', 'HEAD')
+    monkeypatch.setattr(sys, 'argv', ['deploy_precheck', str(repo),
+                                      '--base', 'main', '--only', 'nope'])
+
+    assert deploy_precheck_main() == 0
+    out = capsys.readouterr().out
+    assert f'0 stops vs main @ {sha}' in out
+
+
+def test_precheck_missing_base_ref_is_a_clear_error(tmp_path, monkeypatch, capsys):
+    """A named base ref that does not exist is refused with the ref name in the error."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    _git(repo, 'init', '-q')
+    (repo / 'a.py').write_text('A = 1\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base')
+    monkeypatch.setattr(sys, 'argv', ['deploy_precheck', str(repo),
+                                      '--base', 'no-such-ref'])
+
+    assert deploy_precheck_main() == 2
+    err = capsys.readouterr().err
+    assert 'no-such-ref' in err and 'not found' in err
+
+    try:
+        pc.deploy_precheck(str(repo), only=('nope',), base='no-such-ref')
+    except ValueError as bad:
+        assert 'no-such-ref' in str(bad) and 'not found' in str(bad)
+    else:
+        raise AssertionError('a missing explicit base ref must raise')
+
+
+def test_changed_works_in_a_detached_tree(tmp_path):
+    """A detached HEAD still sees what departs against the default branch."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    _git(repo, 'init', '-q')
+    (repo / 'a.py').write_text('A = 1\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base')
+    _git(repo, 'checkout', '-q', '--detach')
+    (repo / 'a.py').write_text('A = 2\n', encoding='utf-8')
+
+    assert pc._changed(repo) == ['a.py']
+
+
 def test_dropped_words_exclude_moved_and_added(tmp_path, monkeypatch):
     """Words of removed lines minus words of added lines: a moved line does not count as a farewell."""
     diff = '\n'.join(['--- a/f.py', '+++ b/f.py', '@@',
