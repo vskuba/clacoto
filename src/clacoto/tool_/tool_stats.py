@@ -95,7 +95,9 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                            _tool_stats_tool_label, _tool_stats_top_words,
                                            _tool_stats_words, tool_stats_base_day_key,
                                            tool_stats_base_hour_key, tool_stats_base_hour_slots,
-                                           tool_stats_base_is_hour_key, tool_stats_base_recent_rows)
+                                           tool_stats_base_is_hour_key, tool_stats_base_previous_keys,
+                                           tool_stats_base_recent_rows, tool_stats_base_window,
+                                           tool_stats_base_windows)
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect
 from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVICE_PREFIXES,
                                       TOOL_USAGE_WINDOW_MIN, tool_usage_event_live,
@@ -113,7 +115,11 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 40  # 40: the search choice outcome model: used_after_pick (a later run
+TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stats_base_window`) is published
+                               #     in `meta.windows` for the page and the terminal summary; the public
+                               #     section API carries the hour/day bucket helpers, the rolling hour
+                               #     slots and the 48 h input cut for plugin sections.
+                               # 40: the search choice outcome model: used_after_pick (a later run
                                #     linked inside the bounded window), optional rank/rank_1/picked_from_list
                                #     fields and effective one-outcome-per-search counting;
                                # 39: the origin split reads the declared console names — a dotless
@@ -845,6 +851,16 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # trims both families' item rows together. The tokens feed stays day-resolved (the
     # transcript cache stores per-day counts — there is nothing honest to bucket by hour).
     hour_slots = tool_stats_base_hour_slots(now)
+    # The public section API (model 35): the same local bucket helpers, the rolling hour slots and
+    # their input cut the base uses, so a plugin section offers real hourly 24 h buckets instead of
+    # falling back to the whole calendar days the window touches.
+    window.update({
+        'day_key': tool_stats_base_day_key,
+        'hour_key': tool_stats_base_hour_key,
+        'is_hour_key': tool_stats_base_is_hour_key,
+        'hour_slots': list(hour_slots),
+        'hour_since': now - TOOL_STATS_HOUR_BUCKETS * 3600,
+    })
     hevents = tool_stats_base_recent_rows(events, now)
     hrecipes = tool_stats_base_recent_rows(recipes, now)
     hmiss = tool_stats_base_recent_rows(miss_rows, now)
@@ -985,6 +1001,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                 lines = goals.setdefault('lines', [])
                 if line not in lines:
                     lines.append(line)
+    windows = tool_stats_base_windows(day_list, hour_slots, now)
     return {
         'version': TOOL_STATS_MODEL_VERSION,
         # The hour slots of the last TOOL_STATS_HOUR_BUCKETS h (model 21): sorted hour keys the
@@ -999,6 +1016,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'window_days': days or len(day_list), 'since': since_ts, 'until': now,
             'interval': interval or _tool_stats_default_interval(data_first, day_list),
             'data_first': data_first,
+            # The ONE interval selection (model 35): every page interval's current and immediately
+            # preceding equal-length bucket keys, computed from the same rolling-window rule the
+            # terminal summary and the base collectors use. The page reads these keys instead of
+            # re-deriving a window from the day list.
+            'windows': windows,
             'custom_since': since, 'custom_until': until,
             'show_queries': bool(show_queries),
             # The universal tools row (model 33, contract.md): where the tools live, their version,
@@ -1062,7 +1084,7 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
         str: the header line and the KPI lines, ready to print; the HTML path is the caller's line.
     """
     days = _tool_stats_interval_days(model, interval, since, until)
-    prev = _tool_stats_previous_days(model, days)
+    prev = _tool_stats_previous_days(model, days, interval, since, until)
     cur = _tool_stats_aggregate(model, 'overview', days, project)
     old = _tool_stats_aggregate(model, 'overview', prev, project) if prev else None
     sea = _tool_stats_aggregate(model, 'search', days, project)
@@ -4925,43 +4947,55 @@ def _tool_stats_first_date(events: list, recipes: list, miss_rows: list, now: fl
 
 
 def _tool_stats_interval_days(model: dict, interval: str = '', since: str = '', until: str = '') -> list:
-    """The bucket keys of an interval: 24h (rolling — the last 24 hour slots), Nd, all, or a
-    custom YYYY-MM-DD range over the day list.
+    """The bucket keys of an interval, through the ONE rolling-window helper.
 
     The keys are always one family: hour keys for `24h` when the collected model carries hour
-    buckets (version 21+), day keys otherwise. The legacy `today` names the same rolling window;
-    on a model without hour buckets the window honestly narrows to the last day — exactly what
-    the old `today` showed, so an old saved page never dead-ends on empty keys.
+    buckets, day keys otherwise. `Nd` includes every day bucket the rolling span touches (the
+    partial first and last buckets included); `all` is every day; `custom` is the exact chosen
+    local-day range. The legacy `today` names the same rolling window.
     """
     days = model.get('days') or []
     hours = model.get('hours') or []
     meta = model.get('meta') or {}
     interval = interval or meta.get('interval') or TOOL_STATS_DEFAULT_INTERVAL
-    if interval in ('24h', 'today'):
-        return hours[-24:] if hours else days[-1:]
-    if interval == 'all':
-        return list(days)
-    if interval == 'custom':
-        lo = since or meta.get('custom_since') or ''
-        hi = until or meta.get('custom_until') or ''
-        return [d for d in days if (not lo or d >= lo) and (not hi or d <= hi)]
-    match = re.fullmatch(r'(\d+)d', str(interval))
-    n = int(match.group(1)) if match else 30
-    return days[-n:] if n > 0 else list(days)
+    now = float(meta.get('until') or meta.get('generated') or 0.0)
+    lo = since or meta.get('custom_since') or ''
+    hi = until or meta.get('custom_until') or ''
+    return tool_stats_base_window(days, hours, now, interval, lo, hi)['current']
 
 
-def _tool_stats_previous_days(model: dict, days: list) -> list:
-    """The equal-length span immediately before the interval; empty when there is none. The
-    universe is the bucket family the selection came from — the hour slots for a rolling 24 h
-    pick, the day list for every day-shaped one."""
+def _tool_stats_previous_days(model: dict, days: list, interval: str = '',
+                              since: str = '', until: str = '') -> list:
+    """The immediately preceding equal-length span, through the ONE rolling-window helper.
+
+    A model publishes its fixed intervals under `meta.windows`; the terminal summary reads that
+    same answer. When a caller hands an explicit slice (custom range, old model, test), the
+    helper with the interval name is used if given, else the same-length span before the slice
+    in its own bucket family.
+    """
     if not days:
         return []
+    meta = model.get('meta') or {}
+    if interval:
+        lo = since or meta.get('custom_since') or ''
+        hi = until or meta.get('custom_until') or ''
+        now = float(meta.get('until') or meta.get('generated') or 0.0)
+        win = tool_stats_base_window(model.get('days') or [], model.get('hours') or [],
+                                     now, interval, lo, hi)
+        if list(win['current']) == list(days):
+            return list(win['previous'])
+    # An explicit slice without an interval name: among the published windows that have the same
+    # current keys, one agreed previous answer is enough; otherwise fall back to the same-length
+    # span before the slice in its own family.
+    matches = []
+    for win in (meta.get('windows') or {}).values():
+        if isinstance(win, dict) and list(win.get('current') or []) == list(days):
+            matches.append(tuple(win.get('previous') or []))
+    if matches and len(set(matches)) == 1:
+        return list(matches[0])
     all_days = ((model.get('hours') or []) if tool_stats_base_is_hour_key(days[0])
                 else (model.get('days') or []))
-    if days[0] not in all_days:
-        return []
-    i = all_days.index(days[0])
-    return all_days[max(0, i - len(days)):i] if i > 0 else []
+    return tool_stats_base_previous_keys(all_days, days)
 
 
 def _tool_stats_interval_label(model: dict, days: list, interval: str = '',

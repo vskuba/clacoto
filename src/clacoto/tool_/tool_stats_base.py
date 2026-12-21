@@ -59,7 +59,7 @@ import os
 import re
 import subprocess
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_cwd
@@ -125,6 +125,99 @@ def tool_stats_base_recent_rows(rows: list, now: float, hours: int = TOOL_STATS_
     """
     since = float(now or 0) - int(hours) * 3600
     return [row for row in rows if float(row.get('t') or 0) >= since]
+
+
+# The fixed intervals the page offers. The report model publishes one `windows` entry per interval
+# from `tool_stats_base_window`; the page and the terminal summary both read the same answer.
+TOOL_STATS_WINDOW_INTERVALS = ('24h', '7d', '30d', '90d', 'all')
+_WINDOW_ND_RE = re.compile(r'^([1-9][0-9]*)d$')
+
+
+def tool_stats_base_window(days: list, hours: list, now: float, interval: str = '30d',
+                           since: str = '', until: str = '') -> dict:
+    """THE interval window: the selected keys plus the immediately preceding equal-length keys.
+
+    Search: interval window helper, rolling 24h keys, previous interval keys, custom range.
+
+    One answer for every consumer — the terminal summary, the report meta the page reads, and
+    every section. `24h` selects the last 24 hour slots (falling back to the current day only for
+    an old model that ships no hour keys); `Nd` selects every day bucket touched by the rolling
+    epoch span `[now - n * 86400, now]`, including a partial first and last day; `all` selects
+    every day bucket with no previous span; `custom` is the exact chosen local-day range
+    (inclusive) and the same number of calendar days immediately before it. `since`/`until` are
+    the custom local-day strings. The return is `{family: 'hour'|'day', current: [...],
+    previous: [...]}`; `previous` is empty for `all`.
+    """
+    days = [str(d) for d in (days or [])]
+    hours = [str(h) for h in (hours or [])]
+    name = str(interval or '30d').strip().lower()
+    if name == 'today':
+        name = '24h'
+    if name == 'all':
+        return {'family': 'day', 'current': days, 'previous': []}
+    if name == '24h':
+        if hours:
+            current = hours[-24:]
+            start = len(hours) - len(current)
+            previous = hours[max(0, start - len(current)):start]
+            return {'family': 'hour', 'current': current, 'previous': previous}
+        # Old saved model without hour bucket keys: the best honest answer is the current day,
+        # and its compare twin is the day before the selected current day.
+        current = days[-1:]
+        start = len(days) - len(current)
+        previous = days[max(0, start - len(current)):start]
+        return {'family': 'day', 'current': current, 'previous': previous}
+    if name == 'custom':
+        low = str(since or '')
+        high = str(until or '')
+        current = [d for d in days
+                   if (not low or d >= low) and (not high or d <= high)]
+        if current and low and high:
+            try:
+                first = date.fromisoformat(current[0])
+                last = date.fromisoformat(current[-1])
+                span = (last - first).days + 1
+                prev_low = (first - timedelta(days=span)).isoformat()
+                prev_high = (first - timedelta(days=1)).isoformat()
+                previous = [d for d in days if prev_low <= d <= prev_high]
+                return {'family': 'day', 'current': current, 'previous': previous}
+            except ValueError:
+                pass
+        start = days.index(current[0]) if current and current[0] in days else 0
+        previous = days[max(0, start - len(current)):start] if current else []
+        return {'family': 'day', 'current': current, 'previous': previous}
+    found = _WINDOW_ND_RE.match(name)
+    if found:
+        return _tool_stats_base_window_nd(days, hours, float(now or 0), int(found.group(1)))
+    return _tool_stats_base_window_nd(days, hours, float(now or 0), 30)
+
+
+def tool_stats_base_previous_keys(all_keys: list, selected: list) -> list:
+    """The same-length span immediately before `selected` in an already ordered key list.
+
+    Search: previous interval keys, compare span fallback.
+
+    Used only for a selection the model did not publish (an old saved page or a caller that hands
+    an explicit slice), where no interval name is available to reconstruct the exact epoch span.
+    """
+    keys = list(all_keys or [])
+    chosen = list(selected or [])
+    if not keys or not chosen:
+        return []
+    try:
+        start = keys.index(chosen[0])
+    except ValueError:
+        return []
+    return keys[max(0, start - len(chosen)):start]
+
+
+def tool_stats_base_windows(days: list, hours: list, now: float) -> dict:
+    """The fixed intervals' windows in one dict, ready for the report model's `meta.windows`.
+
+    Search: fixed interval windows, every interval's current and previous keys, report meta windows.
+    """
+    return {name: tool_stats_base_window(days, hours, now, name)
+            for name in TOOL_STATS_WINDOW_INTERVALS}
 
 
 # The per-cwd answer cache of `_tool_stats_project_for_cwd` (a git call per distinct cwd is
@@ -1137,3 +1230,24 @@ def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '
         if alias:
             return alias
     return _tool_stats_bucket_for_label(str(event.get('project') or ''), root)
+
+
+def _tool_stats_base_window_nd(days: list, hours: list, now: float, n: int) -> dict:
+    """The rolling N-day window and the immediately preceding equal-length window.
+
+    The window is `[now - n * 86400, now]`, not the last N calendar-day rows: the first and the
+    last bucket may both be partial and both belong to the answer. The previous window is
+    `[now - 2n * 86400, now - n * 86400]`; its first and last partial buckets are included the
+    same way, so it is the immediately preceding equal-length span even when the two spans share
+    the boundary day as one bucket.
+    """
+    if n <= 0:
+        return {'family': 'day', 'current': list(days), 'previous': []}
+    if not float(now or 0):
+        return {'family': 'day', 'current': list(days[-n:]), 'previous': list(days[-2 * n:-n])}
+    end_day = tool_stats_base_day_key(now)
+    cur_start = tool_stats_base_day_key(now - n * 86400)
+    prev_start = tool_stats_base_day_key(now - 2 * n * 86400)
+    current = [d for d in days if cur_start <= d <= end_day]
+    previous = [d for d in days if prev_start <= d <= cur_start]
+    return {'family': 'day', 'current': current, 'previous': previous}

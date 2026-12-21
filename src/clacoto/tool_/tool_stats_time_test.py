@@ -13,6 +13,8 @@ import json
 import os
 import time
 
+import pytest
+
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CACHE_V, TOOL_STATS_TIME_CATS,
                                           TOOL_STATS_TIME_CLS_HEAD_LEN, TOOL_STATS_TIME_COLS,
@@ -417,7 +419,7 @@ def test_project_uses_the_majority_cwd_not_the_first_row(tmp_path):
     records, _ = _collect(tmp_path, rows, sid='sess-majority', project_root=str(tmp_path),
                           cache='cache.json')
     assert records['sess-majority']['project'] == 'proj-b'
-    assert TOOL_STATS_TIME_CACHE_V == 11
+    assert TOOL_STATS_TIME_CACHE_V == 12
 
 
 def test_heads_map_and_the_watcher_loop_stay_apart(tmp_path):
@@ -451,6 +453,10 @@ def test_heads_map_and_the_watcher_loop_stay_apart(tmp_path):
     assert bl['hr_loop'] >= 6.9 and bl['loops'] == 1
     assert not bl.get('hr_poll') and 'sess-loop' not in (bl.get('sessions') or [])
     assert 'sess-loop' in items2['loops_map']
+    # the loop's hours also ride the hour buckets beside the day bucket (rolling 24 h)
+    hour_loop = [b for k, by in data2.items() if 'T' in k for b in by.values()]
+    assert hour_loop and all('loops_map' in b for b in hour_loop)
+    assert sum(b['hr_loop'] for b in hour_loop) == pytest.approx(bl['hr_loop'], abs=0.01)
     # the lead metrics exclude the loop when both sessions are in one model
     records.update(records2)
     data3, items3 = {}, {}

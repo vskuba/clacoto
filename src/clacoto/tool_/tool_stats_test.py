@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import types
+from datetime import datetime
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION,
@@ -22,8 +23,9 @@ from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION,
                                _tool_stats_previous_days, _tool_stats_project_for_cwd,
                                _tool_stats_quantile, _tool_stats_sections,
                                _tool_stats_tool_label, _tool_stats_top_words, _tool_stats_words,
-                               tool_stats_collect, tool_stats_base_hour_key, tool_stats_base_hour_slots,
-                               tool_stats_base_is_hour_key, tool_stats_kpi_value,
+                               tool_stats_collect, tool_stats_base_day_key, tool_stats_base_hour_key,
+                               tool_stats_base_hour_slots, tool_stats_base_is_hour_key,
+                               tool_stats_base_window, tool_stats_kpi_value,
                                tool_stats_model, tool_stats_report, tool_stats_reports_dir,
                                tool_stats_summary, tool_stats_refresh)
 
@@ -863,22 +865,53 @@ def test_model_summary_deltas(tmp_path):
 
 
 def test_model_interval_and_previous_days(tmp_path):
-    """Interval selection picks 24h (rolling, the hour family)/Nd/all and the previous span is
-    the equal-length slice before it in the selection's own bucket family."""
+    """Interval selection picks 24h (rolling, the hour family)/Nd/all through the shared rolling
+    window helper: an Nd span includes the partial first and last day buckets it touches, and its
+    previous span is the immediately preceding equal-length epoch interval."""
     model = _model(tmp_path)
     days = model['days']
     hours = model['hours']
     assert _tool_stats_interval_days(model, 'all') == days
     assert _tool_stats_interval_days(model, '24h') == hours[-24:]
     assert _tool_stats_interval_days(model, 'today') == hours[-24:]   # the legacy name rides 24h
-    assert _tool_stats_interval_days(model, '1d') == days[-1:]
+    assert _tool_stats_interval_days(model, '1d') == days[-2:]
     last2 = _tool_stats_interval_days(model, '2d')
-    assert last2 == days[-2:]
-    prev = _tool_stats_previous_days(model, last2)
-    assert prev == days[-4:-2]                  # the equal-length span immediately before
-    assert _tool_stats_previous_days(model, days) == []  # "all" has no previous
+    assert last2 == days[-3:]
+    prev = _tool_stats_previous_days(model, last2, '2d')
+    assert prev == days[-5:-2]                  # the equal-length rolling span before it
+    assert _tool_stats_previous_days(model, days, 'all') == []  # "all" has no previous
     sel = _tool_stats_interval_days(model, '24h')
-    assert _tool_stats_previous_days(model, sel) == hours[max(0, len(hours) - 48):len(hours) - 24]
+    assert _tool_stats_previous_days(model, sel, '24h') == hours[-48:-24]
+    # the same window answer is published for the page, without a second window formula
+    wins = model['meta']['windows']
+    assert wins['24h']['current'] == hours[-24:]
+    assert wins['7d']['current'][0] == days[-8] and wins['7d']['current'][-1] == days[-1]
+
+
+def test_shared_rolling_window_helper_boundaries():
+    """The shared helper's rolling spans at 00:30 local: 7d/1d include both partial edge days, the
+    previous span is the immediately preceding equal-length epoch interval, 24h is the hour
+    family, custom is the exact chosen range and all has no previous interval."""
+    now = datetime(2026, 12, 21, 0, 30, 0).timestamp()
+    days = [tool_stats_base_day_key(now - i * 86400) for i in range(40, -1, -1)]
+    hours = tool_stats_base_hour_slots(now)
+    week = tool_stats_base_window(days, hours, now, '7d')
+    assert week['family'] == 'day'
+    assert week['current'][0] == '2026-12-14' and week['current'][-1] == '2026-12-21'
+    assert len(week['current']) == 8            # not the old days.slice(-7)
+    assert week['previous'][0] == '2026-12-07' and week['previous'][-1] == '2026-12-14'
+    one = tool_stats_base_window(days, hours, now, '1d')
+    assert one['current'] == ['2026-12-20', '2026-12-21']
+    assert one['previous'] == ['2026-12-19', '2026-12-20']
+    day = tool_stats_base_window(days, hours, now, '24h')
+    assert day['family'] == 'hour'
+    assert day['current'] == hours[-24:] and day['previous'] == hours[-48:-24]
+    whole = tool_stats_base_window(days, hours, now, 'all')
+    assert whole['current'] == days and whole['previous'] == []
+    custom = tool_stats_base_window(days, hours, now, 'custom',
+                                    '2026-12-15', '2026-12-17')
+    assert custom['current'] == ['2026-12-15', '2026-12-16', '2026-12-17']
+    assert custom['previous'] == ['2026-12-12', '2026-12-13', '2026-12-14']
 
 
 def test_model_hour_slots_and_rolling_24h(tmp_path):

@@ -268,9 +268,11 @@ TOOL_STATS_TIME_CACHE = '~/.cache/clacoto/stats-time.json'
 #    lists: the layer and its plugins, the old-core projects, and 'Other' read as themselves before.
 # 10: bug B1/B2 (model 32) — the session carries its cwd counts and a normalized-command head tally;
 #     the project is re-resolved from the majority cwd on every read through the current bucket rule.
+# 12: the rolling 24 h pass adds the hourly `profile`, `heads`, `ops`, `tool_durs` and the
+#     watcher loop hours to each record, so a v11 record has no honest hourly side.
 # 11: B4 — shell syntax (`:`, `for`, `date`, function definitions, variable expansions) is no longer
 #     an operation head: the old cached tally is re-parsed into the labelled `shell token` bucket.
-TOOL_STATS_TIME_CACHE_V = 11
+TOOL_STATS_TIME_CACHE_V = 12
 
 # The fields a call's head is read from, in the order that reads best.
 _HEAD_FIELDS = ('command', 'description', 'file_path', 'path', 'pattern', 'query', 'url',
@@ -513,6 +515,20 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
                 bucket['loops'] = bucket.get('loops', 0) + 1
                 bucket.setdefault('loops_map', {})[sid] = [
                     round(hours, 2), round(100 * share, 1)]
+            # The hourly twin of the loop costs: a rolling 24 h selection reads the loop hours,
+            # count and session rows of the hours it covers, not a whole calendar day.
+            for hour, row in (info.get('hours') or {}).items():
+                counted = float(row[TOOL_STATS_TIME_SPAN] or 0)
+                if counted <= 0:
+                    continue
+                hours = counted / 3600.0
+                hshare = float(row[poll_i] or 0) / max(1.0, counted)
+                hkey = str(hour)[:10] + 'T' + str(hour)[11:13]
+                hb = _tool_stats_slot(data, hkey, proj)
+                hb['hr_loop'] = round(hb.get('hr_loop', 0.0) + hours, 4)
+                hb['loops'] = hb.get('loops', 0) + 1
+                hb.setdefault('loops_map', {})[sid] = [
+                    round(hours, 2), round(100 * hshare, 1)]
             if loop_hours > 0:
                 loops_meta[sid] = {'short': proj + ' · ' + sid[:8],
                                    'project': proj, 'hours': round(loop_hours, 2),
@@ -544,6 +560,8 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
             counted = float(row[TOOL_STATS_TIME_SPAN] or 0) / 3600.0
             hkey = hour[:10] + 'T' + hour[11:13]
             hbucket = _tool_stats_slot(data, hkey, proj)
+            hslot = hbucket.setdefault('profile', {}).setdefault(
+                hour[11:13], [0.0] * len(TOOL_STATS_TIME_ORDER))
             hbucket['hr_total'] = round(hbucket.get('hr_total', 0.0) + counted, 4)
             hbucket['hr_wait'] = round(
                 hbucket.get('hr_wait', 0.0) + float(row[TOOL_STATS_TIME_IDLE] or 0) / 3600.0, 4)
@@ -557,6 +575,7 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
             for i, cat in enumerate(TOOL_STATS_TIME_ORDER):
                 slot[i] = round(float(slot[i] or 0) + float(row[i] or 0) / 3600.0, 4)
                 sec = float(row[i] or 0) / 3600.0
+                hslot[i] = round(float(hslot[i] or 0) + sec, 4)
                 if sec > 0:
                     key = 'hr_' + cat
                     hbucket[key] = round(hbucket.get(key, 0.0) + sec, 4)
@@ -580,9 +599,8 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
         for t, sec, index, head in longest.get(sid, ()):
             t, sec, index = float(t), float(sec), int(index)
             day = datetime.fromtimestamp(t).strftime('%Y-%m-%d')
+            hour_key = datetime.fromtimestamp(t).strftime('%Y-%m-%dT%H')
             item = f'{sid[:8]}:{int(t)}'
-            bucket = _tool_stats_slot(data, day, proj)
-            bucket.setdefault('ops', {})[item] = [round(sec, 1)]
             metas[item] = {'project': proj, 't': round(t, 1), 'short': sid[:8],
                            'when': datetime.fromtimestamp(t).strftime('%d.%m %H:%M'),
                            'cat': TOOL_STATS_TIME_CATEGORIES[
@@ -591,8 +609,11 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
                            'head': (str(head) if show_queries
                                     else _tool_stats_top_words(head))[:TOOL_STATS_TIME_HEAD_LEN]}
             cat_id = TOOL_STATS_TIME_ORDER[index]
-            if cat_id in ('land', 'tests'):
-                bucket.setdefault('tool_durs', {}).setdefault(cat_id, []).append(round(sec, 1))
+            for key in (day, hour_key):
+                bucket = _tool_stats_slot(data, key, proj)
+                bucket.setdefault('ops', {})[item] = [round(sec, 1)]
+                if cat_id in ('land', 'tests'):
+                    bucket.setdefault('tool_durs', {}).setdefault(cat_id, []).append(round(sec, 1))
     # The heads item map is top-5 per day×project×category: drop the long tail of every bucket
     # (the cache kept a reserve so a changed window can still re-rank).
     for day_map in data.values():
@@ -886,9 +907,11 @@ def _time_close(ops: list, open_calls: dict, tool_use_id, moment: float,
         norm = str(call[4] if len(call) > 4 else '') or str(head or '')
         if norm:
             day = datetime.fromtimestamp(started).strftime('%Y-%m-%d')
+            hour = datetime.fromtimestamp(started).strftime('%Y-%m-%dT%H')
             cat_id = TOOL_STATS_TIME_ORDER[index]
-            bucket = heads.setdefault(day + '|' + cat_id, {})
-            bucket[norm] = round(bucket.get(norm, 0.0) + sec, 1)
+            for key in (day, hour):
+                bucket = heads.setdefault(key + '|' + cat_id, {})
+                bucket[norm] = round(bucket.get(norm, 0.0) + sec, 1)
     if len(ops) > 4 * TOOL_STATS_TIME_OPS_PER_SESSION:
         ops.sort(key=lambda o: -o[1])
         del ops[TOOL_STATS_TIME_OPS_PER_SESSION:]
