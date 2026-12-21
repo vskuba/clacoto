@@ -11,7 +11,9 @@ one place that records the answer for a decision id:
 * `never` rejects it for good — the decision never returns.
 
 Every answer writes one `loop.answer` journal event (machine facts only) and one entry in the
-machine-wide decisions state. The CLI is `cct tool_.tool_loop_answer <id> yes|later|never`.
+machine-wide decisions state. The layer CLI is `cct tool_.tool_loop_answer <id> yes|later|never`;
+the nudge prints the plugin-root `cct-loop-answer` runner so a project's pinned `cct` cannot
+shadow it.
 """
 import os
 import sys

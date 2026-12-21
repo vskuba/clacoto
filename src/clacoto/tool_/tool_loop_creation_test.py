@@ -4,7 +4,14 @@ Search: creation hook tests, project tool candidate nudge tests, stop hook throt
 loop verdict journaling tests, checked-and-empty stamp tests.
 """
 import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
@@ -55,7 +62,8 @@ def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch)
     assert 'create a project tool for toy_tool? yes / later / never' in answer['reason']
     assert 'tool-new skill' in answer['reason']
     assert 'TASK-TEXT' in answer['reason']
-    assert 'cct tool_.tool_loop_answer create-1 yes|later|never' in answer['reason']
+    assert 'cct-loop-answer create-1 yes|later|never' in answer['reason']
+    assert str(L._tool_loop_answer_runner()) in answer['reason']
 
 
 def test_creation_mode_setting_registration_declares_two_independent_switches():
@@ -141,7 +149,106 @@ def test_improve_candidate_in_ask_mode_tells_the_agent_to_record_the_answer(monk
     answer = L.tool_loop_creation_nudge(_event())
     assert 'project tool improvement ready — improve toy_tool? yes / later / never' in (
         answer['reason'])
-    assert 'cct tool_.tool_loop_answer create-1 yes|later|never' in answer['reason']
+    assert 'cct-loop-answer create-1 yes|later|never' in answer['reason']
+    assert str(L._tool_loop_answer_runner()) in answer['reason']
+
+
+def test_human_message_is_short_coloured_and_agent_gets_the_task(monkeypatch):
+    """The human sees 2–4 short coloured lines; the agent reason keeps the full task."""
+    monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
+    decision = _decision(
+        kind='improve_description', key='clacoto.deploy_.deploy_precheck',
+        title='clacoto.deploy_.deploy_precheck: deploy_precheck has no --base',
+        improve_from_create=True, improve_tool='clacoto.deploy_.deploy_precheck',
+        missing='base branch flag', occurrences=6, sessions=3, suggest={},
+        evidence={'search_journal': [{
+            'count': 6, 'sessions': 3, 'first': '2026-12-01', 'last': '2026-12-20',
+            'best': {'hit': 'deploy_precheck', 'score': 0.82}}]})
+    _wire(monkeypatch, [decision])
+    _create_mode_setting(monkeypatch, 'ask')
+    answer = L.tool_loop_creation_nudge(_event())
+    human = answer['systemMessage']
+    plain = re.sub(r'\x1b\[[0-9;]*m', '', human)
+    lines = plain.splitlines()
+    assert len(lines) == 3
+    assert lines[0].startswith('Tool loop: improve deploy_precheck ← "base branch flag"')
+    assert '6 signals, 3 sessions' in lines[0]
+    assert lines[1].startswith('↳ evidence: 6 signals — ')
+    assert '6 weak searches' in lines[1]
+    assert lines[2].startswith('↳ answer: yes / later / never')
+    assert 'cct-loop-answer create-1 yes|later|never' in lines[2]
+    assert all(len(line) <= 120 for line in lines)
+    assert '\x1b[38;5;75mTool loop: ' in human
+    assert '\x1b[38;5;208m←' in human
+    assert '\x1b[38;5;41mdeploy_precheck' in human
+    assert 'Layer rules' not in human and 'Task:' not in human
+    assert 'TASK-TEXT' in answer['reason']
+    assert "Record the owner's answer:" in answer['reason']
+    assert str(L._tool_loop_answer_runner()) in answer['reason']
+
+
+def test_stop_merge_keeps_the_short_human_line_and_the_agent_task(monkeypatch):
+    """The dispatcher keeps `systemMessage` for the human and `reason` for the agent."""
+    monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
+    from clacoto.clacoto.clacoto_hook import clacoto_hook_answer_merge
+    _wire(monkeypatch, [_decision()])
+    answer = L.tool_loop_creation_nudge(_event())
+    merged = clacoto_hook_answer_merge('Stop', [answer])
+    assert merged['systemMessage'] == answer['systemMessage']
+    assert merged['reason'] == answer['reason']
+    assert merged['decision'] == 'block'
+
+
+def test_human_evidence_collapses_to_count_and_top_two_one_liners(monkeypatch):
+    """Evidence is the count plus the top two one-liners, never the whole wall."""
+    monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
+    decision = _decision(occurrences=6, evidence={'search_journal': [
+        {'count': 6, 'sessions': 3, 'first': '2026-12-01', 'last': '2026-12-20',
+         'best': {'hit': 'toy_tool', 'score': 0.82}},
+        {'shown': 4, 'never': True},
+        {'shown': 9, 'never': True}]})
+    _wire(monkeypatch, [decision])
+    answer = L.tool_loop_creation_nudge(_event())
+    human = re.sub(r'\x1b\[[0-9;]*m', '', answer['systemMessage'])
+    assert '6 signals' in human and 'shown 4' in human
+    assert 'shown 9' not in human
+    assert all(len(line) <= 120 for line in human.splitlines())
+
+
+def test_human_message_honours_color_off(monkeypatch):
+    """`CLAUDE_RECIPE_SHOW_COLOR=0` leaves the same short lines without ANSI."""
+    monkeypatch.setenv('CLAUDE_RECIPE_SHOW_COLOR', '0')
+    _wire(monkeypatch, [_decision()])
+    answer = L.tool_loop_creation_nudge(_event())
+    assert '\x1b[' not in answer['systemMessage']
+    assert answer['systemMessage'].splitlines()[0].startswith('Tool loop: create toy_tool')
+
+
+def test_answer_command_uses_plugin_runner_not_project_cct(monkeypatch, tmp_path):
+    """The printed command resolves to the plugin root, never the project's pinned cct."""
+    runner = L._tool_loop_answer_runner()
+    plugin_root = Path(L.__file__).resolve().parents[3]
+    assert runner.is_file() and os.access(runner, os.X_OK)
+    assert runner.resolve().is_relative_to(plugin_root)
+    assert shutil.which(L.TOOL_LOOP_ANSWER_RUNNER_NAME,
+                        path=str(runner.parent)) == str(runner)
+    project = tmp_path / 'proj'
+    (project / '.venv' / 'bin').mkdir(parents=True)
+    fake = project / '.venv' / 'bin' / 'cct'
+    fake.write_text('#!/bin/sh\necho PROJECT_CCT_USED >&2\nexit 99\n', encoding='utf-8')
+    fake.chmod(0o755)
+    command = L._tool_loop_answer_command('create-1')
+    argv = shlex.split(command)
+    assert Path(argv[0]).resolve() == runner.resolve()
+    assert 'cct tool_.tool_loop_answer' not in command
+    env = {**os.environ, 'CLACOTO_PYTHON': sys.executable,
+           'HOME': str(tmp_path / 'home'), 'CLACOTO_PATH_ROOT': str(plugin_root),
+           'PATH': str(project / '.venv' / 'bin') + os.pathsep + os.environ.get('PATH', '')}
+    done = subprocess.run([argv[0], 'create-1', 'maybe'], cwd=project, env=env,
+                          text=True, capture_output=True, timeout=30)
+    assert done.returncode == 2
+    assert 'usage:' in done.stderr
+    assert 'PROJECT_CCT_USED' not in done.stderr
 
 
 def test_nudge_offers_only_candidates_with_evidence_in_this_project(monkeypatch):

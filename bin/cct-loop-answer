@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Answer a tool-loop nudge with the installed plugin's code.
+
+Search: tool loop answer runner, plugin answer command, independent of project cct pin.
+
+The project's `.venv/bin/cct` may pin an older clacoto; this runner puts this plugin's source
+first on the import path and calls the plugin's own answer entry. It never invokes the project's
+`cct`.
+"""
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main(argv=None) -> int:
+    """Run the plugin's tool-loop answer entry with the chosen interpreter."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    from claude_plugin.claude_plugin_launcher import claude_plugin_launcher_python
+    py = claude_plugin_launcher_python(Path.cwd(), need_deps=True) or sys.executable
+    env = {**os.environ, 'CLACOTO_PATH_ROOT': str(ROOT)}
+    paths = [str(ROOT / one) for one in ('src', 'hooks', 'scripts', '')]
+    old = os.environ.get('PYTHONPATH', '')
+    env['PYTHONPATH'] = os.pathsep.join(paths + ([old] if old else []))
+    code = ('import sys\n'
+            f'sys.path[:0] = {paths!r}\n'
+            'from clacoto.tool_.tool_loop_answer import tool_loop_answer_main\n'
+            'raise SystemExit(tool_loop_answer_main(sys.argv[1:]))\n')
+    os.execve(py, [py, '-c', code, *args], env)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

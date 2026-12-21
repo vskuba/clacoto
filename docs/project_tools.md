@@ -625,15 +625,15 @@ cct usage --decide <id> done   [--note 'commit …']   # terminal: the work is f
 The human answer to a Stop-nudge question has its own small CLI:
 
 ```bash
-cct tool_.tool_loop_answer <id> yes|later|never
+cct-loop-answer <id> yes|later|never
 ```
 
 `yes` records `accept` and prints the ready task; `later` records `snooze` for
 `loop.answer_later_days` days (default 7, bounds 1..365); `never` records `reject` and suppresses
 the decision for good. Every answer appends one `loop.answer` journal event with the machine facts
 only (id, choice, action, kind, key, name, days — never the prompt or the question text). The
-nudge's ask text names the exact command with its decision id, and the ask journal carries the
-same id. A converted `create` → `improve_description` keeps its id, so an answer given for the
+nudge's ask text names the plugin-root runner with its decision id (never the project's
+pinned `cct`), and the ask journal carries the same id. A converted `create` → `improve_description` keeps its id, so an answer given for the
 original create id still settles the improve row.
 
 **The settle-time lifecycle.** An accepted or done decision **leaves the active list**: the

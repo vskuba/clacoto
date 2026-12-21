@@ -13,9 +13,10 @@ agent works there on a new branch. A converted CREATE names its existing target 
 not to create a separate tool.
 `loop.create_mode` decides how a PROJECT candidate is put to the agent (auto by default), and
 `loop.universal_create_mode` decides the same for a UNIVERSAL candidate (ask by default):
-`ask` asks yes / later / never and prints `cct tool_.tool_loop_answer <id> yes|later|never`, while
-`auto` tells the agent to create or improve the tool directly with the tool-new skill (tool +
-test + lint + probe, commit in that checkout) and report after. Universal auto commits in the
+`ask` asks yes / later / never and prints the plugin-root `cct-loop-answer <id> yes|later|never`
+runner (never the project's pinned `cct`), while `auto` tells the agent to create or improve
+the tool directly with the tool-new skill (tool + test + lint + probe, commit in that checkout)
+and report after. Universal auto commits in the
 maintainer checkout only and never pushes or publishes; publishing the public repository stays a
 manual step. The creation threshold is at least 3: a stored value below 3 is clamped to 3 with a
 warning. The hook only offers, the agent follows its own rules.
@@ -31,6 +32,7 @@ it stayed silent.
 import fcntl
 import json
 import os
+import shlex
 import time
 from pathlib import Path
 
@@ -38,6 +40,8 @@ from clacoto_tools.config_.config_retro import (config_retro_matured_create,
                                           config_retro_matured_improve,
                                           config_retro_matured_universal,
                                           config_retro_quiet_now)
+from clacoto_tools.config_.config_root import (config_root_layer_checkout,
+                                               config_root_layer_up)
 from clacoto_tools.config_.config_setting import config_setting_get
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append
 from clacoto.tool_.tool_usage import (tool_usage_synthetic_origin, _synthetic_origin_env)
@@ -68,6 +72,12 @@ TOOL_LOOP_CREATE_MIN_OCCURRENCES_DEFAULT = 3
 TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR = 3
 # The journal event one is written per nudge evaluation: the verdict, never the prompt body.
 TOOL_LOOP_VERDICT_KIND = 'loop.verdict'
+# The human line: 2–4 short lines, never a wall; evidence is a count plus the top two one-liners.
+TOOL_LOOP_HUMAN_LINE_MAX = 120
+TOOL_LOOP_HUMAN_EVIDENCE_MAX = 2
+TOOL_LOOP_HUMAN_EVIDENCE_CHARS = 100
+# The installed plugin's answer runner: it always imports the plugin's own code, not a project's pin.
+TOOL_LOOP_ANSWER_RUNNER_NAME = 'cct-loop-answer'
 
 
 def tool_loop_creation_settings_registration() -> dict:
@@ -265,8 +275,8 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         count = len(candidates)
         plural = 's' if count != 1 else ''
         noun = f'tool improvement{plural}' if improve else f'tool candidate{plural}'
-        answer_line = (f"Record the owner's answer: cct tool_.tool_loop_answer {top.get('id')} "
-                       'yes|later|never')
+        answer_line = (f"Record the owner's answer: "
+                       f"{_tool_loop_answer_command(top.get('id'))}")
         if top_scope == 'universal' and universal_mode == 'auto':
             if improve:
                 question = (f'{count} universal {noun} ready — improve {name} in {checkout} '
@@ -341,14 +351,161 @@ def tool_loop_creation_nudge(event: dict) -> dict:
             warning_parts.append(threshold_warning)
         reason = '\n\n'.join(warning_parts + [question + '\n' + instruction + '\n\n'
                                                 + tool_usage_decisions_task(top)])
+        ask = not ((top_scope == 'universal' and universal_mode == 'auto')
+                   or (top_scope != 'universal' and create_mode == 'auto'))
+        system_message = _tool_loop_human_message(top, improve=improve, name=name, ask=ask,
+                                                  warnings=warning_parts)
         asks.append(now)
         state[session] = {'last_t': now, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
                           'decisions': [d.get('id') for d in candidates[:5]]}
         _tool_loop_ask_state_save(state)
         _tool_loop_verdict_journal('fired', session, cwd, project, fire=True, **facts)
-        return {'decision': 'block', 'reason': reason}
+        return {'decision': 'block', 'reason': reason, 'systemMessage': system_message}
     except Exception as bad:  # noqa: BLE001 — a hook that cannot compute never holds the turn
         return silent('error', detail=f'{type(bad).__name__}: {bad}')
+
+
+def _tool_loop_short(text, limit: int) -> str:
+    """One line within the limit, using the layer's shared `text_short`."""
+    from clacoto_tools.text_.text_short import text_short
+    return text_short(text, limit)
+
+
+def _tool_loop_plugin_root() -> Path:
+    """The installed plugin root that holds the answer runner and the core source.
+
+    Search: plugin root for answer command, installed plugin source path, answer runner root
+    """
+    checkout = config_root_layer_checkout(__file__)
+    if checkout is not None:
+        return Path(checkout)
+    return Path(__file__).resolve().parents[config_root_layer_up(__file__)]
+
+
+def _tool_loop_answer_runner(root=None) -> Path:
+    """The plugin-root executable that records an answer with the installed plugin code.
+
+    Search: tool loop answer runner, plugin answer command path
+    """
+    return Path(root or _tool_loop_plugin_root()) / 'bin' / TOOL_LOOP_ANSWER_RUNNER_NAME
+
+
+def _tool_loop_answer_command(decision_id, root=None) -> str:
+    """The runnable answer command for the agent, independent of a project's pinned `cct`.
+
+    Search: answer command plugin root, independent of project cct pin, tool loop answer runner
+    """
+    runner = _tool_loop_answer_runner(root)
+    return (f'{shlex.quote(str(runner))} {shlex.quote(str(decision_id))} '
+            'yes|later|never')
+
+
+def _tool_loop_answer_short(decision_id) -> str:
+    """The short answer command shown to a human; the agent reason carries the plugin-root path."""
+    return f'{TOOL_LOOP_ANSWER_RUNNER_NAME} {decision_id} yes|later|never'
+
+
+def _tool_loop_paint(parts: list) -> str:
+    """Paint `(view, text)` parts with the search-show palette; plain when the hooks floor is absent."""
+    try:
+        from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_paint_parts
+    except ImportError:
+        return ''.join(str(text) for _view, text in parts)
+    return claude_hook_recipe_show_paint_parts(parts)
+
+
+def _tool_loop_human_query(decision: dict, improve: bool, tool: str) -> str:
+    """The short intent quoted on the human header line."""
+    if improve:
+        missing = str(decision.get('missing') or '').strip()
+        if missing:
+            return missing
+        title = str(decision.get('title') or '').strip()
+        for prefix in (str(decision.get('improve_tool') or ''),
+                       str(decision.get('key') or ''), tool):
+            if prefix and title.lower().startswith(prefix.lower() + ':'):
+                title = title[len(prefix) + 1:].strip()
+                break
+        return title or str(decision.get('key') or tool)
+    return str(decision.get('title') or decision.get('key') or tool)
+
+
+def _tool_loop_human_stats(decision: dict) -> str:
+    """The signal and session counts on the human header line."""
+    occurrences = int(decision.get('occurrences') or 0)
+    sessions = int(decision.get('sessions') or 0)
+    return (f'{occurrences} signal{"" if occurrences == 1 else "s"}, '
+            f'{sessions} session{"" if sessions == 1 else "s"}')
+
+
+def _tool_loop_human_header(decision: dict, improve: bool, name: str) -> list:
+    """The first human line: label and query blue, arrow orange, tool green."""
+    action = 'improve' if improve else 'create'
+    tool = str(name or 'the tool')
+    if improve:
+        tool = tool.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
+    tool = _tool_loop_short(tool, 48)
+    query = _tool_loop_human_query(decision, improve, tool)
+    stats = _tool_loop_human_stats(decision)
+    prefix = f'Tool loop: {action} '
+    suffix = f'" · {stats}'
+    fixed = len(prefix) + len(tool) + len(' ← "') + len(suffix)
+    query = _tool_loop_short(query, max(8, TOOL_LOOP_HUMAN_LINE_MAX - fixed))
+    return [('label', prefix), ('tool_final', tool), ('plain', ' '), ('arrow', '←'),
+            ('plain', ' "'), ('query', query), ('plain', suffix)]
+
+
+def _tool_loop_human_evidence(decision: dict) -> list:
+    """The top evidence one-liners, each within the human cap."""
+    try:
+        from clacoto.tool_.tool_usage_decisions import _evidence_lines
+        lines = _evidence_lines(decision)
+    except Exception:  # noqa: BLE001 — the human line never fails the hook
+        lines = []
+    return [_tool_loop_short(line, TOOL_LOOP_HUMAN_EVIDENCE_CHARS)
+            for line in lines[:TOOL_LOOP_HUMAN_EVIDENCE_MAX] if str(line).strip()]
+
+
+def _tool_loop_human_evidence_parts(decision: dict) -> list:
+    """The evidence line: the count plus the top two one-liners, within 120 columns."""
+    lines = _tool_loop_human_evidence(decision)
+    if not lines:
+        return []
+    count = int(decision.get('occurrences') or 0) or len(lines)
+    prefix = f'↳ evidence: {count} signal{"" if count == 1 else "s"} — '
+    budget = TOOL_LOOP_HUMAN_LINE_MAX - len(prefix)
+    cap = max(12, (budget - 3 * (len(lines) - 1)) // len(lines))
+    shown = [_tool_loop_short(line, cap) for line in lines]
+    parts = [('plain', prefix)]
+    for index, line in enumerate(shown):
+        if index:
+            parts.append(('plain', ' · '))
+        parts.append(('plain', line))
+    return parts
+
+
+def _tool_loop_human_message(decision: dict, improve: bool, name: str, ask: bool,
+                             warnings: list) -> str:
+    """The short coloured human message: 2–4 lines, never the agent's wall.
+
+    Search: short coloured tool loop nudge, human system message, answer line
+    """
+    lines = [_tool_loop_paint(_tool_loop_human_header(decision, improve, name))]
+    evidence = _tool_loop_human_evidence_parts(decision)
+    if evidence:
+        lines.append(_tool_loop_paint(evidence))
+    if ask:
+        short = _tool_loop_answer_short(decision.get('id'))
+        parts = [('plain', '↳ answer: yes / later / never   ('), ('answer', short), ('plain', ')')]
+    else:
+        action = 'improve' if improve else 'create'
+        parts = [('plain', f'↳ auto: {action} the tool now')]
+    lines.append(_tool_loop_paint(parts))
+    if warnings:
+        warning = _tool_loop_short('; '.join(str(one) for one in warnings),
+                                   TOOL_LOOP_HUMAN_LINE_MAX - len('↳ warning: '))
+        lines.append(_tool_loop_paint([('warning', '↳ warning: ' + warning)]))
+    return '\n'.join(lines)
 
 
 def _tool_loop_event_mine(event: dict, labels: set, root) -> bool:

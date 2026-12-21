@@ -39,6 +39,22 @@ def test_nothing_new_says_nothing_and_writes_no_cursor(tmp_path):
     assert not list(tmp_path.glob('cursor-*'))              # the cursor moves only by a show
 
 
+def test_paint_parts_uses_the_search_palette_and_color_switch(monkeypatch):
+    """The shared painter colours label/query blue, arrow orange, tool green, warning yellow."""
+    monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV, raising=False)
+    line = gate.claude_hook_recipe_show_paint_parts([
+        ('label', 'Search: '), ('query', '"q"'), ('plain', ' '), ('arrow', '→'),
+        ('plain', ' '), ('tool_final', 'tool'), ('warning', ' ⚠')])
+    assert line.startswith(gate.RECIPE_SHOW_BLUE + 'Search: ')
+    assert gate.RECIPE_SHOW_ORANGE + '→' in line
+    assert gate.RECIPE_SHOW_GREEN + 'tool' in line
+    assert gate.RECIPE_SHOW_YELLOW + ' ⚠' in line
+    assert line.endswith(gate.RECIPE_SHOW_RESET)
+    monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')
+    assert gate.claude_hook_recipe_show_paint_parts([
+        ('label', 'a'), ('arrow', '→')]) == 'a→'
+
+
 def test_only_this_session_records_are_shown(tmp_path):
     """Shows the records of its session: foreign records pass by, the cursor of each session is its own."""
     _add(_journal(tmp_path), 'query of the first session', when=1.0)

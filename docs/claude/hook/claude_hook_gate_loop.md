@@ -16,14 +16,16 @@ mode (`loop.universal_checkout` names a valid checkout) a matured universal cand
 too, and its prompt names that checkout and asks the agent to work there on a new branch.
 
 The ready task comes from `tool_usage_decisions_task`; the hook only offers it, the agent follows
-its own tool-new rules. A missing event, a broken report or a failed state write releases the turn
-rather than blocking it.
+its own tool-new rules. The Stop answer carries a short coloured `systemMessage` for the human
+(2–4 lines, at most 120 columns, evidence collapsed to the count plus the top two one-liners)
+and keeps the full task, nearest tools, evidence and layer rules in the agent-facing `reason`.
+A missing event, a broken report or a failed state write releases the turn rather than blocking it.
 
 ## 2. Ask versus auto
 
 | Setting | Scope | Default | `ask` | `auto` |
 |---------|-------|---------|--------|--------|
-| `loop.create_mode` | Project candidate | `auto` | asks `yes / later / never`, prints `cct tool_.tool_loop_answer <id> yes\|later\|never`, and hands the task | tells the agent to create/improve the project tool directly (tool + test + lint + probe, commit in the project checkout), then report after |
+| `loop.create_mode` | Project candidate | `auto` | asks `yes / later / never`, prints the plugin-root `cct-loop-answer <id> yes\|later\|never` runner, and hands the task | tells the agent to create/improve the project tool directly (tool + test + lint + probe, commit in the project checkout), then report after |
 | `loop.universal_create_mode` | Universal (layer) candidate | `ask` | asks `yes / later / never`, prints the answer command, and names the checkout | tells the agent to create/improve the universal tool directly in the universal-tools checkout with the tool-new skill (tool + test + lint + probe, commit in that checkout), then report after |
 
 A CREATE decision that names its nearest existing tool and clears the found threshold is

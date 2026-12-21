@@ -154,6 +154,47 @@ def claude_hook_recipe_show_step_parts(step: dict) -> list:
     return parts + [('plain', ' '), final, ('plain', tail)]
 
 
+RECIPE_SHOW_PART_COLORS = {
+    'arrow': RECIPE_SHOW_ORANGE,
+    'tool_open': RECIPE_SHOW_ORANGE,
+    'tool_final': RECIPE_SHOW_GREEN,
+    'check_final': RECIPE_SHOW_GREEN,
+    'check_weak': RECIPE_SHOW_YELLOW,
+    'not_found': RECIPE_SHOW_YELLOW,
+    'warning': RECIPE_SHOW_YELLOW,
+    'nothing': RECIPE_SHOW_RED,
+    'error': RECIPE_SHOW_RED,
+    'plain': RECIPE_SHOW_BLUE,
+    'label': RECIPE_SHOW_BLUE,
+    'query': RECIPE_SHOW_BLUE,
+    'answer': RECIPE_SHOW_BLUE,
+}
+
+
+def claude_hook_recipe_show_paint_parts(parts: list) -> str:
+    """Paint one human line from `(view, text)` parts with the search-show palette.
+
+    Search: paint parts one human line, colour step parts, show palette for hook lines
+
+    The base line is blue, the arrow orange, the tool name green and warnings yellow — the
+    same palette as `Search: "query" → tool ✓ (NN%)`. `CLAUDE_RECIPE_SHOW_COLOR=0` returns
+    the plain joined text without ANSI. Parts are one line by contract; callers fold line
+    breaks before passing text.
+    """
+    pairs = [(str(view), str(text)) for view, text in (parts or [])]
+    if os.environ.get(RECIPE_SHOW_COLOR_ENV, '1') == '0':
+        return ''.join(text for _view, text in pairs)
+    out = [RECIPE_SHOW_BLUE]
+    for view, text in pairs:
+        color = RECIPE_SHOW_PART_COLORS.get(view, RECIPE_SHOW_BLUE)
+        if color == RECIPE_SHOW_BLUE:
+            out.append(text)
+        else:
+            out.append(f'{color}{text}{RECIPE_SHOW_BLUE}')
+    out.append(RECIPE_SHOW_RESET)
+    return ''.join(out)
+
+
 # ── implementation details: below the public ones (code_rules.md, §3) ──
 
 def _session_of(data) -> str:

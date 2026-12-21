@@ -485,7 +485,7 @@ Universal candidates (`scope: universal`) are dropped unless maintainer mode is 
 store. `loop.create_mode` decides how a matured **project** candidate reaches the agent (default
 `auto`), and `loop.universal_create_mode` does the same for a universal (layer) candidate in
 maintainer mode (default `ask`). `ask` asks yes / later / never and prints
-`cct tool_.tool_loop_answer <id> yes|later|never`, while `auto` tells the agent to create or
+`cct-loop-answer <id> yes|later|never` (the plugin-root runner), while `auto` tells the agent to create or
 improve the tool directly with the tool-new skill (the same tool pattern, test, lint and probe,
 commit in that checkout) and report after. A CREATE intent that names its nearest existing tool
 and clears the found threshold becomes IMPROVE of that tool (same id), so a missing option extends

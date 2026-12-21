@@ -43,7 +43,7 @@ arrived AFTER its settle time — new crashes of that tool after the fix, new we
 that intent after the description change; older journal events no longer feed it. Settled ids
 are stable; a legacy state file is migrated in place on the next write (a `.bak` backup first).
 
-A human answer to the loop nudge (`cct tool_.tool_loop_answer <id> yes|later|never`) writes the
+A human answer to the loop nudge (`cct-loop-answer <id> yes|later|never`) writes the
 same state (`yes` accept, `later` snooze for `loop.answer_later_days`, `never` reject forever) and
 journals `loop.answer`. The journal is read-only here; only `--decide` and the answer CLI write
 the state file. `--json` emits the
