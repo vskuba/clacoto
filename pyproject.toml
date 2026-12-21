@@ -51,6 +51,11 @@ addopts = "-p no:logfire -p no:pytest_logfire"
 markers = [
     "e2e: end-to-end by nature; deselected from land runs only (see tests_budget)",
 ]
+# The core suite directories: a bare `pytest` from the checkout root collects these and
+# nothing else. The `clacoto-tools` member is the second distribution of the monorepo and
+# runs its own pytest in its own directory (its config is `clacoto-tools/pyproject.toml`).
+# Paths named on the command line win over this list, as always for pytest.
+testpaths = ["src", "tests", "hooks", "scripts"]
 
 # Standard src layout: the core is the regular `clacoto` package under src/clacoto; the
 # universal tools live in the separate `clacoto_tools` distribution.

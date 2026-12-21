@@ -508,6 +508,103 @@ def test_main_full_run_prints_the_why(tmp_path, capsys):
     assert 'FULL RUN' in out and 'conftest' in out
 
 
+# The monorepo's two-package scoping: a tools change never runs a core test, a root shared
+# file runs both suites, and a tree without the member keeps the split-repo answer 'core'.
+
+def test_tools_change_never_selects_core_tests(tmp_path):
+    """The scoping rule: a tools edit runs the member's tests alone — a core reader stays out."""
+    _tree(tmp_path)
+    _member(tmp_path)
+    # The core is allowed to read the tools; that reading does not make a tools change a
+    # core event — the walk-back ends at the member border.
+    _file(tmp_path, 'src/clacoto/reader_/reader_mod.py',
+          'from clacoto_tools.t_.t_mod import t_one\n')
+    _file(tmp_path, 'src/clacoto/reader_/reader_mod_test.py',
+          'from clacoto.reader_.reader_mod import one\n')
+
+    res = ct.code_deps_tests_select(tmp_path, changed=['clacoto-tools/clacoto_tools/t_/t_mod.py'])
+
+    assert res['mode'] == ct.CODE_DEPS_TESTS_SELECTED
+    assert res['scope'] == 'tools'
+    assert res['tests'] == ['clacoto-tools/clacoto_tools/t_/t_mod_test.py']
+
+
+def test_core_change_never_selects_tools_tests(tmp_path):
+    """The other half of the rule: a core edit runs core tests, even where it reads the tools."""
+    _tree(tmp_path)
+    _member(tmp_path)
+    _file(tmp_path, 'src/clacoto/reader_/reader_mod.py',
+          'from clacoto_tools.t_.t_mod import t_one\n\n\ndef one():\n    return t_one\n')
+    _file(tmp_path, 'src/clacoto/reader_/reader_mod_test.py',
+          'from clacoto.reader_.reader_mod import one\n')
+
+    res = ct.code_deps_tests_select(tmp_path, changed=['src/clacoto/reader_/reader_mod.py'])
+
+    assert res['mode'] == ct.CODE_DEPS_TESTS_SELECTED
+    assert res['scope'] == 'core'
+    assert res['tests'] == ['src/clacoto/reader_/reader_mod_test.py']
+
+
+def test_root_shared_file_full_runs_both_suites(tmp_path):
+    """A single file at the checkout root belongs to both packages: the full run is 'both'."""
+    _tree(tmp_path)
+    _member(tmp_path)
+
+    for rel in ('conftest.py', 'pyproject.toml', 'uv.lock'):
+        res = ct.code_deps_tests_select(tmp_path, changed=[rel])
+        assert res['mode'] == ct.CODE_DEPS_TESTS_FULL, rel
+        assert res['scope'] == 'both', rel
+
+
+def test_member_config_full_runs_the_tools_suite_only(tmp_path):
+    """The member's conftest and config belong to the tools alone."""
+    _tree(tmp_path)
+    _member(tmp_path)
+    _file(tmp_path, 'clacoto-tools/conftest.py', 'import pytest\n')
+
+    res = ct.code_deps_tests_select(tmp_path, changed=['clacoto-tools/conftest.py'])
+    assert res['mode'] == ct.CODE_DEPS_TESTS_FULL and res['scope'] == 'tools'
+
+    res = ct.code_deps_tests_select(tmp_path, changed=['clacoto-tools/pyproject.toml'])
+    assert res['mode'] == ct.CODE_DEPS_TESTS_FULL and res['scope'] == 'tools'
+
+
+def test_tools_unmapped_data_full_runs_the_tools_suite_only(tmp_path):
+    """Data that maps to no module forces the full run — inside the tools, not everywhere."""
+    _tree(tmp_path)
+    _member(tmp_path)
+
+    res = ct.code_deps_tests_select(tmp_path, changed=['clacoto-tools/clacoto_tools/t_/x.json'])
+
+    assert res['mode'] == ct.CODE_DEPS_TESTS_FULL and res['scope'] == 'tools'
+
+
+def test_mixed_change_selects_both_suites(tmp_path):
+    """Core and tools edited in one change: each suite runs its own selected files."""
+    _tree(tmp_path)
+    _member(tmp_path)
+
+    res = ct.code_deps_tests_select(
+        tmp_path, changed=['src/clacoto/leaf_/leaf_mod.py',
+                           'clacoto-tools/clacoto_tools/t_/t_mod.py'])
+
+    assert res['mode'] == ct.CODE_DEPS_TESTS_SELECTED
+    assert res['scope'] == 'both'
+    assert set(res['tests']) == {'src/clacoto/leaf_/leaf_mod_test.py',
+                                 'clacoto-tools/clacoto_tools/t_/t_mod_test.py'}
+
+
+def test_split_repo_tree_answers_core(tmp_path):
+    """Without the member dir the tree is one package: the scope stays 'core' everywhere."""
+    _tree(tmp_path)
+
+    res = ct.code_deps_tests_select(tmp_path, changed=['src/clacoto/leaf_/leaf_mod.py'])
+    assert res['scope'] == 'core'
+
+    res = ct.code_deps_tests_select(tmp_path, changed=['conftest.py'])
+    assert res['mode'] == ct.CODE_DEPS_TESTS_FULL and res['scope'] == 'core'
+
+
 def _hub_over_threshold(tmp_path, extra=None) -> Path:
     """A committed repo whose hub crosses the share: 3 importers of 6 modules (> 40%).
 
@@ -564,3 +661,13 @@ def _git(root: Path, *args: str) -> None:
     subprocess.run(['git', '-c', 'commit.gpgsign=false', '-C', str(root), *args],
                    capture_output=True, text=True, check=True,
                    env={**os.environ, **_IDENTITY})
+
+
+def _member(root) -> None:
+    """The workspace member beside the core tree: its own package, its own tests."""
+    _file(root, 'clacoto-tools/clacoto_tools/t_/t_mod.py', 'def t_one():\n    return 1\n')
+    _file(root, 'clacoto-tools/clacoto_tools/t_/t_mod_test.py',
+          'from clacoto_tools.t_.t_mod import t_one\n')
+    _file(root, 'clacoto-tools/clacoto_tools/u_/u_mod.py', 'def u_one():\n    return 1\n')
+    _file(root, 'clacoto-tools/clacoto_tools/u_/u_mod_test.py',
+          'from clacoto_tools.u_.u_mod import u_one\n')

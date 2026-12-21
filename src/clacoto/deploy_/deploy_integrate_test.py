@@ -1213,13 +1213,63 @@ def test_fast_command_empty_selection_skips_and_missing_selector_falls_back():
     assert 'selector unavailable' in note
 
 
+def test_fast_command_tools_scope_runs_the_member_suite(tmp_path):
+    """A tools decision runs the member's own pytest: into the member, its floors, its paths."""
+    wt = _member_wt(tmp_path)
+    decision = {'full': False, 'scope': 'tools', 'reasons': [],
+                'tests': ['clacoto-tools/clacoto_tools/t_/t_test.py']}
+
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision, wt)
+
+    assert cmd.startswith(f'cd {wt / "clacoto-tools"} &&') and 'python -m pytest' in cmd
+    assert 'clacoto_tools/t_/t_test.py' in cmd and '$PWD' in cmd
+    assert applied is True and 'tools test file' in note
+
+
+def test_fast_command_tools_full_runs_the_whole_member_suite(tmp_path):
+    """A FULL decision scoped to the tools is the member suite alone — never the core one."""
+    wt = _member_wt(tmp_path)
+    decision = {'full': True, 'scope': 'tools', 'tests': [],
+                'reasons': ['clacoto-tools/conftest.py: conftest fixtures apply to the whole suite']}
+
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision, wt)
+
+    assert cmd.startswith(f'cd {wt / "clacoto-tools"} &&') and 'pytest' in cmd
+    assert applied is False and 'tools suite only' in note
+
+
+def test_fast_command_both_scope_chains_the_two_suites(tmp_path):
+    """A root shared file: the core command runs its part, then the member suite runs its own."""
+    wt = _member_wt(tmp_path)
+    decision = {'full': False, 'scope': 'both', 'reasons': [],
+                'tests': ['src/x_test.py', 'clacoto-tools/clacoto_tools/t_/t_test.py']}
+
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision, wt)
+
+    head, tail = cmd.split(' && ', 1)          # the member half carries its own `cd &&`
+    assert head == 'python -m pytest -q src/x_test.py'
+    assert tail.startswith(f'cd {wt / "clacoto-tools"} &&')
+    assert 'clacoto_tools/t_/t_test.py' in tail
+    assert applied is True
+
+
+def test_fast_command_scope_without_a_member_dir_stays_core(tmp_path):
+    """A split-repo worktree has one package: a scope answer is demoted to the core behaviour."""
+    decision = {'full': True, 'scope': 'both', 'reasons': ['r'], 'tests': []}
+
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision, tmp_path)
+
+    assert cmd == 'python -m pytest -q' and applied is False and 'full run' in note
+
+
 def test_fast_select_carries_the_layer_src_beside_the_worktree_floors(tmp_path, monkeypatch):
     """The selector subprocess runs on the worktree's floors with the layer's src behind them.
 
     A plugin repository has no `clacoto` under its own floors, and without the layer on the
     path every plugin's selection answers "selector unavailable" and the full suite runs —
     the plugin's own floors (`src`, the repo root, `scripts`, `hooks`) stand in front, so the
-    dependency walk resolves the plugin's modules the way its suite imports them.
+    dependency walk resolves the plugin's modules the way its suite imports them; in a
+    monorepo worktree the workspace member's floor stands there too.
     """
     wt = tmp_path / 'wt'
     wt.mkdir()
@@ -1241,7 +1291,7 @@ def test_fast_select_carries_the_layer_src_beside_the_worktree_floors(tmp_path, 
     assert seen['cwd'] == wt
     assert seen['env']['PYTHONPATH'].split(':') == [
         str(wt / 'src'), str(wt), str(wt / 'scripts'), str(wt / 'hooks'),
-        di._deploy_integrate_layer_src()]
+        str(wt / 'clacoto-tools'), di._deploy_integrate_layer_src()]
 
 
 def test_fast_select_a_broken_selector_reports_its_error(tmp_path, monkeypatch):
@@ -1948,3 +1998,9 @@ def _git(repo, *args) -> str:
     return done.stdout.strip()
 
 
+
+
+def _member_wt(tmp_path):
+    """A worktree of the monorepo: the workspace member stands in it."""
+    (tmp_path / 'clacoto-tools' / 'clacoto_tools').mkdir(parents=True)
+    return tmp_path
