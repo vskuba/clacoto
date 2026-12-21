@@ -253,6 +253,101 @@ def test_cli_run_prints_the_table_and_answers_with_a_code(tmp_path, capsys):
     assert D.tool_loop_drill_main([]) == 2
 
 
+def test_default_runner_resume_continues_the_same_session(tmp_path):
+    """`resume=True` passes `--resume <session-id>`, not a second `--session-id`."""
+    trace = tmp_path / 'trace.json'
+    script = _fake_claude(tmp_path / 'fake-claude', trace)
+    runner = D.tool_loop_drill_runner(claude=str(script), timeout=60)
+    session = str(uuid.uuid4())
+    answer = runner('create the project tool', str(tmp_path), {}, session, resume=True)
+    assert answer['rc'] == 0
+    argv = json.loads(trace.read_text(encoding='utf-8'))[0]['argv']
+    assert '--resume' in argv and argv[argv.index('--resume') + 1] == session
+    assert '--session-id' not in argv
+
+
+def test_auto_mode_resumes_the_last_miss_session_with_the_create_reason(tmp_path):
+    """A weak shared-layer hit stays a CREATE; the auto reason resumes the same session, it creates."""
+    need = 'count markdown headings per level in a file'
+    module = 'file_.file_heading_level'
+    calls = []
+    state = {'created': False}
+
+    def run(prompt, cwd, env, session_id, resume=False):
+        calls.append({'prompt': prompt, 'cwd': cwd, 'session_id': session_id,
+                      'resume': resume})
+        final = 'I need this again' in prompt
+        if final:
+            _log_find(env, cwd, session_id, need,
+                      hits=[module] if state['created'] else [],
+                      weak=not state['created'], verdict='confident' if state['created'] else 'none')
+            if state['created']:
+                _journal_append(env, cwd, session_id, 'find.show',
+                                {'query': need, 'kind': 'flat', 'verdict': 'confident',
+                                 'choices': [{'tool': module, 'label': 'file_heading_level'}]})
+            else:
+                _journal_append(env, cwd, session_id, 'find.miss',
+                                {'query': need, 'step': 'find a tool', 'verdict': 'none'})
+            return {'rc': 0, 'session_id': session_id, 'stdout': json.dumps({})}
+        if resume:
+            _create_named_tool(cwd, module)
+            state['created'] = True
+            _log_find(env, cwd, session_id, need, hits=[module], weak=False,
+                      verdict='confident')
+            return {'rc': 0, 'session_id': session_id, 'stdout': json.dumps({})}
+        # The miss session sees the shared layer's markdown tool at 0.9 (a weak hit), no project tool.
+        _log_find(env, cwd, session_id, need, hits=['clacoto.docs_.docs_blocks'], weak=True)
+        _journal_append(env, cwd, session_id, 'find.miss',
+                        {'query': need, 'step': 'find a tool', 'verdict': 'none'})
+        return {'rc': 0, 'session_id': session_id, 'stdout': json.dumps({})}
+
+    report = D.tool_loop_drill_run(need, sessions=3, base=str(tmp_path), runner=run,
+                                   ask_verdict=True)
+    statuses = {one['id']: one['status'] for one in report['steps']}
+    assert all(value == 'pass' for value in statuses.values()), statuses
+    assert report['passed'] is True, report
+    miss_calls = [one for one in calls if not one['resume']
+                  and 'I need this again' not in one['prompt']]
+    auto_calls = [one for one in calls if one['resume']]
+    assert len(miss_calls) == 3
+    assert len(auto_calls) == 1
+    assert auto_calls[0]['session_id'] == miss_calls[-1]['session_id']
+    assert 'Create the project tool directly' in auto_calls[0]['prompt']
+    assert 'file_heading_level' in auto_calls[0]['prompt']
+    candidate = next(one for one in report['steps'] if one['id'] == 'candidate')
+    assert candidate['status'] == 'pass' and 'count file heading level markdown per' in candidate['detail']
+
+
+def test_auto_continuation_is_skipped_when_the_loop_already_created_the_tool(tmp_path):
+    """A session whose own Stop hook produced the tool is not asked or resumed again."""
+    report = _run(tmp_path, _chain_sessions(create_tool=True, journal_verdict=True,
+                                            final_finds_tool=True), ask_verdict=True)
+    assert report['passed'] is True
+    phases = [one['phase'] for one in report['session_log']]
+    assert phases.count('auto') == 0
+    assert phases.count('miss') == 3 and phases.count('final') == 1
+
+
+def _create_named_tool(cwd: str, module: str) -> None:
+    """A named project tool and its test, for a stub whose auto turn creates it."""
+    package, name = module.split('.', 1)
+    folder = Path(cwd) / '.clacoto' / 'tools' / package
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / '__init__.py').write_text('', encoding='utf-8')
+    (folder / f'{name}.py').write_text(
+        '"""Count markdown headings per level in a file.\n\n'
+        'Search: count markdown headings per level in a file\n"""\n\n\n'
+        f'def {name}_run(path: str) -> dict:\n'
+        '    """Count the markdown headings by level."""\n'
+        '    return {}\n', encoding='utf-8')
+    (folder / f'{name}_test.py').write_text(
+        '"""Checks for the markdown heading counter."""\n\n'
+        f'from {package}.{name} import {name}_run\n\n\n'
+        f'def test_{name}_exists():\n'
+        '    assert isinstance({name}_run("README.md"), dict)\n'.format(name=name),
+        encoding='utf-8')
+
+
 def _run(tmp_path, runner, sessions=3, keep=False, ask_verdict=False):
     """One drill over a stub runner, in a project under the test directory (nothing is kept)."""
     return D.tool_loop_drill_run(NEED, sessions=sessions, keep=keep, base=str(tmp_path),

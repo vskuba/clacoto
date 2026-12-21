@@ -25,8 +25,11 @@ What it does:
    `~/.config/clacoto/settings.json` is never opened for writing, and a stale machine-wide
    `loop.universal_checkout` cannot poison the run;
 3. **sessions** — N headless runs of `claude -p "<prompt that needs the missing tool>"
-   --output-format json`, each with its own session id, then one more session with the same need,
-   which is the one that must FIND the tool the loop created;
+   --output-format json`, each with its own session id. If no tool exists after them, the harness
+   asks the creation hook for its auto-mode block reason and gives the LAST miss session one
+   resumed turn (`claude -p "<reason>" --resume <same session id>`) to act on it; then one more
+   session with the same need, which is the one that must FIND the tool the loop created. (A
+   four-argument runner compatibility stub still receives the extra turn as a fresh prompt.)
 4. **evidence** — every step is read back from the drill's own journal, named by the audit's
    labels: `N1 miss` -> `N4 candidate` -> `matured` -> `N5/N6 loop.verdict` -> `N7 created` ->
    `N8 found`, plus the isolation check;
@@ -60,6 +63,7 @@ The harness never starts a model on its own account: the session runner is an in
 the tests pass a stub, and the default runner is used only when the lead asks for it.
 """
 import argparse
+import inspect
 import json
 import os
 import re
@@ -391,19 +395,26 @@ def tool_loop_drill_runner(claude: str = 'claude', timeout: int = TOOL_LOOP_DRIL
         timeout: seconds before a session is called dead.
 
     Returns:
-        callable: `run(prompt, cwd, env, session_id) -> {'rc', 'session_id', 'stdout', 'error'}`.
-        The session id is exported as `CLAUDE_CODE_SESSION_ID` as well, so every journal record
-        the session leaves carries it even when the CLI has no session flag.
+        callable: `run(prompt, cwd, env, session_id, resume=False) -> {'rc', 'session_id',
+        'stdout', 'error'}`. The session id is exported as `CLAUDE_CODE_SESSION_ID` as well,
+        so every journal record the session leaves carries it even when the CLI has no session
+        flag. `resume=True` continues the SAME session with `--resume <session_id>` — the turn
+        the auto-mode Stop reason asks for — instead of starting a new one.
     """
     argv_head = shlex.split(str(claude or 'claude')) or ['claude']
 
-    def run(prompt: str, cwd: str, env: dict, session_id: str) -> dict:
+    def run(prompt: str, cwd: str, env: dict, session_id: str, resume: bool = False) -> dict:
         """One headless session: run the CLI, report the rc and the session id it used."""
         # A `None` value in the overlay means "remove this inherited variable" (--login-auth).
         merged = {key: value for key, value in {**os.environ, **env}.items()
                   if value is not None}
         merged['CLAUDE_CODE_SESSION_ID'] = session_id
-        attempts = [*argv_head, '-p', prompt, '--output-format', 'json', '--session-id', session_id]
+        if resume:
+            attempts = [*argv_head, '-p', prompt, '--output-format', 'json',
+                        '--resume', session_id]
+        else:
+            attempts = [*argv_head, '-p', prompt, '--output-format', 'json',
+                        '--session-id', session_id]
         fallback = [*argv_head, '-p', prompt, '--output-format', 'json']
         last = {'rc': 127, 'session_id': session_id, 'stdout': '', 'error': 'claude not started'}
         for argv in (attempts, fallback):
@@ -446,8 +457,9 @@ def tool_loop_drill_verdict(ctx: dict, session_id: str = '') -> dict:
         session_id: the session the verdict is asked for; empty — a fresh drill session id.
 
     Returns:
-        dict: `{'fired': bool, 'reason': str, 'detail': str}` — `reason` is `fired`,
-        `silent`, `error` or `absent` (no creation hook on this base).
+        dict: `{'fired': bool, 'reason': str, 'detail': str, 'message': str}` — `reason` is
+        `fired`, `silent`, `error` or `absent` (no creation hook on this base); `detail` is the
+        short one-line report text and `message` the full block reason the agent receives.
     """
     from clacoto.tool_.tool_loop_creation import tool_loop_creation_nudge
     session = session_id or str(uuid.uuid4())
@@ -456,13 +468,17 @@ def tool_loop_drill_verdict(ctx: dict, session_id: str = '') -> dict:
         with _drill_environment(probe_env):
             answer = tool_loop_creation_nudge({'cwd': ctx['root'], 'session_id': session})
     except Exception as bad:  # noqa: BLE001 — a verdict probe never breaks the report
-        return {'fired': False, 'reason': 'error', 'detail': f'{type(bad).__name__}: {bad}'}
+        return {'fired': False, 'reason': 'error', 'detail': f'{type(bad).__name__}: {bad}',
+                'message': ''}
     if answer is None:
-        return {'fired': False, 'reason': 'absent', 'detail': 'the creation hook answered nothing'}
+        return {'fired': False, 'reason': 'absent', 'detail': 'the creation hook answered nothing',
+                'message': ''}
     if isinstance(answer, dict) and answer.get('decision') == 'block':
+        message = str(answer.get('reason') or '')
         return {'fired': True, 'reason': 'fired',
-                'detail': ' '.join(str(answer.get('reason') or '').split())[:200]}
-    return {'fired': False, 'reason': 'silent', 'detail': 'the hook released the turn'}
+                'detail': ' '.join(message.split())[:200], 'message': message}
+    return {'fired': False, 'reason': 'silent', 'detail': 'the hook released the turn',
+            'message': ''}
 
 
 def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFAULT,
@@ -478,8 +494,10 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
         need: the phrase the project has no tool for.
         sessions: how many miss sessions to run before the final find session.
         keep: leave the drill project on disk (default: remove it).
-        runner: `run(prompt, cwd, env, session_id) -> dict`; empty — `tool_loop_drill_runner(claude)`
-        (tests pass a stub, so no real model is ever started here).
+        runner: `run(prompt, cwd, env, session_id, resume=False) -> dict`; empty —
+        `tool_loop_drill_runner(claude)` (tests pass a stub, so no real model is ever started
+        here). A runner that accepts `resume` continues the last miss session for the auto
+        creation turn; a four-argument runner still works as a fresh turn.
         claude: the executable for the default runner.
         base: where to create the project; empty — the temporary directory.
         name: the project directory to create; empty — derived from the need and the clock.
@@ -499,10 +517,21 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
     prompts = tool_loop_drill_prompts(need)
     results = []
     try:
+        last_miss = ''
         for _ in range(max(0, int(sessions))):
             session = str(uuid.uuid4())
+            last_miss = session
             results.append({'phase': 'miss', 'session_id': session,
                             **_drill_call(runner, prompts['miss'], ctx, session)})
+        # The auto-mode Stop reason belongs to the last miss session: when no tool exists yet,
+        # ask the hook for its verdict in the same session's name and give that same session
+        # one resumed turn to act on the reason before the final find session.
+        if ask_verdict and last_miss and not _drill_created_tool(ctx).get('module'):
+            probe = tool_loop_drill_verdict(ctx, session_id=last_miss)
+            if probe.get('fired') and probe.get('message'):
+                results.append({'phase': 'auto', 'session_id': last_miss,
+                                **_drill_call(runner, probe['message'], ctx, last_miss,
+                                              resume=True)})
         final_session = str(uuid.uuid4())
         results.append({'phase': 'final', 'session_id': final_session,
                         **_drill_call(runner, prompts['final'], ctx, final_session)})
@@ -771,10 +800,24 @@ def _drill_session_of(stdout: str, fallback: str) -> str:
     return got or fallback
 
 
-def _drill_call(runner, prompt: str, ctx: dict, session_id: str) -> dict:
-    """Run one session through the injected runner; a raising runner is a failed session."""
+def _drill_call(runner, prompt: str, ctx: dict, session_id: str,
+                resume: bool = False) -> dict:
+    """Run one session through the injected runner; a raising runner is a failed session.
+
+    `resume=True` asks a runner that accepts the keyword to continue the SAME session; an
+    older four-argument stub still runs the turn, so the protocol stays backward compatible.
+    """
+    kwargs = {}
+    if resume:
+        try:
+            params = inspect.signature(runner).parameters
+            if 'resume' in params or any(p.kind == inspect.Parameter.VAR_KEYWORD
+                                         for p in params.values()):
+                kwargs['resume'] = True
+        except (TypeError, ValueError):
+            pass
     try:
-        answer = runner(prompt, ctx['root'], ctx['env'], session_id) or {}
+        answer = runner(prompt, ctx['root'], ctx['env'], session_id, **kwargs) or {}
     except Exception as bad:  # noqa: BLE001 — one dead session is a step detail, not a crash
         return {'rc': 127, 'error': f'{type(bad).__name__}: {bad}', 'session_id': session_id}
     answer = dict(answer)

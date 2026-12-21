@@ -574,8 +574,8 @@ decisions — the retrospective and `cct usage` are one system. Four kinds, each
 
 | Kind | Source | Remedy |
 |------|--------|--------|
-| `create` | a weak cluster of class `no_tool`; contributed `searched_not_found` / `hand_written` / `gate_block` / `suggestion` (§13.4: a standalone one must be repeated or this project's own); a `time_sink` only adds minutes to a matching row | write a new tool |
-| `improve_description` | a weak cluster of class `described_with_other_words`; a tool the search shows but nobody runs **and** whose package siblings do not convert shows to runs (and not rare by design); or a `create` intent that names an existing tool whose nearest match clears the search's found threshold (the tool lacks an option or behaviour — extend that tool, do not create another) | fix the docstring / "Search:" line, or extend the existing tool |
+| `create` | a weak cluster with no same-project target (including class `no_tool`, and a `described_with_other_words` hit that belongs to the shared layer or another project); contributed `searched_not_found` / `hand_written` / `gate_block` / `suggestion` (§13.4: a standalone one must be repeated or this project's own); a `time_sink` only adds minutes to a matching row | write a new tool |
+| `improve_description` | a weak cluster of class `described_with_other_words` whose best hit is the SAME project's own tool and whose namespace or summary shares a concept token with the query; a tool the search shows but nobody runs **and** whose package siblings do not convert shows to runs (and not rare by design); or a `create` intent that names an existing tool whose nearest match clears the search's found threshold **and** is the same project's tool covering the need (the tool lacks an option or behaviour — extend that tool, do not create another) | fix the docstring / "Search:" line, or extend the existing tool |
 | `fix` | a tool that crashes — return code 70 (`tool_run`'s unhandled exception), a signal (negative rc or the shell 128+N convention), or a code the tool declares a crash; every other non-zero code is a working refusal, not a crash | fix the crash; counts, distinct days, the last error line when a contributed signal carries it |
 | `remove_merge` | a tool never shown **and** never run over a long window (`--remove-days`, default 60); never a bench / test / fixture; a tool younger than the window (its first git commit date, or the file mtime when untracked) is not a candidate until it is older than `remove_days` | retire or merge — low priority, only listed |
 
@@ -594,12 +594,15 @@ Each decision carries:
   representative query (a diagnostic lookup: it is guarded with `TOOL_USAGE_OFF=1` so it writes
   nothing to the journal); each row carries `key`, `summary`, `weight` and the search `confidence`;
 - `improve_from_create`, `improve_tool`, `missing`, `intent_key` — when a `create` intent is
-  reclassified as `improve_description` because it literally names its nearest tool (the module
-  stem, spaces/hyphens folded to underscores) and that match clears the found threshold (default
-  80): the row keeps the original decision `id`, names the target module, keeps the missing
-  option/behaviour as `missing` and the original intent key in `intent_key`, so an owner answer
-  recorded for the old id still reaches it. A generic query whose top search hit merely shares
-  tokens stays CREATE;
+  reclassified as `improve_description` because it literally names its nearest same-project tool
+  (the module stem, spaces/hyphens folded to underscores), that match clears the found threshold
+  (default 80), and the target's namespace/summary shares a concept token with the intent: the row
+  keeps the original decision `id`, names the target module, keeps the missing option/behaviour as
+  `missing` and the original intent key in `intent_key`, so an owner answer recorded for the old
+  id still reaches it. A generic query whose top search hit merely shares tokens stays CREATE, and
+  a hit in the shared layer or another project is never an IMPROVE target of this project's report;
+  `improve_tool` also names the target of a `described_with_other_words` weak cluster that passes
+  the same same-project + topic-affinity gate;
 - `suggest` (for `create`) — a name and place per `docs/code_rules.md` §1 / `docs/naming_rules.md`:
   a file carries only objects (`object[_object…]`), starts with its folder (namespace) word and
   never an action verb (actions live in function names). The concept tokens minus the action words

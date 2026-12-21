@@ -9,18 +9,22 @@ source, the nearest existing tools and — for a new tool — a suggested name a
 
 Four kinds, each a different remedy:
 
-* `create` — a weak-search cluster of class "no tool", or a contributed signal
+* `create` — a weak-search cluster with no same-project target, or a contributed signal
   (`searched_not_found`, `hand_written`, `gate_block`, `suggestion` — a `time_sink` only adds its
   lost minutes to a matching row): there is no tool for the intent, write one. A contributed
   intent stands on its own only when REPEATED across cards, or when it is this project's own
   evidence in a project-scoped report — the machine-wide store is a stream of one-off notes.
-  When the intent names the nearest existing tool and that match clears the search's found
-  threshold, the CREATE is reclassified as IMPROVE of that tool (same id,
-  `improve_from_create`, `improve_tool`, `missing`, `intent_key`) so a missing option or
-  behaviour extends the existing tool instead of creating another;
-* `improve_description` — a weak cluster of class "described with other words", a tool
-  the search shows but nobody runs, or a converted CREATE whose nearest tool is the target: fix
-  the docstring / "Search:" line or extend the existing tool, not a new one;
+  When the intent names the nearest existing tool, that match clears the search's found
+  threshold, and the target is the SAME project's own tool that covers the need, the CREATE is
+  reclassified as IMPROVE of that tool (same id, `improve_from_create`, `improve_tool`, `missing`,
+  `intent_key`) so a missing option or behaviour extends the existing tool instead of creating
+  another. A shared-layer or foreign hit never turns the need into their IMPROVE;
+* `improve_description` — a weak cluster of class "described with other words" whose best hit is
+  this project's own tool and whose namespace or summary shares a concept token with the query
+  (the target is named in `improve_tool`), a tool the search shows but nobody runs, or a converted
+  CREATE whose nearest same-project tool is the target: fix the docstring / "Search:" line or
+  extend the existing tool, not a new one. A reword cluster with only a shared-layer or unrelated
+  hit stays a CREATE of the need;
 * `fix` — a tool that crashes (return code outside 0/1/2 — a traceback or a signal):
   counts, distinct days, the last error line when a contributed signal carries it;
 * `remove_merge` — a tool never shown and never run over a long window (default 60 days);
@@ -239,8 +243,10 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
     Records fold to one row per module, the first record's summary riding.
 
     Returns:
-        list: `[{'module', 'summary', 'path'}]`; empty — the floor walk failed (an ungated
-        report stays what it was: journal-only topics).
+        list: `[{'module', 'summary', 'path', 'project_owned', 'same_project'}]`; empty — the
+        floor walk failed (an ungated report stays what it was: journal-only topics).
+        `same_project` marks a row whose file lies under the reported project root — the
+        shared layer and another project's/extension's floor are not the same project.
     """
     from clacoto.project.project import clacoto_tool_dirs
     from clacoto.tool_.tool_catalog import tool_catalog_module_name
@@ -274,8 +280,11 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
             if not module or module in seen:
                 continue
             seen.add(module)
+            where_path = (Path(base['base']) / where).resolve()
             out.append({'module': module, 'summary': str(record.get('summary') or ''),
-                        'path': str(Path(base['base']) / where), 'project_owned': owned})
+                        'path': str(where_path), 'project_owned': owned,
+                        'same_project': bool(owner is not None and (where_path == owner
+                                                                    or owner in where_path.parents))})
     return out
 
 
@@ -367,9 +376,14 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             continue
         if vocab is not None and not _topic_affinity(query, vocab):
             continue                                 # not about this project's tools
-        kind = (TOOL_USAGE_DECISION_CREATE if cluster['class'] == 'no_tool'
-                else TOOL_USAGE_DECISION_IMPROVE)
+        target = None
+        if cluster['class'] != 'no_tool':
+            hit = str((cluster.get('best') or {}).get('hit') or '')
+            target = _improve_target(query, hit, inventory)
+        kind = (TOOL_USAGE_DECISION_IMPROVE if target else TOOL_USAGE_DECISION_CREATE)
         decision = _cluster_decision(cluster, kind, now, weights)
+        if target:
+            decision['improve_tool'] = str(target.get('module') or '')
         decisions.append(decision)
         by_key.setdefault(decision['key'], decision)
     _merge_signals(decisions, by_key, signals, now, weights, threshold, vocab,
@@ -397,7 +411,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             if decision['kind'] in (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE):
                 decision['nearest'] = _nearest_tools(decision.get('query', ''), search)
             if decision['kind'] == TOOL_USAGE_DECISION_CREATE:
-                _reclassify_create(decision)
+                _reclassify_create(decision, inventory)
             if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('suggest'):
                 decision['suggest'] = _suggest_name_place(decision.get('query', ''),
                                                           decision['projects'])
@@ -1497,14 +1511,15 @@ def _query_names_tool(query: str, key: str) -> bool:
     return bool(words) and stem in '_'.join(words)
 
 
-def _reclassify_create(decision: dict) -> None:
-    """Turn a CREATE whose nearest existing tool fits into IMPROVE of that tool.
+def _reclassify_create(decision: dict, inventory: list | None = None) -> None:
+    """Turn a CREATE whose nearest existing same-project tool fits into IMPROVE of that tool.
 
     The live nudge asked for a new tool while the evidence named an existing tool's missing
-    option (`deploy_precheck has no --base`). When the query names that tool and the search
-    returns it above the confidence floor, the remedy is IMPROVE of its module path, not a
-    second tool. The original id stays so a recorded owner answer (yes/later/never) still
-    reaches the intent.
+    option (`deploy_precheck has no --base`). When the query names that tool, the search
+    returns it above the confidence floor, and the target is the SAME project's tool that
+    really covers the need (not a shared-layer or foreign hit), the remedy is IMPROVE of its
+    module path, not a second tool. The original id stays so a recorded owner answer
+    (yes/later/never) still reaches the intent.
     """
     if decision.get('kind') != TOOL_USAGE_DECISION_CREATE:
         return
@@ -1520,6 +1535,8 @@ def _reclassify_create(decision: dict) -> None:
     query = str(decision.get('query') or decision.get('title') or '')
     if (confidence < _improve_confidence_floor() or not key
             or not _query_names_tool(query, key)):
+        return
+    if _improve_target(query, key, inventory) is None:
         return
     intent_key = decision.get('intent_key') or decision.get('key')
     decision['kind'] = TOOL_USAGE_DECISION_IMPROVE
@@ -1595,6 +1612,54 @@ def _suggest_name_place(query: str, projects: int) -> dict:
              else f'.clacoto/tools/{namespace}_/{name}.py')
     return {'name': name, 'place': place, 'scope': 'universal' if universal else 'project',
             'rule': 'docs/naming_rules.md'}
+
+
+def _inventory_tool(inventory: list | None, key: str) -> dict | None:
+    """The inventory row for a tool key, full module, short stem or clacoto-prefixed alike."""
+    text = str(key or '').strip()
+    if not text or not inventory:
+        return None
+    short_map = tool_usage_short_map(inventory)
+    wanted = tool_usage_name_key(text, short_map)
+    for tool in inventory or []:
+        if tool_usage_name_key(str(tool.get('module') or ''), short_map) == wanted:
+            return tool
+    return None
+
+
+def _tool_same_project(tool: dict) -> bool:
+    """Whether an inventory row is the reported project's OWN tool, not a shared/foreign floor."""
+    return bool(tool.get('same_project'))
+
+
+def _tool_topic_vocab(tool: dict) -> set:
+    """One tool's concept tokens (module namespace + summary), folded like a query."""
+    from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
+
+    text = (str(tool.get('module') or '').replace('.', ' ').replace('_', ' ')
+            + ' ' + str(tool.get('summary') or ''))
+    return set(tool_usage_weak_tokens(text)) - TOOL_USAGE_DECISIONS_GENERIC_WORDS
+
+
+def _tool_covers_need(query: str, tool: dict) -> bool:
+    """Whether a target's namespace or summary shares a concept token with the query."""
+    if _query_names_tool(query, str(tool.get('module') or '')):
+        return True
+    from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
+
+    return bool(tool_usage_weak_tokens(query) & _tool_topic_vocab(tool))
+
+
+def _improve_target(query: str, key: str, inventory: list | None) -> dict | None:
+    """The same-project tool an IMPROVE targets, if it exists and really covers the need."""
+    tool = _inventory_tool(inventory, key)
+    if not tool or not _tool_same_project(tool):
+        return None
+    if _is_non_tool_module(str(tool.get('module') or '')):
+        return None
+    if not _tool_covers_need(query, tool):
+        return None
+    return tool
 
 
 def _inventory_vocab(inventory: list) -> set:

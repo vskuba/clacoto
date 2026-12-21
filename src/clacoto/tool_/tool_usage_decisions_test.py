@@ -54,9 +54,59 @@ def test_decision_id_is_stable_across_runs():
 
 def test_reword_cluster_becomes_improve_description():
     events = [_find(NOW - DAY, 'screenshot the page', hits=['web_.web_shot'], best=0.42)]
-    report = _report(events)
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page',
+                  'same_project': True}]
+    report = _report(events, inventory, search=lambda query, limit: [])
     improves = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)
     assert len(improves) == 1 and improves[0]['occurrences'] == 1
+    assert improves[0]['improve_tool'] == 'web_.web_shot'
+
+
+def test_shared_layer_weak_hit_does_not_turn_a_missing_need_into_improve():
+    """A reword cluster whose best hit is the shared layer stays a CREATE of the need."""
+    need = 'count markdown headings per level in a file'
+    inventory = [{'module': 'clacoto.docs_.docs_blocks',
+                  'summary': 'The table of docs: every markdown file, its first heading',
+                  'same_project': False},
+                 {'module': 'demo_.demo_notes', 'summary': 'notes', 'same_project': True}]
+    events = [_find(NOW - 3 * DAY, need, hits=['clacoto.docs_.docs_blocks'], best=0.65,
+                    session='s1'),
+              _find(NOW - 2 * DAY, need, hits=['clacoto.docs_.docs_blocks'], best=0.65,
+                    session='s2')]
+    report = _report(events, inventory, search=lambda query, limit: [])
+    creates = _by_kind(report, TOOL_USAGE_DECISION_CREATE)
+    assert len(creates) == 1
+    assert creates[0]['title'] == need
+    assert creates[0]['suggest']['scope'] == 'project'
+    assert creates[0]['suggest']['name'] == 'file_heading_level'
+    assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+def test_same_project_unrelated_weak_hit_stays_create():
+    """A high score alone does not make a same-project tool cover a different need."""
+    inventory = [{'module': 'demo_.demo_invoice', 'summary': 'send an invoice pdf',
+                  'same_project': True},
+                 {'module': 'demo_.demo_notes', 'summary': 'markdown notes',
+                  'same_project': True}]
+    events = [_find(NOW - DAY, 'count markdown headings per level in a file',
+                    hits=['demo_.demo_invoice'], best=0.86, session='s1'),
+              _find(NOW - 2 * DAY, 'count markdown headings per level in a file',
+                    hits=['demo_.demo_invoice'], best=0.86, session='s2')]
+    report = _report(events, inventory, search=lambda query, limit: [])
+    assert len(_by_kind(report, TOOL_USAGE_DECISION_CREATE)) == 1
+    assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
+
+
+def test_same_project_topic_hit_improves_that_tool():
+    """A same-project hit with topic affinity still becomes IMPROVE of that target."""
+    inventory = [{'module': 'demo_.demo_headings', 'summary': 'count markdown headings by level',
+                  'same_project': True}]
+    events = [_find(NOW - DAY, 'count markdown headings per level in a file',
+                    hits=['demo_.demo_headings'], best=0.65, session='s1')]
+    improves = _by_kind(_report(events, inventory, search=lambda query, limit: []),
+                        TOOL_USAGE_DECISION_IMPROVE)
+    assert len(improves) == 1
+    assert improves[0]['improve_tool'] == 'demo_.demo_headings'
 
 
 def test_crash_becomes_a_fix_decision():
@@ -336,9 +386,11 @@ def test_nearest_existing_tool_turns_create_into_improve(monkeypatch, tmp_path):
         return [{'module': 'clacoto.deploy_.deploy_precheck', 'name': 'deploy_precheck_main',
                  'summary': 'precheck deploy', 'weight': 10.0, 'confidence': 100.0}]
 
-    create = _by_kind(_report(events, search=weak, light=False),
+    inventory = [{'module': 'clacoto.deploy_.deploy_precheck', 'summary': 'precheck deploy',
+                  'same_project': True}]
+    create = _by_kind(_report(events, inventory, search=weak, light=False),
                       TOOL_USAGE_DECISION_CREATE)[0]
-    report = _report(events, search=strong, light=False)
+    report = _report(events, inventory, search=strong, light=False)
     assert _by_kind(report, TOOL_USAGE_DECISION_CREATE) == []
     improve = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)[0]
     assert improve['id'] == create['id']
@@ -352,8 +404,24 @@ def test_nearest_existing_tool_turns_create_into_improve(monkeypatch, tmp_path):
     answer = tool_loop_answer(improve['id'], 'never', report=report, path=state_file, now=NOW)
     assert answer['ok'] and answer['action'] == 'reject'
     state = tool_usage_decisions_state_load(state_file)
-    after = _report(events, search=strong, light=False, state=state, now=NOW + DAY)
+    after = _report(events, inventory, search=strong, light=False, state=state, now=NOW + DAY)
     assert all(row['id'] != improve['id'] for row in after['decisions'])
+
+
+def test_nearest_shared_layer_tool_named_in_query_is_not_improved_in_a_project_report():
+    """Naming a shared-layer tool does not turn the project's need into its IMPROVE."""
+    events = [_find(NOW - 3 * DAY, 'deploy_precheck has no --base', session='s1'),
+              _find(NOW - 2 * DAY, 'deploy_precheck has no --base', session='s2')]
+    inventory = [{'module': 'clacoto.deploy_.deploy_precheck', 'summary': 'precheck deploy',
+                  'same_project': False}]
+
+    def strong(query, limit):
+        return [{'module': 'clacoto.deploy_.deploy_precheck', 'name': 'deploy_precheck_main',
+                 'summary': 'precheck deploy', 'weight': 10.0, 'confidence': 100.0}]
+
+    report = _report(events, inventory, search=strong, light=False)
+    assert len(_by_kind(report, TOOL_USAGE_DECISION_CREATE)) == 1
+    assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
 
 
 def test_nearest_match_without_the_tool_name_keeps_create():

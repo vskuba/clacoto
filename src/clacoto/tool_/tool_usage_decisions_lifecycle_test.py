@@ -106,16 +106,21 @@ def test_done_works_from_state_when_the_window_aged_out(tmp_path):
 def test_accepted_improve_ready_to_close_then_reopens_on_new_weak_search(tmp_path):
     """An accepted improve is ready-to-close, then a new weak search of the same intent reopens it."""
     state_file = str(tmp_path / 'decisions.json')
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page',
+                  'same_project': True}]
     events = [_find(NOW - DAY, 'screenshot the page', hits=['web_.web_shot'], best=0.42)]
-    improve = _by_kind(_report(events), TOOL_USAGE_DECISION_IMPROVE)[0]
-    tool_usage_decisions_decide(improve['id'], 'accept', path=state_file, report=_report(events))
+    improve = _by_kind(_report(events, inventory, search=lambda query, limit: []),
+                       TOOL_USAGE_DECISION_IMPROVE)[0]
+    tool_usage_decisions_decide(improve['id'], 'accept', path=state_file,
+                                report=_report(events, inventory, search=lambda query, limit: []))
     state = tool_usage_decisions_state_load(state_file)
-    quiet = _report(events, state=state)
+    quiet = _report(events, inventory, search=lambda query, limit: [], state=state)
     assert [d['id'] for d in quiet['ready_to_close']] == [improve['id']]
     # A new weak search of the same intent after the description change re-opens it.
     fresh = events + [_find(NOW + DAY, 'page screenshot', hits=['web_.web_shot'],
                             best=0.42, session='s3')]
-    reopened = _report(fresh, state=state, now=NOW + 2 * DAY)
+    reopened = _report(fresh, inventory, search=lambda query, limit: [],
+                       state=state, now=NOW + 2 * DAY)
     row = next(d for d in reopened['decisions'] if d['id'] == improve['id'])
     assert row['occurrences'] == 1 and row['reopened'] is True
 
