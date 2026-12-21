@@ -71,7 +71,7 @@ cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via cryptography
 charset-normalizer==3.5.3
     # via requests
-clacoto-tools @ git+https://github.com/vskuba/clacoto-tools@f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584
+clacoto-tools @ git+https://github.com/vskuba/clacoto-tools@341819d05be2591c93236188eb9da6008c8f33b0
     # via clacoto
 click==8.5.1
     # via

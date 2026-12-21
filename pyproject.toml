@@ -80,4 +80,4 @@ clacoto = [
 # pins the revision uv resolves that range against. pip users install the tools wheel or the
 # same git revision first (docs/clacoto.md, "pip install").
 [tool.uv.sources]
-clacoto-tools = { git = "https://github.com/vskuba/clacoto-tools", rev = "f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584" }
+clacoto-tools = { git = "https://github.com/vskuba/clacoto-tools", rev = "341819d05be2591c93236188eb9da6008c8f33b0" }
