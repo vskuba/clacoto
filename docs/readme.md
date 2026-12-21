@@ -9,9 +9,9 @@
 > is made here once and arrives in all projects with a submodule update; there are no longer
 > copies that diverge.
 >
-> **Universal tools documentation lives in its own repository.** The universal packages are
-> shipped as the separate `clacoto-tools` distribution and maintained in
-> <https://github.com/vskuba/clacoto-tools>; its README is the upstream reference for the
+> **Universal tools documentation lives with the tools.** The universal packages are
+> shipped as the separate `clacoto-tools` distribution, maintained in this repository's
+> `clacoto-tools/` member; its README is the reference for the
 > package inventory, installation and compatibility contract. This index covers the topics
 > that remain in the base repository.
 

@@ -40,6 +40,12 @@ CLAUDE_PLUGIN_VENV_PINNED = 'requirements-pinned.txt'
 # The unpinned floors remain only as a fallback for an older plugin cache without the export.
 CLAUDE_PLUGIN_VENV_FLOORS = ('requirements-tools.txt', 'requirements-doc.txt')
 
+# The workspace member directory of the monorepo: the pinned export carries no member line
+# (`--no-emit-workspace`), so the tools are installed non-editably from this floor of the
+# plugin cache itself. The stamp hashes the member's sources so a tools-only land re-syncs
+# the venv even when the pinned file and the plugin version stayed the same.
+CLAUDE_PLUGIN_VENV_TOOLS_DIR = 'clacoto-tools'
+
 # The freshness record in the data directory: `<plugin version>@<sha256 of the pinned export>`.
 # The file name is kept from the requirements-hash era; an old plain hash is not equal to it and
 # therefore re-syncs once, which is exactly what a version change needs.
@@ -114,16 +120,50 @@ def claude_plugin_venv_requirements_hash(root=None) -> str:
     return hashlib.sha256(b'\n'.join(parts)).hexdigest() if parts else ''
 
 
+def claude_plugin_venv_tools_digest(root=None) -> str:
+    """The sha256 of the workspace member's install face (manifest + package sources); '' if absent.
+
+    Search: plugin venv tools digest, tools source stamp, monorepo member freshness.
+
+    The pinned export deliberately carries no member line, so a tools-only land would leave
+    the pinned hash and the plugin version untouched — and the venv would keep an old tools
+    wheel forever. Hashing the member's `pyproject.toml` and its `.py` sources makes the
+    stamp move with exactly the code the venv would install.
+    """
+    member = claude_plugin_venv_root(root) / CLAUDE_PLUGIN_VENV_TOOLS_DIR
+    manifest = member / 'pyproject.toml'
+    if not manifest.is_file():
+        return ''
+    digest = hashlib.sha256()
+    digest.update(b'pyproject.toml\0')
+    digest.update(manifest.read_bytes())
+    for path in sorted((member / 'clacoto_tools').rglob('*.py')):
+        digest.update(str(path.relative_to(member)).encode('utf-8'))
+        digest.update(b'\0')
+        try:
+            digest.update(path.read_bytes())
+        except OSError:
+            digest.update(b'<unreadable>')
+        digest.update(b'\0')
+    return digest.hexdigest()
+
+
 def claude_plugin_venv_stamp(root=None) -> str:
-    """The freshness stamp: `<manifest version>@<sha256 of the pinned export>`; '' when no requirements.
+    """The freshness stamp: `<manifest version>@<sha256 of the pinned export and tools member>`; '' when no requirements.
+
+    Search: plugin venv freshness stamp, stamp moves on tools land.
 
     The version half makes every plugin update re-sync the venv even when the pinned requirements
-    file did not change; the hash half makes a regenerated lock re-sync it too. A value left by an
-    older plugin (a plain hash) never equals this stamp, so it re-syncs once.
+    file did not change; the hash half makes a regenerated lock re-sync it too, and — since the
+    monorepo — the tools member's sources ride in the same hash so a tools-only land re-syncs too.
+    A value left by an older plugin (a plain hash) never equals this stamp, so it re-syncs once.
     """
     digest = claude_plugin_venv_requirements_hash(root)
     if not digest:
         return ''
+    tools = claude_plugin_venv_tools_digest(root)
+    if tools:
+        digest = hashlib.sha256(f'{digest}+tools:{tools}'.encode('utf-8')).hexdigest()
     return f'{claude_plugin_venv_version(root)}@{digest}'
 
 
@@ -148,10 +188,49 @@ def claude_plugin_venv_install_argv(data=None, root=None, python=None, which=Non
     return [venv_python, '-m', 'pip', 'install', '-q', '-r', str(floors)]
 
 
+def claude_plugin_venv_tools_argv(data=None, root=None, python=None, which=None) -> list:
+    """The argv that installs the tools member non-editably from the plugin cache; [] when absent.
+
+    Search: install clacoto-tools from plugin cache, non-editable workspace member install.
+
+    The monorepo's pinned export carries no member line, so the tools come from the cache
+    directory itself: a NON-editable local install (the editable form of the old days died
+    with the replaced cache, and `uv export` would have emitted exactly that line). The
+    install is `--no-deps`: every third-party pin already arrived with the export, and a
+    dependency re-solve must not move a pin. An old cache without the member (a split-repo
+    plugin) installs nothing extra — its export carried the tools as a git line.
+    """
+    root = claude_plugin_venv_root(root)
+    member = root / CLAUDE_PLUGIN_VENV_TOOLS_DIR
+    if not (member / 'pyproject.toml').is_file():
+        return []
+    data = claude_plugin_venv_data_dir(data)
+    venv_python = str(data / 'venv' / 'bin' / 'python')
+    if (which or shutil.which)('uv'):
+        return ['uv', 'pip', 'install', '--python', venv_python, '-q', '--no-deps', str(member)]
+    return [venv_python, '-m', 'pip', 'install', '-q', '--no-deps', str(member)]
+
+
+def claude_plugin_venv_install_argvs(data=None, root=None, python=None, which=None) -> list:
+    """Every install argv of one sync, in order: the pinned export, then the tools member floor.
+
+    Search: plugin venv install commands, pinned export plus tools member.
+
+    The second command is empty for a cache without a workspace member, so pre-monorepo
+    caches keep their single-command behaviour.
+    """
+    argvs = [claude_plugin_venv_install_argv(data, root, python, which)]
+    extra = claude_plugin_venv_tools_argv(data, root, python, which)
+    if extra:
+        argvs.append(extra)
+    return argvs
+
+
 def claude_plugin_venv_install_command(data=None, root=None, python=None, which=None) -> str:
-    """The install argv as one shell-quoted command string (for the background build script)."""
+    """The install commands as one shell-quoted string (for the background build script)."""
     import shlex
-    return shlex.join(claude_plugin_venv_install_argv(data, root, python, which))
+    argvs = claude_plugin_venv_install_argvs(data, root, python, which)
+    return ' && '.join(shlex.join(one) for one in argvs)
 
 
 def claude_plugin_venv_probe_env(root=None) -> dict:
@@ -346,8 +425,8 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
             if created:
                 _venv_run([str(python or sys.executable), '-m', 'venv', str(data / 'venv')],
                           log, run, timeout)
-            argv = claude_plugin_venv_install_argv(data, root, python)
-            _venv_run(argv, log, run, timeout)
+            for argv in claude_plugin_venv_install_argvs(data, root, python):
+                _venv_run(argv, log, run, timeout)
             ok, detail = claude_plugin_venv_probe(venv_python, root, run=run)
             if not ok:
                 report['action'] = 'failed'

@@ -25,13 +25,14 @@ caution with signatures and names (§5).
 ## 1.1 The four layers and the nine rules
 
 The base repository is **core**; the **universal tools** are the separate `clacoto-tools`
-distribution it depends on. Everything domain-specific lives in extensions.
+distribution it depends on, kept in this same checkout as the workspace member `clacoto-tools/`.
+Everything domain-specific lives in extensions.
 Four layers, one-way dependency arrow (owner, 2026-12-18):
 
 | Layer | Where | May depend on |
 |---|---|---|
 | **core** | this repository: the nested `clacoto.clacoto.*` plus the core-in-place packages | universal tools |
-| **universal tools** | the installed `clacoto-tools` distribution (its regular `clacoto_tools` package, `clacoto_tools/<pkg>/` in its own repository) | each other, top-down floors only; nothing else |
+| **universal tools** | the installed `clacoto-tools` distribution (its regular `clacoto_tools` package, `clacoto_tools/<pkg>/` in the `clacoto-tools/` member of this checkout) | each other, top-down floors only; nothing else |
 | **plugins** | extensions on top of the base (`clacoto-dsh`, `-session`, `-dashboard`, `-patterns`, …) | core + universal tools; never another plugin by import |
 | **project tools** | a consumer app's `.clacoto/tools/` | universal tools; core only via its public API; never a plugin |
 
@@ -127,11 +128,15 @@ the compatibility finder; the tools package itself is plain and knows nothing of
 
 The submodule mode above stays; a venv can also take the base as a pip package — the same
 runtime, no `PYTHONPATH` lines. The base declares `clacoto-tools>=1.0,<2`; the two
-distributions install as two regular packages with their own import names:
+distributions install as two regular packages with their own import names. The tools ship in
+this repository too (the workspace member `clacoto-tools/`), so both halves come from one
+checkout — from a clone, or straight from the git URL with a subdirectory for the tools:
 
 ```bash
-pip install "clacoto @ git+https://github.com/vskuba/clacoto@<sha>"          # a pin, like the submodule sha
-pip install "clacoto[tools] @ git+https://github.com/vskuba/clacoto@<sha>"   # with the agent-tools extra
+pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools" \
+            "clacoto @ git+https://github.com/vskuba/clacoto@<sha>"                     # a pin, like the submodule sha
+pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools" \
+            "clacoto[tools] @ git+https://github.com/vskuba/clacoto@<sha>"             # with the agent-tools extra
 ```
 
 | What lands | What it does |
@@ -160,10 +165,12 @@ the layer is a plain src-layout package (PEP 660):
 pip install -e <checkout>          # edits live at the next start, no reinstall
 ```
 
-The checkout still needs `clacoto-tools` in the same venv: `pyproject.toml` pins the tools
-repository and revision in `[tool.uv.sources]` for `uv sync --extra tools`; with pip, install a
-matching `clacoto-tools` wheel/sdist first (or let the declared range resolve from the index).
-Universal tool edits go to the `clacoto-tools` repository, not into the base checkout.
+The checkout is a uv workspace: the tools are a member at `clacoto-tools/`, declared in
+`[tool.uv.workspace]` and pinned to the member itself by `clacoto-tools = { workspace = true }`
+in `[tool.uv.sources]`, so one `uv sync --extra tools` fills the venv from this checkout — no
+second repository, no revision pin. With plain pip, take the member from the same checkout:
+`pip install ./clacoto-tools .` (add `-e ./clacoto-tools` to keep tools edits live too).
+Universal tool edits go to `clacoto-tools/` in this checkout.
 
 The tests are excluded from the distribution: it is built sdist-first (`setup.py sdist`, then
 `pip wheel <sdist>`), and `MANIFEST.in`'s `global-exclude *_test.py` drops them from the sdist the

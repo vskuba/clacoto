@@ -164,6 +164,18 @@ def test_sdist_excludes_tests_and_carries_the_build_inputs(pack):
         assert any(n.endswith(need) for n in names), f'the sdist lost {need}'
 
 
+def test_sdist_carries_no_tools_member(pack):
+    """The monorepo: the core sdist grafts `src` only — the workspace member stays a sibling.
+
+    The member ships as its own wheel (`clacoto-tools`), built from `clacoto-tools/`; a core
+    sdist that carried the subtree twice would build two competing install faces.
+    """
+    with tarfile.open(pack['sdist']) as tf:
+        names = tf.getnames()
+    leaked = [n for n in names if '/clacoto-tools/' in n or n.endswith('/clacoto-tools')]
+    assert not leaked, f'the tools member leaked into the core sdist: {leaked[:5]}'
+
+
 def test_sdist_and_wheel_carry_no_machine_file(pack):
     """The project machine file never ships: neither the sdist nor the wheel know `.clacoto`."""
     with tarfile.open(pack['sdist']) as tf:

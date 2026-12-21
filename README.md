@@ -7,9 +7,9 @@ the `cct` dispatcher — and depends on the **clacoto-tools** distribution for t
 Intent-based search (`cct find "send a message to telegram"`) returns candidates with a path,
 description and ready-to-run command line.
 
-The universal tools and their public API live in their own repository:
-<https://github.com/vskuba/clacoto-tools> — its README is the reference for the tools
-package layout and compatibility contract.
+The universal tools and their public API live in this repository's `clacoto-tools/` member —
+a separate distribution (`clacoto-tools`) with its own tests and version; its README is the
+reference for the tools package layout and compatibility contract.
 
 ## Installing the Claude Code plugin — once per machine
 
