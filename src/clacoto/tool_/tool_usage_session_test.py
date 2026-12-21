@@ -43,12 +43,12 @@ def test_projects_split_shared_layer_last(tmp_path, monkeypatch):
     import json as _json
     from clacoto.tool_.tool_usage_session import tool_usage_session_counts
     journal = tmp_path / 'usage.jsonl'
-    rows = [{'t': 1, 'kind': 'run', 'project': 'clacoto', 'name': 'clacoto.web_.web_shot', 'session': 's'}] * 3 + \
+    rows = [{'t': 1, 'kind': 'run', 'project': 'clacoto', 'name': 'clacoto_tools.web_.web_shot', 'session': 's'}] * 3 + \
            [{'t': 1, 'kind': 'run', 'project': 'app', 'name': 'db_.db_query', 'session': 's'}]
     journal.write_text(''.join(_json.dumps(row) + '\n' for row in rows))
     item = tool_usage_session_counts(str(journal))['s']
     assert list(item['projects']) == ['app', 'clacoto']
-    assert item['projects']['clacoto'] == {'clacoto.web_.web_shot': 3} and item['runs'] == 4
+    assert item['projects']['clacoto'] == {'clacoto_tools.web_.web_shot': 3} and item['runs'] == 4
 
 
 def test_recipe_records_count_into_recipes_not_tools(tmp_path, monkeypatch):
@@ -90,12 +90,12 @@ def test_service_modules_are_not_runs(tmp_path):
     rows = [{'t': 1, 'kind': 'run', 'name': name, 'session': 's1', 'project': 'clacoto'}
             for name in ('clacoto.tool_.tool_usage', 'clacoto.tool_.tool_usage_bash', 'clacoto.tool_.tool_usage_session',
                          'clacoto.tool_.tool_find', 'clacoto.tool_.recipe.tool_recipe_store')] + \
-           [{'t': 1, 'kind': 'run', 'name': 'clacoto.web_.web_shot', 'session': 's1', 'project': 'clacoto'},
+           [{'t': 1, 'kind': 'run', 'name': 'clacoto_tools.web_.web_shot', 'session': 's1', 'project': 'clacoto'},
             {'t': 1, 'kind': 'find', 'query': 'q', 'session': 's1', 'project': 'clacoto'}]
     journal.write_text(''.join(_json.dumps(row) + '\n' for row in rows))
     item = tool_usage_session_counts(str(journal))['s1']
     assert item['runs'] == 1 and item['finds'] == 1 and item['failed'] == 0
-    assert item['tools'] == {'clacoto.web_.web_shot': 1} and item['projects'] == {'clacoto': {'clacoto.web_.web_shot': 1}}
+    assert item['tools'] == {'clacoto_tools.web_.web_shot': 1} and item['projects'] == {'clacoto': {'clacoto_tools.web_.web_shot': 1}}
 
 
 # ————— the counts cache: the unchanged journal is not read twice —————

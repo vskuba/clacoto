@@ -92,7 +92,7 @@ if __name__ == '__main__':
 
 A test is not a tool: the catalog does not index it, so the naming/Search/CLI rules above stand
 down. A file is a test when it is `*_test.py` or `test_*.py`, when it is pytest's `conftest.py`,
-or when it lives under a `tests/` suite dir. (`src/clacoto/tests_/e2e/` is harness code, not a
+or when it lives under a `tests/` suite dir. (`clacoto_tools/tests_/e2e/` is harness code, not a
 suite dir — its part is `tests_`, and its files carry no `_test` suffix; the test rules skip it.)
 
 | Rule | Shape |

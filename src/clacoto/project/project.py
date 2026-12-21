@@ -1,7 +1,7 @@
 """
 Which Python runs in the project, with what environment, and which entry point to name.
 
-The layout/root half of this module moved to the tool side — `clacoto.config_.config_root`
+The layout/root half of this module moved to the tool side — `clacoto_tools.config_.config_root`
 is now THE single layer/project-root resolver (the core/tools split): where the root is,
 the main checkout of a worktree, the `.clacoto/` layout names. The old names stay here as
 deprecated aliases re-exported from it, so a consumer importing them from this module
@@ -41,7 +41,7 @@ import sys
 from pathlib import Path
 
 # The layout/root resolver lives on the tool side (the core/tools split).
-from clacoto.config_.config_root import (
+from clacoto_tools.config_.config_root import (
     CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME, CLACOTO_DIR, CLACOTO_ENTRY,
     CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_MODULES_DIR,
     CLACOTO_SRC_LEGACY_DIR, CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_DIR,
@@ -52,6 +52,10 @@ from clacoto.config_.config_root import (
     config_root_git, config_root_in_pip, config_root_layer_checkout,
     config_root_layer_up, config_root_main_root, config_root_project_root,
 )
+
+# The layout resolver is the tools dependency, so its own `CLACOTO_MODULES_DIR` names the
+# tools package; the core's own layer root is resolved from this file the same way.
+CLACOTO_MODULES_DIR = Path(__file__).resolve().parents[config_root_layer_up(__file__)]
 
 # Deprecated aliases of the moved resolver (the core/tools split): the old names keep
 # working for consumers that import them from here; new code imports config_.config_root.
@@ -164,7 +168,7 @@ def project_is_layer_dir(path) -> bool:
         return False
     # Layer checkout marker: the previous layout had a package at the root, the
     # tools layout at the `tools/dev/` floor, the src layout at `src/clacoto/`,
-    # and the root `clacoto_path.py` is the surest sign of a checkout.
+    # and the former root `clacoto_path.py` is the surest sign of a checkout.
     return any((path / one).exists() for one in
                ('clacoto_path.py', 'src/clacoto/project/project.py',
                 'project_/project_.py', 'tools/dev/project_/project_.py'))
@@ -645,7 +649,7 @@ if __name__ == '__main__':
     elif args.command == 'python':
         print(project_python())
     elif args.only:
-        from clacoto.config_.config_ import config_get   # the import reads .env into os.environ
+        from clacoto_tools.config_.config_ import config_get   # the import reads .env into os.environ
         for key in sorted(os.environ):
             if any(key.startswith(p.strip()) for p in args.only.split(',')):
                 print(f'{key}={config_get(key)}')

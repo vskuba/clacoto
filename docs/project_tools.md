@@ -317,7 +317,7 @@ Your own set of keys is described in `.env.example`. The entry point's own varia
 | `TOOL_USAGE_FILE` | your own log file; empty — `~/.cache/tool_usage/usage.jsonl` |
 | `TOOL_USAGE_OFF` | `1` — puts the whole log out |
 
-The project name is read after the `src/clacoto/config_/config.py` layers — so writing `CLACOTO_NAME`
+The project name is read after the `clacoto_tools/config_/config.py` layers — so writing `CLACOTO_NAME`
 into `.env` is enough, there is nowhere to set it in the bin script and no need.
 
 The environment tools' keys (databases, search engines, brokers) are named by the convention
@@ -531,7 +531,7 @@ the shape raises the number.
       "examples": ["screenshot page", "take a screenshot of the page"],
       "marks": [[1759900000, "acme", 0], [1759000000, "acme", 0]],
       "session_ids": ["s-1", "s-2"],
-      "best": {"score": 0.42, "hit": "clacoto.web_.web_shot"},
+      "best": {"score": 0.42, "hit": "clacoto_tools.web_.web_shot"},
       "class": "described_with_other_words",
       "followed": false,
       "rank": 8.57

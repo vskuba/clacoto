@@ -97,9 +97,9 @@ def test_cache_hit_skips_walk(cache_dir, layer, monkeypatch):
     tool_catalog(layer)
     calls = []
 
-    def _boom(base):
+    def _boom(base, package=''):
         calls.append(base)
-        return tc._build(base)
+        return tc._build(base, package)
 
     monkeypatch.setattr(tc, '_build', _boom)
     records = tool_catalog(layer)
@@ -203,7 +203,7 @@ def test_touch_only_rebuilds(cache_dir, layer, monkeypatch):
     before = tool_catalog(layer)
     original = tc._build
     calls = []
-    monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or original(base))
+    monkeypatch.setattr(tc, '_build', lambda base, package='': calls.append(base) or original(base, package))
 
     path = layer / 'film_' / 'film_scan.py'
     stat = path.stat()
@@ -250,7 +250,7 @@ def test_two_roots_both_hit(cache_dir, tmp_path, monkeypatch):
 
     calls = []
     original = tc._build
-    monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or original(base))
+    monkeypatch.setattr(tc, '_build', lambda base, package='': calls.append(base) or original(base, package))
     a, b = tool_catalog(first), tool_catalog(second)
     assert not calls, 'the second round took both roots from the cache'
     assert _plain(a) == _plain(original(first))          # and each root's own inventory, not the other's
@@ -272,7 +272,7 @@ def test_edit_rebuilds_only_own_root(cache_dir, tmp_path, monkeypatch):
 
     calls = []
     original = tc._build
-    monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or original(base))
+    monkeypatch.setattr(tc, '_build', lambda base, package='': calls.append(base) or original(base, package))
 
     edited = first / 'film_' / 'film_scan.py'
     edited.write_text(edited.read_text(encoding='utf-8').replace('Count frames', 'Count seconds'),
@@ -337,7 +337,7 @@ def test_switch_off_builds_every_time(cache_dir, layer, monkeypatch):
     """`TOOL_CATALOG_CACHE=0` — no cache: neither a file nor mercy for the walk."""
     monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_ENV, '0')
     calls = []
-    monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or tc._functions(base))
+    monkeypatch.setattr(tc, '_build', lambda base, package='': calls.append(base) or tc._functions(base, package))
 
     tool_catalog(layer)
     tool_catalog(layer)
@@ -349,7 +349,7 @@ def test_empty_value_switches_off(cache_dir, layer, monkeypatch):
     """An empty `TOOL_CATALOG_CACHE` value — the same switch-off: neither a file nor mercy."""
     monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_ENV, '')
     calls = []
-    monkeypatch.setattr(tc, '_build', lambda base: calls.append(base) or tc._functions(base))
+    monkeypatch.setattr(tc, '_build', lambda base, package='': calls.append(base) or tc._functions(base, package))
 
     tool_catalog(layer)
     assert len(calls) == 1
@@ -384,9 +384,9 @@ def builds(monkeypatch, memo_box):
     counter = []
     original = tc._build
 
-    def counted(base):
+    def counted(base, package=''):
         counter.append(base)
-        return original(base)
+        return original(base, package)
 
     monkeypatch.setattr(tc, '_build', counted)
     return counter
@@ -553,7 +553,7 @@ def test_memo_hit_skips_the_disk_slot(layer, memo_box, monkeypatch, tmp_path):
     monkeypatch.setattr(tc, '_cache_load', counted)
     original_build = tc._build
     walked = []
-    monkeypatch.setattr(tc, '_build', lambda base: walked.append(base) or original_build(base))
+    monkeypatch.setattr(tc, '_build', lambda base, package='': walked.append(base) or original_build(base, package))
     tool_catalog_static_add(layer)
 
     tool_catalog(layer)                    # build: the slot consulted once (miss), written, memo stored

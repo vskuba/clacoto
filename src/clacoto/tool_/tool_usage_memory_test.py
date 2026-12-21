@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_set
 import clacoto.tool_.tool_find as find
 import clacoto.tool_.tool_find_memory as mem
 # the roots law (which layer a search falls back to) lives in its own leaf now

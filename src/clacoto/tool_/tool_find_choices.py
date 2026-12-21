@@ -56,7 +56,7 @@ def tool_find_choices_limits():
 
     A malformed value falls back to the default; the reader never raises for a bad knob.
     """
-    from clacoto.config_.config_setting import config_setting_get
+    from clacoto_tools.config_.config_setting import config_setting_get
 
     try:
         margin = float(config_setting_get(TOOL_FIND_AMBIGUOUS_SETTING,
@@ -79,7 +79,7 @@ def tool_find_choices_link_limits():
     The window opens at the shown search and ends at the next find of the session, after this
     many minutes, or after this many observed tool calls (a call that links counts too).
     """
-    from clacoto.config_.config_setting import config_setting_get
+    from clacoto_tools.config_.config_setting import config_setting_get
 
     try:
         minutes = float(config_setting_get(TOOL_FIND_CHOICES_LINK_MINUTES_SETTING,

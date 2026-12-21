@@ -4,13 +4,13 @@
 > longer than the viewport by eighty pixels without a single error in the console, and
 > a "further" button after an edit keeps silent seven times in a row. A `web_deck_check` walks
 > the whole deck itself: navigation, geometry, a frame — per slide, and says where exactly
-> to blow. The tool is `.clacoto/core/web_/web_deck.py`, the CLI:
-> `python3 -m clacoto.web_.web_deck file.html`.
+> to blow. The tool is `clacoto_tools/web_/web_deck.py`, the CLI:
+> `python3 -m clacoto_tools.web_.web_deck file.html`.
 
 ## 1. Now
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.web_.web_deck .claude/docs/shop_network_map.html
+PYTHONPATH=. python3 -m clacoto_tools.web_.web_deck .claude/docs/shop_network_map.html
 #   slide 1: ok visible=1
 #   slide 2: 🔴 visible=2 spills by 180px down, 0px sideways
 #   …

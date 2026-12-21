@@ -21,6 +21,7 @@ The whole file is end-to-end by nature â€” real sdist, real wheel, real venvs â€
 every other full run builds the package and checks it.
 """
 import importlib.metadata
+import importlib.util
 import json
 import os
 import shutil
@@ -64,15 +65,15 @@ PACK_CORE_PACKAGES = {'clacoto', 'claude_', 'code_', 'commit_', 'deploy_', 'docs
 PACK_IMPORT_CHECK = '''
 import json
 import clacoto
-import clacoto.mysql_.mysql_query
+import clacoto_tools.mysql_.mysql_query
 import clacoto.tool_.tool_find
 import clacoto.project.project
-import clacoto.config_.config_
+import clacoto_tools.config_.config_
 print(json.dumps({'clacoto_file': clacoto.__file__,
-                  'query_file': clacoto.mysql_.mysql_query.__file__,
+                  'query_file': clacoto_tools.mysql_.mysql_query.__file__,
                   'find_file': clacoto.tool_.tool_find.__file__,
                   'project_file': clacoto.project.project.__file__,
-                  'config_file': clacoto.config_.config_.__file__}))
+                  'config_file': clacoto_tools.config_.config_.__file__}))
 '''
 # The fake project's tool: prints which `config` package the entry resolved.
 PACK_PROBE_TOOL = '''"""Print which config package the entry resolved."""
@@ -143,8 +144,9 @@ def test_wheel_ships_the_package_without_tests_or_floors(pack):
     assert not [n for n in names if n.endswith('/conftest.py') or n == 'conftest.py']
     assert not [n for n in names if n.endswith('.pth')], 'the path bootstrap is gone'
     # the repo-level floors and the removed bootstrap modules never ship
-    for gone in ('clacoto_path.py', 'clacoto_boot.py', 'clacoto_cct.py', 'sitecustomize.py'):
+    for gone in ('clacoto_boot.py', 'clacoto_cct.py', 'sitecustomize.py'):
         assert f'clacoto/{gone}' not in names, f'{gone} must not ship'
+    assert 'clacoto/__init__.py' in names, 'the core package is regular and ships its initializer'
     tops = {n.split('/')[0] for n in names}
     assert tops == {'clacoto', dist_info}, f'foreign top-level entries: {tops}'
     for floor in ('hooks', 'scripts', 'docs', 'config', 'tools'):
@@ -178,9 +180,10 @@ def test_installed_package_imports_from_unrelated_cwd(pack):
     """From a foreign cwd the package imports and every module resolves into the install."""
     done = _pack_child(pack, [str(pack['python']), '-c', PACK_IMPORT_CHECK], cwd=pack['tmp'])
     got = json.loads(done.stdout)
-    assert got['clacoto_file'] is None           # the shared namespace package has no __init__
+    assert got['clacoto_file'].startswith(str(pack['sp'] / 'clacoto')), got['clacoto_file']
     for key in ('query_file', 'find_file', 'project_file', 'config_file'):
-        assert got[key].startswith(str(pack['sp'] / 'clacoto')), f'{key} escapes the install: {got[key]}'
+        expected = pack['sp'] / ('clacoto_tools' if key in ('query_file', 'config_file') else 'clacoto')
+        assert got[key].startswith(str(expected)), f'{key} escapes the install: {got[key]}'
 
 
 def test_installed_config_root_project_root_by_cwd_markers(pack):
@@ -190,7 +193,7 @@ def test_installed_config_root_project_root_by_cwd_markers(pack):
     deep = proj / 'sub'
     deep.mkdir()
     done = _pack_child(pack, [str(pack['python']), '-c',
-                              'from clacoto.config_.config_root import config_root_project_root; '
+                              'from clacoto_tools.config_.config_root import config_root_project_root; '
                               'print(config_root_project_root())'], cwd=deep)
     assert done.stdout.strip() == str(proj)
 
@@ -221,7 +224,7 @@ def test_editable_install_imports_from_source(pack):
                               'import clacoto, clacoto.project.project as p; '
                               'print(clacoto.__file__); print(p.__file__)'], cwd=pack['tmp'])
     first, second = done.stdout.strip().splitlines()
-    assert first == 'None', first
+    assert first.startswith(str(pack['repo'] / 'src' / 'clacoto')), first
     assert second.startswith(str(pack['repo'] / 'src' / 'clacoto')), second
 
 
@@ -236,16 +239,16 @@ def _install_tools(sp):
         dist = importlib.metadata.distribution('clacoto-tools')
     except importlib.metadata.PackageNotFoundError:
         pytest.skip('clacoto-tools is not installed in this interpreter')
-    if not dist.files:
-        pytest.skip('clacoto-tools has no installed file list')
     root = Path(sp)
-    for rel in dist.files:
-        source = Path(dist.locate_file(rel))
-        if source.is_dir():
-            continue
-        target = root / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+    spec = importlib.util.find_spec('clacoto_tools')
+    package_root = Path(spec.origin).parent if spec and spec.origin else None
+    if package_root is None:
+        pytest.skip('clacoto-tools package is not importable')
+    shutil.copytree(package_root, root / 'clacoto_tools', dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    dist_info = Path(getattr(dist, '_path', ''))
+    if dist_info.is_dir():
+        shutil.copytree(dist_info, root / dist_info.name, dirs_exist_ok=True)
 
 
 def _tooling(python) -> bool:

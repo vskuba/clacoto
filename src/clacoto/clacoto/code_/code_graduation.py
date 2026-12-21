@@ -20,7 +20,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
 # The report reads the graph modules directly, not through the `code_deps` facade: the facade
 # delegates `--domains` back here, and a report that also imported the facade would join it
 # in one strongly connected group (`code_deps_domains` takes the same seam — same stance).

@@ -15,8 +15,8 @@ r['files']     # what left: index.html and the referenced files
 ```
 
 ```bash
-PYTHONPATH=. python -m clacoto.github_.github_pages publish reports/site --repo weekly-report --title "Report" --yes
-PYTHONPATH=. python -m clacoto.github_.github_pages status --repo weekly-report
+PYTHONPATH=. python -m clacoto_tools.github_.github_pages publish reports/site --repo weekly-report --title "Report" --yes
+PYTHONPATH=. python -m clacoto_tools.github_.github_pages status --repo weekly-report
 ```
 
 What happens during publishing:

@@ -26,7 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from clacoto.net_.net_port import NET_PORT_PROBE, net_port_free
+from clacoto_tools.net_.net_port import NET_PORT_PROBE, net_port_free
 from clacoto.project.project import clacoto_tool_dirs, project_entry_shown
 from clacoto.project.project_env import project_env_host, project_env_key, project_env_registry
 from clacoto.project.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TOOLS_NS,
@@ -266,11 +266,11 @@ def project_doctor_shadowing(root: str = '.') -> DoctorCheck:
 
     Search: do same-named packages hide each other, project shadowing the layer package, name clash of project and layer modules, pytest rootdir worktree import shadowing
 
-    Same-named packages merge automatically (`clacoto_path.clacoto_path_merge_install`), but two
+    Same-named packages merge automatically (`clacoto_tools.path.clacoto_path_merge_install`), but two
     kinds of silent loss survive the merge: a same-named `.py` file in a same-named package — the
     earlier copy wins, the later one is never imported — and a package `__init__.py` with real
     code behind the project's own `__init__.py` — its code never runs. The check is the report of
-    `clacoto_path.clacoto_path_conflicts` over the project's floors first and the layer's floors
+    `clacoto_tools.path.clacoto_path_conflicts` over the project's floors first and the layer's floors
     after — exactly the priority the import machinery sees.
 
     Args:
@@ -281,18 +281,18 @@ def project_doctor_shadowing(root: str = '.') -> DoctorCheck:
     """
     def run():
         try:
-            import clacoto_path    # the layer layout answers the layout questions
+            import clacoto_tools.path    # the layer layout answers the layout questions
         except ImportError:
             return True, 'no layer checkout here — a plain install has no floors to shadow'
         roots = [str(root), *[str(one) for one in clacoto_tool_dirs(root)]]
-        roots.append(str(clacoto_path.clacoto_path_layer_root()))
-        roots += clacoto_path.clacoto_path_topic_dirs()
+        roots.append(str(clacoto_tools.path.clacoto_path_layer_root()))
+        roots += clacoto_tools.path.clacoto_path_topic_dirs()
         try:
             from clacoto.clacoto.clacoto_extensions import clacoto_plugin_floor_dirs
             roots += clacoto_plugin_floor_dirs()
         except ImportError:
             pass
-        rows = clacoto_path.clacoto_path_conflicts(roots)
+        rows = clacoto_tools.path.clacoto_path_conflicts(roots)
         if not rows:
             return True, 'the merge is clean'
         shown = '; '.join(f"{one['hidden']} hidden by {one['winner']}"
@@ -356,7 +356,7 @@ def project_doctor_local_env(root: str = '.') -> DoctorCheck:
     """
     def run():
         import subprocess
-        from clacoto.config_.config_local import (CONFIG_LOCAL_DIR, CONFIG_LOCAL_FILE,
+        from clacoto_tools.config_.config_local import (CONFIG_LOCAL_DIR, CONFIG_LOCAL_FILE,
                                                   config_local_default, config_local_mode_ok,
                                                   config_local_values)
         spot = Path(root) / CONFIG_LOCAL_DIR / CONFIG_LOCAL_FILE

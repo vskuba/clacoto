@@ -4,7 +4,7 @@ Search: retro OUT hook tests, append retro contract to subagent task, configured
 """
 from claude_hook.gate import claude_hook_gate_retro_out as gate
 from clacoto.clacoto.clacoto_retro import CLACOTO_RETRO_ASK
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_set
 
 
 

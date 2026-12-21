@@ -5,7 +5,7 @@ Search: retro contract tests, retro parser tests, retro instruction shape tests.
 import os
 
 from clacoto.clacoto import clacoto_retro as R
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_set
 
 
 def test_instruction_carries_every_key_and_the_fence():

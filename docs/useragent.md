@@ -68,7 +68,7 @@ Seven ready profiles are seven identical guests. `useragent_make` assembles a
 the window's size, the timezone.
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto.useragent_.useragent_make 5 --seed 7
+PYTHONPATH=.clacoto/core python3 -m clacoto_tools.useragent_.useragent_make 5 --seed 7
 ```
 
 | Function | Contract |

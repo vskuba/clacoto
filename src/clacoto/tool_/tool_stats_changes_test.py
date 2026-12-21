@@ -83,7 +83,7 @@ def test_git_is_read_once_per_head(tmp_path, monkeypatch):
         if args[0] == 'ls-files':
             return 'src/pkg/tool_a.py\x00'
         return ''
-    monkeypatch.setattr('clacoto.git_.git_command.git_command_ask', fake_ask)
+    monkeypatch.setattr('clacoto_tools.git_.git_command.git_command_ask', fake_ask)
     repo = tmp_path / 'repo'
     (repo / 'src/pkg').mkdir(parents=True)
     (repo / '.git').mkdir()
@@ -201,4 +201,4 @@ def _fake_paths(mapping, monkeypatch):
     """A module resolver that answers from a fixed {address: file} map (nothing real is imported)."""
     def fake(module, core=None):
         return mapping.get(module)
-    monkeypatch.setattr('clacoto_path.clacoto_path_module_path', fake)
+    monkeypatch.setattr('clacoto_tools.path.clacoto_path_module_path', fake)

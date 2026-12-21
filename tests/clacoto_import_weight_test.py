@@ -58,7 +58,7 @@ os.environ.setdefault('OPENCV_OPENCL_RUNTIME', 'disabled')
 
 repo = sys.argv[1]
 sys.path.insert(0, repo)
-import clacoto_path  # lays out the layers
+import clacoto_tools.path  # lays out the layers
 
 base = Path(repo) / 'src' / 'clacoto'
 names = sorted(entry.name for entry in base.iterdir()
@@ -72,7 +72,7 @@ for name in names:
         # panel_ is a deliberate migration stub: its __init__ raises with the new address.
         if module != 'panel_' or 'moved' not in str(exc):
             raise
-import clacoto.browser.browser_pool  # the pool module: playwright must stay behind start()
+import clacoto_tools.browser.browser_pool  # the pool module: playwright must stay behind start()
 
 forbidden = sys.argv[2].split(',')
 loaded = [one for one in forbidden if one in sys.modules]
@@ -100,7 +100,7 @@ def test_cache_reset_clears_the_path_keyed_caches():
     """The isolation plugin's ecosystem reset drops a seeded root inventory: a tmp_path root must
     not accumulate past the test. The reset lives in the shared plugin, not the conftest. The
     cached recipe root singleton is reset to None so the next test recomputes against its own cwd."""
-    from clacoto.tests_ import tests_isolation
+    from clacoto_tools.tests_ import tests_isolation
     import clacoto.tool_.tool_find as tf
     import clacoto.tool_.recipe.tool_recipe_store as store
 
@@ -137,7 +137,7 @@ def test_no_module_top_heavy_imports_in_source():
     bases = [REPO / one for one in ('src', 'tests', 'hooks', 'scripts', 'bin')]
     files = [path for base in bases if base.exists()
              for path in sorted(base.rglob('*.py')) if '__pycache__' not in path.parts]
-    files += [REPO / one for one in ('conftest.py', 'sitecustomize.py', 'clacoto_path.py', 'setup.py')
+    files += [REPO / one for one in ('conftest.py', 'sitecustomize.py', 'clacoto_tools.path.py', 'setup.py')
               if (REPO / one).exists()]
     for path in files:
         visitor = _ModuleTopImports(libs)

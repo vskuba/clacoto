@@ -15,11 +15,11 @@ without their own line in the docs. File names come from git, it knows nothing a
 import argparse
 from pathlib import Path
 
-from clacoto.config_.config_root import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
+from clacoto_tools.config_.config_root import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR,
                                          CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
-from clacoto.git_.git_commit import (git_commit_last_touch, git_commit_staged,
+from clacoto_tools.git_.git_commit import (git_commit_last_touch, git_commit_staged,
                                      git_commit_staged_diff)
-from clacoto.git_.git_worktree import git_worktree_status
+from clacoto_tools.git_.git_worktree import git_worktree_status
 
 
 def commit_scope_changes(root='.') -> list[dict]:

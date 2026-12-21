@@ -10,8 +10,8 @@ import json
 from clacoto.clacoto import clacoto_settings
 from clacoto.clacoto.clacoto_settings import (clacoto_settings_reset, clacoto_settings_set,
                                               clacoto_settings_state)
-from clacoto.config_ import config_setting as cs
-from clacoto.config_.config_setting import config_setting_get
+from clacoto_tools.config_ import config_setting as cs
+from clacoto_tools.config_.config_setting import config_setting_get
 
 
 def test_a_stored_change_writes_one_setting_set_event(tmp_path, monkeypatch):

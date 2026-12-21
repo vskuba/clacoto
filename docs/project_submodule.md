@@ -53,7 +53,7 @@ So the answer carries two more fields:
 | `dirty` | an edit in the checkout's working tree that is in neither the line nor the pointer (counting untracked files) | **stop**: the deployment will not see it |
 | `behind` | by how many commits the tip has fallen behind its origin branch | a glance: falling behind can be deliberate |
 
-⚠⚠ **The price of blindness was measured on 27.10.2026 on ExampleAi.** The edit of `src/clacoto/round_/round_slot.py`
+⚠⚠ **The price of blindness was measured on 27.10.2026 on ExampleAi.** The edit of `clacoto_tools/round_/round_slot.py`
 (the new `every` argument of `round_slot_due`) lay unsaved in the submodule's working tree,
 while in the common layer's origin the same code was already a separate commit —
 that is, the checkout was three behind. The project's commit that used this argument
@@ -68,7 +68,7 @@ The answer of that day reads at first glance today:
 
 ```json
 {"gitlink": "d5407de", "checkout": "d5407de", "synced": true,
- "dirty": ["src/clacoto/round_/round_slot.py"], "behind": 3, "files": []}
+ "dirty": ["clacoto_tools/round_/round_slot.py"], "behind": 3, "files": []}
 ```
 
 ⚠ The path in `dirty` is taken by splitting on a space, not by a cut from the third character:

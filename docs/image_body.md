@@ -1,4 +1,4 @@
-# The figure's passport (src/clacoto/image_/body_/) — categorical fields instead of pixels
+# The figure's passport (clacoto_tools/image_/body_/) — categorical fields instead of pixels
 
 > A figure is matched not by embedding but by passport: a vision model fills a closed
 > field dictionary (`body_passport`), several sources are merged by mode, candidates

@@ -36,7 +36,7 @@ chrome.
   the tail band's strip, `free_mm` of free space under the tail, and `figure_mm` of the
   nearest figure ahead — "did not fit, edit its size" or "would fit, edit the breaks".
 
-The check is also called alone, on a finished PDF: `python3 -m clacoto.pdf_.pdf_report check
+The check is also called alone, on a finished PDF: `python3 -m clacoto_tools.pdf_.pdf_report check
 report.pdf`.
 
 ## 3. Pitfalls

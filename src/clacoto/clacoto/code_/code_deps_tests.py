@@ -52,12 +52,13 @@ The changed files come from `git diff --name-only <base>...HEAD` plus the workin
 (unstaged, staged, untracked); `changed=` passes an explicit list instead (a measurement
 over historical commits). Nothing here runs the tests — the answer is the list. The runners
 are `deploy_integrate` (its test step is fast by default) and the test-sandbox plan
-(`clacoto.tests_.tests_budget`, reached through the `clacoto.tests_seam` subscription of
+(`clacoto_tools.tests_.tests_budget`, reached through the `clacoto.tests_seam` subscription of
 `clacoto/clacoto_tests_seam.py`).
 """
 import argparse
 import ast
 import json
+import os
 import sys
 import warnings
 from collections import deque
@@ -66,11 +67,16 @@ from pathlib import Path, PurePosixPath
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    import clacoto_path  # noqa: F401,E402  — it lays the layer floors on the path itself
+    _root = str(Path(__file__).resolve().parents[4])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.file_.file_walk import file_walk
-from clacoto.git_.git_command import git_command_ask, git_command_need
+from clacoto_tools.file_.file_walk import file_walk
+from clacoto_tools.git_.git_command import git_command_ask, git_command_need
 from clacoto.project.project import project_is_layer_dir
 from clacoto.clacoto.code_ import code_deps
 
@@ -124,7 +130,7 @@ def code_deps_tests_graph(root='.') -> dict:
               for one in file_walk(spot, ('.py',), skip=code_deps.CODE_DEPS_SKIP,
                                    prune=project_is_layer_dir)}
     if base.is_dir():
-        walked.update(base.glob('*.py'))                 # clacoto_path, conftest, setup
+        walked.update(base.glob('*.py'))                 # clacoto_tools.path, conftest, setup
         if (base / 'tests').is_dir():                    # the cross-cutting suite dir
             walked.update(file_walk(base / 'tests', ('.py',),
                                     skip=code_deps.CODE_DEPS_SKIP))

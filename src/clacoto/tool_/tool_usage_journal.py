@@ -26,7 +26,7 @@ from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_jou
 # an extension reads the journal through `tool_usage_session_counts`, the format is documented there.
 TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
 
-# The layer prefix the Bash hook writes for layer modules (`clacoto.mysql_.mysql_remote`); the
+# The layer prefix the Bash hook writes for layer modules (`clacoto_tools.mysql_.mysql_remote`); the
 # dispatcher writes the bare module (`mysql_.mysql_remote`). One journal key per tool: both forms
 # count as the same tool.
 TOOL_USAGE_LAYER_PREFIX = 'clacoto.'
@@ -76,7 +76,7 @@ def tool_usage_journal_name_key(name, short_map: dict | None = None) -> str:
 
     Search: one journal key per tool, strip layer prefix and expand short key, normalize a tool key
 
-    `clacoto.mysql_.mysql_remote` → `mysql_.mysql_remote`; `db_query` → `db_.db_query` through
+    `clacoto_tools.mysql_.mysql_remote` → `mysql_.mysql_remote`; `db_query` → `db_.db_query` through
     the inventory map. A name without a dot and without a map entry stays as it is — there is
     nothing better to resolve it to.
     """

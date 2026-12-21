@@ -121,7 +121,7 @@ There are three reasons, and each was verified by deed:
 
 A stub is forgotten, and a **forgotten stub is not visible**: the test greens, it just goes to
 a foreign system and does work there. So they check not eyes, but code —
-`.clacoto/core/http_/http_mock.py`, one watcher for all projects:
+`clacoto_tools/http_/http_mock.py`, one watcher for all projects:
 
 ```python
 from http_.http_mock import http_mock_guard
@@ -157,12 +157,12 @@ the live system; tests that ask for a stub by name get the same object.
 
 ## 5.2 The shared pytest isolation plugin
 
-`clacoto.tests_.tests_isolation` is **one plugin for every suite** — the layer's own suite, the
+`clacoto_tools.tests_.tests_isolation` is **one plugin for every suite** — the layer's own suite, the
 extension plugin repos, any project that runs pytest against the layer. The adoption point is
 one line in the suite's root conftest — **mandatory, and unconditional**:
 
 ```python
-pytest_plugins = ['clacoto.tests_.tests_isolation']   # module level, not inside try:/if:
+pytest_plugins = ['clacoto_tools.tests_.tests_isolation']   # module level, not inside try:/if:
 ```
 
 An installed layer also brings the `pytest11` entry point, which loads the plugin by itself;

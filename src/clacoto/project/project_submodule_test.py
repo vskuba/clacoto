@@ -122,7 +122,7 @@ def test_cli_project_flag_and_printed_target(tmp_path):
                     standalone / 'src' / 'clacoto' / 'project')
     # project.py re-exports the resolver from config_ — a universal package now installed
     # from clacoto-tools; the scene copies it from the running interpreter's tools package.
-    spec = importlib.util.find_spec('clacoto.config_')
+    spec = importlib.util.find_spec('clacoto_tools.config_')
     if not spec or not spec.submodule_search_locations:
         pytest.skip('clacoto-tools is not installed in this interpreter')
     shutil.copytree(Path(next(iter(spec.submodule_search_locations))),
@@ -130,7 +130,7 @@ def test_cli_project_flag_and_printed_target(tmp_path):
     path_spec = importlib.util.find_spec('clacoto_path')
     if not path_spec or not path_spec.origin:
         pytest.skip('clacoto-tools is not installed in this interpreter')
-    shutil.copy(path_spec.origin, standalone / 'clacoto_path.py')
+    shutil.copy(path_spec.origin, standalone / 'clacoto_tools.path.py')
     shutil.copy(repo / 'sitecustomize.py', standalone / 'sitecustomize.py')
     outside = tmp_path / 'outside'
     outside.mkdir()

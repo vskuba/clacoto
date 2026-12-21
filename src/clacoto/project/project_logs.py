@@ -210,7 +210,7 @@ def _project_logs_file_hits(source, env, service, query, since, limit) -> list[d
 
 def _project_logs_os_hits(source, env, service, query, since, limit, env_reg, root) -> list[dict]:
     """OpenSearch: the index and url from the source, the delegate is `opensearch_.opensearch_hits`."""
-    from clacoto.opensearch_.opensearch_ import opensearch_hits  # late: not everyone needs the layer
+    from clacoto_tools.opensearch_.opensearch_ import opensearch_hits  # late: not everyone needs the layer
 
     env_reg = env_reg if env_reg is not None else project_env_registry(root)
     cookies = {}

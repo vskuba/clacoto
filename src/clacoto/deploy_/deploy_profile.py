@@ -19,7 +19,7 @@ the command is left alone, so a shell command may carry its own (`awk ...`).
 import os
 import sys
 
-from clacoto.config_.config_env import config_env_injected
+from clacoto_tools.config_.config_env import config_env_injected
 
 # Inherited variables that must not leak into a profile command: a PYTHONPATH pointing at
 # another checkout makes the suite collect the wrong modules. A command that needs one sets

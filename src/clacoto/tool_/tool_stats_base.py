@@ -400,7 +400,7 @@ def _tool_stats_machinery_roots() -> set:
     contributes nothing.
     """
     global _tool_stats_machinery_cache
-    from clacoto.config_.config_root import (config_root_layer_checkout,  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import (config_root_layer_checkout,  # noqa: PLC0415
                                              config_root_main_root)
     if _tool_stats_machinery_cache is not None:
         return _tool_stats_machinery_cache
@@ -445,7 +445,7 @@ def _tool_stats_looks_like_project(path: str) -> bool:
     root and a plain parent of checkouts carry none of these signs, so events logged there fall to the
     leftover bucket instead of inventing projects named `vasyl`, `www` or `dsh-worktrees`.
     """
-    from clacoto.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
     base = str(path or '').rstrip(os.sep)
     if not base or base == os.sep:
         return False
@@ -466,7 +466,7 @@ def _tool_stats_holds_layer(path: str) -> bool:
         from clacoto.project.project import PROJECT_CLACOTO_LAYER_MARKS  # noqa: PLC0415
         marks = PROJECT_CLACOTO_LAYER_MARKS
     except Exception:                    # noqa: BLE001 — outside a layer run the names still answer
-        marks = ('clacoto_path.py', 'src/clacoto', 'project_/project_.py')
+        marks = ('src/clacoto', 'project_/project_.py')
     return any(os.path.exists(os.path.join(path, one)) for one in marks)
 
 
@@ -497,7 +497,7 @@ def _tool_stats_layer_state(main: str) -> str:
     Returns:
         str: 'machinery' | 'current' | 'legacy' | 'foreign'.
     """
-    from clacoto.config_.config_root import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,  # noqa: PLC0415
                                              CLACOTO_SUBMODULE_DIRS, CLACOTO_TOOLS_DIR)
     wanted = str(main or '').strip()
     if not wanted:
@@ -1053,7 +1053,7 @@ def _tool_stats_known_roots(root: str = '') -> list:
     The extension roots come from the one resolver the search uses
     (`tool_find_roots_extension_rows` — entry points ∪ plugin sidecars).
     """
-    from clacoto.config_.config_root import (config_root_layer_checkout,  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import (config_root_layer_checkout,  # noqa: PLC0415
                                              config_root_main_root)
     bases = [Path(root) if root else Path.cwd()]
     layer = config_root_layer_checkout(__file__)

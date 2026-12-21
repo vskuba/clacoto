@@ -63,7 +63,7 @@ def test_main_domains_without_declaration_reports_no_domains(tmp_path, capsys):
 
 def test_main_floors_exit_code_is_the_stop_count(tmp_path, capsys):
     """`--floors` prints the floors report; the code is the stop count."""
-    _file(tmp_path, 'http_/http_a.py', 'from clacoto.data_.data_b import data_b_thing\n')
+    _file(tmp_path, 'http_/http_a.py', 'from clacoto_tools.data_.data_b import data_b_thing\n')
     _file(tmp_path, 'data_/data_b.py', 'def data_b_thing() -> None:\n    return None\n')
 
     code = cd._main([str(tmp_path), '--floors'])

@@ -1,6 +1,6 @@
 # Mysql repository — base class to find one or many table rows by criteria
 
-> `src/clacoto/mysql_/mysql_repository.py`: `MysqlRepository` is the base class a
+> `clacoto_tools/mysql_/mysql_repository.py`: `MysqlRepository` is the base class a
 > table repository subclasses. Name the table (`table_name_get`) and inherit the row
 > operations — `find`, `find_one_by`, `find_by`, `count_by`, `add`, `add_many`,
 > `update`, `delete`, `delete_by`, `empty` — each reading through the layer's

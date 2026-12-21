@@ -34,7 +34,7 @@ its program). Everything else is a mention: `pip install pytest`, `which pytest`
 
 ⚠ A command that both mentions and runs pytest (`pip install pytest && pytest src/`) is a run — the
 segments judge for themselves. The misses are cheap: a false negative is harmless, because the auto
-re-exec in `clacoto.tests_.tests_sandbox` still sandboxes the plain run; a false hold is the
+re-exec in `clacoto_tools.tests_.tests_sandbox` still sandboxes the plain run; a false hold is the
 expensive side.
 
 ## 3. The valve, in either of its two forms

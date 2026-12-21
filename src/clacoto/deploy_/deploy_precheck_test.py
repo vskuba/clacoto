@@ -429,7 +429,7 @@ def test_isolation_check_flags_a_conditional_conftest(tmp_path):
         'try:\n'
         '    import clacoto\n'
         'except ImportError:\n'
-        "    pytest_plugins = ['clacoto.tests_.tests_isolation']\n", encoding='utf-8')
+        "    pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n", encoding='utf-8')
     found = pc._check_isolation(tmp_path, [])
     assert [one['level'] for one in found] == [DEPLOY_PRECHECK_STOP]
     assert found[0]['where'].startswith('conftest.py:')

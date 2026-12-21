@@ -43,10 +43,10 @@ was **not found**: the layer has no registry and no entry point.
 ### ⚠⚠ The rule is backed by a gate — from memory it did not work
 
 This rule stood here and in each project's `CLAUDE.md`. The measured outcome: in one
-session, on top of ready code people wrote their own wrapper over `ssh` to prod (`src/clacoto/ssh_/ssh_x.py`),
-their own one-off database query (`src/clacoto/mysql_/mysql_query.py`), their own search of Cyrillic in names
-(`src/clacoto/code_/code_cyrillic.py`), their own migration rehearsal (`src/clacoto/mysql_/mysql_rehearse.py`)
-and their own page snapshot (`src/clacoto/web_/web_drive_page.py`). Meanwhile the search found each of them
+session, on top of ready code people wrote their own wrapper over `ssh` to prod (`clacoto_tools/ssh_/ssh_x.py`),
+their own one-off database query (`clacoto_tools/mysql_/mysql_query.py`), their own search of Cyrillic in names
+(`src/clacoto/code_/code_cyrillic.py`), their own migration rehearsal (`clacoto_tools/mysql_/mysql_rehearse.py`)
+and their own page snapshot (`clacoto_tools/web_/web_drive_page.py`). Meanwhile the search found each of them
 **on the first line** under any phrasing — it simply was not called.
 
 The reason is not that the rule is unclear, but in its device: **you must remember to call the search**, and
@@ -113,7 +113,7 @@ the folder is named by that subject. "I call it by hand from the CLI" is not a s
 everything around looks like a tool, and by it you can dump anything anywhere. In `tool_` live
 tools that speak about the layer itself: the inventory `tool_find`, the proofreader `tool_typo`, the order `code_order`.
 A file-integrity check speaks about the file — so its place is
-`src/clacoto/file_/file_check.py`, not `src/clacoto/tool_/tool_intact.py`.
+`clacoto_tools/file_/file_check.py`, not `src/clacoto/tool_/tool_intact.py`.
 
 The feature of a mistake: the folder was chosen by who calls, not by what the function
 returns (`{'intact', 'bytes'}` with words about the file — means the subject is "file").
@@ -247,7 +247,7 @@ obeys the rule completely.
 
 **A folder is named by an object** — the same word standing in the name's chain. The root
 object — a top-level folder (in `clacoto` with a trailing `_`, so as not to fight with
-a package or a built-in module: `src/clacoto/http_/`, `src/clacoto/mysql_/`, §1).
+a package or a built-in module: `clacoto_tools/http_/`, `clacoto_tools/mysql_/`, §1).
 
 **When a sub-object's folder is introduced** — two conditions at once:
 
@@ -279,9 +279,9 @@ moving into a subfolder does not change public function names.
 The layer is already arranged this way:
 
 ```
-src/clacoto/comfyui_/trainer/comfyui_trainer_lora.py     src/clacoto/comfyui_/trainer/comfyui_trainer_toolkit.py
-src/clacoto/mysql_/migration/mysql_migration_up.py       src/clacoto/mysql_/migration/mysql_migration_seed.py
-src/clacoto/ai_/vision/ai_vision_json.py                  src/clacoto/ai_/framework/ai_framework_manager.py
+clacoto_tools/comfyui_/trainer/comfyui_trainer_lora.py     clacoto_tools/comfyui_/trainer/comfyui_trainer_toolkit.py
+clacoto_tools/mysql_/migration/mysql_migration_up.py       clacoto_tools/mysql_/migration/mysql_migration_seed.py
+clacoto_tools/ai_/vision/ai_vision_json.py                  clacoto_tools/ai_/framework/ai_framework_manager.py
 ```
 
 **The rule works at any level.** If an object inside a subfolder again has three or
@@ -691,9 +691,9 @@ It is read in place of the code and gets into the functions' catalog, so it carr
 ```
 
 One sentence, without "This function" and "Returns an object of type". For `main` the first line
-describes the CLI: `"""CLI: python3 -m clacoto.image_.image_tone rows|band …"""`.
+describes the CLI: `"""CLI: python3 -m clacoto_tools.image_.image_tone rows|band …"""`.
 
-A CLI with subcommands is built on `ToolArgumentParser` (`from clacoto.cli_.cli_argparse import
+A CLI with subcommands is built on `ToolArgumentParser` (`from clacoto_tools.cli_.cli_argparse import
 ToolArgumentParser`) — instead of argparse's dry refusals it says `did you mean:
 <closest>` and itself accepts a name variant with `_` instead of `-`; details — `cli_argparse.md`.
 
@@ -728,7 +728,7 @@ async def mysql_pool_get() -> Pool:
         An aiomysql pool: 5–10 connections, autocommit, DictCursor.
 
     ⚠ The pool lives in a module variable and is bound to the event loop it was created in.
-    Importing by the long form (`clacoto.mysql_.mysql_`) will load the module a second time —
+    Importing by the long form (`clacoto_tools.mysql_.mysql_`) will load the module a second time —
     and there will be two pools.
     """
 ```

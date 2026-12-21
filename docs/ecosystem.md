@@ -9,7 +9,8 @@
 ## 1. The dependency rule: base ← extensions
 
 The base plugin `clacoto` keeps **the core** and depends on the **universal tools** distribution
-`clacoto-tools` (both install into the shared `clacoto` namespace):
+`clacoto-tools`. They are two regular Python packages with separate import names: core is
+`clacoto`, universal tools are `clacoto_tools` (there is no shared `clacoto` namespace):
 
 * **core** — what Clacoto does to itself: tool search/catalog/usage (`tool_`), the project
   environment and `cct` dispatcher (`project`, `cct`), code checks (`code_`), deploy
@@ -24,10 +25,12 @@ The base plugin `clacoto` keeps **the core** and depends on the **universal tool
   are **core-in-place** during the transition — core where they stand, not universal tools.
 * **universal** — useful to any project **without domain knowledge**: storage clients,
   config/logging/time/json/file, HTTP, git/ssh/docker, the AI framework base, text quality,
-  and the root path/registry/bootstrap (`clacoto_path`). They live in the separate public
+  and the path/bootstrap (`clacoto_tools.path`). They live in the separate public
   `clacoto-tools` repository and ship as the `clacoto-tools` distribution, which the base
   declares as a dependency (`clacoto-tools>=1.0,<2`); the base checkout does not carry their
-  source.
+  source. The core discovers installed tool collections only through the
+  `clacoto.collections` entry-point group; `clacoto-tools` registers itself as the first
+  collection, and a consumer package can add another one without the base naming it.
 
 Everything that needs application-domain knowledge is a **domain**: it incubates inside the
 base as a marked package (§6) and **graduates** into an extension plugin once the domain has
@@ -93,7 +96,7 @@ restates them for a reader of the layer alone.
    dependencies too and follow rules 1–8. Each channel has **one owner** that declares its
    name in one place (public API or extension point); consumers ask, never hard-code; an
    absent owner degrades softly. Env names live in `docs/env_registry.md`; the paths and ports
-   of rule 9 have their own ledger — `clacoto.config_.config_channel` (§3.6).
+   of rule 9 have their own ledger — `clacoto_tools.config_.config_channel` (§3.6).
 
 `code_deps` (`--layers`) enforces rules 1–4/6 on imports today: a universal tool reaching
 into the core is a finding (`stop` on a new/changed line, `look` on existing debt); the
@@ -115,7 +118,7 @@ reads no registry declares (§3.4, §3.6). The cycle floors (rule 7) and the pla
 Three mechanisms already exist; the contract below keeps them and adds the missing one
 (tool roots, §3.1).
 
-1. **Floors by manifest.** `clacoto_path.clacoto_path_plugin_floors()` reads the installations
+1. **Floors by manifest.** `clacoto.clacoto.clacoto_extensions.clacoto_plugin_floors()` reads the installations
    registry `~/.claude/plugins/installed_plugins.json`; for every installed plugin whose
    `.claude-plugin/plugin.json` declares a dependency on `clacoto`
    (`_plugin_depends_on_clacoto`) it puts that plugin's `hooks/` and `scripts/` directories
@@ -304,7 +307,7 @@ cached per root. `config_env_known` consults the base registry first and the ext
 slices after it, so the env lint (`code_lint`, the precheck `env` gate) knows the
 extension's variables when linting the extension's own repo — with no extension name in
 the base. The committed docs page (`docs/env_registry.md`) stays the base registry alone;
-`python -m clacoto.config_.config_env --extensions` prints what the installed plugins
+`python -m clacoto_tools.config_.config_env --extensions` prints what the installed plugins
 declare, `--repo PATH` what the repo at PATH declares. See `docs/env_config_rules.md`.
 
 ### 3.5 Report sections — entry-point discovery (implemented)
@@ -489,7 +492,7 @@ store.
   Only the **newest installed record** of a plugin contributes its roots (the cache keeps old
   versions; they declare the same namespaces, stale).
 * The base reads the sidecar only for a plugin that is **enabled** in the Claude Code settings and
-  whose manifest **depends on clacoto** (the same gates as the plugin floors, `clacoto_path`). A
+  whose manifest **depends on clacoto** (the same gates as the plugin floors, the core registry helpers). A
   missing, broken or wrong-contract file declares nothing — failure-soft. The base names no
   extension: it walks the installed-plugin registry and reads whatever sidecar each enabled,
   clacoto-dependent plugin carries.
@@ -517,7 +520,7 @@ names no extension. Reading the stores and shaping the buckets is the extension'
 ### 3.6 Paths and ports — the channel ledger (implemented)
 
 Rule 9 says a file on disk or an HTTP port is a dependency like an import: one owner declares
-the name, consumers ask. The ledger is `clacoto.config_.config_channel`; the guard is
+the name, consumers ask. The ledger is `clacoto_tools.config_.config_channel`; the guard is
 `clacoto.clacoto.code_.code_channel`, run as the precheck `channels` line. No extension name
 lives in either: the guard judges whatever is **declared**, and a declaration reaches it three
 ways —
@@ -663,7 +666,7 @@ applies to every name below. The table and the level render from the code; a cha
 list without a level bump is a precheck stop.
 
 <!-- generated:api-names -->
-API level: **19**.
+API level: **20**.
 
 | Name | Address |
 |---|---|
@@ -727,40 +730,40 @@ API level: **19**.
 | `claude_session_transcript_index` | `clacoto.claude_.session.claude_session_transcript` |
 | `claude_session_transcript_pass` | `clacoto.claude_.session.claude_session_transcript` |
 | `claude_subscription_same` | `clacoto.claude_.session.claude_subscription` |
-| `http_guard_token` | `clacoto.http_.http_guard` |
-| `http_guard_allow` | `clacoto.http_.http_guard` |
+| `http_guard_token` | `clacoto_tools.http_.http_guard` |
+| `http_guard_allow` | `clacoto_tools.http_.http_guard` |
 | `tool_find_bench_row_checks` | `clacoto.tool_.tool_find_bench` |
 | `tool_find_bench_row_good` | `clacoto.tool_.tool_find_bench` |
 | `ToolFindProject` | `clacoto.tool_.tool_find_project` |
-| `file_walk_defaults` | `clacoto.file_.file_walk` |
-| `image_font_pick_defaults` | `clacoto.image_.image_font_pick` |
+| `file_walk_defaults` | `clacoto_tools.file_.file_walk` |
+| `image_font_pick_defaults` | `clacoto_tools.image_.image_font_pick` |
 | `TOOL_USAGE_FILE` | `clacoto.tool_.tool_usage` |
 | `tool_usage_session_counts` | `clacoto.tool_.tool_usage_session` |
 | `TOOL_USAGE_SIGNALS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
 | `TOOL_USAGE_DECISIONS_VERSION` | `clacoto.tool_.tool_usage_decisions` |
 | `tool_retro_signal_records` | `clacoto.tool_.tool_retro_signal` |
-| `clacoto_path_bootstrap` | `clacoto_path` |
-| `clacoto_path_expand` | `clacoto_path` |
-| `text_short` | `clacoto.text_.text_short` |
+| `clacoto_path_bootstrap` | `clacoto_tools.path` |
+| `clacoto_path_expand` | `clacoto_tools.path` |
+| `text_short` | `clacoto_tools.text_.text_short` |
 | `code_dotted_name` | `clacoto.code_.code_dotted` |
 | `project_layer_template_render` | `clacoto.project.project_layer_template` |
 | `project_layer_template_drift` | `clacoto.project.project_layer_template` |
 | `project_layer_template_main` | `clacoto.project.project_layer_template` |
-| `tests_plugin_seams_allow_patterns` | `clacoto.tests_.tests_plugin_seams` |
-| `tests_plugin_seams_api_mismatch_speaks_one_line` | `clacoto.tests_.tests_plugin_seams` |
-| `tests_plugin_seams_card_says_what_the_wiring_says` | `clacoto.tests_.tests_plugin_seams` |
-| `tests_plugin_seams_fake_systemctl` | `clacoto.tests_.tests_plugin_seams` |
-| `tests_plugin_seams_floors_point_at_the_repository` | `clacoto.tests_.tests_plugin_seams` |
-| `tests_plugin_seams_hook_context` | `clacoto.tests_.tests_plugin_seams` |
-| `tests_plugin_seams_never_raises_without_base` | `clacoto.tests_.tests_plugin_seams` |
-| `tests_plugin_seams_no_base` | `clacoto.tests_.tests_plugin_seams` |
-| `file_write_atomic` | `clacoto.file_.file_write_atomic` |
+| `tests_plugin_seams_allow_patterns` | `clacoto_tools.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_api_mismatch_speaks_one_line` | `clacoto_tools.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_card_says_what_the_wiring_says` | `clacoto_tools.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_fake_systemctl` | `clacoto_tools.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_floors_point_at_the_repository` | `clacoto_tools.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_hook_context` | `clacoto_tools.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_never_raises_without_base` | `clacoto_tools.tests_.tests_plugin_seams` |
+| `tests_plugin_seams_no_base` | `clacoto_tools.tests_.tests_plugin_seams` |
+| `file_write_atomic` | `clacoto_tools.file_.file_write_atomic` |
 | `clacoto_report_chain_plain` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_step_parts` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_hook_main` | `clacoto.clacoto.clacoto_hook` |
 | `commit_pr_retry` | `clacoto.commit_.commit_pr` |
 | `commit_pr_gh` | `clacoto.commit_.commit_pr` |
-| `systemd_service_install` | `clacoto.systemd_.systemd_service` |
+| `systemd_service_install` | `clacoto_tools.systemd_.systemd_service` |
 | `clacoto_report_reports_dir` | `clacoto.clacoto.clacoto_report` |
 | `docs_about_html` | `clacoto.docs_.docs_about` |
 | `docs_about_packaged` | `clacoto.docs_.docs_about` |
@@ -789,7 +792,7 @@ API level: **19**.
 | `claude_plugin_hooks_build_from` | `claude_plugin.claude_plugin_hooks` |
 | `claude_plugin_hooks_text_from` | `claude_plugin.claude_plugin_hooks` |
 | `claude_plugin_hooks_write_from` | `claude_plugin.claude_plugin_hooks` |
-| `project_exec` | `project.project` |
+| `project_exec` | `clacoto.project.project` |
 <!-- /generated:api-names -->
 
 The contracts in detail:

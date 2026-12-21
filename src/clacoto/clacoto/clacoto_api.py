@@ -93,10 +93,13 @@ import sys
 # module behind it. Level 18 adds the `decision.decide` action to the report facade's fixed action
 # table: the Retro page settles a usage decision through the frozen public face, never by
 # importing the decisions engine itself.
+# Level 20 moved the universal frozen addresses to the separate `clacoto_tools` package
+# (`clacoto_tools.<pkg>:name`), keeping the old addresses available through the core alias
+# finder for one minor release.
 # Level 19 added the About live-example readers (`clacoto_report_live_example`,
 # `clacoto_report_result_cases`): the dashboard renders real tool-loop terminal frames and the
 # search-result reference through the frozen public face, never through the core modules behind it.
-CLACOTO_API_LEVEL = 19
+CLACOTO_API_LEVEL = 20
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/clacoto.md` §5 applies to each entry: extend with defaulted
@@ -163,13 +166,13 @@ CLACOTO_API_NAMES = (
     'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_index',
     'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_pass',
     'clacoto.claude_.session.claude_subscription:claude_subscription_same',
-    'clacoto.http_.http_guard:http_guard_token',
-    'clacoto.http_.http_guard:http_guard_allow',
+    'clacoto_tools.http_.http_guard:http_guard_token',
+    'clacoto_tools.http_.http_guard:http_guard_allow',
     'clacoto.tool_.tool_find_bench:tool_find_bench_row_checks',
     'clacoto.tool_.tool_find_bench:tool_find_bench_row_good',
     'clacoto.tool_.tool_find_project:ToolFindProject',
-    'clacoto.file_.file_walk:file_walk_defaults',
-    'clacoto.image_.image_font_pick:image_font_pick_defaults',
+    'clacoto_tools.file_.file_walk:file_walk_defaults',
+    'clacoto_tools.image_.image_font_pick:image_font_pick_defaults',
     'clacoto.tool_.tool_usage:TOOL_USAGE_FILE',
     'clacoto.tool_.tool_usage_session:tool_usage_session_counts',
     'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_SIGNALS_VERSION',
@@ -178,35 +181,35 @@ CLACOTO_API_NAMES = (
     'clacoto.tool_.tool_retro_signal:tool_retro_signal_records',
     # The first top-level (not `clacoto.*`) frozen name: the one public bootstrap an extension
     # calls to put the base on the path. It lives at the layer root, beside the package.
-    'clacoto_path:clacoto_path_bootstrap',
+    'clacoto_tools.path:clacoto_path_bootstrap',
     # The layout's own floors laid out: the name the generated layer kits call to stand a
     # plugin root's `hooks/`, `scripts/` and `src/` on the path (Level 16), beside the bootstrap.
-    'clacoto_path:clacoto_path_expand',
-    'clacoto.text_.text_short:text_short',
+    'clacoto_tools.path:clacoto_path_expand',
+    'clacoto_tools.text_.text_short:text_short',
     'clacoto.code_.code_dotted:code_dotted_name',
     'clacoto.project.project_layer_template:project_layer_template_render',
     'clacoto.project.project_layer_template:project_layer_template_drift',
     'clacoto.project.project_layer_template:project_layer_template_main',
-    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_allow_patterns',
-    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_api_mismatch_speaks_one_line',
-    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_card_says_what_the_wiring_says',
-    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_fake_systemctl',
-    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_floors_point_at_the_repository',
-    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_hook_context',
-    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_never_raises_without_base',
-    'clacoto.tests_.tests_plugin_seams:tests_plugin_seams_no_base',
-    'clacoto.file_.file_write_atomic:file_write_atomic',
+    'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_allow_patterns',
+    'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_api_mismatch_speaks_one_line',
+    'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_card_says_what_the_wiring_says',
+    'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_fake_systemctl',
+    'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_floors_point_at_the_repository',
+    'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_hook_context',
+    'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_never_raises_without_base',
+    'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_no_base',
+    'clacoto_tools.file_.file_write_atomic:file_write_atomic',
     'clacoto.clacoto.clacoto_report:clacoto_report_chain_plain',
     'clacoto.clacoto.clacoto_report:clacoto_report_step_parts',
     'clacoto.clacoto.clacoto_hook:clacoto_hook_main',
     'clacoto.commit_.commit_pr:commit_pr_retry',
     'clacoto.commit_.commit_pr:commit_pr_gh',
-    'clacoto.systemd_.systemd_service:systemd_service_install',
+    'clacoto_tools.systemd_.systemd_service:systemd_service_install',
     'clacoto.clacoto.clacoto_report:clacoto_report_reports_dir',
     'clacoto.docs_.docs_about:docs_about_html',
     'clacoto.docs_.docs_about:docs_about_packaged',
     # The gate seam, frozen at the addresses the plugin gates write (Level 16): the hook floors
-    # stand these top-level names on the path, the same way `clacoto_path` stands beside the package.
+    # stand these top-level names on the path, the same way `clacoto_tools.path` stands beside the package.
     'claude_hook.claude_hook:claude_hook_claude_pid',
     'claude_hook.claude_hook:claude_hook_cli',
     'claude_hook.claude_hook:claude_hook_is_tool',
@@ -232,7 +235,7 @@ CLACOTO_API_NAMES = (
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_build_from',
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_text_from',
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_write_from',
-    'project.project:project_exec',
+    'clacoto.project.project:project_exec',
 )
 
 

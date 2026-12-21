@@ -5,8 +5,8 @@ Search: project tool roots, the search roots law, which folders hold a catalog, 
 per run, extension tool roots resolver.
 
 `tool_find` searches the roots this module names: the project's own `.clacoto/tools` (or the
-legacy `src`), the roots installed extensions declare, and the shared layer.
-`tool_find_roots_extension_rows` is the ONE resolver of extension tool roots — the
+legacy `src`), the roots installed extensions declare, every discovered tool collection and the
+core itself. `tool_find_roots_extension_rows` is the ONE resolver of extension tool roots — the
 `clacoto.extensions` entry points ∪ the sidecar roots of the installed plugins (the plugin mode,
 `docs/ecosystem.md`) — used by the search floors and by the usage stats alike. It is a catalog
 law, not a ranking law — it needs `tool_catalog`, `project` and `clacoto_extensions`, and nothing
@@ -16,17 +16,12 @@ store (which maps a module back to its file) and the usage stats. `tool_find` im
 back and keeps answering under its own historical names (`_roots`, `_scan`, `_tag`,
 `_auto_roots`, `_extension_roots`, `_ROOTS_SCAN`), so no consumer of the hub changes.
 
-The order of the bases is the ranking order (project roots first, the shared layer last), and
-the inventory of one root is taken once per process — the cache is `TOOL_FIND_ROOTS_SCAN`, a
-plain dict: whoever clears it clears the same object for the hub and for these consumers.
-
-The shared layer is two-sided after the split (contract.md, plan §4.6): the core is one package
-slice and the universal tools live in the installed `clacoto-tools` distribution (a separate
-root discovered through `importlib.metadata` and the `clacoto` namespace `__path__`).
-`tool_find_roots_tools_layer` is the ONE resolver of that question; every base of the shared layer
-carries a `layer` tag (`kind` + `version`), and a root inside a root stays one base — the shared
-`site-packages/clacoto` of a split install is inventoried once, not twice. A missing tools
-distribution names no extra root and the core root is tagged as the core alone.
+The order of the bases is the ranking order: project roots first, installed extension roots and
+other collections next, `clacoto-tools` last among collections, and the core root last. Each
+collection is one search root labelled `[<name> <version>]`; the discovery is the
+`clacoto.collections` entry-point group only (`tool_collections`). The inventory of one root is
+taken once per process — the cache is `TOOL_FIND_ROOTS_SCAN`, a plain dict: whoever clears it
+clears the same object for the hub and for these consumers.
 """
 import os
 from functools import lru_cache
@@ -36,6 +31,8 @@ from clacoto.project.project import (CLACOTO_DIR, CLACOTO_SRC_LEGACY_NAME, CLACO
                                      CLACOTO_TOOLS_NAME, clacoto_tool_dirs)
 from clacoto.tool_.tool_catalog import (TOOL_CATALOG_NESTED_SRC, TOOL_CATALOG_ROOT, tool_catalog,
                                         tool_catalog_covers)
+from clacoto.tool_.tool_collections import (TOOL_COLLECTIONS_DEFAULT_NAME, tool_collections,
+                                            tool_collections_by_name)
 
 # Extra roots, `os.pathsep`-separated: the environment's say in what the search looks at.
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'
@@ -44,7 +41,7 @@ TOOL_FIND_ROOTS_SCAN: dict[str, list[dict]] = {}
 
 
 def tool_find_roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
-    """Search roots: project ones first, installed extensions next, the shared layer last.
+    """Search roots: project ones first, extensions and collections next, the core root last.
 
 Search: search roots of a project, which folders the search looks at, resolve the tool roots, skipped project roots.    A root is a directory whose subdirectories are namespaces (like `clacoto` itself: the
     `ci_/` package with `ci_*.py` files); the inventory is taken by the same `tool_catalog`,
@@ -58,12 +55,11 @@ Search: search roots of a project, which folders the search looks at, resolve th
 
     Args:
         extra: roots from `--root`; the paths from `TOOL_FIND_ROOTS` are added to them.
-        root: the shared layer; empty — the one where `tool_catalog` lives.
+        root: the core root; empty — the one where `tool_catalog` lives.
 
     Returns:
-        (bases, skipped): bases — `{base, tag, default, records}` in ranking order, the shared
-        layer bases carrying the `layer` provenance tag (see `_layers`); skipped — the paths
-        of the skipped **given** project roots.
+        (bases, skipped): bases — `{base, tag, default, records}` in ranking order; skipped —
+        the paths of the skipped **given** project roots.
     """
     default = Path(root) if root else TOOL_CATALOG_ROOT
     if isinstance(extra, (str, Path)):  # one root as a string must not break apart character by character
@@ -76,47 +72,60 @@ Search: search roots of a project, which folders the search looks at, resolve th
     skipped: list[str] = []
     seen: set[str] = set()
     # The given roots turn off the auto-search: since the human named the roots — the order is theirs.
-    todo = [(item, True) for item in given]
-    todo += [(item, False) for item in ([] if given else tool_find_roots_auto())]
+    todo = [(item, True, {}) for item in given]
+    todo += [(item, False, {}) for item in ([] if given else tool_find_roots_auto())]
     # Installed extensions are machine-wide, like the layer itself: their tool roots are
     # searched even when the human named project roots (docs/ecosystem.md, base ← extensions).
-    todo += [(item, False) for item in tool_find_roots_extensions()]
-    # After the split the universal tools live in their own installed distribution.
-    tools_roots, tools_meta = tool_find_roots_tools_layer()
-    todo += [(item, False) for item in tools_roots]
-    todo.append((default, False))
+    todo += [(item, False, {}) for item in tool_find_roots_extensions()]
+    # Every collection is one root; the discovery is the entry-point group, never a hardcoded import.
+    for collection in tool_collections():
+        todo.append((collection['root'], False, {'collection': collection}))
+    todo.append((default, False, {'core': True}))
 
-    candidates: list[tuple[Path, bool]] = []
-    for item, is_project in todo:
+    candidates: list[tuple[Path, bool, dict]] = []
+    for item, is_project, meta in todo:
         base = Path(item).resolve()
-        if str(base) in seen:
+        key = str(base)
+        if key in seen:
             continue
-        seen.add(str(base))
-        candidates.append((base, is_project))
+        seen.add(key)
+        candidates.append((base, is_project, meta))
 
     # A root inside another root is inventoried by the outer walk already — the inner one
     # is dropped before the scan, so the tree is walked once, not twice.
-    todo = [(base, is_project) for base, is_project in candidates
-            if not any(tool_catalog_covers(other, base) for other, _ in candidates
+    todo = [(base, is_project, meta) for base, is_project, meta in candidates
+            if not any(tool_catalog_covers(other, base) for other, _, _ in candidates
                        if other != base)]
 
-    for base, is_project in todo:
-        records = tool_find_roots_scan(base)
+    for base, is_project, meta in todo:
+        collection = meta.get('collection')
+        package = collection['package'] if collection else ''
+        records = tool_find_roots_scan(base, package=package)
         if not records:
             if is_project and not tool_find_roots_declaration_only(base):
                 skipped.append(str(base))
             continue
 
+        if collection:
+            tag = collection['tag']
+            layer = {'kind': ('clacoto-tools' if collection['name'] == TOOL_COLLECTIONS_DEFAULT_NAME
+                              else 'collection'),
+                     'name': collection['name'], 'version': collection['version'],
+                     'package': collection['package'], 'core': ''}
+        else:
+            tag = tool_find_roots_tag(base)
+            layer = None
         bases.append({
             'base': base,
-            'tag': tool_find_roots_tag(base),
+            'tag': tag,
             'default': str(base) == str(Path(default).resolve()),
             'records': records,
+            'layer': layer,
         })
 
     # The order decides the ties: the project roots before the shared layer, inside the order — as given.
     bases.sort(key=lambda item: item['default'])
-    _layers(bases, tools_roots, tools_meta, Path(default).resolve())
+    _layers(bases, Path(default).resolve())
 
     return bases, skipped
 
@@ -131,73 +140,37 @@ def tool_find_roots_layer_text(layer: dict) -> str:
         return 'clacoto-tools: not installed'
     parts = []
     if kind in ('clacoto', 'shared'):
-        parts.append(f"clacoto {layer['core']}".strip())
+        parts.append(f"clacoto {layer.get('core', '')}".strip())
     if kind in ('clacoto-tools', 'shared'):
-        parts.append(f"clacoto-tools {layer['version']}".strip())
+        parts.append(f"clacoto-tools {layer.get('version', '')}".strip())
+    if kind == 'collection':
+        parts.append(f"{layer.get('name', '')} {layer.get('version', '')}".strip())
     return ' + '.join(parts)
 
 
 @lru_cache(maxsize=1)
 def tool_find_roots_tools_layer() -> tuple[list[Path], dict]:
-    """Where the universal tools live: the installed `clacoto-tools` roots and the layer meta.
+    """The installed `clacoto-tools` collection root and its meta (the compatibility reader).
 
     Search: tools distribution root, where the universal tools live, missing tools layer,
-    namespace path discovery, tools version for the search roots.
+    collection version for the search roots.
 
-    The distribution's own directory names the version and the place, and the `clacoto`
-    namespace `__path__` is the second look (an install puts both halves beside each other).
-    Without the distribution the resolver names no extra root and answers `missing`. A root
-    equal to the core's or inside another is not filtered here — `tool_find_roots` dedups roots
-    the way it always did. Failure-soft: a broken metadata backend degrades to `missing`, never
-    raises. Answered once per process (`lru_cache` — the same rule as the root inventory; a test
-    that installs a fake distribution clears it).
+    The resolver reads the collection rows discovered through `clacoto.collections`; it does
+    not import a hardcoded package. Without the collection it names no root and answers
+    `missing`. Failure-soft: a broken metadata backend degrades to `missing`, never raises.
+    Answered once per process (`lru_cache` — the same rule as the root inventory; a test that
+    changes the entry points clears it).
     """
     try:
-        from clacoto.clacoto.clacoto_versions import (CLACOTO_TOOLS_DIST, clacoto_tools_state)
-        state = clacoto_tools_state()
-    except Exception:  # noqa: BLE001 — the reader out of reach: no tools root answers
+        row = tool_collections_by_name(TOOL_COLLECTIONS_DEFAULT_NAME)
+    except Exception:                        # noqa: BLE001 — broken metadata means no tools root
         return [], {'source': 'missing', 'version': ''}
-    if state['source'] != 'installed':
+    if not row:
         return [], {'source': 'missing', 'version': ''}
-
-    dirs: list[Path] = []
-    seen: set[str] = set()
-
-    def _add(candidate) -> None:
-        try:
-            path = Path(candidate).resolve()
-            key = os.path.realpath(str(path))
-        except OSError:
-            return
-        if (key in seen or not path.is_dir()
-                or not tool_find_roots_has_namespaces(path)):
-            return
-        seen.add(key)
-        dirs.append(path)
-
-    try:
-        import importlib.metadata
-        dist = importlib.metadata.distribution(CLACOTO_TOOLS_DIST)
-        _add(dist.locate_file('clacoto'))               # `clacoto/` under the dist's own root
-    except Exception:  # noqa: BLE001 — metadata half-broken: the namespace path may still answer
-        pass
-    try:
-        import clacoto
-        import clacoto.clacoto as _core_pkg
-        entries = list(getattr(clacoto, '__path__', []))
-        # The dir that carries the core package is the core's own — a namespace path entry
-        # standing there is the checkout itself or the shared wheel dir, never a tools root.
-        core_dir = os.path.realpath(str(Path(_core_pkg.__file__).resolve().parent.parent))
-    except Exception:  # noqa: BLE001 — not importable at all: the metadata answer stands
-        entries, core_dir = [], ''
-    for one in entries:
-        if not core_dir or os.path.realpath(str(one)) != core_dir:
-            _add(one)
-
-    return dirs, {'source': 'installed', 'version': state['version']}
+    return [row['root']], {'source': 'installed', 'version': row['version']}
 
 
-def tool_find_roots_scan(base: Path) -> list[dict]:
+def tool_find_roots_scan(base: Path, package: str = '') -> list[dict]:
     """A root's inventory once per process: the header and the search both call `tool_find_roots`.
 
 Search: inventory of one root once per run, cached tool catalog scan, roots scan memo.    The cache lives until the end of the run — for the CLI it is seconds of saving without
@@ -206,9 +179,10 @@ Search: inventory of one root once per run, cached tool catalog scan, roots scan
     """
     if not base.is_dir():
         return []
-    if str(base) not in TOOL_FIND_ROOTS_SCAN:
-        TOOL_FIND_ROOTS_SCAN[str(base)] = tool_catalog(base)
-    return TOOL_FIND_ROOTS_SCAN[str(base)]
+    key = str(base) if not package else f'{base}\0{package}'
+    if key not in TOOL_FIND_ROOTS_SCAN:
+        TOOL_FIND_ROOTS_SCAN[key] = tool_catalog(base, package=package)
+    return TOOL_FIND_ROOTS_SCAN[key]
 
 
 def tool_find_roots_auto() -> list[Path]:
@@ -324,16 +298,8 @@ Search: short root label, tag a search root, project tools root shown in the out
     return f'{base.parent.name}/{base.name}' if base.parent.name else (base.name or '.')
 
 
-def _layers(bases: list, tools_roots: list, tools_meta: dict, default: Path) -> None:
-    """The `layer` tag of the shared-layer bases: which distribution carries each root's files.
-
-    `clacoto-tools` — a base discovered as the installed tools distribution; `clacoto` — the
-    core root (alone or beside a separate tools root); `shared` — one physical root carrying
-    both halves (the combined wheel shares `site-packages/clacoto`, so it stays one base with
-    both versions). Project and extension floors carry no tag: their rows belong to no
-    distribution. A missing tools distribution leaves the core root tagged `clacoto`.
-    """
-    tool_keys = {os.path.realpath(str(item)) for item in tools_roots}
+def _layers(bases: list, default: Path) -> None:
+    """Fill the `layer` tag of the core base; collection bases already carry theirs."""
     core_key = os.path.realpath(str(default))
     core_version = ''
     try:
@@ -344,14 +310,6 @@ def _layers(bases: list, tools_roots: list, tools_meta: dict, default: Path) -> 
     for base in bases:
         key = os.path.realpath(str(base['base']))
         if key == core_key:
-            if tools_meta['source'] != 'installed':
-                base['layer'] = {'kind': 'clacoto', 'version': '', 'core': core_version}
-            elif tool_keys and not tool_keys - {core_key}:
-                base['layer'] = {'kind': 'shared', 'version': tools_meta['version'],
-                                 'core': core_version}
-            else:
-                # the tools were found elsewhere (or not at all): this root is the core's own
-                base['layer'] = {'kind': 'clacoto', 'version': '', 'core': core_version}
-        elif key in tool_keys:
-            base['layer'] = {'kind': 'clacoto-tools', 'version': tools_meta['version'],
-                             'core': ''}
+            base['layer'] = {'kind': 'clacoto', 'version': '', 'core': core_version}
+        elif base.get('layer') is None:
+            base['layer'] = None

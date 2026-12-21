@@ -3,8 +3,8 @@
 > `file_check(file)` answers the second question — not "the file exists" (`is_file()`) but
 > "the file is intact": non-empty, the magic head matches the extension, the bytes and
 > hash — match the expectation. A stub taken for a lora is fixed by one line instead of three
-> checks in every executor. The tool — `.clacoto/core/file_/file_check.py`,
-> CLI: `python3 -m clacoto.file_.file_check file... [--size N] [--sha HASH]`.
+> checks in every executor. The tool — `clacoto_tools/file_/file_check.py`,
+> CLI: `python3 -m clacoto_tools.file_.file_check file... [--size N] [--sha HASH]`.
 
 ## 1. What is caught
 
@@ -19,7 +19,7 @@
 the question, `file_.file_kind` works — the same magic table, flipped to
 "content → format": it shows that a JPEG lies in a `.png`, and offers the correct
 name. The table is shared by the two (`FILE_CHECK_MAGIC`), so they have nowhere to drift.
-CLI: `python3 -m clacoto.file_.file_kind file...`, the exit code — "there is an assembled
+CLI: `python3 -m clacoto_tools.file_.file_kind file...`, the exit code — "there is an assembled
 extension".
 
 ## Rakes

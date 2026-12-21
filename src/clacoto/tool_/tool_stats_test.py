@@ -311,7 +311,7 @@ def test_about_copy_absent_and_present(tmp_path, monkeypatch):
     folder = tmp_path / 'report'
     folder.mkdir()
     # No checkout AND no packaged copy — a truly bare install: graceful absence, the menu hides.
-    monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: None)
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout', lambda path=None: None)
     monkeypatch.setattr('clacoto.tool_.tool_stats.docs_about_packaged', lambda: None)
     assert _tool_stats_about_copy(str(folder)) is False
     assert not (folder / 'about.html').exists()
@@ -325,7 +325,7 @@ def test_about_copy_absent_and_present(tmp_path, monkeypatch):
     checkout = tmp_path / 'checkout'
     (checkout / 'docs' / 'about').mkdir(parents=True)
     (checkout / 'docs' / 'about' / 'clacoto.html').write_text('<h1>About</h1>')
-    monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: checkout)
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout', lambda path=None: checkout)
     assert _tool_stats_about_copy(str(folder)) is True
     assert (folder / 'about.html').read_text() == '<h1>About</h1>'
 
@@ -344,7 +344,7 @@ def test_about_html_public_reader_embeds_package_data(tmp_path, monkeypatch):
     checkout it falls back to the packaged copy, and a sibling about.html is the last resort.
     """
     from clacoto.docs_.docs_about import docs_about_html
-    monkeypatch.setattr('clacoto.config_.config_root.config_root_layer_checkout', lambda path=None: None)
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout', lambda path=None: None)
     monkeypatch.setattr('clacoto.docs_.docs_about.docs_about_packaged',
                         lambda: b'<html><body><h1>ABOUT-EMBED</h1></body></html>')
     assert 'ABOUT-EMBED' in docs_about_html('')              # the wheel route embeds package data
@@ -613,7 +613,7 @@ def test_overview_activity_series_read_per_day_buckets(tmp_path):
          'cwd': str(tmp_path / 'proj'), 'recipe': 'shot-check'},
         {'t': day_a, 'kind': 'find', 'project': 'proj', 'session': 's1',
          'cwd': str(tmp_path / 'proj'), 'query': 'screenshot a page',
-         'hits': ['clacoto.web_.web_shot'], 'n': 1, 'weak': False},
+         'hits': ['clacoto_tools.web_.web_shot'], 'n': 1, 'weak': False},
         {'t': day_b, 'kind': 'run', 'project': 'proj', 'session': 's2',
          'cwd': str(tmp_path / 'proj'), 'name': 'clacoto.tool_.tool_usage', 'rc': 0, 'sec': 0.5}])
     model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,

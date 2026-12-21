@@ -225,10 +225,11 @@ def claude_plugin_launcher_python_ready(py: str, timeout=CLAUDE_PLUGIN_LAUNCHER_
     if not py:
         return False
     env = {**os.environ, 'CLACOTO_PATH_ROOT': str(CLAUDE_PLUGIN_ROOT),
-           'PYTHONPATH': str(CLAUDE_PLUGIN_ROOT)
+           'PYTHONPATH': os.pathsep.join(str(CLAUDE_PLUGIN_ROOT / one)
+                                         for one in ('src', 'hooks', 'scripts', ''))
            + os.pathsep + os.environ.get('PYTHONPATH', '')}
     try:
-        return subprocess.run([py, '-c', 'import project.project_tools, dotenv'],
+        return subprocess.run([py, '-c', 'import clacoto.project.project_tools, clacoto_tools.path, dotenv'],
                               capture_output=True, env=env, timeout=timeout).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False

@@ -18,7 +18,7 @@ useless entirely.
 ## 2. How to call it
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto.person.person_ua 10 --gender f --seed 7
+PYTHONPATH=.clacoto/core python3 -m clacoto_tools.person.person_ua 10 --gender f --seed 7
 ```
 
 | Function | Contract |

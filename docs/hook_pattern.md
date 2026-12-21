@@ -65,9 +65,15 @@ if __name__ == '__main__':
     import sys                                                      # noqa: E402 — stdlib, and only for the shim
     from pathlib import Path                                        # noqa: E402
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))    # the layer root, when no launcher laid it
-    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
-    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+    layer_root = str(Path(__file__).resolve().parents[2])
+    sys.path.insert(0, layer_root)                                  # the layer root, when no launcher laid it
+    sys.path.insert(0, layer_root + '/src')                         # the core package floor
+    sys.path.insert(0, layer_root + '/hooks')                       # the hook package floor
+    sys.path.insert(0, layer_root + '/scripts')                     # the plugin package floor
+    import os                                                       # noqa: E402 — stdlib, and only for the shim
+    os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)          # the base root around the installed tools
+    import clacoto_tools.path                                       # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_tools.path.clacoto_path_demote(__file__)                # this directory below the floors: the plumbing is a package
 
     from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
@@ -82,7 +88,7 @@ if __name__ == '__main__':
   `{'decision': 'block', 'reason': '…'}` — stop it. Nothing is printed inside the function, and
   no exit code is touched there: the `__main__` shim (and later the dispatcher) turns the object
   into stdout + a code.
-* **`__main__` is the shim, and the shim is not a contract**: the floors (`clacoto_path`, because
+* **`__main__` is the shim, and the shim is not a contract**: the floors (`clacoto_tools.path`, because
   a hook file is still run by path), one call, the answer. `claude_hook_cli(run, HOOK)` reads the
   pipe, hands over a dict (never a scalar), calls, prints the answer as JSON, chooses the code —
   `0`, or `2` when the answer says stop — and turns the hook's own breakage into a pass with a
@@ -199,7 +205,7 @@ the live check measures against. The honest number is **about twice the measured
 | Rule | Shape |
 |------|-------|
 | never raises | own breakage — a line in `stderr` and a silent pass; it is the shim's and the dispatcher's `try`, so the function holds none |
-| no path finding of its own | no `Path(__file__).parents[...]`, no `sys.path` line in the module body; the layer root — `clacoto.config_.config_root`; the floors — the launcher's `PYTHONPATH`. Inside the `__main__` shim the bootstrap stays: a hook file is still run by path |
+| no path finding of its own | no `Path(__file__).parents[...]`, no `sys.path` line in the module body; the layer root — `clacoto_tools.config_.config_root`; the floors — the launcher's `PYTHONPATH`. Inside the `__main__` shim the bootstrap stays: a hook file is still run by path |
 | no writes to the real `HOME` | only its own directory under `~/.cache`, and the check runs it under a temporary `HOME` to prove it |
 | probe and session flags | read through the core's helpers (`tool_usage_is_probe`, `tool_usage_session_id`), never re-derived from the event |
 | heavy imports inside the function | at module top — `json` and the standard library only; the layer's modules and anything slow — at call time |
@@ -215,7 +221,7 @@ Old hooks are debt, not a wall — 22 files still stand outside the shape (11 in
    (`''` becomes `{}`, a remark becomes `{'systemMessage': …}`, a refusal — the block object).
 2. Add the `HOOK` card; make `event`/`matcher` say what `hooks.json` says.
 3. Move the layer imports from the module top into the function.
-4. Move the `sys.path` / `clacoto_path` bootstrap out of the module top into the `__main__` shim —
+4. Move the `sys.path` / `clacoto_tools.path` bootstrap out of the module top into the `__main__` shim —
    a hook file is still run by path, the floors must be laid before the plumbing is imported — and
    replace the `claude_hook_run` wrapper with `claude_hook_cli(<stem>, HOOK)`.
 5. A gate: a `valve` in the card (the old `CLAUDE_GATE_…_PASS` name it already reads).

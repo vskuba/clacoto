@@ -80,7 +80,7 @@ class TestTheCheck:
 
     def test_a_run_through_the_wrapper_passes(self):
         got = claude_hook_gate_test_sandbox_check(
-            'python -m clacoto.tests_.tests_sandbox -- pytest src/')
+            'python -m clacoto_tools.tests_.tests_sandbox -- pytest src/')
 
         assert got['block'] is False
         assert 'wrapper' in got['why']
@@ -132,7 +132,7 @@ class TestTheFormat:
 
         said = claude_hook_gate_test_sandbox_format(verdict)
 
-        assert 'clacoto.tests_.tests_sandbox' in said
+        assert 'clacoto_tools.tests_.tests_sandbox' in said
         assert 'CLACOTO_TESTS_SANDBOX_OFF' in said
         assert verdict['why'] in said
 
@@ -148,7 +148,7 @@ class TestTheHookAnswer:
     def test_a_run_through_the_wrapper_is_silent(self):
         got = gate.claude_hook_gate_test_sandbox(
             {'tool_name': 'Bash', 'tool_input': {
-                'command': 'python -m clacoto.tests_.tests_sandbox -- pytest src/'}})
+                'command': 'python -m clacoto_tools.tests_.tests_sandbox -- pytest src/'}})
 
         assert got == {}
 
@@ -183,7 +183,7 @@ class TestTheShim:
 
         quiet = subprocess.run([sys.executable, gate.__file__],
                                input=json.dumps({'tool_name': 'Bash', 'tool_input': {
-                                   'command': 'python -m clacoto.tests_.tests_sandbox -- pytest src/'}}),
+                                   'command': 'python -m clacoto_tools.tests_.tests_sandbox -- pytest src/'}}),
                                capture_output=True, text=True, env=env)
         assert quiet.returncode == 0
         assert quiet.stdout.strip() == ''

@@ -1836,7 +1836,7 @@ def test_env_family_name_is_not_flagged(tmp_path):
 def test_env_config_get_key_is_judged_uppercased(tmp_path):
     """config_get uppercases its key: a lowercase call reads the uppercase variable."""
     _file(tmp_path, 'note_book.py', ENV_TOOL.replace(
-        "import os", "from clacoto.config_.config_ import config_get").replace(
+        "import os", "from clacoto_tools.config_.config_ import config_get").replace(
         "os.environ.get('MYSQL_HOST', 'mysql')", "config_get('brand_new_key')"))
 
     found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_ENV]
@@ -2084,7 +2084,7 @@ def test_alias_registration_silent_outside_the_layer(tmp_path):
     """An extension/project cannot register into the layer registry — the rule is silent there."""
     _file(tmp_path, 'deps_js.py', '''
         """A dependency walker."""
-        from clacoto.file_.file_walk import FILE_WALK_SKIP
+        from clacoto_tools.file_.file_walk import FILE_WALK_SKIP
 
         DEPS_JS_SKIP = FILE_WALK_SKIP
     ''')
@@ -2096,7 +2096,7 @@ def test_alias_use_stays_outside_the_layer_while_registration_is_silent(tmp_path
     """In an extension a registered old name still stops on use; an unregistered rebind is silent."""
     _file(tmp_path, 'deps_js.py', '''
         """A dependency walker."""
-        from clacoto.file_.file_walk import FILE_WALK_SKIP
+        from clacoto_tools.file_.file_walk import FILE_WALK_SKIP
         from project.project import project_root
 
         DEPS_JS_SKIP = FILE_WALK_SKIP
@@ -2117,7 +2117,7 @@ def test_alias_registration_constant_reuse_is_look_in_the_layer(tmp_path):
     _alias_layer(tmp_path)
     _file(tmp_path, 'deps_js.py', '''
         """A dependency walker."""
-        from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
+        from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
 
         DEPS_JS_SKIP = FILE_WALK_SKIP
 
@@ -2154,7 +2154,7 @@ def test_alias_rules_exempt_the_registry_and_the_env_registry():
     """The registry and config_env hold the old names on purpose — no alias findings there."""
     root = Path(__file__).resolve().parents[3]
     paths = [root / 'src/clacoto/clacoto/clacoto_alias.py']
-    spec = importlib.util.find_spec('clacoto.config_.config_env')
+    spec = importlib.util.find_spec('clacoto_tools.config_.config_env')
     if spec and spec.origin:
         paths.append(Path(spec.origin))
     for path in paths:

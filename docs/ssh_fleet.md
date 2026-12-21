@@ -26,7 +26,7 @@ Values into the script — the same way as `ssh_x`: arguments through `args=`, t
 goes over stdin, quotes intact.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.ssh_.ssh_fleet node-1 node-2 'uptime -p'   # targets are repeatable
+PYTHONPATH=. python3 -m clacoto_tools.ssh_.ssh_fleet node-1 node-2 'uptime -p'   # targets are repeatable
 # positional; output JSON; the exit code — the number of nodes that answered non-zero
 ```
 

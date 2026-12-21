@@ -26,7 +26,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from clacoto.git_.git_command import git_command_ask, git_command_run
+from clacoto_tools.git_.git_command import git_command_ask, git_command_run
 
 # The definition kinds whose body a move may carry whole.
 CODE_CHANGE_DEF_KINDS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)

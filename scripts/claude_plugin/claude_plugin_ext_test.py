@@ -7,7 +7,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import clacoto_path  # noqa: F401,E402  — it lays the floors on the path itself
+import clacoto_tools.path  # noqa: F401,E402  — it lays the floors on the path itself
 
 from claude_plugin import claude_plugin_ext
 

@@ -6,7 +6,7 @@ import os
 import subprocess
 from datetime import datetime, timezone
 
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_set
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
     TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions, tool_usage_decisions_decide,
@@ -142,7 +142,7 @@ def test_shown_not_run_improve_needs_the_configured_occurrences():
             _run(NOW - 3 * DAY, 'demo_.demo_other', 0)]          # a mature window
     assert _by_kind(_report(shows[:2] + runs, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
     assert len(_by_kind(_report(shows[:3] + runs, inventory), TOOL_USAGE_DECISION_IMPROVE)) == 1
-    from clacoto.config_.config_setting import config_setting_set
+    from clacoto_tools.config_.config_setting import config_setting_set
     assert config_setting_set({'loop.improve_min_occurrences': 4})['ok']
     assert _by_kind(_report(shows[:3] + runs, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
     assert len(_by_kind(_report(shows + runs, inventory), TOOL_USAGE_DECISION_IMPROVE)) == 1
@@ -160,7 +160,7 @@ def test_silent_decisions_are_archived_after_the_configured_days():
     assert [d['id'] for d in old['archived']] == [create['id']]
     assert old['counts']['archived'] == 1 and old['counts']['active'] == 0
     assert old['archived'][0]['status'] == 'archived'
-    from clacoto.config_.config_setting import config_setting_set
+    from clacoto_tools.config_.config_setting import config_setting_set
     assert config_setting_set({'loop.archive_days': 60})['ok']
     kept = _report(_weak_pair(), now=NOW + 29 * DAY)
     assert [d['id'] for d in _by_kind(kept, TOOL_USAGE_DECISION_CREATE)] == [create['id']]

@@ -73,7 +73,7 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --prose | head -400 \
 ```
 
 ⚠ The volume is about 13 thousand lines (1.6 MB). It will not fit into a prompt whole: cut it into parts
-or narrow it by a root through `text_prose_lines(root=...)` (`clacoto.text_.text_prose`).
+or narrow it by a root through `text_prose_lines(root=...)` (`clacoto_tools.text_.text_prose`).
 
 ## 5. JS comments: prose without a tree
 

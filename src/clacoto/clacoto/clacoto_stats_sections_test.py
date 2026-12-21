@@ -17,7 +17,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-import clacoto_path
+import clacoto_tools.path
 import clacoto.clacoto.clacoto_stats_sections as cs
 from clacoto.tool_.tool_stats import _tool_stats_aggregate, tool_stats_model
 

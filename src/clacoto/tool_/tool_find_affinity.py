@@ -32,6 +32,7 @@ judge — they share the same neighbours. That is the word search and voting's j
 """
 import argparse
 import ast
+import os
 import sys
 from collections import Counter
 from functools import lru_cache
@@ -40,8 +41,13 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path by itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_namespace
 
@@ -181,7 +187,7 @@ def _catalog_layer_dirs(base) -> list:
     explicit root, which would turn a project's foreign import into an internal one.
     """
     try:
-        from clacoto_path import clacoto_path_layer_dirs
+        from clacoto_tools.path import clacoto_path_layer_dirs
     except ImportError:
         return _pip_layer_dirs(base)
     if Path(base).resolve() == Path(TOOL_CATALOG_ROOT).resolve():
@@ -192,7 +198,7 @@ def _catalog_layer_dirs(base) -> list:
 @lru_cache(maxsize=8)
 def _imports(bases: tuple) -> Counter:
     """Import lines between different areas of all roots, per pair."""
-    from clacoto.file_.file_walk import file_walk
+    from clacoto_tools.file_.file_walk import file_walk
     known = {p.name for base in bases for p in _catalog_layer_dirs(base)}
     found = Counter()
     for base in bases:
@@ -220,8 +226,11 @@ def _imported(node) -> list:
 
 
 def _strip_clacoto(name: str) -> str:
-    """The canonical `clacoto.` prefix folds away: the area and the path are the package's own."""
-    return name[len('clacoto.'):] if name.startswith('clacoto.') else name
+    """The canonical core or tools prefix folds away: the area and the path are the package's own."""
+    for prefix in ('clacoto_tools.', 'clacoto.'):
+        if name.startswith(prefix):
+            return name[len(prefix):]
+    return name
 
 
 @lru_cache(maxsize=8)
@@ -233,7 +242,7 @@ def _wraps(bases: tuple) -> dict:
     imported — `*`, the wrapper is then the whole module. Foreign names (standard library)
     land on equal terms and do not interfere: the search inventory does not have them.
     """
-    from clacoto.file_.file_walk import file_walk
+    from clacoto_tools.file_.file_walk import file_walk
     found = {}
     for base in bases:
         known = {p.name for p in _pip_layer_dirs(base)}

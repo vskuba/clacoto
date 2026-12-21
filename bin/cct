@@ -119,7 +119,7 @@ if [ -n "$PROOT" ]; then                 # project: its own tools first, the lay
     [ -d "$CORE" ] || CORE="$PLUGIN"     # a transition project without .clacoto/core: take the layer from the plugin
     export CLACOTO_PATH_ROOT="$CORE"     # the tools bootstrap may be installed; the base root is this layer
     if [ -d "$CORE/src/clacoto" ]; then  # the src layout: the package is imported by its full name
-        export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/src${PYTHONPATH:+:$PYTHONPATH}"
+        export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/src:$CORE/hooks:$CORE/scripts${PYTHONPATH:+:$PYTHONPATH}"
         exec "$PY" -m clacoto.project.project_tools --root "$PROOT" "$@"
     fi
     export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
@@ -127,7 +127,7 @@ if [ -n "$PROOT" ]; then                 # project: its own tools first, the lay
 fi
 if [ -d "$PLUGIN/src/clacoto" ]; then    # no project: the layer this entry lives in answers in place
     export CLACOTO_PATH_ROOT="$PLUGIN"
-    export PYTHONPATH="$PLUGIN/src:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
     exec "$PY" -m clacoto.project.project_tools --root "$PLUGIN" "$@"
 fi
 if [ -d "$PLUGIN/tools/dev" ]; then      # the former layout of the same layer

@@ -189,7 +189,7 @@ def test_run_lines_built_only_for_returned_hits(project, layer, monkeypatch):
     hits = tool_find('какой репозиторий', root=layer, roots=[project])
     with_run = sum(1 for h in hits if h.get('run'))
     assert calls['n'] == with_run
-    assert calls['n'] < 8                          # the filler records paid for no run line
+    assert not any('acme_filler' in str(h.get('name', '')) for h in hits if h.get('run'))
 
 
 def test_env_roots_reach_tool_find_without_code_changes(project, layer, monkeypatch):
@@ -1090,9 +1090,14 @@ def test_widget_row_of_the_owner_example_is_not_confident():
 
 @pytest.fixture
 def tools_site(tmp_path, monkeypatch):
-    """An installed `clacoto-tools` on the path: the state after the split, once per test."""
+    """A discovered `clacoto-tools` collection: one collection root of its own, once per test."""
     site = _tools_site(tmp_path)
-    monkeypatch.syspath_prepend(str(site))
+    root = site / 'clacoto_tools'
+    row = {'name': 'clacoto-tools', 'package': 'clacoto_tools', 'version': '1.2.3',
+           'root': root.resolve(), 'tag': 'clacoto-tools 1.2.3', 'distribution': 'clacoto-tools'}
+    monkeypatch.setattr(roots_module, 'tool_collections', lambda: [row])
+    monkeypatch.setattr(roots_module, 'tool_collections_by_name',
+                        lambda name: row if name == row['name'] else None)
     roots_module.tool_find_roots_tools_layer.cache_clear()
     yield site
     roots_module.tool_find_roots_tools_layer.cache_clear()
@@ -1115,7 +1120,7 @@ def test_installed_tools_layer_gets_its_own_root_and_tag(tools_site, layer):
     """After the split: the tools distribution is a root of its own, tagged with its version."""
     roots, meta = roots_module.tool_find_roots_tools_layer()
     assert meta == {'source': 'installed', 'version': '1.2.3'}
-    assert Path(tools_site / 'clacoto').resolve() in roots
+    assert Path(tools_site / 'clacoto_tools').resolve() in roots
     bases, _ = tf_module._roots([], root=layer)
     by_kind = {base.get('layer', {}).get('kind'): base for base in bases}
     assert by_kind['clacoto-tools']['layer']['version'] == '1.2.3'
@@ -1129,23 +1134,32 @@ def test_installed_tools_rows_carry_the_layer_tag(tools_site, layer):
     hits = tool_find('image probe', root=layer)
     tools_hit = [one for one in hits if 'image_probe' in one['name']]
     assert tools_hit and tools_hit[0]['layer'] == {'kind': 'clacoto-tools',
-                                                   'version': '1.2.3', 'core': ''}
+                                                   'name': 'clacoto-tools',
+                                                   'version': '1.2.3',
+                                                   'package': 'clacoto_tools', 'core': ''}
 
 
-def test_shared_install_is_one_root_tagged_with_both_versions(tmp_path, monkeypatch):
-    """The split wheel shares `site-packages/clacoto`: one root, the tag names both halves."""
-    site = tmp_path / 'site'
-    core = site / 'clacoto'
+def test_core_and_collection_are_separate_roots(tmp_path, monkeypatch):
+    """The core root and the tools collection are two roots: the collection names its version."""
+    core = tmp_path / 'core'
     _write(core / 'ns_/ns_thing.py', '''
         def ns_thing(x):
             """Exactly nothing useful."""
     ''')
-    monkeypatch.setattr(roots_module, 'tool_find_roots_tools_layer',
-                        lambda: ([core.resolve()], {'source': 'installed', 'version': '1.2.3'}))
+    tools_root = tmp_path / 'clacoto_tools'
+    _write(tools_root / 'image_/image_probe.py', '''
+        def image_probe(x):
+            """The probe picture."""
+    ''')
+    row = {'name': 'clacoto-tools', 'package': 'clacoto_tools', 'version': '1.2.3',
+           'root': tools_root.resolve(), 'tag': 'clacoto-tools 1.2.3',
+           'distribution': 'clacoto-tools'}
+    monkeypatch.setattr(roots_module, 'tool_collections', lambda: [row])
     bases, _ = tf_module._roots([], root=core)
-    shared = [base for base in bases if base['default']]
-    assert shared[0]['layer']['kind'] == 'shared' and shared[0]['layer']['version'] == '1.2.3'
-    assert sum(1 for base in bases if base['base'] == core.resolve()) == 1   # inventoried once
+    kinds = {base.get('layer', {}).get('kind'): base for base in bases}
+    assert kinds['clacoto']['base'] == core.resolve()
+    assert kinds['clacoto-tools']['base'] == tools_root.resolve()
+    assert sum(1 for base in bases if base['base'] == core.resolve()) == 1
 
 
 @pytest.fixture
@@ -1160,9 +1174,8 @@ def _synthetic_layer_has_no_installed_tools(request, monkeypatch):
     if 'real_tools' in request.fixturenames or 'tools_site' in request.fixturenames:
         yield
         return
-    import clacoto.clacoto.clacoto_versions as cv_module
-    monkeypatch.setattr(cv_module, 'clacoto_tools_state',
-                        lambda: {'source': 'missing', 'version': ''})
+    monkeypatch.setattr(roots_module, 'tool_collections', lambda: [])
+    monkeypatch.setattr(roots_module, 'tool_collections_by_name', lambda name: None)
     clear = getattr(roots_module.tool_find_roots_tools_layer, 'cache_clear', None)
     if clear:
         clear()
@@ -1221,13 +1234,11 @@ def _rec(name, where, weight=30.0):
 
 
 def _tools_site(tmp_path, version='1.2.3'):
-    """A fake `clacoto-tools` distribution: a dist-info and a `clacoto/image_` beside it."""
+    """A fake installed tools collection package with an `image_` namespace."""
     site = tmp_path / 'site'
-    dist = site / f'clacoto_tools-{version}.dist-info'
-    dist.mkdir(parents=True)
-    (dist / 'METADATA').write_text(
-        f'Metadata-Version: 2.1\nName: clacoto-tools\nVersion: {version}\n', encoding='utf-8')
-    _write(site / 'clacoto/image_/image_probe.py', '''
+    (site / 'clacoto_tools').mkdir(parents=True)
+    (site / 'clacoto_tools/__init__.py').write_text('', encoding='utf-8')
+    _write(site / 'clacoto_tools/image_/image_probe.py', '''
         def image_probe(x):
             """The probe picture of the installed tools half."""
     ''')

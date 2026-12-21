@@ -37,8 +37,8 @@ throttling, not a snapshot's death.
 ## 3. In a batch from under the CLI
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.web_.web_links docs/*.md        # non-ok lines + a count
-PYTHONPATH=. python3 -m clacoto.web_.web_links --workers 4 a.md b.html   # gently to the archive
+PYTHONPATH=. python3 -m clacoto_tools.web_.web_links docs/*.md        # non-ok lines + a count
+PYTHONPATH=. python3 -m clacoto_tools.web_.web_links --workers 4 a.md b.html   # gently to the archive
 ```
 
 exit 0 — there are no dead ones; exit 1 — there are `dead` ones (put as a docs gate).

@@ -168,7 +168,7 @@ def clacoto_tests_seam_relay(child_home, context) -> None:
     """
     from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_OFF_ENV,  # noqa: PLC0415
                                                  clacoto_journal_append, clacoto_journal_load)
-    from clacoto.config_.config_env import TOOL_USAGE_SYNTHETIC_ENV  # noqa: PLC0415
+    from clacoto_tools.config_.config_env import TOOL_USAGE_SYNTHETIC_ENV  # noqa: PLC0415
     if os.environ.get(CLACOTO_JOURNAL_OFF_ENV) == '1':
         return
     journal = _CLACOTO_TESTS_SEAM_JOURNAL
@@ -339,7 +339,7 @@ def _clacoto_tests_seam_main_root(cwd) -> Path:
 
     Search: core tests seam main root, suite run worktree to main repo.
     """
-    from clacoto.config_.config_root import config_root_git, config_root_main_root  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import config_root_git, config_root_main_root  # noqa: PLC0415
     top = config_root_git(cwd, 'rev-parse', '--show-toplevel')
     base = Path(top) if top else Path(cwd)
     try:
@@ -368,6 +368,7 @@ _CLACOTO_TESTS_SEAM_DICT_CACHES = (
     ('clacoto.clacoto.clacoto_retro', '_CLACOTO_RETRO_CHANNELS_CACHE'),
     ('clacoto.tool_.tool_usage_session', '_TOOL_USAGE_SESSION_COUNTS_CACHE'),
     ('clacoto.tool_.tool_catalog', '_CATALOG_MEMO', 'basetemp'),
+    ('clacoto.tool_.tool_find_roots', 'TOOL_FIND_ROOTS_SCAN'),
 )
 _CLACOTO_TESTS_SEAM_LRU_CACHES = (
     ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner',
@@ -376,6 +377,8 @@ _CLACOTO_TESTS_SEAM_LRU_CACHES = (
     ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
     ('clacoto.project.project_tools', ('_project_tools_scan',)),
     ('clacoto.tool_.tool_find_memory', ('tool_find_memory_code_version',)),
+    ('clacoto.tool_.tool_collections', ('_tool_collections_discovered',)),
+    ('clacoto.tool_.tool_find_roots', ('tool_find_roots_tools_layer',)),
 )
 # Process-wide ContextVars: the worker thread runs the whole suite in ONE context, so a value a
 # test set is the NEXT test's starting value. The search-memory pair is exactly this hazard: the

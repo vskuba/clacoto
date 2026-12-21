@@ -17,9 +17,9 @@ import os
 import time
 from pathlib import Path
 
-from clacoto.config_.config_retro import (config_retro_matured_create, config_retro_matured_universal,
+from clacoto_tools.config_.config_retro import (config_retro_matured_create, config_retro_matured_universal,
                                           config_retro_quiet_now)
-from clacoto.config_.config_setting import config_setting_get
+from clacoto_tools.config_.config_setting import config_setting_get
 from clacoto.tool_.tool_usage import (tool_usage_synthetic_origin, _synthetic_origin_env)
 from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
 from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISION_CREATE,

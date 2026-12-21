@@ -2,7 +2,7 @@
 
 > Stars (`XTR`) are a currency inside Telegram: a bot takes them for digital goods and
 > services without a payment provider, KYC, or acquiring. The module
-> `src/clacoto/telegram_/telegram_stars.py` is the whole Bot API exchange around a payment: an invoice,
+> `clacoto_tools/telegram_/telegram_stars.py` is the whole Bot API exchange around a payment: an invoice,
 > a confirmation, a credit, a refund, and reconciliation. It does not depend on the bot's library:
 > on the input a token and an update as a `dict`, on the output `{'ok', …, 'error'}`.
 
@@ -40,9 +40,9 @@ and refunds (`out`); an incoming record's `id` equals the payment's `charge_id`.
 
 ```bash
 # the token is from TELEGRAM_BOT_TOKEN (the environment or the project's .env)
-PYTHONPATH=.clacoto/core python3 -m clacoto.telegram_.telegram_stars balance
-PYTHONPATH=.clacoto/core python3 -m clacoto.telegram_.telegram_stars transactions --limit 20
-PYTHONPATH=.clacoto/core python3 -m clacoto.telegram_.telegram_stars link 'Upscale' 20
+PYTHONPATH=.clacoto/core python3 -m clacoto_tools.telegram_.telegram_stars balance
+PYTHONPATH=.clacoto/core python3 -m clacoto_tools.telegram_.telegram_stars transactions --limit 20
+PYTHONPATH=.clacoto/core python3 -m clacoto_tools.telegram_.telegram_stars link 'Upscale' 20
 ```
 
 ## Pitfalls

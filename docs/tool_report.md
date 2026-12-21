@@ -233,7 +233,7 @@ tokens (`tool_stats_time`, on the same reader and the same cache discipline as t
 Every tool call is measured `tool_use` → its `tool_result`; every gap between two consecutive rows
 has an owner too. The result is one fixed, small set of categories (`TOOL_STATS_TIME_ORDER`):
 `model` (thinking and writing between results), `human` (a turn's end → the next prompt, and an
-`AskUserQuestion`), `tests` (pytest, `tests_.tests_sandbox`, `clacoto.tests_`, phpunit/artisan test,
+`AskUserQuestion`), `tests` (pytest, `tests_.tests_sandbox`, `clacoto_tools.tests_`, phpunit/artisan test,
 jest, `go test`, `npm test`), `land` (`deploy_integrate`, `git push`/`merge`/`rebase`/`worktree`/
 `cherry-pick`/`tag`, `gh pr merge`, `gh run watch`, CircleCI), `subagent` (`Agent`/`Task`,
 `dsh-board`, `job_output`/`job_kill`), `build` (pip/uv/npm/composer install, docker build, make,

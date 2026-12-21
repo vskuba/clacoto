@@ -5,8 +5,8 @@
 > (`image_layout_edge`), a row of indicator dots — by the maximum of a column's
 > deviation (`image_layout_dots`), a card's glass is cut with SDF alpha into RGBA
 > (`image_layout_alpha`, `image_layout_cutout`).
-> The tool is `.clacoto/core/image_` (module `image_layout`), CLI:
-> `python3 -m clacoto.image_.image_layout`. About tone and seams — the neighboring `image_tooling.md`.
+> The tool is `clacoto_tools/image_` (module `image_layout`), CLI:
+> `python3 -m clacoto_tools.image_.image_layout`. About tone and seams — the neighboring `image_tooling.md`.
 
 ## 1. The background field: what would be behind the picture if the picture were not there
 
@@ -91,9 +91,9 @@ background (a CSS gradient with animation), the picture as a layer carries only 
 ## CLI
 
 ```bash
-python3 -m clacoto.image_.image_layout bgfield slide.png --xy 540,900 --xy 80,1700
-python3 -m clacoto.image_.image_layout edge slide.png --band 700,940 --search 200,450
-python3 -m clacoto.image_.image_layout dots shot.png --band 1740,1800
-python3 -m clacoto.image_.image_layout cutout slide.png --rect 86,325,992,1616 \
+python3 -m clacoto_tools.image_.image_layout bgfield slide.png --xy 540,900 --xy 80,1700
+python3 -m clacoto_tools.image_.image_layout edge slide.png --band 700,940 --search 200,450
+python3 -m clacoto_tools.image_.image_layout dots shot.png --band 1740,1800
+python3 -m clacoto_tools.image_.image_layout cutout slide.png --rect 86,325,992,1616 \
     --radius 48 --out card.webp
 ```

@@ -16,7 +16,7 @@
 | `data_mask_values(source)` | the list of forbidden values from a file (JSON array or line by line) |
 
 All return `(result, None)` or `(None, 'error')`; the source is unchanged.
-CLI: `python3 -m clacoto.data_.data_mask find --path dump.json`, `mask`, and
+CLI: `python3 -m clacoto_tools.data_.data_mask find --path dump.json`, `mask`, and
 `sweep --path artifacts/ --values secrets.txt` — PASS/FAIL, FAIL = exit code 1.
 
 ```python
@@ -54,4 +54,4 @@ truncated to 10 characters — the report itself yields nothing.
    `privateKey`) — either into `DATA_MASK_SECRET_KEYS`, or mask before the call;
    inspect the result by eye before publishing.
 
-Tests — `src/clacoto/data_/data_mask_test.py`.
+Tests — `clacoto_tools/data_/data_mask_test.py`.

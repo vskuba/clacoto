@@ -129,7 +129,7 @@ def tool_stats_tests_slots_state() -> dict:
     the widget degrades to its own honest empty line.
     """
     try:
-        from clacoto.tests_ import tests_budget                     # noqa: PLC0415 — the live pool
+        from clacoto_tools.tests_ import tests_budget                     # noqa: PLC0415 — the live pool
         state = tests_budget.tests_budget_slots_state()
         holders = tests_budget.tests_budget_holders()
     except Exception:                          # noqa: BLE001 — a machine fact must not break the page
@@ -560,7 +560,7 @@ def _coverage_counts(root) -> tuple:
     Search: co-located test module counts, tool modules walk coverage, sibling test file exists.
     """
     from clacoto.code_.code_lint import _is_nested_checkout, _is_test, _is_tool  # noqa: PLC0415
-    from clacoto.file_.file_walk import file_walk  # noqa: PLC0415 — the shared tree walk
+    from clacoto_tools.file_.file_walk import file_walk  # noqa: PLC0415 — the shared tree walk
     out = [0, 0]
     try:
         files = file_walk(Path(str(root)), ('.py',), prune=_is_nested_checkout)

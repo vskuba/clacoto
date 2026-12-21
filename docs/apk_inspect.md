@@ -5,7 +5,7 @@
 > `grep` over an APK goes silent not because "there is nothing to search for". `apk_` answers
 > the questions "which resource sets what" and "what does this vector draw" with `aapt2`
 > calls from the machine: `apk_entries`, `apk_dump`, `apk_xml`, `apk_pathdata`, `apk_extract`.
-> The tool is `.clacoto/core/apk_` (module `apk_`), CLI: `python3 -m clacoto.apk_.apk_`.
+> The tool is `clacoto_tools/apk_` (module `apk_`), CLI: `python3 -m clacoto_tools.apk_.apk_`.
 > Pulling an APK off a device is `adb_app_pull_apk` (`mobile_control.md`, § 4).
 
 ## 1. Archive entries and the resource table
@@ -54,12 +54,12 @@ splash pictures and raster mipmap layers without an xml representation are pulle
 ## CLI
 
 ```bash
-python3 -m clacoto.apk_.apk_ entries /tmp/app/base.apk 'res/drawable*'
-python3 -m clacoto.apk_.apk_ dump /tmp/app/base.apk windowSplashScreen
-python3 -m clacoto.apk_.apk_ dump /tmp/app/base.apk AppTheme --config ''
-python3 -m clacoto.apk_.apk_ xml /tmp/app/base.apk res/layout/activity.xml
-python3 -m clacoto.apk_.apk_ pathdata /tmp/app/base.apk ic_logo.xml
-python3 -m clacoto.apk_.apk_ extract /tmp/app/base.apk res/mipmap-mdpi/ic_launcher.webp --png
+python3 -m clacoto_tools.apk_.apk_ entries /tmp/app/base.apk 'res/drawable*'
+python3 -m clacoto_tools.apk_.apk_ dump /tmp/app/base.apk windowSplashScreen
+python3 -m clacoto_tools.apk_.apk_ dump /tmp/app/base.apk AppTheme --config ''
+python3 -m clacoto_tools.apk_.apk_ xml /tmp/app/base.apk res/layout/activity.xml
+python3 -m clacoto_tools.apk_.apk_ pathdata /tmp/app/base.apk ic_logo.xml
+python3 -m clacoto_tools.apk_.apk_ extract /tmp/app/base.apk res/mipmap-mdpi/ic_launcher.webp --png
 ```
 
 ## Pitfalls

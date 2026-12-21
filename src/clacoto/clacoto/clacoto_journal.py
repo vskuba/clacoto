@@ -70,7 +70,7 @@ from pathlib import Path
 
 # The console/marker env names live in the env registry (`config_.config_env`) — the single
 # source. The session/synthetic envelope rules below read them; core → universal is legal.
-from clacoto.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
+from clacoto_tools.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
                                         TOOL_USAGE_SESSION_ENV, TOOL_USAGE_SYNTHETIC_ENV)
 
 # The envelope schema version — the handshake a contributor checks before feeding
@@ -673,7 +673,7 @@ def _payload_clean(payload: dict):
 
 def _clean_value(value):
     """One payload value: strings secret-scrubbed and capped, containers walked, the rest as is."""
-    from clacoto.logging_.logging_secret import logging_secret_clean
+    from clacoto_tools.logging_.logging_secret import logging_secret_clean
     if isinstance(value, str):
         text = logging_secret_clean(value)
         if len(text) > CLACOTO_JOURNAL_TEXT_CHARS:

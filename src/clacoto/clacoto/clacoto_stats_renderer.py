@@ -40,7 +40,7 @@ points; the hourly self-refresh would silently lose the page otherwise):
 
 `path` is a plugin-relative directory added to `sys.path` for the import (it must stay inside
 the plugin); `page` names either a registration dict or a page-writer callable at that address.
-Only ENABLED installed plugins are read (the `clacoto_path` settings decision). A sidecar
+Only ENABLED installed plugins are read (the `clacoto_tools.path` settings decision). A sidecar
 renderer with a `cli` (or whose import stumbles while the CLI exists on PATH) still renders
 through the console protocol.
 

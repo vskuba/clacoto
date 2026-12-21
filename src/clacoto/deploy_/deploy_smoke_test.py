@@ -69,7 +69,7 @@ def test_clean_env_drops_the_callers_names_and_keeps_the_rest(monkeypatch):
 def test_clean_env_drops_the_pytest_marker_and_keeps_the_model_guard(monkeypatch):
     """A probe is an outside caller, not a pytest process: the catalog cache works under its
     temp home; the test model guard still reaches the child so no real encoder is spawned."""
-    from clacoto.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV
+    from clacoto_tools.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV
     monkeypatch.setenv('PYTEST_CURRENT_TEST', 'deploy_smoke_test.py::test_x (call)')
     monkeypatch.setenv(CLACOTO_TESTS_NO_REAL_MODEL_ENV, '1')
     env = deploy_smoke_env_clean({'PYTHONPATH': '/fresh'})

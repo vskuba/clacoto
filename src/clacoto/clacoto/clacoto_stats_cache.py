@@ -271,7 +271,7 @@ def clacoto_stats_cache_spawn_allowed() -> bool:
         return False
     if 'PYTEST_CURRENT_TEST' in os.environ:
         return False
-    from clacoto.config_.config_env import TOOL_USAGE_PROBE_ENV   # the rare stale branch only
+    from clacoto_tools.config_.config_env import TOOL_USAGE_PROBE_ENV   # the rare stale branch only
     return os.environ.get(TOOL_USAGE_PROBE_ENV) != '1'
 
 

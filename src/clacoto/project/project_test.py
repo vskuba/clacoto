@@ -17,9 +17,9 @@ from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
+    import clacoto_tools.path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
 
-from clacoto.config_.config_root import config_root_git, config_root_project_root
+from clacoto_tools.config_.config_root import config_root_git, config_root_project_root
 from clacoto.project.project_run import project_run_python
 
 # The sign of a marker in a suite file: it is taken both from `pytest.mark.<name>` and from the

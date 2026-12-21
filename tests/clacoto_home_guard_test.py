@@ -1,6 +1,6 @@
 """`clacoto_home_guard_test`: every test runs under its own home, the real one stands still.
 
-The guard is the shared plugin `clacoto.tests_.tests_isolation`: a temporary `HOME` for every
+The guard is the shared plugin `clacoto_tools.tests_.tests_isolation`: a temporary `HOME` for every
 test, and a tripwire on the real `~/.claude` files. This file holds the promises that guard
 makes, each one provable without touching the machine's home:
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.tests_ import tests_isolation as isolation
+from clacoto_tools.tests_ import tests_isolation as isolation
 
 
 def test_every_test_gets_its_own_home():

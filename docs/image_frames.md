@@ -6,8 +6,8 @@
 > bands (`image_frames_drift`), the speed of a ticker — by correlation
 > of the band's column profiles (`image_frames_shift`), a visual check of a dozen
 > crops — by a montage (`image_frames_grid`).
-> The tool is `.clacoto/core/image_` (module `image_frames`), CLI:
-> `python3 -m clacoto.image_.image_frames`. Driving the phone itself —
+> The tool is `clacoto_tools/image_` (module `image_frames`), CLI:
+> `python3 -m clacoto_tools.image_.image_frames`. Driving the phone itself —
 > `mobile_control.md`, a frame series with timestamps — `mobile_device.md`
 > (`adb_burst`).
 
@@ -129,15 +129,15 @@ by a motionless zone of the content.
 ## CLI
 
 ```bash
-python3 -m clacoto.image_.image_frames delta shot1.png shot2.png
-python3 -m clacoto.image_.image_frames stitch a.jpg b.jpg c.jpg --out tall.jpg \
+python3 -m clacoto_tools.image_.image_frames delta shot1.png shot2.png
+python3 -m clacoto_tools.image_.image_frames stitch a.jpg b.jpg c.jpg --out tall.jpg \
     --crop 91,2077 --start-row 180 --prefer-last
-python3 -m clacoto.image_.image_frames drift t0.png t8.png \
+python3 -m clacoto_tools.image_.image_frames drift t0.png t8.png \
     --band 'wallpaper:0,100,1080,330' --band 'glass:100,420,980,1620'
-python3 -m clacoto.image_.image_frames shift tick0.png tick3.png \
+python3 -m clacoto_tools.image_.image_frames shift tick0.png tick3.png \
     --band 86,1297,992,1362 --dt 2.9          # speed: dx / dt
-python3 -m clacoto.image_.image_frames grid doc.jpg@0,2077,1080,2400 doc2.jpg@0,2077,1080,2400 \
+python3 -m clacoto_tools.image_.image_frames grid doc.jpg@0,2077,1080,2400 doc2.jpg@0,2077,1080,2400 \
     --out bottoms.png --cols 3 --scale 0.4
-python3 -m clacoto.image_.image_frames cycle f0.png f1.png f2.png f3.png f4.png \
+python3 -m clacoto_tools.image_.image_frames cycle f0.png f1.png f2.png f3.png f4.png \
     --interval 3.57 --rect 0,420,1080,1620     # the cycle's period over a series, seconds
 ```

@@ -340,7 +340,7 @@ def test_cli_prose_mode_prints_lines(monkeypatch, capsys):
 def test_typo_root_is_the_layer_root_not_the_floors_above():
     """The scan root: the checkout root in a checkout, the package directory in a wheel —
     never the floors above `site-packages`."""
-    from clacoto.config_.config_root import config_root_layer_up
+    from clacoto_tools.config_.config_root import config_root_layer_up
     root = typo.TOOL_TYPO_ROOT
     assert root == Path(typo.__file__).resolve().parents[config_root_layer_up(typo.__file__)]
     assert (root / 'src' / 'clacoto' / 'tool_' / 'tool_typo.py').is_file() \

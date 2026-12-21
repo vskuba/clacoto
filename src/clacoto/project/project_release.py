@@ -113,7 +113,7 @@ class GithubOps:
 
     def checks_pass(self, repo: str, sha: str) -> bool:
         """Whether all checks of a commit are green; pending/running — not green yet."""
-        from clacoto.git_.git_commit_status import git_commit_status_checks
+        from clacoto_tools.git_.git_commit_status import git_commit_status_checks
         got = git_commit_status_checks(sha, repo_dir=repo)
         states = [c['state'] for c in got['checks'].values()]
         return bool(states) and all(s == 'success' for s in states)

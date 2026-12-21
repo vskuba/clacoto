@@ -161,7 +161,7 @@ def clacoto_report_page_refresh_s() -> int:
     write. The stats-cache constant stays the fallback for a store that is not there.
     """
     from clacoto.clacoto.clacoto_stats_cache import CLACOTO_STATS_PAGE_REFRESH_S  # noqa: PLC0415
-    from clacoto.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
+    from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
     return int(config_setting_get('report.refresh_s',
                                   default=CLACOTO_STATS_PAGE_REFRESH_S))
 
@@ -347,7 +347,7 @@ def clacoto_report_slots_set(n, who: str = 'dashboard') -> dict:
     the answer shape — `{ok, message, path}` plus the `old`/`new` effective caps, the `stored`
     number and `shadowed` (an env override still in force), like the usage apply's flags.
     """
-    from clacoto.tests_.tests_budget import tests_budget_slots_set  # noqa: PLC0415 — at call time
+    from clacoto_tools.tests_.tests_budget import tests_budget_slots_set  # noqa: PLC0415 — at call time
     result = tests_budget_slots_set(n, who=who)
     out = _report_dict(result)
     for key in ('old', 'new', 'stored', 'shadowed'):

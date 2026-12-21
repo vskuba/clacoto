@@ -10,7 +10,7 @@ import re
 import types
 from pathlib import Path
 
-import clacoto_path
+import clacoto_tools.path
 from clacoto.clacoto import clacoto_alias as ca
 from clacoto.clacoto.clacoto_alias import (CLACOTO_ALIASES, CLACOTO_ALIAS_BY_OLD,
                                            CLACOTO_ALIAS_KINDS, DeprecatedAlias,
@@ -47,7 +47,7 @@ def test_of_finds_a_function_alias():
 def test_of_folds_a_module_address():
     """A module address answers short or with the clacoto. prefix, whole or by its dotted head."""
     assert clacoto_alias_of('email_.email_').new == 'email_.email_address'
-    assert clacoto_alias_of('clacoto.email_.email_').new == 'email_.email_address'
+    assert clacoto_alias_of('clacoto_tools.email_.email_').new == 'email_.email_address'
     assert clacoto_alias_of('project_.project_tools').old == 'project_'      # package head
     assert clacoto_alias_of('project_.project_').new == 'project.project'    # namesake module
     assert clacoto_alias_of('claude_.hook.gate.x').old == 'claude_.hook'     # former address
@@ -91,12 +91,12 @@ def test_env_rows_are_derived_from_config_env_replaces():
 
 def test_path_rows_are_derived_by_reference(monkeypatch):
     """The package rows follow the live CLACOTO_PATH_RENAMED table — a change there shows here."""
-    live = dict(clacoto_path.CLACOTO_PATH_RENAMED)
+    live = dict(clacoto_tools.path.CLACOTO_PATH_RENAMED)
     assert live, 'the bootstrap rename table is empty'
     olds = {row.old for row in clacoto_alias_rows(kind='module')}
     for old in live:
         assert old in olds, old                                            # every live head derived
-    monkeypatch.setitem(clacoto_path.CLACOTO_PATH_RENAMED, 'demo_', 'demo')
+    monkeypatch.setitem(clacoto_tools.path.CLACOTO_PATH_RENAMED, 'demo_', 'demo')
     after = {row.old for row in clacoto_alias_rows(kind='module')}
     assert 'demo_' in after                                                  # derived, not copied
     assert clacoto_alias_of('demo_.demo_x').old == 'demo_'
@@ -175,14 +175,15 @@ def test_page_notes_the_plugin_registry_boundary():
     page = clacoto_alias_page()
     assert 'docs/ecosystem.md' in page and '§3.7' in page
     root = Path(__file__).resolve().parents[3]
-    tools_root = Path(clacoto_path.__file__).resolve().parent
+    tools_root = Path(clacoto_tools.path.__file__).resolve().parent
     for row in clacoto_alias_rows():
         rel = row.where.split(':')[0]
         assert ((root / rel).is_file()
                 or (root / 'src' / 'clacoto' / rel).is_file()
                 or (tools_root / rel).is_file()
                 or (tools_root / 'clacoto' / rel).is_file()
-                or (tools_root / 'src' / 'clacoto' / rel).is_file()), row
+                or (tools_root / 'src' / 'clacoto' / rel).is_file()
+                or (tools_root.parent / rel).is_file()), row
 
 
 def test_page_drift_flags_a_missing_or_edited_page(tmp_path):
@@ -233,7 +234,7 @@ def test_sites_marks_a_cross_module_constant_reuse(tmp_path):
     """An imported cross-prefix UPPER_CASE rebind is a constant_reuse site, not an assign alias."""
     spot = tmp_path / 'deps_js.py'
     spot.write_text('"""A walker."""\n'
-                    'from clacoto.file_.file_walk import FILE_WALK_SKIP\n'
+                    'from clacoto_tools.file_.file_walk import FILE_WALK_SKIP\n'
                     'DEPS_JS_SKIP = FILE_WALK_SKIP\n', encoding='utf-8')
     sites = clacoto_alias_sites(spot, tmp_path)
     assert {'old': 'DEPS_JS_SKIP', 'line': 3, 'shape': 'constant_reuse'} in sites
@@ -299,7 +300,7 @@ def test_env_rows_take_their_dates_from_the_env_registry():
     date it; the derived row carries the same pair. The map of env dates this replaced had already
     drifted into a second place where the same fact lived.
     """
-    from clacoto.config_.config_env import CONFIG_ENV_VARS
+    from clacoto_tools.config_.config_env import CONFIG_ENV_VARS
 
     dated = {var.name: var for var in CONFIG_ENV_VARS if var.replaces}
     assert dated, 'the env registry declares no fallback'

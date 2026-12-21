@@ -138,10 +138,13 @@ if __name__ == '__main__':
 
     layer_root = str(Path(__file__).resolve().parents[2])
     sys.path.insert(0, layer_root)    # the layer root, when no launcher laid it
+    sys.path.insert(0, layer_root + '/src')    # the core package floor
+    sys.path.insert(0, layer_root + '/hooks')    # the hook package floor
+    sys.path.insert(0, layer_root + '/scripts')    # the plugin package floor
     import os                                                      # noqa: E402 — stdlib, and only for the shim
     os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)         # the base root around the installed tools
-    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
-    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+    import clacoto_tools.path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_tools.path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
 
     from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 

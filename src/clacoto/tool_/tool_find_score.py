@@ -120,7 +120,7 @@ def tool_find_score_found_min_percent() -> float:
     The setting row in `config_/config_setting.py` is the one declaration; this accessor is the
     one reader every consumer calls. A non-numeric env falls back to the declared default.
     """
-    from clacoto.config_.config_setting import config_setting_get
+    from clacoto_tools.config_.config_setting import config_setting_get
     return float(config_setting_get(TOOL_FIND_SCORE_FOUND_SETTING))
 
 
@@ -133,7 +133,7 @@ def tool_find_score_percent_floors() -> tuple[float, float]:
     closed (`found_min`), so a reader that raises the found floor never gets an accidental
     weak band above it. The weak-band sentinel 0.0 means no weak band.
     """
-    from clacoto.config_.config_setting import config_setting_get
+    from clacoto_tools.config_.config_setting import config_setting_get
     found = float(config_setting_get(TOOL_FIND_SCORE_FOUND_SETTING))
     weak = float(config_setting_get(TOOL_FIND_SCORE_WEAK_SETTING))
     if weak <= TOOL_FIND_SCORE_WEAK_BAND_OFF or weak >= found:

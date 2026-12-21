@@ -66,7 +66,7 @@ Order, top to bottom:
 3. what Claude Code installed — the `installPath` of a `clacoto@...` card of
    `<settings dir>/plugins/installed_plugins.json` (the settings dir is `$HOME/.claude`, or
    `CLAUDE_CONFIG_DIR`);
-4. a `clacoto_path` module this interpreter can already import (a wheel install).
+4. a `clacoto_tools.path` module this interpreter can already import (a wheel install).
 
 The dev checkout stands above the installed card on purpose: this plugin is written against
 the current layer, while the installed snapshot may be an older copy.
@@ -153,12 +153,12 @@ def @@P@@_layer_plugin_root(start=None) -> Path:
 
 
 def @@P@@_layer_setup(start=None, home=None, env_root=''):
-    """Put the found root on `sys.path` and lay its floors out through `clacoto_path`; the root or None.
+    """Put the found root on `sys.path` and add its `src`, `hooks`, `scripts` floors; the root or None.
 
     Search: lay the clacoto floors out for the plugin, set up the base import path.
 
-    `clacoto_path_expand` is idempotent, so it is safe when `sitecustomize` laid another
-    layer out first — the floors of the root found here end up in front of them.
+    The core is a regular `src/clacoto` package and the hook floors stay explicit; the
+    `clacoto_tools.path` helper only expands the root, so the floors are inserted here.
     """
     root = @@P@@_layer_root(start, home=home, env_root=env_root)
     if root is None:
@@ -167,11 +167,15 @@ def @@P@@_layer_setup(start=None, home=None, env_root=''):
     if text in sys.path:
         sys.path.remove(text)
     sys.path.insert(0, text)
+    for name in ('src', 'hooks', 'scripts'):
+        floor = str(root / name)
+        if os.path.isdir(floor) and floor not in sys.path:
+            sys.path.insert(0, floor)
     try:
-        # The frozen `clacoto_path` face name: lays out the `hooks/`, `scripts/`, `src/` floors.
-        from clacoto_path import clacoto_path_expand  # noqa: PLC0415,E402
+        # The frozen `clacoto_tools.path` face name: the installed tools package stays importable.
+        from clacoto_tools.path import clacoto_path_expand  # noqa: PLC0415,E402
     except ImportError:
-        return root                       # the root is known, its floors are not laid out
+        return root                       # the root is known; its tools package is absent
     clacoto_path_expand(text)
     return root
 
@@ -281,9 +285,9 @@ def _layer_installed(home=None):
 
 
 def _layer_importable():
-    """The last guess: the root of a `clacoto_path` this interpreter already sees (a wheel install)."""
+    """The last guess: the root of a `clacoto_tools.path` this interpreter already sees (a wheel install)."""
     try:
-        spec = importlib.util.find_spec('clacoto_path')
+        spec = importlib.util.find_spec('clacoto_tools.path')
     except (ImportError, ValueError):
         return None
     origin = getattr(spec, 'origin', '') or ''
@@ -336,7 +340,7 @@ fi
 
 # PYTHONPATH: our own floors before anything (`hooks/`, `scripts/`, `src/` — whichever exist
 # here, our package lives in the floor the kit was parameterized with), then the clacoto
-# root — its sitecustomize/clacoto_path lays out the layer's floors itself. Ours first: the
+# root — its sitecustomize/clacoto_tools.path lays out the layer's floors itself. Ours first: the
 # layer's enabledPlugins layout must not override the files of this repository.
 export PYTHONPATH="$ROOT/hooks:$ROOT/scripts:$ROOT/src:$CLACOTO${PYTHONPATH:+:$PYTHONPATH}"
 # The old clacoto layout (before the move to floors): its code lay in `harness/` — a release fallback.
@@ -374,7 +378,7 @@ _ROOT_SH_TEXT = '''#!/bin/sh
 # The search itself is not here: it lives in `@@MODULE_PATH@@` — the one place this plugin
 # answers "where is clacoto" (the same answer conftest gets: the explicit CLACOTO_ROOT
 # pointer → the dev checkout along this checkout's ancestors and, for a linked
-# `git worktree`, the main repository's → the install registry → an installed clacoto_path).
+# `git worktree`, the main repository's → the install registry → an installed clacoto_tools.path).
 @@CACHE_NOTE@@
 #
 # No python3, no clacoto: a silent 1 — the launcher then exits 0 and the session lives.
@@ -455,9 +459,9 @@ _CONFTEST_TEXT = '''"""pytest paths for the @@NAME@@ suite: the repository root 
 
 The one search of this plugin is `@@MODULE_PATH@@` — the explicit `CLACOTO_ROOT` pointer, the
 dev checkout along this repository's ancestors and its main repository's for a `git worktree`
-copy, the install registry, an importable `clacoto_path`. The found root's floors are laid out
+copy, the install registry, an importable `clacoto_tools.path`. The found root's floors are laid out
 for the hook tests; our own floor stands in front of all of them. The shared isolation (a
-temporary home, the clean console environment) is the base's `clacoto.tests_.tests_isolation`,
+temporary home, the clean console environment) is the base's `clacoto_tools.tests_.tests_isolation`,
 adopted below — and the file refuses the whole run when it did not load.
 """
 import os
@@ -484,15 +488,15 @@ except ImportError:
 
 # The shared isolation of the base: temp HOME/XDG, no agent session id, probe flag.
 # Declared UNCONDITIONALLY: whichever interpreter runs the suite, the isolation loads.
-pytest_plugins = ['clacoto.tests_.tests_isolation']
+pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
 
 
 def pytest_configure(config):
     """Fail closed: refuse to run when the shared isolation did not load — never on the real HOME."""
-    if not config.pluginmanager.has_plugin('clacoto.tests_.tests_isolation'):
+    if not config.pluginmanager.has_plugin('clacoto_tools.tests_.tests_isolation'):
         import pytest
         raise pytest.UsageError('@@NAME@@ tests need the clacoto isolation plugin '
-                                '(clacoto.tests_.tests_isolation) — refusing to run on the real HOME')
+                                '(clacoto_tools.tests_.tests_isolation) — refusing to run on the real HOME')
 '''
 
 _SETUP_CALLER = ("_base = @@P@@_layer_setup(start=_REPO, env_root=os.environ.get('CLACOTO_ROOT', '').strip())")

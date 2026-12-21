@@ -23,7 +23,7 @@ def test_imports_in_heredoc_give_module_and_functions():
                "from web_.web_shot import web_shot_capture, web_shot_serve as serve\n"
                "import json\nfrom PIL import Image\nEOF")
     assert _keys(tool_usage_bash_runs(command, [ROOT])) == [
-        ('clacoto.web_.web_shot', 'web_shot_capture', 'import'), ('clacoto.web_.web_shot', 'web_shot_serve', 'import')]
+        ('clacoto_tools.web_.web_shot', 'web_shot_capture', 'import'), ('clacoto_tools.web_.web_shot', 'web_shot_serve', 'import')]
 
 
 def test_stdlib_pytest_and_unknown_modules_are_not_tools():
@@ -182,7 +182,7 @@ def test_service_modules_of_search_are_not_runs():
     a foreign module stays in the journal (the hook skips `tool_.tool_find` anyway — it writes itself)."""
     command = ('python -m tool_.tool_find "something" && python -m tool_.recipe.tool_recipe_store && '
                'python -m web_.web_shot a.png')
-    assert _keys(tool_usage_bash_runs(command, [ROOT])) == [('clacoto.web_.web_shot', '', 'cli')]
+    assert _keys(tool_usage_bash_runs(command, [ROOT])) == [('clacoto_tools.web_.web_shot', '', 'cli')]
 
 
 def test_log_writes_runs_with_session_of_the_hook(tmp_path, monkeypatch):
@@ -222,7 +222,7 @@ def test_worktree_runs_count_for_its_project(tmp_path):
 
 
 def test_shared_root_is_the_layer_root_not_the_floors_above():
-    from clacoto.config_.config_root import config_root_layer_up
+    from clacoto_tools.config_.config_root import config_root_layer_up
     root = tool_usage_bash.TOOL_USAGE_BASH_SHARED
     assert root == Path(tool_usage_bash.__file__).resolve().parents[
         config_root_layer_up(tool_usage_bash.__file__)]

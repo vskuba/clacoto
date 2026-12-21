@@ -4,7 +4,7 @@ Search: universal maintainer mode tests, universal checkout validation tests, un
 """
 import json
 
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_set
 from clacoto.tool_ import tool_loop_universal as U
 
 

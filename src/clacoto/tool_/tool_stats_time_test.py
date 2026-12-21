@@ -33,7 +33,7 @@ DAY = '2026-12-10'
 
 def test_classify_the_named_shapes():
     """Every row of the table answers on its own fixture; unknown tools fall to `other`."""
-    from clacoto.config_.config_setting import config_setting_set
+    from clacoto_tools.config_.config_setting import config_setting_set
     config_setting_set({'retro.channels': [
         {'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
          'in': '^toytask (wait|answer)'}]})
@@ -48,7 +48,7 @@ def test_classify_the_named_shapes():
         ('AskUserQuestion', 'which one?', 'human'),
         ('Bash', 'pytest -q src/clacoto/tool_', 'tests'),
         ('Bash', '.venv/bin/python -m pytest -q', 'tests'),
-        ('Bash', 'python -m clacoto.tests_.tests_sandbox -- "pytest -q"', 'tests'),
+        ('Bash', 'python -m clacoto_tools.tests_.tests_sandbox -- "pytest -q"', 'tests'),
         ('Bash', 'vendor/bin/phpunit --filter X', 'tests'),
         ('Bash', 'go test ./...', 'tests'),
         ('Bash', 'npm run test:unit', 'tests'),
@@ -99,7 +99,7 @@ def test_classify_the_named_shapes():
 
 def test_classify_reaches_through_the_setup_prefixes():
     """What the command DOES sits after `cd …&&`, `S=…;` and `timeout N` — the rules see it there."""
-    from clacoto.config_.config_setting import config_setting_set
+    from clacoto_tools.config_.config_setting import config_setting_set
     config_setting_set({'retro.channels': [
         {'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
          'in': '^toytask (wait|answer)'}]})
@@ -146,7 +146,7 @@ def test_cls_head_cuts_the_segments_keeps_the_rest():
 
 def test_norm_head_the_grouping_key():
     """The top-N normaliser: prefixes off, first word(s), a subcommand kept for the named tools."""
-    from clacoto.config_.config_setting import config_setting_set
+    from clacoto_tools.config_.config_setting import config_setting_set
     config_setting_set({'retro.channels': [
         {'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
          'in': '^toytask (wait|answer)'}]})

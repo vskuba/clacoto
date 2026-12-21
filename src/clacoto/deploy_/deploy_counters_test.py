@@ -54,7 +54,7 @@ def test_level_only_conflict_takes_the_larger_side(tmp_path):
 
 def test_the_pick_continues_through_the_counters_callback(tmp_path):
     """As the git_pick regen callback the merge returns the files to stage and the pick lands."""
-    from clacoto.git_.git_pick import git_pick_apply
+    from clacoto_tools.git_.git_pick import git_pick_apply
     repo = _counters_repo(tmp_path)
     # the level lines take DIFFERENT numbers: not an additive hunk — the mechanical resolver
     # cannot weave them, so the counters callback is the one that finishes the pick

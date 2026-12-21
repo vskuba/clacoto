@@ -18,7 +18,7 @@ import runpy
 import sys
 import traceback
 
-from clacoto.config_.config_root import config_root_layer_checkout
+from clacoto_tools.config_.config_root import config_root_layer_checkout
 
 TOOL_RUN_CRASH = 70        # EX_SOFTWARE: an internal program error
 TOOL_RUN_INTERRUPT = 130   # 128 + SIGINT, as in the shell

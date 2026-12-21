@@ -18,8 +18,8 @@ from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.clacoto.clacoto_stats_sections import clacoto_retro_sources
-from clacoto.data_.data_mask import data_mask_text
-from clacoto.logging_.logging_secret import logging_secret_clean
+from clacoto_tools.data_.data_mask import data_mask_text
+from clacoto_tools.logging_.logging_secret import logging_secret_clean
 from clacoto.tool_.outcome.outcome_base import (outcome_base_intent_id, outcome_base_query_norm,
                                                 outcome_base_store_local_load,
                                                 outcome_base_store_root,

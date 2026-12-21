@@ -1,7 +1,7 @@
 # Environment variable registry
 
 > Generated from `clacoto/config_/config_env.py` — do not edit by hand.
-> Regenerate with `python -m clacoto.config_.config_env --docs`; the precheck
+> Regenerate with `python -m clacoto_tools.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
 The layer declares 182 exact variables and 14 open families.

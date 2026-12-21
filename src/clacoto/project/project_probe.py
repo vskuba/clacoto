@@ -24,10 +24,15 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402  — the tools bootstrap; the floors are explicit
 
-from clacoto.config_.config_root import config_root_main_root
+from clacoto_tools.config_.config_root import config_root_main_root
 from clacoto.project.project import (CLACOTO_SUBMODULE_DIR, CLACOTO_SUBMODULE_HOME,
                                PROJECT_LEGACY_SUBMODULE_DIR, clacoto_tool_dirs,
                                project_python)

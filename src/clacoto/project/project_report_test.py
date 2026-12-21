@@ -9,8 +9,8 @@ import sys
 import pytest
 from PIL import Image
 
-import clacoto.pdf_.pdf_ as pdf_module
-import clacoto.pdf_.pdf_report as pdf_report_module
+import clacoto_tools.pdf_.pdf_ as pdf_module
+import clacoto_tools.pdf_.pdf_report as pdf_report_module
 from clacoto.project.project_report import (ReportFolderPublisher, ReportSpec, ReportStep,
                                      _main, project_report_check, project_report_load,
                                      project_report_publisher, project_report_render,

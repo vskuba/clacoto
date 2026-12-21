@@ -33,7 +33,7 @@ import re
 import shutil
 from pathlib import Path
 
-from clacoto.config_.config_root import config_root_layer_up
+from clacoto_tools.config_.config_root import config_root_layer_up
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR, CLACOTO_TOOLS_DIR,
                                CLACOTO_SUBMODULE_HOME,
                                CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR,
@@ -316,7 +316,7 @@ def _tool_usage_bash_project(module: str, bases: list) -> str:
     if len(parts) < 2:
         return ''                              # layer and project tools live in `x_.x_y` packages
     try:
-        from clacoto_path import clacoto_path_module_path
+        from clacoto_tools.path import clacoto_path_module_path
     except ImportError:
         return ''                              # a wheel: no layout file, no bash journal attribution
     for base, project in bases:
@@ -326,22 +326,30 @@ def _tool_usage_bash_project(module: str, bases: list) -> str:
 
 
 def _tool_usage_bash_canonical(module: str, bases: list) -> str:
-    """The journal name: a layer module of the src layout goes under its canonical `clacoto.` address.
+    """The journal name: a layer module goes under its canonical core or tools address.
 
     The command may type the short name (the consumers have not migrated); the journal
     key is the same one the dispatcher writes, so the stats do not split one tool in two.
     """
-    if module.startswith('clacoto.'):
+    if module.startswith(('clacoto.', 'clacoto_tools.')):
         return module
     try:
-        from clacoto_path import clacoto_path_module_path
-    except ImportError:
+        import importlib.util
+        from clacoto_tools.path import clacoto_path_module_path
+        spec = importlib.util.find_spec('clacoto_tools')
+    except (ImportError, ValueError):
         return module
+    tools_root = Path(spec.origin).resolve().parent if spec is not None and spec.origin else None
     for base, project in bases:
         if project != 'clacoto':
             continue
-        if clacoto_path_module_path(module, core=base):
-            return f'clacoto.{module}'
+        found = clacoto_path_module_path(module, core=base)
+        if not found:
+            continue
+        found = Path(found).resolve()
+        if tools_root is not None and found.is_relative_to(tools_root):
+            return f'clacoto_tools.{module}'
+        return f'clacoto.{module}'
     return module
 
 

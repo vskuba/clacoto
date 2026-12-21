@@ -176,7 +176,7 @@ def deploy_smoke_env_clean(extra=None) -> dict:
 
     Search: clean probe environment, drop session id from smoke env, mark a smoke probe.
     """
-    from clacoto.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV  # noqa: PLC0415 — the guard's one name
+    from clacoto_tools.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV  # noqa: PLC0415 — the guard's one name
     from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV  # noqa: PLC0415 — the names' one source
     session_names = set(TOOL_USAGE_SESSION_ENV)
     guard = os.environ.get(CLACOTO_TESTS_NO_REAL_MODEL_ENV)

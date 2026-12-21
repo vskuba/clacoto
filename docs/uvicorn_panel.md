@@ -4,8 +4,8 @@
 > (with a JSON body — a form gives a 422), not to mix up the cookie's domain, to re-login after
 > a restart. `uvicorn_panel_client()` does this for the caller: the address from
 > a `BASE_URL` or a `compose ps`, a login under an account from a `.env`, an auto-relogin on 401.
-> The tool is `.clacoto/core/uvicorn_/uvicorn_panel.py`,
-> the CLI: `python3 -m clacoto.uvicorn_.uvicorn_panel GET /api/...`.
+> The tool is `clacoto_tools/uvicorn_/uvicorn_panel.py`,
+> the CLI: `python3 -m clacoto_tools.uvicorn_.uvicorn_panel GET /api/...`.
 
 ## 1. The panel's address is taken from a fact, not from a head
 
@@ -23,7 +23,7 @@ the port is searched in its `compose ps`, the `ADMIN_*` are taken from its `.env
 would mean hitting the wrong place.
 
 ```bash
-python3 -m clacoto.uvicorn_.uvicorn_panel GET /api/browser/scenario --root ../<neighboring project>
+python3 -m clacoto_tools.uvicorn_.uvicorn_panel GET /api/browser/scenario --root ../<neighboring project>
 ```
 
 ## 2. The client: logged in once, you do not remember about the cookie
@@ -40,14 +40,14 @@ an `async with` would close the transport — and with it the foreign calls.
 
 When the question sounds "what does the handler answer" and demands neither a browser nor
 asynchrony, there is no reason to lay out a client: `web_state(url, params=…, method=…)`
-(the file `src/clacoto/web_/web_state.py`) — the same logged-in client, but as a point: logged in under
+(the file `clacoto_tools/web_/web_state.py`) — the same logged-in client, but as a point: logged in under
 an account from a `.env`, took off the `{'result': …}` envelope, gave the content; errors —
 in words, as the panel answered. The difference from § 2: `uvicorn_panel_client()` is a
 ready client for a **series** of queries with a re-login, `web_state` is one
 question in one call, without an `await` outside.
 
 ```bash
-python3 -m clacoto.web_.web_state '<handler url>' --params '<field>=<value>'
+python3 -m clacoto_tools.web_.web_state '<handler url>' --params '<field>=<value>'
 ```
 
 ## Pitfalls

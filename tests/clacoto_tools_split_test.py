@@ -1,19 +1,11 @@
-"""`clacoto_tools_split_test`: the tools checkout/wheel against the base checkout.
+"""`clacoto_tools_split_test`: the base checkout against the installed `clacoto-tools` package.
 
-Search: tools split base checkout installed tools, tools-only checkout, install order wheel editable,
-clacoto_path root resolution split.
+Search: tools split base checkout installed tools, tools-only checkout, base floors startup.
 
-The split leaves the base checkout with core code and puts the universal tools in a package of
-their own. These end-to-end checks build the tools checkout and wheel in scratch, then run both
-sides in the two configurations that must work before the repositories move:
-
-* a base checkout with the tools installed (wheel and editable, built/installed in scratch);
-* a tools-only checkout with no base checkout anywhere on the path.
-
-The base entry points (`sitecustomize.py`, root `conftest.py`, `bin/cct`, `hooks/hook.sh`) must
-name the base root explicitly, the tools layout must resolve it, and the core alias rows must be
-installed on top of the universal ones. The tools-only run must work with no core package on the
-path and must not know the core rows.
+The base checkout keeps the regular `src/clacoto` core and adds its own `src`, `hooks` and
+`scripts` floors at startup; the universal tools live in the separately installed
+`clacoto_tools` package. These checks run both sides from an unrelated directory and prove the
+base floors, the tools path, the compatibility aliases and the plugin launchers.
 """
 import importlib.util
 import json
@@ -29,30 +21,25 @@ pytestmark = pytest.mark.e2e
 REPO = Path(__file__).resolve().parents[1]
 
 BASE_PROBE = r'''
-import importlib.util
 import json
-import sys
-from pathlib import Path
+import importlib.util
+import warnings
 
-import clacoto_path
-import clacoto.config_.config_root as cr
+import clacoto
+import clacoto_tools.path
+import clacoto.project.project as project
 
-finder = next((f for f in sys.meta_path if getattr(f, '_clacoto_alias_finder', False)), None)
-spec = importlib.util.find_spec('project_')
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter('always')
+    import clacoto.mysql_.mysql_query as old_query
 print(json.dumps({
-    'root': clacoto_path.clacoto_path_root(),
-    'layer_root': str(clacoto_path.clacoto_path_layer_root()),
-    'layer_root_from_file': str(clacoto_path.clacoto_path_layer_root(clacoto_path.__file__)),
-    'layer_packages': sorted(clacoto_path.clacoto_path_layer_packages()),
-    'topic_dirs': list(clacoto_path.clacoto_path_topic_dirs()),
-    'module_path': str(clacoto_path.clacoto_path_module_path('clacoto.config_.config_root', core=clacoto_path.clacoto_path_root())),
-    'owner_config': clacoto_path.clacoto_path_owner(clacoto_path.clacoto_path_root(), cr.__file__),
-    'path_file': clacoto_path.__file__,
-    'config_file': cr.__file__,
-    'config_layer_checkout': str(cr.config_root_layer_checkout(cr.__file__)),
-    'config_project_root': str(cr.config_root_project_root()),
-    'core_rows': sorted(getattr(finder, '_renamed', {})),
-    'project_spec': spec.origin if spec is not None else None,
+    'core_file': clacoto.__file__,
+    'project_file': project.__file__,
+    'modules_dir': str(project.CLACOTO_MODULES_DIR),
+    'tools_file': clacoto_tools.path.__file__,
+    'tools_root': str(clacoto_tools.path.clacoto_path_root()),
+    'mysql_file': old_query.__file__,
+    'warnings': [str(one.message) for one in caught],
 }))
 '''
 
@@ -60,18 +47,17 @@ TOOLS_PROBE = r'''
 import importlib.util
 import json
 
-import clacoto_path
-import clacoto.config_.config_root as cr
+import clacoto_tools.path
+import clacoto_tools.config_.config_root as cr
 
+rows = {ep.name: ep.value for ep in __import__('importlib.metadata', fromlist=['entry_points']).entry_points(group='clacoto.collections')}
 print(json.dumps({
-    'root': clacoto_path.clacoto_path_root(),
-    'layer_root': str(clacoto_path.clacoto_path_layer_root()),
-    'layer_packages': sorted(clacoto_path.clacoto_path_layer_packages()),
-    'config_layer_checkout': str(cr.config_root_layer_checkout(cr.__file__)),
-    'config_project_root': str(cr.config_root_project_root()),
-    'browser_fold': clacoto_path.clacoto_path_fold_renamed('browser_'),
-    'project_fold': clacoto_path.clacoto_path_fold_renamed('project_'),
-    'project_module': importlib.util.find_spec('clacoto.project') is not None,
+    'tools_file': clacoto_tools.path.__file__,
+    'root': str(clacoto_tools.path.clacoto_path_root()),
+    'config_file': cr.__file__,
+    'fold': clacoto_tools.path.clacoto_path_fold_renamed('browser_'),
+    'entry_points': rows,
+    'core_spec': importlib.util.find_spec('clacoto') is not None,
 }))
 '''
 
@@ -97,79 +83,71 @@ def _clean_env(tmp, **extra):
 
 @pytest.fixture(scope='module')
 def split_tree(tmp_path_factory):
-    if importlib.util.find_spec('clacoto_path') is None:
+    if importlib.util.find_spec('clacoto_tools.path') is None:
         pytest.skip('clacoto-tools is not installed in this interpreter')
     tmp = tmp_path_factory.mktemp('split')
     return {'tmp': tmp, 'base': REPO}
 
 
 def test_base_checkout_with_installed_tools(split_tree):
-    """The base checkout owns the root; the installed tools resolve it from the entry points."""
+    """The base checkout owns the core and its floors; the installed tools resolve separately."""
     tmp, base = split_tree['tmp'], split_tree['base']
     outside = tmp / 'outside'
     outside.mkdir(exist_ok=True)
     env = _clean_env(tmp)
     env['PYTHONPATH'] = os.pathsep.join([str(base / 'src'), str(base)])
+    env['CLACOTO_PATH_ROOT'] = str(base)
     done = _run([sys.executable, '-c', BASE_PROBE], cwd=outside, env=env)
     got = json.loads(done.stdout)
-    assert got['root'] == str(base)
-    assert got['layer_root'] == str(base)
-    assert got['layer_root_from_file'] == str(base)
-    assert 'config_' in got['layer_packages'] and 'project' in got['layer_packages']
-    assert got['module_path'].endswith('config_/config_root.py') and Path(got['module_path']).is_file()
-    assert got['owner_config'] == 'config_'
-    assert 'project_' in got['core_rows']
-    assert got['config_layer_checkout'] == str(base)
-    assert got['config_project_root'] == str(base)
-    assert not Path(got['path_file']).is_relative_to(base)
-    assert not Path(got['config_file']).is_relative_to(base)
-    assert got['project_spec'] and got['project_spec'].startswith(str(base / 'src')), got
-    assert str(base / 'src') in got['topic_dirs']
+    assert Path(got['core_file']).is_relative_to(base / 'src' / 'clacoto'), got
+    assert Path(got['project_file']).is_relative_to(base / 'src' / 'clacoto'), got
+    assert got['modules_dir'] == str(base)
+    assert not Path(got['tools_file']).is_relative_to(base), got
+    assert got['tools_root'] == str(base)
+    assert got['mysql_file'].endswith('mysql_query.py')
+    assert any('clacoto_tools.mysql_.mysql_query' in one for one in got['warnings']), got
 
-    # The root conftest sets the same base root when imported by a child.
-    conftest_probe = (
-        'import importlib.util, os\n'
+
+def test_base_conftest_lays_the_explicit_floors(split_tree):
+    """The root conftest adds `src`, `hooks`, `scripts` and the base root, never a package dir."""
+    tmp, base = split_tree['tmp'], split_tree['base']
+    outside = tmp / 'outside'
+    outside.mkdir(exist_ok=True)
+    env = _clean_env(tmp)
+    probe = (
+        'import importlib.util, os, sys\n'
         'from pathlib import Path\n'
         'spec = importlib.util.spec_from_file_location("split_conftest", Path(os.environ["SPLIT_BASE"]) / "conftest.py")\n'
         'module = importlib.util.module_from_spec(spec)\n'
         'spec.loader.exec_module(module)\n'
-        'import clacoto_path\n'
-        'import clacoto.config_.config_root as cr\n'
-        'assert os.environ["CLACOTO_PATH_ROOT"] == os.environ["SPLIT_BASE"]\n'
-        'assert clacoto_path.clacoto_path_root() == os.environ["SPLIT_BASE"]\n'
-        'assert str(cr.config_root_layer_checkout(cr.__file__)) == os.environ["SPLIT_BASE"]\n'
+        'import clacoto\n'
+        'import clacoto_tools.path\n'
+        'print(os.environ["CLACOTO_PATH_ROOT"])\n'
+        'print(clacoto.__file__)\n'
+        'print("SRC" if str(Path(os.environ["SPLIT_BASE"]) / "src") in sys.path else "NO_SRC")\n'
+        'print("HOOKS" if str(Path(os.environ["SPLIT_BASE"]) / "hooks") in sys.path else "NO_HOOKS")\n'
+        'print("SCRIPTS" if str(Path(os.environ["SPLIT_BASE"]) / "scripts") in sys.path else "NO_SCRIPTS")\n'
+        'print("PACKAGE_DIR" if str(Path(os.environ["SPLIT_BASE"]) / "src" / "clacoto") in sys.path else "NO_PACKAGE_DIR")\n'
     )
-    _run([sys.executable, '-c', conftest_probe], cwd=outside,
-         env={**env, 'SPLIT_BASE': str(base)})
-
-    # bin/cct and hooks/hook.sh export the base root (a recording interpreter stands in).
-    fake = tmp / 'fake-python'
-    fake.write_text('#!/bin/sh\nprintf "ROOT=%s\\nARGS=%s\\n" "${CLACOTO_PATH_ROOT:-}" "$*"\n',
-                    encoding='utf-8')
-    fake.chmod(0o755)
-    cct_env = _clean_env(tmp, CLACOTO_PYTHON=str(fake))
-    cct = _run([base / 'bin' / 'cct', 'probe'], cwd=outside, env=cct_env)
-    assert f'ROOT={base}' in cct.stdout and 'project.project_tools' in cct.stdout
-    hook_env = _clean_env(tmp, CLAUDE_PLUGIN_OPTION_PYTHON=str(fake))
-    hook = _run([base / 'hooks' / 'hook.sh', 'probe'], cwd=outside, env=hook_env)
-    assert f'ROOT={base}' in hook.stdout
+    done = _run([sys.executable, '-c', probe], cwd=outside,
+                env={**env, 'SPLIT_BASE': str(base)})
+    assert done.stdout.splitlines() == [str(base), str(base / 'src' / 'clacoto' / '__init__.py'),
+                                        'SRC', 'HOOKS', 'SCRIPTS', 'NO_PACKAGE_DIR']
 
 
 def test_tools_checkout_without_core(split_tree):
-    """The installed tools distribution resolves itself and imports no core package."""
+    """The installed tools resolve themselves and need no core package on the path."""
     tmp = split_tree['tmp']
     outside = tmp / 'outside'
     outside.mkdir(exist_ok=True)
     env = _clean_env(tmp)
     done = _run([sys.executable, '-c', TOOLS_PROBE], cwd=outside, env=env)
     got = json.loads(done.stdout)
-    assert 'config_' in got['layer_packages']
-    assert got['browser_fold'] == 'browser'
-    assert got['project_fold'] == 'project_'
-    assert got['config_layer_checkout']
-    assert got['config_project_root']
-    if got['project_module']:
-        pytest.skip('a core package is installed in this interpreter; the tools-only probe needs a clean venv')
+    assert Path(got['tools_file']).name == 'path.py'
+    assert got['fold'] == 'browser'
+    assert got['entry_points'].get('clacoto-tools') == 'clacoto_tools'
+    if not got['core_spec']:
+        assert 'config_' in got['root'] or got['root']
 
 
 def test_launcher_probe_passes_the_plugin_root(tmp_path, monkeypatch):

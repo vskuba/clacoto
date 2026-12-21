@@ -21,9 +21,9 @@ def test_own_namespace_is_max(tmp_path):
 
 def test_journal_moves_within_window_and_session(tmp_path):
     run = lambda t, name, s='s1': {'kind': 'run', 't': t, 'name': name, 'session': s}
-    events = [run(0, 'clacoto.jira_.jira_x'), run(10, 'clacoto.http_.http_y'),          # the jira_→http_ move
-              run(10 + TOOL_FIND_AFFINITY_WINDOW_S + 1, 'clacoto.jira_.jira_x'),  # outside the window — does not count
-              run(5, 'clacoto.adb_.adb_shot', 's2'),                             # another session — not a neighbour
+    events = [run(0, 'clacoto_tools.jira_.jira_x'), run(10, 'clacoto_tools.http_.http_y'),          # the jira_→http_ move
+              run(10 + TOOL_FIND_AFFINITY_WINDOW_S + 1, 'clacoto_tools.jira_.jira_x'),  # outside the window — does not count
+              run(5, 'clacoto_tools.adb_.adb_shot', 's2'),                             # another session — not a neighbour
               run(20, 'src.deploy', 's1'), {'kind': 'find', 't': 30}]    # neither an area nor a run
     table = tool_find_affinity([_tree(tmp_path)], journal=events)
     assert table['journal'] == {frozenset(('jira_', 'http_')): 1}
@@ -31,7 +31,7 @@ def test_journal_moves_within_window_and_session(tmp_path):
 
 
 def test_saturation_caps_at_max(tmp_path):
-    events = [{'kind': 'run', 't': i, 'name': ('clacoto.jira_.a' if i % 2 else 'clacoto.http_.b'), 'session': 's'}
+    events = [{'kind': 'run', 't': i, 'name': ('clacoto_tools.jira_.a' if i % 2 else 'clacoto_tools.http_.b'), 'session': 's'}
               for i in range(40)]
     table = tool_find_affinity([_tree(tmp_path)], journal=events)
     assert tool_find_affinity_pair('jira_', 'http_', table) == TOOL_FIND_AFFINITY_MAX

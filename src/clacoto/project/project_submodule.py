@@ -37,6 +37,7 @@ checkout standing on a branch; the answer of both commands names the project and
 import argparse
 import json
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -45,10 +46,15 @@ from pathlib import Path
 # own directory, not the layer root — the neighbour import must come AFTER the path is
 # repaired, otherwise `project_` is not a package and ModuleNotFoundError.
 if __package__ in (None, ''):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it puts hooks/, scripts/ and src/ on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.config_.config_root import config_root_git, config_root_layer_up
+from clacoto_tools.config_.config_root import config_root_git, config_root_layer_up
 
 # The submodule name is the same in every project: the pointer sits in the repository root at
 # this path; it is what we search the gitlink and the checkout by.

@@ -44,12 +44,17 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it puts hooks/, scripts/ and src/ on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.http_.http_pool import http_pool_client
-from clacoto.config_.config_root import config_root_git
-from clacoto.php_.php_worktree import php_worktree_test, php_worktree_up
+from clacoto_tools.http_.http_pool import http_pool_client
+from clacoto_tools.config_.config_root import config_root_git
+from clacoto_tools.php_.php_worktree import php_worktree_test, php_worktree_up
 
 # What must be a link in the task directory: compose mounts the task directory
 # wholesale, and symlinks from the main checkout do not travel into it — without them `.env`

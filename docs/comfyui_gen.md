@@ -212,7 +212,7 @@ itself — minutes, but standing next to it are two expense items dearer than it
 ## Checking
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.comfyui_.comfyui_gen train --help     # import+CLI, the heavy stack is lazy
-PYTHONPATH=. python3 -m clacoto.comfyui_.comfyui_collection <person's directory>   # the collection verdict
+PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_gen train --help     # import+CLI, the heavy stack is lazy
+PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_collection <person's directory>   # the collection verdict
 curl -s <farm>/system_stats | head -c 200                # the farm is alive and what is free
 ```

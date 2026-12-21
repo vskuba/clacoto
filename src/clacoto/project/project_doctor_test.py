@@ -169,9 +169,9 @@ def test_cli_runs_shadow_check_even_declared(project, tmp_path, monkeypatch, cap
     import clacoto.project.project_doctor as project_doctor
     proj, lay = _shadow_floors(tmp_path)
     monkeypatch.setattr(project_doctor, 'clacoto_tool_dirs', lambda root: [proj])
-    import clacoto_path
-    monkeypatch.setattr(clacoto_path, 'clacoto_path_layer_root', lambda *a, **kw: lay)
-    monkeypatch.setattr(clacoto_path, 'clacoto_path_topic_dirs', lambda *a, **kw: [])
+    import clacoto_tools.path
+    monkeypatch.setattr(clacoto_tools.path, 'clacoto_path_layer_root', lambda *a, **kw: lay)
+    monkeypatch.setattr(clacoto_tools.path, 'clacoto_path_topic_dirs', lambda *a, **kw: [])
 
     assert _main(['--root', str(project), '--only', 'shadow']) == 1   # jira_branches is hidden
     (lay / 'jira_' / 'jira_branches.py').unlink()
@@ -193,8 +193,8 @@ def _shadow_floors(tmp_path):
 
 def _stub_roots(monkeypatch, lay):
     """The layer in the check's eyes — one floor, the tmp one: no live repository is scanned."""
-    import clacoto_path
+    import clacoto_tools.path
     import clacoto.project.project_doctor as project_doctor
     monkeypatch.setattr(project_doctor, 'clacoto_tool_dirs', lambda root: [])
-    monkeypatch.setattr(clacoto_path, 'clacoto_path_layer_root', lambda *a, **kw: lay)
-    monkeypatch.setattr(clacoto_path, 'clacoto_path_topic_dirs', lambda *a, **kw: [str(lay)])
+    monkeypatch.setattr(clacoto_tools.path, 'clacoto_path_layer_root', lambda *a, **kw: lay)
+    monkeypatch.setattr(clacoto_tools.path, 'clacoto_path_topic_dirs', lambda *a, **kw: [str(lay)])

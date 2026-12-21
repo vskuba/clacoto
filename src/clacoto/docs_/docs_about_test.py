@@ -273,7 +273,7 @@ def test_regenerate_mirrors_the_about_page_into_the_package(tmp_path):
 
 def test_committed_packaged_copy_matches_the_checkout_page():
     """The committed wheel copy is byte-identical to the generated page — the drift guard."""
-    from clacoto.config_.config_root import config_root_layer_checkout
+    from clacoto_tools.config_.config_root import config_root_layer_checkout
     root = config_root_layer_checkout(da.__file__)
     assert root is not None, 'this test runs in the checkout'
     assert (root / da.DOCS_ABOUT_PACKAGED).read_bytes() == (root / da.DOCS_ABOUT_PAGE).read_bytes()

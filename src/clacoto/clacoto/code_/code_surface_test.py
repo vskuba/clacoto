@@ -3,7 +3,7 @@
 Search: code_surface tests, frozen surface guard fixtures, private phantom unfrozen tests.
 
 The guard judges imports against the real tree of the base it ships in, so these fixtures
-name real modules — `clacoto.clacoto.clacoto_api` for a frozen core name, `clacoto.file_.file_walk`
+name real modules — `clacoto.clacoto.clacoto_api` for a frozen core name, `clacoto_tools.file_.file_walk`
 for a universal tool — and write the files under `tmp_path`. No fake base layout is pinned here.
 The stop/look split against git mirrors `code_eco_test`: a committed import is debt, one written
 now stops.
@@ -24,7 +24,7 @@ def test_surface_frozen_core_names_pass(tmp_path):
 
 def test_surface_universal_public_name_passes(tmp_path):
     """A public name of a universal tool package is surface without a freeze."""
-    _surface_file(tmp_path, 'src/app.py', 'from clacoto.file_.file_walk import file_walk\n')
+    _surface_file(tmp_path, 'src/app.py', 'from clacoto_tools.file_.file_walk import file_walk\n')
     assert code_surface.code_surface_findings(tmp_path) == []
 
 
@@ -73,14 +73,14 @@ def test_surface_unfrozen_core_name_is_flagged(tmp_path):
     assert 'CLACOTO_API_NAMES' in found[0]['what']
 
 
-def test_surface_clacoto_path_names_judged_as_core(tmp_path):
-    """The top-level bootstrap is core: its frozen name passes, a private one is internals."""
+def test_surface_tools_path_names_judged_as_tools(tmp_path):
+    """The moved bootstrap lives on the tools root: its public name passes, a private one is internals."""
     _surface_file(tmp_path, 'src/app.py',
-                  'from clacoto_path import clacoto_path_bootstrap\n'
-                  'from clacoto_path import _bootstrap_internals\n')
+                  'from clacoto_tools.path import clacoto_path_bootstrap\n'
+                  'from clacoto_tools.path import _bootstrap_internals\n')
     found = code_surface.code_surface_findings(tmp_path)
     assert [(one['kind'], one['name']) for one in found] == \
-        [('private', 'clacoto_path:_bootstrap_internals')]
+        [('private', 'clacoto_tools.path:_bootstrap_internals')]
 
 
 def test_surface_sibling_extension_is_out_of_scope(tmp_path):
@@ -123,7 +123,7 @@ def test_surface_committed_production_stops_committed_test_line_looks(tmp_path):
     _surface_git(tmp_path, 'commit', '-q', '-m', 'base')
     spot = tmp_path / 'src' / 'app_test.py'
     spot.write_text(spot.read_text(encoding='utf-8') +
-                    'from clacoto.file_.file_walk import _walk_junk_inside\n', encoding='utf-8')
+                    'from clacoto_tools.file_.file_walk import _walk_junk_inside\n', encoding='utf-8')
     found = code_surface.code_surface_findings(tmp_path)
     by_place = {(one['file'].rsplit('/src/', 1)[-1], one['line'], one['level'])
                 for one in found}

@@ -146,6 +146,7 @@ def test_map_skips_test_modules_and_non_namespace_files(tmp_path, monkeypatch):
     from clacoto.tool_ import tool_find_roots as roots_mod
     monkeypatch.setattr('clacoto.clacoto.clacoto_versions.clacoto_tools_state',
                         lambda: {'source': 'missing', 'version': ''})
+    monkeypatch.setattr(roots_mod, 'tool_collections', lambda: [])
     roots_mod.tool_find_roots_tools_layer.cache_clear()
     base = tmp_path / 'core'
     _put(base / 'ns_/ns_tool.py', 'def ns_tool(x):\n    """A tool."""\n')

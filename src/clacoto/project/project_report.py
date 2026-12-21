@@ -254,7 +254,7 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
                 copied[str(shot)] = target
             marks = [m for m in step.arrows if str(m.get('shot', '')) == str(shot)]
             if marks and str(shot) not in rendered_shots:
-                from clacoto.image_.image_arrow import image_arrows
+                from clacoto_tools.image_.image_arrow import image_arrows
                 for m in marks:
                     if not m.get('box'):
                         raise ValueError(f'the arrow on the shot {shot!r} has no box [x, y, w, h]')
@@ -267,12 +267,12 @@ def project_report_render(spec, out_dir: str, formats=('md', 'pdf')) -> dict:
     got = {'dir': str(out), 'md': str(md_path), 'pdf': '',
            'shots': [str(p) for p in sorted(copied.values())]}
     if 'pdf' in formats:
-        from clacoto.pdf_.pdf_ import pdf_chrome
+        from clacoto_tools.pdf_.pdf_ import pdf_chrome
         if pdf_chrome() is None:
             print('⚠ chrome for printing was not found — no pdf assembled, markdown is ready',
                   file=sys.stderr)
         else:
-            from clacoto.pdf_.pdf_report import pdf_report_build, pdf_report_summary
+            from clacoto_tools.pdf_.pdf_report import pdf_report_build, pdf_report_summary
             built = pdf_report_build(str(out), str(out / 'report.pdf'))
             got['pdf'], got['pdf_ok'] = built['pdf'], built['ok']
             got['pdf_summary'] = pdf_report_summary(built)

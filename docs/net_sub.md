@@ -22,7 +22,7 @@ new,demo,beta,www`); pass your own `words`. Wildcard — most probes matched the
 apex; two or three matches (www+cdn on the same front) do not count as a zone.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.net_.net_sub example.net --words shop,test,demo
+PYTHONPATH=. python3 -m clacoto_tools.net_.net_sub example.net --words shop,test,demo
 ```
 
 ⚠ A resolvable name is not a host: judge by the IP, not by the record. ⚠ In a

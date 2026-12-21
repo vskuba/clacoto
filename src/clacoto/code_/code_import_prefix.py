@@ -6,7 +6,7 @@ codemod import statements, patch target strings to the new module address.
 
 The layer's packages move from `tools/<topic>/<pkg>/` to `src/clacoto/<pkg>/`;
 every consumer of the old short names (`from mysql_.mysql_ import …`) must start
-saying `from clacoto.mysql_.mysql_ import …`. This tool does that rewrite over a
+saying `from clacoto_tools.mysql_.mysql_ import …`. This tool does that rewrite over a
 tree — the same codemod later runs over the projects:
 
     python3 -m code_.code_import_prefix src hooks scripts --names-dir src/clacoto
@@ -41,16 +41,22 @@ quote styles survive; only the named tokens change.
 import argparse
 import ast
 import re
+import os
 import sys
 from pathlib import Path
 
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays the layer floors on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
 
 # A dotted module address in a string: name parts only, at least one dot.
 CODE_IMPORT_PREFIX_DOTTED = re.compile(r'^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$')

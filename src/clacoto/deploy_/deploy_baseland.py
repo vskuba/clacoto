@@ -40,9 +40,9 @@ import tempfile
 
 from pathlib import Path
 
-from clacoto.config_.config_root import config_root_layer_checkout, config_root_main_root
-from clacoto.git_.git_command import git_command_run
-from clacoto.git_.git_ref import git_ref_default_branch, git_ref_rev_parse
+from clacoto_tools.config_.config_root import config_root_layer_checkout, config_root_main_root
+from clacoto_tools.git_.git_command import git_command_run
+from clacoto_tools.git_.git_ref import git_ref_default_branch, git_ref_rev_parse
 
 # The profile keys an extension uses to declare its base dependency and optionally its checkout.
 DEPLOY_BASELAND_PROFILE = '.clacoto/dsh.json'

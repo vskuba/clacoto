@@ -16,11 +16,17 @@ import os
 import sys
 
 _here = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+# The core is a regular package under the checkout's src floor; the installed tools package sits
+# on sys.path on its own. The base root stays the explicit layer root for the path helpers.
+_floors = [os.path.join(_here, name) for name in ('src', 'hooks', 'scripts')]
+for _floor in reversed(_floors):
+    if os.path.isdir(_floor) and _floor not in sys.path:
+        sys.path.insert(0, _floor)
 # The tools bootstrap may live in an installed wheel; the base checkout still owns its floors.
 os.environ.setdefault('CLACOTO_PATH_ROOT', _here)
 
 try:
-    import clacoto_path  # noqa: F401  — lays out the layers itself on import
+    import clacoto_tools.path  # noqa: F401  — the tools bootstrap; the base root is explicit
 except Exception:
     pass
 else:

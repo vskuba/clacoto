@@ -93,7 +93,7 @@ setting, so a plugin-mode install catches its answers without a Settings edit. T
 any cwd); the one name resolver `clacoto_extensions.clacoto_extensions_cli_names` hands them to
 the Bash run detector (`tool_.tool_usage_bash`) and the stats origin split, so a plugin CLI run
 called from Bash is counted as that plugin's tool run. Only
-ENABLED installed plugins are read (the `clacoto_path` settings decision, the same one the plugin
+ENABLED installed plugins are read (the `clacoto_tools.path` settings decision, the same one the plugin
 floors use). Entry points win a duplicate section id; the sidecar fills what they cannot see.
 
 Every normalized registration carries a `plugin` — the distribution name it was discovered under

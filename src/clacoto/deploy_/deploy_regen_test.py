@@ -14,13 +14,13 @@ import sys
 
 from pathlib import Path
 
-from clacoto.config_.config_env import config_env_page
+from clacoto_tools.config_.config_env import config_env_page
 from clacoto.deploy_ import deploy_regen as _regen_mod
 from clacoto.deploy_.deploy_regen import (deploy_regen_conflicts,
                                           deploy_regen_pages_and_blocks)
 from clacoto.docs_.docs_about import DOCS_ABOUT_PACKAGED, DOCS_ABOUT_PAGE
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
-from clacoto.git_ import git_pick as m
+from clacoto_tools.git_ import git_pick as m
 
 
 def test_about_glance_conflict_regenerates_and_the_pick_lands(tmp_path):
@@ -119,7 +119,7 @@ def test_alias_page_conflict_regenerates_from_the_merged_tree(tmp_path):
     in the generated alias page alone. The page must be re-rendered from the MERGED registry
     (the worktree's own code), not the pre-merge running layer — the drift the loop hit twice.
 
-    The synthetic repo carries the real bootstrap (`clacoto_path.py` + `sitecustomize.py`) and
+    The synthetic repo carries the real bootstrap (`clacoto_tools.path.py` + `sitecustomize.py`) and
     the real registry module as a REGULAR package, so the startup path layout runs exactly as in
     a live integrate: with a running-layer `src` left on the path it shadows the worktree's and
     the generator renders the wrong (pre-merge) page.
@@ -285,7 +285,7 @@ def _git(cwd, *args, check=True) -> str:
 def _alias_layer_repo(tmp_path) -> Path:
     """A synthetic repo carrying the REAL bootstrap and alias registry as a regular package.
 
-    Copies `clacoto_path.py` + `sitecustomize.py` (the startup path layout that reorders
+    Copies `clacoto_tools.path.py` + `sitecustomize.py` (the startup path layout that reorders
     `sys.path`) and the real `clacoto.clacoto.clacoto_alias` + `config_env` with their package
     `__init__.py` files, so the generator subprocess imports the worktree's own registry exactly
     as in a live integrate. The base alias page is rendered from that registry and committed.
@@ -293,9 +293,9 @@ def _alias_layer_repo(tmp_path) -> Path:
     layer = Path(_regen_mod.__file__).resolve().parents[3]
     repo = _repo(tmp_path)
     tools_path = Path(find_spec('clacoto_path').origin)
-    tools_env = Path(find_spec('clacoto.config_.config_env').origin)
+    tools_env = Path(find_spec('clacoto_tools.config_.config_env').origin)
     for rel, source in (
-            ('clacoto_path.py', tools_path),
+            ('clacoto_tools.path.py', tools_path),
             ('sitecustomize.py', layer / 'sitecustomize.py'),
             ('src/clacoto/clacoto/clacoto_alias.py', layer / 'src/clacoto/clacoto/clacoto_alias.py'),
             ('src/clacoto/clacoto/clacoto_alias_path.py',

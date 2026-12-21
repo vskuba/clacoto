@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-import clacoto.opensearch_.opensearch_ as os_module
+import clacoto_tools.opensearch_.opensearch_ as os_module
 from clacoto.project.project_logs import (LogSource, _main, project_logs_curl_cookie,
                                    project_logs_search, project_logs_sources)
 from clacoto.project.project_env import EnvRegistry

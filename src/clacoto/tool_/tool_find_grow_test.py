@@ -51,6 +51,8 @@ def test_propose_none_when_ranking_unchanged(tmp_path, monkeypatch):
     from clacoto.tool_ import tool_find_roots as roots_mod
     monkeypatch.setattr('clacoto.clacoto.clacoto_versions.clacoto_tools_state',
                         lambda: {'source': 'missing', 'version': ''})
+    monkeypatch.setattr(roots_mod, 'tool_collections', lambda: [])
+    monkeypatch.setattr(roots_mod, 'tool_collections_by_name', lambda name: None)
     roots_mod.tool_find_roots_tools_layer.cache_clear()
     (tmp_path / 'ns_').mkdir()
     (tmp_path / 'ns_' / 'a.py').write_text(

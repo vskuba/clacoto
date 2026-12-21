@@ -25,7 +25,7 @@ import pytest
 from clacoto.clacoto import clacoto_tests_seam as seam
 from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_DIR_ENV, CLACOTO_JOURNAL_FILE_ENV,
                                              CLACOTO_JOURNAL_OFF_ENV)
-from clacoto.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
+from clacoto_tools.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
                                         TOOL_USAGE_SESSION_ENV, TOOL_USAGE_SYNTHETIC_ENV)
 
 SRC = Path(__file__).resolve().parents[2]
@@ -155,11 +155,11 @@ def test_sandboxed_suite_events_reach_the_launch_journal(tmp_path, monkeypatch):
 
     Search: sandboxed suite events relayed to the launch journal, ephemeral home not swallowed.
     """
-    from clacoto.tests_ import tests_sandbox as sandbox  # noqa: PLC0415
+    from clacoto_tools.tests_ import tests_sandbox as sandbox  # noqa: PLC0415
     launch = Path(tempfile.mkdtemp(prefix='clacoto-relay-launch-'))
     proj = launch / 'proj'
     proj.mkdir()
-    (proj / 'conftest.py').write_text("pytest_plugins = ['clacoto.tests_.tests_isolation']\n",
+    (proj / 'conftest.py').write_text("pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n",
                                     encoding='utf-8')
     (proj / 'test_x.py').write_text('def test_a():\n    assert True\n', encoding='utf-8')
     journal = tmp_path / 'events.jsonl'
@@ -311,7 +311,7 @@ def test_the_catalog_memo_survives_the_real_reset(monkeypatch, request):
     checkout is the same for every test and pays its walk once per worker.
     """
     import clacoto.tool_.tool_catalog as tc
-    from clacoto.tests_ import tests_isolation
+    from clacoto_tools.tests_ import tests_isolation
     basetemp = tests_isolation.tests_isolation_basetemp(request)
     assert basetemp.endswith(os.sep) and Path(basetemp).is_dir()
 

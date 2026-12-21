@@ -118,7 +118,7 @@ with its values (`| Args: (...)`), and through them leaves everything the machin
 authorizes with — an account password on a foreign site, a set of cookies after
 sign-in, a password inside JSON settings, a connection string to a proxy.
 
-`src/clacoto/mysql_/mysql_log.py` takes care of this, and it is enabled in both
+`clacoto_tools/mysql_/mysql_log.py` takes care of this, and it is enabled in both
 cursors of `mysql_.py` — calling it separately is not needed. The secret is
 recognized two ways at once:
 
@@ -140,7 +140,7 @@ one glance. The length is not shown: it is itself a hint to the one guessing.
 This does not weaken the protection, content secrets are caught anyway.
 
 ⚠ **The trimming rules live apart from the database log** — in
-`src/clacoto/logging_/logging_secret.py`, and they can be called from anywhere. It
+`clacoto_tools/logging_/logging_secret.py`, and they can be called from anywhere. It
 is done this way because text goes outward not only from it: the body of a foreign
 site's refusal also goes into the log and can also carry a password (`ExampleAi`, the
 "Requests" tab). A second copy of these regular expressions would diverge from the
@@ -176,7 +176,7 @@ database" **not at all**: thousands of rows a minute, they are identical, and yo
 cannot sum them with your eyes. Measured on a live server: a worker wrote 6832 rows
 a minute, of them 6809 — this printing.
 
-`src/clacoto/mysql_/mysql_watch.py` answers it — the same queries, but **summed**:
+`clacoto_tools/mysql_/mysql_watch.py` answers it — the same queries, but **summed**:
 
 ```python
 from mysql_.mysql_watch import mysql_watch_on, mysql_watch_drain

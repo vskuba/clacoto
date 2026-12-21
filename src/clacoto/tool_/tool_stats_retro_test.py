@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_set
 import clacoto.tool_.tool_stats_retro as rs
 
 _ROOT = '/srv/work/proj-a'

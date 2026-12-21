@@ -35,7 +35,7 @@ every deploy, and it is needed exactly every time.
 | `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
 | `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/ecosystem.md` §1.1 rule 9, §3.6); `look` is existing debt, `stop` is a new line |
 | `surface`     | `code_surface`      | an import of the base off its public face — a private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` (`docs/ecosystem.md` §8, guard iii); `look` is existing debt, `stop` is a new line |
-| `tools_face`  | installed `clacoto_tools_api` | a production core import of a universal name/module absent from the frozen tools face, or a face removal without a major bump |
+| `tools_face`  | installed `clacoto_tools.api` | a production core import of a universal name/module absent from the frozen tools face, or a face removal without a major bump |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
 | `collate`     | `mysql_collate_risks` | different collations in prod and locally — failure on prod |
@@ -121,20 +121,25 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.file_.file_walk import file_walk
+from clacoto_tools.file_.file_walk import file_walk
 from clacoto.code_.code_lint import code_lint
 from clacoto.clacoto.code_.code_deps import code_deps_is_test, code_deps_layers
 from clacoto.clacoto.code_.code_deps_graph import CODE_DEPS_CORE
 from clacoto.clacoto.code_.code_eco import code_eco_reverse
 from clacoto.clacoto.code_.code_channel import code_channel_findings
 from clacoto.clacoto.code_.code_surface import code_surface_findings
-from clacoto.js_.js_check import js_check
-from clacoto.mysql_.migration.mysql_migration_check import mysql_migration_check_check
-from clacoto.mysql_.mysql_collate import mysql_collate_risks
-from clacoto.page_.page_wire import page_wire_check
+from clacoto_tools.js_.js_check import js_check
+from clacoto_tools.mysql_.migration.mysql_migration_check import mysql_migration_check_check
+from clacoto_tools.mysql_.mysql_collate import mysql_collate_risks
+from clacoto_tools.page_.page_wire import page_wire_check
 from clacoto.code_.code_dead import CODE_DEAD_GONE, code_dead
 from clacoto.tool_.tool_instead import tool_instead
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
@@ -158,17 +163,17 @@ from clacoto.deploy_.deploy_conflict import deploy_conflict_findings
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_word_hits,
                                         code_private_words)
-from clacoto.config_.config_env import CONFIG_ENV_VARS, config_env_page_drift
-from clacoto.config_.config_root import config_root_git, config_root_main_root
+from clacoto_tools.config_.config_env import CONFIG_ENV_VARS, config_env_page_drift
+from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 from clacoto.clacoto.clacoto_alias import (clacoto_alias_expired, clacoto_alias_of,
                                            clacoto_alias_page_drift, clacoto_alias_rows,
                                            clacoto_alias_sites)
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append, clacoto_journal_load
 from clacoto.docs_.docs_blocks import (docs_blocks_drift, docs_blocks_layer_dir,
                                        docs_blocks_prose_numbers)
-from clacoto.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
-from clacoto.git_.git_commit import git_commit_ahead, git_commit_shape
-from clacoto.git_.git_ref import git_ref_branch, git_ref_exists
+from clacoto_tools.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
+from clacoto_tools.git_.git_commit import git_commit_ahead, git_commit_shape
+from clacoto_tools.git_.git_ref import git_ref_branch, git_ref_exists
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR,
                                project_code_packages, project_is_clacoto)
@@ -782,8 +787,8 @@ def _alias_where_path(base: Path, where: str):
     """Resolve a row's `where` (`package/module.py:line`) to a file.
 
     Core rows live under `base`, tools-owned rows live in the installed `clacoto-tools`
-    distribution (`clacoto_path.py` at the site root, universal packages under its `clacoto/`
-    slice). The row still names the one file that owns the alias, wherever that file now ships.
+    distribution (`clacoto_tools/path.py` and the universal packages under `clacoto_tools/`).
+    The row still names the one file that owns the alias, wherever that file now ships.
 
     Returns the Path when the file exists and the line (if given) is within it; None otherwise.
     """
@@ -792,13 +797,13 @@ def _alias_where_path(base: Path, where: str):
     spots = [base / rel, base / 'src' / 'clacoto' / rel]
     try:
         import importlib.util
-        spec = importlib.util.find_spec('clacoto_path')
-        tools_root = Path(spec.origin).parent if spec and spec.origin else None
+        spec = importlib.util.find_spec('clacoto_tools.path')
+        tools_pkg = Path(spec.origin).parent if spec and spec.origin else None
+        tools_root = tools_pkg.parent if tools_pkg else None
     except Exception:  # noqa: BLE001 — a missing tools distribution leaves only core rows
-        tools_root = None
-    if tools_root is not None:
-        spots += [tools_root / rel, tools_root / 'clacoto' / rel,
-                  tools_root / 'src' / 'clacoto' / rel]
+        tools_pkg = tools_root = None
+    if tools_pkg is not None:
+        spots += [tools_pkg / rel, tools_root / rel, tools_root / 'src' / 'clacoto' / rel]
     for spot in spots:
         if spot.is_file():
             if line:
@@ -849,12 +854,12 @@ def _check_isolation(base: Path, going) -> list[dict]:
     return tests_isolation_adopt_drift(base)
 
 
-_TOOLS_FACE_FILE = 'clacoto_tools_api.py'
+_TOOLS_FACE_FILE = 'clacoto_tools/api.py'
 _TOOLS_FACE_SEQ_NAMES = ('CLACOTO_TOOLS_API_NAMES', 'CLACOTO_TOOLS_API_MODULES')
 
 
 def _tools_face_decl(text: str):
-    """Parse the frozen tools face declarations from `clacoto_tools_api.py` with `ast`.
+    """Parse the frozen tools face declarations from `clacoto_tools.api.py` with `ast`.
 
     Returns `{'major', 'names', 'modules'}` or None when the declarations are absent or
     unreadable. The file is data to this check, never imported.
@@ -930,7 +935,7 @@ def _tools_face_is_universal(module: str) -> bool:
     """Whether a canonical module address belongs to the universal side."""
     if module == 'clacoto_path' or module.startswith('clacoto_path.'):
         return True
-    if module == 'clacoto_tools_api' or module.startswith('clacoto_tools_api.'):
+    if module == 'clacoto_tools' or module.startswith('clacoto_tools.'):
         return True
     if module.startswith('clacoto.'):
         parts = module.split('.')
@@ -971,13 +976,15 @@ def _tools_face_refs(path: Path, base: Path, fold, universal_heads: set, known_m
             return ''
         if module == 'clacoto_path' or module.startswith('clacoto_path.'):
             return module
-        if module == 'clacoto_tools_api' or module.startswith('clacoto_tools_api.'):
+        if module == 'clacoto_tools' or module.startswith('clacoto_tools.'):
             return module
         folded = fold(module)
         if folded.startswith('clacoto.'):
             return folded
         head = folded.split('.')[0]
-        if head in universal_heads or head in core_heads:
+        if head in universal_heads:
+            return 'clacoto_tools.' + folded
+        if head in core_heads:
             return 'clacoto.' + folded
         return ''
 
@@ -1043,15 +1050,18 @@ def _tools_face_refs(path: Path, base: Path, fold, universal_heads: set, known_m
                         module, rest = 'clacoto_path', chain[1:]
             if module and rest:
                 add(node.lineno, module, [rest[0]], 'attr')
-    return [one for one in out if _tools_face_is_universal(one['module'])]
+    return [one for one in out
+            if _tools_face_is_universal(one['module'])
+            or (one['module'] == 'clacoto'
+                and any(name in universal_heads for name in one['names']))]
 
 
 def _check_tools_face(base: Path, going) -> list[dict]:
     """The frozen tools face: core reaches the universal side only at its public names.
 
     After the split the face ships in the installed `clacoto-tools` distribution, so the
-    declarations are read from the installed `clacoto_tools_api` module (its spec origin),
-    never from a file in the base tree. A checkout carrying a local `clacoto_tools_api.py`
+    declarations are read from the installed `clacoto_tools.api` module (its spec origin),
+    never from a file in the base tree. A checkout carrying a local `clacoto_tools.api.py`
     (the combined layout and the packaging test fixtures) is read directly. A missing face
     or a missing tools distribution is `stop` — it must not hide an unresolved dependency.
 
@@ -1070,13 +1080,13 @@ def _check_tools_face(base: Path, going) -> list[dict]:
     else:
         try:
             import importlib.util
-            spec = importlib.util.find_spec('clacoto_tools_api')
+            spec = importlib.util.find_spec('clacoto_tools.api')
         except Exception:  # noqa: BLE001 — a broken path finder is a missing face
             spec = None
         if spec is None or not spec.origin:
             return [{'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
                      'where': 'clacoto-tools',
-                     'what': 'clacoto_tools_api is not importable — install clacoto-tools>=1.0,<2'}]
+                     'what': 'clacoto_tools.api is not importable — install clacoto-tools>=1.0,<2'}]
         face_path = Path(spec.origin)
         face_text = face_path.read_text(encoding='utf-8')
     now = _tools_face_decl(face_text)
@@ -1124,9 +1134,9 @@ def _check_tools_face(base: Path, going) -> list[dict]:
         fold = lambda name: name
     src = base / 'src' / 'clacoto'
     universal_heads = {one.split('.')[1] for one in face_modules
-                       if one.startswith('clacoto.') and len(one.split('.')) > 2}
+                       if one.startswith('clacoto_tools.') and len(one.split('.')) > 2}
     universal_heads |= {one.split(':')[0].split('.')[1] for one in face_names
-                        if one.startswith('clacoto.') and len(one.split(':')[0].split('.')) > 2}
+                        if one.startswith('clacoto_tools.') and len(one.split(':')[0].split('.')) > 2}
     if src.is_dir():
         universal_heads |= {child.name for child in src.iterdir()
                             if child.is_dir() and child.name not in (set(CODE_DEPS_CORE) | {'clacoto'})
@@ -1139,7 +1149,19 @@ def _check_tools_face(base: Path, going) -> list[dict]:
             names = ref['names']
             kind = ref['kind']
             problems = []
-            if kind == 'import':
+            old_names = ([name for name in names if name in universal_heads]
+                         if module == 'clacoto' else [])
+            old_address = (module == 'clacoto_path' or module.startswith('clacoto_path.')
+                           or (module.startswith('clacoto.')
+                               and not module.startswith('clacoto.clacoto.')
+                               and _tools_face_is_universal(module)))
+            if old_names:
+                problems.append(f'old universal address `clacoto.{old_names[0]}` — import it as '
+                                f'`clacoto_tools.{old_names[0]}` (the face is `clacoto_tools.api`)')
+            elif old_address:
+                problems.append(f'old universal address `{module}` — import it as '
+                                f'`clacoto_tools.<pkg>` (the face is `clacoto_tools.api`)')
+            elif kind == 'import':
                 if module not in face_modules:
                     problems.append(f'import of universal module `{module}` is not in '
                                     f'CLACOTO_TOOLS_API_MODULES')

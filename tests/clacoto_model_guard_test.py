@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.tests_.tests_model_guard import (
+from clacoto_tools.tests_.tests_model_guard import (
     CLACOTO_REAL_ENCODER_MARKER, CLACOTO_TESTS_NO_REAL_MODEL_ENV,
     ClacotoRealModelForbiddenError, clacoto_model_guard_active,
     clacoto_model_guard_fake_encoder)

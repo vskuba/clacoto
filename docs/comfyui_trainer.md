@@ -69,9 +69,9 @@ Farm logs come with `\r` (tqdm) and mixed with binary junk: read with
 ## Checking
 
 ```bash
-python3 -m clacoto.comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> \
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> \
        --farm-ssh <host> --farm-container <container>        # verdict "trainer intact"
-python3 -m clacoto.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh … --farm-container …
-python3 -m clacoto.comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # training
-python3 -m clacoto.comfyui_.comfyui_gen <workflow.json> …                  # a person's frame
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh … --farm-container …
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # training
+python3 -m clacoto_tools.comfyui_.comfyui_gen <workflow.json> …                  # a person's frame
 ```

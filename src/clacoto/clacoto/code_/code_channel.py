@@ -37,6 +37,7 @@ foreign wire format, a bootstrap that cannot ask yet).
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_channel . --base origin/master
 """
 import re
+import os
 import sys
 
 from pathlib import Path
@@ -47,16 +48,21 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    import clacoto_path  # noqa: F401,E402  — it lays the layer floors on the path itself
+    _root = str(Path(__file__).resolve().parents[4])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
-from clacoto.config_.config_channel import (CONFIG_CHANNEL_PATH, CONFIG_CHANNEL_PORT,
+from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto_tools.config_.config_channel import (CONFIG_CHANNEL_PATH, CONFIG_CHANNEL_PORT,
                                            CONFIG_CHANNEL_STATE_ROOTS, CONFIG_ZONE_CORE,
                                            CONFIG_ZONE_PLUGIN, CONFIG_ZONE_TOOL,
                                            config_channel_records, config_channel_foreign_names,
                                            config_channel_self_name)
-from clacoto.config_.config_env import CONFIG_ENV_MACHINE_CARRIED, config_env_known
+from clacoto_tools.config_.config_env import CONFIG_ENV_MACHINE_CARRIED, config_env_known
 from clacoto.project.project import project_code_packages
 from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.clacoto.code_.code_deps import (CODE_DEPS_LOOK, CODE_DEPS_STOP, code_deps_is_test)
@@ -244,7 +250,7 @@ def _code_channel_zone_of(one) -> str:
     (rule 2), so the classification lives here: the owner's first path word against
     `CODE_DEPS_CORE`, the mechanical mirror of the core statement in `docs/clacoto.md`.
     """
-    from clacoto.config_.config_channel import CONFIG_ZONE_PLUGIN, config_channel_owner_head
+    from clacoto_tools.config_.config_channel import CONFIG_ZONE_PLUGIN, config_channel_owner_head
     if one.repo != '<base>':
         return CONFIG_ZONE_PLUGIN
     if one.zone:
@@ -535,7 +541,7 @@ def _code_channel_env_heads(top: Path) -> set:
     rule-9 finding; `$JAVA_HOME` or `$SOME_LOOP` is not the registry's business. The heads come
     from the declared names (exact and family), the extension records and this repo's file.
     """
-    from clacoto.config_.config_env import (config_env_extension_vars, config_env_names,
+    from clacoto_tools.config_.config_env import (config_env_extension_vars, config_env_names,
                                             config_env_repo_vars)
     names = list(config_env_names())
     names += [one.name for one in config_env_extension_vars()]

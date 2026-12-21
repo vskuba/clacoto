@@ -67,7 +67,7 @@ namesake test (`<n>__test.py` → `<n>_test.py`) rename; every other file name s
 These were already bare after the migration; re-checking against
 `https://pypi.org/pypi/<name>/json` showed a real distribution owns each bare name (HTTP 200),
 so the underscore is added. The old bare short name keeps working through the alias finder
-(`config.config` → `clacoto.config_.config_`), so consumers that `import config` are unaffected.
+(`config.config` → `clacoto_tools.config_.config_`), so consumers that `import config` are unaffected.
 
 | old | new | PyPI HTTP | note |
 |---|---|---|---|
@@ -81,7 +81,7 @@ so the underscore is added. The old bare short name keeps working through the al
 
 The e2e harness is test infrastructure, so it moved under `tests_` and its files kept their
 names (`tests_e2e/tests_e2e_run.py` → `tests_/e2e/tests_e2e_run.py`), the way
-`claude_/session/claude_session_*.py` does. The new address is `clacoto.tests_.e2e.tests_e2e_run`.
+`claude_/session/claude_session_*.py` does. The new address is `clacoto_tools.tests_.e2e.tests_e2e_run`.
 The old spellings keep answering through the alias finder — `CLACOTO_PATH_RENAMED` maps
 `tests_e2e` → `tests_.e2e`, so both `tests_e2e.tests_e2e_run` and
 `clacoto.tests_e2e.tests_e2e_run` alias the same module object. A consumer's `tests_e2e/`

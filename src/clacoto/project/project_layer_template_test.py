@@ -138,7 +138,7 @@ def test_write_then_drift_is_clean_and_an_edit_is_a_finding(tmp_path, capsys):
 def test_conftest_skeleton_keeps_the_guards():
     """The generated conftest carries the floors-first floor, the isolation and the fail-closed guard."""
     text = template.project_layer_template_render(**_PARAMS)['conftest.py']
-    assert "pytest_plugins = ['clacoto.tests_.tests_isolation']" in text
+    assert "pytest_plugins = ['clacoto_tools.tests_.tests_isolation']" in text
     assert 'refusing to run on the real HOME' in text
     assert "'src'" in text
     assert '_base = demo_layer_setup(start=_REPO, env_root=os.environ.get(' in text

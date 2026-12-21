@@ -20,7 +20,7 @@ import re
 import sys
 from pathlib import Path
 
-from clacoto.file_.file_walk import file_walk
+from clacoto_tools.file_.file_walk import file_walk
 from clacoto.project.project import project_code_packages, project_is_layer_dir
 from clacoto.clacoto.code_.code_deps import (CODE_DEPS_LOOK, CODE_DEPS_STOP,
                                              CODE_DEPS_SKIP, _allow_entry, _diff_lines,

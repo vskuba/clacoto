@@ -2,7 +2,7 @@
 
 > The chat of many sites runs over socket.io, and a Chromium tab is kept alive for the sake of three events.
 > The protocol is text frames over a websocket, and a client for it is a hundred and fifty lines.
-> The module — `src/clacoto/socketio_/socketio_v2.py`.
+> The module — `clacoto_tools/socketio_/socketio_v2.py`.
 
 ## 1. How to call
 

@@ -46,6 +46,7 @@ import difflib
 import json
 import re
 import subprocess
+import os
 import sys
 
 from pathlib import Path
@@ -53,12 +54,17 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
 from clacoto.deploy_.deploy_profile import (deploy_profile_command, deploy_profile_env,
                                            deploy_profile_fill_token)
-from clacoto.git_.git_command import git_command_ask, git_command_run
+from clacoto_tools.git_.git_command import git_command_ask, git_command_run
 
 # The files carrying the shared counters, repo-relative, and the constants each declares.
 DEPLOY_COUNTERS_API_FILE = 'src/clacoto/clacoto/clacoto_api.py'

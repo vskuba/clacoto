@@ -97,7 +97,7 @@ def outcome_match_similarity() -> float:
     export), and a value ≤ 0 switches meaning matching off — `outcome_match_best` then answers
     None without encoding anything.
     """
-    from clacoto.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
+    from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
     return float(config_setting_get('memory.similarity',
                                     default=OUTCOME_MATCH_SIMILARITY_DEFAULT))
 
@@ -443,7 +443,7 @@ def _resolve_encoder(encoder):
 
 def _pool_uses_disk(enc) -> bool:
     """Only the shared client's vectors persist to disk: a test encoder and the model guard stay in memory."""
-    from clacoto.tests_.tests_model_guard import clacoto_model_guard_active
+    from clacoto_tools.tests_.tests_model_guard import clacoto_model_guard_active
     if clacoto_model_guard_active():
         return False
     from clacoto.tool_.tool_semantic_encoder import tool_semantic_encoder_encode

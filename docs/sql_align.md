@@ -33,7 +33,7 @@ the saver writes five columns into — not a divergence.
 ## 4. CLI
 
 ```bash
-python3 -m clacoto.sql_.sql_align [root] [--table name]     # exit 1 — there are divergences
+python3 -m clacoto_tools.sql_.sql_align [root] [--table name]     # exit 1 — there are divergences
 ```
 
 ## Pitfalls

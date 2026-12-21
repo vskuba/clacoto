@@ -52,7 +52,7 @@ and further it matters which of the two roots to ask (see § 4 and Pitfalls № 
 | a module or tests | `project_run.py -m <module> [args]` | the module's entry point in the project's environment |
 | long code | `project_run.py -` | the text from the standard input: the shell's quotes do not participate |
 | a run from your own code | `project_run_python(...)` | returns the exit code, not the text |
-| need the container's environment: its interpreter, paths, variables | `python3 -m clacoto.docker_.docker_compose <svc> -` | the answer is taken on the spot of the battle, not on a host with dragged addresses, like `project_probe`'s |
+| need the container's environment: its interpreter, paths, variables | `python3 -m clacoto_tools.docker_.docker_compose <svc> -` | the answer is taken on the spot of the battle, not on a host with dragged addresses, like `project_probe`'s |
 
 The timeout is on **by default**, not by request: a one-off run that hung would otherwise
 hold the caller forever. The process killed by timeout gives code `124` — the same as the
@@ -98,7 +98,7 @@ echo 'print(1)' | python <shared layer>/project_/project_run.py -
 The output is not intercepted: the child process writes straight into the same stream, so a long
 run is visible as it goes, not one sheet at the end.
 
-### `mysql_host` — the database address (file `src/clacoto/mysql_/mysql_host.py`)
+### `mysql_host` — the database address (file `clacoto_tools/mysql_/mysql_host.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -114,7 +114,7 @@ The `root` argument aims the same functions at a **neighboring checkout**: the a
 are taken from its `.env` (via `config_setting`), the container is searched by its directory. Without it
 the habit of "glancing into the neighbor's database" stays `docker exec <neighbor> mysql -p…` with the password in `ps`.
 
-### `mysql_query` — the query (file `src/clacoto/mysql_/mysql_query.py`)
+### `mysql_query` — the query (file `clacoto_tools/mysql_/mysql_query.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -153,7 +153,7 @@ they are not on the command line, and in the process list they are not visible. 
 without `--write` is rejected before the connection: a one-off run by its nature is made in a hurry,
 and a typo in it costs more than an extra word in the command.
 
-### `compose_x` — a command to a container (file `src/clacoto/docker_/compose_x.py`)
+### `compose_x` — a command to a container (file `clacoto_tools/docker_/compose_x.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -177,7 +177,7 @@ it hangs not one call, but the whole cycle that calls the container round and ro
 because of this — that is intended; whoever needs the old "always 0"
 reads `code` from the JSON.
 
-### `docker_compose_python` — code inside the container (file `src/clacoto/docker_/docker_compose.py`)
+### `docker_compose_python` — code inside the container (file `clacoto_tools/docker_/docker_compose.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -196,7 +196,7 @@ is constant: the piece's line + 5, not floating from version to version.
 arrive as strings; but the piece's local names from `return` are visible only if they are
 returned as a dictionary.
 
-### `docker_compose_restart_wait` / `docker_compose_logs_grep` (file `src/clacoto/docker_/docker_compose_ops.py`)
+### `docker_compose_restart_wait` / `docker_compose_logs_grep` (file `clacoto_tools/docker_/docker_compose_ops.py`)
 
 | Function | Contract |
 |---------|----------|
@@ -210,7 +210,7 @@ a container that fell at the start after a second of life will stay running on
 eyes. For services without readiness — grep the log after the restart with the same
 `logs_grep`.
 
-### The eyes-on edit and the line under a watch (`src/clacoto/docker_/docker_echo.py`, `src/clacoto/state_/state_watch.py`)
+### The eyes-on edit and the line under a watch (`clacoto_tools/docker_/docker_echo.py`, `clacoto_tools/state_/state_watch.py`)
 
 | Function | Contract |
 |---------|----------|

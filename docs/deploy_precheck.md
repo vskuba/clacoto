@@ -28,7 +28,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; a production reach is `stop` always (the universal side stays free of core reaches), a test reach stays `look` |
 | `eco` | `code_eco` | stop/look | the base naming a graduated extension — the reverse rule (`ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
 | `channels` | `code_channel` | stop/look | rule 9 on literals — a path or port of another owner hard-coded in code (the ledger `config_channel`: base rows, env defaults, a repo's `.clacoto/env.json`, installed plugins), an env read no registry declares in the shell/web the lint does not parse; `look` is existing debt, `stop` is a new line (`ecosystem.md` §3.6) |
-| `tools_face` | `clacoto_tools_api` | stop/look | a production core import of a universal name/module absent from the frozen tools face, or a face entry removed without a major bump; a test import is `look` |
+| `tools_face` | `clacoto_tools.api` | stop/look | a production core import of a universal name/module absent from the frozen tools face, or a face entry removed without a major bump; a test import is `look` |
 | `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
 | `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |
 | `collate` | `mysql_collate_risks` | watch | different collations on prod and locally |

@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 from clacoto.clacoto.code_ import code_channel
-from clacoto.config_.config_channel import (CONFIG_CHANNEL_PATH, CONFIG_CHANNEL_PORT,
+from clacoto_tools.config_.config_channel import (CONFIG_CHANNEL_PATH, CONFIG_CHANNEL_PORT,
                                             CONFIG_ZONE_CORE, CONFIG_ZONE_PLUGIN,
                                             CONFIG_ZONE_TOOL, ConfigChannel)
 

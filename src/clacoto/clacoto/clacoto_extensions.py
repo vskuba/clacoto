@@ -189,7 +189,7 @@ def clacoto_extensions_usage_signal_providers() -> list:
             seen_refs.add(ref)
             rows.append({'name': name or ref, 'mode': 'plugin sidecar', 'ref': ref,
                          'call': call, 'error': error})
-    except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_path)
+    except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_tools.path)
         pass
     return rows
 
@@ -385,7 +385,7 @@ def clacoto_plugin_floor_dirs(home=None) -> list:
     Search: enabled plugin floor directories, plugin floors on the path, plugin-mode roots.
 
     The core asks for these when it needs the enabled plugin floors (shadow checks, path roots);
-    a disabled plugin gives no floor here. The universal `clacoto_path` knows no plugins.
+    a disabled plugin gives no floor here. The universal `clacoto_tools.path` knows no plugins.
     """
     return [floor for name, floor in clacoto_plugin_floors(home)
             if clacoto_plugin_enabled(name)]

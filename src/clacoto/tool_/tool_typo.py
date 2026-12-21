@@ -30,6 +30,7 @@ names and dict keys in Cyrillic are what the rule (`code_rules.md` §1.2) does n
 """
 import ast
 import re
+import os
 import sys
 
 from pathlib import Path
@@ -39,12 +40,17 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.config_.config_root import config_root_layer_up
-from clacoto.file_.file_walk import file_walk
-from clacoto.text_.text_prose import text_prose_lines, text_prose_rows
+from clacoto_tools.config_.config_root import config_root_layer_up
+from clacoto_tools.file_.file_walk import file_walk
+from clacoto_tools.text_.text_prose import text_prose_lines, text_prose_rows
 
 # The scan root: the checkout root in a checkout, the installed package directory in a
 # wheel — the text shipped with the package, never the floors above `site-packages`.

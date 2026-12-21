@@ -14,7 +14,7 @@ from pathlib import Path
 
 # COMPAT: the old project layout and env names are exercised on purpose; core imports tools
 # at their canonical addresses so the split needs no alias finder for production code.
-from clacoto.file_.file_walk import FILE_WALK_DOT_KEEP, file_walk
+from clacoto_tools.file_.file_walk import FILE_WALK_DOT_KEEP, file_walk
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_DIR,
                                      CLACOTO_LEGACY_ENTRY, CLACOTO_SUBMODULE_DIR,
                                      PROJECT_LEGACY_ENTRY, PROJECT_LEGACY_SUBMODULE_DIR,

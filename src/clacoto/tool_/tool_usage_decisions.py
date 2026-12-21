@@ -371,7 +371,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                                          weights, short_map))
     decisions.extend(_memory_decisions(now, weights, light, inventory))
     _apply_state(decisions, state, now, inventory, events, signals, weights, threshold, short_map)
-    from clacoto.config_.config_retro import config_retro_archive_days
+    from clacoto_tools.config_.config_retro import config_retro_archive_days
     archive_days = config_retro_archive_days()
     for decision in decisions:
         if decision.get('status') != 'new':
@@ -1223,7 +1223,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                 show_events.setdefault(key, []).append(event)
     reword_hits = {d.get('evidence', {}).get('search_journal', [{}])[0].get('best', {}).get('hit')
                    for d in by_key.values() if d['kind'] == TOOL_USAGE_DECISION_IMPROVE}
-    from clacoto.config_.config_retro import config_retro_matured_improve
+    from clacoto_tools.config_.config_retro import config_retro_matured_improve
     out = []
     for tool in inventory:
         if tool.get('project_owned') is False:
@@ -1638,7 +1638,7 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
                   and tool_usage_name_key(e.get('name', ''), short_map) == key for e in events)
         if not shows or ran:
             return None
-        from clacoto.config_.config_retro import config_retro_matured_improve
+        from clacoto_tools.config_.config_retro import config_retro_matured_improve
         if not config_retro_matured_improve({'occurrences': len(shows)}):
             return None
         stamps = [e.get('t', 0) for e in shows]

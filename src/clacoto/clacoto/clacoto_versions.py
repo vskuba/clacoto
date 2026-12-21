@@ -58,7 +58,7 @@ CLACOTO_TOOLS_DIST = 'clacoto-tools'
 # carries what the core uses). The core's own distribution metadata overrides it when
 # the split has landed and the core really declares the dependency.
 CLACOTO_TOOLS_FLOOR = '1.0'
-# The tools major fallback when `clacoto_tools_api` (the face module) is not importable.
+# The tools major fallback when `clacoto_tools.api` (the face module) is not importable.
 CLACOTO_TOOLS_MAJOR_FALLBACK = 1
 
 # A PEP 508 specifier of one comparator: `>=1.0`, `<2`.
@@ -187,10 +187,10 @@ def clacoto_tools_line(tools: dict, verbose: bool = True) -> str:
 
 
 def _tools_face_major() -> int:
-    """The tools major from the face module (`clacoto_tools_api`); the constant without it."""
+    """The tools major from the face module (`clacoto_tools.api`); the constant without it."""
     try:
-        import clacoto_tools_api  # noqa: PLC0415 — the face travels with the tools side
-        return int(clacoto_tools_api.CLACOTO_TOOLS_API_MAJOR)
+        import clacoto_tools.api  # noqa: PLC0415 — the face travels with the tools side
+        return int(clacoto_tools.api.CLACOTO_TOOLS_API_MAJOR)
     except Exception:  # noqa: BLE001 — out of reach (a wheel without the root module): fallback
         return CLACOTO_TOOLS_MAJOR_FALLBACK
 

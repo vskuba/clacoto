@@ -521,7 +521,7 @@ def test_record_cap_default_is_declared_and_the_env_is_registered():
             mp.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, given)
             assert ch._clacoto_hook_record_cap('record') == expected, given
 
-    from clacoto.config_.config_env import CONFIG_ENV_VARS
+    from clacoto_tools.config_.config_env import CONFIG_ENV_VARS
 
     assert ch.CLACOTO_HOOK_RECORD_CAP_ENV in {one.name for one in CONFIG_ENV_VARS}, \
         'an env the dispatcher reads must be in the registry, and so in docs/env_registry.md'

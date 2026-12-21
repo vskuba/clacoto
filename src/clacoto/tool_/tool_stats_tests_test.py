@@ -306,7 +306,7 @@ def test_slots_widget_spec_and_live_pool_state(tmp_path, monkeypatch):
 
     Search: slots widget model state, busy slot holder row, cap source in model.
     """
-    from clacoto.tests_ import tests_budget as tb
+    from clacoto_tools.tests_ import tests_budget as tb
     from clacoto.tool_.tool_stats import TOOL_STATS_SLOT_WAIT_BORN
     from clacoto.tool_.tool_stats_base import tool_stats_base_is_hour_key
     monkeypatch.delenv('CLACOTO_TESTS_SLOTS', raising=False)

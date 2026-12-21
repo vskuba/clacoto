@@ -26,7 +26,7 @@ rules); no second parser of module references lives here.
 The second half is the boundary rule of the split: **a tool must not reach into the
 core**. Core is `clacoto.clacoto.*` plus the core-in-place packages that still stand
 outside it (`tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`), the
-hooks/scripts floors, and the root registry/bootstrap `clacoto_path` — all core where
+hooks/scripts floors, and the root registry/bootstrap `clacoto_tools.path` — all core where
 they stand (the one list `CODE_DEPS_CORE` shares with `docs/clacoto.md` /
 `docs/ecosystem.md`). A reference from anywhere else into the core is a finding: `stop`
 when its line is new or changed in the diff, `look` on existing debt — the same
@@ -66,14 +66,20 @@ inward boundary and the stop/look diff), `code_deps_domains.py` and `code_deps_f
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    import clacoto_path  # noqa: F401,E402  — it lays the layer floors on the path itself
+    _root = str(Path(__file__).resolve().parents[4])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
 from clacoto.clacoto.code_.code_deps_graph import (CODE_DEPS_CONST, CODE_DEPS_CORE,
                                                   CODE_DEPS_LAZY, CODE_DEPS_MODULE,

@@ -1,4 +1,4 @@
-# A SQL file into statements (`src/clacoto/sql_/sql_split.py`)
+# A SQL file into statements (`clacoto_tools/sql_/sql_split.py`)
 
 > Find those `;` that are truly separators: outside strings, outside names in back-
 > quotes, and outside comments. One function for dumps and for migrations. The same
@@ -18,7 +18,7 @@ Naive splitting tears a statement in half, and the half leaves into the database
 garbage query.
 
 ```python
-from clacoto.sql_.sql_split import sql_split_statements
+from clacoto_tools.sql_.sql_split import sql_split_statements
 
 for statement in sql_split_statements(open(path).read()):
     cursor.execute(statement)
@@ -73,7 +73,7 @@ and left into the database together with it.
 ## 5. `sql_split_masked` — where is syntax, where are data
 
 ```python
-from clacoto.sql_.sql_split import sql_split_masked
+from clacoto_tools.sql_.sql_split import sql_split_masked
 
 for no, line in enumerate(sql_split_masked(text).splitlines(), 1):
     ...  # only names, keywords and numbers remain in the line

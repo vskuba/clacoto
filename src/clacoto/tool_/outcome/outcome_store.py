@@ -31,7 +31,7 @@ Migrate-read: the old `<project>/.recipe/*.jsonl` recipes are readable as outcom
 """
 from pathlib import Path
 
-from clacoto.config_.config_root import CLACOTO_DIR
+from clacoto_tools.config_.config_root import CLACOTO_DIR
 from clacoto.tool_.outcome.outcome_base import (
     OUTCOME_QUERIES_MAX, OUTCOME_STORE_FOLDER, OUTCOME_STORE_LOCAL,
     OUTCOME_STORE_LOCAL_IGNORE, OUTCOME_STORE_WATERMARK, OutcomeRecord,

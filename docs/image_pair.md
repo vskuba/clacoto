@@ -12,7 +12,7 @@ Before overwriting an artifact with regeneration, this is how one looks for what
 in it by hand — islets of difference show rows, not "a zone changed":
 
 ```bash
-python3 -m clacoto.image_.image_pair diff-rows deployed.webp fresh.webp --thresh 8
+python3 -m clacoto_tools.image_.image_pair diff-rows deployed.webp fresh.webp --thresh 8
 # -> N pixels, max M, K groups; "rows 1564..1623", "islets: (x0,y0,x1,y1)"
 ```
 
@@ -25,7 +25,7 @@ confirms it with a number.
 ## 2. Splicing: fix the bottom without touching the top
 
 ```bash
-python3 -m clacoto.image_.image_pair splice deployed.webp fixed.webp --out deployed.webp --pos 1558
+python3 -m clacoto_tools.image_.image_pair splice deployed.webp fixed.webp --out deployed.webp --pos 1558
 ```
 
 In `base` the rows from `pos` and below are replaced with `patch`'s rows; above `pos` —

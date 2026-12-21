@@ -30,6 +30,7 @@ pure decisions, no git and no subprocesses; `deploy_.deploy_integrate` runs the 
 bisect and classification are pure functions of their inputs.
 """
 import argparse
+import os
 import sys
 
 from pathlib import Path
@@ -37,11 +38,16 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.git_.git_command import git_command_ask
-from clacoto.git_.git_ref import git_ref_ahead_shas, git_ref_exists
+from clacoto_tools.git_.git_command import git_command_ask
+from clacoto_tools.git_.git_ref import git_ref_ahead_shas, git_ref_exists
 
 # Extensions that make a path CODE for the fast lane: source, build or test logic lives here.
 # Everything else — markdown, html, images, plain text — is an asset a test suite does not
@@ -177,7 +183,7 @@ def _main(argv: list) -> int:
     ns = ap.parse_args(argv)
     if not ns.refs:
         ap.error('name at least one branch or commit to plan')
-    from clacoto.git_.git_ref import git_ref_default_branch
+    from clacoto_tools.git_.git_ref import git_ref_default_branch
     default = ns.base or git_ref_default_branch(ns.repo)
     groups, notes = deploy_batch_groups(ns.repo, default, ns.refs)
     for one in groups:

@@ -31,9 +31,9 @@ container name: the parent chain in `/proc` climbs up to the init process from
 `docker inspect`.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.net_.net_sockets                    # summary by state
-PYTHONPATH=. python3 -m clacoto.net_.net_sockets --grep CLOSE-WAIT  # stuck half-closes
-PYTHONPATH=. python3 -m clacoto.net_.net_sockets --all --format json
+PYTHONPATH=. python3 -m clacoto_tools.net_.net_sockets                    # summary by state
+PYTHONPATH=. python3 -m clacoto_tools.net_.net_sockets --grep CLOSE-WAIT  # stuck half-closes
+PYTHONPATH=. python3 -m clacoto_tools.net_.net_sockets --all --format json
 ```
 
 ## Pitfalls

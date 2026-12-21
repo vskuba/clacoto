@@ -29,13 +29,13 @@ the stamp of home-grown code: a host that sets `utm_*` by cookies is one program
 with one already found.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.osint_.osint_ct roots.txt          # TSV root→name
-PYTHONPATH=. python3 -m clacoto.osint_.osint_flavor names.txt      # TSV name→class
-PYTHONPATH=. python3 -m clacoto.osint_.osint_arch site.com --all   # snapshots; --get TS --out f
-PYTHONPATH=. python3 -m clacoto.osint_.osint_keys https://site.ua/ # keys from the page; --deep
-PYTHONPATH=. python3 -m clacoto.osint_.osint_shop https://site.ua/ # platform, sitemap, models
-PYTHONPATH=. python3 -m clacoto.osint_.osint_twin sites.txt         # layer hashes + clusters; --deep
-PYTHONPATH=. python3 -m clacoto.osint_.osint_wiki it "Ariete_(azienda)"   # the wiki extract; --full
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_ct roots.txt          # TSV root→name
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_flavor names.txt      # TSV name→class
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_arch site.com --all   # snapshots; --get TS --out f
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_keys https://site.ua/ # keys from the page; --deep
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_shop https://site.ua/ # platform, sitemap, models
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_twin sites.txt         # layer hashes + clusters; --deep
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_wiki it "Ariete_(azienda)"   # the wiki extract; --full
 ```
 
 ## Keys and counters from the page (`osint_keys`)

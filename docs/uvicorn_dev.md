@@ -4,8 +4,8 @@
 > caches templates in the process). `uvicorn_dev_up()` raises the shift's service
 > (restart of a live one, up — of a dead one) and waits for `/health`, not a `sleep 3`: readiness
 > is measured by the panel's answer, not by a stopwatch. The tool is
-> `.clacoto/core/uvicorn_/uvicorn_dev.py`,
-> the CLI: `python3 -m clacoto.uvicorn_.uvicorn_dev up|health`.
+> `clacoto_tools/uvicorn_/uvicorn_dev.py`,
+> the CLI: `python3 -m clacoto_tools.uvicorn_.uvicorn_dev up|health`.
 
 ## 1. Readiness is an answer, not a timer
 
@@ -19,8 +19,8 @@ gives a literate error of what the unhealthiness ended with.
 1. `python3 -m clacoto.project.project_submodule state` — the panel spins on the same
    line as the edit (see `project_submodule.md`); otherwise everything below
    checks an old version.
-2. an edit → `python3 -m clacoto.uvicorn_.uvicorn_dev up` — a restart and the health.
-3. `python3 -m clacoto.uvicorn_.uvicorn_panel GET /api/...` — an answer under an account.
+2. an edit → `python3 -m clacoto_tools.uvicorn_.uvicorn_dev up` — a restart and the health.
+3. `python3 -m clacoto_tools.uvicorn_.uvicorn_panel GET /api/...` — an answer under an account.
 4. the suite — `project_test` (see `project_test.md`), not with curl.
 
 ## Pitfalls

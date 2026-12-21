@@ -6,7 +6,7 @@
 > out into PNG frames at the requested times, `adb_rec_sheet` shows the whole
 > recording as one grid, `adb_rec_compare` puts two recordings shoulder to
 > shoulder at the same moments.
-> The tool lives in `.clacoto/core/adb_` (module `adb_rec`), CLI: `python3 -m clacoto.adb_.adb_rec`.
+> The tool lives in `clacoto_tools/adb_` (module `adb_rec`), CLI: `python3 -m clacoto_tools.adb_.adb_rec`.
 
 ## 1. The mp4 is appended only at the end
 
@@ -73,11 +73,11 @@ state. Colors are measured only recording against recording — see Pitfalls.
 ## CLI
 
 ```bash
-python3 -m clacoto.adb_.adb_rec record /tmp/rec.mp4 --serial SERIAL --seconds 6 --during "input keyevent 24"
-python3 -m clacoto.adb_.adb_rec frames /tmp/rec.mp4 --times 0.8,1.6,3.0
-python3 -m clacoto.adb_.adb_rec frames /tmp/rec.mp4 --fps 2 --out-dir /tmp/frames
-python3 -m clacoto.adb_.adb_rec sheet /tmp/rec.mp4 --out /tmp/sheet.png [--fps 2 --cols 5 --width 270]
-python3 -m clacoto.adb_.adb_rec compare /tmp/a.mp4 /tmp/b.mp4 --times 0.3,0.8,1.4 \
+python3 -m clacoto_tools.adb_.adb_rec record /tmp/rec.mp4 --serial SERIAL --seconds 6 --during "input keyevent 24"
+python3 -m clacoto_tools.adb_.adb_rec frames /tmp/rec.mp4 --times 0.8,1.6,3.0
+python3 -m clacoto_tools.adb_.adb_rec frames /tmp/rec.mp4 --fps 2 --out-dir /tmp/frames
+python3 -m clacoto_tools.adb_.adb_rec sheet /tmp/rec.mp4 --out /tmp/sheet.png [--fps 2 --cols 5 --width 270]
+python3 -m clacoto_tools.adb_.adb_rec compare /tmp/a.mp4 /tmp/b.mp4 --times 0.3,0.8,1.4 \
     --labels 'original,clone' --out /tmp/cmp.png [--cell-width 270]
 ```
 
@@ -121,5 +121,5 @@ python3 -m clacoto.adb_.adb_rec compare /tmp/a.mp4 /tmp/b.mp4 --times 0.3,0.8,1.
    the file is short; a short mp4 on its own is not a verdict (a static screen
    gives a small duration even with a healthy recording, the emulator writes 0.7
    from 2 s — what decides is the pair "how long the process lived + length"). The
-   fallback is a series of frames: `python3 -m clacoto.adb_.adb_burst launch PACKAGE` +
+   fallback is a series of frames: `python3 -m clacoto_tools.adb_.adb_burst launch PACKAGE` +
    `timeline` (`mobile_device.md`).

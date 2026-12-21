@@ -6,21 +6,21 @@
 > of `argparse.ArgumentParser` that on such refusals appends `did you mean:
 > <nearest>` by difflib, and takes unambiguously a name variant where `_` stands instead of `-`
 > (and the reverse) itself: `issue_text` runs as `issue-text`.
-> The tool is `.clacoto/core/src/clacoto/cli_/cli_argparse.py`.
+> The tool is `clacoto_tools/cli_/cli_argparse.py`.
 
 ## 1. How it connects
 
 One replacement of the root parser's class:
 
 ```python
-from clacoto.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
 
 parser = ToolArgumentParser(description='…')       # instead of argparse.ArgumentParser
 sub = parser.add_subparsers(dest='cmd')            # children inherit the hint themselves
 ```
 
 The old address `tool_.tool_cli` is gone: the re-export module was removed on 19.12, so an
-import of it now fails. Code names `clacoto.cli_.cli_argparse`.
+import of it now fails. Code names `clacoto_tools.cli_.cli_argparse`.
 
 Nothing more needs changing: the same arguments are parsed by the same argparse,
 only the refusal's texts and the silent fixing of a `_`/`-` variant change. For foreign
@@ -52,7 +52,7 @@ no hint, and this is right. The decision on restarting still belongs to the call
 ## 4. Where it already stands
 
 In clacoto the class stands in all CLIs with subparsers and in circleci_ (for those without
-subcommands, at least the `unrecognized arguments` over flags is fixed): `src/clacoto/jira_/jira_api.py`,
+subcommands, at least the `unrecognized arguments` over flags is fixed): `clacoto_tools/jira_/jira_api.py`,
 `circleci_*`, `confluence_`, `browser`, `pdf_`, `video`, `tiktok`,
 `whatsapp`, `telegram_stars`, `docker_compose_ops`, `mysql_schema`, `web_fill`,
 `opensearch_`, `image_manifest`, `text_grammar`, `translate_*`, `docx_`, `github_`, `sentry_`

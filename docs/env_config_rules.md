@@ -122,7 +122,7 @@ name `clacoto.env.json` instead, or allow the plain path with the lines
 file under an excluded directory; the setup guards ignore exactly `.clacoto/.env` and
 `.clacoto/dsh.json`, so without a folder-wide line nothing extra is needed). The generated
 `docs/env_registry.md` stays the base registry alone — an extension's table is its own file,
-printed by `python -m clacoto.config_.config_env --extensions` or `--repo PATH`.
+printed by `python -m clacoto_tools.config_.config_env --extensions` or `--repo PATH`.
 
 ## Rakes
 

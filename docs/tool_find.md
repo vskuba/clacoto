@@ -126,8 +126,8 @@ or through helpers) or is named the same as one of the subcommands declared in `
 the output the mark expands to the command name, so it does not read as an invitation to guess:
 
 ```
-🔧 src/clacoto/jira_/jira_api.py:jira_api_issue_text  [CLI: issue-text]
-🔧 src/clacoto/jira_/jira_api.py:jira_api_request  [CLI: branches, comment, issue, issue-text, myself, prod-pushed +1]
+🔧 clacoto_tools/jira_/jira_api.py:jira_api_issue_text  [CLI: issue-text]
+🔧 clacoto_tools/jira_/jira_api.py:jira_api_request  [CLI: branches, comment, issue, issue-text, myself, prod-pushed +1]
 ```
 
 In the first line the function is the command itself; in the second — a helper that any command
@@ -143,7 +143,7 @@ import it — the whole import tree costs a few milliseconds. If something from 
 in the environment, the finding gets an honest mark:
 
 ```
-🔧 src/clacoto/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ missing pypdf  (100%)
+🔧 clacoto_tools/pdf_/pdf_.py:pdf_pages  [CLI: pages]  ⚠ missing pypdf  (100%)
 ```
 
 The code is there; it will work after `pip install` — better to learn it before the call, than
@@ -446,8 +446,8 @@ than silence about it (07.12.2026).
 ```
   2. "deploy" → logs_rollout  ✓ (93%)  [CLI]
        run: cct logs_.logs_rollout
-       wraps: src/clacoto/circleci_/circleci_release.py:circleci_release_deploy_times
-       more: src/clacoto/circleci_/circleci_release.py:circleci_release_deploy_times
+       wraps: clacoto_tools/circleci_/circleci_release.py:circleci_release_deploy_times
+       more: clacoto_tools/circleci_/circleci_release.py:circleci_release_deploy_times
 ```
 
 ```bash
@@ -594,9 +594,9 @@ confidence at or above the found floor) with at least one live step is shown, at
 ```text
 recipes:
   ℞ jira-memory-comment  (score 0.98) — open a Jira task, check in memory what is known, add a comment
-    1. open the task → src/clacoto/jira_/<file>.py:<function>
+    1. open the task → clacoto_tools/jira_/<file>.py:<function>
     2. what is known about the task — agent memory in Redis → <file>.py:<function>
-    3. add a comment → src/clacoto/jira_/<file>.py:<function>
+    3. add a comment → clacoto_tools/jira_/<file>.py:<function>
 ```
 
 (Illustration of the format: function names are conditional. The base starts empty — recipes are
@@ -655,9 +655,9 @@ Writing — through the CLI; it prints the path of the trusted record in the mem
 PYTHONPATH=. python3 -m clacoto.tool_.recipe.tool_recipe_save \
   --task 'open a Jira task, check in memory what is known, add a comment' \
   --phrase 'what we know about the task and the comment in Jira' \
-  --step 'open the task=src/clacoto/jira_/<file>.py:<function>' \
+  --step 'open the task=clacoto_tools/jira_/<file>.py:<function>' \
   --step 'what is known about the task — agent memory in Redis=<file>.py:<function>' \
-  --step 'add a comment=src/clacoto/jira_/<file>.py:<function>' \
+  --step 'add a comment=clacoto_tools/jira_/<file>.py:<function>' \
   --why context_choice \
   --why-text 'of the five kinds of memory the one needed is the agent memory in Redis — not choosable from the words of the task'
 ```

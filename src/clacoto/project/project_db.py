@@ -21,8 +21,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from clacoto.config_.config_ import ENV_BASE_DIR
-from clacoto.mysql_.mysql_query import mysql_query_exec, mysql_query_format, mysql_query_read_only
+from clacoto_tools.config_.config_ import ENV_BASE_DIR
+from clacoto_tools.mysql_.mysql_query import mysql_query_exec, mysql_query_format, mysql_query_read_only
 from clacoto.project.project import project_entry_shown
 from clacoto.project.project_env import (project_env_database, project_env_host, project_env_is_prod,
                                   project_env_key, project_env_registry)

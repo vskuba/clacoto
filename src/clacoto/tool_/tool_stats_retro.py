@@ -485,7 +485,7 @@ def _retro_universal_active() -> bool:
         return bool(tool_loop_universal_active())
     except ImportError:
         try:
-            from clacoto.config_.config_setting import config_setting_get
+            from clacoto_tools.config_.config_setting import config_setting_get
             return bool(str(config_setting_get('loop.universal_checkout', default='') or '').strip())
         except Exception:
             return False

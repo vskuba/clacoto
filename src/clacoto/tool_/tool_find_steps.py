@@ -50,6 +50,7 @@ stood in all 13 steps of the measurement.
 """
 import itertools
 import re
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -59,8 +60,13 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ along the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_cli_mark
 # `_ru_en_map` and `_stem` are tool_find internals on purpose: the Cyrillic action test reuses the

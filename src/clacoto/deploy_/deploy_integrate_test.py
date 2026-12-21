@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 import clacoto.deploy_.deploy_integrate as di
-from clacoto.config_.config_root import config_root_git
+from clacoto_tools.config_.config_root import config_root_git
 from clacoto.deploy_.deploy_integrate import (deploy_integrate, deploy_integrate_format,
                                               deploy_integrate_profile)
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate

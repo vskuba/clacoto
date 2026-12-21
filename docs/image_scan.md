@@ -4,8 +4,8 @@
 > end (`image_scan_runs`), at what step rows
 > run (`image_scan_rows`), and what size the glyphs themselves are (`image_scan_glyph`). And
 > the extent of content of a given tone over the whole frame — `image_scan_bbox`.
-> The tool is `.clacoto/core/image_` (module `image_scan`), CLI:
-> `python3 -m clacoto.image_.image_scan`. Tone and frame shares — `image_tooling.md`.
+> The tool is `clacoto_tools/image_` (module `image_scan`), CLI:
+> `python3 -m clacoto_tools.image_.image_scan`. Tone and frame shares — `image_tooling.md`.
 
 ## 1. Runs: `image_scan_runs`
 
@@ -71,13 +71,13 @@ The whole clone-check cycle:
 
 ```bash
 # 1. a frame of the original from the phone
-python3 -m clacoto.adb_.adb_ capture /tmp/zpass/card.png
+python3 -m clacoto_tools.adb_.adb_ capture /tmp/zpass/card.png
 # 2. the same screen from the laid-out page: the bus's seed through inject-js
-python3 -m clacoto.web_.web_shot www/documents.html --out /tmp/zpass/render.png \
+python3 -m clacoto_tools.web_.web_shot www/documents.html --out /tmp/zpass/render.png \
     --size 1080x2276 --budget 4000 \
     --inject-js "localStorage.setItem('diaData', JSON.stringify({...}))"
 # 3. comparing by control points
-python3 -m clacoto.image_.image_scan diff /tmp/zpass/card.png /tmp/zpass/render.png \
+python3 -m clacoto_tools.image_.image_scan diff /tmp/zpass/card.png /tmp/zpass/render.png \
     --window title=591,150,1000,210 --window name=560,1410,1050,1600
 ```
 
@@ -117,15 +117,15 @@ and eats a percent (measured: 0.803 against the plate's true 0.792 share). For
 ## CLI
 
 ```bash
-python3 -m clacoto.image_.image_scan runs shot.png --axis y --pos 540 --tone white --min 40
-python3 -m clacoto.image_.image_scan runs shot.png --axis x --pos 900 --tone '#ededed'
-python3 -m clacoto.image_.image_scan bbox shot.png [--tone chroma] [--tol 8] [--rect x0,y0,x1,y1] \
+python3 -m clacoto_tools.image_.image_scan runs shot.png --axis y --pos 540 --tone white --min 40
+python3 -m clacoto_tools.image_.image_scan runs shot.png --axis x --pos 900 --tone '#ededed'
+python3 -m clacoto_tools.image_.image_scan bbox shot.png [--tone chroma] [--tol 8] [--rect x0,y0,x1,y1] \
     [--alpha-thresh 0]
-python3 -m clacoto.image_.image_scan rows shot.png --rect 242,1300,990,2010
-python3 -m clacoto.image_.image_scan glyph shot.png --rect 242,1330,900,1400
-python3 -m clacoto.image_.image_scan windows shot.png --window title=591,150,1000,210 \
+python3 -m clacoto_tools.image_.image_scan rows shot.png --rect 242,1300,990,2010
+python3 -m clacoto_tools.image_.image_scan glyph shot.png --rect 242,1330,900,1400
+python3 -m clacoto_tools.image_.image_scan windows shot.png --window title=591,150,1000,210 \
     --window name=560,1410,1050,1600
-python3 -m clacoto.image_.image_scan diff orig.png render.png --window title=... \
+python3 -m clacoto_tools.image_.image_scan diff orig.png render.png --window title=... \
     [--offset auto|none|dx,dy] [--tol 2]
 ```
 

@@ -95,9 +95,12 @@ import sys
 
 _layer_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, _layer_root)
+sys.path.insert(0, os.path.join(_layer_root, 'src'))
+sys.path.insert(0, os.path.join(_layer_root, 'hooks'))
+sys.path.insert(0, os.path.join(_layer_root, 'scripts'))
 os.environ.setdefault('CLACOTO_PATH_ROOT', _layer_root)  # the base root around the installed tools
-import clacoto_path  # noqa: E402,F401  — it lays out hooks/, scripts/ and src/ on the path itself
-clacoto_path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
+import clacoto_tools.path  # noqa: E402,F401  — it lays out hooks/, scripts/ and src/ on the path itself
+clacoto_tools.path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
 from claude_plugin import claude_plugin_ext  # noqa: E402
 
@@ -465,7 +468,7 @@ def claude_hook_claude_pid() -> int:
     gives the hooks the id of a new conversation, while the sessions table knows the process and the former id.
         Search: claude process pid lookup, harness pid of the session
     """
-    from clacoto.proc_.proc_ps import proc_ps_ancestors
+    from clacoto_tools.proc_.proc_ps import proc_ps_ancestors
     for ancestor in proc_ps_ancestors(os.getpid()):
         try:
             with open(f'/proc/{ancestor}/comm', encoding='utf-8') as handle:

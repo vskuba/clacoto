@@ -31,8 +31,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-import clacoto
-from clacoto.file_.file_walk import file_walk
+from clacoto_tools.file_.file_walk import file_walk
 from clacoto.project.project import project_is_layer_dir
 from clacoto.clacoto.clacoto_api import CLACOTO_API_NAMES
 from clacoto.clacoto.code_.code_deps import (CODE_DEPS_CONST, CODE_DEPS_CORE, CODE_DEPS_SKIP,
@@ -43,26 +42,35 @@ CODE_SURFACE_PRIVATE = 'private'
 CODE_SURFACE_PHANTOM = 'phantom'
 CODE_SURFACE_UNFROZEN = 'unfrozen'
 
-# The root namespaces of the base: the package, and the one top-level bootstrap module.
+# The root packages of the base: the core `clacoto` and its tools dependency `clacoto_tools`.
 # Anything else named `clacoto_something` is a sibling extension — not this contract.
-CODE_SURFACE_ROOTS = ('clacoto', 'clacoto_path')
+CODE_SURFACE_ROOTS = ('clacoto', 'clacoto_tools')
 
-# The core package directory: `clacoto.<pkg>` lives under it. In a PEP 420 namespace
-# `clacoto.__file__` is None and `__path__` holds every distribution's slice (core first,
-# tools second when both are installed), so the core slice is taken from this module's own
-# place and the namespace paths are kept separately for module existence lookups.
+# The core package directory: `clacoto.<pkg>` lives under it. Core is a regular package now;
+# the universal tools are a separate regular package `clacoto_tools` with its own root and
+# version. No PEP 420 namespace slices are merged into `clacoto` anymore.
 CODE_SURFACE_PKG = Path(__file__).resolve().parent.parent.parent
-CODE_SURFACE_PACKAGES = tuple(dict.fromkeys(
-    (CODE_SURFACE_PKG, *(Path(one).resolve() for one in getattr(clacoto, '__path__', ())))))
+CODE_SURFACE_PACKAGES = (CODE_SURFACE_PKG,)
+try:
+    _surface_tools_spec = importlib.util.find_spec('clacoto_tools')
+    CODE_SURFACE_TOOLS_PKG = (Path(_surface_tools_spec.origin).resolve().parent
+                              if _surface_tools_spec is not None and _surface_tools_spec.origin
+                              else None)
+except Exception:                            # noqa: BLE001 — absent tools leave only the core
+    CODE_SURFACE_TOOLS_PKG = None
+try:
+    from importlib.metadata import version as _surface_version
+    CODE_SURFACE_TOOLS_VERSION = _surface_version('clacoto-tools')
+except Exception:                            # noqa: BLE001 — a source tree may carry no metadata
+    CODE_SURFACE_TOOLS_VERSION = ''
 
 
-# Layer roots: the checkout roots or site-packages directories around the namespace slices.
+# Layer roots: the checkout roots or site-packages directories around the package roots.
 CODE_SURFACE_LAYER = tuple(dict.fromkeys(
     [path for package in CODE_SURFACE_PACKAGES
      for path in (package.parent, package.parent.parent)]
-    + ([Path(spec.origin).resolve().parent]
-       if (spec := importlib.util.find_spec('clacoto_path')) is not None and spec.origin
-       else [])))
+    + ([CODE_SURFACE_TOOLS_PKG.parent, CODE_SURFACE_TOOLS_PKG.parent.parent]
+       if CODE_SURFACE_TOOLS_PKG is not None else [])))
 
 # The frozen names as they are declared now — one set for lookups, never a copied list.
 CODE_SURFACE_FROZEN = frozenset(CLACOTO_API_NAMES)
@@ -191,8 +199,6 @@ def _is_core_tier(dotted: str) -> bool:
     root bootstrap `clacoto_path`; the package root itself is core plumbing. Everything else
     under `clacoto.` is a universal tool.
     """
-    if dotted == 'clacoto_path':
-        return True
     parts = dotted.split('.')
     if parts[0] in CODE_DEPS_CORE:
         return True
@@ -213,9 +219,9 @@ def _module_on_base(dotted: str) -> bool:
     from this file's own place, so the check judges imports against the base that answers them.
     """
     parts = dotted.split('.')
-    if parts[0] == 'clacoto_path':
-        return len(parts) == 1 and any((one / 'clacoto_path.py').is_file()
-                                       for one in CODE_SURFACE_LAYER)
+    if parts[0] == 'clacoto_tools':
+        return (CODE_SURFACE_TOOLS_PKG is not None
+                and _steps_to(CODE_SURFACE_TOOLS_PKG, parts[1:]))
     if parts[0] != 'clacoto':
         if parts[0] not in CODE_DEPS_CORE:
             return False

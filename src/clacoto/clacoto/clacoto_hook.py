@@ -823,8 +823,12 @@ if __package__ in (None, ''):
     _layer_root = str(Path(__file__).resolve().parents[3])
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
     sys.path.insert(0, _layer_root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_layer_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
     os.environ.setdefault('CLACOTO_PATH_ROOT', _layer_root)  # the base root around the installed tools
-    import clacoto_path  # noqa: F401,E402  — it lays the layer floors on the path itself
+    import clacoto_tools.path  # noqa: F401,E402  — the tools bootstrap; the floors are explicit
 
 if __name__ == '__main__':
     sys.exit(clacoto_hook_main())

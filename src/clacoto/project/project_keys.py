@@ -23,9 +23,9 @@ The values are never printed outward: the error text names the key and the file 
 """
 from pathlib import Path
 
-from clacoto.config_.config_ import ENV_BASE_DIR, config_env
+from clacoto_tools.config_.config_ import ENV_BASE_DIR, config_env
 
-from clacoto.config_.config_root import config_root_main_root
+from clacoto_tools.config_.config_root import config_root_main_root
 
 
 def project_keys_root(root=None) -> Path:
@@ -36,7 +36,7 @@ def project_keys_root(root=None) -> Path:
 
     A linked worktree (agent runs) holds no keys by design — they live in one place, and a second
     copy would rot after the first rotation. The path is taken from git
-    (`clacoto.config_.config_root.config_root_main_root`); outside git — the same checkout Clacoto is attached
+    (`clacoto_tools.config_.config_root.config_root_main_root`); outside git — the same checkout Clacoto is attached
     from, so the error names the right path and not a random neighbouring folder.
 
     Args:

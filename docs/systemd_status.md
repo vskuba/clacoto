@@ -26,8 +26,8 @@ and these are two different questions.
 A remote node — `host=` in the `ssh_x` format, `user=True` — `--user` units.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.systemd_.systemd_status app.service            # JSON
-PYTHONPATH=. python3 -m clacoto.systemd_.systemd_status app.service --host node
+PYTHONPATH=. python3 -m clacoto_tools.systemd_.systemd_status app.service            # JSON
+PYTHONPATH=. python3 -m clacoto_tools.systemd_.systemd_status app.service --host node
 ```
 
 ## 2. The journal: a tail with a filter, without `grep` over outputs
@@ -46,7 +46,7 @@ There is no `-f` deliberately: a hanging tail in an agent's tool is a hanging
 process.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.systemd_.systemd_journal app.service -n 20 --since '1 hour ago' --grep timeout
+PYTHONPATH=. python3 -m clacoto_tools.systemd_.systemd_journal app.service -n 20 --since '1 hour ago' --grep timeout
 ```
 
 ### A process's journal when there is no unit name
@@ -67,7 +67,7 @@ as "the journal is clean", while in fact it was not said whose journal is needed
 `pid` without `since` brings lines from the previous life of the same number too.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.systemd_.systemd_journal --pid 1273249 -n 5
+PYTHONPATH=. python3 -m clacoto_tools.systemd_.systemd_journal --pid 1273249 -n 5
 ```
 
 ## Pitfalls

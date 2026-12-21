@@ -4,8 +4,8 @@
 > needs to get as a picture: a PNG of a given size with a transparent background. There is no browser
 > render at hand, and "opened in ImageMagick and saved" gives jagged beveled edges on diagonals. `image_svg_render` renders with threefold
 > oversampling and shrinks with LANCZOS — smoothing is computed on a large raster.
-> The tool is `.clacoto/core/image_` (module `image_svg`), CLI:
-> `python3 -m clacoto.image_.image_svg`. To measure the result — `image_scan.md`.
+> The tool is `clacoto_tools/image_` (module `image_svg`), CLI:
+> `python3 -m clacoto_tools.image_.image_svg`. To measure the result — `image_scan.md`.
 
 ## 1. Why supersampling, not one pass
 
@@ -39,9 +39,9 @@ a text about what to install.
 ## CLI
 
 ```bash
-python3 -m clacoto.image_.image_svg icon.svg                    # png next to the source, 512
-python3 -m clacoto.image_.image_svg logo.svg -o /tmp/logo.png --size 1024
-python3 -m clacoto.image_.image_svg glyph.svg --size 64 --supersample 6
+python3 -m clacoto_tools.image_.image_svg icon.svg                    # png next to the source, 512
+python3 -m clacoto_tools.image_.image_svg logo.svg -o /tmp/logo.png --size 1024
+python3 -m clacoto_tools.image_.image_svg glyph.svg --size 64 --supersample 6
 ```
 
 ## Rakes

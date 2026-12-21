@@ -15,3 +15,8 @@
 # `tests.run` recording seam into the core journal. It is a universal tool now (rule 8): the
 # journal write and the core cache reset reach the core through the universal seam (`tests_seam`)
 # the core subscribes to, so the plugin imports no core module and needs no allowance.
+
+# The core package bootstrap installs the compatibility alias finder at import time:
+# a moved `clacoto.<pkg>` or the old top-level bootstrap must resolve before any caller
+# imports it. This is the designed one-line package seam, not tool code reaching into core.
+***src/clacoto/__init__.py:*: package bootstrap installs the compatibility alias finder

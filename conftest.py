@@ -7,7 +7,7 @@ names (`tool_.tool_find`). Running from another directory works too: the anchor 
 file, not the current directory.
 
 Session isolation AND the suite's memory discipline live in the shared plugin
-`clacoto.tests_.tests_isolation` — loaded below through `pytest_plugins`; the same module is also
+`clacoto_tools.tests_.tests_isolation` — loaded below through `pytest_plugins`; the same module is also
 a `pytest11` entry point, so a project that pip-installs the layer gets it without a conftest line.
 The plugin carries the temporary home, the clean console environment, the end-of-session report,
 the ecosystem-wide per-test cache reset + malloc trim, and the per-worker memory watch (each
@@ -50,10 +50,16 @@ os.environ.setdefault('PYDANTIC_DISABLE_PLUGINS', '1')
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+_SRC = str(Path(_HERE) / 'src')
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+for _floor in (str(Path(_HERE) / 'scripts'), str(Path(_HERE) / 'hooks')):
+    if _floor not in sys.path:
+        sys.path.insert(0, _floor)
 # The tools bootstrap may be installed while this checkout owns the base floors and core.
 os.environ.setdefault('CLACOTO_PATH_ROOT', _HERE)
 
-import clacoto_path  # noqa: E402,F401  — lays out the layers itself on import
+import clacoto_tools.path  # noqa: E402,F401 — the tools bootstrap; the base root is explicit
 
 try:
     from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_install
@@ -64,7 +70,7 @@ except Exception:                        # a tools-only checkout has no core ali
 # The shared session-isolation plugin: the temporary home, the console environment drops, the
 # real-home report, the per-test memory discipline and the per-worker memory watch live there
 # (one place, also usable by other suites).
-pytest_plugins = ['clacoto.tests_.tests_isolation']
+pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
 
 
 def pytest_sessionstart(session):

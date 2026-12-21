@@ -14,7 +14,7 @@ the split.
 import json
 from pathlib import Path
 
-from clacoto.config_.config_setting import config_setting_get
+from clacoto_tools.config_.config_setting import config_setting_get
 
 # The declared marker a universal-tools checkout carries at its root; any truthy `marker` key is a
 # declaration that the repository holds universal tools. Repo-name-agnostic on purpose.

@@ -25,10 +25,10 @@ glass setting of the batch is `rim=(0, 0, 0, 12)` 2 px wide: a living card
 is finished with a dark crisp outline, a light frame fakes the original.
 
 ```bash
-python3 -m clacoto.image_.image_glass dump.png tile.webp \
+python3 -m clacoto_tools.image_.image_glass dump.png tile.webp \
     --rects 86,325,992,960\;86,982,992,1616 --fill 190,218,190,69 \
     --radius 40 --rim 0,0,0,12 --crop 0,91,1080,2077
-python3 -m clacoto.image_.image_glass dump.png plain.webp --rects 0,0,100,50 --fill 190,218,190,69 --no-ink
+python3 -m clacoto_tools.image_.image_glass dump.png plain.webp --rects 0,0,100,50 --fill 190,218,190,69 --no-ink
 ```
 
 ## 2. Where this fits in work

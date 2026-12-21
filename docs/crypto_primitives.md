@@ -30,5 +30,5 @@ nonce search, the encoding is chosen by the caller.
 ## 4. Checking the edit
 
 One import is little (the crypto packages are lazy): run `crypto_ed25519` through the full
-round pair→sign→verify and `python3 -m clacoto.crypto_.crypto_pow SEED --bits 18` —
+round pair→sign→verify and `python3 -m clacoto_tools.crypto_.crypto_pow SEED --bits 18` —
 the nonce and the number of zeros must match.

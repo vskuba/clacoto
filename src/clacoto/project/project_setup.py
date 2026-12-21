@@ -46,7 +46,7 @@ from pathlib import Path
 from clacoto.project.project_doctor import (DoctorCheck, project_doctor_local_env,
                                      project_doctor_rc, project_doctor_run,
                                      project_doctor_text)
-from clacoto.config_.config_root import config_root_layer_checkout
+from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
                               PROJECT_LEGACY_ENTRY, clacoto_env_value,
                               clacoto_submodule_dirs, clacoto_tool_dirs)
@@ -1063,7 +1063,7 @@ def _project_setup_name(root: Path):
     """
     value = project_tools_project(root)
     try:
-        from clacoto.config_.config_local import CONFIG_LOCAL_DIR, CONFIG_LOCAL_FILE, config_local_values
+        from clacoto_tools.config_.config_local import CONFIG_LOCAL_DIR, CONFIG_LOCAL_FILE, config_local_values
         if str(config_local_values(str(root / CONFIG_LOCAL_DIR / CONFIG_LOCAL_FILE))
                .get(PROJECT_TOOLS_NAME_ENV, '')).strip():
             return True, f'"{value}" — from {CONFIG_LOCAL_DIR}/{CONFIG_LOCAL_FILE}'
@@ -1083,13 +1083,13 @@ def _project_setup_name(root: Path):
 def _project_setup_rerank(with_rerank: bool):
     """The reranking reranker: optional by default, required with `--with-rerank`."""
     try:
-        rerank = importlib.import_module('clacoto.ai_.ai_llm_rerank')
+        rerank = importlib.import_module('clacoto_tools.ai_.ai_llm_rerank')
     except ImportError as exc:
         if with_rerank:
             return False, f'it does not import after installing: {exc.name}'
         return None, 'not installed — optional; search never calls it'
     try:
-        from clacoto.config_.config_ import config_get
+        from clacoto_tools.config_.config_ import config_get
         url = str(config_get('LLM_RERANK_API_URL') or '')
     except Exception:  # noqa: BLE001 — without dotenv the address is simply unset
         url = os.environ.get('LLM_RERANK_API_URL', '')

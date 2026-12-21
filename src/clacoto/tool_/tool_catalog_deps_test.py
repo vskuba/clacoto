@@ -109,7 +109,7 @@ def test_marker_in_find_text(layer):
 def test_marker_survives_cache_hit(layer, tmp_path, monkeypatch):
     """A cache hit — the mark is in place: it is set anew, the environment is invisible to the cache."""
     box = tmp_path / 'kesh'
-    monkeypatch.setattr(tc, '_cache_path', lambda base: box / f'{base.name}.json')
+    monkeypatch.setattr(tc, '_cache_path', lambda base, package='': box / f'{base.name}.json')
 
     first = by_where(tc._catalog(layer))
     second = by_where(tc._catalog(layer))

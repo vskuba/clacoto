@@ -1,4 +1,4 @@
-# WireGuard for a single process — `src/clacoto/net_/net_wireguard.py`
+# WireGuard for a single process — `clacoto_tools/net_/net_wireguard.py`
 
 > TCP forwarding over WireGuard without root and without a whole-machine VPN:
 > `wireproxy` (userspace, gVisor) opens `127.0.0.1:<port>` → the target on the
@@ -13,7 +13,7 @@
 
 ```bash
 go install github.com/pufferffish/wireproxy/cmd/wireproxy@v1.0.9      # once
-python3 -m clacoto.net_.net_wireguard ~/.config/wireguard/agent.conf db.host:3306  # hold until Ctrl+C
+python3 -m clacoto_tools.net_.net_wireguard ~/.config/wireguard/agent.conf db.host:3306  # hold until Ctrl+C
 ```
 
 ## Pitfalls

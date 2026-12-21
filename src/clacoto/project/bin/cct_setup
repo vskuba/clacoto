@@ -21,5 +21,5 @@ PY="${CLACOTO_PYTHON:-${PROJECT_AI_PYTHON:-}}"
 if [ -z "$PY" ] && [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; fi
 if [ -z "$PY" ] && [ -x "$HERE/.venv/bin/python" ]; then PY="$HERE/.venv/bin/python"; fi
 [ -n "$PY" ] || PY=python3
-export PYTHONPATH="$ROOT/.clacoto:$ROOT/project_ai:$ROOT/src:$HERE${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$ROOT/.clacoto:$ROOT/project_ai:$ROOT/src:$HERE/src:$HERE/hooks:$HERE/scripts:$HERE${PYTHONPATH:+:$PYTHONPATH}"
 exec "$PY" -m clacoto.project.project_tools --root "$ROOT" setup "$@"

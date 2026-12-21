@@ -1,13 +1,13 @@
 # Dictionary Spell Check RU — typos in prose via the system dictionary
 
-> `src/clacoto/dictionary_/dictionary_spell_check_ru.py`: a Russian word the **dictionary does
+> `clacoto_tools/dictionary_/dictionary_spell_check_ru.py`: a Russian word the **dictionary does
 > not know**, while its own suggestion is a **frequent word of our corpus one letter
 > away**. Four conditions at once; alone none works, and each of them is
 > measured, not invented.
 
-    PYTHONPATH=.clacoto/core python3 -m clacoto.dictionary_.dictionary_spell_check_ru
-    PYTHONPATH=.clacoto/core python3 -m clacoto.dictionary_.dictionary_spell_check_ru --distance 2
-    PYTHONPATH=.clacoto/core python3 -m clacoto.dictionary_.dictionary_spell_check_ru --root clacoto
+    PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru
+    PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --distance 2
+    PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --root clacoto
 
 ## 1. Why separate from `tool_typo`
 

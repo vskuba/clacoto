@@ -1,6 +1,6 @@
 # HTTP heartbeat: someone else's session lives without a browser
 
-The module `src/clacoto/http_/http_heartbeat.py`. Keeps a web session on a **foreign**
+The module `clacoto_tools/http_/http_heartbeat.py`. Keeps a web session on a **foreign**
 site alive with a periodic HTTP request: the site sees activity and counts the user as
 online, while the browser stays closed.
 
@@ -197,5 +197,5 @@ one pool without knowing about each other.
 projects at once**, and it would break not here but in someone else's code that imports
 `http.client`. That is exactly why the common layer already has `logging_`, `datetime_`, `json_`.
 
-The trailing underscore does not enter the functions' prefix: `src/clacoto/http_/http_heartbeat.py` →
+The trailing underscore does not enter the functions' prefix: `clacoto_tools/http_/http_heartbeat.py` →
 `http_heartbeat_send()`.

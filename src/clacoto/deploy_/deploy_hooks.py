@@ -78,7 +78,7 @@ from pathlib import Path
 from clacoto.code_.code_lint import (CODE_LINT_CORE_DISPATCH, code_lint_hook_card,
                                      code_lint_hook_dispatcher, code_lint_is_hook)
 from clacoto.deploy_.deploy_smoke import deploy_smoke_env_clean, deploy_smoke_probe
-from clacoto.file_.file_walk import file_walk
+from clacoto_tools.file_.file_walk import file_walk
 
 # The check name and the two strictness levels — the shape the precheck findings use.
 DEPLOY_HOOKS_CHECK = 'hooks'

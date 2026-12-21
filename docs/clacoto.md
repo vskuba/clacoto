@@ -31,7 +31,7 @@ Four layers, one-way dependency arrow (owner, 2026-12-18):
 | Layer | Where | May depend on |
 |---|---|---|
 | **core** | this repository: the nested `clacoto.clacoto.*` plus the core-in-place packages | universal tools |
-| **universal tools** | the installed `clacoto-tools` distribution (`src/clacoto/<pkg>/` in its own repository) | each other, top-down floors only; nothing else |
+| **universal tools** | the installed `clacoto-tools` distribution (its regular `clacoto_tools` package, `clacoto_tools/<pkg>/` in its own repository) | each other, top-down floors only; nothing else |
 | **plugins** | extensions on top of the base (`clacoto-dsh`, `-session`, `-dashboard`, `-patterns`, …) | core + universal tools; never another plugin by import |
 | **project tools** | a consumer app's `.clacoto/tools/` | universal tools; core only via its public API; never a plugin |
 
@@ -39,8 +39,10 @@ The **core package list is stated once** in `docs/ecosystem.md` §1 (the nested 
 plus `tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `docs_`
 and the `claude_hook`/`claude_plugin` floors — core-in-place during the transition).
 `code_deps.CODE_DEPS_CORE` is its mechanical mirror; keep the three in step. The universal
-packages and the path bootstrap (`clacoto_path`) come from the `clacoto-tools` distribution;
-the base repository no longer carries their source.
+packages are the regular `clacoto_tools` import package and the path bootstrap is
+`clacoto_tools.path`; both come from the `clacoto-tools` distribution. The base repository
+no longer carries their source. The core stays the regular `clacoto` package — two separate
+import names, no shared namespace.
 
 The nine rules:
 
@@ -82,21 +84,27 @@ git submodule update --init --recursive     # the first pull
 | tests | `pythonpath = [".", ".clacoto/core"]` in `pyproject.toml` |
 
 Both paths in `PYTHONPATH` are not by chance: the root is needed for the project's code, `.clacoto/core` — so
-the layer's path bootstrap (`clacoto_path`, installed from `clacoto-tools`) lays out `src/` and the hook floors. The canonical
-import is `from clacoto.mysql_.mysql_ import …`; the short `from mysql_.mysql_ import …` still
+the layer's path bootstrap (`clacoto_tools.path`, installed from `clacoto-tools`) lays out the core `src/` and the hook floors. The canonical universal import is
+`from clacoto_tools.mysql_.mysql_ import …`; the core keeps its own
+`from clacoto.<core>.<mod> import …`. The short `from mysql_.mysql_ import …` still
 works during the transition and resolves to the very same module object (see below).
 In not-yet-migrated projects the submodule may still lie at the root as `clacoto/` or
 `py_modules/` — the layer understands all three paths; the move: `cct migrate` (`--apply`).
 
 ### ⚠️ Import in one way
 
-The canonical address is `clacoto.<pkg>.<mod>`. During the transition the short names
-(`mysql_.mysql_`) still import, and the layer's alias finder makes a short name the **same
-module object** as `clacoto.<pkg>.<mod>` — so the two spellings never load the module twice:
+The canonical address for a universal tool is `clacoto_tools.<pkg>.<mod>`; core modules
+stay under their own regular `clacoto` package (`clacoto.<core>.<mod>`, for example
+`clacoto.project.project`). During the transition the short names (`mysql_.mysql_`) and the
+former `clacoto.<moved pkg>.<mod>` spelling still import. The core's alias finder maps the
+old `clacoto.<moved pkg>` path to the very same object as `clacoto_tools.<pkg>` and emits a
+`DeprecationWarning` naming the new import; the old group is removed in the next major
+release:
 
 ```python
-from clacoto.mysql_.mysql_ import mysql_get_db_async   # the canonical form — everywhere
-from mysql_.mysql_ import mysql_get_db_async           # the short form — still works, same object
+from clacoto_tools.mysql_.mysql_ import mysql_get_db_async   # the canonical form for tools
+from mysql_.mysql_ import mysql_get_db_async                 # the short form — still works, same object
+from clacoto.mysql_.mysql_ import mysql_get_db_async         # deprecated alias — warns, same object
 ```
 
 This is not style. Python would otherwise count them as **different modules**: two objects, two
@@ -105,20 +113,21 @@ which means two independent connection pools instead of one, and the database's 
 limit is spent twice. The alias finder prevents that; it is checked with one line:
 
 ```python
-import mysql_.mysql_ as a, clacoto.mysql_.mysql_ as b
+import mysql_.mysql_ as a, clacoto_tools.mysql_.mysql_ as b
 assert a is b, 'module loaded twice — different state'
 ```
 
-**New code writes the canonical `clacoto.` form.** The short form is kept alive only so the
-projects and the plugin that have not migrated yet keep working; the alias finder is marked
-for removal once they do. Importing `clacoto` itself installs no finder — a wheel user gets
-the plain package.
+**New code writes the canonical `clacoto_tools.` form for universal tools and the
+`clacoto.` form for core modules.** The short and former-package forms are kept for one
+minor release so the projects and plugins that have not migrated yet keep working; the
+alias finder is removed in the next major. Importing the regular `clacoto` package installs
+the compatibility finder; the tools package itself is plain and knows nothing of core.
 
 ### pip install — the layer as a package
 
 The submodule mode above stays; a venv can also take the base as a pip package — the same
-runtime, no `PYTHONPATH` lines. The base declares `clacoto-tools>=1.0,<2`, so the shared
-namespace is populated by both distributions:
+runtime, no `PYTHONPATH` lines. The base declares `clacoto-tools>=1.0,<2`; the two
+distributions install as two regular packages with their own import names:
 
 ```bash
 pip install "clacoto @ git+https://github.com/vskuba/clacoto@<sha>"          # a pin, like the submodule sha
@@ -127,8 +136,8 @@ pip install "clacoto[tools] @ git+https://github.com/vskuba/clacoto@<sha>"   # w
 
 | What lands | What it does |
 |-----|--------------|
-| `site-packages/clacoto/` | the shared PEP 420 namespace: the base's 8 core packages (the nested `clacoto/`, `claude_`, `code_`, `commit_`, `deploy_`, `docs_`, `project`, `tool_`) plus `cct.py`, and the 84 universal packages installed by `clacoto-tools` — plain src-layout installs, no path bootstrap at import time |
-| `site-packages/clacoto_path.py`, `clacoto_tools_api.py` | the path bootstrap and the frozen tools face, owned by `clacoto-tools` |
+| `site-packages/clacoto/` | the regular core package: the base's 8 core packages (the nested `clacoto/`, `claude_`, `code_`, `commit_`, `deploy_`, `docs_`, `project`, `tool_`) plus `cct.py`, installed by `clacoto` as an ordinary src-layout package |
+| `site-packages/clacoto_tools/` | the regular tools package with its own import name: the 84 universal packages plus `path.py` (the path bootstrap) and `api.py` (the frozen tools face), installed by `clacoto-tools`; it registers itself through the `clacoto.collections` entry-point group |
 | `<venv>/bin/cct` | the console twin of `bin/cct` (`clacoto.cct:cct_main`): finds the project by cwd, puts the project root FIRST on `sys.path` (a console script has no cwd there — otherwise the layer's `config` would win), runs `clacoto.project.project_tools`; the plugin's `bin/cct` in a pip project — without `.clacoto/core` — execs this script |
 
 The extras map to the `clacoto-tools` extras: `[tools]`, `[doc]`, `[vision]`, `[rerank]`; the
@@ -137,8 +146,9 @@ tools runtime floor (Pillow, numpy, cryptography, pycryptodome) installs with ev
 from cwd — `CLACOTO_PROJECT_ROOT` override, then the `.clacoto/` and `.git` markers up the tree,
 never a directory inside site-packages (`clacoto.project.project_root()`).
 
-The wheel is a **plain package**: no `clacoto.pth`, no `sitecustomize.py`, no floors. Importing
-`clacoto.<pkg>.<mod>` works directly; the hook/plugin floors (`hooks/`, `scripts/`) and the repo
+Each wheel is a **plain package**: no `clacoto.pth`, no `sitecustomize.py`, no floors, and no
+shared PEP 420 namespace. Importing `clacoto.<core>.<mod>` or `clacoto_tools.<pkg>.<mod>`
+works directly; the core's hook/plugin floors (`hooks/`, `scripts/`) and the repo
 docs/config stay in the checkout and are not part of the pip distribution. A top-level
 `sitecustomize` in site-packages would hijack (or race) the system one in every interpreter of
 the machine, so it never ships; the checkout keeps it for the `PYTHONPATH`/submodule mode.
@@ -182,19 +192,19 @@ describe the shared tools layer's public topics and remain the reference for the
 
 | Module | What it gives |
 |--------|----------|
-| `src/clacoto/ai_/framework` | engine abstractions: `AbstractAiFramework`, `AbstractAiFrameworkManager`, `AiFrameworkModel`, `AiFrameworkResult` |
-| `src/clacoto/ai_/provider` | provider clients: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Local (a server of the machine) — and the registry `ai_provider_registry_get` |
-| `src/clacoto/ai_/framework/ai_framework_dispatch` | `ai_framework_dispatch_run` — the dispatcher loop dealing queued agent requests into free LLM slots |
-| `src/clacoto/ai_/ai_memory_short` | local short memory for the LLM: `ai_memory_short_message_add` / `ai_memory_short_messages` (formerly `sqllite3_llm_short_memory_*`) |
-| `src/clacoto/ai_/ai_llm_rerank` | reranking of results by a separate LLM service: `ai_llm_rerank` (sync) and `ai_llm_rerank_async` — `(index, score)` pairs by descending relevance; `None` when the service is off or unavailable, throws no exceptions; details below |
-| `src/clacoto/ai_/vision/ai_vision` | vision: `ai_vision_describe` (async) and `ai_vision_describe_wait` — "what is in the picture" by any model from the registry; `ai_vision_normalize` — JPEG without alpha, without it local mtmd servers reject RGBA/WebP shots with `400 Failed to load image or audio file`; CLI: `python3 -m clacoto.ai_.vision.ai_vision describe <file>` |
-| `src/clacoto/ai_/ai_face` + `src/clacoto/ai_/ai_look` + `src/clacoto/ai_/ai_landmark` + `src/clacoto/ai_/ai_mask` + `src/clacoto/ai_/ai_enhance` | the pilot's face: cropping and sewing the patch with an ellipse by points with a feather (`ai_face_crop/_paste/_score`), frame measurements and patch fitting (`probe/prompt/fit/sharpen/anchor` — the swap dispatcher `comfyui_gen` uses the same), points as data (`ai_landmark`, `ai_landmark_ellipse` — kps/box/ellipse in one line instead of heredoc), tuning face details without a farm (crop → Lanczos ×scale → unsharp to the frame's sharpness → back with a feather; regeneration with cranked sampling — `comfyui_gen swap --denoise/--detail`), dense points and face contour from 106 antelopev2 points (`ai_landmark_dense` — shell over all points plus the forehead: the semantics of 2d106 indices is not promised), the sewing mask (`ai_mask_face` — contour MINUS occlusion: a strand across the cheek and fingers at the chin differ from the eyebrow and lips by connectivity, they extend past the oval's boundary; the feather in PIXELS, not fractions of the side), the batch centroid as a judge instead of one anchor (`ai_face_centroid` — together with the `coherence` ceiling: above it not even real photos of the person jump); CLI: `python3 -m clacoto.ai_.ai_landmark <frame> --dense`, `python3 -m clacoto.ai_.ai_mask <frame> --out mask.png --overlay eyes.png`, `python3 -m clacoto.ai_.ai_enhance <frame> --out …` |
+| `clacoto_tools/ai_/framework` | engine abstractions: `AbstractAiFramework`, `AbstractAiFrameworkManager`, `AiFrameworkModel`, `AiFrameworkResult` |
+| `clacoto_tools/ai_/provider` | provider clients: Claude, Gemini, OpenAI, OpenRouter, Groq, Cerebras, Huggingface, Local (a server of the machine) — and the registry `ai_provider_registry_get` |
+| `clacoto_tools/ai_/framework/ai_framework_dispatch` | `ai_framework_dispatch_run` — the dispatcher loop dealing queued agent requests into free LLM slots |
+| `clacoto_tools/ai_/ai_memory_short` | local short memory for the LLM: `ai_memory_short_message_add` / `ai_memory_short_messages` (formerly `sqllite3_llm_short_memory_*`) |
+| `clacoto_tools/ai_/ai_llm_rerank` | reranking of results by a separate LLM service: `ai_llm_rerank` (sync) and `ai_llm_rerank_async` — `(index, score)` pairs by descending relevance; `None` when the service is off or unavailable, throws no exceptions; details below |
+| `clacoto_tools/ai_/vision/ai_vision` | vision: `ai_vision_describe` (async) and `ai_vision_describe_wait` — "what is in the picture" by any model from the registry; `ai_vision_normalize` — JPEG without alpha, without it local mtmd servers reject RGBA/WebP shots with `400 Failed to load image or audio file`; CLI: `python3 -m clacoto_tools.ai_.vision.ai_vision describe <file>` |
+| `clacoto_tools/ai_/ai_face` + `clacoto_tools/ai_/ai_look` + `clacoto_tools/ai_/ai_landmark` + `clacoto_tools/ai_/ai_mask` + `clacoto_tools/ai_/ai_enhance` | the pilot's face: cropping and sewing the patch with an ellipse by points with a feather (`ai_face_crop/_paste/_score`), frame measurements and patch fitting (`probe/prompt/fit/sharpen/anchor` — the swap dispatcher `comfyui_gen` uses the same), points as data (`ai_landmark`, `ai_landmark_ellipse` — kps/box/ellipse in one line instead of heredoc), tuning face details without a farm (crop → Lanczos ×scale → unsharp to the frame's sharpness → back with a feather; regeneration with cranked sampling — `comfyui_gen swap --denoise/--detail`), dense points and face contour from 106 antelopev2 points (`ai_landmark_dense` — shell over all points plus the forehead: the semantics of 2d106 indices is not promised), the sewing mask (`ai_mask_face` — contour MINUS occlusion: a strand across the cheek and fingers at the chin differ from the eyebrow and lips by connectivity, they extend past the oval's boundary; the feather in PIXELS, not fractions of the side), the batch centroid as a judge instead of one anchor (`ai_face_centroid` — together with the `coherence` ceiling: above it not even real photos of the person jump); CLI: `python3 -m clacoto_tools.ai_.ai_landmark <frame> --dense`, `python3 -m clacoto_tools.ai_.ai_mask <frame> --out mask.png --overlay eyes.png`, `python3 -m clacoto_tools.ai_.ai_enhance <frame> --out …` |
 | `mcp_` | MCP server configuration: `mcp_config_get`, `mcp_config_save`, `mcp_config_tools_json_get` |
 
 The **base** lies here, and the concrete scenario engine — in the project: it knows its tables,
 steps and variables. The boundary runs by the same sign.
 
-#### LLM reranker — `src/clacoto/ai_/ai_llm_rerank`
+#### LLM reranker — `clacoto_tools/ai_/ai_llm_rerank`
 
 Client of a standalone reranking service (llama.cpp with `--reranking`, a Qwen3-Reranker-0.6B-type
 model). It has nothing to do with Qdrant: it is a common LLM client that any caller puts
@@ -239,7 +249,7 @@ llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 | `event_` | subscription and broadcasting: `event_subscribe`, `event_emit` |
 | `auth_` | `auth_password_hash`, access tokens (`auth_token_new`, `auth_token_user`) |
 | `uvicorn_` | the application's base path, a single validation-error format |
-| `i18n_` | picking text by language: `i18n_text_resolve`, `i18n_languages_parse`; transliteration per Cabinet of Ministers rule No. 55: `i18n_translit` (Cyrillic → ASCII, Є/Ї/Й/Ю/Я by position in the word, `python3 -m clacoto.i18n_.i18n_`) |
+| `i18n_` | picking text by language: `i18n_text_resolve`, `i18n_languages_parse`; transliteration per Cabinet of Ministers rule No. 55: `i18n_translit` (Cyrillic → ASCII, Є/Ї/Й/Ю/Я by position in the word, `python3 -m clacoto_tools.i18n_.i18n_`) |
 
 ### Utilities
 
@@ -249,7 +259,7 @@ llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 | `datetime_` | `datetime_now`, `datetime_utc_now`, shift into the configured timezone (`datetime_offset_apply`) |
 | `json_` | `json_from_string` — tolerant JSON parsing: an LLM answer with text around it, a ```` ```json ``` ```` wrapper, garbage at the edges |
 | `file_` | a file without guesses: `file_check` — is the file whole (empty stub, stub, swapped head, size and hash against the expected; ⚠ `is_file()` ≠ "whole"); `file_kind` — the reverse question, what format is in the file by its first bytes and which name suits it (the magic table is shared); CLI for both, see `file_check.md` |
-| `image_` | the tone of pictures: `image_measure` (background brightness — the color mode in a window, with `spread` and `--top`), `image_match` (a batch against a reference with piecewise-linear levels; with `backup` edits from the original — idempotent; keeps the alpha), `image_audit` (is the frame's background uniform — zones, edges, brightness clusters), `image_seam` (is the patch visible by its edge on the shot; `best` — finds the strip itself, with a share of agreeing probes), `image_rect_seams` (all four sides of a rectangle at once), `image_diff_zones` (two frames zone by zone), `image_literals` (HTML/CSS color inventory with brightnesses), `image_stroke` (stroke: position, width and color of the stroke on the four sides, arc seating radius, hint in vw), `image_expose` (color transfer between frames by reference windows), `image_contract` (the tone contract of markup literals: a "file+window" comment against the picture's mode), `image_frac` (hotspots: pixels ↔ fractions and vw, cropping with a PIL box like in `.crop(...)`), sibling modules of the package — `image_scan` (tone bands by a cut, rows and step, glyph metrics, tone bounding box over the frame `image_scan_bbox` with `chroma` tone, see `image_scan.md`), `image_fix` (erasing windows by linear interpolation from the edges, flat fill of a rounded window `image_fix_fill`, PII under frosted glass `image_fix_blur`, stroke by alpha from brightness; the source alpha RGBA/LA/P passes through, see `image_fix.md`), `image_frames` (scroll frames and animation: delta, canvas, drift, strip shift and speed, cycle period `image_frames_cycle`, see `image_frames.md`), `image_layout` (block geometry, indicators, SDF cutout, see `image_layout.md`), `image_hotspot` (hotspots: boxes over the shot and ready `<a>` markup in window percentages, `python3 -m clacoto.image_.image_hotspot`), `image_arrow` (arrows with labels on a screenshot for a ticket: a box around the place `(x, y, w, h)` and an arrow to it with a plate, `python3 -m clacoto.image_.image_arrow`), `image_svg` (`image_svg_render`: SVG to PNG of exact size — ImageMagick with supersampling and LANCZOS downscale, transparent background, see `image_svg.md`), … (the list is truncated) |
+| `image_` | the tone of pictures: `image_measure` (background brightness — the color mode in a window, with `spread` and `--top`), `image_match` (a batch against a reference with piecewise-linear levels; with `backup` edits from the original — idempotent; keeps the alpha), `image_audit` (is the frame's background uniform — zones, edges, brightness clusters), `image_seam` (is the patch visible by its edge on the shot; `best` — finds the strip itself, with a share of agreeing probes), `image_rect_seams` (all four sides of a rectangle at once), `image_diff_zones` (two frames zone by zone), `image_literals` (HTML/CSS color inventory with brightnesses), `image_stroke` (stroke: position, width and color of the stroke on the four sides, arc seating radius, hint in vw), `image_expose` (color transfer between frames by reference windows), `image_contract` (the tone contract of markup literals: a "file+window" comment against the picture's mode), `image_frac` (hotspots: pixels ↔ fractions and vw, cropping with a PIL box like in `.crop(...)`), sibling modules of the package — `image_scan` (tone bands by a cut, rows and step, glyph metrics, tone bounding box over the frame `image_scan_bbox` with `chroma` tone, see `image_scan.md`), `image_fix` (erasing windows by linear interpolation from the edges, flat fill of a rounded window `image_fix_fill`, PII under frosted glass `image_fix_blur`, stroke by alpha from brightness; the source alpha RGBA/LA/P passes through, see `image_fix.md`), `image_frames` (scroll frames and animation: delta, canvas, drift, strip shift and speed, cycle period `image_frames_cycle`, see `image_frames.md`), `image_layout` (block geometry, indicators, SDF cutout, see `image_layout.md`), `image_hotspot` (hotspots: boxes over the shot and ready `<a>` markup in window percentages, `python3 -m clacoto_tools.image_.image_hotspot`), `image_arrow` (arrows with labels on a screenshot for a ticket: a box around the place `(x, y, w, h)` and an arrow to it with a plate, `python3 -m clacoto_tools.image_.image_arrow`), `image_svg` (`image_svg_render`: SVG to PNG of exact size — ImageMagick with supersampling and LANCZOS downscale, transparent background, see `image_svg.md`), … (the list is truncated) |
 | `async_` | event loop and waits: `async_loop_init`, `async_waiting_*` |
 | `thread_` | `thread_with_callback` — a background thread with a callback |
 
@@ -258,14 +268,14 @@ llama-server -m qwen3-reranker-0.6b-q8_0.gguf --reranking --port 8080
 | Module | What it gives |
 |--------|----------|
 | `cronicle_` | the Cronicle scheduler from the disk side: `cronicle_log_prune` removes daily-rotation archives older than N days (Cronicle itself never removes them — hundreds of files pile up), `cronicle_log_sizes` and `cronicle_log_report` show both piles. It does not touch the run history: Cronicle cleans it itself by `job_data_expire_days`, and its size in the report — the only way to see whether this setting arrived. The directory comes as a parameter |
-| `http_` | a foreign site without a browser: `http_shot` — an API "request → response" card in PNG for a ticket (secrets masked, long keys folded, `python3 -m clacoto.http_.http_shot`); `http_heartbeat_*` — keeping an already obtained session with a hit on a timer (**one** long-lived client for all sessions, cookie per request, see `http_heartbeat.md`); `http_pool_client` — a one-off client over a shared pool for the places where a call has its own cookies: `async with http_pool_client(timeout=…) as client`, the transport under it gives `http_pool_transport` (its own for each trip outward). The client is built here, not by the caller, and **it is not closed**: one built by hand rides to `aclose()`, and that is the shared transport's `aclose()` — in a measurement of 5 requests to one address, 5 new TCP handshakes instead of one |
+| `http_` | a foreign site without a browser: `http_shot` — an API "request → response" card in PNG for a ticket (secrets masked, long keys folded, `python3 -m clacoto_tools.http_.http_shot`); `http_heartbeat_*` — keeping an already obtained session with a hit on a timer (**one** long-lived client for all sessions, cookie per request, see `http_heartbeat.md`); `http_pool_client` — a one-off client over a shared pool for the places where a call has its own cookies: `async with http_pool_client(timeout=…) as client`, the transport under it gives `http_pool_transport` (its own for each trip outward). The client is built here, not by the caller, and **it is not closed**: one built by hand rides to `aclose()`, and that is the shared transport's `aclose()` — in a measurement of 5 requests to one address, 5 new TCP handshakes instead of one |
 | `translate_/translate_engine` | `translate_text` — machine translation over Google Translate, minding the 5000-char limit and network errors (the former `translator_/translator_.py`, consolidated into the `translate_` namespace) |
 | `microphone` | sound capture |
-| `adb_` | an Android device via adb. To look — `adb_.adb_`: `adb_devices`, `adb_capture` (a shot right away as RGB-JPEG), `adb_screen_size`, `adb_screen_describe`, see `mobile_device.md`. To control — `adb_ui` (a screen map with coordinates), `adb_input` (taps, gestures, input), `adb_app` (what is open, launch, pulling an APK to the machine — base and splits, `adb_app_pull_apk`; the data reset `adb_app_clear` only with `confirm=True` — resetting the WebView HTTP cache after reinstalling an APK, never on a user's phone), `adb_log` (journal and crashes), see `mobile_control.md`. A step with a check — `adb_step` (action, screen quiet, a report "what changed"), measurement and comparison — `adb_state`, a cutout at natural size — `adb_crop`, see `mobile_steps.md`. An emulator without a phone — `adb_emu` (raise an AVD and wait for a real boot, keeping the screen from sleeping, see `mobile_emulator.md`). WebView content from the inside — `adb_cdp` over the `adb_ws` transport (restarting the app with waiting for a live DevTools — `adb_cdp_restart`, see `mobile_control.md`, § 8). Files on the device — `adb_file` (push/pull with a check, `ls` parsing, the most recent file), the system save dialog — `adb_doc` (see `mobile_control.md`, § 9). A burst of shots with timestamps — `adb_burst` (see `mobile_device.md`). Screen video — `adb_rec` (recording with a shell action in the middle, mp4 parsing into frames with an exact `-ss`, an overview sheet `adb_rec_sheet` and paired comparison of two recordings `adb_rec_compare`, system ffmpeg, see `mobile_rec.md`). Every module has its own CLI: `python3 -m clacoto.adb_.adb_ui map` |
-| `web_` | rendering web pages outside the browser: `web_shot_capture` (headless Chrome screenshot: serves local HTML itself, waits for CSS transitions to finish counting, the state is opened by `inject_js`, a long frame is cut by `crop`), `web_shot_serve` (serve a directory for the duration of a block), `web_probe`/`web_probe_rects` (the page answers with numbers via `--dump-dom`: the probe's JSON in a hidden `<pre>`, selectors → getBoundingClientRect, seeding `localStorage` before the page's scripts — cheaper than CDP), `web_drive_eval` (the page under control via CDP: JS with `await`, waits, reading `localStorage`, collecting the console, feeding a file via DataTransfer, a screenshot — what `--dump-dom` and inject do not give because of asynchrony), `web_unit_run` (the page's inline `<script>` as a unit on node with DOM/FileReader/Image stubs); CLI: `python3 -m clacoto.web_.web_shot`, `python3 -m clacoto.web_.web_probe`, `python3 -m clacoto.web_.web_drive`, `python3 -m clacoto.web_.web_unit`, pitfalls — `web_shot.md` |
-| `pdf_` | PDF: `pdf_info` (passport), `pdf_text`, `pdf_render`, `pdf_diff` (comparison against a reference, windows with the `"page"` key), `pdf_diff_multi` (a sheet and a bundle of zones in one render), `pdf_whiteout`, `pdf_print_html` (headless Chrome), `pdf_fonts_extract` (embedded fonts by bytes — a direct input for the font tools, an extension plugin), `pdf_spans_get` (words with coordinates in mm, size accounting for scale), `pdf_xobject_get` (pictures with their places via a stream walk with CTM), `pdf_build_toc` (TOC page numbers in two passes: the search text is taken from the TOC's own lines, no dictionary, see `pdf_tooling.md`), `pdf_contact_sheet` (pages as a grid into one PNG — by eye, without page-by-page reading); CLI: `python3 -m clacoto.pdf_.pdf_`, spans, pictures, TOC and sheet have their own — `pdf_.pdf_spans`, `pdf_.pdf_xobject`, `pdf_.pdf_toc`, `pdf_.pdf_sheet` |
-| `apk_` | an APK on the machine, without a phone: `apk_entries` (archive entries), `apk_dump` (resources and themes table, configuration filter), `apk_xml` (binary AXML into a readable tree), `apk_pathdata` (geometry of vector icons), `apk_extract` (files outward, webp→png); over `aapt2` from the SDK, which it finds itself; the chain: pull — `adb_app_pull_apk`, scale a vector — `image_svg_render`; CLI: `python3 -m clacoto.apk_.apk_`, pitfalls — `apk_inspect.md` |
-| `browser_` | **a whole service, not a set of functions**: Chromium with sessions-as-contexts (`browser_pool`), its HTTP handles in one router (`browser_router`), a live window, action recording, inspector. Scenarios — `browser_scenario*` (editing a foreign scenario with point operations — `browser_scenario_edit`, parsing a run with one command — `browser_scenario_trace`), questions to a live page — `browser_read` / `browser_capture` / `browser_watch` / `browser_console` / `browser_cookie` / `browser_file` / `browser_wait`. The project connects the pool raising and the router, see `browser_control.md`, `browser_scenario.md`, `browser_page.md`. A one-off action by hand — `python3 -m clacoto.browser.browser read <url>`. Form entry and PNG of several pages with one command (creds — env key names, clicks after entry, arrows on elements by selector `--mark`, a frame by element `--crop`, PII under frosted glass `--blur` with a report `pii-report.md` — values only by a prefix ≤10 characters) — `browser_login_shots`. **The boundary with the neighbors:** a one-off frame or a page probe without a session — `web_`, keeping an already obtained session without a browser — `http_` |
+| `adb_` | an Android device via adb. To look — `adb_.adb_`: `adb_devices`, `adb_capture` (a shot right away as RGB-JPEG), `adb_screen_size`, `adb_screen_describe`, see `mobile_device.md`. To control — `adb_ui` (a screen map with coordinates), `adb_input` (taps, gestures, input), `adb_app` (what is open, launch, pulling an APK to the machine — base and splits, `adb_app_pull_apk`; the data reset `adb_app_clear` only with `confirm=True` — resetting the WebView HTTP cache after reinstalling an APK, never on a user's phone), `adb_log` (journal and crashes), see `mobile_control.md`. A step with a check — `adb_step` (action, screen quiet, a report "what changed"), measurement and comparison — `adb_state`, a cutout at natural size — `adb_crop`, see `mobile_steps.md`. An emulator without a phone — `adb_emu` (raise an AVD and wait for a real boot, keeping the screen from sleeping, see `mobile_emulator.md`). WebView content from the inside — `adb_cdp` over the `adb_ws` transport (restarting the app with waiting for a live DevTools — `adb_cdp_restart`, see `mobile_control.md`, § 8). Files on the device — `adb_file` (push/pull with a check, `ls` parsing, the most recent file), the system save dialog — `adb_doc` (see `mobile_control.md`, § 9). A burst of shots with timestamps — `adb_burst` (see `mobile_device.md`). Screen video — `adb_rec` (recording with a shell action in the middle, mp4 parsing into frames with an exact `-ss`, an overview sheet `adb_rec_sheet` and paired comparison of two recordings `adb_rec_compare`, system ffmpeg, see `mobile_rec.md`). Every module has its own CLI: `python3 -m clacoto_tools.adb_.adb_ui map` |
+| `web_` | rendering web pages outside the browser: `web_shot_capture` (headless Chrome screenshot: serves local HTML itself, waits for CSS transitions to finish counting, the state is opened by `inject_js`, a long frame is cut by `crop`), `web_shot_serve` (serve a directory for the duration of a block), `web_probe`/`web_probe_rects` (the page answers with numbers via `--dump-dom`: the probe's JSON in a hidden `<pre>`, selectors → getBoundingClientRect, seeding `localStorage` before the page's scripts — cheaper than CDP), `web_drive_eval` (the page under control via CDP: JS with `await`, waits, reading `localStorage`, collecting the console, feeding a file via DataTransfer, a screenshot — what `--dump-dom` and inject do not give because of asynchrony), `web_unit_run` (the page's inline `<script>` as a unit on node with DOM/FileReader/Image stubs); CLI: `python3 -m clacoto_tools.web_.web_shot`, `python3 -m clacoto_tools.web_.web_probe`, `python3 -m clacoto_tools.web_.web_drive`, `python3 -m clacoto_tools.web_.web_unit`, pitfalls — `web_shot.md` |
+| `pdf_` | PDF: `pdf_info` (passport), `pdf_text`, `pdf_render`, `pdf_diff` (comparison against a reference, windows with the `"page"` key), `pdf_diff_multi` (a sheet and a bundle of zones in one render), `pdf_whiteout`, `pdf_print_html` (headless Chrome), `pdf_fonts_extract` (embedded fonts by bytes — a direct input for the font tools, an extension plugin), `pdf_spans_get` (words with coordinates in mm, size accounting for scale), `pdf_xobject_get` (pictures with their places via a stream walk with CTM), `pdf_build_toc` (TOC page numbers in two passes: the search text is taken from the TOC's own lines, no dictionary, see `pdf_tooling.md`), `pdf_contact_sheet` (pages as a grid into one PNG — by eye, without page-by-page reading); CLI: `python3 -m clacoto_tools.pdf_.pdf_`, spans, pictures, TOC and sheet have their own — `pdf_.pdf_spans`, `pdf_.pdf_xobject`, `pdf_.pdf_toc`, `pdf_.pdf_sheet` |
+| `apk_` | an APK on the machine, without a phone: `apk_entries` (archive entries), `apk_dump` (resources and themes table, configuration filter), `apk_xml` (binary AXML into a readable tree), `apk_pathdata` (geometry of vector icons), `apk_extract` (files outward, webp→png); over `aapt2` from the SDK, which it finds itself; the chain: pull — `adb_app_pull_apk`, scale a vector — `image_svg_render`; CLI: `python3 -m clacoto_tools.apk_.apk_`, pitfalls — `apk_inspect.md` |
+| `browser_` | **a whole service, not a set of functions**: Chromium with sessions-as-contexts (`browser_pool`), its HTTP handles in one router (`browser_router`), a live window, action recording, inspector. Scenarios — `browser_scenario*` (editing a foreign scenario with point operations — `browser_scenario_edit`, parsing a run with one command — `browser_scenario_trace`), questions to a live page — `browser_read` / `browser_capture` / `browser_watch` / `browser_console` / `browser_cookie` / `browser_file` / `browser_wait`. The project connects the pool raising and the router, see `browser_control.md`, `browser_scenario.md`, `browser_page.md`. A one-off action by hand — `python3 -m clacoto_tools.browser.browser read <url>`. Form entry and PNG of several pages with one command (creds — env key names, clicks after entry, arrows on elements by selector `--mark`, a frame by element `--crop`, PII under frosted glass `--blur` with a report `pii-report.md` — values only by a prefix ≤10 characters) — `browser_login_shots`. **The boundary with the neighbors:** a one-off frame or a page probe without a session — `web_`, keeping an already obtained session without a browser — `http_` |
 
 ### Documentation
 
@@ -342,9 +352,9 @@ The same rule as in all the code (`code_rules.md`, §1): **a public function's n
 with its file's namespace**.
 
 ```
-.clacoto/core/src/clacoto/mysql_/mysql_.py       ->  mysql_get_db_async()
-.clacoto/core/datetime_/datetime_.py ->  datetime_utc_now()
-.clacoto/core/qdrant_/qdrant_.py     ->  qdrant_search()
+clacoto_tools/mysql_/mysql_.py       ->  mysql_get_db_async()
+clacoto_tools/datetime_/datetime_.py ->  datetime_utc_now()
+clacoto_tools/qdrant/qdrant_.py       ->  qdrant_search()
 ```
 
 A trailing underscore in the file name does not enter the prefix — it is put only to not
@@ -384,7 +394,7 @@ What requires caution:
 
 ## Pitfalls
 
-1. **Double import** (`mysql_.mysql_` and `clacoto.mysql_.mysql_` in one process) —
+1. **Double import** (`mysql_.mysql_` and `clacoto_tools.mysql_.mysql_` in one process) —
    two module objects, two connection pools, singletons do not work
 2. **Committing a library edit into the project's repository** — the edit will not reach the neighbors, and
    the submodule pointer diverges from the content

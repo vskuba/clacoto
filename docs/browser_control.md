@@ -4,7 +4,7 @@
 > is started separately from the application, because pages must live for weeks, while the
 > application is restarted on every code edit. The service has no database and never will.
 
-The module is `browser_` (`.clacoto/core/browser_`). The project keeps only the entry point: start
+The module is `browser` (`clacoto_tools/browser`). The project keeps only the entry point: start
 Chromium in lifespan and enable one router (section 4). Scenarios — `browser_scenario.md`,
 questions about an open page — `browser_page.md`.
 
@@ -254,7 +254,7 @@ Two things follow from this, on which people trip:
 
 ## 9. A one-off action — by command, not by service
 
-The module has a CLI (`python3 -m clacoto.browser.browser`): open a page and get from it
+The module has a CLI (`python3 -m clacoto_tools.browser.browser`): open a page and get from it
 text, a tree with selectors, a snapshot, a PDF, or run a scenario from a file. The session there is
 temporary and its own — its own Chromium is raised and shut down at the end; a running service
 the command does not touch and its sessions it does not see.

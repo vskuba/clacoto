@@ -770,11 +770,11 @@ vision = [
 
 [package.metadata]
 requires-dist = [
-    { name = "clacoto-tools", git = "https://github.com/vskuba/clacoto-tools?rev=060a48fd0e39af843b1a6b8e46455c066f2588ab" },
-    { name = "clacoto-tools", extras = ["doc"], marker = "extra == 'doc'", git = "https://github.com/vskuba/clacoto-tools?rev=060a48fd0e39af843b1a6b8e46455c066f2588ab" },
-    { name = "clacoto-tools", extras = ["rerank"], marker = "extra == 'rerank'", git = "https://github.com/vskuba/clacoto-tools?rev=060a48fd0e39af843b1a6b8e46455c066f2588ab" },
-    { name = "clacoto-tools", extras = ["tools"], marker = "extra == 'tools'", git = "https://github.com/vskuba/clacoto-tools?rev=060a48fd0e39af843b1a6b8e46455c066f2588ab" },
-    { name = "clacoto-tools", extras = ["vision"], marker = "extra == 'vision'", git = "https://github.com/vskuba/clacoto-tools?rev=060a48fd0e39af843b1a6b8e46455c066f2588ab" },
+    { name = "clacoto-tools", git = "https://github.com/vskuba/clacoto-tools?rev=f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584" },
+    { name = "clacoto-tools", extras = ["doc"], marker = "extra == 'doc'", git = "https://github.com/vskuba/clacoto-tools?rev=f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584" },
+    { name = "clacoto-tools", extras = ["rerank"], marker = "extra == 'rerank'", git = "https://github.com/vskuba/clacoto-tools?rev=f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584" },
+    { name = "clacoto-tools", extras = ["tools"], marker = "extra == 'tools'", git = "https://github.com/vskuba/clacoto-tools?rev=f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584" },
+    { name = "clacoto-tools", extras = ["vision"], marker = "extra == 'vision'", git = "https://github.com/vskuba/clacoto-tools?rev=f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584" },
     { name = "httpx", specifier = ">=0.28" },
 ]
 provides-extras = ["tools", "doc", "vision", "rerank"]
@@ -782,7 +782,7 @@ provides-extras = ["tools", "doc", "vision", "rerank"]
 [[package]]
 name = "clacoto-tools"
 version = "1.0.0"
-source = { git = "https://github.com/vskuba/clacoto-tools?rev=060a48fd0e39af843b1a6b8e46455c066f2588ab#060a48fd0e39af843b1a6b8e46455c066f2588ab" }
+source = { git = "https://github.com/vskuba/clacoto-tools?rev=f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584#f4f8fb2e6a996dbe23c6c5ddf2c3f688263f1584" }
 dependencies = [
     { name = "cryptography" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },

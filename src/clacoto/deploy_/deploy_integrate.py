@@ -165,10 +165,15 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.config_.config_root import config_root_git, config_root_main_root
+from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 from clacoto.deploy_.deploy_batch import (deploy_batch_bisect, deploy_batch_docs_only,
                                           deploy_batch_groups)
 from clacoto.deploy_.deploy_counters import (DEPLOY_COUNTERS_COMMIT_MARK, deploy_counters_merge,
@@ -184,16 +189,16 @@ from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_dep
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.deploy_.deploy_version import deploy_version_release
-from clacoto.git_.git_command import git_command_ask, git_command_need, git_command_run
-from clacoto.git_.git_commit import git_commit_ahead, git_commit_patch_id, git_commit_patch_ids
-from clacoto.git_.git_pick import git_pick_apply
-from clacoto.git_.git_ref import (git_ref_ahead, git_ref_ahead_shas, git_ref_branch,
+from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
+from clacoto_tools.git_.git_commit import git_commit_ahead, git_commit_patch_id, git_commit_patch_ids
+from clacoto_tools.git_.git_pick import git_pick_apply
+from clacoto_tools.git_.git_ref import (git_ref_ahead, git_ref_ahead_shas, git_ref_branch,
                                   git_ref_default_branch, git_ref_exists, git_ref_fast_forward,
                                   git_ref_is_ancestor, git_ref_reset_hard, git_ref_rev_parse)
-from clacoto.git_.git_worktree import (git_worktree_create, git_worktree_list, git_worktree_prune,
+from clacoto_tools.git_.git_worktree import (git_worktree_create, git_worktree_list, git_worktree_prune,
                                        git_worktree_reuse)
 from clacoto.project.project_setup import project_setup_python
-from clacoto.tests_.tests_budget import TESTS_BUDGET_FULL_ENV
+from clacoto_tools.tests_.tests_budget import TESTS_BUDGET_FULL_ENV
 
 # The per-repo check profile: commands and the identity the new commits must carry.
 DEPLOY_INTEGRATE_PROFILE = '.clacoto/dsh.json'

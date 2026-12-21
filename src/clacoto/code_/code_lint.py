@@ -156,15 +156,20 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
 from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.code_.code_dotted import code_dotted_name
-from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW, tool_catalog_search_typos
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
-from clacoto.config_.config_env import config_env_known
+from clacoto_tools.config_.config_env import config_env_known
 from clacoto.clacoto.clacoto_alias import (clacoto_alias_of, clacoto_alias_rows,
                                            clacoto_alias_sites_tree)
 
@@ -390,7 +395,7 @@ CODE_LINT_HINTS = {
     CODE_LINT_HOOK_IMPORT: 'a heavy import goes inside the function: at module top the '
                            'dispatcher pays it in every process it starts',
     CODE_LINT_HOOK_ROOT: 'a hook does not look for the layer itself — the launcher lays the '
-                         'floors with `PYTHONPATH`, the project root is `clacoto.config_.config_root`',
+                         'floors with `PYTHONPATH`, the project root is `clacoto_tools.config_.config_root`',
     CODE_LINT_HOOK_BUDGET: 'a hook runs on every tool call; justify a budget over 1 s in the '
                            '`HOOK` card with a `budget_why` key (docs/hook_pattern.md)',
 }

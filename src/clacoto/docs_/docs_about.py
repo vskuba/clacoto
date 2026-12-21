@@ -19,11 +19,12 @@ facts, so reading the core's registration tables and constants is core reading c
 seam tables and constants are still parsed from the tree with `ast` (a docs run describes the
 tree it is pointed at, and is never broken by importing the code it reads); the installed
 extension list alone comes from live discovery — the `clacoto.extensions` entry-point group
-and the enabled clacoto-dependent plugins through the `clacoto_path` registry helpers. A
+and the enabled clacoto-dependent plugins through the core plugin-registry helpers. A
 missing directory degrades to a note row, never a crash; the same tree always renders the
 same bytes, so a regenerated page never drifts on its own.
 """
 import ast
+import importlib.util
 import json
 import os
 import tomllib
@@ -41,6 +42,7 @@ DOCS_ABOUT_PACKAGED = 'src/clacoto/docs_/about/clacoto.html'
 # The module the hook tables live in, relative to the tree root.
 DOCS_ABOUT_HOOK_MODULE = 'src/clacoto/clacoto/clacoto_hook.py'
 DOCS_ABOUT_EXT_MODULE = 'src/clacoto/clacoto/clacoto_extensions.py'
+DOCS_ABOUT_TOOLS_COLLECTIONS_MODULE = 'src/clacoto/tool_/tool_collections.py'
 DOCS_ABOUT_API_MODULE = 'src/clacoto/clacoto/clacoto_api.py'
 DOCS_ABOUT_PLUGIN_EXT_MODULE = 'scripts/claude_plugin/claude_plugin_ext.py'
 DOCS_ABOUT_DISPATCHER = 'src/clacoto/project/project_tools.py'
@@ -284,6 +286,8 @@ def docs_about_extensions(root, *, live=False) -> str:
                             ('CLACOTO_EXTENSIONS_GROUP', 'CLACOTO_EXTENSIONS_CONTRACT',
                              'CLACOTO_BASE_VERSION'))
     api = _about_constants(root, DOCS_ABOUT_API_MODULE, ('CLACOTO_API_LEVEL',))
+    collections = _about_constants(root, DOCS_ABOUT_TOOLS_COLLECTIONS_MODULE,
+                                   ('TOOL_COLLECTIONS_GROUP',))
     plugin = _about_constants(root, DOCS_ABOUT_PLUGIN_EXT_MODULE,
                               ('CLAUDE_PLUGIN_EXT_SESSION', 'CLAUDE_PLUGIN_EXT_HOOK'))
     if not base and not plugin:
@@ -294,6 +298,7 @@ def docs_about_extensions(root, *, live=False) -> str:
     level = api.get('CLACOTO_API_LEVEL', '—')
     session = plugin.get('CLAUDE_PLUGIN_EXT_SESSION', '—')
     hook = plugin.get('CLAUDE_PLUGIN_EXT_HOOK', '—')
+    collections_group = collections.get('TOOL_COLLECTIONS_GROUP', '—')
     rows = [
         ('Entry-point group', f'<code>{_esc(str(group))}</code>',
          'an extension declares its tool roots and registration; discovered by '
@@ -304,6 +309,9 @@ def docs_about_extensions(root, *, live=False) -> str:
          'what an extension\'s `min_base_version` is checked against'),
         ('API level', f'<code>{_esc(str(level))}</code>',
          'what an extension\'s `min_api_level` is checked against (`clacoto_api_check`)'),
+        ('Tool collections', f'<code>{_esc(str(collections_group))}</code>',
+         'a distribution registers its regular tools package as a search collection; discovered by '
+         '`clacoto.tool_.tool_collections` as one root `[name version]`'),
         ('Session family', f'<code>{_esc(str(session))}</code>',
          'session panels and tables — modules named `claude_session_ext_<name>` on any floor'),
         ('Hook family', f'<code>{_esc(str(hook))}</code>',
@@ -385,7 +393,7 @@ def docs_about_html(folder: str = '') -> str:
     base and the dashboard share — the About content stays the base's, no renderer re-parses it.
     Frozen in `CLACOTO_API_NAMES` for the dashboard's About route.
     """
-    from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
     checkout = config_root_layer_checkout(__file__)
     if checkout:
         src = checkout / 'docs' / 'about' / 'clacoto.html'
@@ -443,52 +451,31 @@ def _about_namespaces_in(src):
 
 
 def _about_tools_namespaces():
-    """The universal namespace directories installed from the `clacoto-tools` distribution."""
+    """The universal namespace directories of the separate `clacoto_tools` package root."""
     try:
-        from clacoto.clacoto.clacoto_versions import CLACOTO_TOOLS_DIST, clacoto_tools_state
-        if clacoto_tools_state()['source'] != 'installed':
-            return []
-        import clacoto
-        core = Path(__file__).resolve().parents[1]
-        candidates = []
-        try:
-            import importlib.metadata
-            located = Path(importlib.metadata.distribution(CLACOTO_TOOLS_DIST)
-                           .locate_file('clacoto')).resolve()
-            if located.is_dir():
-                candidates.append(located)
-        except Exception:  # noqa: BLE001 — editable install: the namespace path answers below
-            pass
-        if not candidates:
-            for one in getattr(clacoto, '__path__', ()):
-                path = Path(one).resolve()
-                if path != core and path.is_dir():
-                    candidates.append(path)
-        found = []
-        seen = set()
-        for package in candidates:
-            if package in seen:
-                continue
-            seen.add(package)
-            found.extend(_about_namespaces_in(package))
-        return sorted(found, key=lambda pair: pair[0])
+        spec = importlib.util.find_spec('clacoto_tools')
+        root = Path(spec.origin).resolve().parent if spec and spec.origin else None
     except Exception:  # noqa: BLE001 — no tools distribution: no extra namespaces to count
         return []
+    if root is None:
+        return []
+    return _about_namespaces_in(root)
 
 
 def _about_tools_note():
-    """A short line naming the installed tools namespaces, or empty when the tools are absent."""
+    """A short line naming the installed `clacoto_tools` root and its version."""
     namespaces = _about_tools_namespaces()
     if not namespaces:
         return ''
+    version = ''
     try:
-        from clacoto.clacoto.clacoto_versions import CLACOTO_TOOLS_DIST, clacoto_tools_state
-        state = clacoto_tools_state()
-        version = state.get('version') or '?'
-    except Exception:  # noqa: BLE001
-        version = '?'
-    return (_about_caption(f'{len(namespaces)} universal namespaces come from the installed '
-                           f'`{CLACOTO_TOOLS_DIST}` {version} distribution'))
+        import importlib.metadata
+        version = importlib.metadata.version('clacoto-tools')
+    except Exception:  # noqa: BLE001 — a checkout without metadata still names the root
+        version = ''
+    version = version or '?'
+    return (_about_caption(f'{len(namespaces)} universal namespaces come from the separate '
+                           f'`clacoto_tools` root, distribution `clacoto-tools` {version}'))
 
 
 def _about_ns_subject(namespace_dir):
@@ -701,7 +688,7 @@ def _about_installed_extensions() -> list:
 
     Two sources mirror the two installation modes (`docs/ecosystem.md` §3.5): the
     `clacoto.extensions` entry-point group (`clacoto_extensions`) and the enabled Claude Code
-    plugins that depend on clacoto (the `clacoto_path` registry helpers — the same ones the
+    plugins that depend on clacoto (the core plugin-registry helpers — the same ones the
     stats-renderer discovery uses). Failure-soft: a missing registry, a broken entry point or
     an absent helper degrades to "none", never a crash. Sorted and deduplicated; the base
     names no extension, it lists whatever it finds.

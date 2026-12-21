@@ -29,6 +29,7 @@ What the module deliberately does not know: names assembled by a string (`getatt
 """
 import argparse
 import ast
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -36,10 +37,15 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
 from clacoto.project.project import project_is_layer_dir
 
 # Branches in the walk: besides the standard service ones — drafts and someone else's submodule of a

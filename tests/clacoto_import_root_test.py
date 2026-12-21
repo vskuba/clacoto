@@ -13,8 +13,8 @@ The fix is the standard pytest mechanism: keep `[tool.pytest.ini_options]` in th
 These three promises hold the rule so the bug class cannot return in any checkout, worktree or not:
 
     (a) the `clacoto` package the suite runs against is imported from THIS checkout's `src/`;
-    (b) the `clacoto_path` layout module — the one that lays out `hooks/`, `scripts/`, `src/` — is
-        THIS checkout's, so the topic directories a test run sees are this checkout's too;
+    (b) the `clacoto_tools.path` layout module comes from the installed tools distribution, not
+        from the base checkout (the base carries only its own floors);
     (c) pytest's rootdir is pinned to THIS checkout, the cause of the shadow when it is not.
 
 The anchor is this file's own location, not the imported code: the collected copy decides which
@@ -45,14 +45,14 @@ def test_the_imported_clacoto_is_this_checkout_own():
 
 def test_the_imported_clacoto_path_comes_from_installed_tools():
     """The layout module comes from the installed tools distribution, not the base checkout."""
-    import clacoto_path
+    import clacoto_tools.path
 
-    path_file = Path(clacoto_path.__file__).resolve()
-    assert path_file.name == 'clacoto_path.py'
+    path_file = Path(clacoto_tools.path.__file__).resolve()
+    assert path_file.name == 'path.py'
     assert not path_file.is_relative_to(REPO_ROOT), (
-        f'the suite imported clacoto_path from {path_file}, inside the base checkout ({REPO_ROOT}). '
-        'The base carries no clacoto_path.py after the split: its bootstrap must come from the '
-        'installed clacoto-tools distribution.')
+        f'the suite imported clacoto_tools.path from {path_file}, inside the base checkout ({REPO_ROOT}). '
+        'The base carries no tools bootstrap after the split: it must come from the installed '
+        'clacoto-tools distribution.')
 
 
 def test_pytest_rootdir_is_this_checkout(pytestconfig):

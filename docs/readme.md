@@ -55,7 +55,7 @@ month that was two different documents with one name.
 | `atlassian_api.md` | Atlassian Cloud — Jira and Confluence from the terminal |
 | `auth_rules.md` | Auth Rules — authentication, roles, permissions |
 | `backup_rules.md` | Backup Rules — seed and backup |
-| `browser_apple_pay.md` | Apple Pay emulation — `src/clacoto/browser/browser_apple_pay.py` |
+| `browser_apple_pay.md` | Apple Pay emulation — `clacoto_tools/browser/browser_apple_pay.py` |
 | `browser_control.md` | Browser Control — a browser as a separate long-lived service |
 | `browser_flow.md` | Browser flow — a one-off run with redirect and network recording |
 | `browser_page.md` | Browser Page — what you can ask an open page |
@@ -130,7 +130,7 @@ month that was two different documents with one name.
 | `http_hops.md` | Redirect chains in batches: the build's canonical seam is visible as a matrix |
 | `http_proxy.md` | HTTP proxy — going outside and checking that it really hides |
 | `image_band.md` | Band locators: where the needed color is in a long frame |
-| `image_body.md` | The figure's passport (src/clacoto/image_/body_/) — categorical fields instead of pixels |
+| `image_body.md` | The figure's passport (clacoto_tools/image_/body_/) — categorical fields instead of pixels |
 | `image_film.md` | image_film — a film from frames: what changed and a GIF in order |
 | `image_fix.md` | Editing screenshot frames: erasing baked-in text, two-dimensional clearing with glass, filling a window, blurring PII windows, a stroke into alpha |
 | `image_font_pick.md` | image_font_pick — the font you can write this exact text with |
@@ -147,7 +147,7 @@ month that was two different documents with one name.
 | `image_unique.md` | Frame uniqueness: perceptual hashes and feature points |
 | `image_uri.md` | image_uri — a picture as a `data:` string, there and back |
 | `insta.md` | insta_ — an Instagram profile as an object of travel |
-| `journal.md` | Journal of failures (`src/clacoto/journal_/`) |
+| `journal.md` | Journal of failures (`clacoto_tools/journal_/`) |
 | `js_check.md` | JS is alive the way the browser reads it: parsing ESM and classic scripts, the address of the breakage, the import graph |
 | `js_mask.md` | JS mask — suite text without strings, comments and regexes, positions intact |
 | `js_spec_ids.md` | A map of test-case ids in JS specs: duplicates, Cyrillic, levels |
@@ -168,7 +168,7 @@ month that was two different documents with one name.
 | `net_sockets.md` | Machine sockets: who holds them and where they lead |
 | `net_sub.md` | Subdomain probe: a live host versus the wildcard-DNS phantom |
 | `net_who.md` | net_who — who hosts: DNS records, authoritative answer, IP owner, and dates |
-| `net_wireguard.md` | WireGuard for a single process — `src/clacoto/net_/net_wireguard.py` |
+| `net_wireguard.md` | WireGuard for a single process — `clacoto_tools/net_/net_wireguard.py` |
 | `new_project.md` | New Project — the skeleton of a new project |
 | `observability_rules.md` | Observability Rules — the execution trace |
 | `opensearch.md` | OpenSearch logs — the CLI output contract: an empty agg and the env in watch |
@@ -189,19 +189,19 @@ month that was two different documents with one name.
 | `readme.md` | Docs Common — universal rules for all projects |
 | `rest_probe.md` | Recon of a foreign API (`http_rest`, `http_watch`, `mcp_client`) |
 | `retrospective.md` | Retrospective — a tools review after a task |
-| `round.md` | Rounds and visits — `src/clacoto/round_/`: do once in N seconds while the shift runs |
+| `round.md` | Rounds and visits — `clacoto_tools/round_/`: do once in N seconds while the shift runs |
 | `search_memory.md` | Search Memory — how a search learns its outcome |
 | `setting_state.md` | JSON state over `setting_`: defaults poured in, `dynamic=1` remembers |
 | `socketio.md` | socket.io 2 without a browser: the site's chat by text frames |
 | `sql_align.md` | Reconciling column lists in code (sql_align) |
-| `sql_split.md` | A SQL file into statements (`src/clacoto/sql_/sql_split.py`) |
+| `sql_split.md` | A SQL file into statements (`clacoto_tools/sql_/sql_split.py`) |
 | `ssh_fleet.md` | SSH Fleet — several machines at once and a file onto a target |
 | `systemd_status.md` | systemd — a unit's state and a journal without a human's eyes |
 | `telegram.md` | telegram_ — subscribers of channels with an open number |
 | `telegram_public.md` | Public telegram previews: a channel's feed without a token |
 | `telegram_stars.md` | Telegram Stars: payment in a bot with stars |
 | `testing_rules.md` | Testing Rules — a check after implementation |
-| `tests_panel.md` | The panel suite's harness (`src/clacoto/tests_/`) |
+| `tests_panel.md` | The panel suite's harness (`clacoto_tools/tests_/`) |
 | `tests_sandbox.md` | The test sandbox — a pytest run lands in an OS sandbox, the real home is read-only |
 | `text_charset.md` | The project's alphabet (text_charset) |
 | `text_cyrillic.md` | Text: Cyrillic (text_cyrillic) |
@@ -230,7 +230,7 @@ month that was two different documents with one name.
 | `web_shot.md` | A screenshot and a probe of a web page: a headless Chrome with serving, a time budget, and a state |
 | `web_signup_flow.md` | Someone else's platform: a wall, a registration, a confirmation, a login — the flow and the pitfalls |
 | `whatsapp.md` | whatsapp_ — to write to a client on WhatsApp in the name of the number's owner |
-| `worker_shift.md` | A worker's shift (`src/clacoto/worker_/`) |
+| `worker_shift.md` | A worker's shift (`clacoto_tools/worker_/`) |
 | `x402_serve.md` | x402: a paid 402-challenge onto FastAPI routes (`x402_serve`) |
 <!-- /generated:docs-toc -->
 

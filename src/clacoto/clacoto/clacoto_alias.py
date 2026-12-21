@@ -20,10 +20,10 @@ from it, a generated docs page (`docs/alias_registry.md`), and gates that hold t
   `clacoto_alias_rows` imports the registry and derives the env rows at call time. The env docs
   page gets a `Replaces` column from the same field.
 * **`clacoto_path` rows — derived by reference:** the package renames (`CLACOTO_PATH_RENAMED`)
-  and the gate-stats fold live in the bootstrap `clacoto_path.py`; the rows are derived from
+  and the gate-stats fold live in `clacoto_tools.path`; the rows are derived from
   those tables through a **lazy import** at call time. The former-address folds
   (`CLACOTO_ALIAS_LEGACY_PREFIXES`) are core data because statistics keys are core state. A wheel
-  without `clacoto_path` degrades silently (no path rows), exactly like
+  without `clacoto_tools.path` degrades silently (no path rows), exactly like
   `_project_tools_fold_renamed`. The bootstrap never imports this module — only `os`/`sys` there.
 * **Plugin rows — registered in the plugin's own repo, never folded in:** a deprecated name an
   extension ships gets its row in the extension's repository, built from this module's
@@ -63,7 +63,7 @@ to make a finding go away. A plugin's own rows are held to the same by that plug
 ## The boundary
 
 This is core (`clacoto.clacoto`). It imports the tool-side `config_env` (legal, core → tool) and
-the bootstrap `clacoto_path` lazily. `config_env` never imports it — the `replaces` field is plain
+the installed `clacoto_tools.path` lazily. `config_env` never imports it — the `replaces` field is plain
 data, so the tool side stays stdlib-only and the bootstrap stays `os`/`sys`.
 
 The registry never migrates a caller and never removes an alias by itself: it records, warns,
@@ -81,7 +81,7 @@ from typing import NamedTuple
 
 from clacoto.clacoto.clacoto_alias_path import (CLACOTO_ALIAS_LEGACY_PREFIXES,
                                                                     CLACOTO_ALIAS_PATH_RENAMED)
-from clacoto.config_.config_env import CONFIG_ENV_VARS
+from clacoto_tools.config_.config_env import CONFIG_ENV_VARS
 
 # The kinds a row may carry. `constant` covers the re-exported constant rebinds; `layout` the
 # directory moves and the codemod pairs; `cct-command` a run-name rename (none built-in today —
@@ -149,8 +149,8 @@ class DeprecatedAlias(NamedTuple):
 
     `old` is the name as written (a function, a module address, a cct run name, an env key, a
     hook stem, a directory); `new` the canonical replacement. `where` is `package/module.py:line`
-    relative to `src/clacoto` (or a root-relative path for `clacoto_path.py`, `hooks/`, `scripts/`,
-    `bin/`). `since` is the YYYY-MM-DD the rename landed; `remove_after` the YYYY-MM-DD past which
+    relative to `src/clacoto` (or a root-relative path for `clacoto_tools/path.py`, `hooks/`,
+    `scripts/`, `bin/`). `since` is the YYYY-MM-DD the rename landed; `remove_after` the YYYY-MM-DD past which
     the alias may be removed. `note` carries the callers / the removal precondition — the event the
     date stands for, so a wall that fires names what to check, not merely that time passed.
 
@@ -337,20 +337,20 @@ CLACOTO_ALIASES = (
                     'CLACOTO_SUBMODULE_DIR; the rename-era submodule home, still the address of a pinned '
                     'copy in the sibling repos — it goes with the same layout sweep as py_modules'),
     DeprecatedAlias('tools/', 'src/clacoto/', 'layout',
-                    'clacoto_path.py:72', '2026-12-11', '2027-03-15',
+                    'clacoto_tools/path.py:43', '2026-12-11', '2027-03-15',
                     'the former flat layout floor; an old checkout is still found by _MARKER_OLD '
                     '(requirements.txt + project_/project_.py), so the floor reads stay with that tree'),
     DeprecatedAlias('harness/', 'hooks/ + scripts/', 'layout',
-                    'clacoto_path.py:79', '2026-12-12', '2027-03-15',
+                    'clacoto_tools/path.py:43', '2026-12-12', '2027-03-15',
                     'former plugin floor, one more release as a fallback; no enabled install carries it '
                     'here (2026-12-19), but the sibling repos\' hook.sh still probe it — they stop with '
                     'their bump'),
     DeprecatedAlias('plugins/', 'hooks/ + scripts/', 'layout',
-                    'clacoto_path.py:81', '2026-12-11', '2027-06-15',
+                    'clacoto_tools/path.py:43', '2026-12-11', '2027-06-15',
                     'former floor folded out of module addresses (old-year statistics); the fold goes with '
                     'the address folds it feeds'),
     DeprecatedAlias('plugin/', 'hooks/ + scripts/', 'layout',
-                    'clacoto_path.py:739', '2026-12-11', '2027-06-15',
+                    'clacoto_tools/path.py:43', '2026-12-11', '2027-06-15',
                     'former floor folded out of module addresses (old-year statistics); the fold goes with '
                     'the address folds it feeds'),
     # — the migrate codemod pairs (a third copy of the rename knowledge; drift-checked) —
@@ -404,7 +404,7 @@ def clacoto_alias_rows(kind: str = '') -> list:
 
     The env rows come from `config_env.replaces` (the rename is registered there, once); the
     package renames and former-address folds come from `clacoto_path` through a lazy import —
-    by reference, never copied. A wheel without `clacoto_path` gives no path rows (silent).
+    by reference, never copied. A wheel without `clacoto_tools.path` gives no path rows (silent).
 
     Args:
         kind: only rows of this kind; empty — every kind.
@@ -427,7 +427,7 @@ def clacoto_alias_of(old: str, kind: str = '') -> DeprecatedAlias | None:
 
     The match order: exact old name; an env family (`PROJECT_AI_*` covers `PROJECT_AI_FOO`);
     the machine shape (`XX9_LARGE_API_URL`); then module-address folding — a leading `clacoto.`
-    is dropped, a renamed package head folds (`project_.project_tools` → the `project_` row),
+    or `clacoto_tools.` is dropped, a renamed package head folds (`project_.project_tools` → the `project_` row),
     and a former statistics address folds (`claude_.hook…` → `claude_hook…`).
 
     Args:
@@ -451,7 +451,11 @@ def clacoto_alias_of(old: str, kind: str = '') -> DeprecatedAlias | None:
     # Module-address folding: a leading `clacoto.` is dropped, then a module row matches the
     # address whole or as its dotted head (`project_.project_tools` → the `project_` package row,
     # `claude_.hook.gate.x` → the `claude_.hook` former-address row).
-    name = old[len('clacoto.'):] if old.startswith('clacoto.') else old
+    name = old
+    for prefix in ('clacoto_tools.', 'clacoto.'):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+            break
     for one in rows:
         if one.kind == 'module' and (one.old == name or name.startswith(one.old + '.')):
             return one
@@ -528,8 +532,8 @@ def clacoto_alias_page() -> str:
         'sweep, one quiet window of the usage journal — never a calendar alone.',
         '',
         'Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames',
-        'derive from the bootstrap `clacoto_path.py` by reference (a wheel without it gives no path',
-        'rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names',
+        'derive from the installed `clacoto_tools.path` by reference (a wheel without it gives no',
+        'path rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names',
         'in the plugin\'s repo through the same `DeprecatedAlias` shape (`docs/ecosystem.md`',
         '§3.7); they are not listed here — this page is the base registry alone, identical with',
         'or without an extension installed, as the env page is. The registry never migrates a',
@@ -726,19 +730,19 @@ def _clacoto_alias_path_rows() -> list:
 
     The package renames (`CLACOTO_PATH_RENAMED`), the namesake-module fold (`project_.project_`),
     the former-address folds (`CLACOTO_ALIAS_LEGACY_PREFIXES`) and the gate-stats fold. A wheel without
-    `clacoto_path` gives no rows (silent), exactly like `_project_tools_fold_renamed`.
+    `clacoto_tools.path` gives no rows (silent), exactly like `_project_tools_fold_renamed`.
     """
     try:
-        import clacoto_path
+        import clacoto_tools.path
     except ImportError:
         return []
 
     out = []
-    for old, new in clacoto_path.CLACOTO_PATH_RENAMED.items():
+    for old, new in clacoto_tools.path.CLACOTO_PATH_RENAMED.items():
         since = _CLACOTO_ALIAS_PATH_SINCE_EXTRA.get(old, _CLACOTO_ALIAS_PATH_SINCE)
         note = ('module move; the alias finder and cct dispatch fold it' if '.' in old
                 else 'package rename; the alias finder and cct dispatch fold it')
-        out.append(DeprecatedAlias(old, new, 'module', 'clacoto_path.py:92', since,
+        out.append(DeprecatedAlias(old, new, 'module', 'clacoto_tools/path.py:43', since,
                                    _CLACOTO_ALIAS_PATH_UNTIL,
                                    note + '; the fold table goes with the finder, once the consumer '
                                           'copies bump past the rename and one release logs no '
@@ -764,7 +768,7 @@ def _clacoto_alias_path_rows() -> list:
                                    'the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the '
                                    'last record written under the old address by 2027-03-13'))
     out.append(DeprecatedAlias('claude_hook.gate.claude_gate_*', 'claude_hook.gate.claude_hook_gate_*',
-                               'hook', 'clacoto_path.py:845', '2026-12-13', _CLACOTO_ALIAS_STATS_UNTIL,
+                               'hook', 'clacoto_tools/path.py:43', '2026-12-13', _CLACOTO_ALIAS_STATS_UNTIL,
                                'the gates moved once; folded to saturation in statistics — the same '
                                'journal window retires the fold'))
     return out

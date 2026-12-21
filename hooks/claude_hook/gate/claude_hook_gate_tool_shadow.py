@@ -94,7 +94,7 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
 
     Returns:
         dict: `{block, rows, why}` — whether to cancel the write, the shadowing rows of
-        `clacoto_path.clacoto_path_shadowing`, and a line about the decision. `block` is false
+        `clacoto_tools.path.clacoto_path_shadowing`, and a line about the decision. `block` is false
         on any of: not a `.py`, a blind path, no shadow, the file was already shown, released.
 
     ⚠⚠ The second call on the same file passes; the memory is written **right here** — see the
@@ -102,7 +102,7 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
 
     Search: cancel write twin once, checkpoint memory of shown twins
     """
-    import clacoto_path                                                          # the layer: at call time
+    import clacoto_tools.path                                                          # the layer: at call time
     from claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,
                                                    claude_hook_gate_off, claude_hook_gate_remember,
                                                    claude_hook_gate_spot)         # the plumbing: at call time
@@ -119,7 +119,7 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
     if any(one in where for one in _blind()) or set(where.split('/')) & set(_blind_dirs()):
         return {'block': False, 'rows': [], 'why': 'a blind path'}
 
-    rows = clacoto_path.clacoto_path_shadowing(where, _shadow_roots(where, roots))
+    rows = clacoto_tools.path.clacoto_path_shadowing(where, _shadow_roots(where, roots))
 
     if not rows:
         # ⚠ The episode is closed: the twin moved away — tomorrow's write is shown again.
@@ -162,7 +162,7 @@ def claude_hook_gate_tool_shadow_format(verdict) -> str:
 def _blind() -> tuple:
     # Paths the checkpoint does not look at, with its own home last — from the layer root that
     # serves this process; a wheel install has no `hooks/` at all.
-    from clacoto.config_.config_root import config_root_layer_checkout            # the layer: at call time
+    from clacoto_tools.config_.config_root import config_root_layer_checkout            # the layer: at call time
     from clacoto.project.project import CLACOTO_SUBMODULE_HOME                    # the layer: at call time
 
     blind = list(CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND) + [f'{CLACOTO_SUBMODULE_HOME}/']
@@ -185,14 +185,14 @@ def _blind_dirs() -> tuple:
 
 def _shadow_roots(where: str, roots) -> list:
     """Path directories in priority order: the project's floors first, the layer's after."""
-    import clacoto_path                                                           # the layer: at call time
+    import clacoto_tools.path                                                           # the layer: at call time
     from clacoto.project.project import clacoto_tool_dirs                         # the layer: at call time
 
     if roots:
         return [str(one) for one in roots]
     got = [str(one) for one in clacoto_tool_dirs(Path.cwd())]
-    got.append(str(clacoto_path.clacoto_path_layer_root()))
-    got += clacoto_path.clacoto_path_topic_dirs()
+    got.append(str(clacoto_tools.path.clacoto_path_layer_root()))
+    got += clacoto_tools.path.clacoto_path_topic_dirs()
     try:
         from clacoto.clacoto.clacoto_extensions import clacoto_plugin_floor_dirs
         got += clacoto_plugin_floor_dirs()
@@ -207,10 +207,13 @@ if __name__ == '__main__':
 
     layer_root = str(Path(__file__).resolve().parents[3])
     sys.path.insert(0, layer_root)    # the layer root, when no launcher laid it
+    sys.path.insert(0, layer_root + '/src')    # the core package floor
+    sys.path.insert(0, layer_root + '/hooks')    # the hook package floor
+    sys.path.insert(0, layer_root + '/scripts')    # the plugin package floor
     import os                                                      # noqa: E402 — stdlib, and only for the shim
     os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)         # the base root around the installed tools
-    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
-    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+    import clacoto_tools.path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_tools.path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
 
     from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 

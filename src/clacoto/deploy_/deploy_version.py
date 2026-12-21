@@ -28,7 +28,7 @@ import tomllib
 from pathlib import Path
 
 from clacoto.deploy_.deploy_regen import _regen_env
-from clacoto.git_.git_command import git_command_ask, git_command_run
+from clacoto_tools.git_.git_command import git_command_ask, git_command_run
 
 # The places a repo declares its version: the packaging file, the plugin manifest, and the
 # checkout constant of a layer repo (the file is absent in an extension — '' then).

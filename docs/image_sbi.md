@@ -41,9 +41,9 @@ the direction, the second means "we have not asked yet".
 | `image_sbi_search(src, engines, browser)` | `{engine: {status, note, links}}`; `src` — a file or a link |
 
 ```bash
-python3 -m clacoto.media_.image_.image_sbi face.jpg                       # all three engines
-python3 -m clacoto.media_.image_.image_sbi face.jpg --host-only           # just upload
-python3 -m clacoto.media_.image_.image_sbi https://files.catbox.moe/x.jpg --engines yandex
+python3 -m clacoto_tools.media_.image_.image_sbi face.jpg                       # all three engines
+python3 -m clacoto_tools.media_.image_.image_sbi face.jpg --host-only           # just upload
+python3 -m clacoto_tools.media_.image_.image_sbi https://files.catbox.moe/x.jpg --engines yandex
 ```
 
 ## 4. Rakes

@@ -45,7 +45,7 @@ import time
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import CLACOTO_JOURNAL_OFF_ENV
-from clacoto.config_.config_root import CLACOTO_DIR
+from clacoto_tools.config_.config_root import CLACOTO_DIR
 from clacoto.tool_.outcome.outcome_base import (
     OUTCOME_DRAFT_LAST, OUTCOME_DRAFT_PROMOTE, OUTCOME_DRAFT_PROMOTE_STATED,
     OUTCOME_DRAFT_STATED_SOURCES, OUTCOME_LOOK_MAX, OUTCOME_QUERIES_MAX, OUTCOME_STORE_FOLDER,

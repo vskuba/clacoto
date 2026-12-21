@@ -40,12 +40,12 @@ from pathlib import Path
 from clacoto.docs_.docs_about import (DOCS_ABOUT_PACKAGED, DOCS_ABOUT_PAGE,
                                       docs_about_packaged_sync)
 from clacoto.docs_.docs_blocks import DOCS_BLOCKS, docs_blocks_begin, docs_blocks_end
-from clacoto.git_.git_command import git_command_ask
+from clacoto_tools.git_.git_command import git_command_ask
 
 # The whole generated pages and the module whose `--docs` prints them: the page is generated
 # from the RUNNING code's registry, so the generator must run on the worktree's own code.
 DEPLOY_REGEN_PAGES = (
-    ('docs/env_registry.md', 'clacoto.config_.config_env'),
+    ('docs/env_registry.md', 'clacoto_tools.config_.config_env'),
     ('docs/alias_registry.md', 'clacoto.clacoto.clacoto_alias'),
 )
 
@@ -242,8 +242,7 @@ def _regen_env(root: Path) -> dict:
 
     The inherited `PYTHONPATH`/`PYTHONHOME`/`VIRTUAL_ENV` never reach a generator — a path
     pointing at another checkout would render the wrong tree. When the worktree carries the
-    core package (`src/clacoto/clacoto` or `src/clacoto/cct.py`; the PEP 420 namespace has no
-    `src/clacoto/__init__.py`), its `src` is the ONLY layer on the path: the `clacoto_path`
+    core package (`src/clacoto/clacoto` or `src/clacoto/cct.py`), its `src` is the ONLY layer on the path: the `clacoto_tools.path`
     bootstrap reorders `sys.path` at startup, and a running-layer `src` left on the path as a
     fallback lands ABOVE the worktree's demoted `src`, so the generator would import the
     pre-merge running code and render the wrong registry (the alias-page drift the integrate

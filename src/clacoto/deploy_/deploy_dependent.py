@@ -59,7 +59,7 @@ def deploy_dependent_roots() -> list:
     Search: discover extension roots for dependent tests, plugin mode entry point extension roots.
 
     Two generic routes, no extension named: the installed enabled clacoto-dependent plugins
-    (the `clacoto_path` registry helpers, plugin mode) and the `clacoto.extensions` entry-point
+    (the `clacoto_tools.path` registry helpers, plugin mode) and the `clacoto.extensions` entry-point
     registrations (pip mode), whose tool roots are walked up to the repo root holding the
     profile. A broken registry, manifest or registration degrades alone — never a crash.
 
@@ -347,7 +347,7 @@ def _dependent_base_dirs() -> list:
     command supplies the base, not the venv. Failure-soft: outside a layer checkout — nothing.
     """
     try:
-        from clacoto.config_.config_root import config_root_main_root  # noqa: PLC0415
+        from clacoto_tools.config_.config_root import config_root_main_root  # noqa: PLC0415
         main = config_root_main_root(Path(__file__).resolve().parent)
     except Exception:  # noqa: BLE001 — no git, broken repo: the src floors alone answer
         return []

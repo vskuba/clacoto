@@ -77,21 +77,27 @@ workflow, or from a template that is not in the tree. A human decides.
 """
 import ast
 import re
+import os
 import sys
 
 from pathlib import Path
 
 # The file is launched by path too. Then the first in the paths is the file's own
 # directory, and the neighbouring namespace (`file_`, `tests_`, `code_`) is invisible:
-# we insert the repository root and pull in `clacoto_path`.
+# we insert the repository root and pull in `clacoto_tools.path`.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ onto the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.file_.file_walk import file_walk
-from clacoto.tests_.tests_guard import tests_guard_code, tests_guard_text
+from clacoto_tools.file_.file_walk import file_walk
+from clacoto_tools.tests_.tests_guard import tests_guard_code, tests_guard_text
 from clacoto.code_.code_impact import CODE_IMPACT_SUFFIXES
 
 # The answer layers — the same as `code_impact` has: reports of two tools about one and

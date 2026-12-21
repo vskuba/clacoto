@@ -24,7 +24,7 @@ for problem in http_graphql_drift_check(operations, fragments, types, roots):
     print(problem.file, problem.line, problem.kind, problem.path, problem.suggestion)
 ```
 
-CLI — `python3 -m clacoto.http_.http_graphql_drift SOURCES… --schema FILE [--json] [--limit N]`;
+CLI — `python3 -m clacoto_tools.http_.http_graphql_drift SOURCES… --schema FILE [--json] [--limit N]`;
 a human-readable digest or a JSON list, exit code 1 — there are problems.
 Directories are walked recursively, `node_modules`, `.git`, `dist`, `build`, `vendor`
 and `*.min.js` are skipped.
@@ -70,8 +70,8 @@ and not scolded. Everything around it is checked.
 
 ## 5. Tests
 
-`src/clacoto/http_/http_graphql_document_test.py` — text parsing; `http_graphql_script_test.py` —
-dredging from JS; `src/clacoto/http_/http_graphql_drift_test.py` — matching, regressions on
+`clacoto_tools/http_/http_graphql_document_test.py` — text parsing; `http_graphql_script_test.py` —
+dredging from JS; `clacoto_tools/http_/http_graphql_drift_test.py` — matching, regressions on
 real "before" queries from the e2e repository's history (the rename of the `apm` field
 and of the `DepositAmountRuleInput` input type); `http_graphql_schema_test.py` — the introspection
-converter. Launch: `PYTHONPATH=<repository> pytest src/clacoto/http_/ -q`.
+converter. Launch: `PYTHONPATH=<repository> pytest clacoto_tools/http_/ -q`.

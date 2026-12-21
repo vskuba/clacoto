@@ -20,7 +20,7 @@ import ast
 import warnings
 from pathlib import Path
 
-from clacoto.file_.file_walk import FILE_WALK_SKIP, file_walk
+from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
 from clacoto.project.project import project_is_layer_dir
 from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
                                               CODE_IMPORT_PREFIX_FILE_EXT)
@@ -34,7 +34,7 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
 # a tool reaching in).
 # This is the one core list the nine rules state (`docs/clacoto.md`, `docs/ecosystem.md`);
 # keep it in step with them. `commit_`/`claude_` are core per ecosystem.md §1. The root
-# `clacoto_path` is the universal paths/roots bootstrap, not core: every universal tool may
+# `clacoto_tools.path` is the universal paths/roots bootstrap, not core: every universal tool may
 # import it (universal → universal), and the core uses it too (core → universal, allowed).
 CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_',
                   'claude_hook', 'claude_plugin', 'docs_')
@@ -312,11 +312,15 @@ def _namespace_of_ref(dotted: str, known, keep=()) -> str:
     the core names of the transition — a namesake of nothing (`clacoto.unknown`) is not
     a reference. A nested address always names the core. A kept subpackage address
     (`clacoto.pkg.sub.…`) names `pkg.sub` when that namespace was walked. A bare address
-    names a walked package or a core name likewise: the root `clacoto_path` is the universal
-    bootstrap and not a walked package, so `import clacoto_path` is a universal → universal
+    names a walked package or a core name likewise: the root `clacoto_tools.path` is the universal
+    bootstrap and not a walked package, so `import clacoto_tools.path` is a universal → universal
     reference that names no namespace of its own.
     """
     parts = dotted.split('.')
+    if parts[0] == 'clacoto_tools':
+        if len(parts) > 1 and parts[1] in known:
+            return parts[1]
+        return ''
     if parts[0] == 'clacoto':
         if len(parts) > 2 and parts[1] == 'clacoto':
             return f'clacoto.{parts[2]}'

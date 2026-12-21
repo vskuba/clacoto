@@ -25,9 +25,9 @@ opened by privacy settings.
 ## 3. CLI
 
 ```
-python3 -m clacoto.telegram_.telegram_session  --phone … --api-id … --api-hash … --session path [--code …|--code-file …]
-python3 -m clacoto.telegram_.telegram_members  @channel… --phone … --api-id … --api-hash … --session path [--limit N]
-python3 -m clacoto.telegram_.telegram_ask --bot opendatauabot --query "…" [--file queries.txt] [--out-dir folder]
+python3 -m clacoto_tools.telegram_.telegram_session  --phone … --api-id … --api-hash … --session path [--code …|--code-file …]
+python3 -m clacoto_tools.telegram_.telegram_members  @channel… --phone … --api-id … --api-hash … --session path [--limit N]
+python3 -m clacoto_tools.telegram_.telegram_ask --bot opendatauabot --query "…" [--file queries.txt] [--out-dir folder]
 ```
 
 The confirmation code arrives into the Telegram application of this number; `--code-file` —

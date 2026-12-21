@@ -22,7 +22,7 @@ own text so both read alike.
 """
 import sys
 
-from clacoto.config_.config_setting import (SETTING_SET_KIND, config_setting_cli,
+from clacoto_tools.config_.config_setting import (SETTING_SET_KIND, config_setting_cli,
                                             config_setting_state)
 
 # The core half of the setter is imported at call time (the store answers without it): a store
@@ -63,7 +63,7 @@ def clacoto_settings_set(changes, who: str = '', etag: str = '', env=None) -> di
         dict: the store's answer (`ok`, `errors`, `conflict`, `changed`, `state`, `etag`) —
         `changed` lists what actually moved, and each of those got one `setting.set` event.
     """
-    from clacoto.config_.config_setting import config_setting_set  # noqa: PLC0415 — the store
+    from clacoto_tools.config_.config_setting import config_setting_set  # noqa: PLC0415 — the store
     answer = config_setting_set(changes, who=who, etag=etag, env=env)
     _clacoto_settings_journal(answer.get('changed') or [], who)
     return answer

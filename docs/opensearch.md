@@ -5,7 +5,7 @@
 > agent six useless queries and a false "the query is broken".
 
 The transport's internals, cookie sessions, and bucket parsing — in the docstrings of
-`src/clacoto/opensearch_/opensearch_.py`, `opensearch_transport.py`, `opensearch_agg.py`,
+`clacoto_tools/opensearch_/opensearch_.py`, `opensearch_transport.py`, `opensearch_agg.py`,
 `opensearch_logwatch.py`; here only the output contract that the caller (a human or an agent) reads.
 
 ## 1. agg: the emptiness is named

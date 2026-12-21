@@ -1,6 +1,6 @@
 """`clacoto_renamed_imports_test`: production code imports only live module addresses.
 
-A renamed path (`clacoto_path.CLACOTO_PATH_RENAMED`) answers only in a checkout where the
+A renamed path (`clacoto_tools.path.CLACOTO_PATH_RENAMED`) answers only in a checkout where the
 alias finder is installed. A pip/wheel install has no finder, so an old-path import there
 crashes with ModuleNotFoundError (a consumer suite: `No module named clacoto.sqllite3`
 via slack_.slack_ -> browser.browser_profile). This guard scans every non-test module
@@ -16,11 +16,11 @@ module references lives here.
 """
 from pathlib import Path
 
-import clacoto_path
+import clacoto_tools.path
 from clacoto.clacoto.code_.code_deps import (CODE_DEPS_LAZY, CODE_DEPS_MODULE,
                                              CODE_DEPS_SKIP, CODE_DEPS_STRING,
                                              _file_refs, code_deps_is_test)
-from clacoto.file_.file_walk import file_walk
+from clacoto_tools.file_.file_walk import file_walk
 from clacoto.project.project import project_is_layer_dir
 
 REPO = Path(__file__).resolve().parents[1]    # the repo root: this file lives in `tests/`
@@ -54,7 +54,7 @@ def test_guard_catches_old_addresses_in_both_shapes(tmp_path):
     (pkg / 'old_dynamic.py').write_text('import importlib\n'
                                         "importlib.import_module('clacoto.sqllite3.sqllite3_')\n",
                                         encoding='utf-8')
-    (pkg / 'live.py').write_text('from clacoto.sqlite3_.sqlite3_ import sqlite3_readonly_copy\n',
+    (pkg / 'live.py').write_text('from clacoto_tools.sqlite3_.sqlite3_ import sqlite3_readonly_copy\n',
                                  encoding='utf-8')
     (pkg / 'data.py').write_text("RULES = {'sqllite3.sqllite3_': 'sqlite3_.sqlite3_'}\n",
                                  encoding='utf-8')
@@ -74,7 +74,7 @@ def test_guard_catches_old_addresses_in_both_shapes(tmp_path):
     }
     prefixed = next(one for one in sites if one['file'].endswith('old_prefixed.py'))
     assert prefixed['old'] == 'sqllite3.sqllite3_'          # the longest registered prefix wins
-    assert prefixed['live'] == 'clacoto.sqlite3_.sqlite3_'
+    assert prefixed['live'] == 'clacoto_tools.sqlite3_.sqlite3_'
 
 
 # ── implementation details ──
@@ -101,7 +101,7 @@ def _renamed_import_sites(root: Path) -> list:
                     continue
                 sites.append({'file': str(path.relative_to(root)), 'line': ref['line'],
                               'module': ref['module'], 'old': old,
-                              'new': clacoto_path.CLACOTO_PATH_RENAMED[old],
+                              'new': clacoto_tools.path.CLACOTO_PATH_RENAMED[old],
                               'live': _live_address(ref['module'])})
     return sorted(sites, key=lambda one: (one['file'], one['line']))
 
@@ -121,7 +121,7 @@ def _renamed_old_of(address: str) -> str:
         forms.append('clacoto.' + address)
     best = ''
     for form in forms:
-        for old in clacoto_path.CLACOTO_PATH_RENAMED:
+        for old in clacoto_tools.path.CLACOTO_PATH_RENAMED:
             if (form == old or form.startswith(old + '.')) and len(old) > len(best):
                 best = old
     return best
@@ -131,5 +131,5 @@ def _live_address(address: str) -> str:
     """The import address with its renames folded — the prefix kept as it was written."""
     prefixed = address.startswith('clacoto.')
     bare = address[len('clacoto.'):] if prefixed else address
-    folded = clacoto_path.clacoto_path_fold_renamed(bare)
-    return 'clacoto.' + folded if prefixed else folded
+    folded = clacoto_tools.path.clacoto_path_fold_renamed(bare)
+    return 'clacoto_tools.' + folded if prefixed else folded

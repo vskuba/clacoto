@@ -2,7 +2,7 @@
 
 > A picture's underlay brightness is measured by the color mode in a window (`image_measure`) and
 > fitted to a reference with piecewise-linear levels (`image_match`).
-> The tool is `.clacoto/core/image_` (the core, Pillow), CLI: `python3 -m clacoto.image_.image_`.
+> The tool is `clacoto_tools/image_` (the core, Pillow), CLI: `python3 -m clacoto_tools.image_.image_`.
 > Everything about measured numbers and measurement rakes; there is no pixel editing for pixels' sake here.
 
 ## 1. Measurement: the background is a mode, not a mean
@@ -245,7 +245,7 @@ DejaVu is there, in `app_photo_gen` — not). The sign: the object has no `path`
 attribute. It is cured by a line in the image (`fonts-dejavu-core`); until it is cured —
 write captions in Latin.
 
-⚠ The same pick lies privately in `src/clacoto/adb_/adb_rec.py:_label_font` — it was
+⚠ The same pick lies privately in `clacoto_tools/adb_/adb_rec.py:_label_font` — it was
 the first. Collapse it at the next edit of that file; do not start a third copy.
 
 ## 14a. Arrows on a screenshot for a ticket: `image_arrow`
@@ -261,27 +261,27 @@ The font is `image_font`, Cyrillic does not turn into squares.
 `device_scale_factor` ≠ 1 multiply by it.
 
 ```bash
-python3 -m clacoto.image_.image_arrow shot.png out.png --mark '120,240,600,40=Payco in the cascade'
+python3 -m clacoto_tools.image_.image_arrow shot.png out.png --mark '120,240,600,40=Payco in the cascade'
 ```
 
 ## CLI
 
 ```bash
-python3 -m clacoto.image_.image_ measure page.png --box 0.55,0.015,0.95,0.06
-python3 -m clacoto.image_.image_ measure page.png --top 5
-python3 -m clacoto.image_.image_ audit card.png
-python3 -m clacoto.image_.image_ seam shot.png --pos 362 --at 690
-python3 -m clacoto.image_.image_ seam shot.png --pos 655 --at 232 --axis y
-python3 -m clacoto.image_.image_ seam shot.png --pos 908 --best   # finds the band itself
-python3 -m clacoto.image_.image_ rect-seams shot.png --rect 908,144,99,115
-python3 -m clacoto.image_.image_ diff original.jpg shot.png
-python3 -m clacoto.image_.image_ literals www/document.html
-python3 -m clacoto.image_.image_ match a.png b.jpg --target ref.jpg --backup orig/ --box ...
-python3 -m clacoto.image_.image_ stroke framed.png --rect 908,144,99,115 --pad 30
-python3 -m clacoto.image_.image_ expose before.png after.png --pair 0,0,0.2,0.2 --pair 0.4,0.4,0.6,0.6 --color 114,113,105
-python3 -m clacoto.image_.image_ contract www/app.html
-python3 -m clacoto.image_.image_ frac shot.png --rect 66,290,949,1542 --crop 0,91,1080,2277
-python3 -m clacoto.image_.image_ frac shot.png --box 0.0611,0.0914,0.9407,0.7991 --crop 0,91,1080,2277
+python3 -m clacoto_tools.image_.image_ measure page.png --box 0.55,0.015,0.95,0.06
+python3 -m clacoto_tools.image_.image_ measure page.png --top 5
+python3 -m clacoto_tools.image_.image_ audit card.png
+python3 -m clacoto_tools.image_.image_ seam shot.png --pos 362 --at 690
+python3 -m clacoto_tools.image_.image_ seam shot.png --pos 655 --at 232 --axis y
+python3 -m clacoto_tools.image_.image_ seam shot.png --pos 908 --best   # finds the band itself
+python3 -m clacoto_tools.image_.image_ rect-seams shot.png --rect 908,144,99,115
+python3 -m clacoto_tools.image_.image_ diff original.jpg shot.png
+python3 -m clacoto_tools.image_.image_ literals www/document.html
+python3 -m clacoto_tools.image_.image_ match a.png b.jpg --target ref.jpg --backup orig/ --box ...
+python3 -m clacoto_tools.image_.image_ stroke framed.png --rect 908,144,99,115 --pad 30
+python3 -m clacoto_tools.image_.image_ expose before.png after.png --pair 0,0,0.2,0.2 --pair 0.4,0.4,0.6,0.6 --color 114,113,105
+python3 -m clacoto_tools.image_.image_ contract www/app.html
+python3 -m clacoto_tools.image_.image_ frac shot.png --rect 66,290,949,1542 --crop 0,91,1080,2277
+python3 -m clacoto_tools.image_.image_ frac shot.png --box 0.0611,0.0914,0.9407,0.7991 --crop 0,91,1080,2277
 ```
 
 `--target` — a reference file (its background's brightness is taken) or a number 0–255;

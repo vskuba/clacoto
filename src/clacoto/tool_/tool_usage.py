@@ -61,7 +61,7 @@ from pathlib import Path
 # The console/marker env names live in the env registry (`config_.config_env`) — the single
 # source. Imported here (core → tool is the legal direction) so existing `tool_usage.<NAME>`
 # importers keep the very same objects; the semantic notes below describe each marker.
-from clacoto.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
+from clacoto_tools.config_.config_env import (TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV,
                                         TOOL_USAGE_SESSION_ENV, TOOL_USAGE_SYNTHETIC_ENV)
 
 # The session/synthetic envelope rules live in the journal (the record's owner) — core below

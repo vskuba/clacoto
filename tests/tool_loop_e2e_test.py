@@ -224,7 +224,7 @@ class Sandbox:
         return json.loads(got.stdout)
 
     def settings(self, values):
-        from clacoto.config_.config_setting import config_setting_set
+        from clacoto_tools.config_.config_setting import config_setting_set
         answer = config_setting_set(values)
         assert answer['ok'], answer
         return answer
@@ -238,7 +238,7 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     # sit in the 60–75% band that the owner's 80% default calls a weak candidate.
     sb.settings({'search.found_min_percent': 60.0})
     from clacoto.clacoto.clacoto_extensions import clacoto_extensions_usage_signal_providers
-    from clacoto.config_.config_retro import config_retro_channels_get
+    from clacoto_tools.config_.config_retro import config_retro_channels_get
     from clacoto.tool_.tool_stats import tool_stats_model
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_signals,
                                                     tool_usage_decisions_signals_check)
@@ -372,7 +372,7 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
                 'hooks/claude_hook/gate/claude_hook_gate_retro_out.py',
                 'hooks/claude_hook/gate/claude_hook_gate_loop.py'):
         assert 'dsh' not in (WORKTREE / rel).read_text(encoding='utf-8').lower(), rel
-    retro_spec = importlib.util.find_spec('clacoto.config_.config_retro')
+    retro_spec = importlib.util.find_spec('clacoto_tools.config_.config_retro')
     assert retro_spec and retro_spec.origin
     assert 'dsh' not in Path(retro_spec.origin).read_text(encoding='utf-8').lower(), retro_spec.origin
     in_hook = (WORKTREE / 'hooks/claude_hook/claude_hook_retro_in.py').read_text(encoding='utf-8')

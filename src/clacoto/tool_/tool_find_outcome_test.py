@@ -73,7 +73,7 @@ def test_late_different_tool_is_unclear(tmp_path):
 
 def test_transcript_categories(transcripts, tmp_path):
     """No tool ran → the transcript's next actions classify the outcome, one category per kind."""
-    from clacoto.config_.config_setting import config_setting_set
+    from clacoto_tools.config_.config_setting import config_setting_set
     config_setting_set({'retro.channels': [
         {'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
          'in': '^toytask (wait|answer)'}]})

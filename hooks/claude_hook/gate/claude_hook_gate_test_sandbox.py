@@ -34,7 +34,7 @@ inside — data, not a command), a grep pattern (`git log --grep=pytest`, `rg py
 pytest src/`) is a run — the segments judge for themselves.
 
 ⚠ The misses are cheap: a false negative is harmless — the auto re-exec in
-`clacoto.tests_.tests_sandbox` still sandboxes a plain pytest run. A false hold is the expensive
+`clacoto_tools.tests_.tests_sandbox` still sandboxes a plain pytest run. A false hold is the expensive
 side: the gate would climb into commands that never run the suite.
 
 ## How it answers
@@ -157,7 +157,7 @@ def claude_hook_gate_test_sandbox_runs(command) -> bool:
 
     ⚠ pytest as an argv word, not a substring: `mypytest`, a heredoc body, a grep pattern and a
     comment are mentions, not runs. The misses are cheap — the auto re-exec in
-    `clacoto.tests_.tests_sandbox` still sandboxes a plain pytest run; a false hold is the
+    `clacoto_tools.tests_.tests_sandbox` still sandboxes a plain pytest run; a false hold is the
     expensive side.
 
     Search: test sandbox runs pytest detection, is this command a pytest run
@@ -182,7 +182,7 @@ def claude_hook_gate_test_sandbox_format(verdict) -> str:
         f'{verdict["why"]}. Run the suite through the sandbox wrapper — it gives the run a fresh '
         'HOME (the real home stays read-only) and re-executes the same arguments:\n'
         '\n'
-        '    python -m clacoto.tests_.tests_sandbox -- <your pytest command>\n'
+        '    python -m clacoto_tools.tests_.tests_sandbox -- <your pytest command>\n'
         '\n'
         f'To opt out for one run, prefix the command with {CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF}=1.')
 
@@ -193,7 +193,7 @@ def _tests_sandbox_segment_runs(segment) -> bool:
 
     if '--' in words:
         # A bare `--` ends the options: what stands after it is a command of its own — the
-        # sandbox wrapper `python -m clacoto.tests_.tests_sandbox -- pytest src/` carries the
+        # sandbox wrapper `python -m clacoto_tools.tests_.tests_sandbox -- pytest src/` carries the
         # pytest run behind it, and the wrapper command itself is no run.
         i = words.index('--')
         return (_tests_sandbox_words_run(words[:i]) or _tests_sandbox_words_run(words[i + 1:]))
@@ -243,10 +243,13 @@ if __name__ == '__main__':
 
     layer_root = str(Path(__file__).resolve().parents[3])
     sys.path.insert(0, layer_root)    # the layer root, when no launcher laid it
+    sys.path.insert(0, layer_root + '/src')    # the core package floor
+    sys.path.insert(0, layer_root + '/hooks')    # the hook package floor
+    sys.path.insert(0, layer_root + '/scripts')    # the plugin package floor
     import os                                                      # noqa: E402 — stdlib, and only for the shim
     os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)         # the base root around the installed tools
-    import clacoto_path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
-    clacoto_path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
+    import clacoto_tools.path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
+    clacoto_tools.path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
 
     from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 

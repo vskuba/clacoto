@@ -24,6 +24,7 @@ What the tool does with the operator's hands as six ssh runs, it does at once:
 """
 import argparse
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -133,8 +134,13 @@ def _literals(line: str) -> list[str]:
 
 if __name__ == '__main__':
     if __package__ in (None, ''):                     # run by file, not as a package
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-        import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path itself
+        _root = str(Path(__file__).resolve().parents[3])
+        sys.path.insert(0, _root)
+        for _floor in ('src', 'hooks', 'scripts'):
+            _spot = os.path.join(_root, _floor)
+            if os.path.isdir(_spot) and _spot not in sys.path:
+                sys.path.insert(0, _spot)
+        import clacoto_tools.path  # noqa: F401,E402  — the tools bootstrap; the floors are explicit
 
     ap = argparse.ArgumentParser(
         description='Whether prod shows the rules are new: change markers in the log.')

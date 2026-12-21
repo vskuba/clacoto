@@ -19,7 +19,7 @@ conftest dropped the plugin or wrapped it into a `try:`/`if:` branch.
 
 ## 2. The two ways in
 
-* **the wrapper CLI** — `python -m clacoto.tests_.tests_sandbox [--no-sandbox] [--full] -- <command...>` —
+* **the wrapper CLI** — `python -m clacoto_tools.tests_.tests_sandbox [--no-sandbox] [--full] -- <command...>` —
   runs any test command in the sandbox. The profile test commands of the ecosystem repos use it; the
   gate `claude_hook_gate_test_sandbox` holds a plain `pytest` command that does not go through the
   wrapper and prints this command.
@@ -94,7 +94,7 @@ routing above, not by deleting it.
 
 ```bash
 # the wrapper runs a command in the sandbox
-python -m clacoto.tests_.tests_sandbox -- pytest src/
+python -m clacoto_tools.tests_.tests_sandbox -- pytest src/
 
 # a plain pytest also lands in the sandbox (the plugin re-execs)
 pytest src/
@@ -138,13 +138,13 @@ cards ran the whole clacoto suite at once, 32 xdist workers on 32 cores, load 71
 * **the honest mark** — a selected run sets `CLACOTO_TESTS_FAST=1` in the child, so its
   `tests.run` event lands on the Tests page as a fast run, like under `deploy_integrate --fast`.
 
-Who holds the slots now: `PYTHONPATH=src:. python -m clacoto.tests_.tests_budget`.
+Who holds the slots now: `PYTHONPATH=src:. python -m clacoto_tools.tests_.tests_budget`.
 
 ## See also
 
 * [`testing_rules.md`](testing_rules.md) § 5.2 — the shared pytest isolation plugin (the second line).
-* `src/clacoto/tests_/tests_sandbox.py` — the sandbox module.
-* `src/clacoto/tests_/tests_budget.py` — the run plan: selection, the full-suite slots, the workers.
+* `clacoto_tools/tests_/tests_sandbox.py` — the sandbox module.
+* `clacoto_tools/tests_/tests_budget.py` — the run plan: selection, the full-suite slots, the workers.
 * `src/clacoto/clacoto/code_/code_deps_tests.py` — the selector behind the seam answer.
-* `src/clacoto/tests_/tests_isolation_adopt.py` — the adoption check behind the `isolation` precheck line.
+* `clacoto_tools/tests_/tests_isolation_adopt.py` — the adoption check behind the `isolation` precheck line.
 * `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.

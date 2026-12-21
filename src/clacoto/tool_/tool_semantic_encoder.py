@@ -103,7 +103,7 @@ def tool_semantic_encoder_encode(texts: list) -> list | None:
         vectors = _encode_service(texts)
         if vectors is not None:
             return vectors
-    from clacoto.tests_.tests_model_guard import (clacoto_model_guard_active,
+    from clacoto_tools.tests_.tests_model_guard import (clacoto_model_guard_active,
                                                  clacoto_model_guard_fake_encoder)
     if clacoto_model_guard_active():
         return [list(vector) for vector in clacoto_model_guard_fake_encoder(texts)]
@@ -150,7 +150,7 @@ def tool_semantic_encoder_service_start(wait: float | None = None) -> bool:
     guard the service is never spawned: `False` unless a test pointed a fake socket there —
     the client then falls back on its own.
     """
-    from clacoto.tests_.tests_model_guard import clacoto_model_guard_active
+    from clacoto_tools.tests_.tests_model_guard import clacoto_model_guard_active
     if clacoto_model_guard_active():
         return False
     sock_path = _service_socket_path()
@@ -269,7 +269,7 @@ def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
     # onnxruntime, so no test process pays the ~1 GB load; the optional top-up and the recipe block
     # treat the refusal as their usual gentle "no embeddings" skip. The `clacoto_real_encoder`
     # marker lifts the switch for an explicit quality bench. One owner: tests_.tests_model_guard.
-    from clacoto.tests_.tests_model_guard import (clacoto_model_guard_active,
+    from clacoto_tools.tests_.tests_model_guard import (clacoto_model_guard_active,
                                                  clacoto_model_guard_forbid)
     if clacoto_model_guard_active():
         clacoto_model_guard_forbid('bge-m3 encoder')
@@ -448,7 +448,7 @@ def _deps_importable() -> bool:
 def _encode_service(texts: list) -> list | None:
     """The vectors from the service, or `None` when it is not reachable and may not be spawned."""
     global _ENCODER_MISS_NOTE
-    from clacoto.tests_.tests_model_guard import clacoto_model_guard_active
+    from clacoto_tools.tests_.tests_model_guard import clacoto_model_guard_active
     sock_path = _service_socket_path()
     if not _ping(sock_path, timeout=1.0):
         if clacoto_model_guard_active():

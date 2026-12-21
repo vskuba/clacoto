@@ -73,8 +73,8 @@ first in `code_rules.md`). Within one folder names are homogeneous: either all w
 all without.
 
 - lowercase, `snake_case`, extension `.md`
-- **a tool doc's name — the module's full namespace**: `src/clacoto/setting_/setting_state.py` →
-  `setting_state.md`, `src/clacoto/image_/body_/body_.py` → `image_body.md`; namespaces — only
+- **a tool doc's name — the module's full namespace**: `clacoto_tools/setting_/setting_state.py` →
+  `setting_state.md`, `clacoto_tools/image_/body_/body_.py` → `image_body.md`; namespaces — only
   existing folders, invent nothing
 - one file — one topic; the guideline is ~200 lines, exceeding it is a signal to split
 - an index file (`readme.md`) with a contents table — so the folder reads without `ls`

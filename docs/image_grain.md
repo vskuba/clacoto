@@ -17,8 +17,8 @@ patch up (`match`). The very same window is worth handing to the tone fitting to
 color levels by, and the skin the grain levels by, must be one and the same.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.image_.image_grain measure frame.jpg --box 347,229,499,435
-PYTHONPATH=. python3 -m clacoto.image_.image_grain match patch.png --out done.png \
+PYTHONPATH=. python3 -m clacoto_tools.image_.image_grain measure frame.jpg --box 347,229,499,435
+PYTHONPATH=. python3 -m clacoto_tools.image_.image_grain match patch.png --out done.png \
     --ref frame.jpg --ref-box 270,226,338,277
 ```
 

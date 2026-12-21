@@ -24,7 +24,7 @@ it breaks for whoever sends mail. The rule — `code_rules.md`, §1.
 ## 2. How to call
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto.email_.email_address Иван Петров \
+PYTHONPATH=.clacoto/core python3 -m clacoto_tools.email_.email_address Иван Петров \
     --domains "gmail.com:100,ukr.net:45,i.ua:25" -n 10 --seed 7
 ```
 

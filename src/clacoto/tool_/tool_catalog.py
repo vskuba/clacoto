@@ -61,11 +61,17 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays out hooks/, scripts/ and src/ on the path by itself
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.config_.config_root import config_root_layer_up
-from clacoto.file_.file_walk import FILE_WALK_DOT_KEEP, FILE_WALK_SKIP, file_walk
+from clacoto_tools.config_.config_root import config_root_layer_up
+from clacoto_tools.file_.file_walk import FILE_WALK_DOT_KEEP, FILE_WALK_SKIP, file_walk
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_SRC_LEGACY_DIR,
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_NAME,
@@ -112,7 +118,7 @@ TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # path to the file; '' 
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # directory for the default name (tests)
 TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
 TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
-TOOL_CATALOG_CACHE_VERSION = 4    # cache format; editing record fields — +1
+TOOL_CATALOG_CACHE_VERSION = 6    # cache format; editing record fields — +1
                                   # (4: the module exit contract field; 3: the src/clacoto layout;
                                   #  2: the hooks/scripts floors)
 # The exit-code contract a module declares in its docstring, the ONE parser the decisions, the
@@ -173,8 +179,8 @@ _CATALOG_MEMO: dict = {}                         # resolved root -> payload; dec
 # A nested project — by any sign of the layout or by project declarations (`clacoto_*`; the
 # un-migrated ones — `project_ai_*`) in any tools directory.
 # In the walk roots — the root of the layer itself: its launch files (the path bootstrap) are not tools.
-TOOL_CATALOG_BOOTSTRAP = ('clacoto_path.py', 'clacoto_path_test.py', 'sitecustomize.py',
-                          'conftest.py')
+TOOL_CATALOG_BOOTSTRAP = ('path.py', 'path_test.py', 'api.py', '__init__.py',
+                          'sitecustomize.py', 'conftest.py')
 
 # Layout floors in paths: `src/clacoto/`, the former `tools/<topic>/`, the package floors
 # `hooks/` and `scripts/` and the plugin floor `plugins/<name>/…`. The old `harness/` and
@@ -217,15 +223,28 @@ def tool_catalog_namespace(where: str) -> str:
     return parts[0]
 
 
-def tool_catalog_module_name(where: str) -> str:
-    """The import address of a record's file: `clacoto.pkg.mod` from the src layout.
+def tool_catalog_module_name(where: str, package: str = '') -> str:
+    """The import address of a record's file, optionally under a collection package.
 
     Search: module address from a path; wheel module name fallback; src/clacoto fold.
 
-    The layer's `clacoto_path_module_name` answers when the checkout is importable; a plain
-    wheel ships no `clacoto_path`, so the src floor folds locally here — the one place the
-    fallback lives, reused by the stats, the journal keys and the find launch line.
+    With `package` (a collection package such as `clacoto_tools`, or the installed core package
+    `clacoto`) the relative path is prefixed by it; without it the layer's path helper answers
+    and a plain wheel folds the src floor locally — the one place the fallback lives, reused by
+    the stats, the journal keys and the find launch line.
     """
+    text = str(where).replace(os.sep, '/')
+    if package:
+        if text.startswith(f'{package}/'):
+            text = text[len(package) + 1:]
+        elif text.startswith(f'src/{package}/'):
+            text = text[len(f'src/{package}/'):]
+        if text.endswith('.py'):
+            text = text[:-3]
+        if text.endswith('/__init__'):
+            text = text[:-len('/__init__')]
+        folded = text.replace('/', '.')
+        return f'{package}.{folded}' if folded else package
     # The helper is resolved once per process (`_module_name_helper`), not re-imported per
     # call: a failed import is never cached by Python, so the old per-call try re-walked every
     # path finder on every record — tens of thousands of failed imports per search in a wheel.
@@ -256,7 +275,7 @@ TOOL_CATALOG_PLUGINS = 'plugins'
 _NAMESPACE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 
 
-def tool_catalog(root=None) -> list[dict]:
+def tool_catalog(root=None, package: str = '') -> list[dict]:
     """The library inventory as one list — public functions and documentation topics.
 
     Search: library inventory of public functions and topics, list all tools and documentation, the catalog of the layer
@@ -295,7 +314,9 @@ def tool_catalog(root=None) -> list[dict]:
     (`zero.py -> /dev/zero`) would be read to the end of memory, not to the end of the file.
     """
     base = Path(root) if root else TOOL_CATALOG_ROOT
-    return _catalog(base)
+    if not package and _tool_catalog_core_package(base):
+        package = 'clacoto'
+    return _catalog(base, package)
 
 
 def tool_catalog_static_add(root) -> None:
@@ -481,16 +502,16 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
 def _module_name_helper():
     """The checkout's path-to-module helper, resolved once per process (or None in a wheel).
 
-    Search: resolve the clacoto_path module-name helper once, cache the bootstrap import
+    Search: resolve the clacoto_tools.path module-name helper once, cache the bootstrap import
 
-    A plain wheel ships no `clacoto_path` (the bootstrap is excluded from the wheel on
-    purpose), and Python never caches a failed import: a per-call `try: from clacoto_path …`
-    re-walked every path finder on every call — tens of thousands of failed imports per
-    search. Whether the checkout helper exists is a property of the install, not of the
-    call: resolve it once and reuse the answer (the function, or None for the local fold).
+    The helper lives in the installed `clacoto_tools` distribution. Python never caches a
+    failed import, so a per-call `try: from clacoto_tools.path …` would re-walk every path
+    finder on every call — tens of thousands of failed imports per search. Whether the
+    helper exists is a property of the install, not of the call: resolve it once and reuse
+    the answer (the function, or None for the local fold).
     """
     try:
-        from clacoto_path import clacoto_path_module_name
+        from clacoto_tools.path import clacoto_path_module_name
         return clacoto_path_module_name
     except ImportError:
         return None
@@ -547,7 +568,7 @@ def _prune_branch(path: Path) -> bool:
         return False
 
 
-def _catalog(base: Path) -> list[dict]:
+def _catalog(base: Path, package: str = '') -> list[dict]:
     """The inventory of a root reusing the previous walk: the tree is the same — the records from the memo or the cache.
 
     The in-process memo of a declared-static tree answers first; its payload is verified by the
@@ -556,19 +577,19 @@ def _catalog(base: Path) -> list[dict]:
     hit is not copied into the memo — the memo remembers its own builds. Any cache failure —
     path, rights, broken pickle — does not change the answer: a walk as with the cache off.
     """
-    key = _memo_key(base)
+    key = _memo_key(base, package)
     if key:
         remembered = _CATALOG_MEMO.get(key)
-        if remembered is not None and _cache_fresh(remembered, base):
+        if remembered is not None and _cache_fresh(remembered, base, package):
             # the dependency mark is set again even on a memo hit (the environment — venv,
             # paths — may have moved), and on a copy: the records of the payload belong to
             # the memo alone, the caller gets its own list of its own dicts
             return _mark_missing([dict(record) for record in remembered['entries']], base)
 
-    path = _cache_path(base)
+    path = _cache_path(base, package)
     if path is not None:
         saved = _cache_load(path)
-        if saved is not None and _cache_fresh(saved, base):
+        if saved is not None and _cache_fresh(saved, base, package):
             # the slot is marked as used even on a hit: the directory of roots trims
             # by the file time — the least used root goes out, not the least rebuilt one
             _cache_touch(path)
@@ -576,11 +597,11 @@ def _catalog(base: Path) -> list[dict]:
             # the environment (venv, paths) may have changed — the cache does not know about it
             return _mark_missing(saved['entries'], base)
 
-    records = _build(base)
+    records = _build(base, package)
     if path is not None or key:
         dirs, files = _stamps(base)
         if path is not None:
-            _cache_store(path, base, records, dirs, files)   # into the cache — without marks: they come from the environment
+            _cache_store(path, base, records, dirs, files, package)   # into the cache — without marks: they come from the environment
         if key and not _settings_pruned_floor(dirs):
             # without marks here too, and without the caller's dicts: the memo keeps its own
             _CATALOG_MEMO[key] = {'version': TOOL_CATALOG_CACHE_VERSION,
@@ -591,7 +612,7 @@ def _catalog(base: Path) -> list[dict]:
     return _mark_missing(records, base)
 
 
-def _memo_key(base: Path) -> str:
+def _memo_key(base: Path, package: str = '') -> str:
     """The memo address of the tree: declared static and the switch on — the resolved path, else ''.
 
     The declaration lives in `_STATIC_ROOTS` (`tool_catalog_static_add`); `TOOL_CATALOG_STATIC`
@@ -601,14 +622,12 @@ def _memo_key(base: Path) -> str:
     if (os.environ.get(TOOL_CATALOG_MEMO_ENV) or '').strip() == '0':
         return ''
     key = str(base.resolve())
-    if key in _STATIC_ROOTS:
-        return key
-    extra = os.environ.get(TOOL_CATALOG_STATIC_ENV) or ''
-    for one in extra.split(os.pathsep):
-        one = one.strip()
-        if one and str(Path(one).expanduser().resolve()) == key:
-            return key
-    return ''
+    static = key in _STATIC_ROOTS
+    if not static:
+        extra = os.environ.get(TOOL_CATALOG_STATIC_ENV) or ''
+        static = any(one.strip() and str(Path(one.strip()).expanduser().resolve()) == key
+                     for one in extra.split(os.pathsep))
+    return (key + ('\0' + package if package else '')) if static else ''
 
 
 def _settings_pruned_floor(dirs: dict) -> bool:
@@ -647,11 +666,12 @@ def _mark_missing(records: list[dict], base: Path) -> list[dict]:
 
 def _import_present(name: str, base: Path) -> bool:
     """Is the name imported in this environment (or is it its own, from the walk root)."""
-    if name.endswith('_') or name == 'clacoto' or name == 'clacoto_path':
-        # the layer's own package and namespaces; `clacoto_path` is the checkout bootstrap,
-        # imported only under `if __package__ in (None, '')` — never on module import — and a
-        # wheel ships without it on purpose: its absence is not a missing dependency
+    if name.endswith('_') or name in ('clacoto', 'clacoto_tools', 'clacoto_path'):
+        # the layer's own package and namespaces; `clacoto_path` is the deprecated alias of
+        # the installed `clacoto_tools.path` bootstrap and is never a missing dependency
         return True
+    if name.startswith(('clacoto_tools.', 'clacoto.clacoto.')):
+        return True                             # the layer's own tools/core subpackages
     try:
         if (base / name).is_dir() or (base / f'{name}.py').is_file():
             return True
@@ -662,12 +682,12 @@ def _import_present(name: str, base: Path) -> bool:
         return True                             # the check tripped — we do not scare
 
 
-def _build(base: Path) -> list[dict]:
+def _build(base: Path, package: str = '') -> list[dict]:
     """The full tree walk: functions + topics, without any cache."""
-    return _functions(base) + _topics(base)
+    return _functions(base, package) + _topics(base)
 
 
-def _cache_path(base: Path) -> Path | None:
+def _cache_path(base: Path, package: str = '') -> Path | None:
     """The cache slot of this root; None — the cache is off or there is nowhere to write.
 
     Empty path: `TOOL_CATALOG_CACHE` — a ready path to the file (empty value or `0`
@@ -684,16 +704,16 @@ def _cache_path(base: Path) -> Path | None:
         if raw in ('', '0'):
             return None                                # empty value — cache off
         if raw:
-            return _cache_slot(Path(raw), base)
+            return _cache_slot(Path(raw), base, package)
     directory = str(os.environ.get(TOOL_CATALOG_CACHE_DIR_ENV) or '').strip()
     if directory:
-        return _cache_slot(Path(directory) / TOOL_CATALOG_CACHE_FILENAME, base)
+        return _cache_slot(Path(directory) / TOOL_CATALOG_CACHE_FILENAME, base, package)
     if 'PYTEST_CURRENT_TEST' in os.environ:
         return None                                    # the tests do not write into the home ~/.cache
-    return _cache_slot(TOOL_CATALOG_CACHE_FILE, base)
+    return _cache_slot(TOOL_CATALOG_CACHE_FILE, base, package)
 
 
-def _cache_slot(path: Path, base: Path) -> Path:
+def _cache_slot(path: Path, base: Path, package: str = '') -> Path:
     """The file name of the root: the base name plus the hash of the resolved root path.
 
     The hash is the address, not the guard: even at a collision a foreign root is rejected
@@ -702,7 +722,8 @@ def _cache_slot(path: Path, base: Path) -> Path:
     `_cache_trim` and leaves the directory with the others.
     """
     stem, suffix = os.path.splitext(path.name)
-    digest = hashlib.sha256(str(base.resolve()).encode('utf-8')).hexdigest()
+    address = str(base.resolve()) + (('\0' + package) if package else '')
+    digest = hashlib.sha256(address.encode('utf-8')).hexdigest()
     return path.with_name(f'{stem}.{digest[:TOOL_CATALOG_CACHE_DIGITS]}{suffix}')
 
 
@@ -742,7 +763,7 @@ def _cache_trim(path: Path) -> None:
             pass
 
 
-def _cache_fresh(saved: dict, base: Path) -> bool:
+def _cache_fresh(saved: dict, base: Path, package: str = '') -> bool:
     """The cache is good: the version and the root are the same, every recorded stamp holds.
 
     The check — only `stat` of the recorded folders and files, without a walk and reading bytes:
@@ -756,6 +777,8 @@ def _cache_fresh(saved: dict, base: Path) -> bool:
     if saved.get('version') != TOOL_CATALOG_CACHE_VERSION:
         return False
     if saved.get('roots') != [str(base.resolve())]:
+        return False
+    if saved.get('package', '') != package:
         return False
     if not isinstance(saved.get('entries'), list):
         return False
@@ -844,7 +867,8 @@ def _cache_load(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files: dict) -> None:
+def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files: dict,
+                 package: str = '') -> None:
     """Write the cache atomically: a temporary file and `os.replace` — the reader sees either
     the old file or the new one, but not a strip from the middle of the write. Parallel builders
     meanwhile do not disturb each other: the winner is the last, and the content of both is the same.
@@ -853,6 +877,8 @@ def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files:
     payload = {'version': TOOL_CATALOG_CACHE_VERSION,
                'roots': [str(base.resolve())],
                'dirs': dirs, 'files': files, 'entries': records}
+    if package:
+        payload['package'] = package
     tmp = path.with_name(f'{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp')
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -868,7 +894,7 @@ def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files:
             pass                       # the cache is an acceleration; did not write — no big deal
 
 
-def _functions(base: Path) -> list[dict]:
+def _functions(base: Path, package: str = '') -> list[dict]:
     """Module-level public functions from all `*.py` under the root."""
     out = []
 
@@ -901,6 +927,8 @@ def _functions(base: Path) -> list[dict]:
             out.append({
                 'kind': 'func',
                 'where': where,
+                'module': tool_catalog_module_name(where, package),
+                'package': package,
                 'name': node.name,
                 'summary': _summary(doc),
                 'text': doc,
@@ -1113,6 +1141,12 @@ def _loads(node) -> set[str]:
     """The names the subtree uses: calls, `func=…` in add_parser, references to functions."""
     return {item.id for item in ast.walk(node) if isinstance(item, ast.Name)
             and isinstance(item.ctx, ast.Load)}
+
+
+def _tool_catalog_core_package(base: Path) -> bool:
+    """Whether a root is the installed regular core package directory (`site-packages/clacoto`)."""
+    return (base.name == 'clacoto' and (base / 'clacoto').is_dir()
+            and (base / 'tool_').is_dir())
 
 
 if __name__ == '__main__':

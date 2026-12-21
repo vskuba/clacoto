@@ -58,9 +58,15 @@ Search: recipe storage; save a tool chain; recipes folder; project recipes jsonl
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    import clacoto_path  # noqa: F401,E402  — lays out hooks/, scripts/ and src/ on the path
+    _root = str(Path(__file__).resolve().parents[4])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
+import os
 import os
 import sys
 from pathlib import Path
@@ -186,7 +192,7 @@ def _tool_recipe_write_record(recipe: dict) -> Path:
     trusted record lands in `.clacoto/memory/<intent>.json`; the legacy view rides as machine-local
     evidence (gitignored) under the store's lock so the readers present the exact fn refs and reason.
     """
-    from clacoto.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
     from clacoto.tool_.outcome.outcome import outcome_intent_id, outcome_lint  # noqa: PLC0415
     from clacoto.tool_.outcome.outcome_store import (  # noqa: PLC0415
         OUTCOME_STORE_FOLDER, outcome_store_dirs, outcome_store_local_save, outcome_store_lock,
@@ -266,7 +272,7 @@ def _tool_recipe_view_from_outcome(data: dict, intent: str, root, evidence=None)
             text = str(ev_steps[number].get('text') or '')
         name = ref.rpartition(':')[2] if ref else ''
         steps.append({'text': text or (name or do).replace('_', ' ').strip(), 'fn': ref or do})
-    from clacoto.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
     from clacoto.tool_.outcome.outcome_store import OUTCOME_STORE_FOLDER  # noqa: PLC0415
     view = {'id': str(evidence.get('id') or intent), 'task': task, 'phrases': list(phrases),
             'steps': steps, 'why': str(evidence.get('why') or 'order'),

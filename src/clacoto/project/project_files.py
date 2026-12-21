@@ -37,14 +37,14 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from clacoto.config_.config_root import config_root_layer_checkout
+from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                      CLACOTO_MODULES_DIR, CLACOTO_SUBMODULE_HOME,
                                      CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR,
                                      clacoto_env_value, clacoto_tool_dirs,
                                      project_layout_legacy_notice)
 
-# Project infrastructure in the shared namespace: the search class and the rename hook
+# Project infrastructure in the project's tools namespace: the search class and the rename hook
 # live in `src/clacoto_/` and are looked for there; in layouts that were not moved —
 # the same tail under the former roots (`.clacoto/`, `project_ai/`, `src/` — see
 # `project_files_declaration`).
@@ -176,7 +176,7 @@ def project_files_project(root='.') -> str:
     """
     name = ''
     try:
-        from clacoto.config_.config_ import config_get  # the import is the layer itself: .env + .env.local
+        from clacoto_tools.config_.config_ import config_get  # the import is the layer itself: .env + .env.local
         name = str(config_get(PROJECT_TOOLS_NAME_ENV) or '')
         if not name:
             name = str(config_get('PROJECT_AI_NAME') or '')   # the former `.env` label — a name too
@@ -361,7 +361,7 @@ def project_files_init(root='.') -> list[tuple]:
     # The project's machine file `.clacoto/.env`: every key with its default, mode 0600; the
     # gitignore mark below keeps it out of commits. A re-run appends missing keys, never edits.
     try:
-        from clacoto.config_.config_local import config_local_ensure
+        from clacoto_tools.config_.config_local import config_local_ensure
         created, added = config_local_ensure(root)
         report.append((f'{CLACOTO_DIR}/.env',
                        'created' if created else
@@ -488,10 +488,10 @@ def project_files_init_namespace(root='.', ns: str = '') -> tuple:
         `skipped` — no collision and no edit needed (the glue is already in the file).
     """
     try:
-        from clacoto_path import clacoto_path_layer_dirs
+        from clacoto_tools.path import clacoto_path_layer_dirs
     except ImportError as exc:
         raise ImportError(
-            'this operation needs a clacoto checkout: clacoto_path.py is not part of a wheel install'
+            'this operation needs a clacoto checkout: clacoto_tools.path is not part of a wheel install'
         ) from exc
     root = Path(root).resolve()
     layer = config_root_layer_checkout(__file__)
@@ -714,11 +714,21 @@ def _project_files_pkg_dirs(base, layer=False) -> list:
     must not leak into its inventory or name resolution.
     """
     if layer:
+        roots = []
         try:
-            from clacoto_path import clacoto_path_layer_dirs
-            return clacoto_path_layer_dirs(base)
-        except ImportError:
-            pass
+            from clacoto.tool_.tool_collections import tool_collections
+            roots = [Path(row['root']) for row in tool_collections()]
+        except Exception:                    # noqa: BLE001 — a broken discovery leaves the core only
+            roots = []
+        out = []
+        for root in roots:
+            try:
+                out.extend(sorted((p for p in root.iterdir()
+                                   if p.is_dir() and not p.name.startswith(('__', '.'))),
+                                  key=lambda p: p.name))
+            except OSError:
+                continue
+        return out or _project_files_pkg_dirs(Path(__file__).resolve().parents[1])
     try:
         dirs = sorted((p for p in Path(base).iterdir()
                        if p.is_dir() and not p.name.startswith(('__', '.'))),
@@ -736,18 +746,26 @@ def _project_files_pkg_dirs(base, layer=False) -> list:
 
 @lru_cache(maxsize=1)
 def _project_files_layer_names() -> frozenset:
-    """The layer's top-level package names: the layout listing, or the package dir's children (wheel)."""
+    """The core and collection top-level package names a project should not silently shadow."""
+    names = set()
+    base = _project_files_layer_pkg_dir(CLACOTO_MODULES_DIR) or CLACOTO_MODULES_DIR
     try:
-        from clacoto_path import clacoto_path_layer_packages
-        return frozenset(clacoto_path_layer_packages())
-    except ImportError:
-        base = _project_files_layer_pkg_dir(CLACOTO_MODULES_DIR) or CLACOTO_MODULES_DIR
-        try:
-            return frozenset(p.name for p in base.iterdir()
-                             if not p.name.startswith(('__', '.'))
-                             and (p.is_dir() or p.suffix == '.py'))
-        except OSError:
-            return frozenset()
+        names.update(p.name for p in base.iterdir()
+                     if not p.name.startswith(('__', '.'))
+                     and (p.is_dir() or p.suffix == '.py'))
+    except OSError:
+        pass
+    try:
+        from clacoto.tool_.tool_collections import tool_collections
+        for row in tool_collections():
+            try:
+                names.update(p.name for p in Path(row['root']).iterdir()
+                             if p.is_dir() and not p.name.startswith(('__', '.')))
+            except OSError:
+                continue
+    except Exception:                        # noqa: BLE001 — a broken discovery adds no names
+        pass
+    return frozenset(names)
 
 
 def _project_files_env_names(root) -> list:

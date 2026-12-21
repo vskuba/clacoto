@@ -1,12 +1,12 @@
 # Mysql remote — a one-off query to the production database
 
-> `src/clacoto/mysql_/mysql_remote.py`: the SQL travels to prod through stdin,
+> `clacoto_tools/mysql_/mysql_remote.py`: the SQL travels to prod through stdin,
 > credentials are read on that machine from its `.env`, and the answer comes
 > back as a table without client noise. Schema reconnaissance (`tables`/
 > `columns`/`find`) — the same three questions as `mysql_schema`, only asked of
 > the live prod.
 
-    PYTHONPATH=.clacoto/core python3 src/clacoto/mysql_/mysql_remote.py 'SELECT NOW()' \
+    PYTHONPATH=.clacoto/core python3 clacoto_tools/mysql_/mysql_remote.py 'SELECT NOW()' \
         --target example-prod --container app_mysql --env .env.prod --dir appdir
     PYTHONPATH=.clacoto/core python3 -c "from mysql_.mysql_remote import mysql_remote_find; \
         print(mysql_remote_find('example-prod', 'first', container='app_mysql', \

@@ -20,7 +20,7 @@ res = image_band_crop('frame.png', '/tmp/t8', color=(240, 234, 216), pad=20)
 break the band), `pad` — the margin above/below so the block's border lands in the crop.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.image_.image_band frame.png f0ead8 --tol 8,8,12 --out /tmp/t8
+PYTHONPATH=. python3 -m clacoto_tools.image_.image_band frame.png f0ead8 --tol 8,8,12 --out /tmp/t8
 ```
 
 ## Rakes

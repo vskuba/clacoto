@@ -16,7 +16,7 @@ import sys
 from itertools import count
 from pathlib import Path
 
-import clacoto.config_.config_root as cr
+import clacoto_tools.config_.config_root as cr
 import clacoto.project.project as mod
 
 
@@ -38,8 +38,9 @@ def test_layout_constants_reexport_the_resolver():
                  'CLACOTO_SUBMODULE_HOME', 'CLACOTO_SUBMODULE_DIR', 'PROJECT_LEGACY_SUBMODULE_DIR',
                  'CLACOTO_SUBMODULE_DIRS', 'CLACOTO_ENTRY', 'CLACOTO_LEGACY_ENTRY',
                  'PROJECT_LEGACY_ENTRY', 'PROJECT_AI_DIR', 'PROJECT_AI_ENTRY',
-                 'PROJECT_AI_ARTIFACT_DIRS', 'CLACOTO_MODULES_DIR', 'PROJECT_GIT_TIMEOUT'):
+                 'PROJECT_AI_ARTIFACT_DIRS', 'PROJECT_GIT_TIMEOUT'):
         assert getattr(mod, name) == getattr(cr, name), name
+    assert mod.CLACOTO_MODULES_DIR == Path(__file__).resolve().parents[3]
 
 
 # ————— interpreter —————
@@ -221,7 +222,8 @@ def test_is_clacoto_true_for_a_vendored_layer(tmp_path):
         (repo / spot).mkdir()
         assert mod.project_is_clacoto(repo) is False, spot
 
-        (repo / spot / 'clacoto_path.py').write_text('', encoding='utf-8')
+        (repo / spot / 'src' / 'clacoto' / 'project').mkdir(parents=True)
+        (repo / spot / 'src' / 'clacoto' / 'project' / 'project.py').write_text('', encoding='utf-8')
         assert mod.project_is_clacoto(repo) is True, spot
 
 

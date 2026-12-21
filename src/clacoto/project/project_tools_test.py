@@ -75,7 +75,7 @@ def test_resolve_short_full_and_dash(tmp_path):
     assert project_tools_resolve('hello_world', root)['module'] == 'hello_.hello_world'
     assert project_tools_resolve('hello-world', root)['module'] == 'hello_.hello_world'
     # the layer's full name — by its own file in clacoto, no import
-    assert project_tools_resolve('clacoto.text_.text_cyrillic', root)['known']
+    assert project_tools_resolve('clacoto_tools.text_.text_cyrillic', root)['known']
 
 
 def test_resolve_legacy_layout_without_migrate(tmp_path):
@@ -96,8 +96,8 @@ def test_resolve_unknown_suggests(tmp_path):
 def test_resolve_layer_short_name(tmp_path):
     """The layer's short names resolve: a project need not know the layer's namespace."""
     root = _project(tmp_path)
-    assert project_tools_resolve('circleci_watch', root)['module'] == 'clacoto.circleci_.circleci_watch'
-    assert project_tools_resolve('text-cyrillic', root)['module'] == 'clacoto.text_.text_cyrillic'
+    assert project_tools_resolve('circleci_watch', root)['module'] == 'clacoto_tools.circleci_.circleci_watch'
+    assert project_tools_resolve('text-cyrillic', root)['module'] == 'clacoto_tools.text_.text_cyrillic'
 
 
 def test_resolve_project_wins_over_layer_same_name(tmp_path):
@@ -113,7 +113,7 @@ def test_resolve_layer_short_name_without_submodule(tmp_path):
     """A project without the `clacoto` symlink: short names are looked for in the layer, where the module lives."""
     root = tmp_path / 'bare'
     (root / CLACOTO_DIR).mkdir(parents=True)
-    assert project_tools_resolve('circleci_watch', root)['module'] == 'clacoto.circleci_.circleci_watch'
+    assert project_tools_resolve('circleci_watch', root)['module'] == 'clacoto_tools.circleci_.circleci_watch'
 
 
 def test_resolve_layer_typo_suggests_short_name(tmp_path):
@@ -491,7 +491,7 @@ def test_find_class_comes_from_fixed_namespace(tmp_path):
     """The search class comes from `.clacoto/clacoto_/clacoto_find.py`, the entry point name is shared."""
     root = _project(tmp_path)
     _write(root / CLACOTO_DIR / 'clacoto_' / 'clacoto_find.py', '''
-        from tool_.tool_find_project import ToolFindProject
+        from clacoto.tool_.tool_find_project import ToolFindProject
 
 
         class ClacotoFind(ToolFindProject):
@@ -513,7 +513,7 @@ def test_find_class_of_one_root_survives_another_root(tmp_path):
         _write(root / CLACOTO_DIR / 'clacoto_' / 'clacoto_find.py', f'''
             from pathlib import Path
 
-            from tool_.tool_find_project import ToolFindProject
+            from clacoto.tool_.tool_find_project import ToolFindProject
 
             root = Path({str(root)!r})
 
@@ -994,7 +994,7 @@ def test_migrate_floor_rewrites_layer_addresses(tmp_path):
 
 
 def test_migrate_conftest_gets_layer_import(tmp_path):
-    """A pytest-ini that names `.clacoto/core` — conftest must get `import clacoto_path`."""
+    """A pytest-ini that names `.clacoto/core` — conftest must get `import clacoto_tools.path`."""
     root = _skeleton(tmp_path / 'ini', CLACOTO_DIR)
     _write(root / 'pytest.ini', """
         [pytest]
@@ -1010,8 +1010,8 @@ def test_migrate_conftest_gets_layer_import(tmp_path):
     text, rc = project_tools_migrate(root, apply=True)
     assert rc == 0, text
     conf = (root / 'conftest.py').read_text(encoding='utf-8')
-    assert conf.index('import clacoto_path') > conf.index('sys.path.insert')
-    assert conf.count('import clacoto_path') == 1
+    assert conf.index('import clacoto_tools.path') > conf.index('sys.path.insert')
+    assert conf.count('import clacoto_tools.path') == 1
     text, rc = project_tools_migrate(root, apply=True)
     assert 'nothing to move' in text
 
@@ -1025,7 +1025,7 @@ def test_migrate_creates_conftest_when_absent(tmp_path):
         """)
     text, rc = project_tools_migrate(root, apply=True)
     assert rc == 0, text
-    assert 'import clacoto_path' in (root / 'conftest.py').read_text(encoding='utf-8')
+    assert 'import clacoto_tools.path' in (root / 'conftest.py').read_text(encoding='utf-8')
 
 
 # ------------------------------------------------ migrate: inside the src move
@@ -1256,8 +1256,8 @@ def test_init_namespace_appends_to_filled_init(tmp_path):
 
 
 def test_init_namespace_needs_a_checkout_not_a_wheel(tmp_path, monkeypatch):
-    """A wheel install ships no clacoto_path.py: the glue says so instead of a bare ImportError."""
-    monkeypatch.setitem(sys.modules, 'clacoto_path', None)
+    """A wheel install ships no clacoto_tools.path.py: the glue says so instead of a bare ImportError."""
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.path', None)
     with pytest.raises(ImportError, match='needs a clacoto checkout'):
         project_tools_init_namespace(tmp_path / 'proj', 'config_')
 
@@ -1285,7 +1285,7 @@ def test_namespace_glue_makes_both_halves_importable(tmp_path):
         env={'PYTHONPATH': f'{root / CLACOTO_DIR}{os.pathsep}{REPO}', 'HOME': str(tmp_path)},
         capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
-    assert 'ours' in done.stdout and 'clacoto.text_.text_cyrillic' in done.stdout
+    assert 'ours' in done.stdout and 'clacoto_tools.text_.text_cyrillic' in done.stdout
 
 
 def test_init_bin_end_to_end(tmp_path):
@@ -1307,7 +1307,7 @@ def test_init_bin_end_to_end(tmp_path):
     wrong = run('hello_word')
     assert wrong.returncode == 2 and 'did you mean' in wrong.stderr
     # the layer's full name works through the same entry point
-    layer = run('clacoto.text_.text_cyrillic', 'Привет')
+    layer = run('clacoto_tools.text_.text_cyrillic', 'Привет')
     assert layer.returncode == 0
     # the journal signs with the directory's name — the entry point name does not depend on the project
     usage = run('usage')
@@ -1553,7 +1553,7 @@ def _legacy(tmp_path, name='old', git: bool = False):
         from pathlib import Path
 
         from project_.project_tools import project_tools_local_find, project_tools_index
-        from tool_.tool_find_project import ToolFindProject, tool_find_project_main
+        from clacoto.tool_.tool_find_project import ToolFindProject, tool_find_project_main
 
         ROOT = Path(__file__).resolve().parents[4]
 

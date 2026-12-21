@@ -74,12 +74,17 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — lays hooks/, scripts/ and src/ out on the path itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402  — the tools bootstrap; the floors are explicit
 
 # The tools directory name comes from exactly one place — a layer constant; the
 # artifact subfolders, the project's own tools folder and the inherited roots are here too.
-from clacoto.config_.config_root import config_root_layer_checkout
+from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_CORE_NAME,
                                CLACOTO_DIR, CLACOTO_ENTRY,
                                CLACOTO_LEGACY_DIR, CLACOTO_LEGACY_ENTRY, CLACOTO_MODULES_DIR,
@@ -124,9 +129,6 @@ from clacoto.project.project_files import (  # noqa: F401
     PROJECT_TOOLS_SUGGEST,
     PROJECT_TOOLS_WIDTH,
     _project_files_core_ignore as _project_tools_core_ignore,
-    _project_files_layer as _project_tools_layer,
-    _project_files_layer_names as _project_tools_layer_names,
-    _project_files_layer_pkg_dir as _project_tools_layer_pkg_dir,
     _project_files_pkg_dirs as _project_tools_pkg_dirs,
     _project_files_template as _project_tools_template,
     _project_files_template_bytes as _project_tools_template_bytes,
@@ -189,7 +191,7 @@ def project_tools_resolve(name: str, root='.', records=None) -> dict:
     Search: entry point mapping a run name, short name to package module, what runs when I type this name
 
     A layer module answers with its canonical address: `mysql_.mysql_query` →
-    `clacoto.mysql_.mysql_query` when the project has no package of that name; the
+    `clacoto_tools.mysql_.mysql_query` when the project has no package of that name; the
     project's own modules keep their short addresses.
 
     Args:
@@ -254,22 +256,39 @@ def project_tools_suggest(name: str, root='.', n: int = PROJECT_TOOLS_SUGGEST,
         pool.add(record['name'])
         pool.add(record['module'])
     if records is None:
-        layer = _project_tools_layer(root)
-        bases = _project_tools_layer_pkg_bases(layer)
-        for pkg in _project_tools_pkg_dirs(layer, layer=True):
-            prefix = ''
-            for base in bases:
-                try:
-                    rel = pkg.relative_to(base)
-                except ValueError:
-                    continue
-                prefix = '.'.join(('clacoto', *rel.parts)) + '.'
-                break
+        for base in (Path(root) / 'clacoto',):
+            if base.is_dir():
+                for pkg in _project_tools_pkg_dirs(base):
+                    for file in sorted(pkg.glob('*.py')):
+                        if file.stem not in PROJECT_TOOLS_SKIP \
+                                and not file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
+                            pool.add(f'{file.parent.name}.{file.stem}')
+                            pool.add(file.stem)
+        core = _project_tools_core_package_dir()
+        for pkg in _project_tools_core_package_dirs():
             for file in sorted(pkg.glob('*.py')):
-                if file.stem not in PROJECT_TOOLS_SKIP and not file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
-                    pool.add(f'{prefix}{file.parent.name}.{file.stem}')
-                    pool.add(f'{file.parent.name}.{file.stem}')
-                    pool.add(file.stem)              # a short layer name is suggested too
+                if file.stem in PROJECT_TOOLS_SKIP or file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
+                    continue
+                full = _project_tools_layer_module(file, 'clacoto', core)
+                pool.add(full)
+                pool.add(full[len('clacoto.'):])
+                pool.add(file.stem)
+        for row in _project_tools_collection_rows():
+            try:
+                dirs = sorted((p for p in Path(row['root']).iterdir()
+                               if p.is_dir() and not p.name.startswith(('__', '.'))),
+                              key=lambda p: p.name)
+            except OSError:
+                dirs = []
+            for pkg in dirs:
+                for file in sorted(pkg.glob('*.py')):
+                    if file.stem in PROJECT_TOOLS_SKIP \
+                            or file.stem.endswith(PROJECT_TOOLS_SUFFIX_SKIP):
+                        continue
+                    full = _project_tools_layer_module(file, row['package'], Path(row['root']))
+                    pool.add(full)
+                    pool.add(full[len(row['package']) + 1:])
+                    pool.add(file.stem)
     return difflib.get_close_matches(name.replace('-', '_'), sorted(pool), n=n, cutoff=0.6)
 
 
@@ -675,7 +694,7 @@ def project_tools_migrate(root, apply: bool = False, submodule: bool | None = No
                     break
         elif kind == 'conftest':
             action = _project_tools_conftest_layer(root)
-            lines.append(f'~ conftest.py: import clacoto_path ({action})')
+            lines.append(f'~ conftest.py: import clacoto_tools.path ({action})')
             if 'conftest.py' not in state['dirty']:
                 _project_migrate_stage(root, 'conftest.py')
             touched.append('conftest.py')
@@ -858,6 +877,14 @@ def project_tools_main(argv=None) -> int:
     if folded != command:
         from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
         clacoto_alias_warn(command, folded, 'module')   # an old package name at the dispatch
+    try:
+        from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_target
+        from clacoto.clacoto.clacoto_alias import clacoto_alias_warn
+        old_target = clacoto_alias_path_target(command)
+        if old_target:
+            clacoto_alias_warn(command, old_target, 'module')
+    except ImportError:
+        pass
     got = project_tools_resolve(command, root)
     if not got['module']:
         renamed = _project_tools_renamed(command, root)
@@ -1193,7 +1220,7 @@ def _project_migrate_layout_plan(root, from_src: bool) -> list[tuple]:
         plan.append(('layout', 'rewrite', 'the layout floor addresses in the project texts', 'floor'))
     if _project_tools_pytest_needs_layer(root) and not _project_tools_conftest_layer_has(root):
         plan.append(('layout', 'conftest',
-                     'conftest.py: import clacoto_path — pytest sees the layer floors', ''))
+                     'conftest.py: import clacoto_tools.path — pytest sees the layer floors', ''))
     if src_moves and _project_migrate_pytest_path_pending(root):
         plan.append(('layout', 'pytestpath',
                      f'pytest-ini: {CLACOTO_DIR} in pythonpath becomes {CLACOTO_TOOLS_DIR}', ''))
@@ -1674,29 +1701,39 @@ def _project_tools_pytest_needs_layer(root) -> bool:
 
 
 def _project_tools_conftest_layer_has(root) -> bool:
-    """The root conftest already has the `import clacoto_path` line — no need for a second one."""
+    """The root conftest already has the `import clacoto_tools.path` line — no second one."""
     conftest = Path(root) / 'conftest.py'
     if not conftest.is_file():
         return False
-    return bool(re.search(r'(?m)^\s*import clacoto_path\b',
+    return bool(re.search(r'(?m)^\s*import clacoto_tools\.path\b',
                           conftest.read_text(encoding='utf-8', errors='replace')))
 
 
 def _project_tools_conftest_layer(root) -> str:
-    """Put `import clacoto_path` in the root conftest: no file — create it, no line — add it.
+    """Put the layer floors and `import clacoto_tools.path` in the root conftest.
 
-    The line goes after the last line with `sys.path` (the path plumbing must happen before the
-    layout: `clacoto_path` inserts the floors after the root entry, and the root already lies in
-    the path — pytest's `pythonpath` puts it there); when the file has no `sys.path` — after the
-    header imports. Idempotent: a finished file does not change at all.
+    The floors (`src`, `hooks`, `scripts` under `.clacoto/core`) go before the bootstrap import;
+    the import goes after the last line with `sys.path` (the path plumbing must happen before the
+    tools bootstrap, and the root already lies in the path — pytest's `pythonpath` puts it there);
+    when the file has no `sys.path` — after the header imports. Idempotent: a finished file does
+    not change at all.
     """
     conftest = Path(root) / 'conftest.py'
-    line = ('import clacoto_path  # noqa: E402,F401  '
-            '— lays the layer floors out over sys.path itself')
+    line = ('import clacoto_tools.path  # noqa: E402,F401  '
+            '— the tools bootstrap; the core floors above stay explicit')
     if not conftest.is_file():
-        conftest.write_text('"""Layer paths for tests: `pythonpath` in the ini adds the root, '
-                            'this import lays out the floors."""\n' + line + '\n',
-                            encoding='utf-8')
+        conftest.write_text(
+            '"""Layer paths for tests: `pythonpath` in the ini adds the root, '
+            'this adds the core floors."""\n'
+            'import sys\n'
+            'from pathlib import Path\n\n'
+            'ROOT = Path(__file__).resolve().parent\n'
+            "for _floor in ('src', 'hooks', 'scripts'):\n"
+            "    _p = ROOT / '.clacoto' / 'core' / _floor\n"
+            '    if _p.is_dir() and str(_p) not in sys.path:\n'
+            '        sys.path.insert(0, str(_p))\n\n'
+            + line + '\n',
+            encoding='utf-8')
         return 'created'
     text = conftest.read_text(encoding='utf-8', errors='replace')
     if _project_tools_conftest_layer_has(root):
@@ -1704,6 +1741,12 @@ def _project_tools_conftest_layer(root) -> str:
     lines = text.split('\n')
     index = max((i for i, one in enumerate(lines)
                  if 'sys.path' in one and not one.lstrip().startswith('#')), default=-1)
+    floor_lines = [
+        "for _floor in ('src', 'hooks', 'scripts'):",
+        "    _p = ROOT / '.clacoto' / 'core' / _floor",
+        "    if _p.is_dir() and str(_p) not in sys.path:",
+        "        sys.path.insert(0, str(_p))",
+    ]
     if index < 0:                               # no sys.path lines — after the header imports
         block = -1
         in_doc = False
@@ -1724,7 +1767,7 @@ def _project_tools_conftest_layer(root) -> str:
                 continue
             break
         index = block
-    lines.insert(index + 1, '\n' + line)
+    lines.insert(index + 1, '\n' + '\n'.join(floor_lines) + '\n' + line)
     conftest.write_text('\n'.join(lines), encoding='utf-8')
     return 'appended'
 
@@ -2289,55 +2332,92 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
 
 
 
-def _project_tools_layer_pkg_bases(layer) -> tuple:
-    """The package directories whose children the combined layer lists (base and installed tools)."""
-    raw = [Path(layer) / 'src' / 'clacoto', Path(layer), Path(CLACOTO_MODULES_DIR)]
-    bases = []
-    for base in raw:
-        if base.is_dir() and base not in bases:
-            bases.append(base)
-    return tuple(bases)
+def _project_tools_core_package_dir() -> Path:
+    """The core package directory: `src/clacoto` in a checkout, `site-packages/clacoto` installed."""
+    return Path(__file__).resolve().parent.parent
 
 
-def _project_tools_layer_module(file, layer) -> str:
-    """The canonical `clacoto.` address of a file found in the combined layer, or the short one."""
-    for base in _project_tools_layer_pkg_bases(layer):
+def _project_tools_core_package_dirs() -> list:
+    """The core's top-level package directories (`tool_`, `project`, the nested `clacoto`)."""
+    base = _project_tools_core_package_dir()
+    try:
+        return sorted((p for p in base.iterdir()
+                       if p.is_dir() and not p.name.startswith(('__', '.'))),
+                      key=lambda p: p.name)
+    except OSError:
+        return []
+
+
+def _project_tools_collection_rows() -> list:
+    """All discovered tool collections in search order (other collections before clacoto-tools)."""
+    try:
+        from clacoto.tool_.tool_collections import tool_collections
+        return tool_collections()
+    except Exception:                        # noqa: BLE001 — no collections means core-only search
+        return []
+
+
+def _project_tools_collection_file(row: dict, dotted: str) -> Path | None:
+    """The file of a `pkg.mod` address inside one collection root, or None."""
+    target = Path(row['root']).joinpath(*dotted.split('.'))
+    for candidate in (target.with_suffix('.py'), target / '__init__.py'):
         try:
-            rel = file.parent.relative_to(base)
-        except ValueError:
+            if candidate.is_file():
+                return candidate
+        except OSError:
             continue
-        return '.'.join(('clacoto', *rel.parts, file.stem))
-    return f'{file.parent.name}.{file.stem}'
+    return None
+
+
+def _project_tools_layer_module(file, package: str, root: Path) -> str:
+    """The canonical module address of a file under a package root (`clacoto` or a collection)."""
+    try:
+        rel = Path(file).relative_to(root)
+    except ValueError:
+        return f'{package}.{Path(file).parent.name}.{Path(file).stem}'
+    parts = [one for one in rel.with_suffix('').parts if one != '__init__']
+    return '.'.join((package, *parts)) if parts else package
 
 
 def _project_tools_short(flat: str, root) -> str:
-    """A short name — `pkg.mod` by the `/*/flat.py` file in the tool directories, then `flat_.py`; then the layer directory.
+    """A short run name: project tools first, then core packages, then collections in search order.
 
-    The layer is searched last: the project's own name always outweighs a namesake in `clacoto`;
-    inside the project `clacoto_tool_dirs` sets the order of the roots. A layer hit answers
-    with the canonical `clacoto.pkg.mod` address — the wheel has no short-name alias finder;
-    a package of the nested core answers as `clacoto.clacoto.pkg.mod`.
+    Search: short run name, short cct address, resolve a tool name from its filename
+
+    The project's own module always outweighs a layer namesake. After the split the core and
+    each collection are separate package roots; a hit answers with its canonical module address
+    (`clacoto.tool_.tool_find`, `clacoto_tools.config_.config_get`), never a bare short name.
     """
-    layer = _project_tools_layer(root)
-    for base in (*clacoto_tool_dirs(root), layer):
-        is_layer = base == layer
-        for pkg in _project_tools_pkg_dirs(base, layer=is_layer):
+    for base in clacoto_tool_dirs(root):
+        for pkg in _project_tools_pkg_dirs(base):
             for suffix in ('.py', '_.py'):
                 for file in sorted(pkg.glob(f'{flat}{suffix}')):
                     if file.stem in PROJECT_TOOLS_SKIP:
                         continue
                     if base.name == CLACOTO_DIR and pkg.name in CLACOTO_ARTIFACT_DIRS:
-                        continue                               # a layer exit, not a tool
-                    if is_layer:
-                        return _project_tools_layer_module(file, layer)
+                        continue
                     return f'{file.parent.name}.{file.stem}'
+    core = _project_tools_core_package_dir()
+    for pkg in _project_tools_core_package_dirs():
+        for suffix in ('.py', '_.py'):
+            for file in sorted(pkg.glob(f'{flat}{suffix}')):
+                if file.stem in PROJECT_TOOLS_SKIP:
+                    continue
+                return _project_tools_layer_module(file, 'clacoto', core)
+    for row in _project_tools_collection_rows():
+        try:
+            dirs = sorted((p for p in Path(row['root']).iterdir()
+                           if p.is_dir() and not p.name.startswith(('__', '.'))),
+                          key=lambda p: p.name)
+        except OSError:
+            dirs = []
+        for pkg in dirs:
+            for suffix in ('.py', '_.py'):
+                for file in sorted(pkg.glob(f'{flat}{suffix}')):
+                    if file.stem in PROJECT_TOOLS_SKIP:
+                        continue
+                    return _project_tools_layer_module(file, row['package'], Path(row['root']))
     return ''
-
-
-
-
-
-
 
 
 def _project_tools_fold_renamed(name: str) -> str:
@@ -2357,30 +2437,55 @@ def _project_tools_fold_renamed(name: str) -> str:
 
 
 def _project_tools_layer_full(name: str, root) -> str:
-    """The importable address of a dotted run name: the project's own module, else the layer's `clacoto.` one.
+    """The importable address of a dotted run name: project module, core package, else a collection.
 
-    A layer package name with no project namesake resolves to `clacoto.<name>` — the
-    canonical address works in a checkout and in a wheel alike; the short name stays
-    for the project's own modules and for a layer namesake the project shadows. An old
-    short name of a renamed package folds to the new one first. A name that lives only
-    in the nested core resolves to `clacoto.clacoto.<name>` — the alias finder never
-    reaches a nested module under a short address.
+    Search: canonical module address from a dotted name, cct full address, collection tool address
+
+    A project module keeps its short address. A core module answers as `clacoto.<name>` (or the
+    nested `clacoto.clacoto.<name>`); a collection module answers as `<package>.<name>` in search
+    order, so a namesake in a higher collection wins. An old `clacoto.<moved pkg>` address keeps
+    resolving through the compatibility finder, with its warning.
     """
+    from clacoto.tool_.tool_collections import tool_collections_split
+    collection, rest = tool_collections_split(name)
+    if collection:
+        rows = _project_tools_collection_rows()
+        row = next((one for one in rows if one['name'] == collection), None)
+        if row is None or '.' not in rest:
+            return ''
+        candidate = f'{row["package"]}.{rest}'
+        return candidate if _project_tools_spec(candidate) is not None else ''
+
+    try:
+        from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_target
+    except ImportError:
+        clacoto_alias_path_target = lambda value: ''
+    old_target = clacoto_alias_path_target(name)
+    if old_target and _project_tools_spec(old_target) is not None:
+        return old_target
     name = _project_tools_fold_renamed(name)
-    parts = name.split('.')
-    if not name.startswith('clacoto.') and parts[0] in _project_tools_layer_names():
-        own = (Path(root) / parts[0]).is_dir() or any(
-            (one / parts[0]).is_dir() for one in clacoto_tool_dirs(root))
-        if not own:
-            full = f'clacoto.{name}'
+    flat = name.replace('-', '_')
+    if _project_tools_file(flat, root):
+        return flat
+    if name.startswith('clacoto.'):
+        if _project_tools_spec(name) is not None:
+            return name
+    core = _project_tools_core_package_dir()
+    if not name.startswith('clacoto.') and name.split('.')[0] in {
+            p.name for p in _project_tools_core_package_dirs()}:
+        for full in (f'clacoto.{name}', f'clacoto.clacoto.{name}'):
             if _project_tools_spec(full) is not None:
                 return full
-            full = f'clacoto.clacoto.{name}'            # nested core: nothing flat shares the name
-            if _project_tools_spec(full) is not None:
-                return full
-    return name if _project_tools_spec(name) is not None else ''
-
-
+    for row in _project_tools_collection_rows():
+        if name.startswith(f'{row["package"]}.') and _project_tools_spec(name) is not None:
+            return name
+        candidate = f'{row["package"]}.{name}'
+        if _project_tools_collection_file(row, name) is not None \
+                and _project_tools_spec(candidate) is not None:
+            return candidate
+    if _project_tools_spec(name) is not None:
+        return name
+    return ''
 
 
 def _project_tools_short_records(flat: str, records) -> str:

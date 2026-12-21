@@ -110,7 +110,7 @@ def test_subs_are_declared_vocabulary(layer):
 
 def test_repo_cli_marker_is_per_function():
     """The live repository, that very defect: `issue-create` is not in the CLI, `issue-text` — is."""
-    spec = importlib.util.find_spec('clacoto.jira_.jira_api')
+    spec = importlib.util.find_spec('clacoto_tools.jira_.jira_api')
     if not spec or not spec.origin:
         pytest.skip('clacoto-tools is not installed in this interpreter')
     root = Path(spec.origin).parents[1]
@@ -345,13 +345,13 @@ def test_catalog_prunes_src_under_tools_dir(tmp_path):
 def test_catalog_skips_layer_bootstrap_at_root(tmp_path):
     """The layer's root launch bootstrap does not enter the inventory: these are paths, not tools."""
     base = tmp_path / 'pym'
-    _write(base / 'clacoto_path.py', """
+    _write(base / 'path.py', """
         \"\"\"The sys.path layout.\"\"\"
         def clacoto_tool_dirs(root):
             \"\"\"The layer roots under `root`.\"\"\"
             return []
     """)
-    _write(base / 'clacoto_path_test.py', """
+    _write(base / 'path_test.py', """
         \"\"\"The harness tests.\"\"\"
         def test_dirs():
             \"\"\"The roots.\"\"\"
@@ -401,17 +401,18 @@ def test_catalog_order_ignores_floors(tmp_path):
 def test_module_name_folds_src_and_delegates_to_the_layer():
     """The address of a file: `clacoto.pkg.mod` from the src floor, the short name from the old tools floor."""
     assert tool_catalog_module_name('src/clacoto/tool_/tool_find.py') == 'clacoto.tool_.tool_find'
-    assert tool_catalog_module_name('src/clacoto/web_/__init__.py') == 'clacoto.web_'
-    assert tool_catalog_module_name('tools/dev/tool_/tool_find.py') == 'tool_.tool_find'
+    assert tool_catalog_module_name('clacoto_tools/web_/__init__.py') == 'clacoto_tools.web_'
+    assert tool_catalog_module_name('web_/web_shot.py') == 'web_.web_shot'
+    assert tool_catalog_module_name('web_/web_shot.py', 'clacoto_tools') == 'clacoto_tools.web_.web_shot'
 
 
 def test_module_name_falls_back_without_the_layout_file(monkeypatch):
     """A plain wheel ships no clacoto_path: the src floor folds locally to the same address."""
-    monkeypatch.setitem(sys.modules, 'clacoto_path', None)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.path', None)
     _module_name_helper.cache_clear()           # the helper is resolved once per process — re-resolve for the wheel
     assert tool_catalog_module_name('src/clacoto/tool_/tool_find.py') == 'clacoto.tool_.tool_find'
-    assert tool_catalog_module_name('src/clacoto/web_/__init__.py') == 'clacoto.web_'
-    assert tool_catalog_module_name('clacoto/mysql_/mysql_query.py') == 'clacoto.mysql_.mysql_query'
+    assert tool_catalog_module_name('clacoto_tools/web_/__init__.py') == 'clacoto_tools.web_'
+    assert tool_catalog_module_name('clacoto_tools/mysql_/mysql_query.py') == 'clacoto_tools.mysql_.mysql_query'
 
 
 def test_module_name_import_attempted_once_not_per_call(monkeypatch):
@@ -422,13 +423,13 @@ def test_module_name_import_attempted_once_not_per_call(monkeypatch):
     The resolution is a property of the install: one attempt, then the cached answer.
     """
     import builtins
-    monkeypatch.setitem(sys.modules, 'clacoto_path', None)
+    monkeypatch.setitem(sys.modules, 'clacoto_tools.path', None)
     _module_name_helper.cache_clear()
     attempts = {'n': 0}
     real = builtins.__import__
 
     def counting(name, *args, **kwargs):
-        if name == 'clacoto_path':
+        if name == 'clacoto_tools.path':
             attempts['n'] += 1
         return real(name, *args, **kwargs)
 
@@ -462,7 +463,7 @@ def test_catalog_does_not_flag_the_guarded_bootstrap_import(tmp_path, monkeypatc
 
         if __package__ in (None, ''):
             sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-            import clacoto_path  # noqa: F401
+            import clacoto_tools.path  # noqa: F401
 
         def ns_boot_do(x):
             """Does the thing."""
@@ -479,7 +480,7 @@ def test_catalog_does_not_flag_the_guarded_bootstrap_import(tmp_path, monkeypatc
 def test_catalog_root_is_the_layer_root_not_the_floors_above():
     """The inventory root: the checkout root in a checkout, the package directory in a wheel —
     never `lib/pythonX` (that swept all site-packages into the inventory)."""
-    from clacoto.config_.config_root import config_root_layer_up
+    from clacoto_tools.config_.config_root import config_root_layer_up
     from clacoto.tool_ import tool_catalog as tc
     root = tc.TOOL_CATALOG_ROOT
     assert root == Path(tc.__file__).resolve().parents[config_root_layer_up(tc.__file__)]
@@ -489,7 +490,7 @@ def test_catalog_root_is_the_layer_root_not_the_floors_above():
 
 def test_catalog_root_expression_in_a_fake_wheel(tmp_path):
     """Both layouts by the helper: a wheel file resolves to the package directory itself."""
-    from clacoto.config_.config_root import config_root_layer_up
+    from clacoto_tools.config_.config_root import config_root_layer_up
     pkg = tmp_path / 'venv' / 'lib' / 'python3.12' / 'site-packages' / 'clacoto'
     file = pkg / 'tool_' / 'tool_catalog.py'
     file.parent.mkdir(parents=True)

@@ -4,7 +4,7 @@ Search: retro IN hook tests, ingest retro block from response, configured channe
 """
 from claude_hook import claude_hook_retro_in as hook
 from clacoto.clacoto.clacoto_retro import CLACOTO_RETRO_ASK
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_set
 from clacoto.tool_ import tool_retro_signal as S
 
 

@@ -23,7 +23,7 @@ import re
 import time
 from pathlib import Path
 
-from clacoto.config_.config_retro import (CONFIG_RETRO_CHANNEL_FIELD, CONFIG_RETRO_OUT_ENV,
+from clacoto_tools.config_.config_retro import (CONFIG_RETRO_CHANNEL_FIELD, CONFIG_RETRO_OUT_ENV,
                                              config_retro_channel_match, config_retro_channels_error,
                                              config_retro_channels_get)
 
@@ -194,7 +194,7 @@ def _plugin_registry_path() -> Path:
 
 def _settings_path() -> Path:
     """The settings file path, mirroring `config_setting_path` without naming it on the face."""
-    from clacoto.config_.config_setting import CLACOTO_SETTINGS_FILE_ENV  # noqa: PLC0415
+    from clacoto_tools.config_.config_setting import CLACOTO_SETTINGS_FILE_ENV  # noqa: PLC0415
     override = str(os.environ.get(CLACOTO_SETTINGS_FILE_ENV, '') or '').strip()
     if override:
         return Path(os.path.expandvars(os.path.expanduser(override)))
@@ -205,7 +205,7 @@ def _clacoto_retro_channels_signature() -> tuple:
     """The cache key of the resolved channels: sources, file stamps and monkeypatched identities."""
     from clacoto.clacoto import clacoto_extensions as _extensions  # noqa: PLC0415
     from clacoto.clacoto import clacoto_stats_sections as _sections  # noqa: PLC0415
-    from clacoto.config_ import config_setting as _config_setting  # noqa: PLC0415
+    from clacoto_tools.config_ import config_setting as _config_setting  # noqa: PLC0415
     stamps = []
     for path in (_settings_path(), _plugin_registry_path()):
         try:
@@ -289,7 +289,7 @@ def _clacoto_retro_extension_channels() -> list:
     try:
         from clacoto.clacoto.clacoto_stats_sections import _plugin_retro_channels
         rows.extend(_plugin_retro_channels())
-    except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_path)
+    except Exception:  # noqa: BLE001 — no plugin mode here (a wheel ships no clacoto_tools.path)
         pass
     return rows
 

@@ -5,7 +5,7 @@
 > the widget must be **found through the shadow**, pressed **for real**, and the failure
 > **explained by the network**, because on the page there is no explanation.
 >
-> The module — `cloudflare_` (`.clacoto/core/cloudflare_`). The page, the proxy and
+> The module — `cloudflare_` (`clacoto_tools/cloudflare_`). The page, the proxy and
 > the fingerprint are given by the caller: the functions take a ready `page` from `browser_`
 > (a session, a scenario) or raise their own in the CLI.
 

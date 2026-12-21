@@ -5,7 +5,7 @@ Search: creation hook tests, project tool candidate nudge tests, stop hook throt
 import time
 
 from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
-from clacoto.config_.config_setting import config_setting_set
+from clacoto_tools.config_.config_setting import config_setting_set
 from clacoto.tool_ import tool_loop_creation as L
 from clacoto.tool_ import tool_retro_signal as S
 

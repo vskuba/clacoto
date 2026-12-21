@@ -30,7 +30,7 @@ def test_domains_base_reach_is_a_finding_domain_to_base_is_free(tmp_path, monkey
     _file(tmp_path, 'src/clacoto/image_/image_film.py',
           'from clacoto.demo_.demo_tool import demo_tool\n')
     _file(tmp_path, 'src/clacoto/demo_/demo_page.py',
-          'from clacoto.file_.file_walk import file_walk\n')
+          'from clacoto_tools.file_.file_walk import file_walk\n')
     _file(tmp_path, 'src/clacoto/file_/file_walk.py', 'def file_walk() -> None:\n    return None\n')
 
     found = cd.code_deps_domains(tmp_path)

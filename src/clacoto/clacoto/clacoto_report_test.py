@@ -232,7 +232,7 @@ def test_slots_set_delegates_and_keeps_the_cap_flags(monkeypatch, tmp_path):
 
     Search: report slots set facade action, machine cap store through the table.
     """
-    import clacoto.tests_.tests_budget as tb
+    import clacoto_tools.tests_.tests_budget as tb
 
     seen = {}
 

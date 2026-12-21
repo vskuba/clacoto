@@ -61,8 +61,13 @@ from pathlib import Path
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    import clacoto_path  # noqa: F401,E402  — it lays hooks/, scripts/ and src/ onto the path by itself
+    _root = str(Path(__file__).resolve().parents[3])
+    sys.path.insert(0, _root)
+    for _floor in ('src', 'hooks', 'scripts'):
+        _spot = os.path.join(_root, _floor)
+        if os.path.isdir(_spot) and _spot not in sys.path:
+            sys.path.insert(0, _spot)
+    import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_ENTRY, CLACOTO_LEGACY_ENTRY,
                                PROJECT_LEGACY_ENTRY, project_entry_shown)
@@ -591,7 +596,7 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
     rank_of: list[int] = []
     # The run line belongs to the printed hit, not to the corpus: building it for every
     # inventory record resolved a module name (and, in a wheel, re-attempted the absent
-    # `clacoto_path` import) and climbed the root's parents per record — tens of thousands
+    # `clacoto_tools.path` import) and climbed the root's parents per record — tens of thousands
     # of times per search. The runner is a property of the root's place: resolve it once
     # per root here; the line itself is built after ranking, for the returned records only.
     # The layer's run line is shown also for the shared root when a project entry sits
@@ -719,7 +724,8 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
             # the run line of a returned hit only — the corpus above stays without it
             base_path, runner, eligible = run_of[rank]
             if eligible:
-                record['run'] = _run(base_path, record['where'], runner=runner)
+                record['run'] = _run(base_path, record['where'], runner=runner,
+                                  package=record.get('package', ''))
         record['score'] = round(score[index], 2)
         record['coverage'] = round(coverage[index], 2)
         # `weight` is the very ordering key; the same number is printed that the sort is by:
@@ -947,11 +953,14 @@ def _roots_line(bases: list[dict]) -> str:
     for base in bases:
         layer = base.get('layer') or {}
         if layer and layer.get('kind') != 'clacoto':
-            return line + ' — ' + _layer_text(layer)
+            text = _layer_text(layer)
+            if text and text not in line:
+                return line + ' — ' + text
+            return line
     return line
 
 
-def _run(base: Path, where: str, runner: str = '') -> str:
+def _run(base: Path, where: str, runner: str = '', package: str = '') -> str:
     """How to launch the found module: `<bin> <module>` or `python3 -m <ns>.<module>`.
 
     `runner` is the project entry (the first word of the search class's `entry()`); without
@@ -959,7 +968,7 @@ def _run(base: Path, where: str, runner: str = '') -> str:
     not — `python3 -m`.
     """
     from clacoto.tool_.tool_catalog import tool_catalog_module_name
-    module = tool_catalog_module_name(where) if where.endswith('.py') else where
+    module = tool_catalog_module_name(where, package) if where.endswith('.py') else where
     runner = runner or _bin_runner(base)
     return f'{runner} {module}' if runner else f'python3 -m {module}'
 

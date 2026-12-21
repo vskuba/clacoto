@@ -12,14 +12,15 @@ collect_ignore = ['.clacoto/core', 'clacoto', 'py_modules']
 
 ROOT = Path(__file__).resolve().parent
 for _p in (ROOT / '.clacoto' / 'tools', ROOT / '.clacoto' / 'core',
+           ROOT / '.clacoto' / 'core' / 'src', ROOT / '.clacoto' / 'core' / 'hooks',
+           ROOT / '.clacoto' / 'core' / 'scripts',
            ROOT / 'project_ai', ROOT / 'src', ROOT / 'clacoto', ROOT / 'py_modules'):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-# Putting the layer's root on sys.path does not yet lay out its floors (`hooks/`, `scripts/`,
-# `tools/<topic>/`): the root `clacoto_path` does that itself once a fresh-checkout layer is on
-# the path. A flat checkout has no such module — hence the ImportError, which is normal.
+# The core is a regular package under `.clacoto/core/src`; its hooks and scripts floors are
+# added above. The installed `clacoto_tools.path` bootstrap is optional for the project's tests.
 try:
-    import clacoto_path  # noqa: F401
+    import clacoto_tools.path  # noqa: F401
 except ImportError:
     pass

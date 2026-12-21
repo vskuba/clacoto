@@ -60,7 +60,7 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
 from clacoto.docs_.docs_about import docs_about_packaged
-from clacoto.file_.file_write_atomic import file_write_atomic
+from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
 from clacoto.tool_.tool_find_journal import tool_find_journal_load
@@ -1737,7 +1737,7 @@ def _tool_stats_about_copy(folder: str) -> bool:
     folder) also counts: the relative link works.
     """
     import shutil                                           # noqa: PLC0415 — the rare refresh path
-    from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
     target = os.path.join(folder, 'about.html')
     checkout = config_root_layer_checkout(__file__)
     source = checkout / 'docs' / 'about' / 'clacoto.html' if checkout else None
@@ -3822,7 +3822,7 @@ def _tool_stats_origin_resolver(modules: set):
     except Exception:  # noqa: BLE001 — origin is a label; discovery trouble must not drop the report
         pass
     try:
-        from clacoto.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+        from clacoto_tools.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
         checkout = config_root_layer_checkout(__file__)
         bin_dir = checkout / 'bin' if checkout else None
         if bin_dir is not None and bin_dir.is_dir():
@@ -5117,7 +5117,7 @@ def _tool_stats_agg_has_data(agg: dict) -> bool:
 
 def _tool_stats_pdf(html_path: str, out_pdf: str) -> None:
     """Print HTML to PDF via Chrome from `pdf_.pdf_`; the import is lazy — the layer does not pull pdf_ for nothing."""
-    from clacoto.pdf_.pdf_ import pdf_print_html
+    from clacoto_tools.pdf_.pdf_ import pdf_print_html
     pdf_print_html(html_path, out_pdf)
 
 

@@ -170,7 +170,7 @@ def _changes_module_file(key: str, cwd: str = ''):
     tool directories, not the project root itself, are the cores the module resolver reads.
     """
     try:
-        from clacoto_path import clacoto_path_module_path  # noqa: PLC0415 — the layout seam
+        from clacoto_tools.path import clacoto_path_module_path  # noqa: PLC0415 — the layout seam
     except ImportError:
         return None
     roots: list = []
@@ -212,7 +212,7 @@ def _changes_repo_log(repo: Path, since: float, until: float):
 
     The answer is cached per (repo, HEAD, window): the hourly refresh reads git ONCE per repository.
     """
-    from clacoto.git_.git_command import git_command_ask  # noqa: PLC0415 — the git seam, lazily
+    from clacoto_tools.git_.git_command import git_command_ask  # noqa: PLC0415 — the git seam, lazily
     head = git_command_ask(repo, 'rev-parse', 'HEAD')
     if not head:
         return None                        # not a repository (or git refused) — nothing to read

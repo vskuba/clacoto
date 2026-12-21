@@ -32,7 +32,7 @@ import re
 import time
 from pathlib import Path
 
-from clacoto.config_.config_root import CLACOTO_DIR
+from clacoto_tools.config_.config_root import CLACOTO_DIR
 from clacoto.tool_.recipe.tool_recipe_files import (
     tool_recipe_files_root_of as tool_recipe_store_root_of)
 
@@ -224,7 +224,7 @@ def outcome_base_lint(record, root=None, roots=None) -> list:
     Returns:
         list[dict]: `{where, line, name, kind, what, level}` — empty when the record is clean.
     """
-    from clacoto.data_.data_mask import data_mask_find
+    from clacoto_tools.data_.data_mask import data_mask_find
 
     record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record)
     root = outcome_base_store_root() if root is None else root
@@ -347,7 +347,7 @@ def outcome_base_placeholders(text: str) -> str:
     masker's best effort.
     """
     import shlex
-    from clacoto.data_.data_mask import data_mask_text
+    from clacoto_tools.data_.data_mask import data_mask_text
     masked, _ = data_mask_text(str(text or ''))
     try:
         tokens = shlex.split(masked)
@@ -852,26 +852,29 @@ def _outcome_catalog_modules(roots) -> set:
     from clacoto.tool_.tool_find_roots import tool_find_roots as _roots
 
     if roots is None:
-        bases = [one['base'] for one in _roots(None)[0]]
+        entries = [(one['base'], one.get('package', '')) for one in _roots(None)[0]]
     else:
-        bases = list(roots)
+        entries = [(one.get('base', ''), one.get('package', ''))
+                   if isinstance(one, dict) else (one, '') for one in roots]
     modules = set()
-    for base in bases:
-        for record in tool_catalog(base):
+    for base, package in entries:
+        for record in tool_catalog(base, package):
             where = record.get('where') or ''
             if not where.endswith('.py'):
                 continue
-            name = tool_catalog_module_name(where)
+            name = tool_catalog_module_name(where, package)
             modules.add(name)
-            if name.startswith('clacoto.'):
-                modules.add(name[len('clacoto.'):])
+            for prefix in ('clacoto.', 'clacoto_tools.'):
+                if name.startswith(prefix):
+                    modules.add(name[len(prefix):])
     return modules
 
 def _outcome_module_known(token: str, modules: set) -> bool:
     """Whether a Do step's module token names a catalog module (the clacoto. prefix folds)."""
     token = token.strip()
-    if token.startswith('clacoto.'):
-        token = token[len('clacoto.'):]
+    for prefix in ('clacoto.', 'clacoto_tools.'):
+        if token.startswith(prefix):
+            token = token[len(prefix):]
     return token in modules
 
 def _outcome_value_token(token: str) -> str:

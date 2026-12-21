@@ -20,7 +20,7 @@ went into one screen. The causes turned out not to be in the device:
 | a gesture with a side effect noticed two steps later | the calm wait and `diff` right after the gesture |
 | the screenshot is shrunk by the reader, coordinates multiplied "by eye" | `adb_crop_*` — a cutout at actual size |
 
-## 2. The screen measurement — `src/clacoto/adb_/adb_state.py`
+## 2. The screen measurement — `clacoto_tools/adb_/adb_state.py`
 
 | Function | Contract |
 |---------|----------|
@@ -57,7 +57,7 @@ next to the temporary ones, one per device, and the next call — whether from
 another command or a minute later — has something to compare against. The steps
 (§ 3) save the measurement themselves.
 
-## 3. The whole step — `src/clacoto/adb_/adb_step.py`
+## 3. The whole step — `clacoto_tools/adb_/adb_step.py`
 
 | Function | Contract |
 |---------|----------|
@@ -99,7 +99,7 @@ The screenshot (`shot='...'`) is optional: the action already happened, and it i
 not worth losing the whole report over a failed screenshot. The reason goes into
 `note` as a string.
 
-## 4. The cutout at actual size — `src/clacoto/adb_/adb_crop.py`
+## 4. The cutout at actual size — `clacoto_tools/adb_/adb_crop.py`
 
 | Function | Contract |
 |---------|----------|
@@ -148,13 +148,13 @@ if step['diff']['moved']:
 The CLI — for manual scouting, the very one the layer was started for:
 
 ```bash
-python3 -m clacoto.adb_.adb_step tap 'Menu'             # tap and immediately see what changed
-python3 -m clacoto.adb_.adb_step tap 540 1200
-python3 -m clacoto.adb_.adb_step scroll down
-python3 -m clacoto.adb_.adb_step look --shot /tmp/now.jpg
-python3 -m clacoto.adb_.adb_state settle                # wait for calm and compare with the previous
-python3 -m clacoto.adb_.adb_crop on 'Code' --out /tmp/code.jpg
-python3 -m clacoto.adb_.adb_crop part bottom
+python3 -m clacoto_tools.adb_.adb_step tap 'Menu'             # tap and immediately see what changed
+python3 -m clacoto_tools.adb_.adb_step tap 540 1200
+python3 -m clacoto_tools.adb_.adb_step scroll down
+python3 -m clacoto_tools.adb_.adb_step look --shot /tmp/now.jpg
+python3 -m clacoto_tools.adb_.adb_state settle                # wait for calm and compare with the previous
+python3 -m clacoto_tools.adb_.adb_crop on 'Code' --out /tmp/code.jpg
+python3 -m clacoto_tools.adb_.adb_crop part bottom
 ```
 
 ## 6. Checklist "walk a scenario on the phone"

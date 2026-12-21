@@ -28,8 +28,8 @@ The CIDR expands to addresses; `cap` (default 4096) keeps a stray /8 from
 hammering the resolver.
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.net_.net_ptr get 203.0.113.10
-PYTHONPATH=. python3 -m clacoto.net_.net_ptr sweep 198.51.100.0/24
+PYTHONPATH=. python3 -m clacoto_tools.net_.net_ptr get 203.0.113.10
+PYTHONPATH=. python3 -m clacoto_tools.net_.net_ptr sweep 198.51.100.0/24
 ```
 
 ⚠ Neighborhood membership proves nothing: business-N boxes and other customers'
