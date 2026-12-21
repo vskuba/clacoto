@@ -264,7 +264,7 @@ def project_doctor_shadowing(root: str = '.') -> DoctorCheck:
     """
     Whether same-named packages of the project and the layer still hide content from each other.
 
-    Search: do same-named packages hide each other, project shadowing the layer package, name clash of project and layer modules
+    Search: do same-named packages hide each other, project shadowing the layer package, name clash of project and layer modules, pytest rootdir worktree import shadowing
 
     Same-named packages merge automatically (`clacoto_path.clacoto_path_merge_install`), but two
     kinds of silent loss survive the merge: a same-named `.py` file in a same-named package — the

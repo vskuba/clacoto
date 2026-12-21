@@ -4,7 +4,8 @@ Who reads whom: the dependency graph between namespaces and the layer boundary.
 Search: dependency graph between namespaces, dependencies between namespaces, who
 imports whom, reverse dependencies of a package, import cycles, fan-in fan-out,
 layer boundary check, tool to core references, cut candidates, single-use edge,
-media floors rule, rule 7 cycle guard.
+media floors rule, rule 7 cycle guard, dependencies between packages, import graph statistics,
+import cycle between packages check, core import cycle floors.
 
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps .          # graph + stats
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --why tool_ code_
@@ -93,7 +94,7 @@ from clacoto.clacoto.code_.code_deps_floors import (CODE_DEPS_MEDIA_FLOORS, code
 def code_deps_stats(graph) -> dict:
     """Per-namespace fan-in/fan-out, the cycles, and the heaviest bases.
 
-    Search: fan-in fan-out per namespace, import cycles SCC, most depended-on package.
+    Search: fan-in fan-out per namespace, import cycles SCC, most depended-on package, dependencies between packages, import graph statistics, import cycle between packages check.
 
     Returns:
         dict: {'per': {ns: {'fan_in', 'fan_out', 'sites_in', 'sites_out'}},

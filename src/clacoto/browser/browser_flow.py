@@ -21,7 +21,8 @@ selector-based prototype never saw.
 
 Search: click a button in the browser; redirect chain; page network
 log; where a provider redirects; hosted page; record browser redirects and
-requests; a browser scenario with a network log.
+requests; a browser scenario with a network log; playwright сценарий клик по кнопке;
+записать навигацию network log; playwright сценарий клик редирект network log.
 """
 
 import argparse
@@ -210,7 +211,9 @@ def browser_flow_run(url: str, steps, out_dir: str, headed: bool = False, *,
     """Run the flow and collect the breakdown: network, redirect chain, and frames.
 
     Search: open a page and record redirects; where a provider redirects after
-    a cancel; hosted page with a network log; a browser flow from the CLI.
+    a cancel; hosted page with a network log; a browser flow from the CLI;
+    playwright сценарий клик по кнопке; записать навигацию network log;
+    playwright сценарий клик редирект network log.
 
     Steps are `(flag, value)` pairs or ready-made dicts from `browser_flow_steps`;
     they go in order. After the navigation and after each step — an `NN-*.png` frame

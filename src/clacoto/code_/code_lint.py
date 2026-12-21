@@ -401,7 +401,8 @@ def code_lint(root: str, profile: str = None, cyrillic: bool = True,
     Find tool-pattern violations in a file or a tree.
 
     Search: check a module against the tool pattern; validate tool naming and docstrings;
-    lint a file before writing it; find which pattern rule this file breaks.
+    lint a file before writing it; find which pattern rule this file breaks;
+    lint findings severity stop, stop versus look findings of the linter.
 
     Args:
         root: a path to a `.py` or to a directory — then the tree is walked.

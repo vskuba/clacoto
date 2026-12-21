@@ -2,7 +2,8 @@
 The media floors rule of `code_deps`: no upward edges between the universal packages.
 
 Search: media floors rule, upward edge between universal packages, rule 7 cycle guard,
-universal package dependency order, floors report.
+universal package dependency order, floors report, core import cycle floors,
+import cycle between universal packages check.
 
 Owner rule 7 (`docs/ecosystem.md`): the universal tools depend on each other only
 top-down, so no cycle of them can form. The order bottom → top is
@@ -26,7 +27,7 @@ CODE_DEPS_MEDIA_FLOORS = ('http_', 'data_', 'web_', 'image_', 'pdf_', 'browser',
 def code_deps_floors(root='.', base='') -> list:
     """The media floors rule: a universal package must not reference one ABOVE it.
 
-    Search: media floors rule, upward edge between universal packages, rule 7 cycle guard.
+    Search: media floors rule, upward edge between universal packages, rule 7 cycle guard, core import cycle floors, import cycle between universal packages check.
 
     Owner rule 7: the universal tools depend on each other only top-down (floors), no
     cycles. The order bottom → top is `CODE_DEPS_MEDIA_FLOORS`: http_ (transport) < data_

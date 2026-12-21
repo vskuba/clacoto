@@ -1,7 +1,7 @@
 """
 What to check before a deploy: fast static checks in one command.
 
-Search: pre-deploy checks, static checks before deploy, deploy pre-flight.
+Search: pre-deploy checks, static checks before deploy, deploy pre-flight, precheck stops before merge, precheck before merge, precheck gate before merge.
 
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck          # whole project
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck --only js,migrations
@@ -365,7 +365,7 @@ def deploy_precheck_main() -> int:
 
     Exit code 1 — there are `stop` findings; 0 — you can deploy.
 
-    Search: precheck before deploy, deploy check command, is it safe to deploy.
+    Search: precheck before deploy, deploy check command, is it safe to deploy, precheck stops before merge, precheck before merge, precheck gate before merge.
     """
     import argparse
 

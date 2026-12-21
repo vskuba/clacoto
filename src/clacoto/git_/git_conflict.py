@@ -1,7 +1,8 @@
 """Resolve the mechanical kinds of merge / cherry-pick conflicts; report the rest.
 
 Search: resolve a cherry-pick conflict keeping both sides, merge conflict union of both sides,
-git conflict base ours theirs stages, additive hunk union, registry tail union, conflict report.
+git conflict base ours theirs stages, additive hunk union, registry tail union, conflict report,
+resolve git merge conflict markers take one side, take one side of a conflict hunk.
 
 Most conflicts of a busy integration loop are not semantic: both sides appended at the same
 spot — a new entry in a registry dict/tuple, a new markdown table row, an import line each,
@@ -73,7 +74,8 @@ def git_conflict_resolve(repo='.', dry=False) -> dict:
     """Resolve the mechanical conflict hunks in `repo`; write the resolved files, report the rest.
 
     Search: resolve a cherry-pick conflict keeping both sides, resolve merge conflict hunks,
-    union both sides of a git conflict, auto-resolve additive conflict hunks.
+    union both sides of a git conflict, auto-resolve additive conflict hunks,
+    resolve git merge conflict markers take one side, take one side of a conflict hunk.
 
     Args:
         repo: a repository with a merge or cherry-pick in progress (any worktree of it).
