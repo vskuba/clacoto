@@ -3968,7 +3968,7 @@ def _tool_stats_session_aliases(events: list, recipes: list, journal: list, root
 
     Search: learned project alias, legacy label to project, session resolved cwd alias.
 
-    Old records carry a label but no cwd ('cai'); when another record of the SAME session resolved
+    Old records carry a label but no cwd ('old-label'); when another record of the SAME session resolved
     to a project ('acme-service-ai'), the label is an alias of that project. The alias is learned
     from the session's own resolved records — no project name is hard-coded in the layer. A session
     with no resolved cwd is absent (its records keep their label). Synthetic temp cwds teach nothing.

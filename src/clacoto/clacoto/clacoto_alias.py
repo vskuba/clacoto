@@ -193,7 +193,7 @@ CLACOTO_ALIASES = (
                     'no callers in repo; kept for older pinned consumer copies'),
     DeprecatedAlias('project_tools_local_find', 'tool_find_project_local_find', 'function',
                     'project/project_tools.py:2422', '2026-12-18', '2027-06-15',
-                    'the local scorer moved to the tool_ floor (project < tool_); cashier-service-ai '
+                    'the local scorer moved to the tool_ floor (project < tool_); a consumer project\'s '
                     'clacoto_find.py imports the old name — the lazy door answers it until that project '
                     're-points'),
     # — doors: a public function under the old name whose body moved to a tool package —
@@ -255,10 +255,10 @@ CLACOTO_ALIASES = (
                     'no reader of the old name anywhere (2026-12-19)'),
     DeprecatedAlias('email_make', 'email_address_from_name', 'function',
                     'email_/email_address.py:194', '2026-12-17', '2027-06-15',
-                    'CyberAi imports it via email_.email_; the name goes with that fold'),
+                    'a consumer imports it via email_.email_; the name goes with that fold'),
     DeprecatedAlias('email_local', 'email_address_local', 'function',
                     'email_/email_address.py:195', '2026-12-17', '2027-06-15',
-                    'CyberAi imports it via email_.email_; the name goes with that fold'),
+                    'a consumer imports it via email_.email_; the name goes with that fold'),
     DeprecatedAlias('email_latin', 'email_address_latin', 'function',
                     'email_/email_address.py:196', '2026-12-17', '2027-01-15',
                     'no reader of the old name anywhere (2026-12-19); the twins stay with the fold'),
@@ -699,7 +699,7 @@ def _clacoto_alias_env_rows() -> list:
             old, new = var.replaces, var.name
             note = ('machine-shape family fallback (ai_local_env), not a fixed rename; covers every '
                     'LLM_* suffix, registered on the primary family; it ends when the machine files '
-                    '(~/.claude/gx10.env) are folded into this registry')
+                    'are folded into this registry')
         out.append(DeprecatedAlias(old, new, 'env-var',
                                    _CLACOTO_ALIAS_ENV_WHERE.get(var.name, var.owner),
                                    var.renamed_on, var.remove_after, note))
@@ -719,8 +719,7 @@ def _clacoto_alias_env_event(var) -> str:
         'CLACOTO_PLUGIN_PYTHON': 'set nowhere; the sibling repos\' hook.sh fallback lines go with '
                                  'their core bump',
         'CLACOTO_PLUGIN_EVERYWHERE': 'set nowhere; the plugin manifest line goes with the same sweep',
-        'SQLLITE3_DIR': 'still set in three machine files (RhapsodyAi/.env, RhapsodyAi/.env.local, '
-                        'Reserve/.env.local) — renaming those lines is the event',
+        'SQLLITE3_DIR': 'still set in machine files — renaming those lines is the event',
     }
     return events.get(var.name, 'the fallback answers for no reader left in the tree')
 

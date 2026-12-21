@@ -336,7 +336,7 @@ extension itself (`docs/ecosystem.md` §3.4), not by this registry.
 
 Precedence is the same for every reader: the real environment > `.clacoto/.env` >
 the deprecated fallbacks — the project's own `.env`/`.env.local` (for `CLACOTO_NAME`)
-and the legacy `~/.claude/gx10.env` with the old `GX10_*` names. `cct setup` creates
+and the legacy machine env file with the old machine-prefixed names. `cct setup` creates
 the file; `cct doctor` reports it missing, open to other readers, or tracked by git —
 key names only, values never. The loader is `config_/config_local.py`, one for the
 whole layer. It finds the project by an explicit `CLACOTO_PROJECT_ROOT` or by the

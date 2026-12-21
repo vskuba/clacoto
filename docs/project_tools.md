@@ -670,7 +670,7 @@ The `--json` whole-report contract (versioned, `version` currently 1):
      "occurrences": 3, "sessions": 2, "projects": 1, "days": 2,
      "first_t": 1759000000, "last_t": 1759900000, "first": "2026-10-02", "last": "2026-10-12",
      "minutes": 12.0,
-     "marks": [[1759900000, "cashier-service-ai", 1], [1759899000, "cashier-service-ai", 0]],
+     "marks": [[1759900000, "shop-api", 1], [1759899000, "shop-api", 0]],
      "evidence": {"search_journal": [{"count": 2, "examples": ["…"], "best": {"score": 0.0, "hit": null}}],
                   "contributed": [{"source": "retro", "kind": "time_sink", "date": "2026-10-12",
                                    "card": "card:1", "minutes": 12.0, "note": "…"}]},

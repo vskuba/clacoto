@@ -13,7 +13,9 @@ defeat its purpose); the second runs always, with or without that file.
 `~/.config/clacoto/private-words.txt`, overridable by `CLACOTO_PRIVATE_WORDS_FILE`.
 One entry per line: a bare word is matched as a substring, `/wrappers/` — as a
 regular expression, `#` starts a comment. No file — the words part is skipped with
-a note; the shape detectors do not wait for it.
+a note; the shape detectors do not wait for it. The precheck judges the list over
+**every tracked file** (`code_private_tracked_files`), so a name that arrived
+earlier cannot hide in an untouched file.
 
 ## 2. Shape detectors
 
@@ -42,6 +44,7 @@ a systemd unit, `git@github.com` ssh notation — none is a mailbox.
 """
 import os
 import re
+import subprocess
 
 from pathlib import Path
 
@@ -52,6 +55,9 @@ CODE_PRIVATE_LOOK = 'look'
 # listing the secrets inside the place they hide from would end the game at once.
 CODE_PRIVATE_FILE_ENV = 'CLACOTO_PRIVATE_WORDS_FILE'
 CODE_PRIVATE_FILE_DEFAULT = '~/.config/clacoto/private-words.txt'
+
+# Git questions are local and fast; a hang must not hold a precheck standing on every deploy.
+CODE_PRIVATE_GIT_TIMEOUT = 10.0
 
 # Public addresses that are teaching examples, not infrastructure. `1.7.75.75`
 # is the SVG-number example the shape vetoes are documented with.
@@ -194,6 +200,41 @@ def code_private_allowed(rel: str, number, allow) -> bool:
 
     return any(fnmatch(rel, pat_path) and fnmatch(str(number), pat_line)
                for pat_path, pat_line, _ in allow)
+
+
+def code_private_word_file(path, words=None) -> list[dict]:
+    """Denylist-only findings in one file; a binary (a NUL in the head) has no text — empty.
+
+    Search: private word findings in one file, scan one file for denylist words only
+
+    ⚠ For the tracked-file sweep, where the shape detectors would judge the whole tree and
+    the departing selection stays the honest scope of those shapes.
+    """
+    try:
+        raw = Path(path).read_bytes()
+    except OSError:
+        return []
+    if b'\0' in raw[:4096]:
+        return []
+    return code_private_word_hits(raw.decode('utf-8', errors='replace'), words=words)
+
+
+def code_private_tracked_files(base) -> list:
+    """The paths a repository tracks (`git ls-files -z`); empty where git cannot answer.
+
+    Search: tracked files of a repo, git ls-files list, which files does the index carry
+
+    ⚠ A missing repository or git is an empty answer, not an exception: the caller falls
+    back to the file set it already had, and the guard never dies on a folder without git.
+    """
+    try:
+        got = subprocess.run(['git', '-C', str(base), 'ls-files', '-z'],
+                             capture_output=True, timeout=CODE_PRIVATE_GIT_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if got.returncode != 0:
+        return []
+    return [one for one in got.stdout.decode('utf-8', errors='replace').split('\0') if one]
 
 
 def code_private_word_hits(text: str, words) -> list[dict]:

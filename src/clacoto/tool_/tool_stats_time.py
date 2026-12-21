@@ -27,7 +27,7 @@ label and its palette kind. `model` and `human` are gaps; the rest are tool call
 | `subagent` | waiting on another agent: the `Agent`/`Task` tool, a configured subagent command, `job_output`, a session goal read |
 | `poll`     | a bare wait: `sleep`, an `until`/poll loop, `tail -f`, a `*watch*.sh` / `*wait*.py` script |
 | `vcs`      | the rest of version control: `git status`/`diff`/`log`/`add`/`commit`/`fetch`, `gh pr view`, `gh auth` |
-| `tools`    | a Clacoto tool run: `cct …`, `bin/cai`, a `python -m <pkg>_…` module, db/logs/redis queries |
+| `tools`    | a Clacoto tool run: `cct …`, `bin/app`, a `python -m <pkg>_…` module, db/logs/redis queries |
 | `build`    | builds and installs: pip/uv/npm/composer install, docker build, make, cargo, tsc |
 | `files`    | file reads and edits: Read/Write/Edit/Glob/Grep |
 | `web`      | WebFetch/WebSearch, browser tools, a curl of an http URL |
@@ -179,7 +179,7 @@ TOOL_STATS_TIME_RULES = (
     ('Bash|bash', r'(?:^|[\s;&(|])(?:[^\s;&|]*/)?git\s+|\bgit -[cC]\b'
                   r'|\bgh\s+(?:pr|run|repo|release|auth|api|issue|status|search)\b', 'vcs'),
     # tools: the Clacoto layer runs — cct, the project runners, a `python -m <pkg>_.<tool>`, the db/log reach-outs
-    ('Bash|bash', r'(?:^|[\s;&(|$])(?:[^\s;&|]*/)?cct\s+|bin/(?:cai|project_ai|project_[a-z]+)\b'
+    ('Bash|bash', r'(?:^|[\s;&(|$])(?:[^\s;&|]*/)?cct\s+|bin/(?:app|project_ai|project_[a-z]+)\b'
                   r'|-m\s+[a-z][a-z0-9_]*_\.|\b(?:db|logs|jira|slack)_[a-z]'
                   r'|\b(?:mysql|psql|mongo|redis|journalctl)[\w-]*', 'tools'),
     # wait: the loops no other row claimed — a sleep, an until-poll, a tail of a growing log,
@@ -209,7 +209,7 @@ TOOL_STATS_TIME_MODEL_CAP = 3600.0
 TOOL_STATS_TIME_HEAD_LEN = 72
 # The CLASSIFY head of a Bash call: longer than the display head and with the setup prefixes cut
 # off, so the keyword rows reach the work a command actually does (`cd <scratchpad> && subagent command
-# new …`, `S=…; timeout 900 bin/cai …`). It is matched, never stored — the privacy line above the
+# new …`, `S=…; timeout 900 bin/app …`). It is matched, never stored — the privacy line above the
 # cache is the display head, not this one.
 TOOL_STATS_TIME_CLS_HEAD_LEN = 400
 # The setup segments cut before matching, in a loop until the line stops moving.
@@ -287,7 +287,7 @@ def tool_stats_time_cls_head(input_value, fallback: str = '') -> str:
     Search: classify head of a bash command, strip cd prefix, what did this compound command do.
 
     A session command names its real work AFTER its setup (`cd <scratchpad> && <subagent command> …`,
-    `S=…; timeout 900 bin/cai …`); the display head (72 characters) hides it. The result is a
+    `S=…; timeout 900 bin/app …`); the display head (72 characters) hides it. The result is a
     classifier input, not a page value — only the display head is cached, so nothing longer ships.
     Setup is cut before the cap: a long environment value (the retro contract is over a thousand
     characters) must not hide the real command behind the 800-character working window.

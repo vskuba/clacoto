@@ -927,8 +927,8 @@ def _retro_name(tool: str, text: str, root: str = '', prop=None, scope: dict | N
     if tool:
         head, _, tail = str(tool).rpartition('.')
         name = tail or str(tool)
-        # a module-address spelling keeps only the folder word: `clacoto.sync.sync_cashier`
-        # was called as `cct sync.sync_cashier`.
+        # a module-address spelling keeps only the folder word: `clacoto.sync.sync_shop`
+        # was called as `cct sync.sync_shop`.
         ns = head.rsplit('.', 1)[-1] if head else ''
         if not ns and scope:
             parts = str(scope.get('path') or '').split('.')

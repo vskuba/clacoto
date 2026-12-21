@@ -62,12 +62,12 @@ def test_project_name_env_file_fallback(tmp_path):
     project's `.env` — the plain parse keeps the label the same: `.env.local` wins over `.env`,
     the folder name is last."""
     root = _project(tmp_path)
-    (root / '.env').write_text('# the name\nCLACOTO_NAME=cai\nOTHER=1\n', encoding='utf-8')
-    assert project_tools_project(root) == 'cai'
-    assert project_tools_journal_labels('cai', root) == {'cai', 'acme'}
-    (root / '.env.local').write_text('export CLACOTO_NAME=cai-live\n', encoding='utf-8')
-    assert project_tools_project(root) == 'cai-live'
-    assert project_tools_journal_labels('cai-live', root) == {'cai-live', 'cai', 'acme'}
+    (root / '.env').write_text('# the name\nCLACOTO_NAME=shop-api\nOTHER=1\n', encoding='utf-8')
+    assert project_tools_project(root) == 'shop-api'
+    assert project_tools_journal_labels('shop-api', root) == {'shop-api', 'acme'}
+    (root / '.env.local').write_text('export CLACOTO_NAME=shop-api-live\n', encoding='utf-8')
+    assert project_tools_project(root) == 'shop-api-live'
+    assert project_tools_journal_labels('shop-api-live', root) == {'shop-api-live', 'shop-api', 'acme'}
 
 
 def test_resolve_short_full_and_dash(tmp_path):
@@ -570,15 +570,15 @@ def test_usage_counts_a_label_split_history(tmp_path):
     the reader counts both, plus events whose `cwd` lies under the root — a foreign label without
     a cwd stays out."""
     journal = tmp_path / 'usage.jsonl'
-    lines = [{'t': 100, 'kind': 'run', 'project': 'cai', 'name': 'a_.a_x', 'rc': 0},           # the old label
+    lines = [{'t': 100, 'kind': 'run', 'project': 'shop-api', 'name': 'a_.a_x', 'rc': 0},      # the old label
              {'t': 200, 'kind': 'run', 'project': 'store', 'name': 'clacoto.b_.b_y', 'rc': 0}, # the folder name, pip form
              {'t': 300, 'kind': 'run', 'project': 'worktree-x', 'name': 'c_.c_z', 'rc': 0,
               'cwd': str(tmp_path / 'store' / '.claude' / 'worktrees' / 'wt')},                # a cwd under the root
              {'t': 400, 'kind': 'run', 'project': 'foreign', 'name': 'd_.d_w', 'rc': 0}]       # no label, no cwd — out
     journal.write_text('\n'.join(json.dumps(e, ensure_ascii=False) for e in lines), encoding='utf-8')
     root = _project(tmp_path, name='store')
-    (root / '.env').write_text('CLACOTO_NAME=cai\n', encoding='utf-8')
-    text = project_tools_usage('cai', root, path=str(journal))
+    (root / '.env').write_text('CLACOTO_NAME=shop-api\n', encoding='utf-8')
+    text = project_tools_usage('shop-api', root, path=str(journal))
     for name in ('a_.a_x', 'b_.b_y', 'c_.c_z'):
         assert name in text
     assert 'd_.d_w' not in text

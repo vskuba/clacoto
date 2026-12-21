@@ -59,10 +59,10 @@ def test_classify_the_named_shapes():
         ('Bash', 'gh run view 45913920001 --json status', 'land'),
         ('Bash', 'python3 -m circleci_.circleci_watch --slug gh/x/y --branch dev', 'land'),
         ('Bash', 'PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck .', 'land'),
-        ('Bash', 'bin/project_ai release_prod ship cashier-service-apm 1968', 'land'),
+        ('Bash', 'bin/project_ai release_prod ship shop-api 1968', 'land'),
         ('Bash', '.venv/bin/cct release_.release_ land --branch b --watch', 'land'),
         ('Bash', 'sed -n 1,30p py_modules/deploy_/deploy_wait.py', 'shell'),
-        ('Bash', 'bin/cai find "дождаться выкладки пайплайн CircleCI" | sed -n 3,1p',  # cyrillic-key: Russian search query as classifier data (stats_time)
+        ('Bash', 'bin/app find "дождаться выкладки пайплайн CircleCI" | sed -n 3,1p',  # cyrillic-key: Russian search query as classifier data (stats_time)
          'tools'),
         ('Bash', 'toytask wait card-7 --timeout 600', 'subagent'),
         ('Bash', 'PYTHONPATH=. python -m clacoto.tool_.job_output job-3', 'subagent'),
@@ -79,7 +79,7 @@ def test_classify_the_named_shapes():
         ('Bash', 'PYTHONPATH=. timeout 280 python -m mysql_.mysql_remote --rows "SELECT 1"',
          'tools'),
         ('Bash', 'docker exec dating_mysql mysql -N -e "SELECT NOW()"', 'tools'),
-        ('Bash', 'bin/cai logs rollout prod cashier-apm --wait 600', 'tools'),
+        ('Bash', 'bin/app logs rollout prod shop-apm --wait 600', 'tools'),
         ('Bash', 'pip install -r requirements.txt', 'build'),
         ('Bash', 'uv pip install pytest', 'build'),
         ('Bash', 'docker build -t img .', 'build'),
@@ -114,7 +114,7 @@ def test_classify_reaches_through_the_setup_prefixes():
         ('cd ~/proj; set -a; . ./.env; set +a; timeout 1500 .venv/bin/pytest tests/ -q 2>&1 | tail',
          'tests'),
         # the CI watcher behind two prefixes
-        ('cd /var/www/cashier-ai && timeout 900 bin/cai circleci_.circleci_board --wait 2>&1 | tail',
+        ('cd /var/www/shop-api && timeout 900 bin/app circleci_.circleci_board --wait 2>&1 | tail',
          'land'),
         # mkdir the scratchpad dir, then the board launch
         ('mkdir -p /tmp/claude-1000/proj/sess/scratchpad/toy && toytask new /var/www "x" --ask y',

@@ -162,7 +162,8 @@ from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK
                                            deploy_report_stopped as deploy_precheck_stopped)
 from clacoto.deploy_.deploy_conflict import deploy_conflict_findings
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
-                                        code_private_file, code_private_word_hits,
+                                        code_private_file, code_private_tracked_files,
+                                        code_private_word_file, code_private_word_hits,
                                         code_private_words)
 from clacoto_tools.config_.config_env import CONFIG_ENV_VARS, config_env_page_drift
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
@@ -1755,23 +1756,40 @@ def _check_private(base: Path, going) -> list[dict]:
     note, and the **shape** detectors run anyway: a routable IPv4 and an e-mail at
     a real domain need no config to recognize.
 
-    ⚠ Unlike the name checks, this one reads whole files, not only the departing
-    lines: a secret usually arrived earlier and sits in an untouched file — the
-    `--whole` mode with a denylist is the honest full sweep.
+    ⚠ The denylist is judged over **every tracked file**, not only the departing
+    lines: a name usually arrived earlier and sits in an untouched file. A folder
+    git does not track (or no git) falls back to the selected files. The shape
+    detectors keep the departing selection — `--whole` for a full shape sweep.
     """
     words = code_private_words()
+    allow = code_private_allow()
+    out = [] if words['present'] else [_note('private', 'skipped: no private words file')]
+    tracked = code_private_tracked_files(base) if words['present'] else []
     # ⚠ The full sweep skips the build junk: an `.egg-info/` row is a generated
     # filename list, a word hit there is a name, not a leak.
     files = ([p for p in file_walk(base, prune=lambda d: str(d).endswith('.egg-info'))]
              if going is None else [base / one for one in going if (base / one).is_file()])
-    out = [] if words['present'] else [_note('private', 'skipped: no private words file')]
-    allow = code_private_allow()
 
-    for one in files:
+    if tracked:
+        for rel in tracked:
+            one = base / rel
+            if not one.is_file():
+                continue
+            for hit in code_private_word_file(one, words=words):
+                # ⚠ The layer's own tests teach the detectors with fixture addresses;
+                # the allowlist file next to the module records exactly those lines.
+                if code_private_allowed(rel, hit['line'], allow):
+                    continue
+                out.append({'check': 'private', 'level': hit['level'],
+                            'where': f"{rel}:{hit['line']}",
+                            'what': hit['what']})
+        selected = [(one, code_private_file(one, words=None)) for one in files]
+    else:
+        selected = [(one, code_private_file(one, words=words)) for one in files]
+
+    for one, hits in selected:
         rel = _short(base, one)
-        for hit in code_private_file(one, words=words):
-            # ⚠ The layer's own tests teach the detectors with fixture addresses;
-            # the allowlist file next to the module records exactly those lines.
+        for hit in hits:
             if code_private_allowed(rel, hit['line'], allow):
                 continue
             out.append({'check': 'private', 'level': hit['level'],

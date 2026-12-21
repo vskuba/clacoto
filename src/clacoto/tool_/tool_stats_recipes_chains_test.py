@@ -44,7 +44,7 @@ def test_legacy_command_row_is_a_chain():
     row = _chain('legacy chain', [_step('a', 'a_.a', score=0.9), _step('b', 'b_.b', score=0.9)],
                  NOW - 100)
     del row['kind']
-    row['command'] = 'bin/cai find "legacy chain"'
+    row['command'] = 'bin/app find "legacy chain"'
     data, items = tool_stats_recipes_collect([], [row], CWD, NOW)
     assert data[TODAY]['proj']['assembled'] == 1
     assert len(items['chains']) == 1

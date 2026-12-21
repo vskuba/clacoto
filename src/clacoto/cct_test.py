@@ -20,15 +20,15 @@ def test_cct_usage_counts_the_consumer_not_the_borrowed_checkout(tmp_path, monke
     fake = checkout / 'src' / 'clacoto' / 'project' / 'project.py'
     fake.parent.mkdir(parents=True)
     fake.write_text('', encoding='utf-8')
-    proj = tmp_path / 'cai'
+    proj = tmp_path / 'shop-api'
     (proj / '.clacoto').mkdir(parents=True)
-    (proj / '.env').write_text('CLACOTO_NAME=cai\n', encoding='utf-8')
+    (proj / '.env').write_text('CLACOTO_NAME=shop-api\n', encoding='utf-8')
     journal = tmp_path / 'usage.jsonl'
     now = time.time()
-    rows = [{'t': now - 60, 'kind': 'find', 'project': 'cai', 'query': 'db check', 'hits': ['db_.db_query']},
-            {'t': now - 59, 'kind': 'run', 'project': 'cai', 'name': 'db_.db_query', 'rc': 0, 'sec': 0.2,
+    rows = [{'t': now - 60, 'kind': 'find', 'project': 'shop-api', 'query': 'db check', 'hits': ['db_.db_query']},
+            {'t': now - 59, 'kind': 'run', 'project': 'shop-api', 'name': 'db_.db_query', 'rc': 0, 'sec': 0.2,
              'cwd': str(proj)},
-            {'t': now - 58, 'kind': 'run', 'project': 'cai', 'name': 'logs_.logs_', 'rc': 0, 'sec': 0.1,
+            {'t': now - 58, 'kind': 'run', 'project': 'shop-api', 'name': 'logs_.logs_', 'rc': 0, 'sec': 0.1,
              'cwd': str(proj)}]
     journal.write_text('\n'.join(json.dumps(one) for one in rows) + '\n', encoding='utf-8')
     saved_path = list(sys.path)

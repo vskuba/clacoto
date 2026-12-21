@@ -443,7 +443,7 @@ def _tool_stats_looks_like_project(path: str) -> bool:
     hold a project without git: a `.clacoto/` of the layer's own files, a directory of sources
     (`src/`, `app/`), a declared Python/JS/PHP/Rust/Go/Java project, a `.recipe` store. A home directory, a filesystem
     root and a plain parent of checkouts carry none of these signs, so events logged there fall to the
-    leftover bucket instead of inventing projects named `vasyl`, `www` or `dsh-worktrees`.
+    leftover bucket instead of inventing projects named `alice`, `www` or `scratch`.
     """
     from clacoto_tools.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
     base = str(path or '').rstrip(os.sep)
@@ -484,10 +484,9 @@ def _tool_stats_layer_state(main: str) -> str:
     * a folder that is not a git checkout at all → 'foreign': a scratch directory, a home folder, a
       directory of repositories. It holds work; it is not a project;
     * `.clacoto/tools` (`CLACOTO_TOOLS_DIR`) → 'current': the project's own tools live on the layout
-      the layer ships today, which is what "the CURRENT layer is installed" means (cashier-service-ai
-      in the pilot, owner 19.12);
+      the layer ships today, which is what "the CURRENT layer is installed" means;
     * a pinned checkout of the layer (`CLACOTO_SUBMODULE_DIRS`, the pre-`.clacoto` `project_ai/`) with
-      no current floor → 'legacy': the old core, the nine *Ai projects and Reserve;
+      no current floor → 'legacy': the old core and its legacy checkouts;
     * a git checkout carrying the layer's own `.clacoto/` folder but no pinned submodule → 'current';
     * anything else → 'foreign': a real repository the layer never entered.
 
@@ -808,10 +807,10 @@ def _tool_stats_is_home_label(name: str) -> bool:
     Search: home folder is not a project, home label falls to other bucket, account dir label
 
     The journals write the folder a command stood in: a run launched from the home directory
-    leaves the label that folder's own name carries (`/home/vasyl` → 'vasyl'). That name is the
-    owner's shelf, not a project — the owner's decision of 20.12 sends `vasyl`-style home labels
-    to the leftover bucket. A home that IS a checkout or reads as a project by its content
-    (a dotfiles repository) keeps answering for its work; only the plain shelf denies its name.
+    leaves the label that folder's own name carries (`/home/alice` → 'alice'). That name is the
+    account's shelf, not a project — home-style labels go to the leftover bucket. A home that
+    IS a checkout or reads as a project by its content (a dotfiles repository) keeps answering
+    for its work; only the plain shelf denies its name.
     """
     text = str(name or '').strip()
     if not text:
@@ -913,8 +912,8 @@ def _tool_stats_bucket_for_label(label: str, root: str = '') -> str:
 
     A record with no folder — or with one that no longer stands — is attributed by what its writer
     recorded, but the label is trusted only as far as the registry (`_tool_stats_project_index`)
-    confirms it: `DatingAi` is a checkout on the old core, so it joins the legacy bucket; a plugin's
-    name is machinery; `cashier-service-ai` runs the layer today, so it stays itself; the collection
+    confirms it: an old-core checkout joins the legacy bucket; a plugin's name is machinery; a
+    project on the current layer stays itself; the collection
     root's own name always answers (the report's subject is a project by definition). Everything the
     disk denies — the search machinery's labels, a card id, a bare version dir, a scratch folder that
     is no repository (`bs2`), an extension's `(host)` sentinel — is `TOOL_STATS_OTHER_BUCKET`: real
@@ -1228,7 +1227,7 @@ def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '
 
     None — a synthetic temp cwd: the caller drops the record. A record without any folder answer
     consults the learned session alias (another record of the same session resolved to a project)
-    before falling back to its journal label — a legacy label like 'cai' is an alias of the project
+    before falling back to its journal label — a legacy label like 'old-label' is an alias of the project
     its own session worked in, never a hard-coded name.
     """
     cwd = str(event.get('cwd') or '')

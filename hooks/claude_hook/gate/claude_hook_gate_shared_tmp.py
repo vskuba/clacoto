@@ -460,7 +460,7 @@ def _tmp_family_hit(name) -> str:
     """Whether a path component or a `find -name` pattern names the test-root family.
 
     ⚠ The stems drop the trailing dash: the family dirs grow a suffix the speller does not know
-    (`clacoto-tests-sandbox-9a1b`, `pytest-of-vasyl`), and a glob hangs on the end of it.
+    (`clacoto-tests-sandbox-9a1b`, `pytest-of-alice`), and a glob hangs on the end of it.
     """
     text = str(name or '')
 

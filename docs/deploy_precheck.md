@@ -49,8 +49,10 @@ defeat its own purpose. It lives in `~/.config/clacoto/private-words.txt`
 regex, `#` is a comment. No file — the words part says "skipped", and the **shape**
 detectors run anyway: they need no config (a routable IPv4 outside the RFC 5737
 documentation ranges, an e-mail at a real domain; `example.com/.net/.org`, GitHub
-`noreply` and the usual public examples are quiet). For a full sweep of the repo rather
-than the departing files: `--whole --only private`.
+`noreply` and the usual public examples are quiet). The words are judged over every
+**tracked file** (`git ls-files`), not only the departing lines; a folder without git
+falls back to the selected files. For a full shape sweep of the repo rather than the
+departing files: `--whole --only private`.
 
 ### 2.1 ⚠⚠ Two scopes: what any repository owes, and what only a Clacoto one does
 
@@ -187,10 +189,11 @@ e-mail at a real domain (`example.*`, reserved `.test`-class TLDs, GitHub `norep
 and the canonical public examples are quiet; `a@2x.jpg` is a file, `app@home.service`
 a unit, `git@github.com` ssh notation).
 
-⚠ The check reads whole files, not the departing lines: a secret usually arrived
-earlier and sits in an untouched file. The honest full sweep is `--whole --only
-private` with the denylist in place; the layer's own fixture addresses answer for
-themselves in `code_private_allow.txt` next to the tool.
+⚠ The words are read from every **tracked file**, not only the departing lines: a
+name usually arrived earlier and sits in an untouched file. The shape detectors read
+the departing files (or the whole tree under `--whole --only private`); the layer's
+own fixture addresses answer for themselves in `code_private_allow.txt` next to the
+tool.
 
 ## 7. `commits` — the commits that leave for the upstream
 

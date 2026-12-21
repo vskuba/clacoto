@@ -1757,7 +1757,7 @@ def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
 
 
 def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
-    """A legacy label ('cai') with no cwd joins the project another record of its session resolved to."""
+    """A legacy label ('old-label') with no cwd joins the project another record of its session resolved to."""
     acme = tmp_path / 'acme-service-ai'
     acme.mkdir()
     (acme / '.clacoto' / 'tools').mkdir(parents=True)              # a current owned project
@@ -1766,8 +1766,8 @@ def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
         # a modern record of session s1 carries a cwd that resolves to acme-service-ai
         {'t': NOW - 3600, 'kind': 'run', 'project': 'acme-service-ai', 'session': 's1',
          'cwd': str(acme), 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
-        # a legacy record of the SAME session: no cwd, only the old label 'cai'
-        {'t': NOW - 7200, 'kind': 'run', 'project': 'cai', 'session': 's1',
+        # a legacy record of the SAME session: no cwd, only the old label 'old-label'
+        {'t': NOW - 7200, 'kind': 'run', 'project': 'old-label', 'session': 's1',
          'cwd': '', 'name': 'clacoto.tool_.tool_usage', 'rc': 0}])
     model = tool_stats_model(days=7, root=str(tmp_path), now=NOW, catalog=CATALOG,
                              usage_path=usage, recipes_path=_write(tmp_path, 'r.jsonl', []),
@@ -1776,7 +1776,7 @@ def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
                              tokens_cache_path=str(tmp_path / 't.json'))
     projects = model['meta']['projects']
     assert 'acme-service-ai' in projects
-    assert 'cai' not in projects                        # the legacy label was aliased, not kept
+    assert 'old-label' not in projects                  # the legacy label was aliased, not kept
     ov = _tool_stats_aggregate(model, 'overview', model['days'], 'acme-service-ai')['metrics']
     assert ov['runs'] == 2                              # both records counted under the one project
 
@@ -1784,16 +1784,16 @@ def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
 def test_legacy_label_the_machine_does_not_know_is_other(tmp_path):
     """A label with no folder and no session alias names no project: it goes to the leftover bucket.
 
-    Owner 19.12 was explicit: the selector lists projects, not whatever a journal wrote. 'cai' is not
-    a checkout anywhere on this machine (no hard-coded mapping rescues it), so its run counts inside
+    The selector lists projects, not whatever a journal wrote. 'old-label' is not a checkout
+    anywhere on this machine (no hard-coded mapping rescues it), so its run counts inside
     "All projects" but is never offered — and the label of a real project on disk still resolves.
     """
-    cai = tmp_path / 'cai'                    # a connected owned project: the label answers itself
-    cai.mkdir()
-    (cai / '.clacoto' / 'tools').mkdir(parents=True)
-    subprocess.run(['git', 'init', '-q', str(cai)], check=True)
+    shop = tmp_path / 'shop-api'               # a connected owned project: the label answers itself
+    shop.mkdir()
+    (shop / '.clacoto' / 'tools').mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q', str(shop)], check=True)
     usage = _write(tmp_path, 'usage.jsonl', [
-        {'t': NOW - 3600, 'kind': 'run', 'project': 'cai', 'session': 's9',
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'shop-api', 'session': 's9',
          'cwd': '', 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
         {'t': NOW - 3500, 'kind': 'run', 'project': 'no-such-project-xyz', 'session': 's8',
          'cwd': '', 'name': 'clacoto.tool_.tool_usage', 'rc': 0}])
@@ -1802,7 +1802,7 @@ def test_legacy_label_the_machine_does_not_know_is_other(tmp_path):
                              missing_path=_write(tmp_path, 'm.jsonl', []),
                              journal_path=_write(tmp_path, 'j.jsonl', []),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert 'cai' in model['meta']['projects']
+    assert 'shop-api' in model['meta']['projects']
     assert 'no-such-project-xyz' not in model['meta']['project_keys']
     assert 'Other' in model['meta']['project_keys']       # the unresolvable record, kept in the sums
     ov = _tool_stats_aggregate(model, 'overview', model['days'], '')['metrics']

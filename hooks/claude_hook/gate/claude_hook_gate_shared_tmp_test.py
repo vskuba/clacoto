@@ -31,8 +31,8 @@ INCIDENT = 'rm -rf /tmp/clacoto-tests-sandbox-* /var/tmp/clacoto-tests-sandbox-*
 # The environment of the incident machine: no `TMPDIR` — the temp root is `/tmp`, shared.
 SHARED = {'PATH': '/usr/bin'}
 # The environment of a card that was given a private scratch: temp files land under it.
-SCRATCH = {'PATH': '/usr/bin', 'TMPDIR': '/home/vasyl/.dsh/tmp/card-a/tmp'}
-CARD_TMP = '/home/vasyl/.dsh/tmp/card-a/tmp'
+SCRATCH = {'PATH': '/usr/bin', 'TMPDIR': '/home/alice/.dsh/tmp/card-a/tmp'}
+CARD_TMP = '/home/alice/.dsh/tmp/card-a/tmp'
 # The short scratch shape: the card's private dir lives under `/tmp` itself.
 CARD_SHORT = '/tmp/c-72fb158a'
 SHORT = {'PATH': '/usr/bin', 'TMPDIR': CARD_SHORT}
@@ -46,14 +46,14 @@ class TestWhatCountsAsASharedDelete:
         'rm -rf /tmp',
         'rm -rf /tmp/',
         'rm -rf /tmp/clacoto-tests-sandbox-x',
-        'rm -rf /tmp/pytest-of-vasyl',
+        'rm -rf /tmp/pytest-of-alice',
         'rm -rf /var/tmp/pytest-of-root-0',
         'sudo rm -rf /tmp/*',
         'FOO=1 rm -rf /var/tmp/build*',
         'bash -c "rm -rf /tmp/*"',
         "sh -c 'rm -rf /tmp/clacoto-tests-sandbox-*'",
         'cd repo && rm -rf /tmp/*',
-        'rm -rf ./build; rm -rf /tmp/pytest-of-vasyl',
+        'rm -rf ./build; rm -rf /tmp/pytest-of-alice',
         "find /tmp -name 'clacoto-tests-sandbox-*' -delete",
         "find /var/tmp -depth -name 'pytest-of-*' -delete",
         "find /tmp/builds -name 'pytest-of-*' -delete",
@@ -63,7 +63,7 @@ class TestWhatCountsAsASharedDelete:
         "python3 -c \"from pathlib import Path; import tempfile, shutil; "
         "shutil.rmtree(Path(tempfile.gettempdir()) / 'clacoto-tests-sandbox-x')\"",
         'rm -rf /tmp/build*',
-        'unlink /tmp/pytest-of-vasyl',
+        'unlink /tmp/pytest-of-alice',
         'rmdir /var/tmp/clacoto-tests-sandbox-9a1b',
     ])
     def test_a_sweep_of_the_shared_roots_is_found(self, command):
@@ -79,11 +79,11 @@ class TestWhatCountsAsASharedDelete:
         "cat > clean.sh <<'EOF'\nrm -rf /tmp/*\nEOF",
         'rm -rf ./build',
         'rm -rf build',
-        'rm -rf /home/vasyl/proj/tmp',
+        'rm -rf /home/alice/proj/tmp',
         'git clean -fd',
         'git rm --cached build/tmp',
         'find . -name "*.pyc" -delete',
-        'find /home/vasyl/proj -name build -delete',
+        'find /home/alice/proj -name build -delete',
         'rm -rf /tmp/my-build',
         'rm /tmp/notes.md',
         'xargs rm < list.txt',
@@ -143,7 +143,7 @@ class TestScratchUnderASharedRoot:
         f'rm -rf {CARD_SHORT}/*',
         f'rm -rf {CARD_SHORT}/clacoto-tests-sandbox-ab1',
         f'rm -rf {CARD_SHORT}/clacoto-tests-sandbox-*',
-        f'rm -rf {CARD_SHORT}/pytest-of-vasyl/pytest-0/test_x0',
+        f'rm -rf {CARD_SHORT}/pytest-of-alice/pytest-0/test_x0',
         f'find {CARD_SHORT} -depth -name "pytest-of-*" -delete',
     ])
     def test_deleting_inside_the_scratch_is_free_wherever_it_lives(self, command):

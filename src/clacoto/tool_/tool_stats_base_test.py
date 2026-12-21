@@ -1,8 +1,8 @@
 """Checks for the ONE project rule of the stats report: which bucket an event, a folder or a label is.
 
 Owner 19.12, the screenshot of the "All projects" selector: the list held `(host)`, `(sessions)`,
-`(unknown)`, the plugin cache's version dirs (`0.1.10 … 0.1.8`), `bs2`, `bookstack` and the nine *Ai
-projects — every string a journal happened to carry. These tests pin the replacement: a cwd climbs to
+`(unknown)`, the plugin cache's version dirs (`0.1.10 … 0.1.8`), `bs2`, `bookstack` and several
+legacy projects — every string a journal happened to carry. These tests pin the replacement: a cwd climbs to
 its repository's MAIN checkout, the checkout is judged by what of the layer stands in it, and what
 resolves to no project lands in one leftover bucket that the selector never offers.
 
@@ -36,14 +36,14 @@ def test_current_layer_checkout_is_a_project_worktree_and_subfolder_included(tmp
 def test_old_core_submodule_groups_into_one_legacy_bucket(tmp_path, monkeypatch):
     """A checkout carrying only the pinned old core is not first-class: it groups into one bucket."""
     work = _homes(tmp_path, monkeypatch)
-    assert _tool_stats_cwd_bucket(_checkout(tmp_path / 'BlogAi', 'legacy'), work) \
+    assert _tool_stats_cwd_bucket(_checkout(tmp_path / 'legacy-app', 'legacy'), work) \
         == TOOL_STATS_LEGACY_BUCKET
-    assert _tool_stats_cwd_bucket(_checkout(tmp_path / 'work' / 'RhapsodyAi', 'legacy'), work) \
+    assert _tool_stats_cwd_bucket(_checkout(tmp_path / 'work' / 'old-app', 'legacy'), work) \
         == TOOL_STATS_LEGACY_BUCKET
     # the move is what makes it a project again: `.clacoto/tools` beside the submodule answers itself
-    moved = _checkout(tmp_path / 'cashier-service-ai', 'legacy')
-    (tmp_path / 'cashier-service-ai' / '.clacoto' / 'tools').mkdir(parents=True)
-    assert _tool_stats_cwd_bucket(moved, work) == 'cashier-service-ai'
+    moved = _checkout(tmp_path / 'shop-api', 'legacy')
+    (tmp_path / 'shop-api' / '.clacoto' / 'tools').mkdir(parents=True)
+    assert _tool_stats_cwd_bucket(moved, work) == 'shop-api'
 
 
 def test_layer_and_plugin_checkouts_group_into_the_machinery_bucket(tmp_path, monkeypatch):
@@ -83,13 +83,13 @@ def test_label_resolves_only_when_the_disk_confirms_it(tmp_path, monkeypatch):
     work = _homes(tmp_path, monkeypatch)
     here = _checkout(tmp_path / 'acme', 'current')
     (tmp_path / 'acme' / 'src').mkdir()
-    _checkout(tmp_path / 'BlogAi', 'legacy')
+    _checkout(tmp_path / 'legacy-app', 'legacy')
     index = _tool_stats_project_index(work)
-    assert index['BlogAi'][1] == 'legacy' and index['acme'][1] == 'current'
-    assert _tool_stats_bucket_for_label('BlogAi', work) == TOOL_STATS_LEGACY_BUCKET
+    assert index['legacy-app'][1] == 'legacy' and index['acme'][1] == 'current'
+    assert _tool_stats_bucket_for_label('legacy-app', work) == TOOL_STATS_LEGACY_BUCKET
     assert _tool_stats_bucket_for_label('acme', work) == 'acme'
-    assert _tool_stats_bucket_for_label('cai', work) == TOOL_STATS_OTHER_BUCKET
-    assert _tool_stats_bucket_for_label('cashier-new4', work) == TOOL_STATS_OTHER_BUCKET
+    assert _tool_stats_bucket_for_label('old-label', work) == TOOL_STATS_OTHER_BUCKET
+    assert _tool_stats_bucket_for_label('shop-new4', work) == TOOL_STATS_OTHER_BUCKET
     assert _tool_stats_bucket_for_label('(sessions)', work) == TOOL_STATS_OTHER_BUCKET
     assert _tool_stats_bucket_for_label('', work) == TOOL_STATS_OTHER_BUCKET
     # a path standing in for the project resolves by the folder rule
@@ -100,7 +100,7 @@ def test_not_a_project_name_reads_the_shape():
     """A version, a parenthesised sentinel, a module address: no project folder is named like that."""
     for junk in ('0.1.14', '0.1.8', '(host)', '(sessions)', '(unknown)', 'clacoto.tool_', ''):
         assert _tool_stats_not_a_project_name(junk), junk
-    for ok in ('acme', 'cashier-service-ai', 'BlogAi', 'dsh-host'):
+    for ok in ('acme', 'shop-api', 'legacy-app', 'demo-host'):
         assert not _tool_stats_not_a_project_name(ok), ok
 
 
@@ -117,14 +117,14 @@ def test_offered_projects_come_from_the_registry_not_the_labels(tmp_path, monkey
     _checkout(tmp_path / 'sel-plugin', 'plugin')
     _checkout(tmp_path / 'sel-plain')                     # a repository, no layer at all
     seen = ['sel-acme', TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET, 'sel-plain',
-            TOOL_STATS_EXTERNAL_BUCKET, 'cai', '(host)', 'dsh-worktrees',
+            TOOL_STATS_EXTERNAL_BUCKET, 'old-label', '(host)', 'scratch-tree',
             TOOL_STATS_OTHER_BUCKET]
     offered = _tool_stats_projects_offered(work, seen)
     # the connected projects (a quiet window included); a foreign checkout speaks as the bucket
     assert {'sel-acme', 'sel-acme-quiet'} <= set(offered), offered
     assert 'sel-plain' not in offered
     # the buckets stand beside the projects; nothing the registry denies is offered
-    for junk in ('cai', '(host)', 'dsh-worktrees', TOOL_STATS_OTHER_BUCKET,
+    for junk in ('old-label', '(host)', 'scratch-tree', TOOL_STATS_OTHER_BUCKET,
                  'sel-legacy', 'sel-plugin', 'sel-plain'):
         assert junk not in offered, junk
     assert TOOL_STATS_EXTERNAL_BUCKET in offered
@@ -152,11 +152,11 @@ def test_event_project_is_the_single_entry_point(tmp_path, monkeypatch):
     """
     work = _homes(tmp_path, monkeypatch)
     here = _checkout(tmp_path / 'acme', 'current')
-    _checkout(tmp_path / 'BlogAi', 'legacy')
-    assert _tool_stats_event_project({'cwd': here, 'project': 'BlogAi'}, '', work) == 'acme'
-    assert _tool_stats_event_project({'cwd': '', 'project': 'BlogAi'}, '', work) \
+    _checkout(tmp_path / 'legacy-app', 'legacy')
+    assert _tool_stats_event_project({'cwd': here, 'project': 'legacy-app'}, '', work) == 'acme'
+    assert _tool_stats_event_project({'cwd': '', 'project': 'legacy-app'}, '', work) \
         == TOOL_STATS_LEGACY_BUCKET
-    assert _tool_stats_event_project({'cwd': '', 'project': 'cai'}, '', work) \
+    assert _tool_stats_event_project({'cwd': '', 'project': 'old-label'}, '', work) \
         == TOOL_STATS_OTHER_BUCKET
     assert _tool_stats_event_project({'cwd': '', 'session': 's1'}, '', work,
                                      {'s1': 'acme'}) == 'acme'
@@ -176,7 +176,7 @@ def test_gone_checkout_keeps_its_name_on_the_repository_axis_only(tmp_path, monk
 
 
 def test_home_folder_label_is_not_a_project(tmp_path, monkeypatch):
-    """Owner 20.12 (decision 4): a `vasyl`-style label — the home directory's own name — names no
+    """A home-directory label — the account's own name — names no
     project; the shelf goes to 'Other' on both axes, while a home that IS a checkout keeps its name.
 
     Search: home folder label other bucket, report goals per installation

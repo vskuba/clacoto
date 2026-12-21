@@ -3,9 +3,12 @@
 No real denylist file is ever read: the path goes through the argument or the env
 override into `tmp_path`. The detectors are checked on text, not on the network.
 """
+import subprocess
+
 from clacoto.code_.code_private import (CODE_PRIVATE_LOOK, CODE_PRIVATE_STOP,
                                         code_private_allow, code_private_allowed,
                                         code_private_file, code_private_text,
+                                        code_private_tracked_files, code_private_word_file,
                                         code_private_words)
 
 
@@ -109,6 +112,30 @@ def test_file_text_is_scanned_by_line(tmp_path):
     spot.write_text('clean\nhost 198.51.100.1 is fine\nbad 80.90.110.23\n', encoding='utf-8')
     got = code_private_file(spot)
     assert len(got) == 1 and got[0]['line'] == 3
+
+
+def test_word_file_reads_the_denylist_without_the_shapes(tmp_path):
+    """The tracked-file sweep wants words only: a shape in the same file stays out of it."""
+    spot = tmp_path / 'private-words.txt'
+    spot.write_text('AcmeCorp\n', encoding='utf-8')
+    words = code_private_words(spot)
+    one = tmp_path / 'notes.md'
+    one.write_text('vendor AcmeCorp at 80.90.110.23\n', encoding='utf-8')
+    assert len(code_private_word_file(one, words=words)) == 1
+    assert len(code_private_file(one, words=words)) == 2
+
+
+def test_tracked_files_are_the_index_list(tmp_path):
+    """The guard walks what git tracks: staged files are in, untracked files are out."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
+    (repo / 'a.md').write_text('tracked\n', encoding='utf-8')
+    (repo / 'b.py').write_text('tracked = True\n', encoding='utf-8')
+    (repo / 'loose.md').write_text('untracked\n', encoding='utf-8')
+    subprocess.run(['git', '-C', str(repo), 'add', 'a.md', 'b.py'], check=True)
+    assert code_private_tracked_files(repo) == ['a.md', 'b.py']
+    assert code_private_tracked_files(tmp_path / 'not-a-repo') == []
 
 
 def test_words_and_shapes_add_up(tmp_path):

@@ -193,7 +193,7 @@ def test_synthetic_search_rows_dropped(tmp_path):
         {'kind': 'find', 't': NOW - 110, 'cwd': '', 'session': 'sB', 'project': 'tool_find',
          'query': 'another bench', 'hits': []},
         # a legacy label whose session alias resolves → kept under proj
-        {'kind': 'find', 't': NOW - 120, 'cwd': '', 'session': 's1', 'project': 'cai',
+        {'kind': 'find', 't': NOW - 120, 'cwd': '', 'session': 's1', 'project': 'old-label',
          'query': 'legacy query', 'hits': ['x.y']},
         # a real project label (the collection root's own project) → kept even without cwd
         {'kind': 'find', 't': NOW - 130, 'cwd': '', 'session': 's2', 'project': 'proj',

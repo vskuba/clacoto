@@ -126,7 +126,7 @@ cards ran the whole clacoto suite at once, 32 xdist workers on 32 cores, load 71
   (`~/.cache/clacoto/runs/full-suite`, override `CLACOTO_TESTS_SLOT_DIR`). One pool for the whole
   machine: clacoto, plugins and every repo running through the base sandbox contend for the same
   slots. A waiting run prints that it waits and for whom (`waiting for a full-suite slot — 2 of 2
-  held: clacoto (pid 4242, 41 min), cashier (pid 871, 12 min)`); a slot of a dead pid is taken
+  held: clacoto (pid 4242, 41 min), shop-api (pid 871, 12 min)`); a slot of a dead pid is taken
   over, as is one older than four hours. A selected run takes no slot.
 * **the workers** — a full run's `-n`/`--numprocesses` is bounded by cores over active full runs,
   so two concurrent suites never ask for 64 workers on 32 cores. The plan cuts, it never widens:

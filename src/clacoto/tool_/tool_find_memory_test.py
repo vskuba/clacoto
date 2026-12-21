@@ -356,7 +356,7 @@ def test_fingerprint_churn_replay_keeps_cached_answers(fp_roots, monkeypatch):
     widget, notify = layer / 'acme_' / 'acme_widget.py', layer / 'notify_' / 'notify_send.py'
     ledger, readme = project / 'beta_' / 'beta_ledger.py', layer / 'docs' / 'readme.md'
 
-    # the 32 h of the cashier cache: layer and project bodies, checkout touches, prose, index prose
+    # the 32 h of the shop cache: layer and project bodies, checkout touches, prose, index prose
     seq = ([('body', widget), ('body', notify), ('touch', widget), ('touch', notify),
             ('prose', widget), ('prose', notify), ('readme', readme), ('body', ledger),
             ('touch', ledger), ('prose', ledger)] * 2

@@ -125,7 +125,7 @@ whose project label resolves through neither a cwd (its own or the session map's
 repo) nor the learned session alias, and whose bare label is no real project name in the window
 (`_tool_stats_real_projects`), is the search machinery's own bench/probe record (`tool_find`,
 `tool_find_steps`) or an unattributable legacy label — `_tool_stats_find_noise` drops it. A legacy
-label that resolves through the session alias (e.g. `cai` → the project its session worked in) or a
+label that resolves through the session alias (e.g. `old-label` → the project its session worked in) or a
 cwd stays; no project name is hard-coded.
 
 The Recipes section shows the chains that really happen, from three honest sources. `chainlog`
@@ -363,7 +363,7 @@ in three layers:
    resolves through neither a `cwd` nor the session alias, and whose bare label is no real project
    name in the window (`_tool_stats_real_projects`), is dropped as synthetic (`_tool_stats_find_noise`)
    — the machinery's bench/probe labels (`tool_find`, `tool_find_steps`) and unattributable legacy
-   labels. A legacy label the session alias resolves (e.g. `cai` → its session's project) stays.
+   labels. A legacy label the session alias resolves (e.g. `old-label` → its session's project) stays.
 
 The project's root: an explicit `--root`/`--project`, else the git top from cwd. The model collects
 all projects at once; `--project` narrows the collection, and the page's project filter narrows the

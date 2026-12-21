@@ -641,6 +641,26 @@ def test_cyrillic_check_a_new_file_owes_the_whole(tmp_path, monkeypatch):
     assert 'текст' in found[0]['what']  # cyrillic-key: the detector's test word
 
 
+def test_private_check_words_scan_every_tracked_file_not_only_departing(tmp_path, monkeypatch):
+    """A denylist word in an untouched tracked file still stops; an untracked one is not tracked."""
+    words = tmp_path / 'listed.txt'
+    words.write_text('AcmeCorp\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(words))
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    _git(repo, 'init', '-q')
+    (repo / 'docs').mkdir()
+    (repo / 'docs' / 'notes.md').write_text('vendor AcmeCorp\n', encoding='utf-8')
+    (repo / 'loose.md').write_text('vendor AcmeCorp\n', encoding='utf-8')
+    _git(repo, 'add', 'docs/notes.md')
+
+    found = pc._check_private(repo, [])
+
+    assert [one['where'] for one in found] == ['docs/notes.md:1']
+    assert found[0]['level'] == DEPLOY_PRECHECK_STOP
+    assert 'private word `AcmeCorp`' in found[0]['what']
+
+
 def test_private_check_words_stop_and_missing_file_note(tmp_path, monkeypatch):
     """A denylist hit stops the deploy; no file — the honest note, and the shapes run anyway."""
     spot = tmp_path / 'listed.txt'
