@@ -132,7 +132,7 @@ _WHERE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 TOOL_FIND_WEIGHT = {'name': 5.0, 'summary': 3.0, 'where': 3.0, 'text': 1.0, 'search': 8.0}
 
 # the layout floors inside paths in the prose (the same cut as `_where_text` for the path field)
-TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:src/clacoto|tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
+TOOL_FIND_FLOOR = re.compile(r'(?<![\w.-])(?:clacoto-tools/clacoto_tools|src/clacoto|tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
 
 # The ceiling of the rarity multiplier (see `_idf`): a rare word is a mark, a common one
 # is background; above the ceiling the contribution stops growing, so a single typo in
@@ -1047,7 +1047,8 @@ def _warn_roots(skipped: list[str]) -> None:
 def _where_text(where: str) -> str:
     """Search the path by package and file, the archive floors are not words.
 
-    `src/clacoto/`, the former `tools/<topic>/`, the `hooks/` and `scripts/` floors (plus the
+    `src/clacoto/`, the monorepo member floor `clacoto-tools/clacoto_tools/`, the former
+    `tools/<topic>/`, the `hooks/` and `scripts/` floors (plus the
     old `harness/`, `plugin/`) and the plugin floor are service floors of the layout: the words
     `tools`, `web`, `harness` are in every second path, they blur the word frequency (`_idf`) —
     a rare query word that caught this common one by substring loses weight.
@@ -1056,6 +1057,8 @@ def _where_text(where: str) -> str:
     parts = str(where).split('/')
     if parts[:2] == ['src', 'clacoto'] and len(parts) > 2:
         parts = parts[2:]                           # src/clacoto/<package>/<file> → package and file
+    elif parts[:2] == ['clacoto-tools', 'clacoto_tools'] and len(parts) > 2:
+        parts = parts[2:]              # the monorepo member floor: same shape as src/clacoto folds
     elif parts and parts[0] == 'tools' and len(parts) > 2:
         parts = parts[2:]                           # tools/<topic>/<package>/<file> → package and file
     elif parts and parts[0] == 'plugins' and parts[2:3] == ['harness'] and len(parts) > 3:

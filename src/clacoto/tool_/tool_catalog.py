@@ -187,7 +187,7 @@ TOOL_CATALOG_BOOTSTRAP = ('path.py', 'path_test.py', 'api.py', '__init__.py',
 # `plugin/` remain — lines of the old years. The walk order and the path words for the search
 # are computed without them — the inventory of one tree does not depend on whether the
 # packages lie flat or on floors (the same order — the same matches at equal weights).
-TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:src/clacoto(?:/clacoto)*|tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
+TOOL_CATALOG_FLOOR = re.compile(r'(?<![\w.-])(?:clacoto-tools/clacoto_tools|src/clacoto(?:/clacoto)*|tools/[a-z0-9_]+|plugins/[^/]+/(?:harness|hooks|scripts)|hooks|scripts|harness|plugin)/')
 
 
 def tool_catalog_namespace(where: str) -> str:
@@ -214,6 +214,8 @@ def tool_catalog_namespace(where: str) -> str:
                 return 'clacoto'
             return parts[3][:-3] if parts[3].endswith('.py') else parts[3]
         return parts[2]
+    if parts[:2] == ['clacoto-tools', 'clacoto_tools'] and len(parts) > 2:
+        return parts[2]                  # the monorepo member floor: the package lives one floor deeper
     if parts[0] == 'tools' and len(parts) > 2:
         return parts[2]
     if parts[0] in ('hooks', 'scripts') and tuple(parts[1:2]) == _NAMESPACE_FLOORS.get(parts[0]):
@@ -231,9 +233,12 @@ def tool_catalog_module_name(where: str, package: str = '') -> str:
     With `package` (a collection package such as `clacoto_tools`, or the installed core package
     `clacoto`) the relative path is prefixed by it; without it the layer's path helper answers
     and a plain wheel folds the src floor locally — the one place the fallback lives, reused by
-    the stats, the journal keys and the find launch line.
+    the stats, the journal keys and the find launch line. The monorepo member floor is cut
+    first: beside the core the importable address starts at the package, not at `clacoto-tools`.
     """
     text = str(where).replace(os.sep, '/')
+    if text.startswith('clacoto-tools/clacoto_tools/'):
+        text = text[len('clacoto-tools/'):]     # the member floor: `clacoto_tools/pkg/f.py` remains
     if package:
         if text.startswith(f'{package}/'):
             text = text[len(package) + 1:]
@@ -250,8 +255,7 @@ def tool_catalog_module_name(where: str, package: str = '') -> str:
     # path finder on every record — tens of thousands of failed imports per search in a wheel.
     helper = _module_name_helper()
     if helper is not None:
-        return helper(where)
-    text = str(where).replace(os.sep, '/')
+        return helper(text)
     if text.endswith('.py'):
         text = text[:-3]
     if text.startswith('src/'):

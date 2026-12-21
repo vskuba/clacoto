@@ -70,7 +70,10 @@ def test_fake_collection_is_found_and_ranked_above_clacoto_tools(tmp_path, monke
     bases, _skipped = tfr.tool_find_roots(extra=[tmp_path / 'empty-project'])
     tags = [base['tag'] for base in bases]
     assert 'fake-collection 2.3.4' in tags
-    assert tags.index('fake-collection 2.3.4') < tags.index('clacoto-tools 1.0.0')
+    # collections are searched before the default layer root; a monorepo checkout may carry
+    # the tools member tree instead of the installed collection — the layer root is the floor
+    default_tag = next(base['tag'] for base in bases if base['default'])
+    assert tags.index('fake-collection 2.3.4') < tags.index(default_tag)
     fake_base = next(base for base in bases if base['tag'] == 'fake-collection 2.3.4')
     assert fake_base['layer']['kind'] == 'collection'
     assert fake_base['layer']['package'] == 'fakecol'

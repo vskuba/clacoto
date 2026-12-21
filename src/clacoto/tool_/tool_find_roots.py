@@ -77,8 +77,14 @@ Search: search roots of a project, which folders the search looks at, resolve th
     # Installed extensions are machine-wide, like the layer itself: their tool roots are
     # searched even when the human named project roots (docs/ecosystem.md, base ← extensions).
     todo += [(item, False, {}) for item in tool_find_roots_extensions()]
-    # Every collection is one root; the discovery is the entry-point group, never a hardcoded import.
+    # Every collection is one root; the discovery is the entry-point group, never a hardcoded
+    # import. The monorepo exception: when the checkout carries the tools member tree, that
+    # tree is inventoried by the default root walk — the installed collection copy would
+    # index every universal tool twice, and twice the same name costs the top ranks.
+    member = _member_tools_spot(Path(default).resolve())
     for collection in tool_collections():
+        if member and collection['name'] == TOOL_COLLECTIONS_DEFAULT_NAME:
+            continue
         todo.append((collection['root'], False, {'collection': collection}))
     todo.append((default, False, {'core': True}))
 
@@ -313,3 +319,18 @@ def _layers(bases: list, default: Path) -> None:
             base['layer'] = {'kind': 'clacoto', 'version': '', 'core': core_version}
         elif base.get('layer') is None:
             base['layer'] = None
+
+
+def _member_tools_spot(default: Path) -> Path | None:
+    """The workspace member's package dir beside the core root — the monorepo mark.
+
+    Search: monorepo member tools spot, installed collection duplicate, checkout tools tree.
+    The member sits at the checkout root, so the search climbs from the core root upward a
+    few floors; a wheel install (site-packages floors) and the split layouts (no member dir)
+    find nothing: there the installed collection root stays the tools source of the search.
+    """
+    for floor in (default, *default.parents):
+        spot = floor / 'clacoto-tools' / 'clacoto_tools'
+        if spot.is_dir():
+            return spot
+    return None
