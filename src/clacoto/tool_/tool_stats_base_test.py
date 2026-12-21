@@ -18,7 +18,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                           _tool_stats_cwd_bucket, _tool_stats_event_project,
                                           _tool_stats_not_a_project_name,
                                           _tool_stats_project_index, _tool_stats_projects_offered,
-                                          _tool_stats_repo_name)
+                                          _tool_stats_repo_name, _tool_stats_root)
 
 
 def test_current_layer_checkout_is_a_project_worktree_and_subfolder_included(tmp_path, monkeypatch):
@@ -211,6 +211,20 @@ def test_home_folder_label_is_not_a_project(tmp_path, monkeypatch):
         base._tool_stats_cwd_project_cache.clear()
         base._tool_stats_index_cache.clear()
 
+
+
+def test_configured_project_root_wins_over_the_working_directory(tmp_path, monkeypatch):
+    """A configured project root pins the report scope; the cwd of a refresh trigger cannot move it."""
+    configured = tmp_path / 'configured'
+    scratch = tmp_path / 'scratch'
+    configured.mkdir()
+    scratch.mkdir()
+    monkeypatch.chdir(scratch)
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(configured))
+    assert _tool_stats_root() == os.path.realpath(configured)
+    explicit = tmp_path / 'explicit'
+    explicit.mkdir()
+    assert _tool_stats_root(root=str(explicit)) == os.path.realpath(explicit)
 
 def _homes(tmp_path, monkeypatch):
     """Read the registry from THIS temp tree only: the rule is machine-wide, the test is not.

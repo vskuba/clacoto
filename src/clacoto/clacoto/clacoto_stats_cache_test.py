@@ -36,6 +36,15 @@ def test_paths_expand_the_home_at_call_time(report):
     assert cache.clacoto_stats_cache_dir() == str(report)
 
 
+def test_cache_dir_env_override_keeps_a_preview_out_of_the_live_cache(report, tmp_path, monkeypatch):
+    """An explicit cache directory override moves every report path with it."""
+    own = tmp_path / 'preview-report'
+    monkeypatch.setenv(cache.CLACOTO_STATS_CACHE_DIR_ENV, str(own))
+    assert cache.clacoto_stats_cache_dir() == str(own)
+    assert cache.clacoto_report_dir('stats.json') == str(own / 'stats.json')
+    assert cache.clacoto_stats_cache_paths()[1] == str(own / 'stats.json')
+
+
 def test_fresh_and_due_by_age(report):
     """A missing model is due; a young one is fresh; an old one without a lock is due."""
     assert cache.clacoto_stats_cache_fresh() is False       # no model yet

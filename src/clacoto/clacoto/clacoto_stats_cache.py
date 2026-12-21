@@ -33,6 +33,8 @@ import time
 
 # The stable machine-wide report folder: stats.html, stats.json, about.html, the lock and the log.
 CLACOTO_STATS_CACHE_DIR = '~/.cache/clacoto/report'
+# Explicit override of that folder: a preview/test dashboard process uses its own state dir.
+CLACOTO_STATS_CACHE_DIR_ENV = 'CLACOTO_STATS_CACHE_DIR'
 # The model's freshness window: older than this, `cct stats` recomputes and the tick may spawn.
 CLACOTO_STATS_CACHE_TTL_S = 3600
 # A lock older than this is a crashed refresher's — the next tick takes it over.
@@ -48,11 +50,17 @@ CLACOTO_STATS_PAGE_REFRESH_S = 900
 def clacoto_stats_cache_dir() -> str:
     """The stable report folder, `~` expanded at call time (a test's temporary home is honored).
 
-    Search: stats report cache directory, stable report folder path
+    Search: stats report cache directory, stable report folder path, cache directory override
+
+    `CLACOTO_STATS_CACHE_DIR` overrides the default folder, so a preview or test server can
+    keep its report cache away from the live machine-wide one.
 
     Returns:
         str: the absolute folder path; it may not exist yet — the writer creates it.
     """
+    override = str(os.environ.get(CLACOTO_STATS_CACHE_DIR_ENV, '') or '').strip()
+    if override:
+        return os.path.abspath(os.path.expandvars(os.path.expanduser(override)))
     return os.path.abspath(os.path.expanduser(CLACOTO_STATS_CACHE_DIR))
 
 

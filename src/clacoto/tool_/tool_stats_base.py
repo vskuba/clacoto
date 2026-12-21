@@ -1142,11 +1142,24 @@ def _tool_stats_store_project_label(owner, root: str = '') -> str:
 
 
 def _tool_stats_root(root: str = '', project: str = '') -> str:
-    """Project root: explicit, or the git top of the current folder; a worktree climbs to the main folder."""
+    """Project root: explicit, the configured project, or the git top of the current folder.
+
+    Search: stats report root, explicit project root env, worktree main folder root.
+
+    A configured `CLACOTO_PROJECT_ROOT` wins over the current folder exactly as an explicit
+    `root` argument does, so a service or builder can pin its report scope instead of inheriting
+    the cwd of whichever process triggered the refresh. A worktree still climbs to the main
+    folder when the root comes from the cwd.
+    """
     if root:
         return os.path.realpath(os.path.expanduser(root))
     if project and (os.sep in project or os.path.isdir(os.path.expanduser(project))):
         return os.path.realpath(os.path.expanduser(project))
+    configured = str(os.environ.get('CLACOTO_PROJECT_ROOT', '') or '').strip()
+    if configured:
+        configured = os.path.expanduser(configured)
+        if os.path.isabs(configured):
+            return os.path.realpath(configured)
     cwd = os.getcwd()
     try:
         top = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
