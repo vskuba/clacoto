@@ -77,6 +77,50 @@ def test_mode_warns_and_stays_project_only_on_a_bad_checkout(tmp_path):
     assert U.tool_loop_universal_active() is False
 
 
+def test_mode_off_without_error_on_an_absent_checkout(tmp_path):
+    """A deleted checkout path (the live case of 2026-12-21) is maintainer mode OFF, not a raise.
+
+    The setting pointed at a removed card worktree: the mode must read as off (no universal
+    candidates anywhere), name the absent path in its warning, and never throw through a hook.
+    """
+    absent = tmp_path / 'deleted-worktree'
+    U._WARNED_ABSENT.discard(str(absent))
+    assert config_setting_set({'loop.universal_checkout': str(absent)})['ok']
+
+    mode = U.tool_loop_universal_mode()
+
+    assert mode['enabled'] is False                     # treated as maintainer mode off
+    assert mode['checkout'] == str(absent) and mode['valid'] is False
+    assert 'does not exist' in mode['warning'] and 'off' in mode['warning']
+    assert U.tool_loop_universal_active() is False
+
+
+def test_mode_absent_checkout_warns_once_per_process(tmp_path, capsys):
+    """One stderr warning for an absent checkout, however many times the hook reads the mode."""
+    absent = tmp_path / 'gone'
+    U._WARNED_ABSENT.discard(str(absent))
+    assert config_setting_set({'loop.universal_checkout': str(absent)})['ok']
+
+    U.tool_loop_universal_mode()
+    U.tool_loop_universal_mode()
+    U.tool_loop_universal_active()
+
+    err = capsys.readouterr().err
+    assert err.count('does not exist') == 1
+    assert str(absent) in err
+
+
+def test_mode_never_raises_on_an_unusable_path(tmp_path):
+    """A path the filesystem refuses to answer for is still a mode read, never a raised hook."""
+    too_long = str(tmp_path / ('x' * 400))              # a name over the per-component limit
+    U._WARNED_ABSENT.discard(too_long)
+    assert config_setting_set({'loop.universal_checkout': too_long})['ok']
+
+    mode = U.tool_loop_universal_mode()                 # must not raise
+
+    assert mode['enabled'] is False or mode['warning']  # off, or a named refusal — never silence
+
+
 def _checkout(tmp_path):
     """A minimal valid universal-tools checkout: a git dir with a truthy marker."""
     checkout = tmp_path / 'universal'
