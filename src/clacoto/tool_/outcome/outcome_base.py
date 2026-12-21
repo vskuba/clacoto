@@ -149,6 +149,15 @@ OUTCOME_DRAFT_EMPTY_KINDS = ('answer-only', 'own-code')
 # The finalized drafts kept for the drift test (the last three, design P3).
 OUTCOME_DRAFT_LAST = 3
 
+# The observation ledger kept in the draft's local state: `[stamp, session]` pairs, one per
+# distinct (session, local day) episode, newest last, capped. The create feed's maturity judges an
+# intent by its real spread — seen in two sessions or on two days, not merely repeated — and the
+# ledger is the record's own memory of that spread (the audit of 2026-12-21 froze every
+# memory-sourced candidate at sessions=1/days=1 because nothing carried it).
+OUTCOME_OBS_MAX = 32
+# The session label cap inside a ledger entry (state files stay small; ids are bounded anyway).
+OUTCOME_OBS_SESSION_MAX = 80
+
 class OutcomeRecord:
     """One outcome in the OUTCOME pattern: the six pattern fields plus the query match keys.
 
@@ -708,6 +717,47 @@ def outcome_base_store_local_ignore(root) -> bool:
 
 
 
+def outcome_base_observe(state: dict, session: str = '', ts=None) -> dict:
+    """Append one observation stamp to a memory record's local-state ledger; returns the state.
+
+    Search: observation ledger of a memory record, stamp a seen intent, memory draft spread over
+    sessions and days.
+
+    Every writer that sees the intent (a find captured into the draft, a stated outcome, a retro
+    signal, a `--note` confirm) calls this under the intent's lock: the ledger is how the decisions
+    report knows an intent recurs ACROSS sessions or days — the maturity law for a create candidate
+    (occ at least 3 AND sessions or days at least 2). Entries are `[stamp, session]`, oldest first;
+    an episode repeating within one session and one local day refreshes the last entry instead of
+    growing the ledger (a person's ten finds today are one observation, not ten); the cap drops
+    the oldest. Failure-soft on every shape: a broken ledger is rebuilt, never raised from a hook.
+    """
+    try:
+        stamp = float(time.time() if ts is None else ts)
+    except (TypeError, ValueError):
+        return state
+    if stamp <= 0:
+        return state
+
+    def usable(value) -> bool:
+        try:
+            return float(value) > 0
+        except (TypeError, ValueError):
+            return False
+
+    sid = str(session or '').strip()[:OUTCOME_OBS_SESSION_MAX]
+    raw = state.get('obs')
+    obs = [[float(one[0]), str(one[1] or '')] for one in raw
+           if isinstance(one, (list, tuple)) and len(one) >= 2
+           and usable(one[0])] if isinstance(raw, list) else []
+    day = time.strftime('%Y-%m-%d', time.localtime(stamp))
+    if obs and time.strftime('%Y-%m-%d', time.localtime(obs[-1][0])) == day and obs[-1][1] == sid:
+        obs[-1] = [stamp, sid]
+    else:
+        obs.append([stamp, sid])
+    state['obs'] = obs[-OUTCOME_OBS_MAX:]
+    return state
+
+
 def outcome_base_draft_explicit(root, query: str, record, source='stated', session='',
                                 signal: bool = False) -> str:
     """Record an explicit draft (a stated outcome, a retro signal) — finalized at once.
@@ -749,6 +799,7 @@ def outcome_base_draft_explicit(root, query: str, record, source='stated', sessi
                 state['signal'] = True           # a restatement of the same intent keeps the mark:
             else:                                # a fresh statement must not inherit a signal's ban
                 state.pop('signal', None)
+            outcome_base_observe(state, session=state.get('session') or '', ts=now)
             event_kind = _outcome_draft_settle(root, intent, state) or 'memory.draft'
             outcome_base_store_local_save(root, intent, state)
     except OSError:
@@ -815,6 +866,7 @@ def outcome_base_confirm(intent, tool, root=None, query: str = '', worked: bool 
             if session:
                 state['session'] = session
             state.pop('signal', None)             # a real tool run spent the not-found signal
+            outcome_base_observe(state, session=state.get('session') or '', ts=now)
             event_kind = _outcome_draft_settle(root, intent_id, state)
             if not event_kind and not outcome_base_store_trusted_one(root, intent_id):
                 event_kind = 'memory.draft'

@@ -572,6 +572,60 @@ def test_skip_case_insensitive_and_no_draft_noop(repo):
     assert ok and 'nothing to skip' in text.lower()
 
 
+# ── the observation ledger (fix 2): the record remembers where and when it was seen ──
+
+
+def test_ledger_spreads_statements_over_sessions_and_days(repo, monkeypatch):
+    """Each finalized statement stamps the ledger; a same-day repeat refreshes, a new day appends."""
+    import clacoto.tool_.outcome.outcome_base as B
+    clock = [NOW]
+    monkeypatch.setattr(B.time, 'time', lambda: clock[0])
+    record = {'outcome': 'Export the invoice as a PDF', 'kind': 'own-code', 'do': [],
+              'look': [], 'avoid': '', 'guard': ''}
+    intent = D.outcome_draft_explicit(repo, 'export the invoice pdf', record,
+                                      source='retro', session='card-a')
+    assert intent
+    clock[0] = NOW + 600                       # same session, same day: refreshes, never grows
+    D.outcome_draft_explicit(repo, 'export the invoice pdf', record, source='retro',
+                             session='card-a')
+    clock[0] = NOW + 86400                     # the next day, a different card: a new episode
+    D.outcome_draft_explicit(repo, 'export the invoice pdf', record, source='retro',
+                             session='card-b')
+
+    state = S.outcome_store_local_load(repo, intent)
+    assert state['repeats'] == 3
+    assert state['obs'] == [[NOW + 600, 'card-a'], [NOW + 86400, 'card-b']]
+
+
+def test_ledger_records_find_moments_in_refresh(repo):
+    """Auto-capture stamps the ledger with the FIND's moment and session, not the refresh time."""
+    events = [_find('demo export', NOW - 2 * 86400, repo, session='s1'),
+              _run('clacoto.demo_.demo_tool', NOW - 2 * 86400 + 10, session='s1')]
+    assert D.outcome_draft_refresh(root=repo, now=NOW - 86400, events=events) == 1
+    events = [_find('demo export', NOW - 86400 + 300, repo, session='s2'),
+              _run('clacoto.demo_.demo_tool', NOW - 86400 + 310, session='s2')]
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 1
+
+    state = S.outcome_store_local_load(repo, outcome_intent_id('demo export'))
+    assert [one[1] for one in state['obs']] == ['s1', 's2']
+    assert state['obs'][0][0] == NOW - 2 * 86400      # the find's own stamp, not the processing time
+
+
+def test_observe_repairs_caps_and_refuses_bad_stamps():
+    """The ledger builder is failure-soft: garbage rebuilds, over-cap trims, bad stamps no-op."""
+    import clacoto.tool_.outcome.outcome_base as B
+    state = {'obs': 'not a list'}
+    B.outcome_base_observe(state, session='c1', ts=NOW)
+    assert state['obs'] == [[NOW, 'c1']]
+    for index in range(40):                    # every stamp another day, another session
+        B.outcome_base_observe(state, session=f'c{index % 3}', ts=NOW + 86400 * (index + 1))
+    assert len(state['obs']) == B.OUTCOME_OBS_MAX
+    assert state['obs'][-1] == [NOW + 86400 * 40, 'c0']
+    broken = {'obs': [['nope', 'x'], [0, 'y'], 'junk']}
+    B.outcome_base_observe(broken, session='c9', ts='not a number')
+    assert broken['obs'] == [['nope', 'x'], [0, 'y'], 'junk']   # a bad stamp writes nothing
+
+
 def _find(query, t, cwd, hits=None, session='s1'):
     hits = hits if hits is not None else ['clacoto.demo_.demo_tool']
     return {'kind': 'find', 'query': query, 't': t, 'session': session,

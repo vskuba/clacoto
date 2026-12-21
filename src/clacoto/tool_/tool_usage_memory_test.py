@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from clacoto_tools.config_.config_retro import config_retro_matured_create
 from clacoto_tools.config_.config_setting import config_setting_set
 import clacoto.tool_.tool_find as find
 import clacoto.tool_.tool_find_memory as mem
@@ -201,6 +202,52 @@ def test_drafts_need_three_repeats_for_create(proj):
     report = _feed(proj, light=True)
     assert [d for d in _by_kind(report, TOOL_USAGE_DECISION_CREATE)
             if (d.get('memory') or {}).get('source') == 'own-code']
+
+
+# ── maturity of memory-create candidates: the real spread, not the hardcoded 1/1 ──
+
+
+def test_candidate_seen_three_times_across_two_sessions_matures(proj):
+    """Fix 2: three observations over two sessions carry real sessions/days into maturity."""
+    intent = outcome_intent_id('package the wheel by hand')
+    rec = _record(kind='own-code', do='write the code by hand', outcome='Widget carousel layout',
+                  queries=['package the wheel by hand'])
+    store.outcome_store_local_save(proj, intent, {
+        'record': rec.to_dict(), 'intent': intent, 'repeats': 3, 'session': 'card-a',
+        'obs': [[NOW - 2 * 86400, 'card-a'], [NOW - 86400, 'card-a'], [NOW, 'card-b']]})
+    decision = _create_for(proj, intent)
+    assert decision['occurrences'] == 3
+    assert decision['sessions'] == 2 and decision['days'] == 3      # the ledger's real spread
+    assert decision['first_t'] == NOW - 2 * 86400 and decision['last_t'] == NOW
+    assert [m[0] for m in decision['marks']] == [int(NOW - 2 * 86400), int(NOW - 86400), int(NOW)]
+    assert config_retro_matured_create(decision) is True            # was never matured at 1/1
+
+
+def test_candidate_repeated_in_one_session_one_day_does_not_mature(proj):
+    """The spread is honest: three repeats inside one session of one day stay unripe."""
+    intent = outcome_intent_id('package the wheel by hand')
+    rec = _record(kind='own-code', do='write the code by hand', outcome='Widget carousel layout',
+                  queries=['package the wheel by hand'])
+    store.outcome_store_local_save(proj, intent, {
+        'record': rec.to_dict(), 'intent': intent, 'repeats': 3, 'session': 'card-a',
+        'obs': [[NOW - 120, 'card-a'], [NOW - 60, 'card-a'], [NOW, 'card-a']]})
+    decision = _create_for(proj, intent)
+    assert decision['sessions'] == 1 and decision['days'] == 1
+    assert config_retro_matured_create(decision) is False
+
+
+def test_legacy_record_without_a_ledger_spreads_over_two_days(proj):
+    """A record written before the ledger exists: its find/last stamp pair is still real evidence."""
+    intent = outcome_intent_id('package the wheel by hand')
+    rec = _record(kind='own-code', do='write the code by hand', outcome='Widget carousel layout',
+                  queries=['package the wheel by hand'])
+    store.outcome_store_local_save(proj, intent, {
+        'record': rec.to_dict(), 'intent': intent, 'repeats': 3, 'session': 'solo',
+        'find_t': NOW - 86400, 't': NOW})
+    decision = _create_for(proj, intent)
+    assert decision['sessions'] == 1 and decision['days'] == 2      # two days, one session
+    assert decision['first_t'] == NOW - 86400 and decision['last_t'] == NOW
+    assert config_retro_matured_create(decision) is True
 
 
 def test_create_place_follows_the_tool_new_rule(proj, tmp_path):
@@ -461,6 +508,15 @@ def _bases(proj):
 
 def _feed(proj, light=False, inventory=None):
     return tool_usage_decisions([], inventory or [], [], {}, now=NOW, days=0, light=light)
+
+
+def _create_for(proj, intent):
+    """The memory create decision of this intent from a full report feed."""
+    report = _feed(proj, light=True)
+    row = [d for d in _by_kind(report, TOOL_USAGE_DECISION_CREATE)
+           if (d.get('memory') or {}).get('intent') == intent]
+    assert len(row) == 1, f'no single create decision for {intent}: {row}'
+    return row[0]
 
 
 def _by_kind(report, kind):

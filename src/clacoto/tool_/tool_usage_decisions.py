@@ -1360,14 +1360,60 @@ def _memory_decisions(now: float, weights: dict, light: bool, inventory, probe: 
     return out
 
 
+def _memory_spread(state: dict, now: float) -> list:
+    """The observation stamps of a memory record as `[(stamp, session), ...]`, oldest first.
+
+    The record's own ledger (`outcome_base_observe` writes `state['obs']`) is the source of truth.
+    A record written before the ledger existed falls back to the two stamps the state already
+    carries (`find_t`, `t`) under its stored session — an intent first seen one day and restated
+    the next is two days of evidence even without the ledger; a state with neither is one
+    observation at `now`. Never empty.
+    """
+    obs = []
+    raw = state.get('obs')
+    if isinstance(raw, list):
+        for one in raw:
+            if not isinstance(one, (list, tuple)) or not one:
+                continue
+            try:
+                stamp = float(one[0])
+            except (TypeError, ValueError):
+                continue
+            if stamp <= 0:
+                continue
+            sid = str(one[1]).strip() if len(one) > 1 and one[1] else ''
+            obs.append((stamp, sid))
+    if not obs:
+        session = str(state.get('session') or '').strip()
+        for key in ('find_t', 't'):
+            try:
+                stamp = float(state.get(key) or 0)
+            except (TypeError, ValueError):
+                continue
+            if stamp > 0 and all(abs(stamp - known) > 1e-6 for known, _ in obs):
+                obs.append((stamp, session))
+    return sorted(obs) or [(float(now), '')]
+
+
 def _memory_decision(kind, key, title, occurrences, state, now, weights, source, intent, record, **extra):
-    """One memory-fed decision in the standard report shape, with its memory evidence and extras."""
-    stamp = float(state.get('t') or now)
+    """One memory-fed decision in the standard report shape, with its memory evidence and extras.
+
+    The `sessions`/`days` counts are the record's REAL spread, read from its observation ledger
+    (`_memory_spread`): the maturity law for a create candidate needs an intent seen across two
+    sessions or two days, and a memory candidate that repeated three times in one session of one
+    day must not mature on the ledger's account alone.
+    """
+    obs = _memory_spread(state, now)
+    stamp = max(one[0] for one in obs)
+    first_t = min(one[0] for one in obs)
+    sessions = max(1, len({one[1] for one in obs if one[1]}))
+    days = max(1, len({_day(one[0]) for one in obs}))
     decision = {'id': _decision_id(kind, key), 'kind': kind, 'key': key, 'title': title, 'query': title,
-                'status': 'new', 'occurrences': occurrences, 'sessions': 1, 'projects': 1, 'days': 1,
-                'first_t': stamp, 'last_t': stamp, 'first': _day(stamp), 'last': _day(stamp),
-                'minutes': 0.0, 'weight': _weight(occurrences, 1, 1, stamp, 0.0, now, weights),
-                'marks': [[int(stamp), '', 0]],
+                'status': 'new', 'occurrences': occurrences, 'sessions': sessions, 'projects': 1,
+                'days': days,
+                'first_t': first_t, 'last_t': stamp, 'first': _day(first_t), 'last': _day(stamp),
+                'minutes': 0.0, 'weight': _weight(occurrences, sessions, 1, stamp, 0.0, now, weights),
+                'marks': [[int(one[0]), '', 0] for one in obs],
                 'evidence': {'memory': [{'intent': intent, 'source': source, 'kind': record.kind,
                                          'outcome': record.outcome, 'queries': list(record.queries),
                                          'do': list(record.do), 'look': list(record.look),

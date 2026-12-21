@@ -53,7 +53,8 @@ from clacoto.tool_.outcome.outcome_base import (
     outcome_base_confirm as outcome_confirm,
     outcome_base_draft_explicit, outcome_base_draft_explicit as outcome_draft_explicit,
     outcome_base_intent_id as outcome_intent_id, outcome_base_lint as outcome_lint,
-    outcome_base_note_fields as outcome_note_fields, outcome_base_phrase as outcome_phrase,
+    outcome_base_note_fields as outcome_note_fields, outcome_base_observe,
+    outcome_base_phrase as outcome_phrase,
     outcome_base_placeholders as outcome_placeholders, outcome_base_render as outcome_render,
     outcome_base_store_dirs as outcome_store_dirs,
     outcome_base_store_local_list as outcome_store_local_list,
@@ -160,6 +161,7 @@ def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=
                               'worked': worked, 'queries': queries[:OUTCOME_QUERIES_MAX],
                               'source': (state.get('source') if same_record else '') or 'auto',
                               't': now})
+                outcome_base_observe(state, session=sid, ts=moment)
                 if not same_record:
                     state.pop('signal', None)     # the signal ban belongs to the record too: a new
                     # (inferred) record for the intent is no longer the not-found statement (21.12.2026)
@@ -324,6 +326,7 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
                           'sig': _outcome_draft_sig(record.to_dict()), 'find_t': now,
                           'session': state.get('session') or '', 'worked': True, 'final': True,
                           'shown': True, 'source': 'written', 'queries': record.queries, 't': now})
+            outcome_base_observe(state, session=state.get('session') or '', ts=now)
             state.pop('signal', None)     # a confirmed note is the solver's own word: the intent's
             # not-found signal is spent (the record it forbade is now a human-committed answer)
             outcome_store_local_save(root, intent, state)
