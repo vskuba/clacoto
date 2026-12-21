@@ -737,6 +737,7 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
         # weight as a percent of the perfect hit for this query — the hook and the floors use it.
         weight = score[index] * coverage[index] * boost[index]
         record['weight'] = round(weight, 2)
+        record['perfect_weight'] = round(perfect_base * boost[index], 2)
         record['confidence'] = tool_find_percent(weight, perfect_base * boost[index])
         new_name, remove_after = deprecated[index]
         if new_name:

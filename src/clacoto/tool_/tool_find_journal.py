@@ -347,6 +347,9 @@ def _step_of(step, chain_id: str = '') -> dict:
            # them reads miss / none
            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
            'choices': _choices_of(step.get('choices')), 'ambiguous': bool(step.get('ambiguous'))}
+    shown = _choices_of(step.get('shown'))
+    if shown:
+        row['shown'] = shown
     if ('index' in step or 'step_index' in step or 'chain_id' in step or 'agent' in step):
         row['chain_id'] = str(step.get('chain_id') or chain_id or '')
         row['step_index'] = int(step.get('step_index') or step.get('index') or 0)
@@ -363,14 +366,15 @@ def _chain_step(step) -> dict:
     if step.get('agent'):
         verdict, confidence = 'agent', None
     plan = _plan_of(str(step.get('text') or ''), found, verdict) if verdict != 'agent' else {
-        'choices': [], 'ambiguous': False, 'verdict': 'agent'}
+        'choices': [], 'shown': [], 'ambiguous': False, 'verdict': 'agent'}
     row = {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
            'lexical_score': _score_of(top.get('weight')),
            'confidence': confidence,
            'affinity_moved': bool(step.get('moved')),
            'weak': verdict != 'confident' and verdict != 'agent', 'verdict': verdict,
            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
-           'choices': plan['choices'], 'ambiguous': plan['ambiguous']}
+           'choices': plan['choices'], 'shown': plan.get('shown') or [],
+           'ambiguous': plan['ambiguous']}
     if ('index' in step or 'step_index' in step or 'chain_id' in step or 'agent' in step):
         row['chain_id'] = str(step.get('chain_id') or '')
         row['step_index'] = int(step.get('step_index') or step.get('index') or 0)
@@ -391,7 +395,8 @@ def _flat_step(query: str, hits, weak=None, cache='miss', memory='none') -> dict
             'affinity_moved': False,
             'weak': verdict != 'confident', 'verdict': verdict,
             'cache': str(cache or 'miss'), 'memory': str(memory or 'none'),
-            'choices': plan['choices'], 'ambiguous': plan['ambiguous']}
+            'choices': plan['choices'], 'shown': plan.get('shown') or [],
+            'ambiguous': plan['ambiguous']}
 
 
 def _plan_of(query: str, hits, verdict: str) -> dict:
@@ -401,21 +406,33 @@ def _plan_of(query: str, hits, verdict: str) -> dict:
         margin, count = tool_find_choices_limits()
         return tool_find_choices_plan(query, hits, verdict=verdict, k=count, margin=margin)
     except Exception:                                       # noqa: BLE001 — a record without choices must still be written
-        return {'choices': [], 'ambiguous': False, 'verdict': verdict}
+        return {'choices': [], 'shown': [], 'ambiguous': False, 'verdict': verdict}
 
 
 def _choices_of(value) -> list:
-    """The record's choices, sanitized: each a name, a description and a run line."""
+    """The record's choices, sanitized: a name, a description, a run line and numeric evidence.
+
+    The numeric fields (`weight`, `confidence`, `perfect_weight`) are kept when the finding
+    counted them: the human hint prints each candidate's own confidence percent and leaves a
+    row without a weight without a bar and a percent. The agent's numbered lines never read
+    these fields, so the additionalContext text stays byte-identical.
+    """
     out = []
     for choice in value if isinstance(value, (list, tuple)) else ():
         if not isinstance(choice, dict):
             continue
-        out.append({'name': str(choice.get('name') or ''),
-                    'label': str(choice.get('label') or choice.get('name') or ''),
-                    'tool': str(choice.get('tool') or choice.get('name') or ''),
-                    'where': str(choice.get('where') or ''),
-                    'summary': str(choice.get('summary') or ''),
-                    'run': str(choice.get('run') or '')})
+        item = {'name': str(choice.get('name') or ''),
+                'label': str(choice.get('label') or choice.get('name') or ''),
+                'tool': str(choice.get('tool') or choice.get('name') or ''),
+                'where': str(choice.get('where') or ''),
+                'summary': str(choice.get('summary') or ''),
+                'run': str(choice.get('run') or '')}
+        for field in ('weight', 'confidence', 'perfect_weight'):
+            try:
+                item[field] = round(float(choice.get(field)), 3)
+            except (TypeError, ValueError):
+                continue
+        out.append(item)
     return out
 
 

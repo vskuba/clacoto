@@ -79,6 +79,7 @@ def test_flat_record_is_one_step_holding_the_query():
                                 'verdict': 'weak',        # the fake top carries no confidence — no reason to trust it
                                 'cache': 'miss', 'memory': 'none',
                                 'choices': [_choice('browser_capture_shot'), _choice('browser_open')],
+                                'shown': [_choice('browser_capture_shot'), _choice('browser_open')],
                                 'ambiguous': False}]
     assert record['choices'] == [_choice('browser_capture_shot'), _choice('browser_open')]
     assert record['saved_recipe'] is None                 # there was no recipe — null, not an empty dict
@@ -167,6 +168,24 @@ def test_weak_band_journals_weak_and_numbered_choices():
     assert step['confidence'] == 74.5
     assert step['verdict'] == 'weak' and step['weak'] is True
     assert step['choices'] and step['choices'][0]['name'] == 'web_drive_eval'
+    assert step['shown'][0]['name'] == 'web_drive_eval'
+    assert step['shown'][0]['weight'] == 25.32 and step['shown'][0]['confidence'] == 74.5
+
+
+def test_confident_search_journals_its_shown_top_and_per_row_evidence():
+    """A confident search has no agent choices but still gives the human hint its top row and numbers."""
+    hits = [{'name': 'web_shot', 'where': 'web_shot.py', 'summary': 'Screenshot a page.',
+             'weight': 18.4, 'confidence': 92.0, 'perfect_weight': 20.0, 'coverage': 1.0}]
+
+    journal.tool_find_journal_flat('take a screenshot of a page', hits)
+
+    step = journal.tool_find_journal_load()[0]['steps'][0]
+    assert step['verdict'] == 'confident'
+    assert step['choices'] == []
+    assert [row['name'] for row in step['shown']] == ['web_shot']
+    assert step['shown'][0]['weight'] == 18.4
+    assert step['shown'][0]['confidence'] == 92.0
+    assert step['shown'][0]['perfect_weight'] == 20.0
 
 
 def test_step_fields_survive_junk():

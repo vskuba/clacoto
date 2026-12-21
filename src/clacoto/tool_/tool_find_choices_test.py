@@ -79,6 +79,45 @@ def test_weak_and_ambiguous_plan_lists_numbered_choices_compactly():
     assert none['choices'] == []
 
 
+def test_plan_keeps_the_human_top_row_and_each_rows_own_evidence():
+    """The human hint gets a shown row for a confident top and each row's own weight and percent."""
+    hits = [
+        {'name': 'first_tool', 'weight': 12.0, 'confidence': 55.0, 'perfect_weight': 21.8,
+         'kind': 'func', 'where': 'src/demo_/first_tool.py', 'summary': 'First.',
+         'run': 'cct demo_.first_tool'},
+        {'name': 'second_tool', 'weight': 8.0, 'confidence': 37.0, 'perfect_weight': 21.6,
+         'kind': 'func', 'where': 'src/demo_/second_tool.py', 'summary': 'Second.',
+         'run': 'cct demo_.second_tool'},
+    ]
+
+    confident = tool_find_choices_plan('demo tool', hits, verdict='confident')
+    assert confident['choices'] == []
+    assert [row['name'] for row in confident['shown']] == ['first_tool']
+    assert confident['shown'][0]['weight'] == 12.0
+    assert confident['shown'][0]['confidence'] == 55.0
+    assert confident['shown'][0]['perfect_weight'] == 21.8
+
+    weak = tool_find_choices_plan('demo tool', hits, verdict='weak')
+    assert weak['shown'] == weak['choices']
+    assert [row['confidence'] for row in weak['shown']] == [55.0, 37.0]
+
+    none = tool_find_choices_plan('demo tool', hits, verdict='none')
+    assert none['choices'] == [] and none['shown'] == []
+
+
+def test_agent_choice_lines_ignore_the_human_evidence_fields():
+    """Weight and percent ride along for the human hint but never change the agent's text."""
+    bare = {'name': 'demo_do', 'label': 'demo_do', 'tool': 'demo_.demo_do',
+            'where': 'src/demo_/demo_do.py', 'summary': 'Demo tool.',
+            'run': 'cct demo_.demo_do'}
+    enriched = {**bare, 'weight': 12.0, 'confidence': 55.0, 'perfect_weight': 21.8}
+
+    assert tool_find_choices_lines([enriched]) == tool_find_choices_lines([bare])
+    assert tool_find_choices_context([enriched]) == tool_find_choices_context([bare])
+    assert 'weight' not in tool_find_choices_context([enriched])
+    assert '55%' not in tool_find_choices_context([enriched])
+
+
 def test_choice_limits_follow_env_over_setting_over_default(env, monkeypatch):
     """The margin and K settings are read through the one setting registry."""
     monkeypatch.setenv('CLACOTO_SEARCH_AMBIGUOUS_MARGIN', '2.0')

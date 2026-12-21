@@ -262,10 +262,10 @@ strongest field, same boosts, full coverage; clamped 0–100) — is compared wi
 `search.found_min_percent` (default 80.0) and `search.weak_min_percent` (default 50.0), over the
 coverage/lead rules `tool_find_score_confidence`. The raw weight grows with query length, so the
 floor is normalized, never absolute. Below the weak floor the search is **not found** (`none`) —
-the hook prints `→ not found ⚠ (closest: <tool> <percent>%)`, never a ✓; in the weak band
-(`weak ≤ confidence < found`, 50–80 by default) it is the yellow `?` and the hook prints the
-numbered choices for the agent to rerank; at or above the found floor the coverage and lead rules
-decide `confident` or `weak`. The hook, the journal, the statistics and outcome memory all read
+the hook prints a `[NOT FOUND]` block with no rows, never FOUND; in the weak band
+(`weak ≤ confidence < found`, 50–80 by default) it is `[NOT SURE]` with candidate rows and the
+numbered choices go to the agent for reranking; at or above the found floor the coverage and lead
+rules decide `confident` or `weak`. The hook, the journal, the statistics and outcome memory all read
 that one verdict, so the owner changes the thresholds on Settings → "Search & memory".
 
 ## 6. Project search: your own modules on top of the shared layer
@@ -727,11 +727,12 @@ the result line: a confident, unambiguous answer lists nothing. Two settings on 
 | `search.choice_link_minutes` | `15` | after `none_fit`, how many minutes the same session stays open to link a later offered run as `used_after_pick` |
 | `search.choice_link_calls` | `5` | how many observed tool calls stay inside that link window |
 
-The weak band (`50 ≤ confidence < 80` by default) is the agent's reranking step: the hook prints
-the numbered choices, never a ✓ or ⚠. A result below the weak floor stays `→ not found ⚠ (closest:
-<tool> <percent>%)` (never a ✓) and lists no choices. The block is compact: one line per choice —
-number, tool/function label, one-line description, and the ready run line (`cct <module>`) —
-followed by one instruction:
+The weak band (`50 ≤ confidence < 80` by default) is the agent's reranking step: the human hint
+shows a `[NOT SURE]` block with candidate rows (never FOUND), while the numbered choices go to the
+agent in `hookSpecificOutput.additionalContext`. A result below the weak floor stays `[NOT FOUND]`
+with no rows and lists no choices. The agent block is compact: one line per choice — number,
+tool/function label, one-line description, and the ready run line (`cct <module>`) — followed by
+one instruction:
 
 ```text
 1. browser_capture_shot — take a page screenshot — run: cct browser_.browser_capture_shot
@@ -809,7 +810,8 @@ there is no parsing of someone else's output by regularities at all; the hook re
   (session number of the console), `cwd`, `kind` (`chain`|`flat`), `query`, `search_id`, `choices`,
   `ambiguous`, `verdict`, `steps` — `text` of the step, `lexical` with raw weight
   `lexical_score` and normalized `confidence` percent (the lexical peak), `choices` (the numbered
-  choices of a weak/ambiguous step) and `ambiguous`, `affinity_moved`, `weak`, `verdict`
+  choices of a weak/ambiguous step), `shown` (the human hint's candidate rows with their own
+  `weight`, `confidence` and `perfect_weight`), `ambiguous`, `affinity_moved`, `weak`, `verdict`
   (`confident`|`weak`|`none` — the verdict of the top hit, `tool_find_confidence` over the same
   confidence the list shows);
   `saved_recipe` — `title` + `similarity`, or `null`. The record is assembled from what the search
@@ -819,22 +821,28 @@ there is no parsing of someone else's output by regularities at all; the hook re
   A step with verdict `none` is also appended to the miss registry — `tool_missing`, §6.7.
 - **Hook shows** (`hooks/claude_hook/claude_hook_recipe_show.py`, `PostToolUse` on Bash): records
   of its own session, fresher than the cursor `~/.cache/claude_recipe_show/cursor-<session>`, in
-  one `systemMessage` field (up to 8 recipes, beyond — `… N more`; a recipe — up to 15 lines, the
-  tail — "…"). Header `Recipe: "query"`, one line per step; for a flat output — one line
-  `Search: "query" → tool ✓ (82%)`; the 📒 line — the found saved recipe. Marks: the final
-  check reads the step's `verdict` — `✓` green, the top hit is **confident** (`tool_find_confidence`:
-  the weight over the floor, and either the query words covered — for a one-word query, whose
-  cover promises nothing, at a 1.1 lead — or at least half the words covered at a 1.5 lead
-  over the runner-up), `?` yellow — **weak**, the agent reranks the numbered choices, `— nothing
-  found` red — **none**; `→ not found ⚠` when a candidate's confidence is below the weak floor,
-  naming the closest tool only as `(closest: tool 41%)`; `→` — the arrow to the choice (orange);
-  `↺` — the step moved by affinity; `(82%)` — the confidence of the top finding. A weak or
-  ambiguous search adds the numbered choices and the instruction (also in
-  `hookSpecificOutput.additionalContext` for the agent, §6.5). The show is one-shot: after the show the cursor at the time of the
-  last shown record; the next call is silent; the exit code is always `0`; its own error — a silent
-  skip. The color is turned off by `CLAUDE_RECIPE_SHOW_COLOR=0`; the color does not get into the
-  journal. The session table that shows the recipes graduated with the session machinery —
-  `docs/ecosystem.md`.
+  one `systemMessage` field (up to 8 recipes, beyond — `… N more`; a block — up to 15 lines, the
+  tail — "…"). One `TOOL SEARCH` block per search step, blank line between blocks; a flat search
+  is one block without the step marker. `TOOL SEARCH` is dim; the label is a filled badge —
+  `[FOUND]` green, `[NOT SURE]` yellow, `[NOT FOUND]` red/orange with no rows under it; the
+  phrase is bold white in quotes. Every candidate row shows its own confidence percent and a
+  ten-cell bar (green for FOUND, yellow for NOT SURE), the tool name in green and the description
+  dim gray, aligned and shortened to the terminal width (`COLUMNS` or a tty size; otherwise
+  about 100 columns) so the row never wraps. A row without a weight has no bar and no percent —
+  the percent is never invented or copied from the top. A chain step carries the dim `step n/N`
+  marker after the title; the 📒 line after the last step is the found saved recipe. The verdict
+  reads the step's `verdict` — `confident` (`tool_find_confidence`: the weight over the floor,
+  and either the query words covered — for a one-word query, whose cover promises nothing, at a
+  1.1 lead — or at least half the words covered at a 1.5 lead over the runner-up), `weak`, or
+  `none`; a numeric confidence below the current weak floor turns the step NOT FOUND and removes
+  its rows. A weak or ambiguous search still sends the numbered choices and the instruction to
+  the agent in `hookSpecificOutput.additionalContext` (§6.5), byte-identically; the human block
+  never prints paths, run commands, or the instruction. `CLAUDE_RECIPE_SHOW_COLOR=0` or a
+  non-empty `NO_COLOR` turns ANSI off and keeps the bracketed labels; every styled segment resets
+  first and after. The show is one-shot: after the show the cursor at the time of the last shown
+  record; the next call is silent; the exit code is always `0`; its own error — a silent skip.
+  The color does not get into the journal. The session table that shows the recipes graduated
+  with the session machinery — `docs/ecosystem.md`.
 
 ⚠ Records are written only by the points that print the result to the human: the `tool_recipe_block_show`
 library (it is called from the library and from the CLI) and the `--map` branch — the journal does

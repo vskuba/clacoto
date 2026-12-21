@@ -96,13 +96,16 @@ def _case_found(shows):
             candidates, key=lambda row: (row[2] is not None, row[3]))
     else:
         query = 'capture a page screenshot'
-        step = {'text': query, 'lexical': 'browser_capture_shot',
-                'confidence': 100.0, 'verdict': 'confident'}
-    line = _search_line(query, step)
-    return _case('found', 'Found ✓ — the top finding clears the confidence floor',
+        step = {'text': query, 'lexical': 'browser_capture_shot', 'lexical_score': 30.0,
+                'confidence': 100.0, 'verdict': 'confident',
+                'shown': [{'name': 'browser_capture_shot', 'summary': '',
+                           'weight': 30.0, 'confidence': 100.0}]}
+    rows = _hook_rows(_flat_record(query, step))
+    return _case('found', 'FOUND — the top finding clears the confidence floor',
                  'PostToolUse:Bash', 'works',
-                 'One line with the chosen tool, a green check and its percent confidence.',
-                 [{'kind': 'out', 'text': line, 'tone': 'good'}],
+                 'A TOOL SEARCH block with the FOUND label, the tool name and its own percent '
+                 'confidence bar.',
+                 rows,
                  note='The found floor is Settings → Search & memory '
                       '(`search.found_min_percent`, default 80).')
 
@@ -125,25 +128,26 @@ def _case_weak(shows):
                 step, query = item, text
     if step is None:
         step = {'text': 'resolve git merge conflict markers', 'lexical': 'confluence_apm',
-                'confidence': 67.0, 'weak': True, 'verdict': 'weak'}
+                'lexical_score': 10.0, 'confidence': 67.0, 'weak': True, 'verdict': 'weak',
+                'shown': [{'name': 'confluence_apm', 'summary': 'Search a knowledge base.',
+                           'weight': 10.0, 'confidence': 67.0}]}
         query = 'resolve git merge conflict markers'
-    line = _search_line(query, step)
-    return _case('weak', 'Weak ? — a candidate, not an answer', 'PostToolUse:Bash', 'works',
-                 'The question mark replaces the check below the found floor; the percent '
-                 'confidence says how close the candidate came.',
-                 [{'kind': 'out', 'text': line, 'tone': 'warn'}],
-                 note='The weak floor is Settings → Search & memory '
+    rows = _hook_rows(_flat_record(query, step))
+    return _case('weak', 'NOT SURE — a candidate, not an answer', 'PostToolUse:Bash', 'works',
+                 'The NOT SURE label replaces FOUND below the found floor; the row keeps its own '
+                 'percent confidence and yellow bar.',
+                 rows, note='The weak floor is Settings → Search & memory '
                       '(`search.weak_min_percent`, default 50).')
 
 
 def _case_not_found():
     step = {'text': 'headless chrome screenshot of a page with console errors',
             'lexical': 'browser_capture_shot', 'confidence': 35.0, 'verdict': 'none'}
-    line = _search_line(step['text'], step)
-    return _case('not-found', 'Not found ⚠ — below the weak floor', 'PostToolUse:Bash', 'works',
-                 'Below the weak floor the line names no tool, only the closest finding and its '
-                 'percent confidence, so the miss is measurable.',
-                 [{'kind': 'out', 'text': line, 'tone': 'bad'}],
+    rows = _hook_rows(_flat_record(step['text'], step))
+    return _case('not-found', 'NOT FOUND — below the weak floor', 'PostToolUse:Bash', 'works',
+                 'Below the weak floor the block is NOT FOUND with no rows under it, so the '
+                 'miss is measurable without offering a candidate.',
+                 rows,
                  note='The floors are set at Settings → Search & memory '
                       '(`search.found_min_percent`, default 80; `search.weak_min_percent`, '
                       'default 50).')
@@ -194,19 +198,21 @@ def _case_chain(shows):
                                              'pull requests',
                    'steps': [
                        {'text': 'ship a feature branch to dev', 'lexical': 'release_land',
-                        'confidence': 91.0, 'verdict': 'confident'},
+                        'lexical_score': 10.0, 'confidence': 91.0, 'verdict': 'confident',
+                        'shown': [{'name': 'release_land', 'summary': '',
+                                   'weight': 10.0, 'confidence': 91.0}]},
                        {'text': 'staging via pull requests', 'lexical': 'jira_api_issue_branches',
-                        'confidence': 61.0, 'verdict': 'weak'}]}
+                        'lexical_score': 10.0, 'confidence': 61.0, 'verdict': 'weak',
+                        'shown': [{'name': 'jira_api_issue_branches', 'summary': '',
+                                   'weight': 10.0, 'confidence': 61.0}]}]}
     query = str(payload.get('query') or '')
-    rows = [{'kind': 'out', 'text': f'Recipe: "{_tool_live_example_clean(query)}"'}]
-    for number, step in enumerate(payload.get('steps') or [], 1):
-        text = str(step.get('text') or '')
-        rows.append({'kind': 'out',
-                     'text': f'{number}. "{_tool_live_example_clean(text)}" '
-                             + _step_parts(_clamped(step))})
-    return _case('chain', 'Multi-step chain — one Recipe with numbered steps', 'PostToolUse:Bash',
-                 'works', 'A task of several actions prints as one numbered recipe, one line '
-                          'per step; run it with `cct tool_.tool_find_steps`.', rows)
+    record = {'kind': 'chain', 'query': query,
+              'steps': [dict(step) for step in payload.get('steps') or []]}
+    rows = _hook_rows(record)
+    return _case('chain', 'Multi-step chain — one block per step', 'PostToolUse:Bash',
+                 'works', 'A task of several actions prints one TOOL SEARCH block per step, '
+                          'each with its own label and row; run it with `cct tool_.tool_find_steps`.',
+                 rows)
 
 
 def _case_source_tags():
@@ -255,17 +261,16 @@ def _case_semantic():
 
 
 def _case_hook_points(search):
-    line = _search_line(str(search.get('query') or 'precheck'), {
+    step = {
+        'text': str(search.get('query') or 'precheck'),
         'lexical': str(search.get('tool') or 'deploy_precheck_main').rsplit('.', 1)[-1],
-        'confidence': search.get('confidence'), 'verdict': search.get('verdict') or 'none'})
-    rows = [
-        {'kind': 'meta', 'text': 'UserPromptSubmit — the prompt is searched before the agent starts'},
-        {'kind': 'out', 'text': line, 'tone': _tone(search.get('verdict'))},
-        {'kind': 'meta', 'text': 'PostToolUse:Bash — after the agent runs cct find'},
-        {'kind': 'out', 'text': line, 'tone': _tone(search.get('verdict'))},
-    ]
+        'confidence': search.get('confidence'), 'verdict': search.get('verdict') or 'none'}
+    rows = [{'kind': 'meta', 'text': 'UserPromptSubmit — the prompt is searched before the agent starts'}]
+    rows.extend(_hook_rows(_flat_record(step['text'], step)))
+    rows.append({'kind': 'meta', 'text': 'PostToolUse:Bash — after the agent runs cct find'})
+    rows.extend(_hook_rows(_flat_record(step['text'], step)))
     return _case('hook-points', 'UserPromptSubmit vs PostToolUse:Bash', 'Hook events', 'partly',
-                 'The same Search line shows at the hook point that saw the search; the Bash '
+                 'The same TOOL SEARCH block shows at the hook point that saw the search; the Bash '
                  'point is live today, the prompt-time point lands with the prompt search.',
                  rows)
 
@@ -417,8 +422,30 @@ def _case(cid, title, tag, state, when, rows, note=''):
             'rows': rows, 'note': note}
 
 
-def _tone(verdict):
-    return {'confident': 'good', 'weak': 'warn', 'none': 'bad'}.get(str(verdict or ''), 'muted')
+def _flat_record(query, step):
+    step = dict(_clamped(step))
+    step.setdefault('text', query)
+    return {'kind': 'flat', 'query': query, 'steps': [step]}
+
+
+def _hook_rows(record):
+    """The human hint's lines from the hook's one shared renderer, with the block's tone."""
+    try:
+        from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_message
+        message = claude_hook_recipe_show_message([record], 0, width=100, color=False)
+    except Exception:                                       # noqa: BLE001 — an old hook must not break the page
+        return [{'kind': 'out',
+                 'text': f'TOOL SEARCH  "{_tool_live_example_clean(record.get("query") or "")}"'}]
+    rows, tone = [], ''
+    for line in message.splitlines():
+        if '[FOUND]' in line:
+            tone = 'good'
+        elif '[NOT SURE]' in line:
+            tone = 'warn'
+        elif '[NOT FOUND]' in line:
+            tone = 'bad'
+        rows.append({'kind': 'out', 'text': line, 'tone': tone})
+    return rows
 
 
 def _clamped(step):
@@ -428,40 +455,3 @@ def _clamped(step):
         stored = 'weak' if copy.get('weak') else 'confident'
     copy['verdict'] = _tool_live_example_verdict(copy.get('confidence'), stored)
     return copy
-
-
-def _step_parts(step):
-    """The step signs in one line, through the hook's own formatter when it knows the miss mark."""
-    try:
-        from claude_hook.claude_hook_recipe_show import (
-            claude_hook_recipe_show_step_parts, NOT_FOUND_TEXT)
-        if NOT_FOUND_TEXT:
-            return ''.join(text for _view, text in claude_hook_recipe_show_step_parts(step))
-    except Exception:                                       # noqa: BLE001 — the installed hook predates the miss mark
-        pass
-    return _step_parts_fallback(step)
-
-
-def _step_parts_fallback(step):
-    lexical = str(step.get('lexical') or '')
-    verdict = str(step.get('verdict') or ('weak' if step.get('weak') else 'confident'))
-    confidence = step.get('confidence')
-    try:
-        percent = f' {float(confidence):.0f}%' if confidence is not None else ''
-    except (TypeError, ValueError):
-        percent = ''
-    if verdict == 'none':
-        if not lexical:
-            return '— nothing found'
-        return f'→ not found ⚠ (closest: {lexical}{percent})'
-    if not lexical:
-        return '— nothing found'
-    final = '✓' if verdict == 'confident' else '?'
-    parts = f'→ {lexical}'
-    if step.get('affinity_moved'):
-        parts += ' ↺'
-    return parts + f' {final}{percent}'
-
-
-def _search_line(query, step):
-    return f'Search: "{_tool_live_example_clean(query)}" ' + _step_parts(_clamped(step))

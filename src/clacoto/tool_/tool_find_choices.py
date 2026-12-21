@@ -107,7 +107,10 @@ def tool_find_choices_plan(query: str, found: list, verdict: str | None = None,
     choices are offered there; the weak band and an ambiguous confident top get the choices.
 
     Returns:
-        dict: `{'choices': [...], 'ambiguous': bool, 'verdict': str}`.
+        dict: `{'choices': [...], 'shown': [...], 'ambiguous': bool, 'verdict': str}`.
+        `choices` is the agent's numbered rerank list (unchanged: only weak or ambiguous);
+        `shown` is the human hint's candidate rows — the same choices when the agent reranks,
+        the top hit alone when the search is confident, and none when it is not found.
     """
     rows = [row for row in (found or [])
             if isinstance(row, dict) and str(row.get('kind') or '') != 'memory']
@@ -121,15 +124,17 @@ def tool_find_choices_plan(query: str, found: list, verdict: str | None = None,
             rows, words=len(tool_find_score_query_groups(str(query or ''))))
     verdict = str(verdict or ('confident' if rows else 'none'))
     if not rows:
-        return {'choices': [], 'ambiguous': False, 'verdict': verdict}
+        return {'choices': [], 'shown': [], 'ambiguous': False, 'verdict': verdict}
     top = _weight_of(rows[0])
     second = _weight_of(rows[1]) if len(rows) > 1 else 0.0
     ambiguous = bool(len(rows) > 1 and top > 0 and second > 0 and top < limit * second)
     if verdict == 'none':
-        return {'choices': [], 'ambiguous': ambiguous, 'verdict': verdict}
+        return {'choices': [], 'shown': [], 'ambiguous': ambiguous, 'verdict': verdict}
     if verdict == 'confident' and not ambiguous:
-        return {'choices': [], 'ambiguous': False, 'verdict': verdict}
-    return {'choices': [_choice_of(row) for row in rows[:count]],
+        return {'choices': [], 'shown': [_choice_of(rows[0])],
+                'ambiguous': False, 'verdict': verdict}
+    choices = [_choice_of(row) for row in rows[:count]]
+    return {'choices': choices, 'shown': list(choices),
             'ambiguous': ambiguous, 'verdict': verdict}
 
 
@@ -487,16 +492,38 @@ def _choice_run_line(record: dict, module: str) -> str:
 
 
 def _choice_of(record: dict) -> dict:
-    """One numbered choice from a finding: name, one-line description, ready run line."""
+    """One numbered choice from a finding: name, description, run line and numeric evidence.
+
+    Search: choice with weight and confidence, candidate evidence fields, choice percent input.
+
+    `weight`, `confidence` and `perfect_weight` ride along when the ranker counted them: the
+    human hint prints each shown candidate's own confidence percent (`tool_find_score_percent`)
+    instead of copying the top's number. A plain handcrafted finding without them keeps the
+    old choice shape — the row then shows no bar and no percent.
+    """
     record = record if isinstance(record, dict) else {}
     module = _choice_module(record)
     name = str(record.get('name') or module or '')
     summary = ' '.join(str(record.get('summary') or '').split())[:160]
     where = str(record.get('where') or '')
     label = f'{where}:{name}' if where and name and record.get('kind') == 'func' else name
-    return {'name': name, 'label': label, 'tool': module or name,
-            'where': where, 'summary': summary,
-            'run': _choice_run_line(record, module)}
+    choice = {'name': name, 'label': label, 'tool': module or name,
+              'where': where, 'summary': summary,
+              'run': _choice_run_line(record, module)}
+    choice.update(_choice_evidence(record))
+    return choice
+
+
+def _choice_evidence(record: dict) -> dict:
+    """The numeric evidence of one finding: `weight`, `confidence` percent, `perfect_weight`."""
+    out = {}
+    for field in ('weight', 'confidence', 'perfect_weight'):
+        try:
+            value = float(record.get(field))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        out[field] = round(value, 3)
+    return out
 
 
 def _weight_of(record: dict) -> float:

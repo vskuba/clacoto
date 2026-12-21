@@ -11,9 +11,13 @@ def test_cases_cover_every_search_display_and_the_agent_rerank():
     cases = {case['id']: case for case in _cases()['cases']}
     assert list(cases) == ['found', 'weak', 'not-found', 'memory', 'chain', 'source-tags',
                            'more', 'by-meaning', 'hook-points', 'gate', 'rerank', 'none-fits']
-    assert _rows(cases['found']) == ['Search: "demo query" → demo_tool ✓ (100%)']
-    assert _rows(cases['weak']) == ['Search: "legacy query" → legacy_tool ? (67%)']
-    assert '→ not found ⚠ (closest: other_tool 10%)' in _rows(cases['chain'])[2]
+    assert _rows(cases['found']) == ['TOOL SEARCH  [FOUND]  "demo query"',
+                                     '  ██████████  100%  demo_tool']
+    assert _rows(cases['weak']) == ['TOOL SEARCH  [NOT SURE]  "legacy query"',
+                                    '  ██████▌░░░  67%  legacy_tool']
+    assert _rows(cases['not-found']) == [
+        'TOOL SEARCH  [NOT FOUND]  "headless chrome screenshot of a page with console errors"']
+    assert _rows(cases['chain'])[-1] == 'TOOL SEARCH  step 2/2  [NOT FOUND]  "do b"'
     assert _rows(cases['more']) == ['  9 more — `--all`']
     assert 'Settings → Search & memory' in cases['not-found']['note']
     assert cases['rerank']['state'] == 'works'
@@ -92,7 +96,8 @@ def _journal():
         {'t': 1100.0, 'kind': 'find.show', 'session': 'card-a', 'origin': 'dsh-subagent',
          'payload': {'kind': 'flat', 'query': 'legacy query', 'memory': 'none',
                      'steps': [{'text': 'legacy query', 'lexical': 'legacy_tool',
-                                'confidence': 67.0, 'weak': True, 'verdict': 'weak'}]}},
+                                'lexical_score': 10.0, 'confidence': 67.0,
+                                'weak': True, 'verdict': 'weak'}]}},
         {'t': 1150.0, 'kind': 'find.choice', 'session': 'card-a', 'origin': 'dsh-subagent',
          'payload': {'search_id': 's1', 'query': 'demo query', 'outcome': 'none_fit'}},
         {'t': 1200.0, 'kind': 'find.show', 'session': 'card-a', 'origin': 'dsh-subagent',
