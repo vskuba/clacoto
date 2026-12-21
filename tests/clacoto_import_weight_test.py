@@ -57,8 +57,11 @@ os.environ.setdefault('PYDANTIC_DISABLE_PLUGINS', '1')
 os.environ.setdefault('OPENCV_OPENCL_RUNTIME', 'disabled')
 
 repo = sys.argv[1]
-sys.path.insert(0, repo)
-import clacoto_tools.path  # lays out the layers
+# The core is a plain src-layout package: the checkout root no longer carries a
+# `clacoto_path.py` shim that lays the floors out on import, so name the floor explicitly.
+# The tools bootstrap comes from the installed distribution.
+sys.path.insert(0, os.path.join(repo, 'src'))
+import clacoto_tools.path  # noqa: F401 — the tools bootstrap; the base root is explicit
 
 base = Path(repo) / 'src' / 'clacoto'
 names = sorted(entry.name for entry in base.iterdir()
@@ -137,7 +140,7 @@ def test_no_module_top_heavy_imports_in_source():
     bases = [REPO / one for one in ('src', 'tests', 'hooks', 'scripts', 'bin')]
     files = [path for base in bases if base.exists()
              for path in sorted(base.rglob('*.py')) if '__pycache__' not in path.parts]
-    files += [REPO / one for one in ('conftest.py', 'sitecustomize.py', 'clacoto_tools.path.py', 'setup.py')
+    files += [REPO / one for one in ('conftest.py', 'sitecustomize.py', 'setup.py')
               if (REPO / one).exists()]
     for path in files:
         visitor = _ModuleTopImports(libs)
