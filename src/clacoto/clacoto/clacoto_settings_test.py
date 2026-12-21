@@ -11,7 +11,7 @@ from clacoto.clacoto import clacoto_settings
 from clacoto.clacoto.clacoto_settings import (clacoto_settings_reset, clacoto_settings_set,
                                               clacoto_settings_state)
 from clacoto_tools.config_ import config_setting as cs
-from clacoto_tools.config_.config_setting import config_setting_get
+from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 
 
 def test_a_stored_change_writes_one_setting_set_event(tmp_path, monkeypatch):
@@ -64,6 +64,30 @@ def test_a_journal_that_cannot_be_written_never_cancels_the_save(tmp_path, monke
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
     assert clacoto_settings_set({'report.refresh_s': 1200}, who='cli', env={})['ok']
     assert config_setting_get('report.refresh_s', env={}) == 1200
+
+
+def test_creation_threshold_below_three_is_clamped_on_read_and_refused_on_save(tmp_path, monkeypatch):
+    """A stored threshold 2 reads as 3 with a warning; the dashboard save refuses it."""
+    journal = _scratch(tmp_path, monkeypatch)
+    assert config_setting_set({'loop.create_min_occurrences': 2})['ok']
+    state = clacoto_settings_state(env={})
+    row = state['rows']['loop.create_min_occurrences']
+    assert row['value'] == 3 and row['bounds'][0] == 3
+    assert row['clamped_from'] == 2
+    assert 'below the minimum 3' in row['warning']
+    assert 'clamped to 3' in row['warning']
+    before = len(_events(journal))
+    for bad in (2, 1, 2.5, '2'):
+        refused = clacoto_settings_set({'loop.create_min_occurrences': bad},
+                                       who='dashboard', env={})
+        assert refused['ok'] is False, bad
+        assert refused['errors'].get('loop.create_min_occurrences'), bad
+        assert refused.get('conflict') is not True
+    assert len(_events(journal)) == before
+    saved = clacoto_settings_set({'loop.create_min_occurrences': 7},
+                                 who='dashboard', env={})
+    assert saved['ok'] is True and saved['changed']
+    assert config_setting_get('loop.create_min_occurrences', env={}) == 7
 
 
 def test_the_state_narrows_by_tab_for_the_page(tmp_path, monkeypatch):

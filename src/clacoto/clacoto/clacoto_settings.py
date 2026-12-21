@@ -40,7 +40,7 @@ def clacoto_settings_state(tab: str = '', env=None) -> dict:
         `meta`…, `tabs`, `orphaned`); `tab` narrows the rows to one page tab. Reads — no
         event, no write; the etag rides along for the save that follows.
     """
-    state = config_setting_state(env=env)
+    state = _clacoto_settings_threshold_clamp(config_setting_state(env=env))
     if tab:
         state = dict(state, rows={key: row for key, row in state['rows'].items()
                                   if row['tab'] == str(tab)})
@@ -64,7 +64,15 @@ def clacoto_settings_set(changes, who: str = '', etag: str = '', env=None) -> di
         `changed` lists what actually moved, and each of those got one `setting.set` event.
     """
     from clacoto_tools.config_.config_setting import config_setting_set  # noqa: PLC0415 — the store
+    error = _clacoto_settings_threshold_error(changes)
+    if error:
+        state = _clacoto_settings_threshold_clamp(config_setting_state(env=env))
+        return {'ok': False, 'errors': error, 'conflict': False, 'changed': [],
+                'state': state['rows'], 'etag': state.get('etag', '')}
     answer = config_setting_set(changes, who=who, etag=etag, env=env)
+    if isinstance(answer, dict) and isinstance(answer.get('state'), dict):
+        answer['state'] = _clacoto_settings_threshold_clamp(
+            {'rows': answer['state']})['rows']
     _clacoto_settings_journal(answer.get('changed') or [], who)
     return answer
 
@@ -75,6 +83,64 @@ def clacoto_settings_reset(key: str, who: str = '', etag: str = '', env=None) ->
     Search: reset a setting public api, restore default setting journal.
     """
     return clacoto_settings_set({key: None}, who=who, etag=etag, env=env)
+
+
+def _clacoto_settings_threshold_values():
+    """The threshold row's key, floor and normalizer from the base creation hook module."""
+    from clacoto.tool_.tool_loop_creation import (  # noqa: PLC0415 — lazy, avoids import cycles
+        TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR, TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING,
+        tool_loop_creation_threshold)
+    return (TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING,
+            TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR, tool_loop_creation_threshold)
+
+
+def _clacoto_settings_threshold_clamp(state: dict) -> dict:
+    """Clamp a stored creation threshold below 3 to 3, attach its warning and widen bounds."""
+    try:
+        key, floor, threshold = _clacoto_settings_threshold_values()
+    except Exception:                                  # noqa: BLE001 — a tools-only checkout
+        return state
+    rows = state.get('rows') if isinstance(state, dict) else None
+    row = rows.get(key) if isinstance(rows, dict) else None
+    if not isinstance(row, dict):
+        return state
+    bounds = row.get('bounds')
+    if isinstance(bounds, (list, tuple)) and len(bounds) == 2:
+        row['bounds'] = [max(floor, int(bounds[0])), bounds[1]]
+    value = row.get('value')
+    if value is None:
+        return state
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return state
+    if number < floor:
+        row['clamped_from'] = value
+        row['warning'] = threshold(value)['warning']
+        row['value'] = floor
+    return state
+
+
+def _clacoto_settings_threshold_error(changes) -> dict:
+    """The threshold values the dashboard must refuse before the store sees them."""
+    if not isinstance(changes, dict):
+        return {}
+    try:
+        key, floor, _threshold = _clacoto_settings_threshold_values()
+    except Exception:                                  # noqa: BLE001 — a tools-only checkout
+        return {}
+    if key not in changes or changes.get(key) is None:
+        return {}
+    value = changes.get(key)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return {}
+    if number != int(number):
+        return {key: f'{key}: a whole number is required, got {value!r}'}
+    if number < floor:
+        return {key: f'{key}: at least {floor} is required, got {value!r}'}
+    return {}
 
 
 def _clacoto_settings_journal(changed, who: str) -> None:

@@ -314,12 +314,18 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     note_run = sb.cct('find', '--note', 'export the weekly sales chart to png', note, now=DAY1 + 20 * 60)
     assert note_run.returncode == 0, note_run.stderr
     assert 'Trusted record written' in note_run.stdout
-    sb.settings({'loop.create_min_occurrences': 2, 'loop.create_min_sessions': 1,
+    # Two more misses lift the grommet candidate to the minimum threshold of 3; the trusted
+    # chart memory stays at its trusted count of 2 until it repeats.
+    for offset in (21, 23):
+        extra_miss = sb.cct('find', 'grommet saddle tally test',
+                            now=DAY1 + offset * 60, session='s1')
+        assert extra_miss.returncode == 0, extra_miss.stderr
+    sb.settings({'loop.create_min_occurrences': 3, 'loop.create_min_sessions': 1,
                  'loop.create_min_days': 1, 'loop.min_weight': 0.0})
     universal_probe = sb.hook(
         'gate/claude_hook_gate_loop.py',
         {'hook_event_name': 'Stop', 'session_id': 'u1', 'cwd': str(sb.project)},
-        DAY1 + 22 * 60, 'u1')
+        DAY1 + 25 * 60, 'u1')
     assert universal_probe.returncode == 2, universal_probe.stderr
     assert 'project tool candidate' in universal_probe.stderr
     assert 'create a project tool for' in universal_probe.stderr
@@ -360,8 +366,9 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     target = next(d for d in creates
                   if (d.get('suggest') or {}).get('place') == '.clacoto/tools/grommet_/grommet_saddle_tally.py')
     assert target['suggest']['scope'] == 'project'
-    # The initial weak find and the three retro paraphrases fold into one candidate.
-    assert target['occurrences'] == 4 and target['sessions'] == 2 and target['days'] == 2
+    # The initial weak find, its two extra misses and the three retro paraphrases fold into
+    # one candidate.
+    assert target['occurrences'] == 6 and target['sessions'] == 2 and target['days'] == 2
     assert target['projects'] == 1 and target['weight'] >= 1.0
     assert report['scope'] == 'project' and report['archive_days'] == 30
     # The chart candidate collapses to a project tool in ordinary mode; nothing universal is offered.
@@ -406,8 +413,8 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     assert len(asks['p1']['asks']) == 1 and asks['p1']['decisions'] == [target['id']]
 
-    # Auto mode turns the project prompt into a direct creation instruction; universal scope
-    # never becomes automatic.
+    # Auto mode turns the project prompt into a direct creation instruction; the universal
+    # switch stays ask by default, so project auto never auto-creates a universal tool.
     sb.settings({'loop.create_mode': 'auto'})
     auto = sb.hook('gate/claude_hook_gate_loop.py',
                    {'hook_event_name': 'Stop', 'session_id': 'a1', 'cwd': str(sb.project)},
@@ -416,9 +423,9 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     auto_reason = auto.stderr
     assert 'create a project tool for grommet_saddle_tally directly, without asking' in auto_reason
     assert 'Create the project tool directly' in auto_reason
+    assert 'commit in the project checkout' in auto_reason
     assert 'yes / later / never' not in auto_reason
-    assert 'Universal (layer) tools are never created automatically' in auto_reason
-    sb.settings({'loop.create_mode': 'ask'})
+    assert 'Project mode does not create universal (layer) tools' in auto_reason
 
     # The throttle settings: interval, daily cap, minimum weight, quiet hours.
     interval = {'hook_event_name': 'Stop', 'session_id': 'i1', 'cwd': str(sb.project)}
@@ -445,11 +452,13 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     assert 'w1' not in asks and 'q1' not in asks
 
-    # 7. A fake subagent follows the ready task and writes + commits the project tool.
+    # 7. Auto mode needs no human step: the fake subagent follows the direct auto task and
+    #    writes + commits the project tool without an ask.
     made = subprocess.run([PYTHON, str(sb.tool_agent)], cwd=str(sb.project),
-                          input=reason, env=sb.env(DAY2 + 16 * 60), text=True,
+                          input=auto_reason, env=sb.env(DAY2 + 16 * 60), text=True,
                           capture_output=True, timeout=60)
     assert made.returncode == 0, made.stderr
+    sb.settings({'loop.create_mode': 'ask'})
     tool_path = sb.project / '.clacoto' / 'tools' / 'grommet_' / 'grommet_saddle_tally.py'
     assert tool_path.is_file()
     assert 'Search: grommet saddle tally' in tool_path.read_text(encoding='utf-8')
@@ -618,6 +627,29 @@ def test_dsh_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_pat
     assert day_bucket['records'] == 3, retro_section['data']
 
 
+def test_threshold_seven_waits_for_the_seventh_miss(tmp_path, monkeypatch):
+    """Threshold 7: six misses do not hook; the seventh miss triggers the creation hook."""
+    sb = Sandbox(tmp_path / 'threshold-seven')
+    sb.audit_env(monkeypatch)
+    sb.settings({'search.found_min_percent': 60.0,
+                 'loop.create_min_occurrences': 7, 'loop.create_min_sessions': 1,
+                 'loop.create_min_days': 1, 'loop.min_weight': 0.0})
+    for index in range(6):
+        miss = sb.cct('find', 'grommet saddle tally test', now=DAY1 + index * 60, session='s1')
+        assert miss.returncode == 0, miss.stderr
+    early = sb.hook('gate/claude_hook_gate_loop.py',
+                    {'hook_event_name': 'Stop', 'session_id': 't6', 'cwd': str(sb.project)},
+                    DAY1 + 10 * 60, 't6')
+    assert early.returncode == 0, early.stderr
+    seventh = sb.cct('find', 'grommet saddle tally test', now=DAY1 + 11 * 60, session='s1')
+    assert seventh.returncode == 0, seventh.stderr
+    late = sb.hook('gate/claude_hook_gate_loop.py',
+                   {'hook_event_name': 'Stop', 'session_id': 't7', 'cwd': str(sb.project)},
+                   DAY1 + 12 * 60, 't7')
+    assert late.returncode == 2, late.stderr
+    assert '1 project tool candidate ready' in late.stderr
+
+
 def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypatch):
     """Maintainer mode: a universal-shaped need is offered as a universal tool in the checkout."""
     sb = Sandbox(tmp_path / 'maintainer')
@@ -628,10 +660,18 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
     (checkout / '.git').mkdir(parents=True)
     (checkout / 'universal_tools.json').write_text('{"marker": true}', encoding='utf-8')
     sb.settings({'loop.universal_checkout': str(checkout),
-                 'loop.create_min_occurrences': 2, 'loop.create_min_sessions': 1,
+                 'loop.create_min_occurrences': 3, 'loop.create_min_sessions': 1,
                  'loop.create_min_days': 1, 'loop.min_weight': 0.0})
 
-    # A universal-shaped need: a generic look that is not project-tied.
+    # A universal-shaped need: a generic look that is not project-tied. The drafted intent
+    # already repeated twice, and the human note confirms it as the third occurrence.
+    from clacoto.tool_.outcome.outcome_base import outcome_base_intent_id as outcome_intent_id
+    intent = outcome_intent_id('export the weekly sales chart to png')
+    local = sb.project / '.clacoto' / 'memory' / 'local' / f'{intent}.json'
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text(json.dumps({
+        'intent': intent, 'query': 'export the weekly sales chart to png',
+        'repeats': 3, 'worked': True, 'final': True, 't': DAY1}), encoding='utf-8')
     layer_file = WORKTREE / 'src' / 'clacoto' / 'clacoto' / 'clacoto_retro.py'
     note = ('Outcome: Export the weekly sales chart to PNG\n'
             'Kind: own-code\n'
@@ -655,6 +695,24 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
     assert 'universal tool candidate' in reason
     assert str(checkout) in reason
     assert 'create a universal tool' in reason
+    assert 'yes / later / never' in reason
+    assert 'never push or publish' in reason
+
+    # Universal auto is its own switch: direct creation in the checkout, commit, and no publish.
+    sb.settings({'loop.universal_create_mode': 'auto'})
+    direct = sb.hook('gate/claude_hook_gate_loop.py',
+                     {'hook_event_name': 'Stop', 'session_id': 'm-auto', 'cwd': str(sb.project)},
+                     DAY1 + 100, 'm-auto')
+    assert direct.returncode == 2
+    direct_reason = direct.stderr
+    assert 'create a universal tool' in direct_reason
+    assert 'directly, without asking' in direct_reason
+    assert 'Create the universal (layer) tool directly' in direct_reason
+    assert 'commit in the universal-tools checkout on a new branch' in direct_reason
+    assert 'Never push or publish' in direct_reason
+    assert 'publishing the public repository stays a manual step' in direct_reason
+    assert 'yes / later / never' not in direct_reason
+    sb.settings({'loop.universal_create_mode': 'ask'})
 
     # An invalid checkout path warns once and stays project-only.
     sb.settings({'loop.universal_checkout': str(tmp_path / 'not-a-checkout')})

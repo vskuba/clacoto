@@ -1,8 +1,9 @@
-# Creation hook — offer matured tools and create project tools directly
+# Creation hook — offer matured tools and create them directly
 
 > The Stop gate that offers matured CREATE decisions at a turn end, at most hourly.
 > `loop.create_mode` chooses whether a project candidate asks the user or tells the agent to
-> create it directly; universal (layer) candidates always ask the user first.
+> create it directly; `loop.universal_create_mode` does the same for a universal (layer)
+> candidate in maintainer mode. Both default to `ask`.
 
 ## 1. What the gate offers
 
@@ -17,14 +18,18 @@ rather than blocking it.
 
 ## 2. Ask versus auto
 
-| `loop.create_mode` | Project candidate | Universal (layer) candidate |
-|--------------------|-------------------|-----------------------------|
-| `ask` (default) | asks `yes / later / never` and hands the tool-new task | asks `yes / later / never` and names the checkout |
-| `auto` | tells the agent to create the project tool directly with the tool-new skill (tool + test + lint + probe), then report after | still asks the user first and waits for yes |
+| Setting | Scope | `ask` (default) | `auto` |
+|---------|-------|-----------------|--------|
+| `loop.create_mode` | Project candidate | asks `yes / later / never` and hands the tool-new task | tells the agent to create the project tool directly with the tool-new skill (tool + test + lint + probe, commit in the project checkout), then report after |
+| `loop.universal_create_mode` | Universal (layer) candidate | asks `yes / later / never` and names the checkout | tells the agent to create the universal tool directly in the universal-tools checkout with the tool-new skill (tool + test + lint + probe, commit in that checkout), then report after |
 
-Universal tools are never auto-created: `auto` is a project-scope permission only, and the hook
-text says so in both branches. Project creation still follows the same tool pattern, test, lint
-and probe checks; a commit still needs the user's consent.
+The two settings are independent: project auto never turns universal candidates into auto
+creation, and universal auto never changes project candidates. Both switches live in **Settings →
+Tools**; the universal switch is visible only in maintainer mode (`loop.universal_checkout` set).
+
+Universal auto never pushes or publishes. It commits to the maintainer checkout; publishing the
+public repository stays a manual step. Project creation follows the same tool pattern, test, lint
+and probe checks. The hook only offers, and the agent follows the tool-new rules.
 
 ## 3. Throttle and maturity
 
@@ -35,23 +40,36 @@ need `loop.min_weight` and the create maturity thresholds (`loop.create_min_occu
 `loop.create_min_sessions`, `loop.create_min_days`); universal candidates use their own thresholds
 when set, otherwise they follow the create thresholds.
 
+The creation threshold is a whole number with a minimum of 3 and a default of 3. The dashboard
+rejects values below 3 and renders a number input with `min=3`. A value below 3 found in
+`settings.json` (for example after a manual edit) is clamped to 3 by the base when read, with a
+warning shown in the hook reason and in the settings row state.
+
 The state lives at `~/.cache/clacoto/usage/loop-asks.json` under a lock, keyed by session; it
 keeps the last prompt time, recent prompt stamps and the decision ids already offered.
 
 ## Rakes
 
 1. **A hook that cannot compute must not hold the turn** — every failure path answers `{}`
-2. **Auto must not leak to universal scope** — a universal candidate in auto mode still asks
-3. **The throttle state is per project session and outside the repository** — a temporary HOME
+2. **The two modes are independent** — project auto does not auto-create universal tools, and
+   universal auto does not auto-create project tools
+3. **Universal auto never pushes or publishes** — it commits in the maintainer checkout; the
+   public repository is published by a human
+4. **The throttle state is per project session and outside the repository** — a temporary HOME
    redirects it, and no project file changes on a prompt
-4. **A failed state write releases the turn** — a shout without memory would repeat forever
-5. **The hook only offers** — the agent follows the tool-new rules, including commit consent
+5. **A failed state write releases the turn** — a shout without memory would repeat forever
+6. **The hook only offers** — the agent follows the tool-new rules
+7. **The threshold floor is 3** — the dashboard refuses lower values; a lower stored value is
+   clamped to 3 with a warning
 
 ## How to check
 
 ```bash
-python3 -m pytest src/clacoto/tool_/tool_loop_creation_test.py -q
+python -m pytest src/clacoto/tool_/tool_loop_creation_test.py tests/tool_loop_e2e_test.py -q
 ```
 
 Set `loop.create_mode=auto` for a project candidate and expect a direct create instruction; point
-the same session at a universal candidate and expect the `yes / later / never` question.
+the same session at a universal candidate and expect the `yes / later / never` question unless
+`loop.universal_create_mode=auto`, which produces the direct universal instruction naming the
+checkout and saying it never pushes or publishes. Set `loop.create_min_occurrences=7` and verify
+six misses produce no hook while the seventh does.

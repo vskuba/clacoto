@@ -8,11 +8,13 @@ A Stop hook runs this at a turn end, never mid-task. It is throttled per project
 and offers matured CREATE decisions. For a public user (no `loop.universal_checkout`) only PROJECT
 candidates are offered. In maintainer mode a matured UNIVERSAL candidate is also offered — that
 prompt names the universal-tools checkout and the agent works there on a new branch.
-`loop.create_mode` decides how a PROJECT candidate is put to the agent: `ask` (default) asks
-yes / later / never, while `auto` tells it to create the project tool directly with the tool-new
-skill (tool + test + lint + probe) and report after. UNIVERSAL (layer) candidates are never
-auto-created: even in `auto` they always ask the user first. The hook only offers, the agent
-follows its own rules.
+`loop.create_mode` decides how a PROJECT candidate is put to the agent, and
+`loop.universal_create_mode` decides the same for a UNIVERSAL candidate (both ask by default):
+`ask` asks yes / later / never, while `auto` tells the agent to create the tool directly with the
+tool-new skill (tool + test + lint + probe, commit in that checkout) and report after. Universal
+auto commits in the maintainer checkout only and never pushes or publishes; publishing the public
+repository stays a manual step. The creation threshold is at least 3: a stored value below 3 is
+clamped to 3 with a warning. The hook only offers, the agent follows its own rules.
 """
 import fcntl
 import json
@@ -42,13 +44,19 @@ TOOL_LOOP_ASK_HISTORY = 50
 TOOL_LOOP_CREATE_MODE_SETTING = 'loop.create_mode'
 TOOL_LOOP_CREATE_MODE_DEFAULT = 'ask'
 TOOL_LOOP_CREATE_MODE_CHOICES = ('ask', 'auto')
+TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING = 'loop.universal_create_mode'
+TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT = 'ask'
+TOOL_LOOP_UNIVERSAL_CREATE_MODE_CHOICES = ('ask', 'auto')
+TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING = 'loop.create_min_occurrences'
+TOOL_LOOP_CREATE_MIN_OCCURRENCES_DEFAULT = 3
+TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR = 3
 
 
 def tool_loop_creation_settings_registration() -> dict:
-    """The core entry point's `loop.create_mode` row for the settings registry.
+    """The core entry point's creation hook settings rows for the settings registry.
 
     Search: creation hook settings registration, loop create_mode row, automatic project tools
-    setting, settings extension contract.
+    setting, universal automatic tools setting, settings extension contract.
     """
     return {
         'contract': 1,
@@ -59,14 +67,56 @@ def tool_loop_creation_settings_registration() -> dict:
             'default': TOOL_LOOP_CREATE_MODE_DEFAULT,
             'choices': list(TOOL_LOOP_CREATE_MODE_CHOICES),
             'help': 'In auto, the creation hook tells the agent to create matured project tools '
-                    'directly and report after; universal (layer) tools still always ask the '
-                    'user first.',
+                    'directly (tool + test + lint + probe, commit in the project checkout) and '
+                    'report after. Universal (layer) tools have their own switch in maintainer '
+                    'mode.',
             'tab': 'retro',
             'group': 'creation',
             'order': 21,
             'owner': 'tool_/tool_loop_creation.py',
+        }, {
+            'key': TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING,
+            'label': 'Create universal tools automatically, without asking',
+            'kind': 'enum',
+            'default': TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT,
+            'choices': list(TOOL_LOOP_UNIVERSAL_CREATE_MODE_CHOICES),
+            'help': 'Maintainer mode only (shown when loop.universal_checkout is set). In auto, '
+                    'the creation hook tells the agent to create matured universal (layer) tools '
+                    'directly in the universal-tools checkout (tool + test + lint + probe, commit '
+                    'in that checkout) and report after. It never pushes or publishes — '
+                    'publishing the public repository stays a manual step.',
+            'tab': 'retro',
+            'group': 'creation',
+            'order': 125,
+            'owner': 'tool_/tool_loop_creation.py',
         }],
     }
+
+
+def tool_loop_creation_threshold(value=None) -> dict:
+    """Normalize the creation threshold to a whole number of at least 3, with a warning.
+
+    Search: creation threshold minimum, read loop create_min_occurrences, clamp threshold.
+    """
+    if value is None:
+        value = config_setting_get(TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING,
+                                   default=TOOL_LOOP_CREATE_MIN_OCCURRENCES_DEFAULT)
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return {
+            'value': TOOL_LOOP_CREATE_MIN_OCCURRENCES_DEFAULT,
+            'warning': (f'{TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING}={value!r} is not a whole '
+                        f'number; using {TOOL_LOOP_CREATE_MIN_OCCURRENCES_DEFAULT}'),
+        }
+    if number < TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR:
+        return {
+            'value': TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR,
+            'warning': (f'{TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING}={number} is below the '
+                        f'minimum {TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR}; clamped to '
+                        f'{TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR}'),
+        }
+    return {'value': number, 'warning': ''}
 
 
 def tool_loop_creation_nudge(event: dict) -> dict:
@@ -112,6 +162,9 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         min_weight = float(config_setting_get('loop.min_weight', default=1.0))
         mode = tool_loop_universal_mode()
         create_mode = _tool_loop_creation_mode()
+        universal_mode = _tool_loop_universal_create_mode()
+        threshold = tool_loop_creation_threshold()
+        threshold_warning = threshold['warning']
         universal_active = bool(mode['enabled'] and mode['valid'])
         checkout = mode['checkout']
         candidates = []
@@ -121,9 +174,11 @@ def tool_loop_creation_nudge(event: dict) -> dict:
             suggest = decision.get('suggest') or {}
             scope = str(suggest.get('scope') or '')
             if scope == 'project':
-                matured = config_retro_matured_create(decision)
+                matured = (config_retro_matured_create(decision) if not threshold_warning
+                           else _tool_loop_creation_matured_project(decision, threshold['value']))
             elif scope == 'universal' and universal_active:
-                matured = config_retro_matured_universal(decision)
+                matured = (config_retro_matured_universal(decision) if not threshold_warning
+                           else _tool_loop_creation_matured_universal(decision, threshold['value']))
             else:
                 continue
             if suggest.get('name') and matured and float(decision.get('weight') or 0) >= min_weight:
@@ -135,30 +190,42 @@ def tool_loop_creation_nudge(event: dict) -> dict:
         name = str((top.get('suggest') or {}).get('name') or top.get('key') or 'a new tool')
         count = len(candidates)
         plural = 's' if count != 1 else ''
-        if top_scope == 'universal':
+        if top_scope == 'universal' and universal_mode == 'auto':
+            question = (f'{count} universal tool candidate{plural} ready — create a universal '
+                        f'tool {name} in {checkout} directly, without asking')
+            instruction = ('Create the universal (layer) tool directly — do not ask the user '
+                           'first. Follow the tool-new skill (the same tool pattern: tool + '
+                           'test + lint + probe, commit in the universal-tools checkout on a new '
+                           'branch) and report after. Never push or publish — publishing the '
+                           'public repository stays a manual step. Use this task:')
+        elif top_scope == 'universal':
             question = (f'{count} universal tool candidate{plural} ready — create a universal '
                         f'tool {name} in {checkout}? yes / later / never')
-            instruction = ('Universal (layer) tools are never created automatically — ask the '
-                           'user first, even when loop.create_mode is auto. On yes, follow the '
-                           'tool-new skill (tool + test + lint + found-check) in the '
-                           'universal-tools checkout, on a new branch there, and use this task:')
+            instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + test + '
+                           'lint + probe, commit in the universal-tools checkout on a new branch); '
+                           'never push or publish — publishing the public repository stays a '
+                           'manual step; report after. Use this task:')
         elif create_mode == 'auto':
             question = (f'{count} project tool candidate{plural} ready — create a project tool '
                         f'for {name} directly, without asking')
             instruction = ('Create the project tool directly — do not ask the user first. Follow '
                            'the tool-new skill (the same tool pattern: tool + test + lint + '
-                           'probe, commit only with the user\'s consent) and report after. '
-                           'Universal (layer) tools are never created automatically — they still '
-                           'need the user\'s yes. Use this task:')
+                           'probe, commit in the project checkout) and report after. Project '
+                           'mode does not create universal (layer) tools; they follow their own '
+                           'setting. Use this task:')
         else:
             question = (f'{count} project tool candidate{plural} ready — create a project tool '
                         f'for {name}? yes / later / never')
             instruction = ('Ask the user first. On yes, follow the tool-new skill (tool + test + '
                            'lint + found-check, commit only with the user\'s consent) and use '
                            'this task:')
-        reason = question + '\n' + instruction + '\n\n' + tool_usage_decisions_task(top)
+        warning_parts = []
         if mode['enabled'] and not mode['valid']:
-            reason = mode['warning'] + '\n\n' + reason
+            warning_parts.append(mode['warning'])
+        if threshold_warning:
+            warning_parts.append(threshold_warning)
+        reason = '\n\n'.join(warning_parts + [question + '\n' + instruction + '\n\n'
+                                                + tool_usage_decisions_task(top)])
         asks.append(now)
         state[session] = {'last_t': now, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
                           'decisions': [d.get('id') for d in candidates[:5]]}
@@ -177,6 +244,44 @@ def _tool_loop_creation_mode() -> str:
                                   default=TOOL_LOOP_CREATE_MODE_DEFAULT)
                or TOOL_LOOP_CREATE_MODE_DEFAULT).strip().lower()
     return 'auto' if mode == 'auto' else 'ask'
+
+
+def _tool_loop_universal_create_mode() -> str:
+    """The universal creation mode, `ask` or `auto`; an unknown value falls back to `ask`.
+
+    Search: read universal creation mode setting, auto create universal tools.
+    """
+    mode = str(config_setting_get(TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING,
+                                  default=TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT)
+               or TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT).strip().lower()
+    return 'auto' if mode == 'auto' else 'ask'
+
+
+def _tool_loop_creation_matured_project(decision: dict, min_occurrences: int) -> bool:
+    """Project maturity with an already-normalized occurrence threshold."""
+    occurrences = int(decision.get('occurrences') or 0)
+    sessions = int(decision.get('sessions') or 0)
+    days = int(decision.get('days') or 0)
+    min_sessions = int(config_setting_get('loop.create_min_sessions', default=2))
+    min_days = int(config_setting_get('loop.create_min_days', default=2))
+    return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
+
+
+def _tool_loop_creation_matured_universal(decision: dict, min_occurrences: int) -> bool:
+    """Universal maturity with the create fallback clamped to the minimum threshold."""
+    occurrences = int(decision.get('occurrences') or 0)
+    sessions = int(decision.get('sessions') or 0)
+    days = int(decision.get('days') or 0)
+    universal_min = int(config_setting_get('loop.universal_min_occurrences', default=0))
+    if universal_min > 0:
+        min_occurrences = universal_min
+    min_sessions = int(config_setting_get('loop.universal_min_sessions', default=0))
+    if min_sessions <= 0:
+        min_sessions = int(config_setting_get('loop.create_min_sessions', default=2))
+    min_days = int(config_setting_get('loop.universal_min_days', default=0))
+    if min_days <= 0:
+        min_days = int(config_setting_get('loop.create_min_days', default=2))
+    return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
 
 
 def _tool_loop_ask_state_path() -> Path:

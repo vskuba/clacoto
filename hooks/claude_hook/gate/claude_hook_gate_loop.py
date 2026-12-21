@@ -1,14 +1,16 @@
 """Stop hook: offer matured tool candidates at a turn end, at most hourly.
 
 Search: creation hook Stop gate, project tool candidate ask, universal tool candidate ask,
-automatic project tool creation, tool-new nudge hook.
+automatic project tool creation, universal automatic tool creation, tool-new nudge hook.
 
 The work is `tool_loop_creation_nudge` (settings-driven, failure-soft); this module is the thin
 hook floor and the `HOOK` card. It blocks the stop with a short yes / later / never question, or
-in `loop.create_mode=auto` with a direct create-project-tool instruction and the ready task, never
-mid-task. UNIVERSAL (layer) candidates always ask the user first, even in auto mode. For a public
-user only project candidates are offered; in maintainer mode a matured universal candidate is also
-offered, naming the universal-tools checkout.
+in `loop.create_mode=auto` / `loop.universal_create_mode=auto` with a direct create-tool
+instruction and the ready task, never mid-task. The two settings are independent; universal auto
+commits in the universal-tools checkout and never pushes or publishes (publishing stays a manual
+step). For a public user only project candidates are offered; in maintainer mode a matured
+universal candidate is also offered, naming the universal-tools checkout. The threshold stored
+below 3 is clamped to 3 with a warning.
 """
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
         'valve': 'CLAUDE_GATE_LOOP_PASS'}
@@ -17,8 +19,8 @@ HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
 def claude_hook_gate_loop(event: dict) -> dict:
     """The creation hook's Stop answer: a block with the ask, or `{}`.
 
-    Search: creation hook Stop entry, ask about project tool candidates at turn end,
-    automatic project tool creation.
+    Search: creation hook Stop entry, ask about project or universal tool candidates at turn
+    end, automatic project and universal tool creation.
     """
     from clacoto.tool_.tool_loop_creation import tool_loop_creation_nudge
     return tool_loop_creation_nudge(event)

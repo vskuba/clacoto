@@ -54,27 +54,41 @@ def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch)
     assert 'TASK-TEXT' in answer['reason']
 
 
-def test_creation_mode_setting_registration_declares_ask_and_auto():
-    """The core entry point declares loop.create_mode with ask as the default."""
+def test_creation_mode_setting_registration_declares_two_independent_switches():
+    """The core entry point declares project and universal create modes, both ask by default."""
     registration = L.tool_loop_creation_settings_registration()
     assert registration['contract'] == 1
-    row = registration['settings'][0]
-    assert row['key'] == L.TOOL_LOOP_CREATE_MODE_SETTING == 'loop.create_mode'
-    assert row['kind'] == 'enum'
-    assert row['default'] == 'ask'
-    assert row['choices'] == ['ask', 'auto']
-    assert row['label'] == 'Create tools automatically, without asking'
-    assert 'universal' in row['help'].lower()
-    assert row['order'] < 70
+    rows = {row['key']: row for row in registration['settings']}
+    assert set(rows) == {'loop.create_mode', 'loop.universal_create_mode'}
+    project = rows['loop.create_mode']
+    assert project['key'] == L.TOOL_LOOP_CREATE_MODE_SETTING == 'loop.create_mode'
+    assert project['kind'] == 'enum' and project['default'] == 'ask'
+    assert project['choices'] == ['ask', 'auto']
+    assert project['label'] == 'Create tools automatically, without asking'
+    assert 'project tools' in project['help']
+    assert 'own switch' in project['help']
+    assert project['order'] < 70
+    universal = rows['loop.universal_create_mode']
+    assert universal['key'] == L.TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING == (
+        'loop.universal_create_mode')
+    assert universal['kind'] == 'enum' and universal['default'] == 'ask'
+    assert universal['choices'] == ['ask', 'auto']
+    assert universal['label'] == 'Create universal tools automatically, without asking'
+    assert 'maintainer mode' in universal['help'].lower()
+    assert 'loop.universal_checkout' in universal['help']
+    assert 'never pushes or publishes' in universal['help']
+    assert 'publishing the public repository stays a manual step' in universal['help']
+    assert universal['order'] > 120
 
 
 def test_creation_mode_setting_round_trips_through_the_store():
-    """The visible setting accepts auto and ask through the base's settings store."""
-    assert config_setting_get('loop.create_mode') == 'ask'
-    assert config_setting_set({'loop.create_mode': 'auto'})['ok']
-    assert config_setting_get('loop.create_mode') == 'auto'
-    assert config_setting_set({'loop.create_mode': 'ask'})['ok']
-    assert config_setting_get('loop.create_mode') == 'ask'
+    """Both visible switches accept auto and ask through the base's settings store."""
+    for key in ('loop.create_mode', 'loop.universal_create_mode'):
+        assert config_setting_get(key) == 'ask'
+        assert config_setting_set({key: 'auto'})['ok']
+        assert config_setting_get(key) == 'auto'
+        assert config_setting_set({key: 'ask'})['ok']
+        assert config_setting_get(key) == 'ask'
 
 
 def test_creation_mode_defaults_to_ask_and_reads_auto(monkeypatch):
@@ -98,12 +112,13 @@ def test_project_candidate_auto_creates_without_asking(monkeypatch):
     assert 'Create the project tool directly' in reason
     assert 'do not ask the user first' in reason
     assert 'tool-new skill' in reason and 'probe' in reason and 'report after' in reason
-    assert 'Universal (layer) tools are never created automatically' in reason
+    assert 'commit in the project checkout' in reason
+    assert 'Project mode does not create universal (layer) tools' in reason
     assert 'yes / later / never' not in reason
 
 
-def test_universal_candidate_always_asks_even_in_auto(monkeypatch):
-    """Auto never creates a universal (layer) tool: its prompt still asks the user first."""
+def test_universal_candidate_asks_by_default_even_when_project_mode_is_auto(monkeypatch):
+    """Project auto never reaches universal scope: the universal switch defaults to ask."""
     _wire(monkeypatch, [_decision(suggest={'name': 'toy_universal', 'scope': 'universal'})])
     monkeypatch.setattr(L, 'tool_loop_universal_mode', lambda: {
         'enabled': True, 'valid': True, 'checkout': '/tmp/universal', 'warning': ''})
@@ -112,9 +127,83 @@ def test_universal_candidate_always_asks_even_in_auto(monkeypatch):
     reason = answer['reason']
     assert answer['decision'] == 'block'
     assert 'create a universal tool toy_universal in /tmp/universal? yes / later / never' in reason
-    assert 'Universal (layer) tools are never created automatically' in reason
-    assert 'ask the user first, even when loop.create_mode is auto' in reason
+    assert 'Ask the user first' in reason
+    assert 'commit in the universal-tools checkout on a new branch' in reason
+    assert 'never push or publish' in reason
+    assert 'publishing the public repository stays a manual step' in reason
+    assert 'Create the universal (layer) tool directly' not in reason
     assert 'Create the project tool directly' not in reason
+
+
+def test_universal_candidate_auto_creates_without_asking(monkeypatch):
+    """Universal auto is its own switch: direct creation in the checkout, commit, no publish."""
+    _wire(monkeypatch, [_decision(suggest={'name': 'toy_universal', 'scope': 'universal'})])
+    monkeypatch.setattr(L, 'tool_loop_universal_mode', lambda: {
+        'enabled': True, 'valid': True, 'checkout': '/tmp/universal', 'warning': ''})
+    _universal_create_mode_setting(monkeypatch, 'auto')
+    answer = L.tool_loop_creation_nudge(_event())
+    reason = answer['reason']
+    assert answer['decision'] == 'block'
+    assert 'create a universal tool toy_universal in /tmp/universal directly, without asking' in reason
+    assert 'Create the universal (layer) tool directly' in reason
+    assert 'do not ask the user first' in reason
+    assert 'tool-new skill' in reason and 'probe' in reason and 'report after' in reason
+    assert 'commit in the universal-tools checkout on a new branch' in reason
+    assert 'Never push or publish' in reason
+    assert 'publishing the public repository stays a manual step' in reason
+    assert 'yes / later / never' not in reason
+    assert 'Create the project tool directly' not in reason
+
+
+def test_universal_auto_does_not_auto_create_a_project_candidate(monkeypatch):
+    """Universal auto never changes project scope: a project candidate still asks."""
+    _wire(monkeypatch, [_decision()])
+    _universal_create_mode_setting(monkeypatch, 'auto')
+    answer = L.tool_loop_creation_nudge(_event())
+    reason = answer['reason']
+    assert answer['decision'] == 'block'
+    assert 'create a project tool for toy_tool? yes / later / never' in reason
+    assert 'Create the universal (layer) tool directly' not in reason
+
+
+def test_universal_creation_mode_defaults_to_ask_and_reads_auto(monkeypatch):
+    """The universal switch asks by default, accepts auto and falls back to ask."""
+    _universal_create_mode_setting(monkeypatch, 'ask')
+    assert L._tool_loop_universal_create_mode() == 'ask'
+    _universal_create_mode_setting(monkeypatch, 'auto')
+    assert L._tool_loop_universal_create_mode() == 'auto'
+    _universal_create_mode_setting(monkeypatch, 'unexpected')
+    assert L._tool_loop_universal_create_mode() == 'ask'
+
+
+def test_creation_threshold_defaults_to_three_and_clamps_low_values(monkeypatch):
+    """The threshold defaults to 3; a stored 2 is clamped to 3 with a warning."""
+    assert config_setting_get('loop.create_min_occurrences') == 3
+    assert L.tool_loop_creation_threshold(7) == {'value': 7, 'warning': ''}
+    clamped = L.tool_loop_creation_threshold(2)
+    assert clamped['value'] == 3
+    assert 'below the minimum 3' in clamped['warning']
+    assert 'clamped to 3' in clamped['warning']
+
+    _wire(monkeypatch, [_decision(occurrences=2, sessions=2, days=2)])
+    assert config_setting_set({'loop.create_min_occurrences': 2})['ok']
+    assert L.tool_loop_creation_nudge(_event()) == {}
+    _wire(monkeypatch, [_decision(occurrences=3, sessions=2, days=2)])
+    answer = L.tool_loop_creation_nudge(_event())
+    assert answer['decision'] == 'block'
+    assert 'clamped to 3' in answer['reason']
+    assert 'below the minimum 3' in answer['reason']
+
+
+def test_threshold_seven_waits_for_seven_misses(monkeypatch):
+    """With threshold 7 six occurrences do not hook; the seventh does."""
+    assert config_setting_set({'loop.create_min_occurrences': 7})['ok']
+    _wire(monkeypatch, [_decision(occurrences=6, sessions=2, days=2)])
+    assert L.tool_loop_creation_nudge(_event()) == {}
+    _wire(monkeypatch, [_decision(occurrences=7, sessions=2, days=2)])
+    answer = L.tool_loop_creation_nudge(_event())
+    assert answer['decision'] == 'block'
+    assert '1 project tool candidate ready' in answer['reason']
 
 
 def test_ask_throttle_and_daily_cap(monkeypatch):
@@ -207,8 +296,17 @@ def _wire(monkeypatch, report):
 
 
 def _create_mode_setting(monkeypatch, value):
-    """Point the hook's mode reader at one value for this test."""
+    """Point the hook's project mode reader at one value for this test."""
+    _setting_value(monkeypatch, L.TOOL_LOOP_CREATE_MODE_SETTING, value)
+
+
+def _universal_create_mode_setting(monkeypatch, value):
+    """Point the hook's universal mode reader at one value for this test."""
+    _setting_value(monkeypatch, L.TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING, value)
+
+
+def _setting_value(monkeypatch, setting, value):
     real = L.config_setting_get
     monkeypatch.setattr(L, 'config_setting_get',
                         lambda key, default=None, env=None: value
-                        if key == L.TOOL_LOOP_CREATE_MODE_SETTING else real(key, default, env))
+                        if key == setting else real(key, default, env))

@@ -13,15 +13,18 @@ description: Create a new tool in the shared layer — "create a tool", "add a f
    (`.clacoto/tools/<topic>_/`). In doubt — project; shared mechanics with addresses are split:
    mechanics into the layer, the thin wrapper with addresses into the project.
    ⚠ `loop.create_mode=auto` lets the creation hook tell the agent to create a matured project
-   tool directly; that permission is for PROJECT scope only. A universal (layer) tool still
-   always needs the human's yes.
+   tool directly; `loop.universal_create_mode=auto` grants the same for a universal (layer) tool
+   in maintainer mode. The two permissions are independent. In either auto mode commit in that
+   checkout and report after; universal auto never pushes or publishes — publishing the public
+   repository stays a manual step.
 
 2. **Where to edit.** A universal tool — only in the git copy of the layer (the project's
    submodule or a repository checkout): the installed plugin cache is read-only and changes on
    update. In a project with the submodule: `cd .clacoto/core && git checkout master && git pull`
-   — edit, test, commit; push and `git add .clacoto/core` in the project — with the human's
-   consent (the repository is public: addresses, keys, and names of this project do not get into
-   the layer).
+   — edit, test, commit. A universal auto creation commits in the maintainer checkout and never
+   pushes or publishes; publishing the public repository, a push and `git add .clacoto/core` in
+   the project stay manual steps with the human's consent (the repository is public: addresses,
+   keys, and names of this project do not get into the layer).
 
 3. **File and name.** `<topic>_<matter>.py` in the `<topic>_/` folder (a new folder needs an
    `__init__.py`) — the file's name carries objects only, never the deed; when the topic alone is
