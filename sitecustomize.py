@@ -25,6 +25,58 @@ for _floor in reversed(_floors):
 # The tools bootstrap may live in an installed wheel; the base checkout still owns its floors.
 os.environ.setdefault('CLACOTO_PATH_ROOT', _here)
 
+
+def _clacoto_plugin_venv_sync():
+    """Sync the installed plugin's data venv before any consumer imports from it.
+
+    Only an installed plugin cache (not a dev checkout) and only when this interpreter IS the
+    plugin's data-directory venv: the venv survives a plugin update, so its pinned dependencies
+    must be re-synced before the consumer's first import (`clacoto_tools`, `clacoto.text_`). A
+    hook or cct call already ensures the venv through `claude_plugin_venv_ensure`; this guard
+    covers external console scripts that just pick the venv python and import the layer.
+    """
+    if os.environ.get('CLACOTO_PLUGIN_VENV_SYNCING'):
+        return
+    root = os.path.realpath(_here)
+    if '/.claude/plugins/cache/' not in root.replace(os.sep, '/'):
+        return
+    try:
+        prefix = os.path.realpath(sys.prefix)
+    except OSError:
+        return
+    data = os.environ.get('CLAUDE_PLUGIN_DATA', '').strip()
+    candidates = [data] if data else []
+    if not candidates:
+        base = os.path.join(os.path.expanduser('~'), '.claude', 'plugins', 'data')
+        try:
+            names = sorted(os.listdir(base))
+        except OSError:
+            names = []
+        candidates = [os.path.join(base, name) for name in names
+                      if name.startswith('clacoto')]
+    chosen = None
+    for one in candidates:
+        try:
+            if os.path.realpath(os.path.join(one, 'venv')) == prefix:
+                chosen = one
+                break
+        except OSError:
+            pass
+    if chosen is None:
+        return
+    try:
+        from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure
+        report = claude_plugin_venv_ensure(root, chosen, create_missing=False)
+        if not report.get('ok') and report.get('action') not in ('current', 'absent'):
+            line = report.get('line')
+            if line:
+                sys.stderr.write(line + '\n')
+    except Exception:
+        pass
+
+
+_clacoto_plugin_venv_sync()
+
 try:
     import clacoto_tools.path  # noqa: F401  — the tools bootstrap; the base root is explicit
 except Exception:

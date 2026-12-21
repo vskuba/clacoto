@@ -137,6 +137,54 @@ def test_hook_broken_input_is_silent(tmp_path, monkeypatch):
     assert calls == []
 
 
+def test_hook_behind_venv_degrades_with_one_line(tmp_path, monkeypatch, capsys):
+    """A plugin venv that cannot sync: one clear line with the fix hint, no child, no traceback."""
+    root = _project(tmp_path)
+    data = tmp_path / 'data'
+    py = data / 'venv' / 'bin' / 'python'
+    py.parent.mkdir(parents=True)
+    py.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+    py.chmod(0o755)
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(data))
+    monkeypatch.setenv('CLACOTO_PYTHON', str(py))
+    monkeypatch.setattr(claude_plugin_hook, 'claude_plugin_venv_ensure',
+                        lambda *a, **kw: {'ok': False, 'action': 'failed', 'stamp': 'x',
+                                          'line': 'clacoto layer: the plugin venv is behind '
+                                                  '— fix: /data/venv/bin/python -m pip install -r '
+                                                  '/root/requirements-pinned.txt', 'error': 'x'})
+    calls = _spawner(monkeypatch)
+    assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(root)) == 0
+    assert calls == []
+    err = capsys.readouterr().err
+    assert 'fix:' in err and 'pip install -r' in err
+    assert 'Traceback' not in err
+
+
+def test_hook_child_import_traceback_becomes_one_line(tmp_path, monkeypatch, capsys):
+    """A child import traceback (venv behind) is replaced by the one-line hint, spoken once."""
+    root = _project(tmp_path)
+    monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append(cmd)
+        return SimpleNamespace(returncode=1, stdout='', stderr=(
+            'Traceback (most recent call last):\n'
+            "  File \"x.py\", line 1, in <module>\n"
+            "ModuleNotFoundError: No module named 'clacoto_tools'\n"))
+
+    monkeypatch.setattr(claude_plugin_hook, 'subprocess',
+                        SimpleNamespace(run=fake, DEVNULL=None, PIPE=None, STDOUT=None))
+    assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(root)) == 0
+    err = capsys.readouterr().err
+    assert 'fix:' in err and 'pip install -r' in err
+    assert 'Traceback' not in err
+    assert calls
+    assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(root)) == 0
+    assert capsys.readouterr().err == ''
+
+
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
     """Replaced home and no machine variables: the layout is the same everywhere."""

@@ -58,15 +58,21 @@ compares the file with the table byte for byte).
 
 ## Environment
 
-The plugin installs nothing at install time. SessionStart keeps the plugin's venv fresh: at
-the first run (and after a change of `requirements-tools.txt` / `requirements-doc.txt` —
-the requirements hash lies in `venv-requirements.sha256` right there) a background
-installation is raised, `python -m venv ~/.claude/plugins/data/clacoto*/venv` with
-`requirements-tools.txt` (the log — `venv-install.log` right there; a lock file against parallel
-sessions). That file is `clacoto-tools[tools]>=1.0,<2`, so the plugin venv receives the universal
-tools and their dependencies; until the background installation finishes, a search reports the
-missing `clacoto-tools` instead of silently using a partial tree. The interpreter is chosen the
-same way everywhere:
+The plugin installs nothing at install time. The plugin's data-directory venv
+(`~/.claude/plugins/data/clacoto*/venv`) is synced to the plugin's pinned runtime dependencies
+from the committed `requirements-pinned.txt` export of `uv.lock`. Its freshness stamp is
+`<plugin version>@<sha256 of requirements-pinned.txt>` in `venv-requirements.sha256` beside the
+venv: **every plugin update re-syncs the venv**, even when the pinned file is unchanged, and a
+regenerated lock does too. An existing venv is synced **synchronously before any hook or consumer
+uses it** (SessionStart, the hook launcher, `cct`, and the installed plugin's other console
+scripts); a brand-new machine has no venv yet, so its first build stays in the background
+(`python -m venv`, the log is `venv-install.log`, a lock file keeps parallel sessions to one
+build; an older cache without the export falls back to `requirements-tools.txt`). Success is
+written only after an import probe passes: `import clacoto_tools` and the compatibility alias
+`import clacoto.text_`. If the synced venv cannot import them, the hook degrades to one line with
+the exact fix command (`<venv>/bin/python -m pip install -r requirements-pinned.txt`) instead of
+a traceback, and does not retry on every call for the same plugin version. The interpreter is
+chosen the same way everywhere:
 the `python` userConfig (`CLAUDE_PLUGIN_OPTION_PYTHON`) → `CLACOTO_PYTHON` → the project's `.venv` →
 the plugin's venv → python3.
 

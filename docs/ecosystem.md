@@ -855,7 +855,11 @@ to the API line — the refresh arrives with the base update. The `statusLine` s
 repository that has dependencies now commits a `uv.lock` and a `requirements-pinned.txt` exported
 from it (`uv export --no-emit-project --no-hashes --format requirements-txt`, plus `--extra` /
 `--no-emit-package` as the venv needs). The installer paths install **from the export**, not the
-floors: the base plugin-data venv, the session venv update, the dashboard machine venvs. The
+floors: the base plugin-data venv, the session venv update, the dashboard machine venvs. The base
+plugin-data venv is re-synced on every plugin version change (its stamp is
+`<version>@<sha256 of requirements-pinned.txt>`) and the sync verifies `import clacoto_tools` and
+the alias `import clacoto.text_` before recording success; a failure degrades to one line with the
+fix command instead of a traceback. The
 precheck `lock` gate (`deploy_.deploy_lock`) holds the pin honest — a dependency declaration that
 changed without the lock being regenerated is a `stop`, and a lock that changed without the export
 being refreshed is a `stop` too. Regenerate both with `python -m clacoto.deploy_.deploy_lock`.

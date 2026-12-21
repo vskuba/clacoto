@@ -44,6 +44,33 @@ set -euo pipefail
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
 PLUGIN="$(dirname "$(dirname "$SELF")")"
 
+# Sync the installed plugin's data-directory venv to this plugin version before using it. The
+# stamp file is checked in the shell (no extra interpreter on the fast path); only a stale venv
+# starts the python sync, which verifies `import clacoto_tools` and `import clacoto.text_`.
+cct_plugin_venv_sync() {
+    case "$1" in
+        */.claude/plugins/data/*/venv/bin/python) ;;
+        *) return 0 ;;
+    esac
+    [ -n "${CLACOTO_PLUGIN_VENV_SYNCING:-}" ] && return 0
+    data=$(dirname "$(dirname "$(dirname "$1")")")
+    want=""
+    if [ -f "$PLUGIN/.claude-plugin/plugin.json" ] && [ -f "$PLUGIN/requirements-pinned.txt" ] \
+       && command -v sha256sum >/dev/null 2>&1; then
+        ver=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+            "$PLUGIN/.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
+        sha=$(sha256sum "$PLUGIN/requirements-pinned.txt" 2>/dev/null | cut -d' ' -f1)
+        [ -n "$ver" ] && [ -n "$sha" ] && want="$ver@$sha"
+    fi
+    if [ -n "$want" ] && [ "$(cat "$data/venv-requirements.sha256" 2>/dev/null)" = "$want" ]; then
+        return 0
+    fi
+    CLACOTO_PATH_ROOT="$PLUGIN" \
+    PYTHONPATH="$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}" \
+    "$1" -c 'import sys; from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure; r = claude_plugin_venv_ensure(create_missing=False); line = r.get("line") if not r.get("ok") and r.get("action") not in ("current", "absent") else ""; line and sys.stderr.write(line + chr(10))' >&2
+    return 0
+}
+
 d="$PWD"
 VENV=""
 PROOT=""
@@ -120,6 +147,7 @@ if [ -n "$PROOT" ]; then                 # project: its own tools first, the lay
     export CLACOTO_PATH_ROOT="$CORE"     # the tools bootstrap may be installed; the base root is this layer
     if [ -d "$CORE/src/clacoto" ]; then  # the src layout: the package is imported by its full name
         export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/src:$CORE/hooks:$CORE/scripts${PYTHONPATH:+:$PYTHONPATH}"
+        cct_plugin_venv_sync "$PY"
         exec "$PY" -m clacoto.project.project_tools --root "$PROOT" "$@"
     fi
     export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
@@ -128,6 +156,7 @@ fi
 if [ -d "$PLUGIN/src/clacoto" ]; then    # no project: the layer this entry lives in answers in place
     export CLACOTO_PATH_ROOT="$PLUGIN"
     export PYTHONPATH="$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
+    cct_plugin_venv_sync "$PY"
     exec "$PY" -m clacoto.project.project_tools --root "$PLUGIN" "$@"
 fi
 if [ -d "$PLUGIN/tools/dev" ]; then      # the former layout of the same layer

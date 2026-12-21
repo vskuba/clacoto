@@ -4,8 +4,10 @@ The plugin's SessionStart: one hint into the session context, without a single e
 Search: session start hook hint, quick context message at session start, session start without slowing the session
 
 The hook must fit into a second — it stands at the beginning of every session on any machine.
-So there are exactly two expenses here: parse stdin and find the project marks; everything
-expensive — in the background, in a separate process.
+Parsing stdin and finding the project marks is the cheap part. The first venv build (a brand-new
+machine with no venv yet) stays in the background, in a separate process; an existing venv whose
+stamp is behind this plugin version is the one synchronous expense, and it runs before this hook
+returns so no hook or consumer sees the old venv.
 
 What goes into `additionalContext`:
 
@@ -18,18 +20,20 @@ What goes into `additionalContext`:
   universal tools live and where to commit them (the plugin copy is a read-only cache).
   If `CLAUDE.md` already has the `clacoto:begin` section (laid out by `cct_setup`),
   there is nothing to repeat — the block is skipped;
-* **the data-directory venv is not fresh yet** (the requirements hash did not match or is not stored) —
-  one line saying the environment is being built in the background into the plugin's data directory (the log is there too),
-  with a pointer to the log; reinstall — only when the requirements hash changes, the venv
-  is reused. The build runs as a separate process with a lock file: there are many simultaneous
-  sessions, the venv must be built once.
+* **the data-directory venv is not fresh for this plugin version** — when the venv exists it is
+  synced synchronously to the pinned runtime deps before this hook returns (and before any other
+  hook or consumer uses it): the stamp is `<manifest version>@<sha256 of requirements-pinned.txt>`,
+  so every plugin update re-syncs even with an unchanged pinned file. The sync verifies
+  `import clacoto_tools` and the alias `clacoto.text_`; a failure leaves one line with the exact
+  fix hint. A brand-new machine has no venv yet, so the first build stays in the background (the
+  log is in the data directory, a lock file keeps simultaneous sessions to one build).
 
 ⚠ The `CLAUDE.md` of the Claude Code plugin is not loaded — this is the channel of short instructions
 together with the skills `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new`.
 """
-import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -40,6 +44,13 @@ from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
                                                    claude_plugin_launcher_data_dir,
                                                    claude_plugin_launcher_everywhere,
                                                    claude_plugin_launcher_project)
+from claude_plugin.claude_plugin_venv import (CLAUDE_PLUGIN_VENV_PROBE,
+                                              claude_plugin_venv_ensure,
+                                              claude_plugin_venv_install_command,
+                                              claude_plugin_venv_probe_env,
+                                              claude_plugin_venv_requirements_hash,
+                                              claude_plugin_venv_stamp,
+                                              claude_plugin_venv_stamp_read)
 
 # The tools-section marker in CLAUDE.md — the same one as `project_tools` (checked by
 # substring, so as not to pull the heavy module for one constant).
@@ -140,33 +151,44 @@ def _has_claude_section(root: Path) -> bool:
 
 
 def _ensure_venv() -> str:
-    """A line about the background venv build (or ''), if the build is due to start.
+    """Sync the existing plugin venv to this plugin version before use; first build stays background.
 
-    The data-directory venv is always built:requirements are installed under its hash, the hash lies
-    nearby — matched, the venv is fresh and we stay silent; mismatched (the requirements changed) — background
-    reinstall, the venv is reused. The build — one process per machine: a lock file
-    in the data directory, an abandoned one older than `..._LOCK_STALE` — an abandoned build.
+    The stamp is `<manifest version>@<sha256 of requirements-pinned.txt>`: a plugin update moves
+    it, and an existing venv is synced synchronously right here — before any hook or consumer of
+    this session uses it — with the import probe (`import clacoto_tools`, `clacoto.text_`). The
+    first build (no venv yet) stays in the background so a session start stays fast; its lock
+    file keeps simultaneous sessions to one build.
     """
     data = claude_plugin_launcher_data_dir()
     try:
         data.mkdir(parents=True, exist_ok=True)
     except OSError:
         return ''
-    want = _venv_requirements_hash()
-    if want and _venv_hash_stored(data) == want:
-        return ''                                    # the venv is fresh — no line needed
+    want = _venv_stamp()
+    if not want:
+        return ''
+    venv_python = data / 'venv' / 'bin' / 'python'
+    if (data / 'venv').is_dir():
+        report = claude_plugin_venv_ensure(CLAUDE_PLUGIN_ROOT, data, create_missing=True,
+                                           probe_current=True)
+        return str(report.get('line') or '')
     lock = data / 'venv-install.lock'
     log = data / 'venv-install.log'
     if not _acquire_lock(lock):
         return f'clacoto layer: the environment is already being built in the background — {log}.'
     install = _venv_install_command(data)
-    script = (f'trap "rm -f {lock}" EXIT; {sys.executable} -m venv {data}/venv && '
-              f'{install} && '
-              f"printf %s '{want}' > {data}/{CLAUDE_PLUGIN_SESSION_HASH_FILE}")
+    probe_cmd = (f'{shlex.quote(str(venv_python))} -c '
+                 f'{shlex.quote(CLAUDE_PLUGIN_VENV_PROBE)}')
+    script = (f'trap "rm -f {shlex.quote(str(lock))}" EXIT; '
+              f'{shlex.quote(sys.executable)} -m venv {shlex.quote(str(data / "venv"))} && '
+              f'{install} && {probe_cmd} && '
+              f"printf %s {shlex.quote(want)} > "
+              f"{shlex.quote(str(data / CLAUDE_PLUGIN_SESSION_HASH_FILE))}")
     with open(log, 'ab') as log_file:
         subprocess.Popen(['/bin/sh', '-c', script], stdout=log_file, stderr=log_file,
                          stdin=subprocess.DEVNULL, start_new_session=True,
-                         env={**os.environ, 'HOME': str(Path.home())})
+                         env={**claude_plugin_venv_probe_env(CLAUDE_PLUGIN_ROOT),
+                              'HOME': str(Path.home())})
     return (f'clacoto layer: the venv with dependencies is being built in the background in {data}/venv '
             f'(log {log.name}, ~a minute); until then `cct find` works on bare python3.')
 
@@ -175,50 +197,23 @@ def _venv_install_command(data: Path) -> str:
     """The shell fragment that installs the venv's dependencies FROM the pinned lock export.
 
     Search: install plugin venv from pinned requirements, uv pip install pinned export.
-
-    The committed `requirements-pinned.txt` (the `uv export` of the lock) is the source: every
-    rebuild installs the same versions. `uv pip install --python …` is preferred when uv is on
-    PATH (fast, and it works without pip in the venv); otherwise the venv's own pip reads the same
-    pinned file. An older plugin cache with no export falls back to the unpinned floors so the
-    venv still builds — the pin arrives with the next plugin update.
     """
-    venv_python = f'{data}/venv/bin/python'
-    pinned = CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_SESSION_PINNED
-    if pinned.is_file():
-        if shutil.which('uv'):
-            return f'uv pip install --python {venv_python} -q -r {pinned}'
-        return f'{venv_python} -m pip install -q -r {pinned}'
-    floors = CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_SESSION_REQUIREMENTS[0]
-    return f'{venv_python} -m pip install -q -r {floors}'
+    return claude_plugin_venv_install_command(data, CLAUDE_PLUGIN_ROOT, which=shutil.which)
 
 
 def _venv_requirements_hash() -> str:
-    """The sha256 of the pinned export (the lock's install face); empty — nothing to read.
+    """The sha256 of the pinned export (the lock's install face); empty — nothing to read."""
+    return claude_plugin_venv_requirements_hash(CLAUDE_PLUGIN_ROOT)
 
-    The pinned `requirements-pinned.txt` is what the venv installs, so its hash is the freshness
-    stamp: a regenerated lock changes the export, the hash moves, the venv rebuilds. An older
-    cache without the export falls back to the hash of the unpinned floors (the former stamp).
-    """
-    pinned = CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_SESSION_PINNED
-    try:
-        return hashlib.sha256(pinned.read_bytes()).hexdigest()
-    except OSError:
-        pass
-    parts = []
-    for name in CLAUDE_PLUGIN_SESSION_REQUIREMENTS:
-        try:
-            parts.append((CLAUDE_PLUGIN_ROOT / name).read_bytes())
-        except OSError:
-            continue
-    return hashlib.sha256(b'\n'.join(parts)).hexdigest() if parts else ''
+
+def _venv_stamp() -> str:
+    """The freshness stamp: manifest version plus the pinned export hash."""
+    return claude_plugin_venv_stamp(CLAUDE_PLUGIN_ROOT)
 
 
 def _venv_hash_stored(data: Path) -> str:
-    """Which requirements hash is stored next to the venv (empty — not stored or not readable)."""
-    try:
-        return (data / CLAUDE_PLUGIN_SESSION_HASH_FILE).read_text(encoding='utf-8').strip()
-    except OSError:
-        return ''
+    """Which version/requirements stamp is stored next to the venv (empty — not stored or not readable)."""
+    return claude_plugin_venv_stamp_read(data)
 
 
 def _acquire_lock(lock: Path) -> bool:

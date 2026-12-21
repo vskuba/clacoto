@@ -35,6 +35,9 @@ from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_LAUNCHER_RETIRED
                                                   claude_plugin_launcher_project,
                                                   claude_plugin_launcher_python,
                                                   claude_plugin_launcher_registered)
+from claude_plugin.claude_plugin_venv import (claude_plugin_venv_degrade_say,
+                                              claude_plugin_venv_ensure,
+                                              claude_plugin_venv_python_is_plugin)
 
 # What to run the hooks with: userConfig `python` (env `CLAUDE_PLUGIN_OPTION_PYTHON`); without it
 # `claude_plugin_launcher_python` chooses, and it takes the project's .venv first — a foreign .venv
@@ -111,13 +114,40 @@ def _route(arg: str, payload: bytes) -> int:
         claude_plugin_launcher_python(root, need_deps=bool(event))
     if not py:                                          # no venv — the checkpoint has no way to work
         return 0
+    # The plugin venv must match this plugin version before any hook uses it; hooks never crash on
+    # a behind venv — one clear line with the fix hint, and the call is skipped.
+    venv = claude_plugin_venv_ensure()
+    if not venv.get('ok') and venv.get('action') not in ('current', 'absent'):
+        if venv.get('line'):
+            print(venv['line'], file=sys.stderr)
+        if claude_plugin_venv_python_is_plugin(py):
+            return 0
     argv = ([py, '-m', 'clacoto.clacoto.clacoto_hook', event] if event else [py, target])
     env = {**os.environ, 'CLACOTO_PATH_ROOT': str(CLAUDE_PLUGIN_ROOT)}
-    code = subprocess.run(argv, input=payload, env=env).returncode
+    done = subprocess.run(argv, input=payload, env=env, stderr=subprocess.PIPE)
+    code = done.returncode
+    err = getattr(done, 'stderr', '') or ''
+    if isinstance(err, bytes):
+        err = err.decode('utf-8', errors='replace')
+    if code == 0:
+        if err:                                       # keep the child's diagnostics (timing, warnings)
+            sys.stderr.write(err if err.endswith('\n') else err + '\n')
+        return 0
     if code == 2:
+        if err:
+            sys.stderr.write(err if err.endswith('\n') else err + '\n')
         return 2                                      # a real block — pass as is
     if code:
-        print(f'clacoto hook finished with an error (code {code}), the call skipped', file=sys.stderr)
+        if ('ModuleNotFoundError' in err or 'ImportError' in err) and (
+                'clacoto_tools' in err or 'clacoto.text_' in err):
+            line = claude_plugin_venv_degrade_say(detail='the interpreter cannot import clacoto_tools')
+            if line:
+                print(line, file=sys.stderr)
+        else:
+            if err:
+                sys.stderr.write(err if err.endswith('\n') else err + '\n')
+            print(f'clacoto hook finished with an error (code {code}), the call skipped',
+                  file=sys.stderr)
     return 0
 
 if __name__ == '__main__':
