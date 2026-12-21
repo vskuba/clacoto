@@ -183,6 +183,26 @@ def test_is_test_predicate():
     assert not cd.code_deps_is_test('src/clacoto/tests_/e2e/harness.py')
 
 
+def test_the_monorepo_member_is_walked_and_named_by_its_address(tmp_path):
+    """The member tree joins the walk; a `clacoto_tools.pkg` address names it, its root
+    bootstrap names nothing, and the core file referencing the member earns the edge."""
+    _file(tmp_path, 'src/clacoto/alpha/alpha_mod.py', '''
+        from clacoto_tools.net_.net_mod import n_one
+        import clacoto_tools.path
+    ''')
+    _file(tmp_path, 'clacoto-tools/clacoto_tools/net_/net_mod.py', '''
+        import clacoto_tools.db_.db_mod
+    ''')
+    _file(tmp_path, 'clacoto-tools/clacoto_tools/db_/db_mod.py', 'def d_one() -> None:\n    return None\n')
+
+    graph = cd.code_deps_graph(tmp_path)
+
+    assert {'clacoto_tools.net_', 'clacoto_tools.db_'} <= set(graph['namespaces'])
+    edges = {(one['from'], one['to']) for one in graph['edges']}
+    assert ('alpha', 'clacoto_tools.net_') in edges
+    assert ('clacoto_tools.net_', 'clacoto_tools.db_') in edges
+
+
 def _file(root, name: str, code: str) -> None:
     """Write a fixture file under a tree. Deliberate duplicate of the family's test
     helper (docs/code_rules.md §4): every sibling test stands on its own."""

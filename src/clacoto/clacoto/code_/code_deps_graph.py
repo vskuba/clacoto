@@ -157,7 +157,12 @@ def _is_test(path) -> bool:
 
 
 def _walk_spots(root, hooks) -> list:
-    """Where to walk: the layer's `src/clacoto`, the project's `.clacoto/tools`, or the root."""
+    """Where to walk: the layer's `src/clacoto`, the project's `.clacoto/tools`, or the root.
+
+    The monorepo adds a second spot: the workspace member's package
+    `clacoto-tools/clacoto_tools/` stands beside the core one, so the graph of the whole
+    checkout carries the tools namespaces and the tools→core edges too.
+    """
     base = Path(root)
     if base.is_file():
         return [base]
@@ -168,6 +173,10 @@ def _walk_spots(root, hooks) -> list:
             break
     else:
         spots = [base]
+
+    member = base / 'clacoto-tools' / 'clacoto_tools'
+    if member.is_dir() and member not in spots:
+        spots.append(member)
 
     if hooks:
         spots += [one for one in (base / 'hooks', base / 'scripts') if one.is_dir()]
@@ -258,8 +267,9 @@ def _namespace_of(path, spots, keep=()) -> str:
     """The namespace a file belongs to: the package under the layout floor.
 
     `src/clacoto/pkg/…` → `pkg`, the nested `src/clacoto/clacoto/pkg/…` →
-    `clacoto.pkg`, a project's `.clacoto/tools/pkg/…` → `pkg`, `hooks/claude_hook/…`
-    → `claude_hook`, a walked directory → its first child part. The fold matches
+    `clacoto.pkg`, a project's `.clacoto/tools/pkg/…` → `pkg`, the monorepo member
+    `clacoto-tools/clacoto_tools/pkg/…` → `clacoto_tools.pkg`,
+    `hooks/claude_hook/…` → `claude_hook`, a walked directory → its first child part. The fold matches
     `tool_catalog_namespace`. The tools floor is read by place so a single project
     file (the edit gate's per-file call) names its package too, not an empty owner.
     A `keep` subpackage (`pkg/sub`) stays unfolded as `pkg.sub` instead of `pkg`.
@@ -280,6 +290,13 @@ def _namespace_of(path, spots, keep=()) -> str:
         if parts[index] == '.clacoto' and parts[index + 1] == 'tools':
             rest = [_bare(one) for one in parts[index + 2:]]
             return _kept_namespace(rest, keep) or (rest[0] if rest else '')
+
+    for index in range(len(parts) - 1):
+        if parts[index] == 'clacoto-tools' and parts[index + 1] == 'clacoto_tools':
+            rest = [_bare(one) for one in parts[index + 2:]]
+            if len(rest) > 1 and rest[0] != '__init__':
+                return f'clacoto_tools.{rest[0]}'
+            return 'clacoto_tools'
 
     for spot in spots:
         try:
@@ -311,15 +328,23 @@ def _namespace_of_ref(dotted: str, known, keep=()) -> str:
     A `clacoto.x` address names a namespace only when `x` is a walked package or one of
     the core names of the transition — a namesake of nothing (`clacoto.unknown`) is not
     a reference. A nested address always names the core. A kept subpackage address
-    (`clacoto.pkg.sub.…`) names `pkg.sub` when that namespace was walked. A bare address
+    (`clacoto.pkg.sub.…`) names `pkg.sub` when that namespace was walked. In the
+    monorepo a `clacoto_tools.pkg.…` address names the walked `clacoto_tools.pkg`; a
+    standalone tools tree folds bare names, so there the same address names the bare
+    `pkg`. A bare address
     names a walked package or a core name likewise: the root `clacoto_tools.path` is the universal
     bootstrap and not a walked package, so `import clacoto_tools.path` is a universal → universal
     reference that names no namespace of its own.
     """
     parts = dotted.split('.')
     if parts[0] == 'clacoto_tools':
-        if len(parts) > 1 and parts[1] in known:
-            return parts[1]
+        if len(parts) > 1:
+            # The monorepo walks the member under its dotted name, a standalone tools
+            # tree under the bare one; whichever of the two was walked owns the address.
+            if f'clacoto_tools.{parts[1]}' in known:
+                return f'clacoto_tools.{parts[1]}'
+            if parts[1] in known:
+                return parts[1]
         return ''
     if parts[0] == 'clacoto':
         if len(parts) > 2 and parts[1] == 'clacoto':
