@@ -2,8 +2,8 @@
 
 > The Stop gate that offers matured CREATE decisions at a turn end, at most hourly.
 > `loop.create_mode` chooses whether a project candidate asks the user or tells the agent to
-> create it directly; `loop.universal_create_mode` does the same for a universal (layer)
-> candidate in maintainer mode. Both default to `ask`.
+> create it directly (the default is `auto`); `loop.universal_create_mode` does the same for a
+> universal (layer) candidate in maintainer mode (default `ask`).
 
 ## 1. What the gate offers
 
@@ -18,10 +18,10 @@ rather than blocking it.
 
 ## 2. Ask versus auto
 
-| Setting | Scope | `ask` (default) | `auto` |
-|---------|-------|-----------------|--------|
-| `loop.create_mode` | Project candidate | asks `yes / later / never` and hands the tool-new task | tells the agent to create the project tool directly with the tool-new skill (tool + test + lint + probe, commit in the project checkout), then report after |
-| `loop.universal_create_mode` | Universal (layer) candidate | asks `yes / later / never` and names the checkout | tells the agent to create the universal tool directly in the universal-tools checkout with the tool-new skill (tool + test + lint + probe, commit in that checkout), then report after |
+| Setting | Scope | Default | `ask` | `auto` |
+|---------|-------|---------|--------|--------|
+| `loop.create_mode` | Project candidate | `auto` | asks `yes / later / never` and hands the tool-new task | tells the agent to create the project tool directly with the tool-new skill (tool + test + lint + probe, commit in the project checkout), then report after |
+| `loop.universal_create_mode` | Universal (layer) candidate | `ask` | asks `yes / later / never` and names the checkout | tells the agent to create the universal tool directly in the universal-tools checkout with the tool-new skill (tool + test + lint + probe, commit in that checkout), then report after |
 
 The two settings are independent: project auto never turns universal candidates into auto
 creation, and universal auto never changes project candidates. Both switches live in **Settings →
@@ -68,8 +68,8 @@ keeps the last prompt time, recent prompt stamps and the decision ids already of
 python -m pytest src/clacoto/tool_/tool_loop_creation_test.py tests/tool_loop_e2e_test.py -q
 ```
 
-Set `loop.create_mode=auto` for a project candidate and expect a direct create instruction; point
-the same session at a universal candidate and expect the `yes / later / never` question unless
-`loop.universal_create_mode=auto`, which produces the direct universal instruction naming the
-checkout and saying it never pushes or publishes. Set `loop.create_min_occurrences=7` and verify
-six misses produce no hook while the seventh does.
+Expect a direct project create instruction by default (`loop.create_mode=auto`); set
+`loop.create_mode=ask` to get the `yes / later / never` question. At a universal candidate expect
+the question unless `loop.universal_create_mode=auto`, which produces the direct universal
+instruction naming the checkout and saying it never pushes or publishes. Set
+`loop.create_min_occurrences=7` and verify six misses produce no hook while the seventh does.

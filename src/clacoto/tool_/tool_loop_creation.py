@@ -8,8 +8,8 @@ A Stop hook runs this at a turn end, never mid-task. It is throttled per project
 and offers matured CREATE decisions. For a public user (no `loop.universal_checkout`) only PROJECT
 candidates are offered. In maintainer mode a matured UNIVERSAL candidate is also offered — that
 prompt names the universal-tools checkout and the agent works there on a new branch.
-`loop.create_mode` decides how a PROJECT candidate is put to the agent, and
-`loop.universal_create_mode` decides the same for a UNIVERSAL candidate (both ask by default):
+`loop.create_mode` decides how a PROJECT candidate is put to the agent (auto by default), and
+`loop.universal_create_mode` decides the same for a UNIVERSAL candidate (ask by default):
 `ask` asks yes / later / never, while `auto` tells the agent to create the tool directly with the
 tool-new skill (tool + test + lint + probe, commit in that checkout) and report after. Universal
 auto commits in the maintainer checkout only and never pushes or publishes; publishing the public
@@ -42,7 +42,7 @@ TOOL_LOOP_ASK_SCHEMA = 1
 # How many past asks one session keeps (enough for the daily count and a short history).
 TOOL_LOOP_ASK_HISTORY = 50
 TOOL_LOOP_CREATE_MODE_SETTING = 'loop.create_mode'
-TOOL_LOOP_CREATE_MODE_DEFAULT = 'ask'
+TOOL_LOOP_CREATE_MODE_DEFAULT = 'auto'
 TOOL_LOOP_CREATE_MODE_CHOICES = ('ask', 'auto')
 TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING = 'loop.universal_create_mode'
 TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT = 'ask'
@@ -66,10 +66,10 @@ def tool_loop_creation_settings_registration() -> dict:
             'kind': 'enum',
             'default': TOOL_LOOP_CREATE_MODE_DEFAULT,
             'choices': list(TOOL_LOOP_CREATE_MODE_CHOICES),
-            'help': 'In auto, the creation hook tells the agent to create matured project tools '
-                    'directly (tool + test + lint + probe, commit in the project checkout) and '
-                    'report after. Universal (layer) tools have their own switch in maintainer '
-                    'mode.',
+            'help': 'In auto (the default), the creation hook tells the agent to create matured '
+                    'project tools directly (tool + test + lint + probe, commit in the project '
+                    'checkout) and report after. Universal (layer) tools have their own switch '
+                    'in maintainer mode.',
             'tab': 'retro',
             'group': 'creation',
             'order': 21,
@@ -80,11 +80,11 @@ def tool_loop_creation_settings_registration() -> dict:
             'kind': 'enum',
             'default': TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT,
             'choices': list(TOOL_LOOP_UNIVERSAL_CREATE_MODE_CHOICES),
-            'help': 'Maintainer mode only (shown when loop.universal_checkout is set). In auto, '
-                    'the creation hook tells the agent to create matured universal (layer) tools '
-                    'directly in the universal-tools checkout (tool + test + lint + probe, commit '
-                    'in that checkout) and report after. It never pushes or publishes — '
-                    'publishing the public repository stays a manual step.',
+            'help': 'Maintainer mode only (shown when loop.universal_checkout is set). Defaults '
+                    'to ask. In auto, the creation hook tells the agent to create matured '
+                    'universal (layer) tools directly in the universal-tools checkout (tool + '
+                    'test + lint + probe, commit in that checkout) and report after. It never '
+                    'pushes or publishes — publishing the public repository stays a manual step.',
             'tab': 'retro',
             'group': 'creation',
             'order': 125,
@@ -236,7 +236,9 @@ def tool_loop_creation_nudge(event: dict) -> dict:
 
 
 def _tool_loop_creation_mode() -> str:
-    """The creation hook's mode, `ask` or `auto`; an unknown value falls back to `ask`.
+    """The creation hook's mode, `ask` or `auto`; missing uses the default auto.
+
+    An unknown value falls back to `ask`; the project tool creation default is `auto`.
 
     Search: read creation mode setting, auto create project tools, loop create_mode.
     """

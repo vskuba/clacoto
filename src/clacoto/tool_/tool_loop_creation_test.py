@@ -44,8 +44,9 @@ def test_quiet_hours_and_empty_candidates_return_silently(monkeypatch):
 
 
 def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch):
-    """A matured PROJECT create blocks with the count, yes/later/never and the ready task."""
+    """In explicit ask mode a matured PROJECT create blocks with yes/later/never and the task."""
     _wire(monkeypatch, [_decision(), _decision(id='create-2')])
+    _create_mode_setting(monkeypatch, 'ask')
     answer = L.tool_loop_creation_nudge(_event())
     assert answer['decision'] == 'block'
     assert '2 project tool candidates ready' in answer['reason']
@@ -55,17 +56,18 @@ def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch)
 
 
 def test_creation_mode_setting_registration_declares_two_independent_switches():
-    """The core entry point declares project and universal create modes, both ask by default."""
+    """The core entry point declares project auto by default and universal ask by default."""
     registration = L.tool_loop_creation_settings_registration()
     assert registration['contract'] == 1
     rows = {row['key']: row for row in registration['settings']}
     assert set(rows) == {'loop.create_mode', 'loop.universal_create_mode'}
     project = rows['loop.create_mode']
     assert project['key'] == L.TOOL_LOOP_CREATE_MODE_SETTING == 'loop.create_mode'
-    assert project['kind'] == 'enum' and project['default'] == 'ask'
+    assert project['kind'] == 'enum' and project['default'] == 'auto'
     assert project['choices'] == ['ask', 'auto']
     assert project['label'] == 'Create tools automatically, without asking'
     assert 'project tools' in project['help']
+    assert 'the default' in project['help']
     assert 'own switch' in project['help']
     assert project['order'] < 70
     universal = rows['loop.universal_create_mode']
@@ -76,23 +78,27 @@ def test_creation_mode_setting_registration_declares_two_independent_switches():
     assert universal['label'] == 'Create universal tools automatically, without asking'
     assert 'maintainer mode' in universal['help'].lower()
     assert 'loop.universal_checkout' in universal['help']
+    assert 'Defaults to ask' in universal['help']
     assert 'never pushes or publishes' in universal['help']
     assert 'publishing the public repository stays a manual step' in universal['help']
     assert universal['order'] > 120
 
 
 def test_creation_mode_setting_round_trips_through_the_store():
-    """Both visible switches accept auto and ask through the base's settings store."""
-    for key in ('loop.create_mode', 'loop.universal_create_mode'):
-        assert config_setting_get(key) == 'ask'
+    """Project defaults auto, universal defaults ask, and both round-trip through the store."""
+    expected = {'loop.create_mode': 'auto', 'loop.universal_create_mode': 'ask'}
+    for key, default in expected.items():
+        assert config_setting_get(key) == default
         assert config_setting_set({key: 'auto'})['ok']
         assert config_setting_get(key) == 'auto'
         assert config_setting_set({key: 'ask'})['ok']
         assert config_setting_get(key) == 'ask'
 
 
-def test_creation_mode_defaults_to_ask_and_reads_auto(monkeypatch):
-    """The hook asks by default, accepts auto and falls back to ask on an unknown value."""
+def test_creation_mode_defaults_to_auto_and_reads_ask(monkeypatch):
+    """The hook creates projects directly by default and still accepts explicit ask."""
+    assert config_setting_get('loop.create_mode') == 'auto'
+    assert L._tool_loop_creation_mode() == 'auto'
     _create_mode_setting(monkeypatch, 'ask')
     assert L._tool_loop_creation_mode() == 'ask'
     _create_mode_setting(monkeypatch, 'auto')
@@ -102,9 +108,8 @@ def test_creation_mode_defaults_to_ask_and_reads_auto(monkeypatch):
 
 
 def test_project_candidate_auto_creates_without_asking(monkeypatch):
-    """In auto mode a matured PROJECT candidate becomes a direct create task, not a question."""
+    """The default auto mode turns a matured PROJECT candidate into a direct create task."""
     _wire(monkeypatch, [_decision()])
-    _create_mode_setting(monkeypatch, 'auto')
     answer = L.tool_loop_creation_nudge(_event())
     reason = answer['reason']
     assert answer['decision'] == 'block'
@@ -122,7 +127,7 @@ def test_universal_candidate_asks_by_default_even_when_project_mode_is_auto(monk
     _wire(monkeypatch, [_decision(suggest={'name': 'toy_universal', 'scope': 'universal'})])
     monkeypatch.setattr(L, 'tool_loop_universal_mode', lambda: {
         'enabled': True, 'valid': True, 'checkout': '/tmp/universal', 'warning': ''})
-    _create_mode_setting(monkeypatch, 'auto')
+    assert L._tool_loop_creation_mode() == 'auto'
     answer = L.tool_loop_creation_nudge(_event())
     reason = answer['reason']
     assert answer['decision'] == 'block'
@@ -156,9 +161,10 @@ def test_universal_candidate_auto_creates_without_asking(monkeypatch):
 
 
 def test_universal_auto_does_not_auto_create_a_project_candidate(monkeypatch):
-    """Universal auto never changes project scope: a project candidate still asks."""
+    """Universal auto never changes project scope: an explicitly asking project still asks."""
     _wire(monkeypatch, [_decision()])
     _universal_create_mode_setting(monkeypatch, 'auto')
+    _create_mode_setting(monkeypatch, 'ask')
     answer = L.tool_loop_creation_nudge(_event())
     reason = answer['reason']
     assert answer['decision'] == 'block'

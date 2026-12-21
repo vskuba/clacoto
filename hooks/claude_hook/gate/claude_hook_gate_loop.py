@@ -5,12 +5,12 @@ automatic project tool creation, universal automatic tool creation, tool-new nud
 
 The work is `tool_loop_creation_nudge` (settings-driven, failure-soft); this module is the thin
 hook floor and the `HOOK` card. It blocks the stop with a short yes / later / never question, or
-in `loop.create_mode=auto` / `loop.universal_create_mode=auto` with a direct create-tool
-instruction and the ready task, never mid-task. The two settings are independent; universal auto
-commits in the universal-tools checkout and never pushes or publishes (publishing stays a manual
-step). For a public user only project candidates are offered; in maintainer mode a matured
-universal candidate is also offered, naming the universal-tools checkout. The threshold stored
-below 3 is clamped to 3 with a warning.
+in `loop.create_mode=auto` (the project default) / `loop.universal_create_mode=auto` with a
+direct create-tool instruction and the ready task, never mid-task. The two settings are
+independent; universal auto commits in the universal-tools checkout and never pushes or publishes
+(publishing stays a manual step). For a public user only project candidates are offered; in
+maintainer mode a matured universal candidate is also offered, naming the universal-tools
+checkout. The threshold stored below 3 is clamped to 3 with a warning.
 """
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
         'valve': 'CLAUDE_GATE_LOOP_PASS'}

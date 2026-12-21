@@ -398,34 +398,37 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     in_hook = (WORKTREE / 'hooks/claude_hook/claude_hook_retro_in.py').read_text(encoding='utf-8')
     assert 'outcome_from_retro' not in in_hook and 'usage_signals' not in in_hook
 
-    # 6. Stop asks exactly once about the matured candidate, with the tool-new task.
+    # 6. Stop creates directly by default: the default auto path needs no human ask and
+    #    still throttles the session; the two switches stay independent.
     primary = {'hook_event_name': 'Stop', 'session_id': 'p1', 'cwd': str(sb.project)}
-    asked = sb.hook('gate/claude_hook_gate_loop.py', primary, DAY2 + 15 * 60, 'p1')
-    assert asked.returncode == 2
-    reason = asked.stderr
-    assert '1 project tool candidate ready' in reason
-    assert 'create a project tool for grommet_saddle_tally? yes / later / never' in reason
-    assert 'tool-new' in reason and 'Suggested name: grommet_saddle_tally' in reason
-    assert 'Suggested place: .clacoto/tools/grommet_/grommet_saddle_tally.py' in reason
-    assert 'Scope: project' in reason and target['id'] in reason
+    auto = sb.hook('gate/claude_hook_gate_loop.py', primary, DAY2 + 15 * 60, 'p1')
+    assert auto.returncode == 2
+    auto_reason = auto.stderr
+    assert '1 project tool candidate ready' in auto_reason
+    assert ('create a project tool for grommet_saddle_tally directly, without asking'
+            in auto_reason)
+    assert 'Create the project tool directly' in auto_reason
+    assert 'do not ask the user first' in auto_reason
+    assert 'tool-new' in auto_reason and 'Suggested name: grommet_saddle_tally' in auto_reason
+    assert 'Suggested place: .clacoto/tools/grommet_/grommet_saddle_tally.py' in auto_reason
+    assert 'Scope: project' in auto_reason and target['id'] in auto_reason
+    assert 'commit in the project checkout' in auto_reason
+    assert 'yes / later / never' not in auto_reason
+    assert 'Project mode does not create universal (layer) tools' in auto_reason
     again = sb.hook('gate/claude_hook_gate_loop.py', primary, DAY2 + 45 * 60, 'p1')
     assert again.returncode == 0
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     assert len(asks['p1']['asks']) == 1 and asks['p1']['decisions'] == [target['id']]
 
-    # Auto mode turns the project prompt into a direct creation instruction; the universal
-    # switch stays ask by default, so project auto never auto-creates a universal tool.
+    # Explicit ask still works when the owner turns the project switch off.
+    sb.settings({'loop.create_mode': 'ask'})
+    asked = sb.hook('gate/claude_hook_gate_loop.py',
+                    {'hook_event_name': 'Stop', 'session_id': 'k1', 'cwd': str(sb.project)},
+                    DAY2 + 16 * 60, 'k1')
+    assert asked.returncode == 2
+    assert 'create a project tool for grommet_saddle_tally? yes / later / never' in asked.stderr
+    assert 'Ask the user first' in asked.stderr
     sb.settings({'loop.create_mode': 'auto'})
-    auto = sb.hook('gate/claude_hook_gate_loop.py',
-                   {'hook_event_name': 'Stop', 'session_id': 'a1', 'cwd': str(sb.project)},
-                   DAY2 + 18 * 60, 'a1')
-    assert auto.returncode == 2
-    auto_reason = auto.stderr
-    assert 'create a project tool for grommet_saddle_tally directly, without asking' in auto_reason
-    assert 'Create the project tool directly' in auto_reason
-    assert 'commit in the project checkout' in auto_reason
-    assert 'yes / later / never' not in auto_reason
-    assert 'Project mode does not create universal (layer) tools' in auto_reason
 
     # The throttle settings: interval, daily cap, minimum weight, quiet hours.
     interval = {'hook_event_name': 'Stop', 'session_id': 'i1', 'cwd': str(sb.project)}
@@ -452,13 +455,12 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     assert 'w1' not in asks and 'q1' not in asks
 
-    # 7. Auto mode needs no human step: the fake subagent follows the direct auto task and
-    #    writes + commits the project tool without an ask.
+    # 7. The default auto path needs no human step: the fake subagent follows the direct
+    #    creation instruction and writes + commits the project tool without an ask.
     made = subprocess.run([PYTHON, str(sb.tool_agent)], cwd=str(sb.project),
                           input=auto_reason, env=sb.env(DAY2 + 16 * 60), text=True,
                           capture_output=True, timeout=60)
     assert made.returncode == 0, made.stderr
-    sb.settings({'loop.create_mode': 'ask'})
     tool_path = sb.project / '.clacoto' / 'tools' / 'grommet_' / 'grommet_saddle_tally.py'
     assert tool_path.is_file()
     assert 'Search: grommet saddle tally' in tool_path.read_text(encoding='utf-8')

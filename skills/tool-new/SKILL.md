@@ -12,11 +12,11 @@ description: Create a new tool in the shared layer — "create a tool", "add a f
    (`.clacoto/core/<topic>_/`); tied to this project's addresses — project
    (`.clacoto/tools/<topic>_/`). In doubt — project; shared mechanics with addresses are split:
    mechanics into the layer, the thin wrapper with addresses into the project.
-   ⚠ `loop.create_mode=auto` lets the creation hook tell the agent to create a matured project
-   tool directly; `loop.universal_create_mode=auto` grants the same for a universal (layer) tool
-   in maintainer mode. The two permissions are independent. In either auto mode commit in that
-   checkout and report after; universal auto never pushes or publishes — publishing the public
-   repository stays a manual step.
+   ⚠ `loop.create_mode` (auto by default) lets the creation hook tell the agent to create a
+   matured project tool directly; `loop.universal_create_mode=auto` grants the same for a
+   universal (layer) tool in maintainer mode (ask by default). The two permissions are
+   independent. In either auto mode commit in that checkout and report after; universal auto
+   never pushes or publishes — publishing the public repository stays a manual step.
 
 2. **Where to edit.** A universal tool — only in the git copy of the layer (the project's
    submodule or a repository checkout): the installed plugin cache is read-only and changes on
