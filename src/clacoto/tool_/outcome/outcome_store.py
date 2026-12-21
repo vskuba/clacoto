@@ -72,6 +72,8 @@ def outcome_store_record_from_recipe(recipe) -> OutcomeRecord | None:
         return None
     do = []
     for step in recipe.get('steps') or []:
+        if isinstance(step, dict) and step.get('agent'):
+            continue                       # the exact recipe (with agent work) rides as local evidence
         parsed = tool_recipe_split_fn(step.get('fn', '') if isinstance(step, dict) else '')
         if not parsed:
             continue

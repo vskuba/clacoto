@@ -65,12 +65,14 @@ def tool_recipe_files_area(steps: list) -> str:
     extension. An empty steps list gives an empty string — the recipe check rejects such
     a recipe earlier.
     """
-    if not steps:
-        return ''
-    fn = tool_recipe_files_split_fn(steps[0].get('fn', ''))
-    if fn is None:
-        return ''
-    return fn[0].split('/')[0].split('.')[0]
+    for step in steps:
+        if not isinstance(step, dict) or step.get('agent'):
+            continue
+        fn = tool_recipe_files_split_fn(step.get('fn', ''))
+        if fn is None:
+            return ''
+        return fn[0].split('/')[0].split('.')[0]
+    return ''
 
 
 def tool_recipe_files_check(recipe) -> list[str]:
@@ -112,6 +114,8 @@ def tool_recipe_files_check(recipe) -> list[str]:
             text = step.get('text')
             if not isinstance(text, str) or not text.strip():
                 problems.append(f'steps[{number}].text: a non-empty string')
+            if step.get('agent') is True:
+                continue
             if tool_recipe_files_split_fn(step.get('fn', '')) is None:
                 problems.append(f'steps[{number}].fn: a reference of the form path.py:name, '
                                 f'not {step.get("fn")!r}')

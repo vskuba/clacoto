@@ -9,11 +9,14 @@ The argument is what you need done, short and in your own words — **query in E
 the user's words first** (`/clacoto:find capture a page screenshot`). Empty — ask the human one
 phrase.
 
-1. Run the search (the plugin entry point is in PATH; in a project set up via `cct_setup` the
+1. Before searching, split the need into atomic actions yourself — one action per step; mark your own work (editing code, reasoning) as agent work; send the steps in one cct find call.
+
+   Run the search (the plugin entry point is in PATH; in a project set up via `cct_setup` the
    same result is from `cct find`):
 
    ```bash
    cct find "<phrase>"
+   cct find "<first action>" "<second action>" "agent: edit the report generator"
    ```
 
    One short question by a word from the description, without noisy words: "commit-message",

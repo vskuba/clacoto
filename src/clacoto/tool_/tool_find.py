@@ -382,7 +382,11 @@ def tool_find_main(argv: list[str] | None = None) -> None:
                     help='confirm/correct the outcome draft of a query: '
                          '`--note "<query>" "<Field>: ..."` (a bare text is Outcome:, "skip" dismisses); '
                          'writes the trusted search-memory record (docs/search_memory.md)')
-    ns = ap.parse_args(argv)
+    from clacoto.tool_.tool_find_steps import (tool_find_steps_cli_prepare,
+                                             tool_find_steps_cli_items,
+                                             tool_find_steps_agent)
+    raw = list(argv) if argv is not None else sys.argv[1:]
+    ns = ap.parse_args(tool_find_steps_cli_prepare(raw))
 
     if ns.note:
         # The confirmation route: no search — the query names the intent, the rest is the note.
@@ -774,7 +778,13 @@ def _tool_find_search(ns) -> None:
         print(tool_find_map_text(tool_find_map(roots=ns.root)))
         return
 
-    query = ' '.join(ns.query)
+    from clacoto.tool_.tool_find_steps import (tool_find_steps_agent,
+                                               tool_find_steps_cli_explicit,
+                                               tool_find_steps_cli_items)
+    items = tool_find_steps_cli_items(ns.query)
+    explicit = tool_find_steps_cli_explicit(items)
+    query = (' '.join(tool_find_steps_agent(one)[1] for one in items) if explicit
+             else ' '.join(ns.query))
     bases = _roots(ns.root)[0]
     if ns.json:
         found = tool_find(query, limit=ns.limit, roots=ns.root, tests=ns.tests)
@@ -789,7 +799,8 @@ def _tool_find_search(ns) -> None:
               'for best results ask in English')
 
     if not ns.flat:
-        chain = _steps_answer(query, ns.root, ns.tests, sem=ns.all or ns.sem)
+        chain = _steps_answer(query, ns.root, ns.tests, sem=ns.all or ns.sem,
+                              items=items if explicit else None)
         if chain is not None:
             print()
             print(chain)
@@ -867,7 +878,8 @@ def _tool_find_search(ns) -> None:
         print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
 
 
-def _log(query: str, found: list[dict], verdict: str = '', confidence=None) -> None:
+def _log(query: str, found: list[dict], verdict: str = '', confidence=None,
+         chain: dict | None = None, step: dict | None = None) -> None:
     """A direct search — into the `tool_usage` statistics journal (project `tool_find`); the write never raises."""
     from clacoto.tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_key, tool_usage_log
     keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
@@ -884,12 +896,19 @@ def _log(query: str, found: list[dict], verdict: str = '', confidence=None) -> N
         confidence = None if confidence is None else round(float(confidence), 1)
     except (TypeError, ValueError):
         confidence = None
+    extra = {}
+    if chain:
+        extra = {'chain_id': str(chain.get('chain_id') or ''),
+                 'step_index': int((step or {}).get('index') or 0),
+                 'step': str((step or {}).get('text') or query),
+                 'split_by': str(chain.get('split_by') or '')}
     tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
                    best=round(best, 2), weak=verdict != 'confident', verdict=verdict,
-                   confidence=confidence, top_weight=round(top, 2), repo=Path.cwd().name)
+                   confidence=confidence, top_weight=round(top, 2), repo=Path.cwd().name,
+                   **extra)
 
 
-def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | None:
+def _steps_answer(query: str, roots, tests: bool, sem: bool = False, items=None) -> str | None:
     """A chain output for a multi-step query; None if the step is one — then the flat list.
 
     The same law as the project entry (`tool_find_project`) — so that an agent calling
@@ -903,19 +922,26 @@ def _steps_answer(query: str, roots, tests: bool, sem: bool = False) -> str | No
     ⚠ Import inside the function: `tool_find_steps` imports `tool_find` at the top level,
     a counter import at the top level would be a cycle.
     """
-    from clacoto.tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
+    from clacoto.tool_.tool_find_steps import (tool_find_steps, tool_find_steps_from_items,
+                                             tool_find_steps_split, tool_find_steps_text)
 
     def search(text: str, limit: int) -> list[dict]:
         return tool_find(text, limit=limit, roots=roots, tests=tests)
 
-    if len(tool_find_steps_split(query, search=search)) < 2:
-        return None
-
-    result = tool_find_steps(query, roots=roots, search=search)
+    if items is not None:
+        result = tool_find_steps_from_items(items, roots=roots, search=search)
+        if not result.get('steps'):
+            return None
+    else:
+        if len(tool_find_steps_split(query, search=search)) < 2:
+            return None
+        result = tool_find_steps(query, roots=roots, search=search)
     for step in result['steps']:
+        if step.get('agent'):
+            continue
         verdict, confidence = tool_find_confidence(
             step['found'], words=len(tool_find_query_groups(step['text'])))
-        _log(step['text'], step['found'], verdict, confidence)
+        _log(step['text'], step['found'], verdict, confidence, chain=result, step=step)
     answer = tool_find_steps_text(result, roots=roots, sem=sem) + '\n\n' + (
         'One ranked list — `--flat`; there the words of neighbouring steps '
         'mix the ranking.')

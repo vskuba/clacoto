@@ -1,9 +1,11 @@
 <!-- clacoto:begin -->
 ## Tools: search first
 
-Before writing code or a script, or looking for a command, find a ready tool:
+Before writing code or a script, or looking for a command, find a ready tool.
+Before searching, split the need into atomic actions yourself — one action per step; mark your own work (editing code, reasoning) as agent work; send the steps in one cct find call.
 
     cct find "page screenshot"     # in words, what needs doing
+    cct find "capture the page" "agent: edit the report generator" "send the report"
     cct list                       # every tool of the project
     cct <module> [arguments]       # run it; --help shows the arguments
 

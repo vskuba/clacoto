@@ -240,14 +240,27 @@ def _tool_recipe_candidates_store(row: dict, project: str, spawn: bool = True) -
     if root and not os.path.isdir(root):
         return 1, {'ok': False, 'message': f'the chain project is gone: {root}'}
     refs, resolved = tool_recipe_candidates_resolve_refs(tools, root)
-    if not resolved:
+    cached_steps = []
+    for one in row.get('steps') or []:
+        if not isinstance(one, dict):
+            continue
+        text = str(one.get('text') or '').strip()
+        if not text:
+            continue
+        if one.get('agent'):
+            cached_steps.append({'text': text, 'agent': True})
+        elif one.get('fn'):
+            cached_steps.append({'text': text, 'fn': str(one.get('fn'))})
+    if not cached_steps and not resolved:
         return 1, {'ok': False, 'message': 'a step ref does not resolve to a real file:function —'
                                            ' save it by hand ("how to save by hand" in the report)'}
+    recipe_steps = cached_steps or [{'text': _tool_recipe_step_label(ref), 'fn': ref}
+                                    for ref in refs]
     recipe = {
         'id': f'cand-{cid}',
         'task': str(row.get('task') or '') or tool_recipe_candidates_task(tools),
         'phrases': [],
-        'steps': [{'text': _tool_recipe_step_label(ref), 'fn': ref} for ref in refs],
+        'steps': recipe_steps,
         'why': 'order',
         'why_text': tool_recipe_candidates_why_text(row.get('count') or 0,
                                                    str(row.get('project') or '')),
@@ -449,6 +462,8 @@ def _tool_recipe_search_finds(task: str, steps: list[dict], roots) -> bool:
         return False
 
     for step in steps:
+        if step.get('agent'):
+            continue
         match = _tool_recipe_match_step(step.get('text', ''), result_steps)
         if match is None or step.get('fn', '') not in _tool_recipe_top3(match):
             return False
@@ -500,6 +515,9 @@ def _tool_recipe_verify_steps(recipe: dict, roots) -> tuple[dict, list[str], lis
     live = tool_recipe_live(recipe, bases)
     steps, problems, notes = [], [], []
     for step, marked in zip(recipe['steps'], live['steps']):
+        if step.get('agent'):
+            steps.append(step)
+            continue
         if not marked['dead']:
             steps.append(step)
             continue

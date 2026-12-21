@@ -13,17 +13,19 @@ One entry: say in words what you need. **Query in English — translate the user
 
 ## 1. Ask
 
+Before searching, split the need into atomic actions yourself — one action per step; mark your own work (editing code, reasoning) as agent work; send the steps in one cct find call.
+
 ```bash
 PYTHONPATH=.clacoto/core python -m tool_.tool_find "capture the phone screen"   # from a project
 PYTHONPATH=.          python -m tool_.tool_find "capture the phone screen"   # from clacoto itself
 ```
 
-A task of several actions — as a chain, one step per action; a step gets 2–3 formulations via
-`|`, they vote. Look at both findings of a step; `⚠ weak` — ask again:
+A task of several actions — send the steps in order, one positional argument per action; mark
+your own work as an agent step. Look at both findings of a step; `⚠ weak` — ask again:
 
 ```bash
-PYTHONPATH=.clacoto/core python -m tool_.tool_find_steps \
-  "rewrite the report in plain language | humanize the text, then assemble a PDF, then send it via WhatsApp | a draft for the client"
+PYTHONPATH=.clacoto/core python -m tool_.tool_find \
+  "rewrite the report in plain language" "agent: edit the report generator" "assemble a PDF" "send it via WhatsApp"
 ```
 
 A second and a half. The inventory is built on the fly by walking the tree — there is no index

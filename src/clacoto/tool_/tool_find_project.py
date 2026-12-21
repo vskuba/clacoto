@@ -82,7 +82,10 @@ from clacoto.tool_.tool_find_affinity import tool_find_wraps
 # the step format are its; there is no second implementation here. The base's task is to put
 # its own search into `search` (so local-module findings take part in the steps) and to give
 # its own findings the fields the chain reads — by the shared scorer (`_halves`), not a patch.
-from clacoto.tool_.tool_find_steps import tool_find_steps, tool_find_steps_split, tool_find_steps_text
+from clacoto.tool_.tool_find_steps import (tool_find_steps, tool_find_steps_agent,
+                                            tool_find_steps_cli_explicit, tool_find_steps_cli_items, tool_find_steps_cli_prepare,
+                                            tool_find_steps_from_items, tool_find_steps_split,
+                                            tool_find_steps_text)
 from clacoto.tool_.recipe.tool_recipe_block import tool_recipe_block_show
 
 # The semantic top-up ("by meaning:") is a shared addition to the chain and flat-list output;
@@ -409,7 +412,8 @@ class ToolFindProject(ABC):
                         help='confirm/correct the outcome draft of a query: '
                              '`--note "<query>" "<Field>: ..."` (a bare text is Outcome:, "skip" dismisses); '
                              'writes the trusted search-memory record (docs/search_memory.md)')
-        ns = ap.parse_args(argv)
+        raw = list(argv) if argv is not None else sys.argv[1:]
+        ns = ap.parse_args(tool_find_steps_cli_prepare(raw))
 
         if ns.note:
             # The confirmation route: no search — the query names the intent, the rest is the note.
@@ -471,6 +475,29 @@ class ToolFindProject(ABC):
                   file=sys.stderr)
         return self._wrapped(result, probe)
 
+    def chain_items(self, items: list) -> dict:
+        """The chain of explicit agent steps: no connector cut, agent work kept and not searched.
+
+        The public entry for `cct find "step 1" "step 2" "agent: work"` — the same wrapper swap
+        and the same output the connector chain uses, only the step list is the agent's, not a
+        heuristic cut. One item keeps the connector path (`chain`).
+
+        Search: project find explicit steps, agent pre split chain with wrapper, cct find step list
+        """
+        failed: list[Exception] = []
+
+        def probe(text: str, limit: int) -> list[dict]:
+            mine, shared, error = self._halves(text, limit)
+            if error is not None:
+                failed.append(error)
+            return self._merge(mine, shared)
+
+        result = tool_find_steps_from_items(items, roots=self._roots_all(), search=probe)
+        if failed:
+            print(f'⚠ shared search did not answer ({failed[0]}) — the chain has only local findings',
+                  file=sys.stderr)
+        return self._wrapped(result, probe)
+
     def _search_print(self, ns) -> None:
         """The search body of `main`, the flag namespace already parsed — the probe scope, when
         the run is one, is set by `main` around this call."""
@@ -483,7 +510,10 @@ class ToolFindProject(ABC):
                   f'(topic map — {self.entry()} --map)', file=sys.stderr)
             raise SystemExit(2)
 
-        query = ' '.join(ns.query)
+        items = tool_find_steps_cli_items(ns.query)
+        explicit = tool_find_steps_cli_explicit(items)
+        query = (' '.join(tool_find_steps_agent(one)[1] for one in items) if explicit
+                 else ' '.join(ns.query))
 
         if ns.json:
             from clacoto.tool_.tool_find import tool_find_confidence
@@ -494,14 +524,15 @@ class ToolFindProject(ABC):
             return
 
         if not ns.flat:
-            chain = self.chain(query)
+            chain = self.chain_items(items) if explicit else self.chain(query)
             if chain is not None:
                 print(self._chain_text(chain, query, sem=ns.all or ns.sem))
                 # The journal — one event per step, like `tool_find_steps`: the chain was not
                 # searched by one query, and as a whole query it would look like an unsuccessful
                 # search in the journal. No double record: the chain probes `_halves` does not write.
                 for step in chain['steps']:
-                    self._log(step['text'], step['found'])
+                    if not step.get('agent'):
+                        self._log(step['text'], step['found'], chain=chain, step=step)
                 tool_find_journal_chain(query, chain)  # printing completed the chain with data for the journal
                 return
 
@@ -642,7 +673,7 @@ class ToolFindProject(ABC):
         words = (self.entry() or '').split()
         return words[0] if words else ''
 
-    def _log(self, query: str, hits: list[dict]) -> None:
+    def _log(self, query: str, hits: list[dict], chain: dict | None = None, step: dict | None = None) -> None:
         """A search record in the statistics journal (`tool_usage`): the query and the top findings-modules.
 
         The journal project is `CLACOTO_NAME` (written by the `project_tools_main` dispatcher), and
@@ -657,11 +688,17 @@ class ToolFindProject(ABC):
         best = max((hit.get('coverage', 0.0) for hit in hits), default=0.0)
         top = float((hits[0] if hits else {}).get('weight') or 0.0)
         verdict, _weight = tool_find_confidence(hits, words=len(tool_find_query_groups(query)))
+        extra = {}
+        if chain:
+            extra = {'chain_id': str(chain.get('chain_id') or ''),
+                     'step_index': int((step or {}).get('index') or 0),
+                     'step': str((step or {}).get('text') or query),
+                     'split_by': str(chain.get('split_by') or '')}
         tool_usage_log('find', clacoto_env_value(TOOL_USAGE_PROJECT_ENV)
                        or os.path.basename(self.entry().split()[0]), query=query,
                        hits=keys, n=len(hits), best=round(best, 2),
                        weak=verdict != 'confident', verdict=verdict,
-                       top_weight=round(top, 2))
+                       top_weight=round(top, 2), **extra)
 
     def _halves(self, query: str, cap: int) -> tuple[list[dict], list[dict], Exception | None]:
         """The two halves of the output: the project's own (`local()`) and the shared layer's — both scored.

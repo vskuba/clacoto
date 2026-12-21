@@ -496,6 +496,43 @@ chain is still rebuilt for each query, and for frequent tasks on top of this rec
 (§6.4): the relevant live recipe block is printed after the tools and does not interfere with
 picking a new one.
 
+## 6.1.1. Atomic actions: the agent splits, the core does not
+
+Splitting a request into atomic actions is the agent's work (an LLM task), not a core heuristic —
+the same division as "the agent is the reranker". The core builds no new phrase-splitting
+heuristics. The connector cut in §6.1 remains only as the compatibility path for one long query;
+it is not extended.
+
+The agent writes the steps itself and sends them in one call:
+
+```bash
+cct find "read the payment by uuid" "agent: edit the report generator" "render the payment PDF"
+cct find --agent "edit the report generator" "read the payment by uuid" "render the payment PDF"
+```
+
+Several quoted positional steps, or any step carrying an `agent:` marker, are taken as the
+agent's explicit steps in order; a step marked `agent:` (or passed with `--agent`) is agent work
+(editing code, reasoning, a decision made in the conversation). An agent-work step stays in the
+chain and later in its recipe, but is not searched: no query, no findings, no miss, no weak find,
+no candidate. One positional query keeps the old path — a single flat search, or the connector
+split when the query is long — and the legacy word-by-word invocation of that path stays
+compatible. The same explicit form is accepted by the shared `tool_find` entry.
+
+A multi-step call gets a `chain_id`. Every journal row of the call carries it, the step index
+(1-based) and the step text exactly as the agent wrote it; the journal also records `split_by`
+(`agent` — pre-split, `connector` — one query cut by the old path, `single` — no chain) so the
+behaviour can be counted. Misses are recorded per searched step with the same chain id and index;
+weak-find clustering works on the step text, and a CREATE binds the new tool to that step text.
+Agent-work steps never become candidates or usage `find` events.
+
+When every searched step of a chain is solved — found a tool or covered by a CREATE for that step
+text — the chain (steps, tools, and the agent-work steps in their places) is offered through the
+existing recipe candidates/save path. This section adds only the binding between the solved chain
+and a recipe candidate; tool steps keep their `path.py:name` refs, agent-work steps stay as
+`agent: true` entries without a tool ref, and saving still goes through `tool_recipe_save` and its
+trusted-store check. The maturity and behaviour counters are exposed as data in `tool_stats`
+(`pre_split` versus `multi_action` chains); no UI is added here.
+
 ## 6.2. Synonyms from misses: `tool_find_grow`
 
 The `tool_usage` journal marks weak searches (`weak`). `tool_find_grow` parses them into

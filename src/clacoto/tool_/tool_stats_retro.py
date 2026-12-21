@@ -415,7 +415,7 @@ def _retro_hide_evidence(value) -> None:
     if isinstance(value, dict):
         for key, item in list(value.items()):
             if isinstance(item, str) and key in ('what', 'note', 'text', 'query', 'outcome',
-                                                 'summary', 'title'):
+                                                 'summary', 'title', 'step_text'):
                 value[key] = _retro_hide_text(item)
             elif key in ('examples', 'queries') and isinstance(item, list):
                 value[key] = [_retro_hide_text(one) if isinstance(one, str) else one
@@ -435,7 +435,7 @@ def _retro_hide_report(report: dict) -> dict:
         for row in report.get(key) or []:
             if not isinstance(row, dict):
                 continue
-            for field in ('title', 'query', 'key', 'settle_note'):
+            for field in ('title', 'query', 'key', 'settle_note', 'step_text'):
                 if isinstance(row.get(field), str):
                     row[field] = _retro_hide_text(row[field])
             _retro_hide_evidence(row.get('evidence'))

@@ -264,14 +264,23 @@ def _tool_recipe_view_from_outcome(data: dict, intent: str, root, evidence=None)
     phrases = evidence.get('phrases') if isinstance(evidence.get('phrases'), list) else queries[1:]
     ev_steps = evidence.get('steps') if isinstance(evidence.get('steps'), list) else []
     steps = []
-    for number, do in enumerate(data.get('do') or []):
-        ref = _tool_recipe_ref_from_do(do, root)
-        text = ''
-        if number < len(ev_steps) and isinstance(ev_steps[number], dict) and ev_steps[number].get('fn'):
-            ref = ev_steps[number]['fn']
-            text = str(ev_steps[number].get('text') or '')
-        name = ref.rpartition(':')[2] if ref else ''
-        steps.append({'text': text or (name or do).replace('_', ' ').strip(), 'fn': ref or do})
+    if any(isinstance(one, dict) and one.get('agent') for one in ev_steps):
+        for one in ev_steps:
+            if not isinstance(one, dict):
+                continue
+            if one.get('agent'):
+                steps.append({'text': str(one.get('text') or ''), 'agent': True})
+            else:
+                steps.append({'text': str(one.get('text') or ''), 'fn': str(one.get('fn') or '')})
+    else:
+        for number, do in enumerate(data.get('do') or []):
+            ref = _tool_recipe_ref_from_do(do, root)
+            text = ''
+            if number < len(ev_steps) and isinstance(ev_steps[number], dict) and ev_steps[number].get('fn'):
+                ref = ev_steps[number]['fn']
+                text = str(ev_steps[number].get('text') or '')
+            name = ref.rpartition(':')[2] if ref else ''
+            steps.append({'text': text or (name or do).replace('_', ' ').strip(), 'fn': ref or do})
     from clacoto_tools.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
     from clacoto.tool_.outcome.outcome_store import OUTCOME_STORE_FOLDER  # noqa: PLC0415
     view = {'id': str(evidence.get('id') or intent), 'task': task, 'phrases': list(phrases),

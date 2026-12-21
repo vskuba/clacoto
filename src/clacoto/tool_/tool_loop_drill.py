@@ -296,8 +296,13 @@ def tool_loop_drill_name(root) -> str:
     return f'{TOOL_LOOP_DRILL_LABEL_PREFIX}{root.name}'
 
 
-def tool_loop_drill_prompts(need: str) -> dict:
+def tool_loop_drill_prompts(need: str, steps=None) -> dict:
     """The two prompts of a drill: the miss prompt (N sessions) and the find prompt (the last).
+
+    `steps` — the agent's explicit atomic actions (an item may start with `agent:`): the prompts
+    then tell the session to send these steps in one `cct find` call, so the drill proves the
+    agent split instead of the old connector cut. Without `steps` the one-action control prompt
+    stays byte-identical to the original drill.
 
     Search: drill session prompts, prompt that needs the missing tool, final drill find prompt
 
@@ -312,6 +317,21 @@ def tool_loop_drill_prompts(need: str) -> dict:
         dict: `{'miss': str, 'final': str}`.
     """
     need = str(need or '').strip() or 'summarize yesterday deploys'
+    if steps:
+        items = [str(one) for one in steps if str(one or '').strip()]
+        command = 'cct find ' + ' '.join(shlex.quote(one) for one in items)
+        from clacoto.tool_.tool_find_steps import TOOL_FIND_STEPS_INSTRUCTION
+        miss = (f'This project has no tool for: "{need}".\n'
+                f'{TOOL_FIND_STEPS_INSTRUCTION}\n'
+                f'From the project root run exactly:\n{command}\n'
+                f'Read what it lists. If a listed tool genuinely does this, run it and show the '
+                f'output. If none fits, reply with exactly NONE and stop: do not write code, '
+                f'do not create any file.')
+        final = (f'I need this again: "{need}".\n'
+                 f'From the project root run exactly:\n{command}\n'
+                 f'Name the single best tool per searched step it lists (module and why it fits) '
+                 f'and run it if it is safe to run. If nothing fits, reply with exactly NONE.')
+        return {'miss': miss, 'final': final}
     miss = (f'This project has no tool for: "{need}".\n'
             f'From the project root run `cct find "{need}"` and read what it lists.\n'
             f'If a listed tool genuinely does this, run it and show the output. If none fits, '
@@ -485,7 +505,7 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
                         keep: bool = False, runner=None, claude: str = 'claude',
                         base: str = '', name: str = '',
                         timeout: int = TOOL_LOOP_DRILL_SESSION_TIMEOUT,
-                        ask_verdict: bool = True, login_auth: bool = False) -> dict:
+                        ask_verdict: bool = True, login_auth: bool = False, steps=None) -> dict:
     """The whole drill: build the project, run the sessions, read the chain back, report the steps.
 
     Search: run the tool loop drill, drill step table report, drill sessions headless run
@@ -511,10 +531,14 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
         `TOOL_LOOP_DRILL_STEPS` (`{'id', 'audit', 'label', 'status', 'detail'}`, status being
         `pass` / `fail` / `skip`).
     """
+    if isinstance(need, (list, tuple)):
+        if steps is None:
+            steps = [str(one) for one in need]
+        need = ' then '.join(str(one) for one in need)
     runner = runner or tool_loop_drill_runner(claude, timeout=timeout)
     ctx = tool_loop_drill_create(need, base=base, name=name, sessions=sessions,
                                  login_auth=login_auth)
-    prompts = tool_loop_drill_prompts(need)
+    prompts = tool_loop_drill_prompts(need, steps=steps)
     results = []
     try:
         last_miss = ''
@@ -535,8 +559,13 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
         final_session = str(uuid.uuid4())
         results.append({'phase': 'final', 'session_id': final_session,
                         **_drill_call(runner, prompts['final'], ctx, final_session)})
-        steps = tool_loop_drill_steps(ctx, results, ask_verdict=ask_verdict)
-        report = _drill_report(ctx, results, steps, kept=bool(keep))
+        rows = tool_loop_drill_steps(ctx, results, ask_verdict=ask_verdict)
+        split_rows = tool_loop_drill_split_steps(ctx, steps) if steps else []
+        rows += split_rows
+        report = _drill_report(ctx, results, rows, kept=bool(keep))
+        if steps:
+            report['split'] = {one['id']: {'status': one['status'], 'detail': one['detail']}
+                               for one in split_rows}
         _drill_write_report(ctx, report)
         return report
     finally:
@@ -581,6 +610,42 @@ def tool_loop_drill_steps(ctx: dict, results=None, ask_verdict: bool = True) -> 
         _drill_step('found', found),
         _drill_step('isolation', isolation),
     ]
+
+
+def tool_loop_drill_split_run(need: str, steps, **kwargs) -> dict:
+    """Run the drill with explicit agent steps: pre-split chain, per-step misses and candidates.
+
+    The one-action drill stays the control (`tool_loop_drill_run` without `steps`). This entry
+    passes the three-action need as the prompt's explicit `cct find` call (one step marked
+    `agent:`), then adds `split_chain`, `split_misses`, `split_candidates` and `split_control`
+    rows to the report without changing the original loop rows.
+
+    Search: run atomic step drill, pre split chain drill, agent work drill scenario
+    """
+    return tool_loop_drill_run(need, steps=list(steps or []), **kwargs)
+
+
+def tool_loop_drill_split_steps(ctx: dict, steps) -> list:
+    """The split-behaviour evidence rows: chain, two per-step misses, candidates only, control.
+
+    Search: drill pre split evidence, per step misses and candidates, agent work not a candidate
+    """
+    expected = [str(one) for one in (steps or []) if str(one or '').strip()]
+    with _drill_environment(ctx['env']):
+        shows = [one for one in _drill_rows_of_kind(ctx, ('find.show',))
+                 if str(one.get('kind') or 'find.show') == 'find.show'
+                 and str(one.get('split_by') or '') == 'agent']
+        chain = next((one for one in reversed(shows)
+                      if _drill_split_chain_matches(one, expected)), None)
+        rows = _drill_rows_of_kind(ctx, ('find.miss',))
+        decisions = _drill_candidates(ctx)
+    chain_ok = _drill_step('split_chain', _drill_split_chain_detail(chain, expected))
+    miss_ok = _drill_step('split_misses', _drill_split_miss_detail(chain, rows, expected))
+    cand_ok = _drill_step('split_candidates',
+                          _drill_split_candidate_detail(chain, decisions, expected,
+                                                        str(ctx.get('need') or '')))
+    control_ok = _drill_step('split_control', _drill_split_control_detail(expected))
+    return [chain_ok, miss_ok, cand_ok, control_ok]
 
 
 def tool_loop_drill_table(report: dict) -> str:
@@ -668,16 +733,44 @@ def tool_loop_drill_main(argv=None) -> int:
                      help='do not ask the creation hook directly when the journal is silent')
     run.add_argument('--login-auth', action='store_true',
                      help='drop ANTHROPIC_API_KEY/AUTH_TOKEN/BASE_URL from drill session environments')
+    run.add_argument('--step', action=_DrillStepAction, dest='items', default=[],
+                     help='an explicit atomic step for the session prompt; repeatable, in order')
+    run.add_argument('--agent', action=_DrillStepAction, dest='items', default=[],
+                     help='an agent-work step for the session prompt; repeatable, in order')
     run.add_argument('--json', action='store_true', help='print the whole report as JSON')
+    split = sub.add_parser('split', help='run the explicit atomic-step scenario (one agent step)')
+    split.add_argument('--need', required=True, help='the three-action need under drill')
+    split.add_argument('--step', action=_DrillStepAction, dest='items', default=[],
+                       help='one explicit step, in order')
+    split.add_argument('--agent', action=_DrillStepAction, dest='items', default=[],
+                       help='an agent-work step, in order')
+    split.add_argument('--sessions', type=int, default=TOOL_LOOP_DRILL_SESSIONS_DEFAULT)
+    split.add_argument('--keep', action='store_true')
+    split.add_argument('--claude', default='claude')
+    split.add_argument('--base', default='')
+    split.add_argument('--name', default='')
+    split.add_argument('--timeout', type=int, default=TOOL_LOOP_DRILL_SESSION_TIMEOUT)
+    split.add_argument('--no-verdict', action='store_true')
+    split.add_argument('--login-auth', action='store_true')
+    split.add_argument('--json', action='store_true', help='print the whole report as JSON')
     parsed = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
-    if parsed.command != 'run':
+    if parsed.command not in ('run', 'split'):
         ap.print_help()
         return 2
     try:
-        report = tool_loop_drill_run(parsed.need, sessions=parsed.sessions, keep=parsed.keep,
-                                     claude=parsed.claude, base=parsed.base, name=parsed.name,
-                                     timeout=parsed.timeout, ask_verdict=not parsed.no_verdict,
-                                     login_auth=parsed.login_auth)
+        if parsed.command == 'split':
+            items = list(parsed.items or [])
+            report = tool_loop_drill_split_run(
+                parsed.need, items, sessions=parsed.sessions, keep=parsed.keep,
+                claude=parsed.claude, base=parsed.base, name=parsed.name, timeout=parsed.timeout,
+                ask_verdict=not parsed.no_verdict, login_auth=parsed.login_auth)
+        else:
+            items = list(parsed.items or [])
+            report = tool_loop_drill_run(parsed.need, sessions=parsed.sessions, keep=parsed.keep,
+                                         claude=parsed.claude, base=parsed.base, name=parsed.name,
+                                         timeout=parsed.timeout, ask_verdict=not parsed.no_verdict,
+                                         login_auth=parsed.login_auth,
+                                         steps=items or None)
     except Exception as bad:  # noqa: BLE001 — the harness says what broke, it does not traceback
         print(f'drill could not run: {type(bad).__name__}: {bad}', file=sys.stderr)
         return 2
@@ -689,6 +782,112 @@ def tool_loop_drill_main(argv=None) -> int:
 
 
 # ------------------------------------------------------------------------------ the evidence privates
+
+
+def _drill_split_expected(steps, ctx=None) -> list:
+    """The step texts and flags the drill expects, in order (agent marker stripped)."""
+    from clacoto.tool_.tool_find_steps import tool_find_steps_agent
+    out = []
+    for one in steps or []:
+        text = str(one or '').strip()
+        if not text:
+            continue
+        agent, clean = tool_find_steps_agent(text)
+        out.append({'text': clean, 'agent': agent})
+    if not out and ctx is not None:
+        out = [{'text': str(ctx.get('need') or ''), 'agent': False}]
+    return out
+
+
+def _drill_split_chain_matches(chain: dict, expected: list) -> bool:
+    """Whether the show record is the explicit chain of the expected steps."""
+    want = _drill_split_expected(expected)
+    have = chain.get('steps') or []
+    if len(have) != len(want) or not chain.get('chain_id'):
+        return False
+    for step, one in zip(have, want):
+        if str(step.get('text') or '').strip() != one['text']:
+            return False
+        if bool(step.get('agent')) != one['agent']:
+            return False
+    return True
+
+
+def _drill_split_chain_detail(chain, expected) -> tuple:
+    if not chain:
+        return False, 'no find.show chain with split_by=agent carrying the three steps'
+    texts = ', '.join(f'{step.get("text")}{" (agent)" if step.get("agent") else ""}'
+                      for step in chain.get('steps') or [])
+    return True, f'pre-split chain {chain.get("chain_id")}: {texts}'
+
+
+def _drill_split_miss_detail(chain, rows, expected) -> tuple:
+    want = _drill_split_expected(expected)
+    searched = [one for one in want if not one['agent']]
+    agent = [one for one in want if one['agent']]
+    if not chain:
+        return False, 'no pre-split chain to bind per-step misses'
+    cid = str(chain.get('chain_id') or '')
+    mine = [one for one in rows if cid and str(one.get('chain_id') or '') == cid]
+    if not mine:
+        mine = [one for one in rows
+                if str(one.get('step') or '') in {one['text'] for one in searched}]
+    got = {str(one.get('step') or '') for one in mine}
+    missing = [one['text'] for one in searched if one['text'] not in got]
+    bad = [one['text'] for one in agent if one['text'] in got or one['text'] in {
+        str(row.get('step') or '') for row in rows}]
+    if missing or bad:
+        return False, (f'per-step misses expected for {len(searched)} searched step(s); got '
+                       f'{len(mine)} row(s) ({", ".join(sorted(got)) or "none"}); missing: '
+                       f'{", ".join(missing) or "none"}; agent step leaked: {", ".join(bad) or "no"}')
+    return True, f'{len(mine)} miss row(s), every searched step covered; agent work absent'
+
+
+def _drill_split_candidate_detail(chain, decisions, expected, need: str = '') -> tuple:
+    want = _drill_split_expected(expected)
+    searched = [one['text'] for one in want if not one['agent']]
+    agent = [one['text'] for one in want if one['agent']]
+    queries = {str(one.get('step_text') or one.get('query') or one.get('title') or '').strip()
+               for one in decisions}
+    keys = {str(one.get('key') or '') for one in decisions}
+    missing = [text for text in searched
+               if text not in queries and not any(text in key for key in keys)]
+    whole = str(need or '').strip()
+    general = [text for text in queries if text and text not in searched
+               and (text == whole or text in whole or whole in text
+                    or any(word in text for word in ['then', 'and', ';']))]
+    leaked = [text for text in agent if text in queries or any(text in key for key in keys)]
+    if missing or general or leaked:
+        return False, (f'per-step candidates expected for {len(searched)} searched step(s); '
+                       f'missing: {", ".join(missing) or "none"}; general: '
+                       f'{", ".join(general) or "none"}; agent leaked: {", ".join(leaked) or "no"}')
+    return True, (f'{len(queries)} CREATE candidate(s), one per searched step; '
+                  f'no general candidate and no agent-work candidate')
+
+
+def _drill_split_control_detail(expected) -> tuple:
+    """The one-action control: the original prompt stays the same and carries no split instruction."""
+    from clacoto.tool_.tool_find_steps import TOOL_FIND_STEPS_INSTRUCTION
+    need = next((one['text'] for one in _drill_split_expected(expected) if not one['agent']),
+                'summarize yesterday deploys')
+    control = tool_loop_drill_prompts(need)
+    legacy_miss = (f'This project has no tool for: "{need}".\n'
+                   f'From the project root run `cct find "{need}"` and read what it lists.\n'
+                   f'If a listed tool genuinely does this, run it and show the output. If none fits, '
+                   f'reply with exactly NONE and stop: do not write code, do not create any file.')
+    if control.get('miss') != legacy_miss or TOOL_FIND_STEPS_INSTRUCTION in control.get('miss', ''):
+        return False, 'the one-action control prompt changed'
+    return True, 'one-action control prompt unchanged (no split instruction)'
+
+
+class _DrillStepAction(argparse.Action):
+    """Collect `--step` and `--agent` into one ordered list, marking agent work in place."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        items = list(getattr(namespace, self.dest, None) or [])
+        mark = 'agent: ' if option_string == '--agent' else ''
+        items.append(mark + str(values))
+        setattr(namespace, self.dest, items)
 
 
 def _drill_wrapped(text: str, width: int) -> list:
@@ -919,9 +1118,14 @@ def _drill_journal_rows(journal_path: str) -> list:
     out = []
     for event in envelopes:
         payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
-        out.append({'kind': event.get('kind'), 't': event.get('t'),
-                    'session': event.get('session') or '', 'project': event.get('project') or '',
-                    'cwd': event.get('cwd') or '', 'drill': True, **payload})
+        row = {'t': event.get('t'), 'session': event.get('session') or '',
+               'project': event.get('project') or '', 'cwd': event.get('cwd') or '',
+               'drill': True, **payload}
+        # The envelope kind is the row kind (`find.show`, `find.miss`, …); the payload's own
+        # `kind` (a show's `chain`/`flat`) is data, not the event type.
+        row['payload_kind'] = str(payload.get('kind') or '')
+        row['kind'] = str(event.get('kind') or '')
+        out.append(row)
     return out
 
 
@@ -957,8 +1161,13 @@ def _drill_rows_of_kind(ctx: dict, kinds) -> list:
 
 
 def _drill_row_key(row: dict) -> tuple:
-    """The dedupe key of one evidence row: the whole second and the session that wrote it."""
-    return (round(float(row.get('t') or 0), 3), str(row.get('session') or ''))
+    """The dedupe key of one evidence row: its time, session and step identity.
+
+    One search call writes every per-step miss with the same record time and session, so the
+    step index and text are part of the key; dual-written copies of the same row still match.
+    """
+    return (round(float(row.get('t') or 0), 3), str(row.get('session') or ''),
+            int(row.get('step_index') or 0), str(row.get('step') or ''))
 
 
 def _drill_tokens(text: str) -> set:

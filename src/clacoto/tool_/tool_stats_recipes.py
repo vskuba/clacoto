@@ -123,7 +123,8 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     # The shared text/attribution helpers and the confident threshold are imported at module
     # level from `tool_stats_base` (a leaf), so no late import back into `tool_stats` is needed.
     data: dict = {}
-    items: dict = {'areas': {}, 'reasons': {}, 'recipes': {}, 'chains': {}, 'executed': {}}
+    items: dict = {'areas': {}, 'reasons': {}, 'recipes': {}, 'chains': {}, 'executed': {},
+                   'split': {'pre_split': 0, 'multi_action': 0}}
     _key = bucket_key or tool_stats_base_day_key
     now_bucket = _key(now)  # the snapshot rows (saved stores) ride on the current bucket
     gap = TOOL_STATS_RECIPE_CHAIN_GAP_MIN * 60
@@ -168,8 +169,9 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         proj = proj_of_cwd(rec.get('cwd'))
         if proj is None:
             continue
-        tools = [_norm_tool(_chain_step_tool(step)) for step in steps]
-        verdicts = [_chain_step_verdict(step) for step in steps]
+        searched = [step for step in steps if not (isinstance(step, dict) and step.get('agent'))]
+        tools = [_norm_tool(_chain_step_tool(step)) for step in searched]
+        verdicts = [_chain_step_verdict(step) for step in searched]
         saved = bool((rec.get('saved_recipe') or {}).get('title'))
         query = str(rec.get('query') or '')
         norm_q = _tool_stats_norm(query)
@@ -179,11 +181,23 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         row = bucket.setdefault('chains', {}).setdefault(qkey, [0, 0.0])
         row[0] += 1
         row[1] = max(row[1], t)
+        split_by = str(rec.get('split_by') or ('agent' if rec.get('pre_split') else
+                                              'connector' if len(steps) > 1 else 'single'))
+        if split_by == 'agent':
+            bucket['pre_split'] = bucket.get('pre_split', 0) + 1
+            items['split']['pre_split'] += 1
+        elif split_by == 'connector':
+            bucket['multi_action'] = bucket.get('multi_action', 0) + 1
+            items['split']['multi_action'] += 1
         items['chains'].setdefault(qkey, {'query': label_of(query), 'tools': tools,
                                           'labels': [_tool_stats_tool_label(x) for x in tools],
-                                          'verdicts': verdicts, 'saved': saved, 'project': proj})
+                                          'verdicts': verdicts, 'saved': saved, 'project': proj,
+                                          'split_by': split_by})
         assembled_seqs.append(tuple(tools))
         assembled_count += 1
+        _chain_recipe_candidate(rec, steps, qkey, proj, t, label_of(query),
+                                root_of_cwd(str(rec.get('cwd') or '')), bucket, items,
+                                label=label_of)
 
     # ── Source 2: chains actually executed (the SAME deduped run source the Tools section counts) ──
     exec_groups, chain_follows = _executed_chains(events, impressions, gap, proj_of_cwd, day_of,
@@ -323,6 +337,49 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
 
 
 # ── implementation details ──
+
+def _chain_recipe_candidate(record: dict, steps: list, qkey: str, project: str, stamp: float,
+                            task: str, root: str, bucket: dict, items: dict, label=None) -> None:
+    """Offer a pre-split chain as a recipe candidate when every searched step is solved.
+
+    The chain binding only: the existing candidate/save path stores the recipe. The steps keep
+    their places — an agent-work step stays next to the searched ones and is not a tool step; a
+    searched step must have both its chosen tool name and its file (`where`) to resolve to
+    `path.py:name`. A chain with a missing searched step is not offered.
+    """
+    if str(record.get('split_by') or '') != 'agent':
+        return
+    if len(steps) < 2:
+        return
+    label = label or (lambda text: text)
+    steps_meta, tools = [], []
+    for step in steps:
+        step = step if isinstance(step, dict) else {}
+        text = str(step.get('text') or '').strip()
+        if step.get('agent'):
+            steps_meta.append({'text': label(text), 'agent': True})
+            continue
+        where = str(step.get('where') or '').strip()
+        name = str(step.get('lexical') or '').strip()
+        if not where or not name or not text:
+            return
+        steps_meta.append({'text': label(text), 'fn': f'{where}:{name}'})
+        tools.append(_norm_tool(name))
+    if not tools:
+        return
+    cid = tool_recipe_candidates_id(tools)
+    key = 'chain:' + qkey
+    meta = items['executed'].setdefault(key, {
+        'tools': tools, 'labels': [_tool_stats_tool_label(x) for x in tools],
+        'assembled': False, 'command': f'cct tool_.recipe.tool_recipe_save --candidate {cid}',
+        'needs_manual': False, 'task': task, 'project': project, 'id': cid, 'root': root,
+        'searches': [], 'searches_more': 0, 'followed': 0, 'scheduled': False, 'days': 1,
+        'dismissed': False, 'steps': steps_meta})
+    bucket.setdefault('executed', {}).setdefault(key, [0, 0, 0.0])
+    row = bucket['executed'][key]
+    row[0] += 1
+    row[2] = max(float(row[2] or 0.0), stamp)
+
 
 def _norm_tool(name) -> str:
     """One tool key: strip the layer prefix so assembled and executed names compare equal."""

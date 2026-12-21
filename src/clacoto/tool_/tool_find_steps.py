@@ -52,6 +52,7 @@ import itertools
 import re
 import os
 import sys
+import uuid
 from collections import defaultdict
 from pathlib import Path
 
@@ -89,6 +90,19 @@ TOOL_FIND_STEPS_PER_STEP = 4        # findings per step in the output: 2→4 gav
 TOOL_FIND_STEPS_CAVEAT = ('  ⚠ The chain is approximate, not binding: steps are cut by the query words, '
                           'a step tool is the closest match, not necessarily the best one. Read the docstring '
                           'and the "more:" lines; if not right — search the step on its own.')
+# The same honesty for a chain the agent split itself: the steps are kept exactly as sent; the
+# tool under each searched step is still only the closest match.
+TOOL_FIND_STEPS_CAVEAT_AGENT = (
+    '  ⚠ The chain is the split the agent sent, not a core guess; each searched step shows the '
+    'closest matching tool, not necessarily the best one. Read the docstring and the "more:" '
+    'lines; if not right — search the step on its own.')
+# The one instruction every surface tells the agent: the step split is the agent's work, not a
+# core heuristic. The skills, the find-first gate and the CLAUDE.md snippet carry the same text.
+TOOL_FIND_STEPS_INSTRUCTION = (
+    'Before searching, split the need into atomic actions yourself — one action per step; '
+    'mark your own work (editing code, reasoning) as agent work; send the steps in one cct find call.')
+# The marker of an agent-work step: `cct find "read x" "agent: edit the report"` or `--agent TEXT`.
+TOOL_FIND_STEPS_AGENT_PREFIX = 'agent:'
 TOOL_FIND_STEPS_PROBE = 3           # candidates when probing a part with a soft separator
 TOOL_FIND_STEPS_POOL = 5            # findings per wording for the vote
 TOOL_FIND_STEPS_CHOICE = 3          # step candidates among which the affinity chooses
@@ -320,7 +334,99 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
         step['found'] = [entry['record'] for entry in pool][:limit]
         step['seen'] = pool[0]['seen'] if pool else 0
         step.setdefault('moved', False)
-    return {'steps': steps}
+    for number, step in enumerate(steps, 1):
+        step['index'] = number
+        step.setdefault('agent', False)
+    return {'steps': steps, 'chain_id': uuid.uuid4().hex[:16],
+            'split_by': 'connector' if len(steps) > 1 else 'single'}
+
+
+def tool_find_steps_agent(text: str) -> tuple:
+    """Read the agent-work marker from one step: `(is_agent, text)`; leading `agent:` is the mark.
+
+    Search: agent work step marker, read an agent step, agent prefix in a find step
+    """
+    raw = str(text or '').strip()
+    if raw.casefold().startswith(TOOL_FIND_STEPS_AGENT_PREFIX):
+        return True, raw[len(TOOL_FIND_STEPS_AGENT_PREFIX):].strip()
+    return False, raw
+
+
+def tool_find_steps_from_items(items: list, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=None,
+                               roots=None, search=None, affinity=None) -> dict:
+    """Search explicit steps: several positional queries, agent work marked and kept in the chain.
+
+    One positional query keeps the connector path (`tool_find_steps`). Here the agent has already
+    split the need: every item is one step in its order; an item starting with `agent:` (or given
+    with the `--agent` flag) is agent work — it stays in the chain and in its recipe, but is not
+    searched, never misses and never becomes a candidate.
+
+    Args:
+        items: step strings (or `{'text', 'agent'}` dicts) in the agent's order.
+        per_step: findings per searched step.
+        root: clacoto root; empty — the one where this file lies.
+        roots: extra project roots — the same meaning as `--root` in `tool_find`.
+        search: callable `(text, limit=N) -> list[dict]`; default `tool_find` with the passed roots.
+        affinity: `tool_find_affinity` table (tests); by default computed when two searched steps exist.
+
+    Returns:
+        dict: `chain_id`, `split_by` (`agent` when more than one item, else `single`) and `steps`
+        with `index` (1-based), `text`, `agent`, `variants`, `found`, `weak`, `seen`, `moved`;
+        an agent-work step has no `found` and no memory read. Every searched step is searched
+        exactly as the connector path searches a step (wordings and affinity among searched steps).
+
+    Search: search explicit agent steps, pre split chain with agent work, cct find several steps
+    """
+    from clacoto.tool_.tool_find import _roots
+    from clacoto.tool_.tool_find_memory import tool_find_memory_cache_status, tool_find_memory_read
+
+    probe = search or (lambda text, limit: tool_find(text, limit=limit, root=root, roots=roots))
+    bases = _roots(roots, root)[0]
+    steps = []
+    for item in items or []:
+        if isinstance(item, dict):
+            agent = bool(item.get('agent'))
+            raw = str(item.get('text') or '')
+        else:
+            agent, raw = tool_find_steps_agent(item)
+        raw = raw.strip()
+        if not raw:
+            continue
+        number = len(steps) + 1
+        if agent:
+            steps.append({'text': raw, 'index': number, 'agent': True, 'variants': [raw],
+                          'weak': False, 'cache': 'miss', 'memory': 'none',
+                          'memory_read': {'memory': 'none'}, 'found': [], 'seen': 0, 'moved': False})
+            continue
+        variants = [v for v in (_tidy(p) for p in raw.split(TOOL_FIND_STEPS_VARIANT)) if v] or [raw]
+        pool, _ = _vote(variants, probe)
+        read = tool_find_memory_read(raw, bases)
+        steps.append({'text': raw, 'index': number, 'agent': False, 'variants': variants,
+                      'pool': pool, 'weak': not pool or tool_find_weak(
+                          [entry['record'] for entry in pool],
+                          words=len(tool_find_query_groups(raw))),
+                      'cache': tool_find_memory_cache_status(), 'memory': read['memory'],
+                      'memory_read': read})
+
+    searched = [step for step in steps if not step.get('agent')]
+    if len(searched) > 1 and any(step['pool'] for step in searched):
+        if affinity is None:
+            affinity = tool_find_affinity(_affinity_roots(root, roots))
+        _choose(searched, affinity)
+
+    for step in steps:
+        if step.get('agent'):
+            continue
+        pool = step.pop('pool')
+        limit = per_step + (1 if step.get('moved') else 0)
+        step['found'] = [entry['record'] for entry in pool][:limit]
+        step['seen'] = pool[0]['seen'] if pool else 0
+        step.setdefault('moved', False)
+    for step in steps:
+        step.setdefault('agent', False)
+    chain_id = uuid.uuid4().hex[:16]
+    return {'steps': steps, 'chain_id': chain_id,
+            'split_by': 'agent' if len(steps) > 1 else 'single'}
 
 
 def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = False) -> str:
@@ -374,13 +480,20 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
     result['saved_recipe'] = saved  # the best recipe — data for the journal, the print does not show it
 
     lines.append(f'Chain of {len(steps)} {_count_form(len(steps))}:')
-    lines.append(TOOL_FIND_STEPS_CAVEAT)
+    lines.append(TOOL_FIND_STEPS_CAVEAT_AGENT if result.get('split_by') == 'agent'
+                 else TOOL_FIND_STEPS_CAVEAT)
 
     lazy_skipped = False        # at least one step answered confidently — a line about `--sem` under the chain
 
     for number, step in enumerate(steps, 1):
         label = ' | '.join(step.get('variants') or [step['text']])
         query_text = (step.get('variants') or [step['text']])[0]
+
+        if step.get('agent'):
+            step['verdict'] = 'agent'
+            step['weak'] = False
+            lines.append(f'  {number}. "{label}" — agent work (not searched)')
+            continue
 
         # The step's learned memory — above its chosen finding (search memory M3): a trusted record
         # for the step's intent prints its Outcome block first; a draft — one unconfirmed line.
@@ -449,6 +562,58 @@ def tool_find_steps_text(result: dict, roots=None, query: str = '', sem: bool = 
 
 
 # ── implementation details ──
+
+def tool_find_steps_cli_prepare(argv: list) -> list:
+    """Turn `--agent TEXT` / `--agent=TEXT` flags into positional `agent: TEXT` steps, in place.
+
+    Argparse consumes options and loses their position; the agent's step order is data, so the
+    flag is rewritten before parsing. The returned list is ready for an argparse `query` nargs='*'.
+
+    Search: prepare find cli agent flags, keep agent step order in argv
+    """
+    out = []
+    items = list(argv or [])
+    i = 0
+    while i < len(items):
+        arg = str(items[i])
+        if arg == '--agent':
+            if i + 1 < len(items):
+                out.append(TOOL_FIND_STEPS_AGENT_PREFIX + ' ' + str(items[i + 1]))
+                i += 2
+                continue
+            out.append(arg)
+            i += 1
+            continue
+        if arg.startswith('--agent='):
+            out.append(TOOL_FIND_STEPS_AGENT_PREFIX + ' ' + arg.split('=', 1)[1])
+            i += 1
+            continue
+        out.append(items[i])
+        i += 1
+    return out
+
+
+def tool_find_steps_cli_items(argv: list) -> list:
+    """The explicit step items from parsed positional `query` strings, in their order.
+
+    Search: explicit step items from cli query, build steps from positional args
+    """
+    return [str(one) for one in (argv or []) if str(one).strip()]
+
+
+def tool_find_steps_cli_explicit(items: list) -> bool:
+    """Whether the CLI positional strings are the agent's explicit steps, not an old word list.
+
+    One quoted phrase — or the legacy word-by-word invocation of the connector cut (many bare
+    words, no phrase, no `agent:` marker) — stays on the old single-query/connector path. Several
+    quoted phrases, or an `agent:` marker, are explicit steps in the order the agent sent them.
+
+    Search: explicit steps cli decision, pre split query detection
+    """
+    items = list(items or [])
+    return bool(items) and (any(tool_find_steps_agent(one)[0] for one in items)
+                            or (len(items) > 1 and any(len(str(one).split()) > 1 for one in items)))
+
 
 def _tidy(text: str) -> str:
     """Separator tails at the part edges: spaces, punctuation and a dangling lone
@@ -630,9 +795,11 @@ def _project_probe():
     return None
 
 
-def _main() -> None:
+def _main(argv=None) -> None:
     """CLI: `python3 -m tool_.tool_find_steps "query" [--per-step N] [--root DIR] [--sem]`.
 
+    Several positional arguments are explicit steps in the agent's order; `--agent TEXT` marks
+    agent work (kept in the chain, not searched). One positional query keeps the connector path.
     Inside a project (the auto-root `.clacoto` is visible) the step probes are given to the
     project search — `_project_probe`, the same order law as `cct find`.
     """
@@ -641,7 +808,7 @@ def _main() -> None:
     ap = argparse.ArgumentParser(
         description='A multi-step query — a tool chain: the query is cut into steps '
                     '("then", ";", "otherwise"), a step may have several wordings via "|".')
-    ap.add_argument('query', nargs='*', help='what to do, possibly several actions')
+    ap.add_argument('query', nargs='*', help='one query, or several steps in order')
     ap.add_argument('--per-step', type=int, default=TOOL_FIND_STEPS_PER_STEP, metavar='N',
                     help='how many findings to show per step')
     ap.add_argument('--root', action='append', default=[], metavar='DIR',
@@ -649,14 +816,22 @@ def _main() -> None:
     ap.add_argument('--sem', action='store_true',
                     help='call the semantic top-up on every step, not only on weak ones '
                          '(default — weak ones only)')
-    ns = ap.parse_args()
+    ns = ap.parse_args(tool_find_steps_cli_prepare(
+        list(argv) if argv is not None else sys.argv[1:]))
 
-    query = ' '.join(ns.query)
-    # Inside a project the probes go to the project search: the lifting of its own module
-    # reaches the step. With explicit `--root` the probes stay shared: the project class knows
-    # nothing about those roots.
-    result = tool_find_steps(query, per_step=ns.per_step, roots=ns.root,
-                             search=None if ns.root else _project_probe())
+    items = tool_find_steps_cli_items(ns.query)
+    explicit = tool_find_steps_cli_explicit(items)
+    if explicit:
+        result = tool_find_steps_from_items(items, per_step=ns.per_step, roots=ns.root,
+                                            search=None if ns.root else _project_probe())
+        query = ' '.join(tool_find_steps_agent(one)[1] for one in items)
+    else:
+        query = ' '.join(items)
+        # Inside a project the probes go to the project search: the lifting of its own module
+        # reaches the step. With explicit `--root` the probes stay shared: the project class knows
+        # nothing about those roots.
+        result = tool_find_steps(query, per_step=ns.per_step, roots=ns.root,
+                                 search=None if ns.root else _project_probe())
     print(tool_find_steps_text(result, roots=ns.root, sem=ns.sem))
     tool_find_journal_chain(query, result)  # the print has already enriched `result` with data for the journal
     _log(result)
@@ -675,6 +850,8 @@ def _log(result: dict) -> None:
     from clacoto.tool_.tool_find import tool_find_confidence, tool_find_query_groups
     from clacoto.tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_func_key, tool_usage_key, tool_usage_log
     for step in result['steps']:
+        if step.get('agent'):
+            continue
         found = step.get('found', [])
         keys = list(dict.fromkeys(k for k in (tool_usage_key(f) for f in found) if k))[:TOOL_USAGE_HITS]
         shown = [tool_usage_func_key(f) if f.get('kind') == 'func'
@@ -688,7 +865,10 @@ def _log(result: dict) -> None:
         tool_usage_log('find', 'tool_find_steps', query=step['text'], hits=keys, n=len(found),
                        best=round(best, 2), weak=verdict != 'confident', verdict=verdict,
                        top_weight=round(top, 2), repo=Path.cwd().name,
-                       shown=[s for s in shown if s])
+                       shown=[s for s in shown if s],
+                       chain_id=str(result.get('chain_id') or ''),
+                       step_index=int(step.get('index') or 0), step=str(step.get('text') or ''),
+                       split_by=str(result.get('split_by') or ''))
 
 
 if __name__ == '__main__':

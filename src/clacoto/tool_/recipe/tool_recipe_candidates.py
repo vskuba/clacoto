@@ -226,7 +226,9 @@ def tool_recipe_candidates_scan() -> dict:
         out[cid] = {'id': cid, 'key': key, 'tools': tools, 'task': task,
                     'project': str(meta.get('project') or ''), 'root': root,
                     'count': count, 'assembled': bool(meta.get('assembled')),
-                    'dismissed': tool_recipe_candidates_forgotten(root, task)}
+                    'dismissed': tool_recipe_candidates_forgotten(root, task),
+                    'steps': [dict(one) for one in (meta.get('steps') or [])
+                              if isinstance(one, dict)]}
     return out
 
 

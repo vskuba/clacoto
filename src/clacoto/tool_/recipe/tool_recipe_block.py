@@ -150,7 +150,10 @@ def _tool_recipe_lines(hits: list[dict]) -> list[str]:
 
         for number, step in enumerate(recipe.get('steps', []), 1):
             mark = f'  {TOOL_RECIPE_DEAD_MARK}' if step.get('dead') else ''
-            lines.append(f"    {number}. {step.get('text', '')} → {step.get('fn', '')}{mark}")
+            if step.get('agent'):
+                lines.append(f"    {number}. {step.get('text', '')} — agent work{mark}")
+            else:
+                lines.append(f"    {number}. {step.get('text', '')} → {step.get('fn', '')}{mark}")
 
         if recipe.get('note'):
             lines.append(f"    note: {recipe['note']}")

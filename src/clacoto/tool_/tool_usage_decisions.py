@@ -1013,8 +1013,10 @@ def _weight(occurrences: int, sessions: int, projects: int, last_t: float, minut
 def _cluster_decision(cluster: dict, kind: str, now: float, weights: dict) -> dict:
     query = cluster['examples'][0] if cluster['examples'] else cluster['key']
     projects = len(cluster['projects'])
+    step_texts = cluster.get('step_texts') or []
     return {'id': _decision_id(kind, cluster['key']), 'kind': kind, 'key': cluster['key'],
-            'title': query, 'query': query, 'status': 'new',
+            'title': query, 'query': query, 'step_text': query,
+            'step_texts': step_texts, 'status': 'new',
             'occurrences': cluster['count'], 'sessions': cluster['sessions'],
             'projects': projects, 'days': cluster['days'],
             'first_t': cluster['first_t'], 'last_t': cluster['last_t'],
@@ -1023,6 +1025,7 @@ def _cluster_decision(cluster: dict, kind: str, now: float, weights: dict) -> di
                               cluster['last_t'], 0.0, now, weights),
             'marks': [list(one) for one in cluster.get('marks') or []],
             'evidence': {'search_journal': [{'count': cluster['count'], 'examples': cluster['examples'],
+                                             'step_text': query, 'step_texts': step_texts,
                                              'search_queries': cluster.get('search_queries') or [],
                                              'sessions': cluster['sessions'],
                                              'sessions_ids': list(cluster.get('session_ids') or []),

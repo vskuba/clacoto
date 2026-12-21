@@ -61,6 +61,9 @@ def tool_recipe_live(recipe: dict, roots=None) -> dict:
         [base['base'] for base in _tool_recipe_default_roots()]
     steps = []
     for step in recipe.get('steps', []):
+        if isinstance(step, dict) and step.get('agent'):
+            steps.append({**step, 'dead': False})
+            continue
         fn = tool_recipe_split_fn(step.get('fn', '')) if isinstance(step, dict) else None
         alive = fn is not None and any(_tool_recipe_alive(root, fn[0], fn[1]) for root in bases)
         steps.append({**step, 'dead': not alive})

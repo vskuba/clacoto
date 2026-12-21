@@ -10,11 +10,20 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
+import clacoto.tool_.recipe.tool_recipe_store as store_mod
+from clacoto.tool_.recipe.tool_recipe_block import _tool_recipe_lines
+from clacoto.tool_.recipe.tool_recipe_candidates import tool_recipe_candidates_id
+from clacoto.tool_.tool_find_journal import tool_find_journal_chain, tool_find_journal_load
 from clacoto.tool_.tool_find_steps import (_log as tool_find_steps_log, _starts_with_action,
+                                           TOOL_FIND_STEPS_INSTRUCTION,
                                            TOOL_FIND_STEPS_PER_STEP, tool_find_steps,
-                                           tool_find_steps_split, tool_find_steps_text)
+                                           tool_find_steps_from_items, tool_find_steps_split,
+                                           tool_find_steps_text)
+from clacoto.tool_.tool_missing import tool_missing_load
+from clacoto.tool_.tool_stats_recipes import tool_stats_recipes_collect
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -714,6 +723,116 @@ def test_cli_in_project_probes_through_project_find(tmp_path, monkeypatch, capsy
     assert '→ browser_capture' in capsys.readouterr().out          # the same pick — one scorer law for both views
 
 
+# ————— explicit atomic steps: the agent splits —————
+
+
+def test_explicit_items_keep_agent_work_and_only_search_tool_steps():
+    """Three explicit steps: two searched in order, one agent-work kept but never searched."""
+    calls = []
+
+    def search(text, limit):
+        calls.append(text)
+        return [_hit('pay_show')] if 'payment' in text else []
+
+    result = tool_find_steps_from_items(
+        ['read the payment by uuid', 'agent: edit the report generator',
+         'render the payment PDF'], search=search)
+    assert result['split_by'] == 'agent' and result['chain_id']
+    assert [step['index'] for step in result['steps']] == [1, 2, 3]
+    assert [step['agent'] for step in result['steps']] == [False, True, False]
+    assert result['steps'][1]['text'] == 'edit the report generator'
+    assert result['steps'][1]['found'] == []
+    assert calls == ['read the payment by uuid', 'render the payment PDF']
+    assert 'atomic actions' in TOOL_FIND_STEPS_INSTRUCTION
+
+
+def test_chain_journal_and_misses_carry_step_identity(tmp_path, monkeypatch):
+    """The chain row carries chain_id/step index/agent; misses bind per searched step only."""
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.delenv('TOOL_USAGE_SYNTHETIC', raising=False)
+    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'atomic-test-session')
+    journal = tmp_path / 'recipes.jsonl'
+    missing = tmp_path / 'missing.jsonl'
+    monkeypatch.setenv('TOOL_FIND_JOURNAL_FILE', str(journal))
+    monkeypatch.setenv('TOOL_MISSING_FILE', str(missing))
+
+    result = tool_find_steps_from_items(
+        ['read the payment by uuid', 'agent: edit the report generator',
+         'render the payment PDF'], search=lambda text, limit: [])
+    result['saved_recipe'] = {}
+    assert tool_find_journal_chain('three actions', result, path=str(journal))
+    rows = tool_find_journal_load(path=str(journal))
+    record = rows[-1]
+    assert record['chain_id'] == result['chain_id']
+    assert record['split_by'] == 'agent' and record['pre_split'] is True
+    assert [(step['text'], step['step_index'], step['agent'], step['verdict'])
+            for step in record['steps']] == [
+        ('read the payment by uuid', 1, False, 'none'),
+        ('edit the report generator', 2, True, 'agent'),
+        ('render the payment PDF', 3, False, 'none')]
+    misses = tool_missing_load(path=str(missing))
+    assert [(row['step'], row['step_index'], row['chain_id']) for row in misses] == [
+        ('read the payment by uuid', 1, result['chain_id']),
+        ('render the payment PDF', 3, result['chain_id'])]
+    assert all('agent' not in row for row in misses)
+
+
+def test_solved_explicit_chain_becomes_a_recipe_candidate_with_agent_step():
+    """A pre-split chain whose searched steps are solved is offered through the existing scan."""
+    now = 1_700_000_000.0
+    day = datetime.fromtimestamp(now).strftime('%Y-%m-%d')
+    steps = [
+        {'text': 'read the payment by uuid', 'lexical': 'pay_show',
+         'where': 'web_/pay.py', 'verdict': 'confident'},
+        {'text': 'edit the report generator', 'agent': True, 'verdict': 'agent'},
+        {'text': 'render the payment PDF', 'lexical': 'pay_render',
+         'where': 'web_/pay.py', 'verdict': 'confident'},
+    ]
+    row = {'t': now, 'session': 's1', 'cwd': '/home/x/proj', 'kind': 'chain',
+           'query': 'three actions', 'split_by': 'agent', 'steps': steps}
+    data, items = tool_stats_recipes_collect([], [row], '/home/x/proj', now)
+    assert items['split']['pre_split'] == 1
+    assert data[day]['proj']['pre_split'] == 1
+    candidate = next(iter(items['executed'].values()))
+    assert candidate['id'] == tool_recipe_candidates_id(['pay_show', 'pay_render'])
+    assert candidate['steps'] == [
+        {'text': 'read the payment by uuid', 'fn': 'web_/pay.py:pay_show'},
+        {'text': 'edit the report generator', 'agent': True},
+        {'text': 'render the payment PDF', 'fn': 'web_/pay.py:pay_render'}]
+
+
+def test_saved_recipe_keeps_agent_work_and_liveness(tmp_path, monkeypatch):
+    """A recipe with an agent-work step saves, reads back with that step, and renders it as words."""
+    tools = tmp_path / '.clacoto' / 'tools'
+    for where, name in (('web_/web_shot.py', 'web_shot_capture'),
+                        ('telegram_/telegram_ask.py', 'telegram_ask_send')):
+        path = tools / where
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f'def {name}():\n    """Do the step."""\n', encoding='utf-8')
+    monkeypatch.delenv('TOOL_RECIPE_DIR', raising=False)
+    monkeypatch.setattr(store_mod, '_ROOT_CACHE', None)
+    monkeypatch.setattr(store_mod, '_VIEW_MODMAP_CACHE', {})
+    monkeypatch.chdir(tmp_path)
+    recipe = {
+        'id': 'atomic-recipe', 'task': 'atomic recipe', 'phrases': [],
+        'steps': [
+            {'text': 'capture the page', 'fn': 'web_/web_shot.py:web_shot_capture'},
+            {'text': 'edit the report', 'agent': True},
+            {'text': 'send it', 'fn': 'telegram_/telegram_ask.py:telegram_ask_send'}],
+        'why': 'order', 'why_text': 'the order matters for this chain', 'added': '2026-12-22'}
+    saved = store_mod.tool_recipe_store_save(recipe)
+    assert saved.exists()
+    views = store_mod.tool_recipe_store_saved(tmp_path)
+    view = next(one for one in views if one.get('id') == 'atomic-recipe')
+    assert [step.get('agent', False) for step in view['steps']] == [False, True, False]
+    local = json.loads((tmp_path / '.clacoto' / 'memory' / 'local'
+                        / f'{saved.stem}.json').read_text(encoding='utf-8'))
+    assert local['recipe']['steps'][1] == {'text': 'edit the report', 'agent': True}
+    lines = _tool_recipe_lines([view])
+    assert any('edit the report — agent work' in line for line in lines)
+
+
 # ————— the lazy semantic top-up on steps —————
 
 
@@ -751,3 +870,8 @@ def _search_by(mapping):
 def _table(**pairs):
     """A substituted affinity table: `adb__image_=9` is a pair of areas and a score."""
     return {'pairs': {frozenset(k.split('__')): v for k, v in pairs.items()}}
+
+
+def _hit(name, where='web_/pay.py'):
+    return {'kind': 'func', 'where': where, 'name': name, 'weight': 9.0,
+            'coverage': 0.9}

@@ -317,6 +317,12 @@ def _weak_row(group: dict, runs_at: list, now: float, with_queries: bool = False
            'first_t': first_t, 'last_t': last_t,
            'first': _weak_day(first_t), 'last': _weak_day(last_t),
            'examples': _weak_examples(events),
+           # The step texts exactly as the agent wrote them, with the chain binding: the decisions
+           # report and a CREATE carry this identity instead of re-guessing from the cluster key.
+           'step_texts': [{'text': str(e.get('step') or e.get('query') or ''),
+                           'chain_id': str(e.get('chain_id') or ''),
+                           'step_index': int(e.get('step_index') or 0)}
+                          for e in events][:TOOL_USAGE_WEAK_SESSION_IDS],
            # When and where the cluster was seen, per piece of evidence: `[[t, project, who], …]`
            # (who 0 — the journal). The decisions report folds these onto its rows so a renderer
            # (the Retro section) buckets a candidate per day×project from the SAME grouping,

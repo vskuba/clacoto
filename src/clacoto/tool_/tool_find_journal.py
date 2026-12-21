@@ -54,7 +54,7 @@ TOOL_FIND_JOURNAL_ROUND = 3
 
 
 def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None, path=None,
-                          search_id=None) -> bool:
+                          search_id=None, chain_id=None, split_by=None) -> bool:
     """Append one search record to the journal; never throws.
 
     The record is also dual-written to the unified event journal (`clacoto_journal_append`,
@@ -73,6 +73,9 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
         saved_recipe: the best saved recipe — a dict with `title` (and `similarity`) or empty.
         path: the journal file; empty — `TOOL_FIND_JOURNAL_FILE` from the environment or the default.
         search_id: the id that links a shown search to its later `find.choice` outcome.
+        chain_id: the id of the multi-step call; empty — `search_id` for a chain.
+        split_by: how the chain got its steps — `agent` (the agent pre-split), `connector`
+            (the old one-query cut) or `single`; empty — inferred from the kind.
 
     Returns:
         bool: True — written; False — turned off (`TOOL_USAGE_OFF=1`, or pytest runs without
@@ -101,14 +104,21 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
         # written for no session and shown to no one. An agent's own probe in its session keeps a
         # session id and still shows — the show is per-session, it reaches only that agent.
         return False
-    rows = [_step_of(step) for step in (steps or [])]
+    sid = str(search_id or uuid.uuid4().hex[:16])
+    cid = str(chain_id or (sid if kind == TOOL_FIND_JOURNAL_KIND_CHAIN else ''))
+    rows = [_step_of(step, chain_id=cid) for step in (steps or [])]
     record = {'t': time.time(), 'session': session,
               'cwd': os.getcwd(), 'kind': kind, 'query': str(query or ''),
-              'search_id': str(search_id or uuid.uuid4().hex[:16]),
-              'steps': rows, 'saved_recipe': _saved_of(saved_recipe),
-              # search memory M3, record-level: the cache hit only when every step hit; the memory
-              # is the strongest any step read (trusted > draft > none) — the stats KPIs read these
-              'cache': _record_cache(rows), 'memory': _record_memory(rows)}
+              'search_id': sid}
+    if kind == TOOL_FIND_JOURNAL_KIND_CHAIN or chain_id or split_by:
+        record.update({'chain_id': cid,
+                       'split_by': str(split_by or 'connector'),
+                       'pre_split': str(split_by or '') == 'agent'})
+    record.update({'steps': rows, 'saved_recipe': _saved_of(saved_recipe),
+                   # search memory M3, record-level: the cache hit only when every step hit; the
+                   # memory is the strongest any step read (trusted > draft > none) — the stats KPIs
+                   # read these
+                   'cache': _record_cache(rows), 'memory': _record_memory(rows)})
     record.update(_record_choices(rows))
     if not _write(target, record):
         return False
@@ -137,7 +147,8 @@ def tool_find_journal_chain(query: str, result: dict, path=None, search_id=None)
     return tool_find_journal_add(query, TOOL_FIND_JOURNAL_KIND_CHAIN,
                                  [_chain_step(step) for step in result.get('steps') or []],
                                  saved_recipe=result.get('saved_recipe'), path=path,
-                                 search_id=search_id)
+                                 search_id=search_id, chain_id=result.get('chain_id'),
+                                 split_by=result.get('split_by'))
 
 
 def tool_find_journal_flat(query: str, hits, saved_recipe=None, weak=None, path=None,
@@ -295,20 +306,23 @@ def _journal_note(record: dict) -> None:
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
         payload = {key: record[key] for key in ('kind', 'query', 'steps', 'saved_recipe',
-                                                'cache', 'memory', 'search_id', 'choices',
-                                                'ambiguous', 'verdict')}
+                                                'cache', 'memory', 'search_id', 'chain_id',
+                                                'split_by', 'pre_split', 'choices',
+                                                'ambiguous', 'verdict') if key in record}
         clacoto_journal_append('find.show', payload, session=str(record.get('session') or ''),
                                ts=record.get('t'))
     except Exception:                                          # noqa: BLE001 — the dual-write must not break the show
         pass
 
 
-def _step_of(step) -> dict:
+def _step_of(step, chain_id: str = '') -> dict:
     """One step of the record: the choice fields; the extra — pass by, a missing field — empty."""
     step = step if isinstance(step, dict) else {}
     confidence = _score_of(step.get('confidence'))
     verdict = str(step.get('verdict') or '')
-    if verdict not in ('confident', 'weak', 'none'):
+    if step.get('agent'):
+        verdict = 'agent'
+    elif verdict not in ('confident', 'weak', 'none', 'agent'):
         fallback = ('none' if step.get('reranker_none')
                     else 'weak' if step.get('weak') else 'confident')
         if confidence is None:
@@ -319,20 +333,25 @@ def _step_of(step) -> dict:
                 verdict = tool_find_score_floor_verdict(confidence, fallback)
             except Exception:                               # noqa: BLE001 — a record without a verdict must still be written
                 verdict = 'weak' if step.get('weak') else 'confident'
-    return {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
-            'lexical_score': _score_of(step.get('lexical_score')),
-            'confidence': confidence,
-            'affinity_moved': bool(step.get('affinity_moved')),
-            'weak': verdict != 'confident',
-            # the verdict of the top hit — `tool_find_score_confidence` over the step's findings; a step
-            # built without one is clamped to the same confidence percent floors, and a step without
-            # a confidence keeps the honest half of it from the `weak` flag
-            'verdict': verdict,
-            # search memory M3, M4: the result-cache status of the step ('hit' | 'miss') and the
-            # memory it read ('trusted' | 'similar' | 'draft' | 'none'); an old caller without
-            # them reads miss / none
-            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
-            'choices': _choices_of(step.get('choices')), 'ambiguous': bool(step.get('ambiguous'))}
+    row = {'text': str(step.get('text') or ''), 'lexical': _tool_name(step.get('lexical')),
+           'lexical_score': _score_of(step.get('lexical_score')),
+           'confidence': confidence,
+           'affinity_moved': bool(step.get('affinity_moved')),
+           'weak': verdict != 'confident' and verdict != 'agent',
+           # the verdict of the top hit — `tool_find_score_confidence` over the step's findings; a step
+           # built without one is clamped to the same confidence percent floors, and a step without
+           # a confidence keeps the honest half of it from the `weak` flag
+           'verdict': verdict,
+           # search memory M3, M4: the result-cache status of the step ('hit' | 'miss') and the
+           # memory it read ('trusted' | 'similar' | 'draft' | 'none'); an old caller without
+           # them reads miss / none
+           'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
+           'choices': _choices_of(step.get('choices')), 'ambiguous': bool(step.get('ambiguous'))}
+    if ('index' in step or 'step_index' in step or 'chain_id' in step or 'agent' in step):
+        row['chain_id'] = str(step.get('chain_id') or chain_id or '')
+        row['step_index'] = int(step.get('step_index') or step.get('index') or 0)
+        row['agent'] = bool(step.get('agent'))
+    return row
 
 
 def _chain_step(step) -> dict:
@@ -341,14 +360,23 @@ def _chain_step(step) -> dict:
     found = [hit for hit in (step.get('found') or []) if isinstance(hit, dict)]
     top = found[0] if found else {}
     verdict, confidence = _verdict_confidence(found, str(step.get('text') or ''))
-    plan = _plan_of(str(step.get('text') or ''), found, verdict)
-    return {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
-            'lexical_score': _score_of(top.get('weight')),
-            'confidence': confidence,
-            'affinity_moved': bool(step.get('moved')),
-            'weak': verdict != 'confident', 'verdict': verdict,
-            'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
-            'choices': plan['choices'], 'ambiguous': plan['ambiguous']}
+    if step.get('agent'):
+        verdict, confidence = 'agent', None
+    plan = _plan_of(str(step.get('text') or ''), found, verdict) if verdict != 'agent' else {
+        'choices': [], 'ambiguous': False, 'verdict': 'agent'}
+    row = {'text': str(step.get('text') or ''), 'lexical': _tool_name(top.get('name')),
+           'lexical_score': _score_of(top.get('weight')),
+           'confidence': confidence,
+           'affinity_moved': bool(step.get('moved')),
+           'weak': verdict != 'confident' and verdict != 'agent', 'verdict': verdict,
+           'cache': str(step.get('cache') or 'miss'), 'memory': str(step.get('memory') or 'none'),
+           'choices': plan['choices'], 'ambiguous': plan['ambiguous']}
+    if ('index' in step or 'step_index' in step or 'chain_id' in step or 'agent' in step):
+        row['chain_id'] = str(step.get('chain_id') or '')
+        row['step_index'] = int(step.get('step_index') or step.get('index') or 0)
+        row['agent'] = bool(step.get('agent'))
+        row['where'] = str(top.get('where') or '')
+    return row
 
 
 def _flat_step(query: str, hits, weak=None, cache='miss', memory='none') -> dict:
@@ -401,9 +429,11 @@ def _record_choices(steps: list) -> dict:
                 continue
             seen.add(key)
             choices.append(choice)
+    first = next((step for step in (steps or []) if step.get('verdict') != 'agent'),
+                 (steps or [{}])[0])
     return {'choices': choices,
             'ambiguous': any(bool(step.get('ambiguous')) for step in (steps or [])),
-            'verdict': str((steps or [{}])[0].get('verdict') or 'none')}
+            'verdict': str(first.get('verdict') or 'none')}
 
 
 def _verdict_confidence(hits, query: str = '') -> tuple:

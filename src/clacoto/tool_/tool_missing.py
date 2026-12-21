@@ -335,6 +335,12 @@ def _row_of(record, step, session, cwd, project, context) -> dict:
            'lexical': step.get('lexical'), 'context': context}
     if step.get('lexical_score') is not None:
         row['lexical_score'] = step['lexical_score']
+    if step.get('chain_id'):
+        row['chain_id'] = str(step.get('chain_id'))
+    if step.get('step_index') is not None:
+        row['step_index'] = int(step.get('step_index') or 0)
+    if step.get('agent'):
+        row['agent'] = True
     return row
 
 
