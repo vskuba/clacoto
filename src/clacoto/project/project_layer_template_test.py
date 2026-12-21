@@ -3,6 +3,7 @@
 Search: layer template render test, bootstrap kit drift test, generated layer resolver runs,
 stamp cache option test, bad bootstrap parameters refused.
 """
+import importlib.util
 import json
 import subprocess
 import sys
@@ -142,6 +143,26 @@ def test_conftest_skeleton_keeps_the_guards():
     assert 'refusing to run on the real HOME' in text
     assert "'src'" in text
     assert '_base = demo_layer_setup(start=_REPO, env_root=os.environ.get(' in text
+
+
+def test_generated_resolver_names_the_core_root_not_the_tools_package(tmp_path):
+    """A tools wheel beside the core: the fallback answers the core layer root, never clacoto_tools.
+
+    The importable step used to take the parent of `clacoto_tools.path`, which after the move into
+    the package is the library directory, not the layer; the core `clacoto` package names the root.
+    """
+    files = template.project_layer_template_render(**_PARAMS)
+    module = tmp_path / 'demo_layer.py'
+    module.write_text(files['src/clacoto_demo/demo_layer.py'], encoding='utf-8')
+    spec = importlib.util.spec_from_file_location('clacoto_demo_layer_importable', module)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    found = loaded._layer_importable()
+    assert found is not None
+    assert loaded.demo_layer_is_root(found)
+    tools = importlib.util.find_spec('clacoto_tools')
+    tools_dir = Path(tools.origin).resolve().parent if tools and tools.origin else None
+    assert found != tools_dir
 
 
 def _make_plugin(root: Path, name: str) -> Path:

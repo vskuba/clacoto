@@ -66,7 +66,9 @@ Order, top to bottom:
 3. what Claude Code installed — the `installPath` of a `clacoto@...` card of
    `<settings dir>/plugins/installed_plugins.json` (the settings dir is `$HOME/.claude`, or
    `CLAUDE_CONFIG_DIR`);
-4. a `clacoto_tools.path` module this interpreter can already import (a wheel install).
+4. the core `clacoto` package this interpreter can already import — the layer root around its
+   `__init__.py`, never the universal `clacoto_tools` directory (the library may sit in
+   site-packages while the core lives in a checkout laid on the path).
 
 The dev checkout stands above the installed card on purpose: this plugin is written against
 the current layer, while the installed snapshot may be an older copy.
@@ -285,15 +287,24 @@ def _layer_installed(home=None):
 
 
 def _layer_importable():
-    """The last guess: the root of a `clacoto_tools.path` this interpreter already sees (a wheel install)."""
+    """The last guess: the layer root around the core `clacoto` package this interpreter sees.
+
+    `clacoto_tools` is the universal library, not the layer: it may be installed as a wheel in
+    site-packages while the core `clacoto` package lives in a base checkout laid on the path
+    (a snapshot, a dev checkout). Walk up from the core's `__init__.py` to the root marker; a
+    wheel-only install has no layer root — None.
+    """
     try:
-        spec = importlib.util.find_spec('clacoto_tools.path')
+        spec = importlib.util.find_spec('clacoto')
     except (ImportError, ValueError):
         return None
     origin = getattr(spec, 'origin', '') or ''
     if not origin.endswith('.py') or origin.startswith('frozen'):
         return None
-    return Path(origin).resolve().parent
+    for candidate in Path(origin).resolve().parents:
+        if @@P@@_layer_is_root(candidate):
+            return candidate
+    return None
 
 
 if __name__ == '__main__':
@@ -378,7 +389,8 @@ _ROOT_SH_TEXT = '''#!/bin/sh
 # The search itself is not here: it lives in `@@MODULE_PATH@@` — the one place this plugin
 # answers "where is clacoto" (the same answer conftest gets: the explicit CLACOTO_ROOT
 # pointer → the dev checkout along this checkout's ancestors and, for a linked
-# `git worktree`, the main repository's → the install registry → an installed clacoto_tools.path).
+# `git worktree`, the main repository's → the install registry → the core `clacoto` package
+# this interpreter imports, never the universal `clacoto_tools` directory).
 @@CACHE_NOTE@@
 #
 # No python3, no clacoto: a silent 1 — the launcher then exits 0 and the session lives.
@@ -459,7 +471,7 @@ _CONFTEST_TEXT = '''"""pytest paths for the @@NAME@@ suite: the repository root 
 
 The one search of this plugin is `@@MODULE_PATH@@` — the explicit `CLACOTO_ROOT` pointer, the
 dev checkout along this repository's ancestors and its main repository's for a `git worktree`
-copy, the install registry, an importable `clacoto_tools.path`. The found root's floors are laid out
+copy, the install registry, an importable core `clacoto` package. The found root's floors are laid out
 for the hook tests; our own floor stands in front of all of them. The shared isolation (a
 temporary home, the clean console environment) is the base's `clacoto_tools.tests_.tests_isolation`,
 adopted below — and the file refuses the whole run when it did not load.
