@@ -300,12 +300,13 @@ def test_the_apply_hook_is_the_journaling_entrance(tmp_path, monkeypatch, capsys
 # ------------------------------------------------------------------------- the shipped registry
 
 def test_the_base_rows_are_the_seams_the_card_named():
-    """The base rows: the original three seams and the tool-loop settings."""
+    """The base rows: the original three seams, the tool-loop settings, the sandbox retention."""
     rows = {row.key: row for row in CLACOTO_SETTINGS_BASE}
     assert set(rows) == {'memory.similarity', 'tests.slots', 'report.refresh_s',
                          'search.found_min_percent', 'search.weak_min_percent',
                          'search.ambiguous_margin', 'search.choices_k',
                          'search.choice_link_minutes', 'search.choice_link_calls',
+                         'tests.sandbox_keep_failed', 'tests.sandbox_keep_max_age_hours',
                          'retro.channels', 'loop.enabled', 'loop.ask_every',
                          'loop.daily_max', 'loop.min_weight', 'loop.quiet_hours',
                          'loop.create_min_occurrences', 'loop.create_min_sessions',
@@ -335,6 +336,12 @@ def test_the_base_rows_are_the_seams_the_card_named():
     assert rows['search.choice_link_calls'].default == 5
     assert rows['search.choice_link_calls'].tab == 'memory'
     assert rows['tests.slots'].tab == 'tests'
+    assert rows['tests.sandbox_keep_failed'].env == 'CLACOTO_TESTS_SANDBOX_KEEP'
+    assert rows['tests.sandbox_keep_failed'].default == 3
+    assert rows['tests.sandbox_keep_failed'].tab == 'tests'
+    assert rows['tests.sandbox_keep_max_age_hours'].env == 'CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS'
+    assert rows['tests.sandbox_keep_max_age_hours'].default == 24.0
+    assert rows['tests.sandbox_keep_max_age_hours'].tab == 'tests'
     assert rows['report.refresh_s'].env == 'CLACOTO_STATS_REFRESH'
     assert rows['report.refresh_s'].default == 900
     assert rows['retro.channels'].kind == 'json'

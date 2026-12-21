@@ -43,10 +43,14 @@ here, outside, after the child exits. No subscriber — no relay, the cleanup st
 The cleanup splits by the exit code: a passed run removes the whole run tree — the sandbox home
 with the pytest basetemp inside it (per-test homes, xdist worker dirs); a failed run keeps only
 its basetemp, where the failed tests' `tmp_path` dirs stay for inspection, and prints where they
-are. Retained trees are capped: every run root names its owner in `owner.pid`, and on every start
-the wrapper sweeps its OWN family (`clacoto-tests-sandbox-*`) — of the trees no live wrapper holds (the
-root's flock free, the owner pid gone) it keeps the `TESTS_SANDBOX_KEEP_FAILED` most recent (env `CLACOTO_TESTS_SANDBOX_KEEP`) plus
-anything younger than `TESTS_SANDBOX_KEEP_FRESH_HOURS`, and removes the rest. A hard guard sits in
+are. Retained trees are bounded, and the bound is an AND: every run root names its owner in
+`owner.pid`, and on every start the wrapper sweeps its OWN family (`clacoto-tests-sandbox-*` dirs
+whose own marker — a `.runlock` or an `owner.pid` — says this tool made them, and whose wrapper is
+gone) — of those trees it keeps the `TESTS_SANDBOX_KEEP_FAILED` most recent (setting
+`tests.sandbox_keep_failed`, env `CLACOTO_TESTS_SANDBOX_KEEP`) that are not older than
+`TESTS_SANDBOX_MAX_AGE_HOURS` (setting `tests.sandbox_keep_max_age_hours`, env
+`CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS`): a tree stays only when both bounds let it, the rest goes —
+the cap alone lets yesterday's failures pile up forever. A hard guard sits in
 front: when the temp dir's filesystem is low on space (free inodes below `TESTS_SANDBOX_GUARD_INODE_RATIO`,
 free bytes below `TESTS_SANDBOX_GUARD_FREE_BYTES`) the sweep goes down to one kept tree and says so
 on stderr. A live run always holds its own dir: the wrapper takes an exclusive flock on the root the
@@ -84,6 +88,7 @@ from typing import Optional, Sequence, Tuple, Union
 # `tests_sandbox.TESTS_SANDBOX_*`.
 from clacoto_tools.config_.config_env import (TESTS_SANDBOX_MARKER_ENV,
                                         TESTS_SANDBOX_MARKER_BWRAP)
+from clacoto_tools.config_.config_setting import config_setting_get  # the knobs: env > setting > default
 from clacoto_tools.tests_ import tests_budget  # the run's cost: selection, slots, workers (`--full` forces)
 from clacoto_tools.tests_ import tests_seam  # the universal seam: the core relays the suite events out
 
@@ -129,13 +134,20 @@ TESTS_SANDBOX_PID_NAME = 'owner.pid'
 
 # How many dead-owner run trees the sweep keeps at most, newest first — the retained basetemps of
 # failed runs are disk (inodes) that someone pays for, and a tmpfs `/tmp` runs out of inodes long
-# before it runs out of bytes. `CLACOTO_TESTS_SANDBOX_KEEP` overrides it for one machine.
-TESTS_SANDBOX_KEEP_FAILED = 5
+# before it runs out of bytes. The age bound below caps the same trees by time: a tree stays only
+# when both bounds let it. `tests.sandbox_keep_failed` (setting `config_/config_setting.py`) or
+# `CLACOTO_TESTS_SANDBOX_KEEP` overrides it for one machine.
+TESTS_SANDBOX_KEEP_FAILED = 3
 TESTS_SANDBOX_KEEP_FAILED_ENV = 'CLACOTO_TESTS_SANDBOX_KEEP'
+TESTS_SANDBOX_KEEP_FAILED_SETTING = 'tests.sandbox_keep_failed'
 
-# A dead-owner tree younger than this is kept too: the cap counts trees, freshness protects a
-# person who is still walking through the failures of the last hour.
-TESTS_SANDBOX_KEEP_FRESH_HOURS = 1.0
+# The other half of the same bound: a dead-owner tree older than these hours goes even when the
+# cap has room for it. A cap without an age bound keeps whatever the newest N trees happen to be —
+# an afternoon of failing runs piled gigabytes of hours-old trees nobody would open again.
+# `tests.sandbox_keep_max_age_hours` or `CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS` overrides it.
+TESTS_SANDBOX_MAX_AGE_HOURS = 24.0
+TESTS_SANDBOX_MAX_AGE_HOURS_ENV = 'CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS'
+TESTS_SANDBOX_MAX_AGE_SETTING = 'tests.sandbox_keep_max_age_hours'
 
 # The hard guard, checked before every run: a tmpfs /tmp full of inodes breaks the run itself (a
 # `__pycache__` write fails with ENOSPC while the bytes look fine), so when the temp dir's
@@ -313,8 +325,9 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
     passed run (or a crash before the child started — no run to inspect) removes the whole run tree,
     the sandbox home with the pytest basetemp inside it; a failed run keeps only its basetemp — the
     failed tests' `tmp_path` dirs stay for inspection — and prints where they are
-    (`_tests_sandbox_cleanup`). Before anything else the sweep caps the family: it keeps the newest
-    dead-owner trees within the retention rule and removes the rest (`tests_sandbox_sweep`).
+    (`_tests_sandbox_cleanup`). Before anything else the sweep bounds the family: it keeps the
+    newest dead-owner trees inside the cap and the age bound, and removes the rest
+    (`tests_sandbox_sweep`).
 
     Args:
         command: the command to run — an argv sequence (a bare string would be one word).
@@ -467,14 +480,20 @@ def tests_sandbox_sweep(root=None, statvfs=None, env: Optional[dict] = None) -> 
     retention cap keep N most recent failed run trees, low free inodes guard sweep to one tree,
     sweep try-locks the run root lock live check, pid namespace lies flock proves.
 
-    A family root (`TESTS_SANDBOX_FRESH_PREFIX`) no wrapper holds is a candidate: where the
-    root carries `.runlock` the LOCK is the authority (`_tests_sandbox_run_live`) — held means
-    live, free means gone, whatever the pid file claims; roots made before the lock answer by
-    their pid as they always have. A live run's dir is never a candidate, never kept in the
-    count, never removed; a root younger than `TESTS_SANDBOX_STALE_FLOOR` is not judged at all. Of the candidates the sweep keeps the newest `keep` trees and
-    anything younger than `fresh_hours`, and removes the rest — the retained basetemps of failed
-    runs are inodes someone pays for, and a tmpfs `/tmp` dies of inodes long before bytes. The
-    cap is `TESTS_SANDBOX_KEEP_FAILED` (env `CLACOTO_TESTS_SANDBOX_KEEP`); the hard guard goes
+    A family root (`TESTS_SANDBOX_FRESH_PREFIX`) whose OWN marker — `.runlock` or `owner.pid` —
+    says this tool made it, and no wrapper holds it, is a candidate: where the root carries
+    `.runlock` the LOCK is the authority (`_tests_sandbox_run_live`) — held means live, free means
+    gone, whatever the pid file claims; roots made before the lock answer by their pid as they
+    always have; a family-named dir carrying neither marker is not this tool's to remove and is
+    left standing. A live run's dir is never a candidate, never kept in the
+    count, never removed; a root younger than `TESTS_SANDBOX_STALE_FLOOR` is not judged at all. Of the candidates the sweep keeps the
+    newest `keep` trees that are not older than `max_age_hours` — a tree stays only when BOTH
+    bounds let it, and the rest goes: the retained basetemps of failed runs are inodes someone
+    pays for, a tmpfs `/tmp` dies of inodes long before bytes, and a cap without an age bound
+    keeps yesterday's failures forever. The cap is `TESTS_SANDBOX_KEEP_FAILED` (setting
+    `tests.sandbox_keep_failed`, env `CLACOTO_TESTS_SANDBOX_KEEP`), the age bound is
+    `TESTS_SANDBOX_MAX_AGE_HOURS` (setting `tests.sandbox_keep_max_age_hours`, env
+    `CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS`); the hard guard goes
     first: when the filesystem of the temp dir is low on space (`_tests_sandbox_low_space`) the
     sweep keeps a single tree and says so on stderr. Nothing outside the prefix is ever touched:
     a symlink under the name is skipped, the rest of the temp dir is not the wrapper's to remove.
@@ -483,7 +502,7 @@ def tests_sandbox_sweep(root=None, statvfs=None, env: Optional[dict] = None) -> 
     Args:
         root: the temp dir to sweep; empty — `tempfile.gettempdir`.
         statvfs: the space probe of the root's filesystem; empty — `os.statvfs`.
-        env: the environment the keep cap is read from; empty — `os.environ`.
+        env: the environment the retention bounds are read from; empty — `os.environ`.
 
     Returns:
         dict: {'kept': trees left in place, 'removed': paths removed, 'bytes': bytes freed,
@@ -492,7 +511,7 @@ def tests_sandbox_sweep(root=None, statvfs=None, env: Optional[dict] = None) -> 
     root = Path(root or tempfile.gettempdir())
     low, reason = _tests_sandbox_low_space(root, statvfs)
     keep = TESTS_SANDBOX_GUARD_KEEP if low else _tests_sandbox_keep(env)
-    fresh_hours = 0.0 if low else TESTS_SANDBOX_KEEP_FRESH_HOURS
+    max_age_hours = _tests_sandbox_max_age_hours(env)
     if low:
         print(f'sandbox: low space on {root} ({reason}) — sweeping the family down to '
               f'{TESTS_SANDBOX_GUARD_KEEP} kept tree', file=sys.stderr)
@@ -516,13 +535,14 @@ def tests_sandbox_sweep(root=None, statvfs=None, env: Optional[dict] = None) -> 
             continue  # too young to judge: it may be a root between mkdtemp and its first lock
         # A live run's own root never enters the list: its held lock says so across any
         # namespace; the roots made before the lock answer by their pid, however old they get.
+        # A dir with neither marker is not ours to judge: the sweep walks past it.
         if _tests_sandbox_run_live(entry):
             continue
         candidates.append((mtime, entry))
     kept, removed, freed_bytes, freed_inodes = 0, 0, 0, 0
     for rank, (mtime, entry) in enumerate(
             sorted(candidates, key=lambda pair: (-pair[0], str(pair[1])))):
-        if rank < keep or now - mtime <= fresh_hours * 3600:
+        if rank < keep and now - mtime <= max_age_hours * 3600:
             kept += 1
             continue
         _entries, inodes, size = _tests_sandbox_tree_cost(entry)
@@ -541,15 +561,30 @@ def tests_sandbox_sweep(root=None, statvfs=None, env: Optional[dict] = None) -> 
 
 
 def _tests_sandbox_keep(env: Optional[dict] = None) -> int:
-    """The keep cap: the env override when it is a whole number, the module default otherwise.
+    """The keep cap: env, then the stored setting, then the module default; never below zero.
 
-    Search: sandbox keep failed trees env override, CLACOTO_TESTS_SANDBOX_KEEP.
+    Search: sandbox keep failed trees env override, CLACOTO_TESTS_SANDBOX_KEEP, tests.sandbox_keep_failed.
     """
-    raw = (os.environ if env is None else env).get(TESTS_SANDBOX_KEEP_FAILED_ENV)
+    raw = config_setting_get(TESTS_SANDBOX_KEEP_FAILED_SETTING, default=TESTS_SANDBOX_KEEP_FAILED,
+                             env=os.environ if env is None else env)
     try:
-        return max(0, int(str(raw)))
+        return max(0, int(raw))
     except (TypeError, ValueError):
         return TESTS_SANDBOX_KEEP_FAILED
+
+
+def _tests_sandbox_max_age_hours(env: Optional[dict] = None) -> float:
+    """The age bound of the same sweep: env, then the stored setting, then the default; >= 0.
+
+    Search: sandbox max age of kept failed trees, CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS,
+    tests.sandbox_keep_max_age_hours.
+    """
+    raw = config_setting_get(TESTS_SANDBOX_MAX_AGE_SETTING, default=TESTS_SANDBOX_MAX_AGE_HOURS,
+                             env=os.environ if env is None else env)
+    try:
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
+        return TESTS_SANDBOX_MAX_AGE_HOURS
 
 
 def _tests_sandbox_low_space(root: Path, statvfs=None) -> Tuple[bool, str]:
@@ -622,9 +657,10 @@ def _tests_sandbox_write_pid(fresh: str) -> None:
 
     Search: sandbox run owner pid file, orphan detection of dead wrapper processes.
 
-    A run root whose pid names a dead process (or that carries no pid at all) is the work of a
-    wrapper that died before its cleanup ran; the sweep on the next start folds it into the
-    retention cap (`tests_sandbox_sweep`). Since `TESTS_SANDBOX_LOCK_NAME` the lock, not this
+    A run root whose pid names a dead process is the work of a wrapper that died before its
+    cleanup ran; the sweep on the next start folds it into the retention rule. A family-named dir
+    carrying no marker at all — neither this file nor `.runlock` — is not this tool's work as far
+    as the sweep can tell, and stands. Since `TESTS_SANDBOX_LOCK_NAME` the lock, not this
     file, is the liveness proof — the pid answers for the roots made before the lock and for
     a run whose lock could not be taken. Failure-soft: a missing pid file only weakens that
     fallback, it never breaks the run.
@@ -680,19 +716,24 @@ def _tests_sandbox_hold_lock(fresh: str) -> Optional[int]:
 def _tests_sandbox_run_live(run_root: Path) -> bool:
     """Whether a wrapper holds the run root: the lock first, the legacy pid file as the fallback.
 
-    Search: sandbox sweep live run check, flock try lock sweep, pid file fallback legacy root.
+    Search: sandbox sweep live run check, flock try lock sweep, pid file fallback legacy root,
+    family dir without an owner marker is not ours to sweep.
 
     A root that carries the lock file answers by the lock alone: held — live, whoever the pid
     file names; free — the wrapper is gone, however the pid reads (a recycled pid looks alive
     forever, a pid from another namespace looks dead forever). A root made before the lock answers
     by its pid, as it always has. A root the sweep cannot open belongs to someone else: live —
-    doubt keeps a tree, it is the rule of this whole module.
+    doubt keeps a tree, it is the rule of this whole module. A dir wearing the family name with
+    NEITHER marker is not this tool's work either: live, left standing.
     """
     lock = run_root / TESTS_SANDBOX_LOCK_NAME
     try:
         fd = os.open(lock, os.O_RDWR | os.O_CLOEXEC)
     except FileNotFoundError:
-        return not _tests_sandbox_pid_dead(run_root / TESTS_SANDBOX_PID_NAME)
+        pid_file = run_root / TESTS_SANDBOX_PID_NAME
+        if not pid_file.is_file():
+            return True  # no marker at all: the family name alone never proves the dir is ours
+        return not _tests_sandbox_pid_dead(pid_file)
     except OSError:
         return True
     try:

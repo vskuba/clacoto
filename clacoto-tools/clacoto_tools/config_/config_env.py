@@ -320,6 +320,16 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_TESTS_SANDBOX_REAL_HOME',
                  'the real home a sandboxed test run must not write to — a proof test reads it',
                  owner='tests_/tests_sandbox.py'),
+    ConfigEnvVar('CLACOTO_TESTS_SANDBOX_KEEP',
+                 'how many newest failed test-sandbox trees the retention sweep keeps (the keep '
+                 'cap) — outranks the stored tests.sandbox_keep_failed; the settings page shows '
+                 'and changes the setting, this variable shadows it while it stands',
+                 default='3', owner='tests_/tests_sandbox.py'),
+    ConfigEnvVar('CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS',
+                 'the age in hours past which the retention sweep removes a failed test-sandbox '
+                 'tree even inside the keep cap — outranks the stored '
+                 'tests.sandbox_keep_max_age_hours',
+                 default='24', owner='tests_/tests_sandbox.py'),
 
     # --- the test run's budget (tests_/tests_budget.py) ---
     ConfigEnvVar('CLACOTO_TESTS_FULL',

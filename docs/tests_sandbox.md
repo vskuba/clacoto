@@ -75,15 +75,19 @@ per-test homes, the xdist worker dirs, the neutral cwd stand — lives in one tr
   failed tests' dirs are inside — and prints on stderr where they are;
 * **a crashed run** (fail-closed exit 70) removes the whole fresh home like a pass.
 
-Retained trees are capped — a tmpfs `/tmp` dies of inodes long before bytes, and the incident
-this rule came from was exactly that: a hundred retained basetemps filled the inode table while
-the bytes looked fine. On every start the wrapper sweeps its OWN family (`clacoto-tests-sandbox-*`
-dirs no wrapper holds — a free `.runlock`, or, for roots made before the lock, a dead
-  `owner.pid`): it keeps the five most recent trees
-(`CLACOTO_TESTS_SANDBOX_KEEP` overrides the cap) plus anything younger than an hour, and removes
-the rest; the result prints in one line (`sandbox: kept 5 failed trees, removed 37 (2.1 G, 410k
-inodes)`). A hard guard sits in front: when the temp dir's filesystem holds under 10 % free inodes
-or under 2 G free bytes, the sweep goes down to one kept tree and says so on stderr. A live run
+Retained trees are bounded, and the bound is an AND — a tmpfs `/tmp` dies of inodes long before
+bytes, and the incident this rule came from was exactly that: a hundred retained basetemps filled
+the inode table while the bytes looked fine. On every start the wrapper sweeps its OWN family
+(`clacoto-tests-sandbox-*` dirs carrying the tool's own marker — a `.runlock`, or, for roots made
+before the lock, an `owner.pid` — whose wrapper is gone: a free `.runlock`, or a dead pid; a
+family-named dir with neither marker is not the tool's work and stands untouched). Of those trees
+it keeps the three most recent (`tests.sandbox_keep_failed` setting, `CLACOTO_TESTS_SANDBOX_KEEP`
+env) that are not older than 24 hours (`tests.sandbox_keep_max_age_hours` setting,
+`CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS` env): a tree stays only when both bounds let it — the cap
+alone once kept gigabytes of yesterday's failures forever — and the rest goes; the result prints
+in one line (`sandbox: kept 3 failed trees, removed 37 (2.1 G, 410k inodes)`). A hard guard sits
+in front: when the temp dir's filesystem holds under 10 % free inodes or under 2 G free bytes,
+the sweep goes down to one kept tree and says so on stderr. A live run
 always holds its own dir with an exclusive flock taken the moment the root exists — the sweep
 try-locks before it touches anything, because a lock is a fact across pid namespaces and pid
 reuse while a pid is not — and nothing outside the family prefix is ever touched:

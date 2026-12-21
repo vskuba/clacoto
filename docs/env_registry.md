@@ -4,7 +4,7 @@
 > Regenerate with `python -m clacoto_tools.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
-The layer declares 182 exact variables and 14 open families.
+The layer declares 184 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -102,6 +102,8 @@ extension installed (`docs/ecosystem.md`).
 | `CLACOTO_TESTS_SANDBOX` | set inside a sandboxed test run — the marker the isolation plugin reads and does not re-exec again; the value names the shape (bwrap or the opt-out), and the bwrap word also tells a Chrome argv builder to add --no-sandbox | `(empty)` | no | tests_/tests_sandbox.py, web_/web_shot.py | no | — |
 | `CLACOTO_TESTS_SANDBOX_OFF` | run the test command without the OS sandbox — the wrapper opt-out; the sandboxed run fails closed when bubblewrap is missing | `(empty)` | no | tests_/tests_sandbox.py | no | — |
 | `CLACOTO_TESTS_SANDBOX_REAL_HOME` | the real home a sandboxed test run must not write to — a proof test reads it | `(empty)` | no | tests_/tests_sandbox.py | no | — |
+| `CLACOTO_TESTS_SANDBOX_KEEP` | how many newest failed test-sandbox trees the retention sweep keeps (the keep cap) — outranks the stored tests.sandbox_keep_failed; the settings page shows and changes the setting, this variable shadows it while it stands | `3` | no | tests_/tests_sandbox.py | no | — |
+| `CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS` | the age in hours past which the retention sweep removes a failed test-sandbox tree even inside the keep cap — outranks the stored tests.sandbox_keep_max_age_hours | `24` | no | tests_/tests_sandbox.py | no | — |
 | `CLACOTO_TESTS_FULL` | choose the whole suite over the tests_budget selection — the wrapper's --full as an env switch; a FULL run takes a full-suite slot and derives its -n | `(empty)` | no | tests_/tests_budget.py | no | — |
 | `CLACOTO_TESTS_BUDGET_OFF` | switch the test-run budget plan off entirely (no selection, no slots, no worker rewrite) — the escape hatch for measuring the machine | `(empty)` | no | tests_/tests_budget.py | no | — |
 | `CLACOTO_TESTS_SLOTS` | how many concurrent FULL-suite test runs one machine allows (the slot cap) — outranks the stored setting beside the slot locks; the Tests page shows and changes the setting, this variable shadows it while it stands | `2` | no | tests_/tests_budget.py | no | — |

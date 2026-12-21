@@ -213,6 +213,20 @@ CLACOTO_SETTINGS_BASE: tuple = (
                        'their turn, and the number never exceeds the core count.',
                   bounds=(1, 64), step=1, tab='tests', order=10,
                   env='CLACOTO_TESTS_SLOTS', owner='tests_/tests_budget.py'),
+    ConfigSetting(key='tests.sandbox_keep_failed', label='Kept failed test trees', kind='int',
+                  default=3,
+                  help='How many newest failed test-sandbox trees the retention sweep keeps on '
+                       'every sandboxed run; a tree stays only while the age bound allows it '
+                       'too, the rest is removed on the next run.',
+                  bounds=(0, 100), step=1, tab='tests', order=20,
+                  env='CLACOTO_TESTS_SANDBOX_KEEP', owner='tests_/tests_sandbox.py'),
+    ConfigSetting(key='tests.sandbox_keep_max_age_hours', label='Failed test trees live, hours',
+                  kind='float', default=24.0,
+                  help='Failed test-sandbox trees older than these hours are removed by the '
+                       'retention sweep even when the keep cap has room — a cap without an age '
+                       'bound keeps failures of the whole past forever.',
+                  bounds=(0.0, 720.0), step=1.0, tab='tests', order=30,
+                  env='CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS', owner='tests_/tests_sandbox.py'),
     ConfigSetting(key='report.refresh_s', label='Recount and refresh every', kind='int',
                   default=900,
                   help='How often the stats page re-reads itself and the background recount may '

@@ -481,8 +481,11 @@ def test_synthetic_home_rule_inside_the_sandbox(monkeypatch):
 @pytest.fixture(autouse=True)
 def sweep_on_a_temp_root(monkeypatch, tmp_path):
     """The run tests never sweep the real temp dir: the sweep is proven on its own root below.
+    The settings store is a scratch file too, so the sweep reads the module defaults wherever the
+    test does not store a value itself — never this machine's stored knobs.
 
-    Search: hermetic sweep in run tests, temp root for the retention sweep fixture.
+    Search: hermetic sweep in run tests, temp root for the retention sweep fixture, settings
+    store for the sandbox sweep tests.
     """
     real = sandbox.tests_sandbox_sweep
 
@@ -490,6 +493,8 @@ def sweep_on_a_temp_root(monkeypatch, tmp_path):
         return real(root or tmp_path / 'sweep-root', **kw)
 
     monkeypatch.setattr(sandbox, 'tests_sandbox_sweep', sweep)
+    from clacoto_tools.config_.config_setting import CLACOTO_SETTINGS_FILE_ENV
+    monkeypatch.setenv(CLACOTO_SETTINGS_FILE_ENV, str(tmp_path / 'sweep-settings.json'))
 
 
 def test_write_pid_records_the_wrapper_pid(tmp_path):
@@ -511,7 +516,7 @@ def test_sweep_removes_an_old_orphan_with_a_dead_pid(tmp_path, capsys):
     """
     root = tmp_path / 'tmp'
     root.mkdir()
-    orphan = _dead_tree(root, 'dead-owner', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1)
+    orphan = _dead_tree(root, 'dead-owner', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1)
     stats = sandbox.tests_sandbox_sweep(root=root,
                                         env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
     assert not orphan.exists()
@@ -522,9 +527,9 @@ def test_sweep_removes_an_old_orphan_with_a_dead_pid(tmp_path, capsys):
 
 def test_sweep_keeps_the_newest_cap_and_removes_the_rest(tmp_path, capsys):
     """The retention cap: of the dead-owner trees the newest `TESTS_SANDBOX_KEEP_FAILED` stay,
-    everything older than the freshness window and past the cap goes.
+    everything past the cap goes.
 
-    Search: retention cap keeps five newest failed trees removes the rest.
+    Search: retention cap keeps three newest failed trees removes the rest.
     """
     root = tmp_path / 'tmp'
     root.mkdir()
@@ -535,43 +540,70 @@ def test_sweep_keeps_the_newest_cap_and_removes_the_rest(tmp_path, capsys):
     assert all(one.is_dir() for one in trees[:sandbox.TESTS_SANDBOX_KEEP_FAILED])
     assert all(not one.exists() for one in trees[sandbox.TESTS_SANDBOX_KEEP_FAILED:])
     err = capsys.readouterr().err
-    assert f'sandbox: kept {sandbox.TESTS_SANDBOX_KEEP_FAILED} failed trees, removed 3 (' in err
+    assert (f'sandbox: kept {sandbox.TESTS_SANDBOX_KEEP_FAILED} failed trees, '
+            f'removed {8 - sandbox.TESTS_SANDBOX_KEEP_FAILED} (') in err
     assert 'inodes)' in err
 
 
-def test_sweep_keeps_the_cap_plus_everything_young(tmp_path):
-    """The cap counts trees, freshness protects time: a tree younger than the fresh window stays
-    even when the newest-only cap has no place for it.
+def test_sweep_keeps_only_the_cap_even_when_all_are_young(tmp_path):
+    """The two bounds intersect, they do not union: youth no longer protects a tree the cap has
+    no place for — the cap counts, and nothing else keeps a tree standing.
 
-    Search: sweep keeps trees younger than one hour past the cap.
+    Search: sweep cap wins over youth, keep N newest even when every tree is fresh.
     """
     root = tmp_path / 'tmp'
     root.mkdir()
     youngest = _dead_tree(root, 'a-youngest', 0.2)         # rank 0: the cap's one place is its
-    young = _dead_tree(root, 'b-young', 0.7)              # past the cap, but inside the window
-    old = _dead_tree(root, 'c-old', 2)                    # past the cap and past the window
+    young = _dead_tree(root, 'b-young', 0.7)              # inside the old fresh hour, past the cap
+    older = _dead_tree(root, 'c-older', 2)                # past the cap
     stats = sandbox.tests_sandbox_sweep(
         root=root, env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '1'})
-    assert stats['kept'] == 2 and stats['removed'] == 1
-    assert youngest.is_dir() and young.is_dir() and not old.exists()
+    assert stats['kept'] == 1 and stats['removed'] == 2
+    assert youngest.is_dir() and not young.exists() and not older.exists()
 
 
-def test_sweep_spares_a_live_runs_dir(tmp_path, capsys):
-    """The sweep never removes what a live run owns: a live pid holds its dir however old it is,
-    a young tree stays by freshness, and a dir without the prefix is not the wrapper's.
+def test_sweep_removes_a_tree_older_than_the_age_bound_even_inside_the_cap(tmp_path, capsys):
+    """The age bound bites inside the cap: being among the newest N is not enough — a tree past
+    `TESTS_SANDBOX_MAX_AGE_HOURS` goes, and the env bound moves the wall.
 
-    Search: sweep spares live pid dir, young run root kept by freshness, foreign dir untouched.
+    Search: sweep removes yesterday failed tree inside keep cap, max age hours env override.
     """
     root = tmp_path / 'tmp'
     root.mkdir()
-    live = _dead_tree(root, 'live-owner', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1, pid=os.getpid())
-    young = _dead_tree(root, 'young-owner', 0.5)          # fresh: stays on its own right
+    yesterday = _dead_tree(root, 'a-yesterday', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 6)  # past 24 h
+    today = _dead_tree(root, 'b-today', 20)               # rank 0: inside the cap and the bound
+    stats = sandbox.tests_sandbox_sweep(root=root,
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '5'})
+    assert stats['kept'] == 1 and stats['removed'] == 1
+    assert not yesterday.exists() and today.is_dir()
+    assert 'sandbox: kept 1 failed tree, removed 1 (' in capsys.readouterr().err
+    # a roomier age bound stands: a 30-h tree inside the moved wall stays.
+    again = _dead_tree(root, 'c-again', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 6)
+    stats = sandbox.tests_sandbox_sweep(
+        root=root, env={sandbox.TESTS_SANDBOX_MAX_AGE_HOURS_ENV: '48'})
+    assert stats['kept'] == 2 and stats['removed'] == 0
+    assert again.is_dir() and today.is_dir()
+
+
+def test_sweep_spares_live_runs_and_unmarked_dirs(tmp_path, capsys):
+    """The sweep never removes what a live run owns, and a family-named dir whose own markers do
+    not say the tool made it is not the sweep's either: a live pid holds its dir however old it
+    is, a dir without `.runlock` or `owner.pid` stands untouched, and a dir without the family
+    prefix never was the wrapper's.
+
+    Search: sweep spares live pid dir, family dir without an owner marker left standing, foreign
+    dir untouched.
+    """
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    live = _dead_tree(root, 'live-owner', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1, pid=os.getpid())
+    unmarked = _dead_tree(root, 'no-marker', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1, pid=None)
     foreign = root / 'someone-elses-dir'
     foreign.mkdir()                                       # no prefix: not the wrapper's
     stats = sandbox.tests_sandbox_sweep(root=root,
                                         env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
-    assert stats['removed'] == 0
-    assert live.is_dir() and young.is_dir() and foreign.is_dir()
+    assert stats['removed'] == 0 and stats['kept'] == 0
+    assert live.is_dir() and unmarked.is_dir() and foreign.is_dir()
     assert capsys.readouterr().err == ''                  # nothing removed, nothing to say
 
 
@@ -582,7 +614,7 @@ def test_sweep_spares_a_live_run_holding_its_lock(tmp_path, capsys):
     """
     root = tmp_path / 'tmp'
     root.mkdir()
-    live = _dead_tree(root, 'lock-held', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1)
+    live = _dead_tree(root, 'lock-held', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1)
     fd = os.open(live / sandbox.TESTS_SANDBOX_LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)  # the pid file says dead; the lock says the run is home
     try:
@@ -603,7 +635,7 @@ def test_sweep_removes_a_dead_root_whose_lock_is_free(tmp_path):
     """
     root = tmp_path / 'tmp'
     root.mkdir()
-    recycled = _dead_tree(root, 'recycled-pid', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1,
+    recycled = _dead_tree(root, 'recycled-pid', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1,
                           pid=os.getpid(), lock=True)
     stats = sandbox.tests_sandbox_sweep(root=root,
                                         env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
@@ -618,7 +650,7 @@ def test_sweep_spares_a_legacy_root_with_a_live_pid(tmp_path):
     """
     root = tmp_path / 'tmp'
     root.mkdir()
-    legacy = _dead_tree(root, 'no-lock-file', sandbox.TESTS_SANDBOX_KEEP_FRESH_HOURS + 1,
+    legacy = _dead_tree(root, 'no-lock-file', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1,
                         pid=os.getpid())
     stats = sandbox.tests_sandbox_sweep(root=root,
                                         env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
@@ -732,6 +764,39 @@ def test_keep_env_override_parses(tmp_path):
     assert sandbox._tests_sandbox_keep({'CLACOTO_TESTS_SANDBOX_KEEP': 'x'}) == \
         sandbox.TESTS_SANDBOX_KEEP_FAILED
     assert sandbox._tests_sandbox_keep({'CLACOTO_TESTS_SANDBOX_KEEP': '-2'}) == 0
+
+
+def test_max_age_env_override_parses(tmp_path):
+    """`CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS` sets the age bound; not-a-number falls to the default.
+
+    Search: sandbox max age hours env override parse.
+    """
+    assert sandbox._tests_sandbox_max_age_hours({'CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS': '6'}) == 6.0
+    assert sandbox._tests_sandbox_max_age_hours({'CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS': 'x'}) == \
+        sandbox.TESTS_SANDBOX_MAX_AGE_HOURS
+    assert sandbox._tests_sandbox_max_age_hours({'CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS': '-1'}) == 0.0
+
+
+def test_the_retention_bounds_follow_the_stored_setting(tmp_path):
+    """Both bounds read through the settings store: a stored value answers where the env says
+    nothing, the env still shadows it, and the sweep honors what the store says.
+
+    Search: sandbox retention bounds stored setting, tests.sandbox_keep_failed,
+    tests.sandbox_keep_max_age_hours.
+    """
+    from clacoto_tools.config_.config_setting import config_setting_set
+    answer = config_setting_set({sandbox.TESTS_SANDBOX_KEEP_FAILED_SETTING: 1,
+                                 sandbox.TESTS_SANDBOX_MAX_AGE_SETTING: 6.0}, who='test')
+    assert answer['ok'], answer
+    assert sandbox._tests_sandbox_keep({}) == 1
+    assert sandbox._tests_sandbox_max_age_hours({}) == 6.0
+    assert sandbox._tests_sandbox_keep(
+        {sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '4'}) == 4          # the env shadows the store
+    root = tmp_path / 'tmp'
+    root.mkdir()
+    inside_default = _dead_tree(root, 'a-day-young', 12)  # inside the module day, past the stored 6 h
+    stats = sandbox.tests_sandbox_sweep(root=root, env={})
+    assert stats['removed'] == 1 and not inside_default.exists()
 
 
 def test_sweep_line_formats_bytes_and_inodes():
