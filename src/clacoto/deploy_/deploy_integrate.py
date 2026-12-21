@@ -1286,12 +1286,28 @@ def _deploy_integrate_layer_src() -> str:
     return str(Path(__file__).resolve().parents[1].parent)
 
 
+def _fast_select_reason(out: str) -> str:
+    """The selector's failure reason: its first error line, or the exception after a traceback.
+
+    `_check_run` folds stdout and stderr into one string. A Python failure opens with
+    `Traceback (most recent call last):` and puts the useful error last; anything else
+    reports its first non-empty line.
+    """
+    lines = [line.strip() for line in (out or '').splitlines() if line.strip()]
+    if not lines:
+        return 'no output'
+    if lines[0].startswith('Traceback (most recent call last):'):
+        return lines[-1]
+    return lines[0]
+
+
 def _fast_select(wt: Path, default: str, python: str):
     """The test selection for the picked change, from the worktree's own `code_deps_tests`.
 
     The selector runs on the worktree's code (`PYTHONPATH` over its floors) against the
-    default branch; a worktree without the module, or a broken answer, is None — the
-    caller falls back to the full suite and says so.
+    default branch; a worktree without the module, or a broken answer, is an `unavailable`
+    decision carrying its first error line — the caller falls back to the full suite and
+    says why.
 
     ⚠ The selector imports `clacoto` itself, so the path carries the layer's src — the
     checkout or install this integration runs with — beside the worktree's own floors:
@@ -1299,19 +1315,30 @@ def _fast_select(wt: Path, default: str, python: str):
     the path every plugin's selection answers "selector unavailable" and the full suite
     runs. The plugin's own floors (`scripts`, `hooks`) stand in front, so the dependency
     walk resolves the plugin's modules the way its suite imports them.
+
+    ⚠ The selector also imports `clacoto_tools`, which the configured project interpreter
+    may not carry: under the Claude plugin environment `CLAUDE_PLUGIN_OPTION_PYTHON` can
+    point at a bare system Python while the layer's own interpreter has the tools. A run
+    that fails with the missing `clacoto_tools` is therefore retried once on the
+    interpreter running this integration (`sys.executable`), which imports the tools.
     """
     paths = [str(wt / 'src'), str(wt), str(wt / 'scripts'), str(wt / 'hooks'),
              _deploy_integrate_layer_src()]
     env = {**deploy_profile_env(), 'PYTHONPATH': ':'.join(paths)}
-    rc, out = _check_run([python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
-                          str(wt), '--base', default, '--json'], wt, env)
+    argv = [python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
+            str(wt), '--base', default, '--json']
+    rc, out = _check_run(argv, wt, env)
+    if rc != 0 and python != sys.executable and "No module named 'clacoto_tools" in out:
+        rc, out = _check_run([sys.executable, *argv[1:]], wt, env)
     if rc != 0:
-        return None
+        return {'unavailable': _fast_select_reason(out)}
     try:
         res = json.loads(out.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        return None
-    return res if isinstance(res, dict) and 'tests' in res else None
+        return {'unavailable': _fast_select_reason(out)}
+    if not (isinstance(res, dict) and 'tests' in res):
+        return {'unavailable': 'the selector answer has no tests'}
+    return res
 
 
 def _fast_test_command(cmd, decision):
@@ -1327,6 +1354,9 @@ def _fast_test_command(cmd, decision):
     """
     if decision is None:
         return cmd, 'fast: selector unavailable in the worktree — full suite', False
+    reason = decision.get('unavailable')
+    if reason:
+        return cmd, (f'fast: selector unavailable in the worktree — {reason}; full suite'), False
     if decision.get('full'):
         return (cmd, 'fast: full run — ' + '; '.join(decision.get('reasons') or []), False)
     tests = decision.get('tests') or []

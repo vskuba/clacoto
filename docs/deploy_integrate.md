@@ -106,7 +106,10 @@ modules that read a changed data file. `--full` forces the suite (it contradicts
 `--fast` is accepted as the default made explicit). The selector runs **in the integration
 worktree, on the worktree's own code**, against the default branch (`--base <default>`), and the
 selected paths are appended to the profile's `test` command (quoted for a shell string,
-as they stand for an argv list) — the command must end with its `pytest` invocation.
+as they stand for an argv list) — the command must end with its `pytest` invocation. The
+selector subprocess runs under the main checkout's interpreter; when that interpreter lacks
+the layer's `clacoto_tools` (for example `CLAUDE_PLUGIN_OPTION_PYTHON` points at a bare system
+Python), the selector is retried once on the interpreter running the integration.
 
 Whatever the loop runs as the whole suite — a `--full` land, a FULL decision, a command that
 cannot take paths — carries `CLACOTO_TESTS_FULL=1` in the check environment, and the sandbox
@@ -122,8 +125,9 @@ The step row always says what happened:
   config or dependencies, the isolation plugin, a hub module over the threshold);
 * `fast: the profile test command cannot take paths — full suite` — no `pytest` in the
   command, nothing to append to;
-* `fast: selector unavailable in the worktree — full suite` — the worktree's code has no
-  `code_deps_tests` module or it failed;
+* `fast: selector unavailable in the worktree — <reason>; full suite` — the worktree's code
+  has no `code_deps_tests` module or it failed; `<reason>` is the selector's first error line
+  (for a Python traceback, its exception line);
 * `fast: no affected tests — step skipped` — the change touches no test (a docs-only pick);
 * `fast: docs/assets-only change — the suite adds nothing` — the fast lane's end:
   every touched path is documentation or a non-code asset (`deploy_.deploy_batch.deploy_batch_docs_only`:

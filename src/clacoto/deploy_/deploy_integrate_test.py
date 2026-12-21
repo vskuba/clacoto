@@ -1243,14 +1243,50 @@ def test_fast_select_carries_the_layer_src_beside_the_worktree_floors(tmp_path, 
         di._deploy_integrate_layer_src()]
 
 
-def test_fast_select_a_broken_selector_is_none(tmp_path, monkeypatch):
-    """A selector that cannot run or answers garbage is None — the caller falls back to the full suite."""
+def test_fast_select_a_broken_selector_reports_its_error(tmp_path, monkeypatch):
+    """A selector that cannot run or answers garbage says why in the fallback note."""
     wt = tmp_path / 'wt'
     wt.mkdir()
-    monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (1, 'boom'))
-    assert di._fast_select(wt, 'master', 'python3') is None
+    monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (1, 'boom\nsecond line'))
+    got = di._fast_select(wt, 'master', 'python3')
+    assert got == {'unavailable': 'boom'}
+    cmd, note, applied = di._fast_test_command('python -m pytest -q', got)
+    assert cmd == 'python -m pytest -q' and applied is False
+    assert 'selector unavailable' in note and 'boom' in note
     monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (0, 'not json at all'))
-    assert di._fast_select(wt, 'master', 'python3') is None
+    assert di._fast_select(wt, 'master', 'python3') == {'unavailable': 'not json at all'}
+
+
+def test_fast_select_reports_the_exception_line_after_a_traceback(tmp_path, monkeypatch):
+    """The folded output of a crashed selector names its exception line, not the traceback header."""
+    wt = tmp_path / 'wt'
+    wt.mkdir()
+    traceback = ('Traceback (most recent call last):\n'
+                 '  File "code_deps_tests.py", line 78, in <module>\n'
+                 "ModuleNotFoundError: No module named 'clacoto_tools'\n")
+    monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (1, traceback))
+    assert di._fast_select(wt, 'master', 'python3') == {
+        'unavailable': "ModuleNotFoundError: No module named 'clacoto_tools'"}
+
+
+def test_fast_select_retries_on_the_layer_interpreter_without_tools(tmp_path, monkeypatch):
+    """When the configured interpreter lacks clacoto_tools, the selector retries once on the
+    interpreter running the integration, which carries the layer's tools."""
+    wt = tmp_path / 'wt'
+    wt.mkdir()
+    seen = []
+
+    def fake_run(argv, cwd, env):
+        seen.append(argv[0])
+        if len(seen) == 1:
+            return 1, ("Traceback (most recent call last):\n"
+                       "ModuleNotFoundError: No module named 'clacoto_tools'\n")
+        return 0, '{"tests": ["a_test.py"], "full": false, "reasons": []}'
+
+    monkeypatch.setattr(di, '_check_run', fake_run)
+    got = di._fast_select(wt, 'master', 'python3')
+    assert got == {'tests': ['a_test.py'], 'full': False, 'reasons': []}
+    assert seen == ['python3', sys.executable]
 
 
 def test_fast_runs_the_selected_paths_in_the_profile_command(tmp_path, monkeypatch):
@@ -1345,6 +1381,39 @@ def test_fast_selector_works_in_a_bare_repo(tmp_path, monkeypatch):
     assert res['ok'], res['error']
     step = next(one for one in res['steps'] if one['step'] == 'test')
     assert step['result'] == 'skip' and 'no affected tests' in step['detail']
+
+
+def test_fast_base_worktree_with_one_changed_file_selects_tests(tmp_path, monkeypatch):
+    """A base-like worktree with a one-file change runs the selected test, not the full suite,
+    even when the configured project interpreter lacks clacoto_tools."""
+    repo = _base_repo(tmp_path)
+    (repo / 'src' / 'clacoto' / 'clacoto' / 'mod.py').write_text(
+        '"""Mod."""\nX = 1\n', encoding='utf-8')
+    (repo / 'src' / 'clacoto' / 'clacoto' / 'mod_test.py').write_text(
+        'from . import mod\n\n\ndef test_x():\n    assert mod.X == 1\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'a tested module')
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'src/clacoto/clacoto/mod.py', '"""Mod."""\nX = 2\n', 'one file change')
+    _git(repo, 'checkout', '-q', 'master')
+    log = tmp_path / 'args.txt'
+    _profile(repo, test=f'echo pytest "$@" > {shlex.quote(str(log))}')
+    fake_python = tmp_path / 'python-without-tools'
+    fake_python.write_text(
+        "#!/bin/sh\nprintf '%s\\n' \"ModuleNotFoundError: No module named 'clacoto_tools'\" >&2\nexit 1\n",
+        encoding='utf-8')
+    fake_python.chmod(0o755)
+    monkeypatch.setattr(di, 'project_setup_python', lambda root: str(fake_python))
+    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+
+    res = _run(repo, ['feature'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    assert log.read_text(encoding='utf-8').split() == [
+        'pytest', 'src/clacoto/clacoto/mod_test.py']
+    step = next(one for one in res['steps'] if one['step'] == 'test')
+    assert 'fast: 1 selected test file(s)' in step['detail']
+    assert step.get('fast') is True
 
 
 def test_fast_without_the_selector_falls_back_to_full(tmp_path, monkeypatch):
