@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from clacoto.docs_.docs_tie import (docs_tie_findings, docs_tie_page_hash,
-                                    docs_tie_sync, docs_tie_tools,
+                                    docs_tie_sync, docs_tie_tree_sync, docs_tie_tools,
                                     _docs_tie_fingerprint)
 
 
@@ -140,7 +140,7 @@ def test_colliding_tool_stems_use_dotted_module_paths_in_fingerprint_rows(tmp_pa
     root = tmp_path
     for package in ('a_', 'b_'):
         tool = root / 'src' / 'clacoto' / package / 'same.py'
-        tool.parent.mkdir(parents=True)
+        tool.parent.mkdir(parents=True, exist_ok=True)
         tool.write_text(_tool_source('same', 'shared'), encoding='utf-8')
     page_path = root / 'docs' / 'tool' / 'shared.md'
     page_path.parent.mkdir(parents=True)
@@ -322,6 +322,132 @@ def test_javascript_tool_missing_line_is_a_look_not_a_stop(tmp_path):
     assert len(found) == 1 and found[0]['level'] == 'look'
 
 
+def test_layout_prefixes_are_stripped_before_the_namespace(tmp_path):
+    """Every layout floor is stripped from the front; a file standing directly there has none."""
+    root = tmp_path
+    files = {
+        'src/demo_pkg/tmp_/tmp_guard.py': 'tmp_',
+        'src/demo_pkg/hooks/hook_sub/hook_one.py': 'hook_sub',
+        'src/demo_pkg/scripts/script_sub/script_one.py': 'script_sub',
+        'hooks/hook_flat/hook_two.py': 'hook_flat',
+        'scripts/script_flat/script_two.py': 'script_flat',
+        '.clacoto/tools/tool_flat/tool_two.py': 'tool_flat',
+        'plugins/demo/src/parts/panel.mjs': '',
+        'plugins/demo/src/index.mjs': '',
+        'src/demo_pkg/direct.py': '',
+        'hooks/direct_hook.py': '',
+        'scripts/direct_script.py': '',
+        '.clacoto/tools/direct_tool.py': '',
+    }
+    for rel in files:
+        spot = root / rel
+        spot.parent.mkdir(parents=True, exist_ok=True)
+        if rel.endswith('.mjs'):
+            spot.write_text('/* Panel.\n\nSearch: panel widget.\nDocumentation: panel\n*/\n', encoding='utf-8')
+        else:
+            spot.write_text('"""Tool."""\n', encoding='utf-8')
+    found = {one['rel']: one['namespace'] for one in docs_tie_tools(root)}
+    for rel, namespace in files.items():
+        assert found[rel] == namespace, rel
+
+
+def test_runnable_python_tool_without_search_and_documentation_gets_one_finding(tmp_path):
+    """A tool with neither line reports both in one finding, not two."""
+    root, _tool, _page_path = _write_repo(
+        tmp_path, name='bare', page='bare',
+        source='"""A runnable tool without lines."""\n\ndef bare_run() -> int:\n    return 0\n')
+
+    found = _kinds(root, 'documentation_line')
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert 'no Search: line and no Documentation: line' in found[0]['what']
+    assert 'Search:' in found[0]['hint'] and 'Documentation:' in found[0]['hint']
+
+
+def test_python_tool_with_documentation_but_no_search_gets_one_finding(tmp_path):
+    """A tool with Documentation but no Search gets one clear Search finding."""
+    root, _tool, _page_path = _write_repo(
+        tmp_path, name='bare', page='bare',
+        source='"""A tool with only a page.\n\nDocumentation: bare\n"""\n\ndef bare_run() -> int:\n    return 0\n')
+
+    found = _kinds(root, 'documentation_line')
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert 'no Search: line before the Documentation: line' in found[0]['what']
+    assert 'Search:' in found[0]['hint'] and 'Documentation:' in found[0]['hint']
+
+
+def test_init_tests_and_conftest_need_no_lines(tmp_path):
+    """__init__.py, tests and conftest.py are not tools and need neither line."""
+    root, _tool, _page_path = _write_repo(tmp_path)
+    for rel in ('src/clacoto/pdf_/__init__.py', 'src/clacoto/pdf_/pdf_extract_test.py',
+                'tests/test_pdf_extract.py', 'conftest.py'):
+        spot = root / rel
+        spot.parent.mkdir(parents=True, exist_ok=True)
+        spot.write_text('X = 1\n', encoding='utf-8')
+
+    assert not [one for one in _kinds(root, 'documentation_line')
+                if any(name in one['file'] for name in ('__init__.py', 'pdf_extract_test.py',
+                                                         'test_pdf_extract.py', 'conftest.py'))]
+
+
+def test_mjs_source_is_scanned_like_js(tmp_path):
+    """A plugin index.mjs with a first comment carrying Documentation: is a tool."""
+    root = tmp_path
+    plugin = root / 'plugins' / 'demo' / 'src' / 'index.mjs'
+    plugin.parent.mkdir(parents=True)
+    plugin.write_text('/*\nPanel — the widget.\n\nSearch: panel widget.\nDocumentation: panel\n*/\n'
+                      'export const x = 1;\n', encoding='utf-8')
+    page = root / 'docs' / 'tool' / 'panel.md'
+    page.parent.mkdir(parents=True)
+    page.write_text(_page('panel', '# Panel — a tool page\n\n> Point.\n\nSearch: panel widget.\n\n'
+                                   '## 1. Purpose\n\nindex does the thing.\n'), encoding='utf-8')
+
+    tools = docs_tie_tools(root)
+    row = next(one for one in tools if one['rel'] == 'plugins/demo/src/index.mjs')
+    assert row['kind'] == 'mjs'
+    assert row['doc_entries'] and row['doc_entries'][0][1] == 'panel'
+    assert not [one for one in _kinds(root, 'documentation_line')
+                if one['file'].endswith('index.mjs')]
+
+
+def test_sync_tree_writes_every_tool_page_and_skips_a_syntax_error(tmp_path):
+    """Tree sync writes healthy pages, reports and skips a syntax-error page."""
+    root = tmp_path / 'repo'
+    for name, page in (('alpha', 'alpha_page'), ('beta', 'beta_page')):
+        _write_repo(root, name=name, page=page)
+    _write_repo(root, name='bad', page='bad_page',
+                source='"""Broken.\n\nSearch: bad tool.\nDocumentation: bad_page\n"""\n\ndef bad(:\n')
+    result = docs_tie_tree_sync(root)
+    assert result['ok'] is False
+    assert result['total'] == 3 and result['written'] == 2 and result['skipped'] == 1
+    skipped = [one for one in result['pages'] if not one['ok']]
+    assert len(skipped) == 1 and skipped[0]['rel'] == 'docs/tool/bad_page.md'
+    assert '<!-- docs_lint:synced' in (root / 'docs' / 'tool' / 'alpha_page.md').read_text(encoding='utf-8')
+    assert '<!-- docs_lint:synced' in (root / 'docs' / 'tool' / 'beta_page.md').read_text(encoding='utf-8')
+    assert '<!-- docs_lint:synced' not in (root / 'docs' / 'tool' / 'bad_page.md').read_text(encoding='utf-8')
+
+
+def test_sync_tree_adds_a_new_pair_without_clearing_a_verified_one(tmp_path):
+    """A new tool pair is unverified; an existing unchanged verified pair stays verified."""
+    root = tmp_path / 'repo'
+    _root, _tool, page_path = _write_repo(root, name='alpha', page='alpha_page')
+    docs_tie_tree_sync(root)
+    docs_tie_sync(page_path, verified=True)
+    assert 'unverified' not in page_path.read_text(encoding='utf-8')
+    (root / 'src' / 'clacoto' / 'pdf_' / 'beta.py').write_text(
+        _tool_source('beta', 'alpha_page'), encoding='utf-8')
+
+    result = docs_tie_tree_sync(root)
+
+    assert result['ok'] is True
+    text = page_path.read_text(encoding='utf-8')
+    alpha_line = next(line for line in text.splitlines() if line.startswith('alpha '))
+    beta_line = next(line for line in text.splitlines() if line.startswith('beta '))
+    assert 'unverified' not in alpha_line
+    assert 'unverified' in beta_line
+
+
 def _tool_source(name: str, page: str, extra: str = '') -> str:
     return f'''"""A tool called {name}: does the thing.
 
@@ -346,10 +472,10 @@ def _page(name: str, text: str = '', synced: str = '') -> str:
 def _write_repo(tmp_path: Path, name: str = 'pdf_extract', page: str = 'pdf_tooling',
                 source: str = None, page_text: str = '', synced: str = '') -> tuple:
     tool = tmp_path / 'src' / 'clacoto' / 'pdf_' / f'{name}.py'
-    tool.parent.mkdir(parents=True)
+    tool.parent.mkdir(parents=True, exist_ok=True)
     tool.write_text(source if source is not None else _tool_source(name, page), encoding='utf-8')
     docs = tmp_path / 'docs' / 'tool'
-    docs.mkdir(parents=True)
+    docs.mkdir(parents=True, exist_ok=True)
     page_path = docs / f'{page}.md'
     page_path.write_text(_page(page, page_text, synced), encoding='utf-8')
     return tmp_path, tool, page_path

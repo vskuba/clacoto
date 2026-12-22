@@ -474,7 +474,8 @@ def test_docs_check_reports_a_drifted_block(tmp_path):
     """A page added after the regenerate drifts the TOC block; the finding names the fix."""
     _docs_layer(tmp_path)
     db.docs_blocks_regenerate(tmp_path)
-    (tmp_path / 'docs' / 'extra.md').write_text('# An extra page\n', encoding='utf-8')
+    (tmp_path / 'docs' / 'rule').mkdir(parents=True, exist_ok=True)
+    (tmp_path / 'docs' / 'rule' / 'extra.md').write_text('# An extra page\n', encoding='utf-8')
     found = pc._check_docs(tmp_path, [])
     assert [one['where'] for one in found] == ['docs/readme.md']
     assert found[0]['check'] == 'docs' and found[0]['level'] == 'stop'

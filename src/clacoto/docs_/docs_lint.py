@@ -36,7 +36,8 @@ from urllib.parse import unquote
 
 from clacoto.code_.code_cyrillic import CODE_CYRILLIC_RE
 from clacoto.docs_.docs_page import docs_page_parse
-from clacoto.docs_.docs_tie import (docs_tie_findings, docs_tie_sync, docs_tie_tools)
+from clacoto.docs_.docs_tie import (docs_tie_findings, docs_tie_sync, docs_tie_tree_sync,
+                                   docs_tie_tools)
 from clacoto.tool_.tool_catalog import (_prune_branch, TOOL_CATALOG_ROOT,
                                         tool_catalog_namespace)
 from clacoto_tools.file_.file_walk import file_walk
@@ -99,6 +100,8 @@ DOCS_LINT_HINTS = {
     'duplicate_text': 'a 12-word run belongs to one page; link from the other',
     'rare_words': 'two pages sharing many rare words are probably copies',
     'outside_docs': 'tracked markdown lives only in docs/; move it into a docs folder',
+    'contents': 'docs/readme.md carries a current docs-toc block',
+    'search_rank': 'the page is among the first three docs search results for every Search phrase',
 }
 
 # Page-allow rule aliases: an author may name a family rather than a micro-kind.
@@ -198,6 +201,7 @@ def docs_lint_report(path) -> dict:
     for record in target_records:
         page_rows.extend(_docs_lint_page_findings(record, repo_root, tools, command_index,
                                                   all_section_numbers, anchors_cache))
+    page_rows.extend(_docs_lint_search_rank_rows(target_records, repo_root))
 
     global_rows = []
     global_rows.extend(_docs_lint_duplicate_search_rows(all_records))
@@ -206,8 +210,11 @@ def docs_lint_report(path) -> dict:
     global_rows.extend(_docs_lint_rare_word_rows(all_records, tokenized))
     global_rows = [row for row in global_rows if row['file'] in target_files]
 
+    contents_rows = []
+    if _docs_lint_target_wants_contents(resolved, repo_root, docs_roots):
+        contents_rows = _docs_lint_contents_rows(repo_root)
     outside_rows = _docs_lint_outside_for_target(repo_root, resolved)
-    rows = page_rows + global_rows + tie_rows + outside_rows
+    rows = page_rows + global_rows + tie_rows + contents_rows + outside_rows
     rows, exceptions = _docs_lint_apply_allows(rows, target_records)
 
     unverified = 0
@@ -302,6 +309,7 @@ def docs_lint_new(folder: str, name: str, root='.') -> str:
         raise ValueError(f'page already exists: {spot}')
     spot.parent.mkdir(parents=True, exist_ok=True)
     spot.write_text(_docs_lint_template(folder, name), encoding='utf-8')
+    _docs_lint_ensure_readme(docs_root)
     return str(spot)
 
 
@@ -309,8 +317,12 @@ def docs_lint_sync(page, unchanged: str = '', verified: bool = False) -> dict:
     """Resolve a page path or name, then let docs_tie write its synced block.
 
     Search: sync documentation fingerprints, docs lint sync page, mark docs verified.
+
+    A folder or repository root syncs every tool page with at least one tool.
     """
     spot = Path(page)
+    if spot.is_dir():
+        return docs_tie_tree_sync(spot, unchanged=unchanged, verified=verified)
     if not spot.is_file():
         base = Path.cwd()
         candidates = []
@@ -403,6 +415,58 @@ def _docs_lint_template(folder: str, name: str) -> str:
 | <name> | <meaning> |
 '''
     return head + body
+
+
+def _docs_lint_ensure_readme(docs_root: Path) -> None:
+    """Create a missing docs/readme.md with its generated docs-toc block."""
+    readme = docs_root / 'readme.md'
+    if readme.is_file():
+        return
+    from clacoto.docs_.docs_blocks import (docs_blocks_block, docs_blocks_docs_toc,
+                                           docs_blocks_tools_docs_toc)
+    root = docs_root.parent
+    if root.name == 'clacoto-tools':
+        root = root.parent
+    render = (docs_blocks_tools_docs_toc(root) if docs_root.parent.name == 'clacoto-tools'
+              else docs_blocks_docs_toc(root))
+    text = ('# Documentation — pages of this repository\n\n'
+            '> The documentation pages of this repository.\n\n'
+            'Search: repository documentation, docs index, find a documentation page\n\n'
+            + docs_blocks_block('docs-toc', render) + '\n')
+    readme.parent.mkdir(parents=True, exist_ok=True)
+    readme.write_text(text, encoding='utf-8')
+
+
+def _docs_lint_target_wants_contents(resolved: Path, repo_root: Path, docs_roots: list) -> bool:
+    """Whether the lint target covers the repository's docs contents page."""
+    if resolved == repo_root:
+        return True
+    return any(resolved == root or resolved == root / 'readme.md' for root in docs_roots)
+
+
+def _docs_lint_contents_rows(repo_root: Path) -> list:
+    """The contents rule: each docs root's readme exists, has a docs-toc block and is current."""
+    from clacoto.docs_.docs_blocks import (docs_blocks_docs_toc, docs_blocks_drift,
+                                           docs_blocks_tools_docs_toc)
+    rows = []
+    command = f'python -m clacoto.docs_.docs_blocks --docs --root {repo_root}'
+    for docs_root in _docs_lint_docs_roots(repo_root):
+        readme = docs_root / 'readme.md'
+        rel = readme.relative_to(repo_root).as_posix()
+        render = (docs_blocks_tools_docs_toc if docs_root.parent.name == 'clacoto-tools'
+                  else docs_blocks_docs_toc)
+        if not readme.is_file():
+            rows.append(_docs_lint_row(
+                readme, 1, 'contents', DOCS_LINT_STOP,
+                f'{rel} is missing — run `{command}`', f'run `{command}`'))
+            continue
+        found = docs_blocks_drift(repo_root, [(rel, 'docs-toc', render)])
+        if found:
+            rows.append(_docs_lint_row(
+                readme, 1, 'contents', DOCS_LINT_STOP,
+                f'{rel} does not carry a current docs-toc block — run `{command}`',
+                f'run `{command}`'))
+    return rows
 
 
 def _docs_lint_find_repo_root(path: Path) -> Path:
@@ -594,7 +658,8 @@ def _docs_lint_page_findings(record: dict, repo_root: Path, tools: list,
                         f'({", ".join(sorted(set(prefixes)))})',
                         'start the page name with one of its tool namespaces'))
     out.extend(_docs_lint_head_findings(record))
-    out.extend(_docs_lint_section_findings(record))
+    if rel != 'readme.md':
+        out.extend(_docs_lint_section_findings(record))
     if folder in DOCS_LINT_FOLDERS and len(parts) == 2:
         out.extend(_docs_lint_required_findings(record, folder))
     page_lines = page['lines']
@@ -1406,6 +1471,45 @@ def _docs_lint_duplicate_search_rows(records: list) -> list:
     return out
 
 
+def _docs_lint_search_rank_rows(target_records: list, repo_root: Path) -> list:
+    """The search_rank rule: every page is in the first three docs results for each phrase."""
+    from clacoto.tool_.tool_find import _tool_find_prepare
+    from clacoto.tool_.tool_find_docs import _tool_find_docs_bases, tool_find_docs
+    docs_roots = _docs_lint_docs_roots(repo_root)
+    if not docs_roots:
+        return []
+    rows = []
+    for root in docs_roots:
+        if root.parent.name == 'clacoto-tools':
+            package = 'clacoto-tools'
+        elif (root.parent / 'src' / 'clacoto').is_dir():
+            package = 'clacoto'
+        else:
+            package = repo_root.name
+        rows.append({'package': package, 'root': root, 'source': 'project', 'project': True})
+    bases = _tool_find_docs_bases(rows)
+    prepared = _tool_find_prepare(bases, tests=False)
+    out = []
+    for record in target_records:
+        if record['rel'] == 'readme.md':
+            continue
+        phrases = record['page']['search']
+        if not phrases:
+            continue
+        own = str(record['path'].resolve())
+        for phrase in phrases:
+            found = tool_find_docs(phrase, limit=3, roots=rows, bases=bases,
+                                   sections=False, prepared=prepared)
+            if any(str(Path(hit.get('path') or '').resolve()) == own for hit in found):
+                continue
+            out.append(_docs_lint_row(
+                record['path'], _docs_lint_search_line(record), 'search_rank',
+                DOCS_LINT_STOP,
+                f"Search phrase {phrase!r} is not in the first three docs search results for this page",
+                'use a phrase that matches this page title, explanation, headings or Search line'))
+    return out
+
+
 def _docs_lint_prose_tokens(records: list) -> dict:
     result = {}
     for record in records:
@@ -1617,9 +1721,21 @@ def _docs_lint_main(argv: list) -> int:
         return 0
     if args.sync:
         result = docs_lint_sync(args.sync, unchanged=args.unchanged, verified=args.verified)
+        if 'pages' in result:
+            for one in result['pages']:
+                if one.get('ok'):
+                    print(f"synced {one['rel']}: {one['unverified']} unverified pairs"
+                          + (' (journaled)' if one.get('journaled') else ''))
+                else:
+                    print(f"skipped {one['rel']}: {one.get('error', 'sync failed')}")
+            print(f"pages: {result['total']}, written: {result['written']}, "
+                  f"unverified: {result['unverified']}, skipped: {result['skipped']}")
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result.get('ok') else 1
         if not result.get('ok'):
             print(f"error: {result.get('error', 'sync failed')}", file=sys.stderr)
-            return 2
+            return 2 if 'no such page' in str(result.get('error', '')) else 1
         if args.json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:

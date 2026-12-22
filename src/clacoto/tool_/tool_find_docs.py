@@ -89,7 +89,8 @@ def tool_find_docs_roots(project_base=None, core_root=None, tools_root=None, ext
 
 def tool_find_docs(query: str, folder: str = '', limit: int = TOOL_FIND_DOCS_LIMIT,
                    roots=None, project_base=None, core_root=None, tools_root=None,
-                   extensions=None) -> list[dict]:
+                   extensions=None, bases=None, sections: bool = True,
+                   prepared=None) -> list[dict]:
     """Find documentation pages by the same lexical scorer as the tool search.
 
     Search: find a docs page by question, search documentation by words, cct find docs,
@@ -101,6 +102,9 @@ def tool_find_docs(query: str, folder: str = '', limit: int = TOOL_FIND_DOCS_LIM
         limit: how many page hits to return.
         roots: ready rows from `tool_find_docs_roots`; empty — discover them.
         project_base, core_root, tools_root, extensions: discovery overrides for tests.
+        bases: prebuilt page-record bases from `_tool_find_docs_bases`; empty — build from roots.
+        sections: attach the best matching section; false — only the ranked page rows.
+        prepared: a corpus from `_tool_find_prepare` reused across queries.
 
     Returns:
         list[dict]: page records with `score`, `coverage`, `weight`, `confidence` and `section`
@@ -108,26 +112,19 @@ def tool_find_docs(query: str, folder: str = '', limit: int = TOOL_FIND_DOCS_LIM
     """
     if folder and folder not in DOCS_PAGE_FOLDERS:
         raise ValueError(f'unknown docs folder: {folder}')
-    rows = roots if roots is not None else tool_find_docs_roots(
-        project_base=project_base, core_root=core_root, tools_root=tools_root,
-        extensions=extensions)
-    bases = []
-    for row in rows:
-        records = _tool_find_docs_records(row, folder)
-        if not records:
-            continue
-        bases.append({
-            'base': Path(row['root']),
-            'tag': row['package'],
-            'default': not row.get('project'),
-            'records': records,
-        })
+    if bases is None:
+        rows = roots if roots is not None else tool_find_docs_roots(
+            project_base=project_base, core_root=core_root, tools_root=tools_root,
+            extensions=extensions)
+        bases = _tool_find_docs_bases(rows, folder)
     if not bases:
         return []
     from clacoto.tool_.tool_find import _tool_find_rank
-    found = _tool_find_rank(query, bases, max(int(limit or 0), 1), tests=False)
-    for hit in found:
-        hit['section'] = _tool_find_docs_section(query, hit.get('sections') or [])
+    found = _tool_find_rank(query, bases, max(int(limit or 0), 1), tests=False,
+                            prepared=prepared)
+    if sections:
+        for hit in found:
+            hit['section'] = _tool_find_docs_section(query, hit.get('sections') or [])
     return found
 
 
@@ -370,6 +367,22 @@ def _tool_find_docs_files(root: Path) -> list[list]:
             continue
         files.append([path.relative_to(root).as_posix(), stat.st_mtime_ns, stat.st_size])
     return files
+
+
+def _tool_find_docs_bases(rows, folder: str = '') -> list:
+    """Build page-record bases once for several searches over the same roots."""
+    bases = []
+    for row in rows:
+        records = _tool_find_docs_records(row, folder)
+        if not records:
+            continue
+        bases.append({
+            'base': Path(row['root']),
+            'tag': row['package'],
+            'default': not row.get('project'),
+            'records': records,
+        })
+    return bases
 
 
 def _tool_find_docs_records(row: dict, folder: str = '') -> list[dict]:

@@ -76,12 +76,25 @@ def test_gate_table_without_registry_degrades_to_dash_tools(tmp_path):
     assert 'claude_hook_gate_demo.py' in table and '`Write`, `Edit`' not in table
 
 
-def test_docs_toc_rows_are_first_headings_of_every_page(tmp_path):
-    """One row per docs page, its first H1 heading."""
+def test_docs_toc_rows_are_page_heads_in_numbered_folders(tmp_path):
+    """One row per page in its folder, with its title explanation and main point."""
     table = db.docs_blocks_docs_toc(_fake_tree(tmp_path))
-    assert '| File | Contents |' in table
-    assert '| `readme.md` | Docs |' in table
-    assert '| `reference/claude_hooks.md` | Gates |' in table
+    assert '## 1. Reference' in table
+    assert '| Page | What it is about | Main point |' in table
+    assert '| [`reference/claude_hooks.md`](reference/claude_hooks.md) | Gates | — |' in table
+    assert 'guide' not in table and 'readme.md' not in table
+
+
+def test_a_main_point_keeps_no_relative_link_and_no_open_code_mark(tmp_path):
+    """The main point of a page is moved to another folder: links become text, the cut stays readable."""
+    page = tmp_path / 'docs' / 'guide' / 'one.md'
+    page.parent.mkdir(parents=True)
+    page.write_text('# One — the first page\n\n> Start with [the setup](getting_started.md) and **then** '
+                    + 'word ' * 24 + '`a long code sample that is cut in the middle`.\n', encoding='utf-8')
+    row = [one for one in db.docs_blocks_docs_toc(tmp_path).splitlines() if 'one.md' in one][0]
+    point = row.split(' | ')[-1]
+    assert point.startswith('Start with the setup and then word')
+    assert 'getting_started' not in point and '`' not in point and point.endswith('word… |')
 
 
 def test_docs_toc_missing_dir_is_a_note_row():
@@ -90,12 +103,14 @@ def test_docs_toc_missing_dir_is_a_note_row():
 
 
 def test_tools_docs_toc_covers_the_tools_folder_and_is_registered(tmp_path):
-    """The tools index has its own contents table, fed from `clacoto-tools/docs`."""
+    """The tools index uses the same contents renderer, fed from `clacoto-tools/docs`."""
     root = _fake_tree(tmp_path)
-    (root / 'clacoto-tools' / 'docs').mkdir(parents=True)
-    (root / 'clacoto-tools' / 'docs' / 'tool_page.md').write_text('# Tool page\n', encoding='utf-8')
+    page = root / 'clacoto-tools' / 'docs' / 'tool' / 'tool_page.md'
+    page.parent.mkdir(parents=True)
+    page.write_text('# Tool page — what it does\n\n> The main point.\n', encoding='utf-8')
     table = db.docs_blocks_tools_docs_toc(root)
-    assert '| `tool_page.md` | Tool page |' in table
+    assert '## 1. Tool' in table
+    assert '| [`tool/tool_page.md`](tool/tool_page.md) | Tool page — what it does | The main point. |' in table
     assert 'readme.md' not in table
     assert ('clacoto-tools/docs/readme.md', 'docs-toc', db.docs_blocks_tools_docs_toc) in db.DOCS_BLOCKS
 
@@ -162,7 +177,7 @@ def test_drift_reports_drifted_content(tmp_path):
     """A page added since the regenerate drifts the TOC block."""
     root = _fake_tree(tmp_path)
     db.docs_blocks_regenerate(root)
-    (root / 'docs' / 'extra_page.md').write_text('# An extra page\n\nNew since the regenerate.\n', encoding='utf-8')
+    (root / 'docs' / 'guide' / 'extra_page.md').write_text('# An extra page\n\nNew since the regenerate.\n', encoding='utf-8')
     findings = db.docs_blocks_drift(root)
     assert [one['where'] for one in findings] == ['docs/readme.md']
     assert findings[0]['level'] == 'stop'
@@ -252,8 +267,8 @@ def test_prose_numbers_flags_each_wrong_line_separately(tmp_path):
     assert 'line 5' in findings[0]['what'] and 'the 99 packages' in findings[0]['what']
 
 
-def test_repo_docs_readme_gets_one_page_head_index(tmp_path):
-    """Any repository's docs/readme gets one generated per-folder index from the page heads."""
+def test_repo_docs_readme_gets_one_page_head_contents(tmp_path):
+    """Any repository's docs/readme gets the docs-toc block from the page heads."""
     root = tmp_path / 'acme'
     (root / 'docs' / 'guide').mkdir(parents=True)
     (root / 'docs' / 'rule').mkdir()
@@ -267,13 +282,13 @@ def test_repo_docs_readme_gets_one_page_head_index(tmp_path):
     assert [row['where'] for row in results] == ['docs/readme.md']
     text = (root / 'docs' / 'readme.md').read_text(encoding='utf-8')
     assert 'Hand-written intro.' in text
-    assert '<!-- generated:docs-index -->' in text
-    assert '### guide' in text and '### rule' in text and '### tool' in text and '### reference' in text
+    assert '<!-- generated:docs-toc -->' in text
+    assert '## 1. Guide' in text and '## 2. Rule' in text
+    assert '### guide' not in text and 'Tool' not in text and 'Reference' not in text
     assert '[`guide/start.md`](guide/start.md)' in text
-    assert 'Start here — the first steps' in text
+    assert 'Start here — the first steps' in text and 'The main point.' in text
     assert 'Keep the rule — what stays' in text
     assert 'Old page' not in text
-    assert '_(no pages)_' in text
     assert db.docs_blocks_drift(root) == []
 
     (root / 'docs' / 'guide' / 'start.md').write_text(
@@ -286,16 +301,52 @@ def test_repo_docs_readme_gets_one_page_head_index(tmp_path):
     assert 'a changed explanation' in (root / 'docs' / 'readme.md').read_text(encoding='utf-8')
 
 
-def test_repo_docs_index_is_created_when_docs_folder_exists(tmp_path):
-    """A repository with docs/ but no readme gets the page-head index file with its prose empty."""
+def test_cli_docs_and_check_work_for_any_repository(tmp_path, capsys):
+    """--docs --root renders a foreign repository's docs-toc block and --check verifies it."""
+    root = tmp_path / 'acme'
+    (root / 'docs' / 'rule').mkdir(parents=True)
+    (root / 'docs' / 'readme.md').write_text(
+        '# Acme docs — index\n\n> Main point.\n\nSearch: acme docs, find page, page map\n',
+        encoding='utf-8')
+    (root / 'docs' / 'rule' / 'a.md').write_text('# A rule — explained\n', encoding='utf-8')
+    assert db._main(['--docs', '--root', str(root)]) == 0
+    text = (root / 'docs' / 'readme.md').read_text(encoding='utf-8')
+    assert '<!-- generated:docs-toc -->' in text and '[`rule/a.md`](rule/a.md)' in text
+    assert db._main(['--check', '--root', str(root)]) == 0
+    assert 'docs blocks are current' in capsys.readouterr().out
+
+
+def test_repo_docs_toc_is_created_when_docs_folder_exists(tmp_path):
+    """A repository with docs/ but no readme gets the docs-toc file with its prose empty."""
     root = tmp_path / 'acme'
     (root / 'docs' / 'rule').mkdir(parents=True)
     (root / 'docs' / 'rule' / 'a.md').write_text('# A rule — explained\n', encoding='utf-8')
     assert [row['where'] for row in db.docs_blocks_regenerate(root)] == ['docs/readme.md']
     text = (root / 'docs' / 'readme.md').read_text(encoding='utf-8')
-    assert text.startswith('<!-- generated:docs-index -->')
+    assert text.startswith('<!-- generated:docs-toc -->')
+    assert '## 1. Rule' in text
     assert '[`rule/a.md`](rule/a.md)' in text
     assert db.docs_blocks_drift(root) == []
+
+
+def test_contents_rows_truncate_main_point_and_keep_folder_numbers_consecutive(tmp_path):
+    """An empty folder is skipped, so the next folder takes the next number; long points cut at 160."""
+    root = tmp_path / 'acme'
+    (root / 'docs' / 'rule').mkdir(parents=True)
+    (root / 'docs' / 'reference').mkdir()
+    long_point = ' '.join(f'word{i:03d}' for i in range(40))
+    (root / 'docs' / 'rule' / 'a.md').write_text(
+        f'# A rule — explained\n\n> {long_point}\n', encoding='utf-8')
+    (root / 'docs' / 'reference' / 'b.md').write_text(
+        '# A reference — facts\n\n> Short point.\n', encoding='utf-8')
+    table = db.docs_blocks_docs_toc(root)
+    assert '## 1. Rule' in table and '## 2. Reference' in table
+    assert 'Guide' not in table and 'Tool' not in table
+    row = next(line for line in table.splitlines() if 'rule/a.md' in line)
+    cells = [cell.strip() for cell in row.strip('|').split('|')]
+    assert len(cells) == 3 and len(cells[2]) <= 160
+    assert cells[2].endswith('…')
+    assert 'A rule — explained' in cells[1]
 
 
 def _fake_tree(root: Path) -> Path:

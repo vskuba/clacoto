@@ -596,19 +596,8 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
     return hits
 
 
-def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), penalties=None) -> list[dict]:
-    """The shared scorer: the inventories of `bases` plus the caller's `extra`, one corpus, one ranking.
-
-    `penalties` (search memory M5) — the Avoid map `{tool key form: multiplier}` for this query's
-    intent: a learned Avoid demotes the tool it names by a small bounded factor. Empty/None — no
-    penalty, the ranking is exactly the lexical one. The factor only lowers the weight, never zeroes
-    it, so the tool stays in the corpus (demoted, not hidden).
-    """
-    wanted = _tokens(query + ' ' + tool_find_translate_ru(query)) or _tokens(query)
-    if not wanted:
-        return []
-    groups = tool_find_query_groups(query) or [tuple([w]) for w in wanted]
-
+def _tool_find_prepare(bases: list, tests: bool, extra=()) -> dict:
+    """Build the shared corpus once for several queries over the same roots."""
     records: list[dict] = []
     rank_of: list[int] = []
     # The run line belongs to the printed hit, not to the corpus: building it for every
@@ -665,30 +654,100 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
                 if owners.get(index, 0.0) < weight:
                     owners[index] = weight
 
+    stems = {token: _stem(token) for token in vocab}
+    prefix_index: dict[str, list[str]] = {}
+    stem_index: dict[str, list[str]] = {}
+    gram_index: dict[str, list[str]] = {}
+    for token, stem in stems.items():
+        if stem:
+            stem_index.setdefault(stem, []).append(token)
+        if len(token) >= TOOL_FIND_MIN_STEM:
+            prefix_index.setdefault(token[:TOOL_FIND_MIN_STEM], []).append(token)
+            for offset in range(len(token) - TOOL_FIND_MIN_STEM + 1):
+                gram_index.setdefault(token[offset:offset + TOOL_FIND_MIN_STEM], []).append(token)
+        if len(stem) >= TOOL_FIND_MIN_STEM:
+            prefix_index.setdefault(stem[:TOOL_FIND_MIN_STEM], []).append(token)
+            for offset in range(len(stem) - TOOL_FIND_MIN_STEM + 1):
+                gram_index.setdefault(stem[offset:offset + TOOL_FIND_MIN_STEM], []).append(token)
+    total = len(records) if tests else sum(1 for one in records if not _is_test(one))
+    dep_funcs, dep_mods = _tool_find_deprecated_index()
+    tie = [TOOL_FIND_FLOOR.sub('', record['where']) for record in records]
+    return {'records': records, 'rank_of': rank_of, 'run_of': run_of, 'vocab': vocab,
+            'stems': stems, 'prefix_index': prefix_index, 'stem_index': stem_index,
+            'gram_index': gram_index, 'total': total, 'tie': tie,
+            'dep_funcs': dep_funcs, 'dep_mods': dep_mods}
+
+
+def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), penalties=None,
+                    prepared=None) -> list[dict]:
+    """The shared scorer: the inventories of `bases` plus the caller's `extra`, one corpus, one ranking.
+
+    `penalties` (search memory M5) — the Avoid map `{tool key form: multiplier}` for this query's
+    intent: a learned Avoid demotes the tool it names by a small bounded factor. Empty/None — no
+    penalty, the ranking is exactly the lexical one. The factor only lowers the weight, never zeroes
+    it, so the tool stays in the corpus (demoted, not hidden). `prepared` — a corpus from
+    `_tool_find_prepare` reused by several queries.
+    """
+    wanted = _tokens(query + ' ' + tool_find_translate_ru(query)) or _tokens(query)
+    if not wanted:
+        return []
+    groups = tool_find_query_groups(query) or [tuple([w]) for w in wanted]
+    if prepared is None:
+        prepared = _tool_find_prepare(bases, tests, extra)
+    records = prepared['records']
+    rank_of = prepared['rank_of']
+    run_of = prepared['run_of']
+    vocab = prepared['vocab']
+    stems = prepared['stems']
+    prefix_index = prepared['prefix_index']
+    stem_index = prepared['stem_index']
+    gram_index = prepared['gram_index']
+    total = prepared['total']
+    tie = prepared['tie']
+    dep_funcs = prepared['dep_funcs']
+    dep_mods = prepared['dep_mods']
+
     score: dict[int, float] = {}
     covered: dict[int, dict] = {}
     rarities: list[float] = []
-    stems = {token: _stem(token) for token in vocab}
-    # the rarity denominator is the corpus that gave the vocabulary: otherwise the very
-    # fact of how many tests lie (or do not lie) in the roots shifts the weights of the whole output
-    total = len(records) if tests else sum(1 for one in records if not _is_test(one))
+
+    def candidates(word: str) -> set[str]:
+        found = set()
+        if word in vocab:
+            found.add(word)
+        stem = _stem(word)
+        if stem:
+            found.update(stem_index.get(stem, ()))
+        if len(word) >= TOOL_FIND_MIN_STEM:
+            found.update(prefix_index.get(word[:TOOL_FIND_MIN_STEM], ()))
+            for offset in range(len(word) - TOOL_FIND_MIN_STEM + 1):
+                found.update(gram_index.get(word[offset:offset + TOOL_FIND_MIN_STEM], ()))
+        if len(stem) >= TOOL_FIND_MIN_STEM:
+            found.update(prefix_index.get(stem[:TOOL_FIND_MIN_STEM], ()))
+            for offset in range(len(stem) - TOOL_FIND_MIN_STEM + 1):
+                found.update(gram_index.get(stem[offset:offset + TOOL_FIND_MIN_STEM], ()))
+        return found
 
     for group in groups:
         group_best: dict[int, float] = {}
         for want in group:
-            variants = None  # the words of the synonym group; called only when the direct kinship came out empty
+            variants = _expand(want)
             # The rarity is counted once per query word — over the total frequency of all its
             # matches (forms and synonyms). The multiplier is the same for everyone who matched
             # this word: it decides how much the word itself weighs in the query, not which of
             # its forms landed somewhere; otherwise the pair "publish/publication", meeting in
             # two neighbouring descriptions, drops the right answer below an exact match.
+            tokens = candidates(want)
+            for word in variants:
+                tokens.update(candidates(word))
             hits: list[tuple[dict[int, float], float]] = []
             df_sum = 0
-            for token, owners in vocab.items():
+            for token in sorted(tokens):     # a set's order differs per process and shifts the float sums
+                owners = vocab.get(token)
+                if not owners:
+                    continue
                 kin = _kinship(want, token, stems[token])
                 if not kin:
-                    if variants is None:
-                        variants = _expand(want)
                     for word in variants:
                         kin = _kinship(word, token, stems[token]) * TOOL_FIND_SYNONYM
                         if kin:
@@ -720,15 +779,15 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
     # description — and the best answer sinks down, which is what happened on "one-off database query".
     # the third key — the path without floors: at equal weights the order is by words,
     # not by "who lives on which floor" (otherwise a package move reshuffles the tail of the output)
-    tie = [TOOL_FIND_FLOOR.sub('', record['where']) for record in records]
-    dep_funcs, dep_mods = _tool_find_deprecated_index()
     deprecated = {i: _tool_find_deprecated(records[i], dep_funcs, dep_mods) for i in score}
     avoid = _tool_find_avoid_boost(records, score, penalties) if penalties else {}
     boost = {i: (TOOL_FIND_PROJECT if records[i].get('project') else 1.0)
              * (TOOL_FIND_DEPRECATED if deprecated[i][0] else 1.0)
              * avoid.get(i, 1.0) for i in score}
     perfect_base = tool_find_perfect_weight(rarities, max(TOOL_FIND_WEIGHT.values()))
-    ranked = sorted(score, key=lambda i: (-score[i] * coverage[i] * boost[i], rank_of[i], tie[i]))
+    # The last keys, the line and the name, leave no two records equal: one query has one answer.
+    ranked = sorted(score, key=lambda i: (-round(score[i] * coverage[i] * boost[i], 9), rank_of[i], tie[i],
+                                          records[i].get('line') or 0, records[i].get('name') or ''))
 
     # The tool limit trims tools, not the learned rows (search memory M4): a memory entry that
     # ranked below the cut still has a voice — the read side shows it as a candidate row or

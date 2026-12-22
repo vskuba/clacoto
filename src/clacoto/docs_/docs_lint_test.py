@@ -4,13 +4,18 @@ from pathlib import Path
 
 import pytest
 
+from clacoto.docs_.docs_blocks import docs_blocks_regenerate
 from clacoto.docs_.docs_lint import (docs_lint, docs_lint_format, docs_lint_new,
-                                     docs_lint_report, docs_lint_switch, docs_lint_sync)
+                                     docs_lint_report, docs_lint_switch, docs_lint_sync,
+                                     _docs_lint_main)
 
 
 def test_clean_rule_page_has_no_findings(tmp_path):
     """The reference page shape: every required part is present and nothing rings."""
     page = _write(tmp_path, 'docs/rule/sample.md', _rule('sample'))
+    _write(tmp_path, 'docs/readme.md',
+           '# Docs — index\n\n> Main point.\n\nSearch: docs index, find docs, page map\n')
+    docs_blocks_regenerate(tmp_path)
 
     assert docs_lint(tmp_path) == []
     assert docs_lint(page) == []
@@ -478,6 +483,92 @@ def test_tracked_markdown_outside_docs_stops_with_exceptions(tmp_path):
     assert all('move it into docs/<folder>/' in one['what'] for one in outside)
     file_found = docs_lint(tmp_path / 'notes.md')
     assert len(file_found) == 1 and file_found[0]['kind'] == 'outside_docs'
+
+
+def test_contents_rule_requires_a_current_docs_toc_block(tmp_path, capsys):
+    """A missing readme, a missing marker and drifted content each stop with the exact command."""
+    _write(tmp_path, 'docs/rule/sample.md', _rule('sample'))
+    found = [one for one in docs_lint(tmp_path) if one['kind'] == 'contents']
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert 'python -m clacoto.docs_.docs_blocks --docs --root' in found[0]['hint']
+    readme = _write(tmp_path, 'docs/readme.md',
+                    '# Docs — index\n\n> Main point.\n\nSearch: docs index, find docs, page map\n')
+    found = [one for one in docs_lint(tmp_path) if one['kind'] == 'contents']
+    assert len(found) == 1 and 'docs-toc' in found[0]['what']
+    docs_blocks_regenerate(tmp_path)
+    assert not [one for one in docs_lint(tmp_path) if one['kind'] == 'contents']
+    _write(tmp_path, 'docs/rule/extra.md', _rule('extra'))
+    found = [one for one in docs_lint(tmp_path) if one['kind'] == 'contents']
+    assert len(found) == 1 and 'current' in found[0]['what']
+
+
+def test_new_page_creates_the_readme_with_its_marker_when_missing(tmp_path):
+    """--new creates the page and a docs/readme with the docs-toc marker when the readme is absent."""
+    spot = docs_lint_new('rule', 'sample', tmp_path)
+    readme = tmp_path / 'docs' / 'readme.md'
+    assert Path(spot).is_file() and readme.is_file()
+    text = readme.read_text(encoding='utf-8')
+    assert '<!-- generated:docs-toc -->' in text
+    assert '## 1. Rule' in text
+    assert not [one for one in docs_lint(tmp_path) if one['kind'] == 'contents']
+
+
+def test_search_rank_wins_for_its_own_phrases_and_loses_for_a_borrowed_one(tmp_path):
+    """A page is in the first three docs results for its own phrases; a borrowed phrase stops."""
+    docs_blocks_regenerate(tmp_path)
+    owner = _write(tmp_path, 'docs/rule/owner.md',
+                   _rule('owner', search='owner unique phrase, owner phrase two, owner phrase three'))
+    for index in range(4):
+        _write(tmp_path, f'docs/rule/aaa_{index}.md',
+               _rule(f'aaa_{index}',
+                     search='quux alpha beta, quux gamma delta, quux epsilon zeta'))
+    losing = _write(tmp_path, 'docs/rule/zzz_losing.md',
+                    _rule('losing', search='quux alpha beta, losing phrase two, losing phrase three'))
+    rows = [one for one in docs_lint(tmp_path) if one['kind'] == 'search_rank']
+    assert not any(one['file'] == str(owner.resolve()) for one in rows)
+    assert any(one['file'] == str(losing.resolve()) and 'quux alpha beta' in one['what']
+               for one in rows)
+
+
+def test_search_rank_uses_only_the_checked_repository_docs(tmp_path):
+    """The rank check passes when the page wins among the repository's own pages."""
+    _write(tmp_path, 'docs/rule/unique.md', _rule('unique'))
+    docs_blocks_regenerate(tmp_path)
+    rows = [one for one in docs_lint(tmp_path) if one['kind'] == 'search_rank']
+    assert rows == []
+
+
+def test_sync_folder_writes_every_tool_page_and_marks_new_pairs(tmp_path):
+    """--sync on a root writes blocks to tool pages with tools and prints one line per page."""
+    root = tmp_path / 'repo'
+    for name, page in (('alpha', 'alpha_page'), ('beta', 'beta_page')):
+        _write(root, f'src/demo_pkg/{name}_/{name}.py',
+               _command_tool(name).replace(f'Documentation: {name}',
+                                           f'Documentation: {page}'))
+        _write(root, f'docs/tool/{page}.md', _tool(page))
+    code = _docs_lint_main(['--sync', str(root)])
+    assert code == 0
+    assert '<!-- docs_lint:synced' in (root / 'docs' / 'tool' / 'alpha_page.md').read_text(encoding='utf-8')
+    assert '<!-- docs_lint:synced' in (root / 'docs' / 'tool' / 'beta_page.md').read_text(encoding='utf-8')
+
+
+def test_sync_folder_skips_a_page_with_a_syntax_error_and_exits_one(tmp_path, capsys):
+    """A syntax-error page is reported and skipped; the healthy page still gets its block."""
+    root = tmp_path / 'repo'
+    _write(root, 'src/demo_pkg/alpha_/alpha.py',
+           _command_tool('alpha').replace('Documentation: alpha', 'Documentation: alpha_page'))
+    _write(root, 'docs/tool/alpha_page.md', _tool('alpha_page'))
+    _write(root, 'src/demo_pkg/bad_/bad.py',
+           '"""Broken tool.\n\nSearch: broken tool.\nDocumentation: bad_page\n"""\n\n'
+           'def bad(:\n')
+    _write(root, 'docs/tool/bad_page.md', _tool('bad_page'))
+    code = _docs_lint_main(['--sync', str(root)])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert 'skipped docs/tool/bad_page.md' in out
+    assert 'pages: 2' in out and 'skipped: 1' in out
+    assert '<!-- docs_lint:synced' in (root / 'docs' / 'tool' / 'alpha_page.md').read_text(encoding='utf-8')
+    assert '<!-- docs_lint:synced' not in (root / 'docs' / 'tool' / 'bad_page.md').read_text(encoding='utf-8')
 
 
 def _pattern_rule(name: str) -> str:

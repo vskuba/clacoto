@@ -27,10 +27,11 @@ from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append
 from clacoto.docs_.docs_page import docs_page_parse
-from clacoto.tool_.tool_catalog import _prune_branch, tool_catalog_namespace
+from clacoto.tool_.tool_catalog import _prune_branch
 from clacoto_tools.file_.file_walk import file_walk
 
 DOCS_TIE_LINE_RE = re.compile(r'^\s*Documentation:\s*(.*?)\s*$')
+DOCS_TIE_SEARCH_RE = re.compile(r'^\s*Search:\s*(.*?)\s*$')
 DOCS_TIE_PAGE_NAME_RE = re.compile(r'^[a-z][a-z0-9_]*$')
 DOCS_TIE_SYNCED_RE = re.compile(r'<!--\s*docs_lint:synced.*?-->', re.S)
 DOCS_TIE_ROW_RE = re.compile(r'^\s*(\S+)\s+([0-9a-f]{8})(?:\s+(unverified))?\s*$')
@@ -80,8 +81,8 @@ def docs_tie_tools(root) -> list:
             if tool is not None:
                 tools.append(tool)
 
-    for walk_root in _docs_tie_walk_roots(root, ('.js', '.css')):
-        for path in file_walk(walk_root, ('.js', '.css'), prune=_prune_branch):
+    for walk_root in _docs_tie_walk_roots(root, ('.js', '.mjs', '.css')):
+        for path in file_walk(walk_root, ('.js', '.mjs', '.css'), prune=_prune_branch):
             if not path.is_file():
                 continue
             real = path.resolve()
@@ -119,6 +120,23 @@ def docs_tie_findings(root, target_pages=None, tools=None) -> list:
                 related_page=None))
             continue
         entries = tool.get('doc_entries') or []
+        search_entries = tool.get('search_entries') or []
+        nonempty_search = [(line, value) for line, value in search_entries if value]
+        nonempty = [(line, value) for line, value in entries if value]
+        if tool['kind'] == 'py' and not nonempty_search and not nonempty:
+            what = (f"{tool['rel']}: no Search: line and no Documentation: line in the "
+                    f"module docstring (docs/rule/pattern_docs_tie.md)")
+            findings.append(_docs_tie_row(
+                tool['path'], tool.get('doc_line', 1), 'documentation_line', 'stop', what,
+                'add both lines at the top of the module docstring: `Search: <phrases>` then '
+                '`Documentation: <page>`', related_page=None))
+            continue
+        if tool['kind'] == 'py' and not nonempty_search and nonempty:
+            findings.append(_docs_tie_row(
+                tool['path'], nonempty[0][0], 'documentation_line', 'stop',
+                f"{tool['rel']}: no Search: line before the Documentation: line in the module docstring",
+                'add `Search: <phrases>` above `Documentation: <page>`', related_page=None))
+            continue
         if not entries:
             level = 'look' if tool['kind'] != 'py' else 'stop'
             what = (f"{tool['rel']}: no Documentation: line in the module docstring "
@@ -130,7 +148,6 @@ def docs_tie_findings(root, target_pages=None, tools=None) -> list:
                                           'add `Documentation: <page>` to the docstring',
                                           related_page=None))
             continue
-        nonempty = [(line, value) for line, value in entries if value]
         if not nonempty:
             level = 'look' if tool['kind'] != 'py' else 'stop'
             findings.append(_docs_tie_row(tool['path'], entries[0][0],
@@ -213,10 +230,51 @@ def docs_tie_sync(page, unchanged: str = '', verified: bool = False) -> dict:
     page_path = Path(page).resolve()
     if not page_path.is_file():
         return {'ok': False, 'error': f'no such page: {page_path}'}
+    root = _docs_tie_root_of_page(page_path)
+    return _docs_tie_sync_one(page_path, root, docs_tie_tools(root), unchanged, verified)
+
+
+def docs_tie_tree_sync(target, unchanged: str = '', verified: bool = False) -> dict:
+    """Sync every tool page with at least one tool under a folder or repository root.
+
+    Search: sync all docs fingerprints, write every tool page block, sync docs folder.
+
+    A page whose linked tool has a syntax error is reported and skipped; other pages still
+    sync. The result carries one row per page plus totals (`pages`, `written`, `unverified`,
+    `skipped`); `ok` is false when any page was skipped.
+    """
+    target = Path(target).resolve()
+    root = _docs_tie_sync_root(target)
+    tools = docs_tie_tools(root)
+    pages = {}
+    for tool in tools:
+        entries = [value for _line, value in (tool.get('doc_entries') or []) if value]
+        if not entries or not DOCS_TIE_PAGE_NAME_RE.match(entries[0]):
+            continue
+        spot = tool['docs_root'] / 'tool' / f'{entries[0]}.md'
+        if spot.is_file():
+            pages.setdefault(spot.resolve(), [])
+    results = []
+    for page_path in sorted(pages):
+        result = _docs_tie_sync_one(page_path, root, tools, unchanged, verified, allow_new=True)
+        if not result.get('ok'):
+            result = {'ok': False, 'path': str(page_path),
+                      'rel': _docs_tie_display(root, page_path),
+                      'error': result.get('error', 'sync failed')}
+        results.append(result)
+    written = sum(1 for one in results if one.get('ok') and one.get('written'))
+    unverified = sum(int(one.get('unverified') or 0) for one in results if one.get('ok'))
+    skipped = sum(1 for one in results if not one.get('ok'))
+    return {'ok': skipped == 0, 'pages': results, 'total': len(results),
+            'written': written, 'unverified': unverified, 'skipped': skipped}
+
+
+def _docs_tie_sync_one(page_path: Path, root: Path, tools: list,
+                       unchanged: str = '', verified: bool = False,
+                       allow_new: bool = False) -> dict:
+    """The single-page sync body with an already-loaded tool list."""
     text = page_path.read_text(encoding='utf-8')
     parsed = docs_page_parse(text)
-    root = _docs_tie_root_of_page(page_path)
-    tools = docs_tie_tools(root)
     for tool in tools:
         entries = [value for _line, value in (tool.get('doc_entries') or []) if value]
         if not entries or not DOCS_TIE_PAGE_NAME_RE.match(entries[0]):
@@ -255,7 +313,10 @@ def docs_tie_sync(page, unchanged: str = '', verified: bool = False) -> dict:
     block_existed = bool(parsed.get('synced', []))
     tools_changed = block_existed and bool(changed)
     reason = str(unchanged or '').strip()
-    if tools_changed and not page_changed and not reason:
+    changed_existing = [name for name in changed if name in old_tools]
+    removed = [name for name in changed if name not in {one[0] for one in current}]
+    only_new = bool(new_names) and not changed_existing and not removed
+    if tools_changed and not page_changed and not reason and not (allow_new and only_new):
         return {'ok': False,
                 'error': f'tool side changed while the page did not: {", ".join(sorted(set(changed)))}; '
                          'pass --unchanged "<why>"'}
@@ -284,6 +345,20 @@ def docs_tie_sync(page, unchanged: str = '', verified: bool = False) -> dict:
             'tools_changed': tools_changed, 'verified': bool(verified),
             'reason': reason, 'journaled': journaled,
             'block': block, 'unverified': sum(1 for _n, _h, flag in rows if flag)}
+
+
+def _docs_tie_sync_root(target: Path) -> Path:
+    """The repository root for a folder or root passed to whole-tree sync."""
+    for ancestor in (target, *target.parents):
+        if ancestor.name == 'docs' and ancestor.parent.is_dir():
+            parent = ancestor.parent
+            return parent.parent if parent.name == 'clacoto-tools' else parent
+    for ancestor in (target, *target.parents):
+        if (ancestor / 'docs').is_dir() or (ancestor / 'clacoto-tools' / 'docs').is_dir():
+            return ancestor
+        if (ancestor / '.git').exists():
+            return ancestor
+    return target
 
 
 def _docs_tie_row(file, line, kind, level, what, hint, related_page=None):
@@ -368,19 +443,36 @@ def _docs_tie_python_is_tool(rel: str) -> bool:
 
 
 def _docs_tie_namespace(root: Path, path: Path, walk_root: Path) -> str:
+    """The namespace folder of a tool after stripping every layout prefix.
+
+    Layout is never a namespace: `src/<package>/`, `hooks/`, `scripts/`,
+    `.clacoto/tools/` and a plugin's `plugins/<name>/src/` are stripped from the front.
+    The first remaining folder names the namespace; a file standing directly in the
+    layout has none.
+    """
     rel = _docs_tie_rel(root, path)
-    parts = rel.split('/')
-    if parts[0] in ('hooks', 'scripts'):
-        # A floor folder is layout, not a namespace, in every repository: `scripts/dsh_/x.py` is `dsh_`.
-        return parts[1] if len(parts) > 2 else ''
-    if (rel.startswith('src/clacoto/') or rel.startswith('clacoto-tools/clacoto_tools/')
-            or rel.startswith('plugins/')):
-        return tool_catalog_namespace(rel)
-    try:
-        sub = path.relative_to(walk_root).as_posix()
-    except ValueError:
-        sub = rel
-    parts = sub.split('/')
+    parts = [part for part in rel.split('/') if part]
+    changed = True
+    while changed and parts:
+        changed = False
+        if parts[0] == 'src':
+            if len(parts) >= 3:
+                parts = parts[2:]
+            else:
+                parts = parts[1:]
+            changed = True
+        elif parts[:2] == ['.clacoto', 'tools']:
+            parts = parts[2:]
+            changed = True
+        elif parts[0] in ('hooks', 'scripts'):
+            parts = parts[1:]
+            changed = True
+        elif parts[:2] == ['clacoto-tools', 'clacoto_tools']:
+            parts = parts[2:]
+            changed = True
+        elif parts[0] == 'plugins' and len(parts) >= 3:
+            parts = parts[2:]
+            changed = True
     return parts[0] if len(parts) > 1 else ''
 
 
@@ -405,7 +497,7 @@ def _docs_tie_python_tool(root: Path, path: Path, rel: str, walk_root: Path):
     doc_node = None
     syntax_error = ''
     syntax_line = 1
-    if 'Documentation:' in source:
+    if 'Documentation:' in source or 'Search:' in source:
         try:
             tree = ast.parse(source)
         except (SyntaxError, ValueError) as exc:
@@ -418,11 +510,15 @@ def _docs_tie_python_tool(root: Path, path: Path, rel: str, walk_root: Path):
                 and isinstance(tree.body[0].value.value, str):
             doc_node = tree.body[0]
     entries = []
+    search_entries = []
     if syntax_error:
         for lineno, raw in enumerate(lines, 1):
             match = DOCS_TIE_LINE_RE.match(raw)
             if match:
                 entries.append((lineno, match.group(1).strip()))
+            search = DOCS_TIE_SEARCH_RE.match(raw)
+            if search:
+                search_entries.append((lineno, search.group(1).strip()))
     if doc_node is not None:
         start = doc_node.lineno
         end = doc_node.end_lineno or start
@@ -432,12 +528,15 @@ def _docs_tie_python_tool(root: Path, path: Path, rel: str, walk_root: Path):
             match = DOCS_TIE_LINE_RE.match(lines[lineno - 1])
             if match:
                 entries.append((lineno, match.group(1).strip()))
+            search = DOCS_TIE_SEARCH_RE.match(lines[lineno - 1])
+            if search:
+                search_entries.append((lineno, search.group(1).strip()))
     return {
         'path': path.resolve(), 'rel': rel, 'kind': 'py',
         'name': _docs_tie_tool_name(path), 'stem': path.stem,
         'module': path.stem, 'namespace': _docs_tie_namespace(root, path, walk_root),
         'docs_root': _docs_tie_docs_root_for(root, rel),
-        'doc_entries': entries, 'doc_value': '',
+        'doc_entries': entries, 'search_entries': search_entries, 'doc_value': '',
         'doc_line': doc_node.lineno if doc_node else (syntax_line if syntax_error else 1),
         'page_path': None, 'problem': '', 'syntax_error': syntax_error,
         'parts': None,
@@ -449,12 +548,12 @@ def _docs_tie_js_skip(rel: str) -> bool:
     if any(part in DOCS_TIE_JS_SKIP_PARTS for part in parts[:-1]):
         return True
     name = parts[-1]
-    if name.endswith(('.min.js', '.min.css', '.bundle.js', '.bundle.css', '.chunk.js',
-                      '.chunk.css', '.d.ts', '.map')):
+    if name.endswith(('.min.js', '.min.mjs', '.min.css', '.bundle.js', '.bundle.mjs',
+                      '.bundle.css', '.chunk.js', '.chunk.mjs', '.chunk.css', '.d.ts', '.map')):
         return True
     if re.search(r'(^|[._-])(test|spec|stories)([._-]|$)', name):
         return True
-    if name.startswith('test_') or name.endswith(('_test.js', '_test.css')):
+    if name.startswith('test_') or name.endswith(('_test.js', '_test.mjs', '_test.css')):
         return True
     return False
 
@@ -568,7 +667,7 @@ def _docs_tie_module_path(tool: dict) -> str:
         if rel.startswith(prefix):
             rel = rel[len(prefix):]
             break
-    for suffix in ('.py', '.js', '.css'):
+    for suffix in ('.py', '.js', '.mjs', '.css'):
         if rel.endswith(suffix):
             rel = rel[:-len(suffix)]
             break

@@ -67,6 +67,15 @@ def test_project_hit_found_with_tag_and_run(project, layer):
     assert hit['run'] == 'python3 -m ci_.acme_ci_which'
 
 
+def test_equal_weights_keep_one_order_whatever_the_input_order():
+    """Two records of one file with one weight are ordered by line, not by how the corpus was walked."""
+    rows = [{'name': name, 'summary': 'Draw the frame.', 'where': 'web_/web_frame.py', 'line': line,
+             'kind': 'func', 'search': ''} for name, line in (('beta_draw', 40), ('alfa_draw', 90))]
+    orders = [[row['name'] for row in tf_module._tool_find_rank('draw the frame', [], 5, False, extra=some)]
+              for some in (rows, rows[::-1])]
+    assert orders == [['beta_draw', 'alfa_draw']] * 2
+
+
 def test_run_line_is_python3_m_without_bin_app(project, layer):
     """Without `bin/app` beside the root the module is called as an ordinary package."""
     (project.parent / 'bin/app').unlink()

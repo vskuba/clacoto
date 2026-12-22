@@ -19,7 +19,11 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_find "capture the phone screen"
 PYTHONPATH=. python3 -m clacoto.tool_.tool_find "compare two frames" --limit 5
 PYTHONPATH=. python3 -m clacoto.tool_.tool_find "capture the phone screen" --all --sem
 cct find "one-off database query"
+cct find --docs "how to write a page"
 ```
+
+`--docs` searches the documentation pages instead of the tools: the project's own pages, then those
+of Clacoto and its installed extensions. It prints the page and its best matching section.
 
 A normal call prints a card with the top findings, each with its confidence percent and run line.
 The head line carries the verdict: a confident hit, numbered weak choices, or `not found ⚠`.
@@ -197,11 +201,11 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_catalog_cache_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e25bd7a5
+page          b6cd71e4
 tool_catalog  41a641cc  unverified
 tool_collections 3d3f48c6  unverified
 tool_find     ae2f95a6  unverified
-tool_find_docs 4561c7c5  unverified
+tool_find_docs 5a75f4a7  unverified
 tool_find_project f23a300d  unverified
 tool_find_roots 1d8387ed  unverified
 -->

@@ -48,6 +48,7 @@ The rank is weight multiplied by coverage, not a sum. Otherwise one word that hi
 outweighs three words that hit the topic description. The ordering key is `weight`; the candidate
 line prints `confidence`, the weight as a percent of a perfect hit for the same query, so "67%
 third after 64%" still reads as a broken sort. The raw weight is printed only under `--verbose`.
+Equal weights are ordered by root, path, line and name, so one query on one tree has one answer.
 
 Each match's contribution is also weighted by the rarity of the query word in the inventory
 (`_idf`: about 1 for a word living in √N records, ceiling `TOOL_FIND_RARE` = 1.5): a frequent word
@@ -133,7 +134,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_affinity_test.py src/
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4398201d
+page          a3539882
 tool_find_grow 26ab2dba  unverified
 tool_find_score 7cb5dfab  unverified
 tool_find_verdict 8db00bcf  unverified

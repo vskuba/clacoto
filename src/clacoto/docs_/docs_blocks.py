@@ -49,7 +49,6 @@ DOCS_BLOCKS_LEVEL_STOP = 'stop'
 DOCS_BLOCKS_LEVEL_LOOK = 'look'
 # The file that marks a tree as the layer itself: only there do the registered blocks apply.
 DOCS_BLOCKS_LAYER_MARK = 'src/clacoto/docs_/docs_blocks.py'
-DOCS_BLOCKS_INDEX_NAME = 'docs-index'
 
 # The prose docs that state a hand-typed number the tree can answer: the package count.
 # A typed figure drifts the moment a package is added; `docs_blocks_prose_numbers` checks it.
@@ -172,49 +171,29 @@ def docs_blocks_gate_table(root) -> str:
 
 
 def docs_blocks_docs_toc(root) -> str:
-    """The contents table of the core `docs/`, grouped by the four folders, one row per page.
+    """The contents table of a repository's `docs/`, built from page heads.
 
     Search: docs contents table, table of contents from headings, list docs pages
 
-    The root `readme.md` comes first, then the pages of `guide/`, `rule/`, `tool/` and
-    `reference/`, each group introduced by a bold folder row. The heading is the first `# `
-    line of the file, falling back to the file stem when there is none. Nothing is imported.
-    A missing folder renders a single note row. Universal tool pages live in
-    `clacoto-tools/docs/` and have their own table (`docs_blocks_tools_docs_toc`).
+    The four folders (`guide`, `rule`, `tool`, `reference`) each get a numbered heading and
+    one table when they have pages; empty folders are skipped and the numbers stay
+    consecutive. A row links the page, gives the title explanation (the part after the dash)
+    and the main point on one line of at most 160 characters. A page without a head falls
+    back to its first heading. Nothing is imported; a tree without a page folder renders
+    one note row.
+    Universal tool pages live in `clacoto-tools/docs/` and use the same renderer
+    (`docs_blocks_tools_docs_toc`).
     """
-    docs = Path(root) / CLACOTO_DOCS_DIR
-    if not docs.is_dir():
-        return '_(no docs found)_'
-    rows = []
-    root_pages = sorted(docs.glob('*.md'), key=lambda p: p.name)
-    for page in root_pages:
-        rel = page.relative_to(docs).as_posix()
-        rows.append(f'| `{rel}` | {_docs_blocks_escape(_docs_blocks_first_heading(page))} |')
-    folders = [one for one in ('guide', 'rule', 'tool', 'reference') if (docs / one).is_dir()]
-    folders += sorted(one.name for one in docs.iterdir()
-                      if one.is_dir() and one.name not in folders)
-    for folder in folders:
-        pages = sorted((docs / folder).rglob('*.md'),
-                       key=lambda p: p.relative_to(docs).as_posix())
-        if not pages:
-            continue
-        rows.append(f'| **{folder}/** | |')
-        for page in pages:
-            rel = page.relative_to(docs).as_posix()
-            rows.append(f'| `{rel}` | {_docs_blocks_escape(_docs_blocks_first_heading(page))} |')
-    if not rows:
-        return '_(no docs found)_'
-    return '| File | Contents |\n|------|----------|\n' + '\n'.join(rows)
+    return _docs_blocks_folder_toc(root, CLACOTO_DOCS_DIR)
 
 
 def docs_blocks_tools_docs_toc(root) -> str:
-    """The contents table of `clacoto-tools/docs/`: every markdown file, one row, its heading.
+    """The contents table of `clacoto-tools/docs/`, in the same shape as the core page.
 
     Search: tools docs contents table, table of contents of universal tool pages, list tools docs pages
 
-    The tools folder is walked recursively; the heading is the first `# ` line of the file,
-    falling back to the file stem when there is none. Nothing is imported. A missing folder
-    renders a single note row.
+    The same numbered folders, page-head explanation and one-line main point are used for
+    the universal tool pages.
     """
     return _docs_blocks_folder_toc(root, CLACOTO_TOOLS_DOCS_DIR)
 
@@ -240,52 +219,11 @@ def docs_blocks_api_names(root) -> str:
 
 # --- The registry and its driver ---
 
-def docs_blocks_docs_index(root) -> str:
-    """Per-folder docs tables built from page heads: page, title and explanation.
-
-    Search: docs index from page heads, folder tables of documentation pages, generated docs table.
-
-    The four folders (`guide`, `rule`, `tool`, `reference`) each get a table; the page row links
-    the file and shows the title and explanation read by `docs_page` — never the body. A folder
-    without pages still gets its heading and a note row. This is the block of a repository's
-    `docs/readme.md`; old-location pages outside the folders are not in the index.
-    """
-    docs = Path(root) / CLACOTO_DOCS_DIR
-    blocks = []
-    for folder in DOCS_PAGE_FOLDERS:
-        blocks.append(f'### {folder}')
-        rows = []
-        folder_dir = docs / folder
-        if folder_dir.is_dir():
-            pages = sorted(folder_dir.rglob('*.md'),
-                           key=lambda one: one.relative_to(docs).as_posix())
-            for page in pages:
-                rel = page.relative_to(docs).as_posix()
-                try:
-                    parsed = docs_page(page)
-                except (OSError, UnicodeDecodeError):
-                    parsed = {}
-                title = str(parsed.get('title') or '').strip()
-                if not title:
-                    title = _docs_blocks_first_heading(page) or page.stem
-                about = str(parsed.get('about') or '').strip()
-                explanation = f'{title} — {about}' if about else title
-                rows.append(f'| [`{rel}`]({rel}) | {_docs_blocks_escape(explanation)} |')
-        if rows:
-            blocks.append('| Page | What it is about |\n|------|------------------|\n'
-                          + '\n'.join(rows))
-        else:
-            blocks.append('_(no pages)_')
-        blocks.append('')
-    return '\n'.join(blocks).rstrip()
-
-
 # The clacoto layer's blocks: the hook gate table and the docs contents table. A project adds
 # its own rows here or passes its own list to `docs_blocks_regenerate`/`docs_blocks_drift`.
 DOCS_BLOCKS = [
     (f'{CLACOTO_DOCS_DIR}/reference/claude_hooks.md', 'hook-gates', docs_blocks_gate_table),
     (f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc),
-    (f'{CLACOTO_DOCS_DIR}/readme.md', DOCS_BLOCKS_INDEX_NAME, docs_blocks_docs_index),
     (f'{CLACOTO_TOOLS_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_tools_docs_toc),
     (f'{CLACOTO_DOCS_DIR}/reference/api_names.md', 'api-names', docs_blocks_api_names),
     # The About page — its fact lists render from the code, its layout is hand-written.
@@ -340,9 +278,6 @@ def docs_blocks_drift(root, registry=None) -> list:
         begin = docs_blocks_begin(name)
         end = docs_blocks_end(name)
         if begin not in text or end not in text:
-            if (name == DOCS_BLOCKS_INDEX_NAME and _docs_blocks_is_layer(root)
-                    and docs_blocks_begin('docs-toc') in text):
-                continue                      # the layer's old readme migrates on the next regenerate
             findings.append({'where': where, 'level': DOCS_BLOCKS_LEVEL_STOP,
                              'what': f'no `{name}` block in {rel} — insert it with `{DOCS_BLOCKS_REGENERATE}`'})
             continue
@@ -482,8 +417,7 @@ def _docs_blocks_registry(root):
     if (root / 'src' / 'clacoto').is_dir():
         return DOCS_BLOCKS                  # a layer-shaped tree before its docs exist
     if (root / CLACOTO_DOCS_DIR).is_dir():
-        return [(f'{CLACOTO_DOCS_DIR}/readme.md', DOCS_BLOCKS_INDEX_NAME,
-                 docs_blocks_docs_index)]
+        return [(f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc)]
     if not any(root.iterdir()) if root.is_dir() else True:
         return DOCS_BLOCKS                    # an empty tree still accepts the layer registry
     return []
@@ -519,17 +453,58 @@ def _docs_blocks_number_lines(text: str) -> list:
 
 
 def _docs_blocks_folder_toc(root, folder: str) -> str:
-    """The contents table of one docs folder: every markdown page with its first heading."""
+    """The contents table of one docs root: numbered folders with page heads and main points."""
     docs = Path(root) / folder
-    rows = []
-    if docs.is_dir():
-        pages = sorted(docs.rglob('*.md'), key=lambda p: p.relative_to(docs).as_posix())
+    if not docs.is_dir():
+        return '_(no docs found)_'
+    blocks = []
+    number = 0
+    for name in DOCS_PAGE_FOLDERS:
+        folder_dir = docs / name
+        if not folder_dir.is_dir():
+            continue
+        pages = sorted(folder_dir.rglob('*.md'),
+                       key=lambda one: one.relative_to(docs).as_posix())
+        if not pages:
+            continue
+        number += 1
+        rows = []
         for page in pages:
             rel = page.relative_to(docs).as_posix()
-            rows.append(f'| `{rel}` | {_docs_blocks_escape(_docs_blocks_first_heading(page))} |')
-    if not rows:
+            try:
+                parsed = docs_page(page)
+            except (OSError, UnicodeDecodeError):
+                parsed = {}
+            title = str(parsed.get('title') or '').strip()
+            about = str(parsed.get('about') or '').strip()
+            if not title:
+                title = _docs_blocks_first_heading(page) or page.stem
+            explanation = f'{title} — {about}' if about else title
+            summary = _docs_blocks_one_line(parsed.get('summary') or '')
+            rows.append(f'| [`{rel}`]({rel}) | {_docs_blocks_escape(explanation)} | '
+                        f'{_docs_blocks_escape(summary)} |')
+        blocks.append(f'## {number}. {name.capitalize()}')
+        blocks.append('| Page | What it is about | Main point |\n'
+                      '|------|------------------|------------|\n' + '\n'.join(rows))
+        blocks.append('')
+    if not blocks:
         return '_(no docs found)_'
-    return '| File | Contents |\n|------|----------|\n' + '\n'.join(rows)
+    return '\n'.join(blocks).rstrip()
+
+
+def _docs_blocks_one_line(text, limit: int = 160) -> str:
+    """A text flattened to one line and cut at a word to at most `limit` characters.
+
+    A link becomes its text: a relative target belongs to the page it was written on, not to the
+    contents page. The cut never leaves an open backtick or bold mark behind.
+    """
+    flat = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', ' '.join(str(text or '').split())).replace('**', '')
+    if len(flat) <= limit:
+        return flat
+    cut = flat[:limit - 1].rsplit(' ', 1)[0]
+    if cut.count('`') % 2:
+        cut = cut[:cut.rindex('`')]
+    return cut.rstrip(' ,;:—-(') + '…'
 
 
 def _docs_blocks_summary(path: Path) -> str:

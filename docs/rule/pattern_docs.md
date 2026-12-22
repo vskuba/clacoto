@@ -63,9 +63,16 @@ and never copy it. The pip build ships `docs/` inside the package, so `cct find 
 finds the pages of the project, the core, the universal tools and every installed plugin.
 
 The contents table in `docs/readme.md` is generated from the page heads by
-`python -m clacoto.docs_.docs_blocks --docs`; never edit the generated block by hand. The rule rows
-are split by topic: page shape here, body and text on `pattern_docs_text.md` § 5, tie on
-`pattern_docs_tie.md` § 5. `cct docs_.docs_lint` checks all three.
+`python -m clacoto.docs_.docs_blocks --docs --root <repo>` for any repository with
+`docs/readme.md` and the `docs-toc` marker; never edit the generated block by hand. The block
+has one numbered table per non-empty folder (empty folders are skipped, numbers stay
+consecutive), a page link with its title explanation and the main point cut to one line of at
+most 160 characters. Text outside the block stays by hand: the title, the main point and
+`Search:`; nothing else is required. The `contents` rule is a stop when the readme is missing,
+lacks the marker, or the block is not current; `docs_lint --new` creates the readme with the
+marker when missing. The rule rows are split by topic: page shape here, body and text on
+`pattern_docs_text.md` § 5, tie on `pattern_docs_tie.md` § 5. `cct docs_.docs_lint` checks all
+three.
 
 ## 4. The shape
 
@@ -136,6 +143,8 @@ The body, the required parts for each folder, the text rules and the length tabl
 | `allow` | stop | lint | an exception names a rule and a non-empty reason, and silences a finding | a false alarm is silenced in the page with a reason; a marker that silences nothing is a hole |
 | `command` | stop | lint | a command names an existing module and a known long option | readers and agents copy commands as they stand |
 | `outside_docs` | stop | lint | a tracked `.md` stands in `docs/`, except the files listed in § 2 | a page outside `docs/` is found by no search and checked by nobody |
+| `contents` | stop | lint | `docs/readme.md` exists, carries the `docs-toc` block and the block is current | one generated contents page answers where a page lives; a hand-maintained table drifts |
+| `search_rank` | stop | lint | a page is among the first three `cct find --docs` results for each of its own `Search:` phrases | a phrase that does not lead back to its page is a search promise the page breaks |
 
 ## 6. Exceptions
 
@@ -155,9 +164,9 @@ per repository: `docs_lint_switch` is true only when every docs root holds nothi
 the four folders. While the switch is off the run prints the counts and never fails; when it is on, any
 `stop` finding in the whole tree fails the tests.
 
-The old page claimed a page about code of another repository warns and a page that is not among the
-first three search results stops. The linter has no such checks; search ranking is not a docs rule.
-A page must still be read by someone other than its author for clarity and truth.
+The linter checks the contents page and the search rank of every page: a page that does not
+lead its own `Search:` phrases back to itself stops with `search_rank`. A page must still be
+read by someone other than its author for clarity and truth.
 
 ## 7. Moving old ones
 
@@ -170,4 +179,4 @@ A page must still be read by someone other than its author for clarity and truth
    rules are on `pattern_docs_text.md`.
 5. Keep code and page in one commit; a page whose code is gone is fixed or deleted with its last tool.
    `CLAUDE.md` names the rules, never the list of pages; the generated contents table is refreshed with
-   `python -m clacoto.docs_.docs_blocks --docs`.
+   `python -m clacoto.docs_.docs_blocks --docs --root <repo>`.

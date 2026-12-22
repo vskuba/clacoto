@@ -84,3 +84,8 @@ skipped with a note elsewhere. Like `env`, its applicability depends on the repo
   lists its own page sees it on the first pass.
 - ⚠ A half-written block (one marker) is repaired by `docs_blocks_replace`, not crashed on; a second
   pass over a regenerated tree changes nothing.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          52d494be
+docs_blocks   a1b5da6e  unverified
+-->

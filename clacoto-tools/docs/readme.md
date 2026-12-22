@@ -4,186 +4,192 @@
 
 Search: clacoto tools documentation index, find a tool by topic, universal tools library contents, clacoto-tools guides and rules
 
-## 1. Contents
-
 <!-- generated:docs-toc -->
-| File | Contents |
-|------|----------|
-| `guide/your_collection.md` | Your own collection |
-| `readme.md` | clacoto-tools documentation — a map of the tools library |
-| `reference/env_registry.md` | Environment variable registry |
-| `tool/adb_burst.md` | adb_burst — timed screen frames for speed and launch measurements |
-| `tool/adb_cdp.md` | adb_cdp — DevTools inside an Android WebView |
-| `tool/adb_control.md` | adb_control — read the screen map, tap, type and manage apps |
-| `tool/adb_device.md` | adb_device — screenshots and the device passport over adb |
-| `tool/adb_doc.md` | adb_doc — press Save in the Android system save dialog |
-| `tool/adb_emulator.md` | adb_emulator — bring up an AVD and keep it awake |
-| `tool/adb_file.md` | adb_file — push, pull and find files on the device |
-| `tool/adb_hardware.md` | adb_hardware — read the device facts, cut at native pixels |
-| `tool/adb_log.md` | adb_log — the device log, crash buffer and application pid |
-| `tool/adb_rec.md` | adb_rec — record the screen and cut the mp4 into frames |
-| `tool/adb_step.md` | adb_step — one action, one measurement, one report |
-| `tool/ai_face.md` | Face in a frame — match, points, pattern, look measurements and local finishing |
-| `tool/ai_framework.md` | AI framework — one contract for engines, one dispatcher for their requests |
-| `tool/ai_llm.md` | LLM helpers — a test substitute, a reranker client and short agent memory |
-| `tool/ai_mask.md` | ai_mask — which part of the frame is ours and which must stay as-is |
-| `tool/ai_provider.md` | LLM providers — model name to a strategy, settings to a local server |
-| `tool/ai_think.md` | Model answer and enum grammar — cut the thinking tail, force one value |
-| `tool/ai_vision.md` | Vision LLM — local models that read images |
-| `tool/apk_inspect.md` | apk_inspect — read an APK's resources, binary XML and vector paths |
-| `tool/browser_apple_pay.md` | browser_apple_pay — press a test Apple Pay button in Chromium |
-| `tool/browser_control.md` | browser_control — the long-lived browser container and its sessions |
-| `tool/browser_file.md` | browser_file — upload into a form field and take a download back |
-| `tool/browser_flow.md` | browser_flow — a one-off run with redirect and network recording |
-| `tool/browser_login.md` | browser_login — keep a login, check it and protect the secrets |
-| `tool/browser_meet.md` | browser_meet — join a Meet tab silently and read its captions |
-| `tool/browser_once.md` | browser_once — drive a browser by hand with one command |
-| `tool/browser_page.md` | browser_page — ask a live page for text, a frame, changes and errors |
-| `tool/browser_probe.md` | browser_probe — reconnaissance for a scenario |
-| `tool/browser_proxy.md` | browser_proxy — check an exit and keep the session that proved it |
-| `tool/browser_scenario.md` | browser_scenario — deterministic steps, stored runs and their trace |
-| `tool/browser_scenario_net.md` | browser_scenario_net — capture what a scenario sends and receives |
-| `tool/browser_tab.md` | browser_tab — work with an already open tab of live Chrome |
-| `tool/browser_view.md` | browser_view — stream a live session and take input back |
-| `tool/browser_wait.md` | browser_wait — wait for a sign, not for the clock |
-| `tool/browser_ws.md` | browser_ws — catch the websocket address a page opens |
-| `tool/cli_argparse.md` | CLI argparse — a "did you mean" hint instead of argparse's dry refusals |
-| `tool/cloudflare.md` | Cloudflare — the Turnstile widget on a live page |
-| `tool/comfyui_gen.md` | comfyui_gen — a batch of a person's frames through the ComfyUI API |
-| `tool/comfyui_trainer.md` | Training on the ComfyUI farm — monolith base, trainer patches, idempotent start |
-| `tool/crypto_primitives.md` | crypto_ — primitives outside chains: Ed25519, proof-of-work |
-| `tool/data_mask.md` | data_mask — secrets out of the dump before the dump goes outside |
-| `tool/dictionary_spell_check_ru.md` | Dictionary Spell Check RU — typos in prose via the system dictionary |
-| `tool/docx.md` | .docx without libraries — zip, XML and printed pages |
-| `tool/email_address.md` | email_address — a mail address from a name, the way people create them |
-| `tool/evm_signing.md` | EVM signing without eth-libraries — keys, typed data, EIP-3009 |
-| `tool/file_check.md` | Is the file intact: stub, stub-length, head swap |
-| `tool/file_snap.md` | A "key→value" table snapshot and a diff against the previous visit |
-| `tool/file_walk.md` | File Walk — walking the tree without service branches |
-| `tool/geo_address_style.md` | geo_address_style — an address the way a person writes it |
-| `tool/geo_osm_address.md` | geo_osm_address — real residential addresses near a point |
-| `tool/geo_osm_dump.md` | geo_osm_dump — a whole country's addresses from an OpenStreetMap dump |
-| `tool/git_conflict.md` | Git Conflict — the mechanical kinds of a merge conflict, resolved; the rest reported |
-| `tool/github_pages.md` | A public HTML page on GitHub Pages |
-| `tool/gnome_window.md` | gnome_window — raise a window by title on GNOME Wayland |
-| `tool/google_drive.md` | Google Drive — service account, tree, previews |
-| `tool/gpu_vram.md` | GPU — video memory: how much, free or not, held by whom |
-| `tool/http_graphql_drift.md` | http_graphql_drift — drift of GraphQL operations from JS against the schema, offline |
-| `tool/http_heartbeat.md` | HTTP heartbeat: someone else's session lives without a browser |
-| `tool/http_hops.md` | Redirect chains in batches: the build's canonical seam is visible as a matrix |
-| `tool/http_probe.md` | Recon of a foreign API (`http_rest`, `http_watch`, `mcp_client`) |
-| `tool/http_proxy.md` | HTTP proxy — going outside and checking that it really hides |
-| `tool/i18n.md` | Transliteration and multilingual values — KMU 55 for documents, a stable table for identifiers |
-| `tool/image_arrow.md` | Screenshot annotation — arrows with captions and hotspots with markup |
-| `tool/image_band.md` | Band locators — where the needed color is in a long frame |
-| `tool/image_body.md` | The figure's passport — categorical fields instead of pixels |
-| `tool/image_film.md` | image_film — a film from frames: what changed and a GIF in order |
-| `tool/image_fix.md` | Editing screenshot frames — erase text, glass inpaint, fill, blur, stroke alpha |
-| `tool/image_font_pick.md` | image_font_pick — the font you can write this exact text with |
-| `tool/image_frames.md` | Scroll frames and animation — delta, canvas, drift, shift, montage |
-| `tool/image_glass.md` | Image Glass — a glass tile: transparent webp with a translucent plate |
-| `tool/image_grain.md` | image_grain — grain and focus: why the patch looks "painted" |
-| `tool/image_layout.md` | Frame geometry — background field, content border, dots, rounded cutout |
-| `tool/image_manifest.md` | Image batch manifest — where a created frame came from |
-| `tool/image_pair.md` | Image Pair — comparing a frame pair row by row and splicing a band in |
-| `tool/image_probe.md` | Frame probe — zone medians, outside diff and patch seam in numbers |
-| `tool/image_scan.md` | Scanning a screenshot — background bands, text rows, glyph extent |
-| `tool/image_sheet.md` | Contact sheets — pick a base by eye from many frames or crops |
-| `tool/image_svg.md` | SVG into raster of an exact size — supersampling instead of luck |
-| `tool/image_tone.md` | Image Tone — the frame's per-row tint: profile and the "band" verdict |
-| `tool/image_tooling.md` | Picture tone — measure background brightness and level a pack by a reference |
-| `tool/image_unique.md` | Frame uniqueness — perceptual hashes and feature points |
-| `tool/image_uri.md` | image_uri — a picture as a `data:` string, there and back |
-| `tool/insta_profile.md` | insta_profile — an Instagram profile as a travel subject |
-| `tool/jetbrains_tab.md` | jetbrains_tab — a JetBrains terminal tab by title |
-| `tool/jira_confluence_api.md` | Atlassian Cloud — Jira and Confluence from the terminal |
-| `tool/journal.md` | Journal of failures (`clacoto_tools/journal_/`) |
-| `tool/js_check.md` | js_check — parse JavaScript the way the browser parses it |
-| `tool/js_mask.md` | js_mask — JavaScript text without strings, comments and regexes |
-| `tool/js_spec_ids.md` | js_spec_ids — a map of test-case ids in JavaScript specs |
-| `tool/js_static.md` | js_static — run a page module on node with its static paths |
-| `tool/js_test_skip.md` | js_test_skip — who hid a test, and what justifies it |
-| `tool/json_out.md` | JSON out to a human — Cyrillic as letters, dates by path |
-| `tool/mail_box.md` | mail_box — a disposable mailbox, its letter and the confirmation link |
-| `tool/mcp_client.md` | MCP HTTP client — handshake, tools list and tools call without a library |
-| `tool/media_http_card.md` | media_http_card — render a request/response card with JSON-path marks |
-| `tool/media_image_sbi.md` | media_image_sbi — reverse image search without accounts |
-| `tool/media_web_rpc.md` | media_web_rpc — read a browser's secrets and replay the site's RPC |
-| `tool/mysql_remote.md` | Mysql remote — a one-off query to the production database |
-| `tool/mysql_repository.md` | Mysql repository — base class to find one or many table rows by criteria |
-| `tool/mysql_sync.md` | Db sync — database comparison, migration rehearsal, SQL building |
-| `tool/net_port.md` | The port as a subject: is it free, and wait until it is taken |
-| `tool/net_ptr.md` | PTR census: the neighborhood's reverse zone as the hoster's machine map |
-| `tool/net_serve.md` | Serve a directory in the background and clean up after yourself |
-| `tool/net_sockets.md` | Machine sockets: who holds them and where they lead |
-| `tool/net_sub.md` | Subdomain probe: a live host versus the wildcard-DNS phantom |
-| `tool/net_who.md` | net_who — who hosts: DNS records, authoritative answer, IP owner, and dates |
-| `tool/net_wireguard.md` | WireGuard for a single process — `clacoto_tools/net_/net_wireguard.py` |
-| `tool/opensearch.md` | OpenSearch logs — the CLI output contract: an empty agg and the env in watch |
-| `tool/osint.md` | OSINT traces — CT log, answer flavor, archive, keys, storefronts, twins, Wikipedia |
-| `tool/page_contract.md` | page_contract — check the keys a page reads against the router's answer |
-| `tool/page_slice.md` | page_slice — one answer for a list page's bounds |
-| `tool/page_wire.md` | page_wire — check that a page exists in route, template and navigation |
-| `tool/pdf_report.md` | pdf_report — a PDF report from a folder with artifacts: printing, previews, checks |
-| `tool/pdf_tooling.md` | PDF — what to look with, what to check by, what to print with |
-| `tool/person_ua.md` | Person UA — a Ukrainian first name and surname, the way they are written in orders |
-| `tool/phone_country.md` | phone_country — a phone number to its canon and operator code |
-| `tool/proc_mem.md` | The machine's memory — from `/proc` without parsing the columns of `free` |
-| `tool/qdrant.md` | Qdrant store — save documents, search hybrid, remove by metadata |
-| `tool/round.md` | Rounds and visits — do once in N seconds while the shift runs |
-| `tool/setting_state.md` | JSON state over `setting_`: defaults poured in, `dynamic=1` remembers |
-| `tool/slack_alerts.md` | slack_alerts — summarize an alert channel and render a Slack dump |
-| `tool/slack_session.md` | slack_session — a Slack session from the browser profile, replayed from Python |
-| `tool/socketio_chat.md` | socketio_chat — a socket.io 2 chat over text frames, without a browser |
-| `tool/sql_align.md` | Reconciling column lists in code (sql_align) |
-| `tool/sql_split.md` | A SQL file into statements (`clacoto_tools/sql_/sql_split.py`) |
-| `tool/ssh_fleet.md` | SSH Fleet — several machines at once and a file onto a target |
-| `tool/systemd_status.md` | systemd — a unit's state and a journal without a human's eyes |
-| `tool/telegram_ask.md` | telegram_ask — talk to a bot from a live account |
-| `tool/telegram_members.md` | telegram_members — a Telegram account session and channel subscriber numbers |
-| `tool/telegram_public.md` | telegram_public — public Telegram previews without a token |
-| `tool/telegram_stars.md` | telegram_stars — bot payments in Telegram Stars |
-| `tool/tests_panel.md` | The panel suite's harness (`clacoto_tools/tests_/`) |
-| `tool/tests_sandbox.md` | The test sandbox — a pytest run lands in an OS sandbox, the real home is read-only |
-| `tool/text_charset.md` | Project alphabet — Cyrillic only in comments, no foreign letters |
-| `tool/text_cyrillic.md` | Text Cyrillic — does a string contain a Cyrillic character |
-| `tool/text_emoji.md` | Text Emoji — emoji into one form after a foreign parse |
-| `tool/text_grammar.md` | Grammar and spelling check — LanguageTool findings, fixes only in visible text |
-| `tool/text_humanize.md` | text_humanize — a report's AI text in living language, with a local model |
-| `tool/text_prose.md` | Repository prose — docstrings, comments, markdown and page text as addressed rows |
-| `tool/text_short.md` | Bounded text — one line with an ellipsis, or whole lines up to a limit |
-| `tool/tiktok_profile.md` | tiktok_profile — TikTok handles, cards and people search without a login |
-| `tool/tmux_panes.md` | tmux_panes — tmux panes from the outside |
-| `tool/translate.md` | Translation proofreading — spelling, false friends, meaning |
-| `tool/useragent_profiles.md` | useragent_profiles — browser profiles, not a list of strings |
-| `tool/uvicorn_dev.md` | The panel's edit cycle: restart, health, query — in this order |
-| `tool/uvicorn_mirror.md` | A copy of the panel's page as a full-fledged origin: the body is its own, everything else is a proxy |
-| `tool/uvicorn_panel.md` | A client of a running panel: logged in, checked, re-logged in by itself |
-| `tool/uvicorn_sweep.md` | uvicorn_sweep — walk the panel's pages and find the dead ones |
-| `tool/video.md` | video_ — a video as material: frames and faces |
-| `tool/web_deck.md` | web_deck — check every slide of a deck |
-| `tool/web_drive.md` | web_drive — run JavaScript on a live page and read the result |
-| `tool/web_fill.md` | web_fill — is a marketplace live or frozen, by its goods |
-| `tool/web_gallery.md` | web_gallery — full-size photos from an ordinary gallery page |
-| `tool/web_grab.md` | web_grab — download a batch of links as honest files |
-| `tool/web_hackmd.md` | web_hackmd — save a whole HackMD book as markdown |
-| `tool/web_insta.md` | web_insta — list and download Instagram media without a browser |
-| `tool/web_links.md` | web_links — a live check of every external link |
-| `tool/web_menu.md` | web_menu — the site's sections from its navigation |
-| `tool/web_peek.md` | web_peek — the raw answer of a live page, without a browser |
-| `tool/web_probe.md` | web_probe — numbers from a page without a screenshot |
-| `tool/web_shot.md` | web_shot — render a page or a served directory into PNG |
-| `tool/web_signup_flow.md` | web_signup_flow — a wall, a registration, a letter, a login and a ledger |
-| `tool/web_state.md` | web_state — ask a live panel for one field of its answer |
-| `tool/web_unit.md` | web_unit — test a page's inline script on node with DOM stubs |
-| `tool/web_watch.md` | web_watch — what the page's scripts changed, and whether it is visible |
-| `tool/whatsapp_send.md` | whatsapp_send — write to a client as the number's owner, through a draft |
-| `tool/worker_shift.md` | Worker shift — one recurring job per installation that does not double |
-| `tool/x11_display.md` | x11_display — find the machine's X11 session for a headed browser |
-| `tool/x402_serve.md` | x402 — a paid 402-challenge onto FastAPI routes |
+## 1. Guide
+| Page | What it is about | Main point |
+|------|------------------|------------|
+| [`guide/your_collection.md`](guide/your_collection.md) | Your own collection | — |
+
+## 2. Tool
+| Page | What it is about | Main point |
+|------|------------------|------------|
+| [`tool/adb_burst.md`](tool/adb_burst.md) | adb_burst — timed screen frames for speed and launch measurements | A single screenshot answers “what is on the screen now”; a speed question needs frames with honest timestamps. `adb_burst` takes a series, marks dark frames… |
+| [`tool/adb_cdp.md`](tool/adb_cdp.md) | adb_cdp — DevTools inside an Android WebView | A WebView is one node in the UI dump; CDP sees its DOM, evaluates JavaScript and navigates the embedded page. `adb_cdp` exposes that channel and carries its… |
+| [`tool/adb_control.md`](tool/adb_control.md) | adb_control — read the screen map, tap, type and manage apps | Acting on a device starts with the UI dump, not with a coordinate from a picture. `adb_ui` gives the element tree and the tap point, `adb_input` sends the… |
+| [`tool/adb_device.md`](tool/adb_device.md) | adb_device — screenshots and the device passport over adb | `adb_` is the entry to an Android device: take the screen, read the model and resolution, and ask a vision model what is on the screen. The rest of the… |
+| [`tool/adb_doc.md`](tool/adb_doc.md) | adb_doc — press Save in the Android system save dialog | A WebView “Save as PDF” finishes in the system `documentsui` dialog, outside CDP and outside the application window. `adb_doc` finds the dialog, presses the… |
+| [`tool/adb_emulator.md`](tool/adb_emulator.md) | adb_emulator — bring up an AVD and keep it awake | The emulator boots long before it is usable, and falls asleep between checks. `adb_emu` waits for a real boot, wakes the screen and lifts the keyguard, and… |
+| [`tool/adb_file.md`](tool/adb_file.md) | adb_file — push, pull and find files on the device | A file reaches the device by `push`, comes back by `pull`, and is found by `latest`. `adb_file` wraps those three steps so a downloaded report does not have… |
+| [`tool/adb_hardware.md`](tool/adb_hardware.md) | adb_hardware — read the device facts, cut at native pixels | Resolution, density and Android version belong to the device, not to memory. Read them first, then use `adb_crop` when a reader needs a full-size piece of the… |
+| [`tool/adb_log.md`](tool/adb_log.md) | adb_log — the device log, crash buffer and application pid | The screen shows what happened; the log says why. `adb_log` reads the tail of the device log, the crash buffer and the process id of an application. |
+| [`tool/adb_rec.md`](tool/adb_rec.md) | adb_rec — record the screen and cut the mp4 into frames | A screenshot catches one moment; transitions live in the movement. `adb_rec` records with an action in the middle, breaks the finished mp4 into frames at… |
+| [`tool/adb_step.md`](tool/adb_step.md) | adb_step — one action, one measurement, one report | A miss near a button looks exactly like a hit: the command returns successfully in both cases. `adb_step` performs the action, waits for the screen to settle… |
+| [`tool/ai_face.md`](tool/ai_face.md) | Face in a frame — match, points, pattern, look measurements and local finishing | One face model (antelopev2) answers all of it: how close a frame face is to an anchor, where the eyes, nose and mouth are, how to cut and stitch a patch, what… |
+| [`tool/ai_framework.md`](tool/ai_framework.md) | AI framework — one contract for engines, one dispatcher for their requests | `AbstractAiFramework` says how to prepare an agent, run it and handle its result; the dispatcher takes queued requests and gives each agent's free slot an LLM… |
+| [`tool/ai_llm.md`](tool/ai_llm.md) | LLM helpers — a test substitute, a reranker client and short agent memory | Three unrelated helpers around a model call: a fake service whose answers a test orders in advance, a client of a separate reranking service, and a sqlite… |
+| [`tool/ai_mask.md`](tool/ai_mask.md) | ai_mask — which part of the frame is ours and which must stay as-is | A face oval is not yet an answer to "where to lay the patch". Strands lie across the face, fingers reach toward the chin, a strap falls on the cheek: all of… |
+| [`tool/ai_provider.md`](tool/ai_provider.md) | LLM providers — model name to a strategy, settings to a local server | The prefix before the first slash picks the provider strategy; each service's peculiarity lives in its own file, and the local server reads old machine-shaped… |
+| [`tool/ai_think.md`](tool/ai_think.md) | Model answer and enum grammar — cut the thinking tail, force one value | `ai_think_strip` keeps the text after the last closing thinking tag; `ai_gbnf_enum_grammar` builds a GBNF root that lets llama.cpp output exactly one of the… |
+| [`tool/ai_vision.md`](tool/ai_vision.md) | Vision LLM — local models that read images | In the local network there stand machines with a multimodal model: they are free and parse screenshots, photos and diagrams over an OpenAI-compatible API. An… |
+| [`tool/apk_inspect.md`](tool/apk_inspect.md) | apk_inspect — read an APK's resources, binary XML and vector paths | An APK is a zip whose layouts are compiled binary XML and whose resources live in `resources.arsc`. `apk_` reads them with `aapt2` without a phone and answers… |
+| [`tool/browser_apple_pay.md`](tool/browser_apple_pay.md) | browser_apple_pay — press a test Apple Pay button in Chromium | Real Apple Pay lives only in Safari with a card in Wallet. `browser_apple_pay` substitutes a stand-in `ApplePaySession` before the page scripts, so the button… |
+| [`tool/browser_control.md`](tool/browser_control.md) | browser_control — the long-lived browser container and its sessions | One Chromium per container, one isolated browser context per session. A session outlives the application process, so the browser service is started separately… |
+| [`tool/browser_file.md`](tool/browser_file.md) | browser_file — upload into a form field and take a download back | A browser cannot click a native file picker. `browser_file` slips a file into the page's file input and captures the file a click downloads, both on the… |
+| [`tool/browser_flow.md`](tool/browser_flow.md) | browser_flow — a one-off run with redirect and network recording | Open a page, click buttons by visible text, and leave a network log, the chain of main-frame visits and a frame after every step in one directory. |
+| [`tool/browser_login.md`](tool/browser_login.md) | browser_login — keep a login, check it and protect the secrets | A session dies with the container, a login should not. `browser_login` covers cookie extraction, login checks, login screenshots, profile forensics, encrypted… |
+| [`tool/browser_meet.md`](tool/browser_meet.md) | browser_meet — join a Meet tab silently and read its captions | A Meet call in the person's own Chrome can be joined with microphone and camera off, its captions collected into a transcript, and a chat line written without… |
+| [`tool/browser_once.md`](tool/browser_once.md) | browser_once — drive a browser by hand with one command | Open a page and pull what you need with one command: visible text, an accessibility tree with selectors, a frame, a PDF, or a scenario from a JSON file. The… |
+| [`tool/browser_page.md`](tool/browser_page.md) | browser_page — ask a live page for text, a frame, changes and errors | A live session answers five different questions: what is written here, how it looks, what changed, why a step failed, and what login the page holds. None of… |
+| [`tool/browser_probe.md`](tool/browser_probe.md) | browser_probe — reconnaissance for a scenario | A scenario is written from the live page, not from a guess at its HTML. `browser_probe` opens the page, runs the preparation steps, returns roles, labels and… |
+| [`tool/browser_proxy.md`](tool/browser_proxy.md) | browser_proxy — check an exit and keep the session that proved it | A free proxy dies faster than a run lasts. `browser_proxy` checks whether the browser really opens the target through an exit and, with `keep=True`, returns… |
+| [`tool/browser_scenario.md`](tool/browser_scenario.md) | browser_scenario — deterministic steps, stored runs and their trace | A scenario is a sequence of deterministic actions on a page. Every selector matches exactly one element, waits have explicit signs, and the run returns a… |
+| [`tool/browser_scenario_net.md`](tool/browser_scenario_net.md) | browser_scenario_net — capture what a scenario sends and receives | A scenario clicks a button; the network listener records the request that left and the answer that came back, so the run can later be replaced with one HTTP… |
+| [`tool/browser_tab.md`](tool/browser_tab.md) | browser_tab — work with an already open tab of live Chrome | A person logs in themselves and asks “have a look”. `browser_tab` reads that tab, takes a frame, reads or fills a form, and opens a temporary tab without… |
+| [`tool/browser_view.md`](tool/browser_view.md) | browser_view — stream a live session and take input back | A session can be watched and driven by a person: frames go out over a websocket, mouse and keyboard events come back, and an inspector or recorder can attach… |
+| [`tool/browser_wait.md`](tool/browser_wait.md) | browser_wait — wait for a sign, not for the clock | A fixed pause is always wrong: wasted on a fast page, too short on a slow one. `browser_wait` waits for the DOM to stop changing, the network to go quiet, or… |
+| [`tool/browser_ws.md`](tool/browser_ws.md) | browser_ws — catch the websocket address a page opens | A live chat address is assembled by JavaScript, not present in the markup. `browser_ws` opens the page in a temporary browser, records the websocket URLs and… |
+| [`tool/cli_argparse.md`](tool/cli_argparse.md) | CLI argparse — a "did you mean" hint instead of argparse's dry refusals | `invalid choice: 'issue_text' (choose from issue, issue-text, …)` and `unrecognized arguments: --slgu` — a dead end for the caller: a list of choices is not… |
+| [`tool/cloudflare.md`](tool/cloudflare.md) | Cloudflare — the Turnstile widget on a live page | The Cloudflare call is arranged so that its failure is not visible: the page does not fall, the console is silent, the spinner just returns to the checkbox.… |
+| [`tool/comfyui_gen.md`](tool/comfyui_gen.md) | comfyui_gen — a batch of a person's frames through the ComfyUI API | The driver executes someone else's graph: a workflow API-JSON with markers, a memory gate before sending, the finished file — into the project, nothing extra… |
+| [`tool/comfyui_trainer.md`](tool/comfyui_trainer.md) | Training on the ComfyUI farm — monolith base, trainer patches, idempotent start | The farm makes, the project stores. A person's frames are run by `comfyui_gen` (the workflow in API form sits with the person… |
+| [`tool/crypto_primitives.md`](tool/crypto_primitives.md) | crypto_ — primitives outside chains: Ed25519, proof-of-work | Ed25519 and proof-of-work live outside any chain: raw keys, signatures and nonce search, with the encoding left to the caller. |
+| [`tool/data_mask.md`](tool/data_mask.md) | data_mask — secrets out of the dump before the dump goes outside | A request, log or browser-network dump before publication (a ticket, chat, LLM, report file) is passed through a mask: card numbers, CVV, tokens and passwords… |
+| [`tool/dictionary_spell_check_ru.md`](tool/dictionary_spell_check_ru.md) | Dictionary Spell Check RU — typos in prose via the system dictionary | `clacoto_tools/dictionary_/dictionary_spell_check_ru.py`: a Russian word the dictionary does not know, while its own suggestion is a frequent word of our… |
+| [`tool/docx.md`](tool/docx.md) | .docx without libraries — zip, XML and printed pages | `.docx` is edited without `python-docx` and `lxml`: it is a plain zip with XML parts, so `zipfile` + `xml.dom.minidom` from the standard library is enough.… |
+| [`tool/email_address.md`](tool/email_address.md) | email_address — a mail address from a name, the way people create them | Gluing a name to a domain gives a uniform list that reads as script-made. `email_address` mixes the shapes people actually use, with a domain share and an… |
+| [`tool/evm_signing.md`](tool/evm_signing.md) | EVM signing without eth-libraries — keys, typed data, EIP-3009 | The project's wallet without web3/eth_account: an address from a key, signing an EIP-712 digest, EIP-3009 authorizations for gasless escrow. Clean secp256k1… |
+| [`tool/file_check.md`](tool/file_check.md) | Is the file intact: stub, stub-length, head swap | `file_check(file)` answers the second question — not "the file exists" (`is_file()`) but "the file is intact": non-empty, the magic head matches the… |
+| [`tool/file_snap.md`](tool/file_snap.md) | A "key→value" table snapshot and a diff against the previous visit | Observation lives on comparisons: a SOA serial yesterday and today, a set of PTR names, page hashes. Keeping the past in memory — mixes things up; here memory… |
+| [`tool/file_walk.md`](tool/file_walk.md) | File Walk — walking the tree without service branches | Many tools at once need to walk a repository for sources, and everyone wrote it identically: `rglob('*')` with a list of service folders in a filter after the… |
+| [`tool/geo_address_style.md`](tool/geo_address_style.md) | geo_address_style — an address the way a person writes it | The task looks like "glue a street, a house and an apartment", and in that form it is solved by one line. The trouble is the same as with mail… |
+| [`tool/geo_osm_address.md`](tool/geo_osm_address.md) | geo_osm_address — real residential addresses near a point | The question the module answers: "give me residential addresses within five hundred meters from here". It arises wherever a person's address must be plausible… |
+| [`tool/geo_osm_dump.md`](tool/geo_osm_dump.md) | geo_osm_dump — a whole country's addresses from an OpenStreetMap dump | Overpass answers the question "what is around this point" and charges seconds for it: measurement showed 35–50 s per query at the only live mirror. Fifty… |
+| [`tool/git_conflict.md`](tool/git_conflict.md) | Git Conflict — the mechanical kinds of a merge conflict, resolved; the rest reported | `git_conflict` resolves the conflicts that are not semantic: both sides appended at the same spot — a registry entry, a table row, an import, a test function… |
+| [`tool/github_pages.md`](tool/github_pages.md) | A public HTML page on GitHub Pages | A finished page (a report, a landing, a diagram) needs a link that opens without login. `github_pages` collects the HTML and everything it references, checks… |
+| [`tool/gnome_window.md`](tool/gnome_window.md) | gnome_window — raise a window by title on GNOME Wayland | On Wayland a program cannot raise its own window or another's; `xdotool` sees only X11 windows. `gnome_window` asks the GNOME shell extension to activate a… |
+| [`tool/google_drive.md`](tool/google_drive.md) | Google Drive — service account, tree, previews | A personal account does not fit for machine reading of Drive — and that turns out not in theory but on the third hour of work. A service account removes all… |
+| [`tool/gpu_vram.md`](tool/gpu_vram.md) | GPU — video memory: how much, free or not, held by whom | "Will the model fit" and "who ate all the memory" are one probe, but `nvidia-smi` answers with a table with units and hides the processes in a separate query… |
+| [`tool/http_graphql_drift.md`](tool/http_graphql_drift.md) | http_graphql_drift — drift of GraphQL operations from JS against the schema, offline | The e2e repository's queries live in JS template strings, the schema lives on the server. The server renames `apm` → `paymentProviders`, changes… |
+| [`tool/http_heartbeat.md`](tool/http_heartbeat.md) | HTTP heartbeat: someone else's session lives without a browser | — |
+| [`tool/http_hops.md`](tool/http_hops.md) | Redirect chains in batches: the build's canonical seam is visible as a matrix | "Where a domain actually leads" by hand — `curl -IL` for every URL, and each batch is assembled anew. Here the walk is without `follow_redirects`, hop by hop… |
+| [`tool/http_probe.md`](tool/http_probe.md) | Recon of a foreign API (`http_rest`, `http_watch`, `mcp_client`) | One cycle for all projects: call an endpoint with a guessed key header, read the schema out of a zod error, watch a field of a JSON endpoint, call an MCP… |
+| [`tool/http_proxy.md`](tool/http_proxy.md) | HTTP proxy — going outside and checking that it really hides | A proxy whose seen address matches ours hides nothing. Worse: a proxy can go out with someone else's address while sending ours in a header — by a single… |
+| [`tool/i18n.md`](tool/i18n.md) | Transliteration and multilingual values — KMU 55 for documents, a stable table for identifiers | `i18n_translit` follows Cabinet of Ministers resolution No. 55 for Ukrainian names in documents; `i18n_translit_cyr` is a position-independent table for all… |
+| [`tool/image_arrow.md`](tool/image_arrow.md) | Screenshot annotation — arrows with captions and hotspots with markup | A dense screenshot loses the important spot; `image_arrow` draws a rounded border around it, an arrow to the border and a caption on the plate, while… |
+| [`tool/image_band.md`](tool/image_band.md) | Band locators — where the needed color is in a long frame | A page frame three screens tall is searched by eye blindly; a colored patch (a table header, a divider band) is a ready anchor. A width scan at a step finds… |
+| [`tool/image_body.md`](tool/image_body.md) | The figure's passport — categorical fields instead of pixels | A figure is matched not by embedding but by passport: a vision model fills a closed field dictionary (`body_passport`), several sources are merged by mode… |
+| [`tool/image_film.md`](tool/image_film.md) | image_film — a film from frames: what changed and a GIF in order | A film keeps only the frames that changed: the same test filters idle screenshots, a GIF shows the rest in order. |
+| [`tool/image_fix.md`](tool/image_fix.md) | Editing screenshot frames — erase text, glass inpaint, fill, blur, stroke alpha | A screenshot that becomes the underlay of a clone must be cleanable: dark text is erased as a continuation of the background (`image_fix_erase`), a glass… |
+| [`tool/image_font_pick.md`](tool/image_font_pick.md) | image_font_pick — the font you can write this exact text with | There is nothing to caption an image with: Pillow draws only with the font you hand it, and the built-in one (`ImageFont.load_default`) knows Latin and… |
+| [`tool/image_frames.md`](tool/image_frames.md) | Scroll frames and animation — delta, canvas, drift, shift, montage | The shift between frames of one scroll is searched by high-pass profiles of rows (`image_frames_delta`), the canvas is glued with a crossfade and a choice of… |
+| [`tool/image_glass.md`](tool/image_glass.md) | Image Glass — a glass tile: transparent webp with a translucent plate | The card must be translucent glass over live wallpaper, not an opaque patch? `image_glass_plate` bakes an RGBA underlay: outside the rounding — zero alpha… |
+| [`tool/image_grain.md`](tool/image_grain.md) | image_grain — grain and focus: why the patch looks "painted" | The tone is fitted, the geometry is right, the seam is invisible — and the eye says "painted". The reason is not in the face but in the texture: the generator… |
+| [`tool/image_layout.md`](tool/image_layout.md) | Frame geometry — background field, content border, dots, rounded cutout | The background "through" the content is built up from the side strips (`image_layout_bgfield`), the content block's border is searched by the steepest drop… |
+| [`tool/image_manifest.md`](tool/image_manifest.md) | Image batch manifest — where a created frame came from | Every created frame appends a line with time, hash and whatever origin the caller knows; finding a frame by name, hash, time window or origin field is one… |
+| [`tool/image_pair.md`](tool/image_pair.md) | Image Pair — comparing a frame pair row by row and splicing a band in | Two frames of one size: `image_pair_diff_rows` shows which rows and where exactly differ (the 3×3 grid of `image_diff_zones` is too coarse for this)… |
+| [`tool/image_probe.md`](tool/image_probe.md) | Frame probe — zone medians, outside diff and patch seam in numbers | Compare a composite with its source by named zones, check that nothing outside the paste area changed, and measure the jump at the patch border without… |
+| [`tool/image_scan.md`](tool/image_scan.md) | Scanning a screenshot — background bands, text rows, glyph extent | One column of pixels answers three assembly questions: where light areas begin and end (`image_scan_runs`), at what step rows run (`image_scan_rows`), and… |
+| [`tool/image_sheet.md`](tool/image_sheet.md) | Contact sheets — pick a base by eye from many frames or crops | A grid of files with number, time and name, or the same region from every frame in a row: choosing a base becomes one command instead of composing PIL by hand. |
+| [`tool/image_svg.md`](tool/image_svg.md) | SVG into raster of an exact size — supersampling instead of luck | A vector icon (an Android `drawable/*.xml`, a logo from a mockup) one sometimes needs to get as a picture: a PNG of a given size with a transparent… |
+| [`tool/image_tone.md`](tool/image_tone.md) | Image Tone — the frame's per-row tint: profile and the "band" verdict | Does the tone drift across the frame as a step or smoothly? `image_tone_rows` counts per row the median of the channel difference over bright pixels… |
+| [`tool/image_tooling.md`](tool/image_tooling.md) | Picture tone — measure background brightness and level a pack by a reference | A picture's underlay brightness is measured by the color mode in a window (`image_measure`) and fitted to a reference with piecewise-linear levels… |
+| [`tool/image_unique.md`](tool/image_unique.md) | Frame uniqueness — perceptual hashes and feature points | Code: `clacoto_tools/image_/image_unique.py`. CLI: `python3 -m clacoto_tools.image_.image_unique <before> [after]`. |
+| [`tool/image_uri.md`](tool/image_uri.md) | image_uri — a picture as a `data:` string, there and back | Frames travel as data strings; this is the one pair of functions for bytes to data URI and back. |
+| [`tool/insta_profile.md`](tool/insta_profile.md) | insta_profile — an Instagram profile as a travel subject | Study a profile first, download only what is interesting. `insta_profile` reads the anonymous Polaris card and counters; the media parser lives in `web_insta`. |
+| [`tool/jetbrains_tab.md`](tool/jetbrains_tab.md) | jetbrains_tab — a JetBrains terminal tab by title | Every running JetBrains IDE has its own built-in server port. `jetbrains_tab` finds the tab with a title and brings it to the screen through the Claude Tab… |
+| [`tool/jira_confluence_api.md`](tool/jira_confluence_api.md) | Atlassian Cloud — Jira and Confluence from the terminal | A task, JQL search, a comment, task branches from the "Development" panel (`clacoto_tools/jira_/jira_api.py`); a page, a tree, a space export, CQL… |
+| [`tool/journal.md`](tool/journal.md) | Journal of failures (`clacoto_tools/journal_/`) | Everything written as an error lands in the project's journal by itself — without a single line about the journal in the code that broke. The layer gives the… |
+| [`tool/js_check.md`](tool/js_check.md) | js_check — parse JavaScript the way the browser parses it | A page can be dead while `node --check` is silent: node guesses the module type, while the browser uses the strict ESM or classic parser. `js_check` parses… |
+| [`tool/js_mask.md`](tool/js_mask.md) | js_mask — JavaScript text without strings, comments and regexes | Searching `.skip` in JavaScript with a plain grep matches a test title, a comment from last year and a regex literal. `js_mask` blanks all noise, keeps the… |
+| [`tool/js_spec_ids.md`](tool/js_spec_ids.md) | js_spec_ids — a map of test-case ids in JavaScript specs | A suite writes a case id into a `describe` or `it` title. `js_spec_ids` parses the specs statically and finds duplicate ids, a Cyrillic lookalike letter, an… |
+| [`tool/js_static.md`](tool/js_static.md) | js_static — run a page module on node with its static paths | Pages import shared modules by an absolute `/static/...` path that the browser resolves through the server, while node looks on the disk root. `js_static`… |
+| [`tool/js_test_skip.md`](tool/js_test_skip.md) | js_test_skip — who hid a test, and what justifies it | A run where half the tests are `.skip` is green and checks nothing. `js_test_skip` lists every skip, conditional switch and `.only`, with a nesting path, a… |
+| [`tool/json_out.md`](tool/json_out.md) | JSON out to a human — Cyrillic as letters, dates by path | `json_out` is `json.dumps` with `ensure_ascii=False`, `indent` and `default=str`: a CLI prints readable JSON with Cyrillic intact instead of `\uXXXX` escapes. |
+| [`tool/mail_box.md`](tool/mail_box.md) | mail_box — a disposable mailbox, its letter and the confirmation link | A signup needs a mailbox that lives for minutes: create it, wait for the letter, pull the link and follow it once. `mail_box` does that with a disposable mail… |
+| [`tool/mcp_client.md`](tool/mcp_client.md) | MCP HTTP client — handshake, tools list and tools call without a library | A streamable-HTTP MCP client that performs `initialize`, `notifications/initialized` and one `tools/list` or `tools/call`, handling `Mcp-Session-Id` and SSE… |
+| [`tool/media_http_card.md`](tool/media_http_card.md) | media_http_card — render a request/response card with JSON-path marks | A ticket or a report needs the exchange, not a paragraph: method, address, headers, request and response bodies in one frame, with red boxes on the fields… |
+| [`tool/media_image_sbi.md`](tool/media_image_sbi.md) | media_image_sbi — reverse image search without accounts | Where else is this picture on the web? `media_image_sbi` uploads the file to an anonymous host, opens each engine's link in the browser container and returns… |
+| [`tool/media_web_rpc.md`](tool/media_web_rpc.md) | media_web_rpc — read a browser's secrets and replay the site's RPC | A login lives in the browser, but a Python client has no cookie. `media_web_rpc` scans the profile's stores for the token and cookies, then calls the site's… |
+| [`tool/mysql_remote.md`](tool/mysql_remote.md) | Mysql remote — a one-off query to the production database | `clacoto_tools/mysql_/mysql_remote.py`: the SQL travels to prod through stdin, credentials are read on that machine from its `.env`, and the answer comes back… |
+| [`tool/mysql_repository.md`](tool/mysql_repository.md) | Mysql repository — base class to find one or many table rows by criteria | `clacoto_tools/mysql_/mysql_repository.py`: `MysqlRepository` is the base class a table repository subclasses. Name the table (`table_name_get`) and inherit… |
+| [`tool/mysql_sync.md`](tool/mysql_sync.md) | Db sync — database comparison, migration rehearsal, SQL building | An edit travels from the working database to prod through a migration, and on this path there are five places where meaning is silently lost: each database… |
+| [`tool/net_port.md`](tool/net_port.md) | The port as a subject: is it free, and wait until it is taken | "I started the service" and "the service is ready" are different claims, and the second is always about the port. You cannot eyeball a port, and nobody writes… |
+| [`tool/net_ptr.md`](tool/net_ptr.md) | PTR census: the neighborhood's reverse zone as the hoster's machine map | Looking at a domain is easy (`net_who`); the reverse glance — "who is signed up for this address" — means hand-writing the same thirty `dig` lines plus a… |
+| [`tool/net_serve.md`](tool/net_serve.md) | Serve a directory in the background and clean up after yourself | "Spin up a server for a quick check" ends the same way in every session: the process lingers in the background, the port stays taken, the next attempt fails… |
+| [`tool/net_sockets.md`](tool/net_sockets.md) | Machine sockets: who holds them and where they lead | Dissecting "something hangs on a connection" or "someone is hammering one address" by hand means `ss -tn`, guessing pids, and walking `/proc/*/fd` or… |
+| [`tool/net_sub.md`](tool/net_sub.md) | Subdomain probe: a live host versus the wildcard-DNS phantom | Cycling through `dev/shop/stage…` reports "staging!" on eight names out of eight when the zone is wildcarded: a record exists for every invented name. A live… |
+| [`tool/net_who.md`](tool/net_who.md) | net_who — who hosts: DNS records, authoritative answer, IP owner, and dates | The third question after "what engine is it" is "who runs it": NS servers and AS reveal the hosting, registry dates reveal the name's age, and the… |
+| [`tool/net_wireguard.md`](tool/net_wireguard.md) | WireGuard for a single process — `clacoto_tools/net_/net_wireguard.py` | TCP forwarding over WireGuard without root and without a whole-machine VPN: `wireproxy` (userspace, gVisor) opens `127.0.0.1:<port>` → the target on the other… |
+| [`tool/opensearch.md`](tool/opensearch.md) | OpenSearch logs — the CLI output contract: an empty agg and the env in watch | An empty result must name the reason, and a `watch` line with several envs — the env where the signature was found: a silent zero and a nameless signature… |
+| [`tool/osint.md`](tool/osint.md) | OSINT traces — CT log, answer flavor, archive, keys, storefronts, twins, Wikipedia | Recon of someone else's infrastructure without keys: which names ever showed up at the roots (CT), which of them are alive and at what craft (the answer's… |
+| [`tool/page_contract.md`](tool/page_contract.md) | page_contract — check the keys a page reads against the router's answer | A field can stay in the response with nobody reading it, or the JS can read a key the server stopped sending. `page_contract` compares the literal keys on… |
+| [`tool/page_slice.md`](tool/page_slice.md) | page_slice — one answer for a list page's bounds | Every list rewrites offset, limit and page count and gets one edge wrong. `page_slice` centralizes the arithmetic and `page_answer` builds the envelope the… |
+| [`tool/page_wire.md`](tool/page_wire.md) | page_wire — check that a page exists in route, template and navigation | A new page is wired in three places: a route in the router, a template file and an entry in the navigation. A forgotten place is silent; `page_wire` reports… |
+| [`tool/pdf_report.md`](tool/pdf_report.md) | pdf_report — a PDF report from a folder with artifacts: printing, previews, checks | Pdf report from images / html report: the catalog holds the run's PNG screenshots and the source (`report.html`, `report.md`, or `sections.json`), outward — a… |
+| [`tool/pdf_tooling.md`](tool/pdf_tooling.md) | PDF — what to look with, what to check by, what to print with | A PDF is looked at structurally (`pdf_info`: MediaBox, fonts, the presence of a text layer) and pixel-wise (`pdf_diff` against a reference). Generation is by… |
+| [`tool/person_ua.md`](tool/person_ua.md) | Person UA — a Ukrainian first name and surname, the way they are written in orders | Lists gathered from outside sources are only half-filled with names: nicknames (`A.V.PRTT`), initials (`S·Z`), foreign alphabets, just `@`. An order for a… |
+| [`tool/phone_country.md`](tool/phone_country.md) | phone_country — a phone number to its canon and operator code | Numbers arrive with spaces, dashes, a local prefix or a foreign country. `phone_country` turns them into one canonical form, extracts the Ukrainian operator… |
+| [`tool/proc_mem.md`](tool/proc_mem.md) | The machine's memory — from `/proc` without parsing the columns of `free` | `free -h` and `ps aux` are written for eyes: a column per procps version is a separate parsing job, and what is always asked is one thing: how much is free… |
+| [`tool/qdrant.md`](tool/qdrant.md) | Qdrant store — save documents, search hybrid, remove by metadata | A small async wrapper over a Qdrant collection: documents are embedded locally, stored with a deterministic id and a payload built from the metadata schema… |
+| [`tool/round.md`](tool/round.md) | Rounds and visits — do once in N seconds while the shift runs | A round — "wake up every N seconds and work until the shift ends"; a visit — one of its firings. The layer gives the skeleton (`round_loop`), three different… |
+| [`tool/setting_state.md`](tool/setting_state.md) | JSON state over `setting_`: defaults poured in, `dynamic=1` remembers | Everything a round remembers between ticks (the schedule: whether the thing is active, the shifts, the last run and why it did not happen) — one `setting` row… |
+| [`tool/slack_alerts.md`](tool/slack_alerts.md) | slack_alerts — summarize an alert channel and render a Slack dump | A channel full of FIRING and RESOLVED posts hides when an alert first fired and how often it repeated. `slack_alerts` groups the events; `slack_render` turns… |
+| [`tool/slack_session.md`](tool/slack_session.md) | slack_session — a Slack session from the browser profile, replayed from Python | The browser is logged in, but a Python client gets a 403. `slack_session` takes the session tokens and cookies out of a managed browser profile and calls… |
+| [`tool/socketio_chat.md`](tool/socketio_chat.md) | socketio_chat — a socket.io 2 chat over text frames, without a browser | A chat page keeps a Chromium tab alive for a handful of events. `socketio_chat` speaks the socket.io 2 / Engine.IO 3 protocol directly over a websocket. |
+| [`tool/sql_align.md`](tool/sql_align.md) | Reconciling column lists in code (sql_align) | `INSERT` and `SELECT` of one table in one file must list the columns in one voice: this tool reconciles the lists by text, without waiting for the fall of a… |
+| [`tool/sql_split.md`](tool/sql_split.md) | A SQL file into statements (`clacoto_tools/sql_/sql_split.py`) | Find those `;` that are truly separators: outside strings, outside names in back- quotes, and outside comments. One function for dumps and for migrations. The… |
+| [`tool/ssh_fleet.md`](tool/ssh_fleet.md) | SSH Fleet — several machines at once and a file onto a target | `ssh_x` can talk to one machine, but we ask the farm: "are they all alive?", "where does this container spin?", "put the config on both nodes". Building a… |
+| [`tool/systemd_status.md`](tool/systemd_status.md) | systemd — a unit's state and a journal without a human's eyes | `systemctl status` is written for the terminal: a human will run their eyes over it, an agent will drown in ANSI, line wraps and "(+ )" tails. And the… |
+| [`tool/telegram_ask.md`](tool/telegram_ask.md) | telegram_ask — talk to a bot from a live account | Some bots (registries, search, support) live only in a regular chat and answer text with text. `telegram_ask` sends a line from an authorized account and… |
+| [`tool/telegram_members.md`](tool/telegram_members.md) | telegram_members — a Telegram account session and channel subscriber numbers | A channel's subscriber list is not in the Bot API. `telegram_members` signs in through MTProto, lists the account's dialogs and collects the subscribers whose… |
+| [`tool/telegram_public.md`](tool/telegram_public.md) | telegram_public — public Telegram previews without a token | A public channel serves its feed over plain HTTP at `t.me/s/<channel>`. `telegram_public` reads the header and the posts without a bot token, an account or a… |
+| [`tool/telegram_stars.md`](tool/telegram_stars.md) | telegram_stars — bot payments in Telegram Stars | Stars (`XTR`) are a currency inside Telegram. `telegram_stars` covers the Bot API exchange around one payment: invoice, pre-checkout answer, crediting on… |
+| [`tool/tests_panel.md`](tool/tests_panel.md) | The panel suite's harness (`clacoto_tools/tests_/`) | The suite walks over HTTP into a running panel. Everything needed for this is the same for everyone — a login, clients, a network watcher, the database's… |
+| [`tool/tests_sandbox.md`](tool/tests_sandbox.md) | The test sandbox — a pytest run lands in an OS sandbox, the real home is read-only | The shared isolation plugin (`tests_isolation`) gives every test a temporary home *inside* the pytest process — but it only holds while the plugin is loaded… |
+| [`tool/text_charset.md`](tool/text_charset.md) | Project alphabet — Cyrillic only in comments, no foreign letters | Where foreign letters settled in: Cyrillic — only in comments and docstrings, ideographs — nowhere. One pass over the tree instead of a manual scan for each… |
+| [`tool/text_cyrillic.md`](tool/text_cyrillic.md) | Text Cyrillic — does a string contain a Cyrillic character | One boolean question: whether a string has at least one Cyrillic character, without positions or parsing. |
+| [`tool/text_emoji.md`](tool/text_emoji.md) | Text Emoji — emoji into one form after a foreign parse | An emoji in escaped form takes five hex digits, while `\uXXXX` in JavaScript, JSON, and template engines reads exactly four. The fifth stays in the text as a… |
+| [`tool/text_grammar.md`](tool/text_grammar.md) | Grammar and spelling check — LanguageTool findings, fixes only in visible text | LanguageTool checks Ukrainian or another language; a fix from `apply` lands only in visible HTML text, attributes and JS literals, never in tags, URLs, class… |
+| [`tool/text_humanize.md`](tool/text_humanize.md) | text_humanize — a report's AI text in living language, with a local model | Humanize ai text / rewrite a neural network's text clearly: reports written by AI are full of officialese and padding; here a local model rewrites them in the… |
+| [`tool/text_prose.md`](tool/text_prose.md) | Repository prose — docstrings, comments, markdown and page text as addressed rows | The splitter behind the typo checker and the Russian dictionary check: one implementation that cuts backticked code, fenced blocks and URLs out of the text… |
+| [`tool/text_short.md`](tool/text_short.md) | Bounded text — one line with an ellipsis, or whole lines up to a limit | `text_short` folds whitespace first and keeps the result within the limit, counting the mark; `text_trim_lines` drops whole lines from the tail, never cuts a… |
+| [`tool/tiktok_profile.md`](tool/tiktok_profile.md) | tiktok_profile — TikTok handles, cards and people search without a login | TikTok gives an anonymous visitor three things: whether a handle exists, the profile card and a search by name or city. `tiktok_profile` exposes all three… |
+| [`tool/tmux_panes.md`](tool/tmux_panes.md) | tmux_panes — tmux panes from the outside | A process does not know its tmux pane, and tmux knows only the shell's pid. `tmux_panes` lists panes, maps a process to its pane, brings a pane on screen and… |
+| [`tool/translate.md`](tool/translate.md) | Translation proofreading — spelling, false friends, meaning | A translation is checked in four passes: grammar, false friends, model review and a merge of their fixes. |
+| [`tool/useragent_profiles.md`](tool/useragent_profiles.md) | useragent_profiles — browser profiles, not a list of strings | A site reads the whole set, not the `User-Agent`: a Chrome string with a Linux client hint, an empty language and no `Sec-Fetch-*` headers is more visible… |
+| [`tool/uvicorn_dev.md`](tool/uvicorn_dev.md) | The panel's edit cycle: restart, health, query — in this order | An edit of a template or of Python is visible to the container only after a restart (Jinja caches templates in the process). `uvicorn_dev_up()` raises the… |
+| [`tool/uvicorn_mirror.md`](tool/uvicorn_mirror.md) | A copy of the panel's page as a full-fledged origin: the body is its own, everything else is a proxy | `uvicorn_mirror('/admin/photo/girls')` — a contextmanager: it takes the page fresh, serves it by its own path from its own ephemeral port, and proxies… |
+| [`tool/uvicorn_panel.md`](tool/uvicorn_panel.md) | A client of a running panel: logged in, checked, re-logged in by itself | Checking a raised panel by hand costs three repeating steps: to log in (with a JSON body — a form gives a 422), not to mix up the cookie's domain, to re-login… |
+| [`tool/uvicorn_sweep.md`](tool/uvicorn_sweep.md) | uvicorn_sweep — walk the panel's pages and find the dead ones | — |
+| [`tool/video.md`](tool/video.md) | video_ — a video as material: frames and faces | A video is split into frames on a schedule, faces are found in them, and a sheet shows the result at a glance. |
+| [`tool/web_deck.md`](tool/web_deck.md) | web_deck — check every slide of a deck | A deck that looks fine on the first slide can spill a table on the second without a console error. `web_deck` walks the whole deck: navigation, geometry, a… |
+| [`tool/web_drive.md`](tool/web_drive.md) | web_drive — run JavaScript on a live page and read the result | A screenshot cannot feed a file input or wait for `FileReader`; `web_drive` keeps the page alive over CDP, evaluates an async script, returns the value… |
+| [`tool/web_fill.md`](tool/web_fill.md) | web_fill — is a marketplace live or frozen, by its goods | A shop is alive when its items move: new goods appear, sold-out ones leave, prices creep. `web_fill` remembers slices of a storefront and reports whether the… |
+| [`tool/web_gallery.md`](tool/web_gallery.md) | web_gallery — full-size photos from an ordinary gallery page | A gallery page gives thumbnails in lazy attributes; the original is often the same name without a suffix. `web_gallery` collects the candidates, downloads… |
+| [`tool/web_grab.md`](tool/web_grab.md) | web_grab — download a batch of links as honest files | A file with a `.jpg` extension can be a Cloudflare page. `web_grab` checks the magic head of every download, uses a browser user agent and refuses a page… |
+| [`tool/web_hackmd.md`](tool/web_hackmd.md) | web_hackmd — save a whole HackMD book as markdown | A HackMD book page gives only its table of contents. `web_hackmd` walks the contents, downloads every note's markdown, and writes the notes plus `index.md`… |
+| [`tool/web_insta.md`](tool/web_insta.md) | web_insta — list and download Instagram media without a browser | Instagram gives an anonymous crawler a rendered polaris JSON with post candidates. `web_insta` extracts the media list and downloads the files, without a… |
+| [`tool/web_links.md`](tool/web_links.md) | web_links — a live check of every external link | A fact with a link is only as good as the link. `web_links` extracts every `http(s)` address from the given files, checks each unique URL and separates dead… |
+| [`tool/web_menu.md`](tool/web_menu.md) | web_menu — the site's sections from its navigation | Which sections does this site have? `web_menu` parses the navigation blocks of a page and returns captions and addresses, without a browser and without a… |
+| [`tool/web_peek.md`](tool/web_peek.md) | web_peek — the raw answer of a live page, without a browser | When the question is “what did the server really send”, a browser is the wrong tool. `web_peek` returns the status, headers, body, parsed JSON and marker line… |
+| [`tool/web_probe.md`](tool/web_probe.md) | web_probe — numbers from a page without a screenshot | `web_probe` runs a JavaScript probe after the page's scripts and returns the result as JSON. It answers where elements landed, what state the page holds and… |
+| [`tool/web_shot.md`](tool/web_shot.md) | web_shot — render a page or a served directory into PNG | `web_shot` raises headless Chrome, serves the page's directory over HTTP, waits out CSS transitions with a virtual-time budget and writes a frame. A local… |
+| [`tool/web_signup_flow.md`](tool/web_signup_flow.md) | web_signup_flow — a wall, a registration, a letter, a login and a ledger | The path to an account on someone else's platform is a sequence of verdicts: let in, wall, form, letter, login, publication. `web_signup_flow` is the order of… |
+| [`tool/web_state.md`](tool/web_state.md) | web_state — ask a live panel for one field of its answer | A panel's handle answers with a JSON envelope. `web_state` logs in from the project environment, calls the handle and returns one field by a dotted path… |
+| [`tool/web_unit.md`](tool/web_unit.md) | web_unit — test a page's inline script on node with DOM stubs | Handler logic can be checked without a browser. `web_unit` takes the page's inline script, runs it on node with stubs for the DOM, `FileReader` and `Image`… |
+| [`tool/web_watch.md`](tool/web_watch.md) | web_watch — what the page's scripts changed, and whether it is visible | A hidden attribute is intent; the layout is fact. `web_watch` watches a page, records what each script step changed, and reports visibility through the whole… |
+| [`tool/whatsapp_send.md`](tool/whatsapp_send.md) | whatsapp_send — write to a client as the number's owner, through a draft | A message to a client cannot be recalled. `whatsapp_send` has no direct send: it prepares a draft, shows it to the human, and sends only after an explicit “ok”. |
+| [`tool/worker_shift.md`](tool/worker_shift.md) | Worker shift — one recurring job per installation that does not double | One job for the whole installation, which does not double: a lock with a short term, a renewal from inside the job, a permanent watcher outside. There is… |
+| [`tool/x11_display.md`](tool/x11_display.md) | x11_display — find the machine's X11 session for a headed browser | Headless Chromium can be refused by a captcha because `navigator.webdriver` is true. A headed browser needs `DISPLAY` and `XAUTHORITY`, and a service's… |
+| [`tool/x402_serve.md`](tool/x402_serve.md) | x402 — a paid 402-challenge onto FastAPI routes | A FastAPI route can charge for data with an HTTP 402 challenge; an unpaid request gets the requirement, a paid one gets the body. |
+
+## 3. Reference
+| Page | What it is about | Main point |
+|------|------------------|------------|
+| [`reference/env_registry.md`](reference/env_registry.md) | Environment variable registry | Generated from `clacoto/config_/config_env.py` — do not edit by hand. Regenerate with `python -m clacoto_tools.config_.config_env --docs`; the precheck `env`… |
 <!-- /generated:docs-toc -->
 
-## 2. Public face and package
+## 4. Public face and package
 
 The core may only rely on the frozen interface in `clacoto_tools/api.py`:
 
