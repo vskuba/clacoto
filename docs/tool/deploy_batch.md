@@ -70,5 +70,5 @@ true when every touched path is documentation or a non-code asset.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          084cbe3f
-deploy_batch  cabb8b98  unverified
+deploy_batch  cabb8b98
 -->

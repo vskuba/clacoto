@@ -29,13 +29,13 @@ worktree, runs the steps (§ 4–7) and merges the result; nothing of it touches
 | `counters` | after the picks, the drift rules of `tool/deploy_counters.md` run over the merged tree, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`, see `tool/deploy_precheck.md`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
-| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§ 3); `--full` forces the suite, a batch always runs it. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§ 2). With a `matrix` in the profile it runs once per dependency version (`tool/deploy_matrix.md`) | the same |
+| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§ 3); `--full` forces the suite, a batch always runs it. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§ 2). With `matrix_deps` in the profile it runs each suite cell at the declared dependency's floor and newest (`tool/deploy_matrix.md`) | the same |
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
 | `dependent` | only when the integrated repo is the base: the `dependent_tests` commands of the discovered extensions (plugin mode + entry points, `deploy_.deploy_dependent`), run against the integration worktree on an interpreter resolved **against the extension** — its `dependent_python` profile key (a path, an env-var name, or `{land_python}` for a land-owned venv carrying its pins), its `.venv`, or the `.venv` of the checkout behind a worktree copy, each probed to carry the extension's declared deps | the first red command stops the run like any check, with its log saved; an extension whose deps no found interpreter carries is a `skip` row with that reason, never a false failure |
 | `downstream` | only with a `downstream` list in the profile: the suites of the named repositories run against the candidate build (`tool/deploy_matrix.md`); no list — a `skip` row | the first red suite stops the run, with its log saved and the repository named |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run (§ 5) |
-| `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant), the generated docs regenerate, the bump is committed with the profile identity (`release: vX.Y.Z`) and tagged `vX.Y.Z` **locally**; `--no-bump` opts out, a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
+| `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant) and the generated docs regenerate; the bump commits with the profile identity (`release: <tag list>`) and tags **locally** — in the monorepo only the packages the landed commits touched, each under its own prefixed tag (`clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z`), so a tools-only landing spends no core version; `--no-bump` opts out, a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
 | `gc` | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory, and plugin cache copies nobody uses (§ 7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
 
 The answer is a short table — step, result, time — and the new HEAD on success. The header
@@ -69,7 +69,8 @@ neighbouring checkouts; a fresh clone of the core therefore lands on the default
   `{layer_src}` (the directory holding the running `clacoto` package).
 * **An extension's test step sees the base at its current master.** An extension repository
   declares its base dependency with `depends_on_base` in the profile (`false` opts out even
-  when a manifest names the base), or the dependency is read from `pyproject.toml`
+  when a manifest names the base; a plain `depends_on` also counts when it names the base
+  package), or the dependency is read from `pyproject.toml`
   (`dependencies`, optional dependencies, dependency groups) and the plugin manifest's
   `dependencies`. `base_repo` (also `base_path`/`base_checkout`/`base_root`/`base`) names
   the base checkout; without it the main checkout behind the running base layer is used.
@@ -95,14 +96,16 @@ neighbouring checkouts; a fresh clone of the core therefore lands on the default
   testing an old snapshot.
 * The checks run **in the integration worktree**, under the main checkout's interpreter,
   with a **sanitized environment**: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*`
-  are dropped from the inherited environment — an inherited `PYTHONPATH` pointing at
-  another checkout makes the suite collect the wrong modules. A command that needs one of
+  are dropped from the inherited environment, together with the names of the project
+  settings injected at launch (`config_env_injected`) — an inherited `PYTHONPATH` pointing
+  at another checkout makes the suite collect the wrong modules. A command that needs one of
   them sets it explicitly itself (a shell assignment like the defaults' `PYTHONPATH=src:.`,
   or an `env` wrapper); the drop never touches that setting. The DBus session address is
   supplied when the environment lacks it (the systemd scope needs it).
-* `identity_email`, when set, is also the committer identity of the cherry-picks and of
-  the `counters` commit: the author stays as it was, the committer becomes the profile's.
-  The identity step then verifies both roles of every new commit.
+* `identity_email`, when set, is the committer identity of the cherry-picks (their author
+  stays as it was), and **both roles** of the `counters` commit — that commit is the loop's
+  own work, so it carries the profile identity as author and committer. The identity step
+  then verifies both roles of every new commit.
 * `regen_goldens`, when set, is the repo's golden-regeneration command
   (`tool/deploy_counters.md`): the `counters` step runs it in the worktree after the picks
   and commits the goldens it rewrote. It takes the same tokens (`{python}`, `{repo}`,
@@ -124,7 +127,10 @@ selected paths are appended to the profile's `test` command (quoted for a shell 
 as they stand for an argv list) — the command must end with its `pytest` invocation. The
 selector subprocess runs under the main checkout's interpreter; when that interpreter lacks
 the layer's `clacoto_tools` (for example `CLAUDE_PLUGIN_OPTION_PYTHON` points at a bare system
-Python), the selector is retried once on the interpreter running the integration.
+Python), the selector is retried once on the interpreter running the integration. In the
+monorepo the decision also names its scope: a `tools`-only change runs the member's own
+pytest inside `clacoto-tools/`, a change touching both packages chains the two suites with
+`&&`.
 
 Whatever the loop runs as the whole suite — a `--full` land, a FULL decision, a command that
 cannot take paths — carries `CLACOTO_TESTS_FULL=1` in the check environment, and the sandbox
@@ -143,12 +149,15 @@ The step row always says what happened:
 * `fast: selector unavailable in the worktree — <reason>; full suite` — the worktree's code
   has no `code_deps_tests` module or it failed; `<reason>` is the selector's first error line
   (for a Python traceback, its exception line);
-* `fast: no affected tests — step skipped` — the change touches no test (a docs-only pick);
+* `fast: no affected tests — step skipped` — the change touches no test and the repo
+  declares no lints; when it does declare them (`[tool.clacoto.tests]` in `pyproject.toml`,
+  `clacoto-tools/docs/tool/tests_lint.md`), an empty selection runs exactly those lints;
 * `fast: docs/assets-only change — the suite adds nothing` — the fast lane's end:
   every touched path is documentation or a non-code asset (`deploy_.deploy_batch.deploy_batch_docs_only`:
   no source, test, config or lock file moved), so the step skips without consulting the
-  selector; the docs that matter are held by the precheck's `docs`/`env`/`alias` gates and,
-  where declared, by the `counters` step's golden diff (`tool/deploy_counters.md`).
+  selector — unless the repo declares lints, where the step runs just those; the docs that
+  matter are held by the precheck's `docs`/`env`/`alias` gates and, where declared, by the
+  `counters` step's golden diff (`tool/deploy_counters.md`).
 
 A batch always runs the full suite (`tool/deploy_batch.md`).
 
@@ -206,7 +215,8 @@ When the mechanical resolver cannot finish, the shared-counter rules get the con
 whether EVERY conflicted hunk lies in generated content the layer can render again: a docs block of
 the `docs_blocks.DOCS_BLOCKS` registry (the about page's fact blocks included), the whole generated
 pages `clacoto-tools/docs/reference/env_registry.md` and `docs/reference/alias_registry.md`, or the packaged About mirror
-`src/clacoto/docs_/about/clacoto.html`. If so, it takes either side of each hunk, reruns the
+`src/clacoto/docs_/about/clacoto.html`. If so, it strips the markers keeping the ours side (the
+block body is about to be re-rendered anyway), reruns the
 generators in the integration worktree on its own code (`docs_blocks --docs --only <files>`, the
 page modules' `--docs`, the packaged sync), and the pick is staged and continued the same way — the
 row says `regenerated: <files>`. A conflict outside generated content, a hunk outside a registered
@@ -238,7 +248,8 @@ fell and which registrations were pruned.
 * `guide/deploy_ship.md` — where a landing sits in a release.
 * The loop's own parts: `deploy_.deploy_profile` reads the profile of § 2, `deploy_.deploy_workdirs`
   resolves the scratch roots of § 4, `deploy_.deploy_baseland` lands the base side of an extension
-  run, `deploy_.deploy_report` shapes the answer, `deploy_.deploy_dependent`,
+  run, `deploy_.deploy_report` is the leaf the precheck, smoke and hooks render their finding
+  rows from (not the integrate answer), `deploy_.deploy_dependent`,
   `deploy_.deploy_version`, `deploy_.deploy_regen`, `deploy_.deploy_plugin_cache` carry the steps
   named in § 1.
 
@@ -251,14 +262,14 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cb8065a2
-deploy_baseland f24b3bc1  unverified
-deploy_dependent 58a07ebc  unverified
-deploy_integrate 19440f36  unverified
-deploy_plugin_cache 82edb14b  unverified
-deploy_profile 70aed0b6  unverified
-deploy_regen  d66ad1c7  unverified
-deploy_report d898878e  unverified
-deploy_version 7e867e50  unverified
-deploy_workdirs 4396bdad  unverified
+page          cb4fa868
+deploy_baseland f24b3bc1
+deploy_dependent 58a07ebc
+deploy_integrate 19440f36
+deploy_plugin_cache 82edb14b
+deploy_profile 70aed0b6
+deploy_regen  d66ad1c7
+deploy_report d898878e
+deploy_version 7e867e50
+deploy_workdirs 4396bdad
 -->

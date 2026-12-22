@@ -9,7 +9,7 @@ Search: test against the oldest allowed dependency version, dependency floor new
 downstream repository checks before landing, public CI matrix for a dependency range,
 matrix venv garbage collect, check consumers of a tools-side land
 
-    cct deploy_.deploy_matrix <repo> [--full|--fast] [--worktree-root <base>] [--json]
+    cct deploy_.deploy_matrix <repo> [--full|--fast] [--worktree-root <base>] [--gc] [--json]
 
 ## 1. Purpose and commands
 
@@ -85,9 +85,13 @@ checkout's own `.clacoto/dsh.json` `test` command. For each entry the loop snaps
 candidate at the integrated HEAD and runs the downstream suite in a clean land-owned venv with
 the downstream checkout's code on the path (the candidate snapshot is the candidate build being
 checked). The same venv cache is used:
-`<worktree-parent>/<repo>-land/matrix/downstream/<candidate-sha>/<lock-hash>/<downstream>-<downstream-sha>/<candidate-version>/venv`.
-The first red downstream stops the land as its own `downstream` step, naming the downstream
-checkout and saving its log; no `downstream` key skips the step with a note.
+`<worktree-parent>/<repo>-land/matrix/downstream/<base-sha>/<lock-hash>/<downstream>-<downstream-sha>/<candidate-version>/venv`
+— the venv is keyed by the base sha (outside land: the repo's own HEAD), while the candidate
+ref keys only the snapshot. The first red downstream stops the land as its own `downstream`
+step, naming the downstream checkout and saving its log; no `downstream` key skips the step
+with a note. A `downstream` entry whose repo cannot be resolved, or that ends up with no suite
+command anywhere, fails the step: a silently skipped downstream would report a green matrix
+that never ran.
 
 ## 4. Outside land
 
@@ -98,8 +102,10 @@ non-zero on the first red end. It writes no git ref and pushes nothing.
 
 ## 5. Known problems
 
-* Each cell is a full environment: the matrix is the slowest check in the landing, and it
-  stays out of the fast lane.
+* Each cell is a clean venv build, so the matrix is the slowest check in the landing. The
+  cells are not outside the fast lane: in a fast land each of them runs the same selected
+  tests the plain test step would, and a docs-only landing with no declared lints skips the
+  whole step (§ 2).
 * A consumer that declares `clacoto>=0.1.0` makes its floor cell meaningless — the floors
   themselves are still partly declared (`rule/deploy.md` § 4).
 

@@ -13,8 +13,8 @@ api level drift, stats model version both sides moved, regenerate docs after a p
 
 ## 1. Purpose and commands
 
-The counters step resolves the conflicts that counters leave behind — the api level, the
-registry keys — by rules, not by a human coin flip.
+The counters step resolves the conflicts that counters leave behind — the api level and the
+frozen api names, the stats model version — by rules, not by a human coin flip.
 ```bash
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_counters .           # repair the checkout against HEAD
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_counters --plan .    # what the rules say, write nothing
@@ -34,7 +34,7 @@ Mid-pick the integrate loop hands the resolver to `git_.git_pick` as the regener
 | drift: names differ from the default branch, the level did not move | level: base + 1 (this is exactly the precheck `api` stop, repaired) |
 | drift: names added by two or more branches | level: max(base, tree, every contributing branch) + 1 |
 | drift: the tree's version below the default's | version: max(tree, base) + 1 |
-| anything moved | the generated docs re-render from the merged tree: `clacoto-tools/docs/reference/env_registry.md`, `docs/reference/alias_registry.md`, the About page and its packaged copy, the api-names/env/about blocks (`deploy_.deploy_regen`) |
+| anything moved | the generated docs re-render from the merged tree: the env and alias registry pages, every registered docs block (api-names, the hook-gate table, the docs contents, the About fact lists) and the packaged About copy (`deploy_.deploy_regen`) |
 | the profile declares `regen_goldens` | the command runs in the worktree after the picks; the files it rewrote are committed and named in the row |
 
 ## 3. ⚠ What the rules never touch
@@ -52,7 +52,8 @@ the culprit branch.
 ## 4. Known problems
 
 * A counter with a hand-written value the rules cannot parse is left untouched — silently by
-  design (§ 3); the plan mode shows what was skipped.
+  design (§ 3): the plan lists only what the rules would change, so a counter left alone
+  appears nowhere in its output.
 
 ## 5. Adjacent
 
