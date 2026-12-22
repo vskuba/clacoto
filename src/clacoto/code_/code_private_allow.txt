@@ -11,3 +11,16 @@ src/clacoto/deploy_/deploy_precheck_test.py:*: the private-check test fixture
 # The same address in the gate's standalone-repository fixture: the test proves the universal
 # half still holds a foreign repo, so it has to plant what the detector is made to catch.
 hooks/claude_hook/gate/claude_hook_gate_deploy_test.py:*: the standalone-repo secret fixture
+
+# The monorepo's workspace member: LAN fixtures and bind defaults shipped with the tools
+# package — synthetic `10.x` addresses and `0.0.0.0` wildcards, public since 1.0.0.
+clacoto-tools/clacoto_tools/net_/*_test.py:*: the tools network suite fixtures
+clacoto-tools/clacoto_tools/net_/net_private.py:*: the detector's own example addresses
+clacoto-tools/clacoto_tools/net_/net_wireguard.py:*: the tunnel subnet default of the tool
+clacoto-tools/clacoto_tools/mysql_/*:*: the host fixture addresses of the MySQL tool
+clacoto-tools/clacoto_tools/adb_/*_test.py:*: device-state fixtures of the adb tests
+clacoto-tools/clacoto_tools/comfyui_/*:*: the node fixtures of the comfyui tests
+clacoto-tools/clacoto_tools/ai_/ai_llm_fake.py:*: the fake LLM server binds a default address
+clacoto-tools/clacoto_tools/translate_/*_test.py:*: a proxy-address fixture of the translate tests
+clacoto-tools/clacoto_tools/browser/*_test.py:*: a local login-shot fixture
+clacoto-tools/clacoto_tools/tests_/*_test.py:*: the tools suite-guard fixtures

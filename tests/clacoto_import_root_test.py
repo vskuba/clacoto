@@ -13,8 +13,8 @@ The fix is the standard pytest mechanism: keep `[tool.pytest.ini_options]` in th
 These three promises hold the rule so the bug class cannot return in any checkout, worktree or not:
 
     (a) the `clacoto` package the suite runs against is imported from THIS checkout's `src/`;
-    (b) the `clacoto_tools.path` layout module comes from the installed tools distribution, not
-        from the base checkout (the base carries only its own floors);
+    (b) the `clacoto_tools.path` layout module comes from this checkout's own `clacoto-tools/`
+        member or from the installed tools distribution — never from floors a parent carries;
     (c) pytest's rootdir is pinned to THIS checkout, the cause of the shadow when it is not.
 
 The anchor is this file's own location, not the imported code: the collected copy decides which
@@ -44,15 +44,22 @@ def test_the_imported_clacoto_is_this_checkout_own():
 
 
 def test_the_imported_clacoto_path_comes_from_installed_tools():
-    """The layout module comes from the installed tools distribution, not the base checkout."""
+    """The layout module comes from the tools distribution, not from floors a parent carries.
+
+    A monorepo checkout owns the member: `REPO_ROOT/clacoto-tools/` is then the honest
+    source — the conftest puts it in front so the suite tests the checkout's own tools.
+    Anywhere else the module must come from outside the checkout's floors: the base
+    carries no tools bootstrap after the split.
+    """
     import clacoto_tools.path
 
     path_file = Path(clacoto_tools.path.__file__).resolve()
     assert path_file.name == 'path.py'
-    assert not path_file.is_relative_to(REPO_ROOT), (
-        f'the suite imported clacoto_tools.path from {path_file}, inside the base checkout ({REPO_ROOT}). '
-        'The base carries no tools bootstrap after the split: it must come from the installed '
-        'clacoto-tools distribution.')
+    member = REPO_ROOT / 'clacoto-tools'
+    assert path_file.is_relative_to(member) or not path_file.is_relative_to(REPO_ROOT), (
+        f'the suite imported clacoto_tools.path from {path_file}, from inside the checkout\'s '
+        'own floors but not its workspace member. The base carries no tools bootstrap after '
+        'the split: the source is the clacoto-tools distribution or clacoto-tools/ member.')
 
 
 def test_pytest_rootdir_is_this_checkout(pytestconfig):

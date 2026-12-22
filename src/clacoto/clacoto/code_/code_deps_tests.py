@@ -87,10 +87,22 @@ CODE_DEPS_TESTS_HUB_SHARE = 0.4
 # Files that carry the pytest configuration or the dependency lists: a change to any of
 # them can redirect every test, so the whole suite runs. `pyproject.toml` holds both
 # `[tool.pytest]` and the dependencies — the whole file is the trigger, conservatively.
-CODE_DEPS_TESTS_CONFIG = ('pyproject.toml', 'pytest.ini', 'setup.cfg', 'tox.ini')
+# them can redirect every test, so the whole suite runs. `pyproject.toml` holds both
+# `[tool.pytest]` and the dependencies — the whole file is the trigger, conservatively;
+# `uv.lock` is the resolved environment both suites run in.
+CODE_DEPS_TESTS_CONFIG = ('pyproject.toml', 'pytest.ini', 'setup.cfg', 'tox.ini', 'uv.lock')
 
 # The interpreter and packaging entries: every python of the checkout reads them.
 CODE_DEPS_TESTS_ENTRIES = ('sitecustomize.py', 'setup.py')
+
+# The workspace member of the monorepo checkout: every file under `clacoto-tools/` belongs
+# to the TOOLS package, and the tools never import the core. A tools-only change therefore
+# runs the tools suite alone (the member's own pytest) and never a core test; a change in
+# a single root-level file — the conftest, a config, a dependency list, the lock — belongs
+# to BOTH packages and forces both suites. A tree without the member dir has one package:
+# every scope there answers 'core' (the split-repo behaviour).
+CODE_DEPS_TESTS_TOOLS_DIR = 'clacoto-tools'
+CODE_DEPS_TESTS_TOOLS_PKG = 'clacoto_tools'
 
 # Prose: a change to documentation selects no tests (unless a module names the file).
 CODE_DEPS_TESTS_DOC_EXT = ('.md', '.rst')
@@ -126,6 +138,9 @@ def code_deps_tests_graph(root='.') -> dict:
     """
     base = Path(root).resolve()
     spots = code_deps._walk_spots(base, hooks=True)
+    member = base / CODE_DEPS_TESTS_TOOLS_DIR / CODE_DEPS_TESTS_TOOLS_PKG
+    if member.is_dir():                               # the monorepo member joins the walk
+        spots = spots + [member]
     walked = {one for spot in spots
               for one in file_walk(spot, ('.py',), skip=code_deps.CODE_DEPS_SKIP,
                                    prune=project_is_layer_dir)}
@@ -182,9 +197,12 @@ def code_deps_tests_select(root='.', base='', changed=None,
         dict: {'mode': 'full'|'selected'|'none', 'full': bool, 'reasons': [str],
         'tests': [relative paths], 'why': {test: reason}, 'chains': {test: [addresses]},
         'changed': [paths], 'modules': int, 'test_files': int, 'base': str,
-        'affected': int} — `chains` is the shortest dependency path from a changed file
-        to the test, for `--explain`; `test_files` is the whole test-file count of the
-        tree (a runner says `N of M test files` with it), `base` echoes the ref judged.
+        'affected': int, 'scope': 'core'|'tools'|'both'} — `chains` is the shortest
+        dependency path from a changed file to the test, for `--explain`; `test_files` is
+        the whole test-file count of the tree (a runner says `N of M test files` with it),
+        `base` echoes the ref judged. In a monorepo checkout `scope` names which package's
+        suite the decision sends: a tools change never runs a core test, a root shared file
+        runs both suites; outside a monorepo the scope is always 'core'.
     """
     base_dir = Path(root).resolve()
     graph = code_deps_tests_graph(base_dir)
@@ -193,21 +211,32 @@ def code_deps_tests_select(root='.', base='', changed=None,
                else sorted({str(one) for one in changed}))
     changed = _drop_local_artifacts(base_dir, changed)
 
-    reasons, seeds, data, data_hits = [], {}, [], set()
+    reasons, reason_scopes, seeds, data, data_hits = [], {}, {}, [], set()
+    has_member = (base_dir / CODE_DEPS_TESTS_TOOLS_DIR / CODE_DEPS_TESTS_TOOLS_PKG).is_dir()
+    member = str(base_dir / CODE_DEPS_TESTS_TOOLS_DIR) + os.sep if has_member else ''
+
+    def add_reason(text: str, scope: str) -> None:
+        reasons.append(text)
+        reason_scopes[text] = scope
+
     for rel in changed:
         path = str((base_dir / rel).resolve())
         name = PurePosixPath(rel).name
         parts = PurePosixPath(rel).parts
+        scope = _scope_of(rel, has_member)
         if name == 'conftest.py':
-            reasons.append(f'{rel}: conftest fixtures apply to the whole suite')
+            add_reason(f'{rel}: conftest fixtures apply to the whole suite', scope)
         elif name in CODE_DEPS_TESTS_CONFIG:
-            reasons.append(f'{rel}: pytest config / dependencies — every test may turn')
+            add_reason(f'{rel}: pytest config / dependencies — every test may turn', scope)
         elif name.startswith('requirements'):
-            reasons.append(f'{rel}: dependency list — every import may turn')
+            add_reason(f'{rel}: dependency list — every import may turn', scope)
         elif name == 'tests_isolation.py' and 'tests_' in parts:
-            reasons.append(f'{rel}: the test isolation plugin — every test runs under it')
-        elif name in CODE_DEPS_TESTS_ENTRIES and len(parts) == 1:
-            reasons.append(f'{rel}: interpreter/packaging entry — every python reads it')
+            add_reason(f'{rel}: the test isolation plugin — every test runs under it',
+                       'both' if has_member else 'core')     # loaded by pytest11 in both suites
+        elif name in CODE_DEPS_TESTS_ENTRIES and (
+                len(parts) == 1
+                or (len(parts) == 2 and parts[0] == CODE_DEPS_TESTS_TOOLS_DIR)):
+            add_reason(f'{rel}: interpreter/packaging entry — every python reads it', scope)
         elif path in files:
             seeds.setdefault(path, f'changed module {files[path]["module"]}'
                              if not files[path]['test'] else 'changed test file')
@@ -225,7 +254,8 @@ def code_deps_tests_select(root='.', base='', changed=None,
                 for reader in hit:
                     seeds.setdefault(reader, f'reads changed data {rel}')
             else:
-                reasons.append(f'{rel}: maps to no module — not proven safe, full run')
+                add_reason(f'{rel}: maps to no module — not proven safe, full run',
+                           _scope_of(rel, has_member))
 
     modules = sum(1 for one in files.values() if not one['test'])
     test_files = sum(1 for one in files.values() if one['test'])
@@ -240,40 +270,37 @@ def code_deps_tests_select(root='.', base='', changed=None,
                      if label.startswith('changed module') and path not in data_hits
                      else None)
             if added is None:
-                reasons.append(f'hub module {files[path]["module"]}: {dependents} '
-                               f'reverse-dependent modules of {modules} '
-                               f'(> {hub_share:.0%}) — full run')
+                add_reason(f'hub module {files[path]["module"]}: {dependents} '
+                           f'reverse-dependent modules of {modules} '
+                           f'(> {hub_share:.0%}) — full run',
+                           _scope_of(_relative(path, base_dir), has_member))
             else:
                 additive[path] = added
 
     if reasons:
-        return {'mode': CODE_DEPS_TESTS_FULL, 'full': True, 'reasons': reasons,
-                'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
-                'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0}
+        return _full(reasons, reason_scopes, changed, modules, test_files, base, has_member)
 
     narrow = {}
     for path, added in additive.items():
-        got, why_full = _narrow_hub(graph, files, base_dir, path, added)
+        got, why_full = _narrow_hub(graph, files, base_dir, path, added, member=member,
+                                    has_member=has_member)
         if why_full:
-            reasons.append(why_full)
+            add_reason(why_full[0], why_full[1])
         else:
             narrow.update(got)
     if reasons:
-        return {'mode': CODE_DEPS_TESTS_FULL, 'full': True, 'reasons': reasons,
-                'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
-                'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0}
+        return _full(reasons, reason_scopes, changed, modules, test_files, base, has_member)
 
     normal = {p: label for p, label in seeds.items() if p not in additive}
-    for path in _walk_back(graph, normal, hard_only=True):
+    for path in _walk_back(graph, normal, hard_only=True, member=member):
         if Path(path).name == 'conftest.py':
-            reasons.append(f'{_relative(path, base_dir)} is affected through real imports — '
-                           f'its fixtures load for every test, full run')
+            add_reason(f'{_relative(path, base_dir)} is affected through real imports — '
+                       f'its fixtures load for every test, full run',
+                       _scope_of(_relative(path, base_dir), has_member))
     if reasons:
-        return {'mode': CODE_DEPS_TESTS_FULL, 'full': True, 'reasons': reasons,
-                'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
-                'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0}
+        return _full(reasons, reason_scopes, changed, modules, test_files, base, has_member)
 
-    visited = _walk_back(graph, normal)
+    visited = _walk_back(graph, normal, member=member)
     for path, info in narrow.items():
         visited.setdefault(path, info)
 
@@ -297,10 +324,12 @@ def code_deps_tests_select(root='.', base='', changed=None,
         why[rel] = info['label']
         chains[rel] = [files[one]['module'] or _relative(one, base_dir)
                        for one in info['chain']]
+    scope = (_merge_scopes('tools' if (member and one.startswith(member)) else 'core'
+                           for one in out) if has_member else 'core')
     return {'mode': CODE_DEPS_TESTS_SELECTED if out else CODE_DEPS_TESTS_NONE,
             'full': False, 'reasons': [], 'tests': [_relative(one, base_dir) for one in out],
             'why': why, 'chains': chains, 'changed': changed, 'modules': modules,
-            'test_files': test_files, 'base': base, 'affected': len(visited)}
+            'test_files': test_files, 'base': base, 'affected': len(visited), 'scope': scope}
 
 
 def code_deps_tests_format(res: dict, explain=False) -> str:
@@ -309,7 +338,8 @@ def code_deps_tests_format(res: dict, explain=False) -> str:
     Search: test selection report, affected tests list text, full run reason report.
     """
     if res['full']:
-        out = [f'FULL RUN ({len(res["reasons"])} reason(s)):']
+        out = [f'FULL RUN ({len(res["reasons"])} reason(s), '
+               f'suite: {res.get("scope", "core")}):']
         out += [f'  - {one}' for one in res['reasons']]
         out.append(f'{len(res["changed"])} changed file(s); the whole suite runs.')
         return '\n'.join(out)
@@ -317,7 +347,8 @@ def code_deps_tests_format(res: dict, explain=False) -> str:
         return (f'No tests affected: {len(res["changed"])} changed file(s), '
                 f'{res["modules"]} modules in the graph.')
     out = [f'{len(res["tests"])} test file(s) selected of {res["modules"]} modules '
-           f'({len(res["changed"])} changed file(s), {res["affected"]} affected node(s)):']
+           f'({len(res["changed"])} changed file(s), {res["affected"]} affected node(s), '
+           f'suite: {res.get("scope", "core")}):']
     for test in res['tests']:
         out.append(f'  {test} — {res["why"][test]}')
         if explain and res['chains'].get(test):
@@ -371,6 +402,9 @@ def _addresses(path: Path, base: Path) -> list:
         return out
     if len(parts) > 2 and parts[0] == '.clacoto' and parts[1] == 'tools':
         return ['.'.join(parts[2:])]
+    if (len(parts) > 2 and parts[0] == CODE_DEPS_TESTS_TOOLS_DIR
+            and parts[1] == CODE_DEPS_TESTS_TOOLS_PKG):
+        return ['.'.join(parts[1:])]                  # the monorepo member: clacoto_tools.…
     if parts[0] in ('hooks', 'scripts'):
         return ['.'.join(parts[1:])]
     return ['.'.join(parts)]
@@ -663,25 +697,31 @@ def _executes(node) -> bool:
                for one in ast.walk(node))
 
 
-def _narrow_hub(graph: dict, files: dict, base: Path, path: str, added: set) -> tuple:
+def _narrow_hub(graph: dict, files: dict, base: Path, path: str, added: set,
+                member='', has_member=True) -> tuple:
     """The tests an additive hub change runs: its own, its direct importers', and the files
-    naming the added names — or the reason the narrowing does not hold.
+    naming the added names — or the reason (and scope) the narrowing does not hold.
 
     The reverse closure of a hub is most of the suite — that is the whole point of this
     rule — so no walk-back happens here. An additive edit can matter only where the module
     is actually read (its importers, whose own definitions stay untouched) or where the new
     names are spelled out; string spellings of `module.name` land in the graph's `dangling`
     map, which is searched for each added name. A conftest importing the hub breaks the
-    rule: its fixtures load for every test whatever it imports.
+    rule: its fixtures load for every test whatever it imports. In the monorepo a hub
+    inside the member narrows inside the member alone: a core importer merely reads the
+    tools, and a tools change never runs a core test.
     """
     rev = {}
     for edge in graph['edges']:
         if edge['kind'] in (code_deps.CODE_DEPS_MODULE, code_deps.CODE_DEPS_LAZY):
             rev.setdefault(edge['to'], []).append(edge['from'])
     addr = files[path]['module'] or _relative(path, base)
+    inside = bool(member) and path.startswith(member)
     out = {}
 
     def take(test_path: str, chain: list, label: str) -> None:
+        if inside and member and not test_path.startswith(member):
+            return                                    # a tools change runs the tools suite
         if files.get(test_path, {}).get('test') and Path(test_path).name != 'conftest.py':
             out.setdefault(test_path, {'seed': test_path, 'chain': chain, 'label': label})
 
@@ -690,7 +730,8 @@ def _narrow_hub(graph: dict, files: dict, base: Path, path: str, added: set) -> 
     for importer in sorted(set(rev.get(path, []))):
         if Path(importer).name == 'conftest.py':
             return {}, (f'conftest {_relative(importer, base)} imports the hub {addr}: '
-                        f'its fixtures load for every test, full run')
+                        f'its fixtures load for every test, full run',
+                        _scope_of(_relative(importer, base), has_member))
         if files[importer]['test']:
             take(importer, [path, importer], f'additive change to hub {addr}: a test imports it')
         else:
@@ -732,12 +773,17 @@ def _reverse_closure(graph: dict, seed: str) -> set:
     return seen
 
 
-def _walk_back(graph: dict, seeds: dict, hard_only=False) -> dict:
+def _walk_back(graph: dict, seeds: dict, hard_only=False, member='') -> dict:
     """BFS over the reverse edges from every seed; each node keeps its shortest chain.
 
     `hard_only` follows real imports (module-level and lazy) alone: a conftest reached
     through a soft string reference (a cache-reset name) does not change its behaviour,
     a conftest reached through an import chain does — every test loads it.
+
+    `member` (the monorepo's tools dir, with a trailing separator) ends a chain that
+    started inside the member at the member border: the tools never import the core, so
+    a tools change reaching a core file means a core module merely reads the tools —
+    that run is the tools suite's own business, and core tests never run for it.
     """
     rev = {}
     for edge in graph['edges']:
@@ -750,12 +796,54 @@ def _walk_back(graph: dict, seeds: dict, hard_only=False) -> dict:
     while queue:
         node = queue.popleft()
         info = visited[node]
+        inside = bool(member) and info['seed'].startswith(member)
         for parent in rev.get(node, []):
-            if parent not in visited:
+            if parent not in visited and (not inside or parent.startswith(member)):
                 visited[parent] = {'seed': info['seed'], 'chain': info['chain'] + [parent],
                                    'label': info['label']}
                 queue.append(parent)
     return visited
+
+
+def _scope_of(rel: str, has_member: bool) -> str:
+    """The package scope of a root-relative changed path: 'core', 'tools' or 'both'.
+
+    Search: two package test scoping, monorepo change belongs to which suite.
+
+    Everything under `clacoto-tools/` is the tools package; a single file at the checkout
+    root (the conftest, a config, a requirements list, the lock) is read by both suites;
+    the rest — `src/`, `tests/`, `hooks/`, `scripts/` — is core. Without a member dir the
+    tree is one package and every path answers 'core'.
+    """
+    parts = PurePosixPath(rel).parts
+    if not parts or not has_member:
+        return 'core'
+    if parts[0] == CODE_DEPS_TESTS_TOOLS_DIR:
+        return 'tools'
+    if len(parts) == 1:
+        return 'both'
+    return 'core'
+
+
+def _merge_scopes(scopes) -> str:
+    """What the suites are when you combine per-file scopes: core + tools is both."""
+    got = {one or 'core' for one in scopes}
+    if not got or got == {'core'}:
+        return 'core'
+    if 'both' in got or got == {'core', 'tools'}:
+        return 'both'
+    return 'tools'
+
+
+def _full(reasons: list, reason_scopes: dict, changed: list, modules: int,
+          test_files: int, base: str, has_member: bool) -> dict:
+    """The FULL answer with the scope its reasons add up to."""
+    scope = (_merge_scopes(reason_scopes.get(one, 'core') for one in reasons)
+             if has_member else 'core')
+    return {'mode': CODE_DEPS_TESTS_FULL, 'full': True, 'reasons': reasons,
+            'tests': [], 'why': {}, 'chains': {}, 'changed': changed,
+            'modules': modules, 'test_files': test_files, 'base': base, 'affected': 0,
+            'scope': scope}
 
 
 def _relative(path: str, base: Path) -> str:

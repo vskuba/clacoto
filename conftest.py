@@ -56,6 +56,11 @@ if _SRC not in sys.path:
 for _floor in (str(Path(_HERE) / 'scripts'), str(Path(_HERE) / 'hooks')):
     if _floor not in sys.path:
         sys.path.insert(0, _floor)
+# The monorepo's workspace member goes in front too: the suite tests the checkout's own
+# tools, not a copy the interpreter happens to carry from an earlier install.
+_TOOLS = str(Path(_HERE) / 'clacoto-tools')
+if os.path.isdir(_TOOLS) and _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
 # The tools bootstrap may be installed while this checkout owns the base floors and core.
 os.environ.setdefault('CLACOTO_PATH_ROOT', _HERE)
 

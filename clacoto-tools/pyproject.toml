@@ -1,0 +1,107 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clacoto-tools"
+version = "1.0.0"
+description = "Universal tools layer for the Clacoto core: a core-free Python library"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "Pillow>=11",
+    "numpy>=2.1",
+    "cryptography>=44",
+    "pycryptodome>=3.21",
+]
+
+[project.optional-dependencies]
+tools = [
+    "pypdf>=6.17",
+    "pypdfium2>=5.13",
+    "fonttools>=4.64",
+    "httpx>=0.28",
+    "requests>=2.32",
+    "beautifulsoup4>=4.13",
+    "markdown>=3.10",
+    "python-dotenv>=1.0",
+    "PyMySQL>=1.1",
+    "aiomysql>=0.2",
+    "yoyo-migrations>=9.0",
+    "sqlparse>=0.5",
+    "redis>=5.0",
+    "rq>=2.0",
+    "qdrant-client>=1.12",
+    "pydantic>=2.10",
+    "pydantic-ai>=1.80",
+    "mcp>=1.0",
+    "fastapi>=0.115",
+    "starlette>=0.40",
+    "uvicorn>=0.30",
+    "websockets>=14",
+    "python-json-logger>=3.0",
+    "playwright>=1.49",
+    "opencv-python-headless>=4.10",
+    "Telethon>=1.38",
+    "deep-translator>=1.11",
+    "SpeechRecognition>=3.10",
+    "psutil>=6.0",
+    "bcrypt>=4.2",
+    "PyYAML>=6.0",
+    "pytest>=8.3",
+    "pytest-xdist>=3.6",
+    "tree-sitter>=0.25",
+    "tree-sitter-language-pack>=1.0",
+]
+doc = [
+    "pypdf>=6.17",
+    "pypdfium2>=5.13",
+    "fonttools>=4.64",
+]
+vision = [
+    "pydantic-ai>=1.80",
+    "insightface>=1.0",
+    "onnxruntime>=1.20",
+    "opencv-python-headless>=4.10",
+]
+rerank = [
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+]
+
+[project.entry-points."clacoto.collections"]
+clacoto-tools = "clacoto_tools"
+
+[project.entry-points.pytest11]
+"clacoto_tools.tests_.tests_isolation" = "clacoto_tools.tests_.tests_isolation"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["clacoto_tools*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+clacoto_tools = [
+    "**/*.json",
+    "**/*.txt",
+    "**/*.mjs",
+    "**/*.html",
+    "**/*.tmpl",
+    "**/*.php",
+]
+
+[tool.pytest.ini_options]
+consider_namespace_packages = true
+# pytest 9 rewrites every module of a distribution package that ships a pytest11 plugin;
+# runpy.run_module() then sees AssertionRewritingHook, which has no get_code(). The suite does
+# not depend on assertion rewriting, so plain assertions keep the CLI tests intact.
+addopts = "--assert=plain -p no:logfire -p no:pytest_logfire"
+markers = [
+    "e2e: heavy end-to-end packaging checks",
+    "clacoto_bench: measured heavy benches (opt in with -m clacoto_bench or CLACOTO_TESTS_BENCH=1)",
+    "clacoto_real_env: a test that needs the real environment instead of the isolated one",
+]
