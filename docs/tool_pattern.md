@@ -43,6 +43,7 @@ touches the name itself — which is what "rename it when you edit it" means for
 """Take notes into the book — notes of a work session, one file per day.
 
 Search: take a note, note a session, note book append, work log line
+Documentation: note_book
 
 CLI:
 
@@ -83,6 +84,10 @@ if __name__ == '__main__':
 * The `Search:` line is required **twice**: in the module docstring and in every public function
   docstring, in both trees (the form — 3–8 English phrases, `english_style.md` §3). A misspelled
   marker (`Searh:`) is caught by `tool_catalog --typos`, not missed.
+* The `Documentation:` line is required **once**, in the module docstring, right after `Search:`:
+  the name of the page in `docs/tool/` that explains the tool, without folder and extension.
+  Several tools may name one page. A missing line, a page that does not exist and a page no tool
+  names are all errors — `rule/docs_pattern.md` § 4.
 * A runnable module parses its arguments with `argparse` (or the layer's `ToolArgumentParser`),
   and `_main(argv) -> int` returns the exit code — `--help` says what the flags do.
 * Names, comments and docstrings are Latin letters and English words (`code_rules.md` §1.2);
@@ -136,6 +141,7 @@ def _note_fixture() -> str:
 |------|-------|
 | `module_docstring` | no summary line telling what the module is about |
 | `search_line` | no `Search:` line — in the module docstring or a public function (a misspelled marker reports here too) |
+| `documentation_line` | no `Documentation:` line in the module docstring, or the page it names does not exist (not built yet) |
 | `cyrillic` | Cyrillic letters where English belongs (§1.2) |
 | `folder_word` | the file name continues no word of any folder above it |
 | `function_prefix` | a public function does not start with the file's namespace |
