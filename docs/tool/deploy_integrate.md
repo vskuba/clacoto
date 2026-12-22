@@ -265,7 +265,7 @@ fell and which registrations were pruned.
 page          cb4fa868
 deploy_baseland f24b3bc1
 deploy_dependent 58a07ebc
-deploy_integrate 19440f36
+deploy_integrate 0735c27c
 deploy_plugin_cache 82edb14b
 deploy_profile 70aed0b6
 deploy_regen  d66ad1c7

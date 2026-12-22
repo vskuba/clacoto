@@ -212,7 +212,7 @@ DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 # e-mail leaving the machine), `commits` (the author's identity on a public repo), `js` (a page
 # module that does not parse), `migrations`/`collate` (the database will not come up), `lock`
 # (dependencies moved out of the lock), `plugin` (the repo's own manifest wiring), `smoke` and
-# `pages` (the repo's own entry points and templates, self-scoping), `dead`/`keys`/`memory`
+# `pages` (the repo's own entry points and templates, self-scoping), `dead`/`keys`
 # (advisory `look` rows about the change itself).
 #
 # ⚠ `cyrillic` belongs to the conventions, not to the universal set: the rule it holds — names

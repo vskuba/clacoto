@@ -159,6 +159,36 @@ def test_run_until_merge_and_idempotent_repeat(tmp_path):
     assert gh.log == []                                # a repeat does nothing
 
 
+def test_repeat_after_the_merged_branch_is_deleted_does_nothing():
+    """A repeat run creates the branch and the PR again once the merged branch is deleted."""
+    gh = FakeGithub()
+    flow = _flow(gh)
+    gh.heads[('/r/orders', 'heads/master')] = 'm' * 40
+    gh.prs[('/r/orders', 'SHOP-1', 'master')] = {'number': 7, 'state': 'merged'}
+    assert flow.services_for('SHOP-1') == ['orders']
+    steps = flow.run('SHOP-1', until='merge', apply=True)
+    assert gh.log == [] and all(s.done for s in steps)
+
+
+def test_new_commits_after_a_merged_pr_are_not_merged_yet():
+    """An earlier merged PR passes for the merge of a branch that has new commits."""
+    gh = FakeGithub()
+    flow = _flow(gh)
+    gh.heads[('/r/orders', 'heads/master')] = 'm' * 40
+    gh.branches[('/r/orders', 'SHOP-1')] = 'n' * 40
+    gh.prs[('/r/orders', 'SHOP-1', 'master')] = {'number': 7, 'state': 'merged'}
+    merge = [s for s in flow.status('SHOP-1', ('orders',)) if s.step == 'merge'][0]
+    assert not merge.done
+
+
+@pytest.mark.parametrize('answer, state', [('OPEN', 'open'), ('MERGED', 'merged'), ('CLOSED', '')])
+def test_pr_state_reads_the_upper_case_answer_of_gh(monkeypatch, answer, state):
+    """The upper-case state of gh reads as no PR at all."""
+    monkeypatch.setattr(release_module, '_project_release_gh',
+                        lambda repo, *argv: '[{"number": 7, "state": "%s"}]' % answer)
+    assert GithubOps().pr_state('/r/orders', 'SHOP-1', 'master') == state
+
+
 def test_run_stops_on_pending_checks():
     gh = FakeGithub()
     flow = _flow(gh)

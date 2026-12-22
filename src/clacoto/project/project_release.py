@@ -9,7 +9,7 @@ outward: create a branch by the task key, open a PR, wait for green checks, merg
 deploy to an environment, make sure it lives. The git/GitHub mechanics here is shared (branches,
 PRs, checks, tags — through `commit_`/`circleci_`/`config_root_git`), while only the project knows the
 meaning of the `deploy` and `verify` steps: it declares the flow in
-`.clacoto/clacoto_/clacoto_release.py` (`clacoto_release_flow()`).
+`.clacoto/tools/clacoto_/clacoto_release.py` (`clacoto_release_flow()`).
 
     cct project_.project_release plan SHOP-42
     cct project_.project_release status SHOP-42 --env stage
@@ -105,7 +105,7 @@ class GithubOps:
         rows = _project_release_gh(repo, 'pr', 'list', '--head', head, '--base', base,
                                    '--state', 'all', '--json', 'number,state')
         for row in json.loads(rows or '[]'):
-            return {'open': 'open', 'merged': 'merged'}.get(row.get('state', ''), '')
+            return {'open': 'open', 'merged': 'merged'}.get(str(row.get('state', '')).lower(), '')
         return ''
 
     def pr_merge(self, repo: str, number) -> None:
@@ -204,7 +204,8 @@ class ReleaseFlow:
             return [project_service(self.services, one)['name'] for one in services]
         branch = self.branch_name(task)
         alive = [name for name, _ in self.services.services.items()
-                 if self.github.branch_sha(self.repo_of(name), branch)]
+                 if self.github.branch_sha(self.repo_of(name), branch)
+                 or self.github.pr_state(self.repo_of(name), branch, self.base_branch) == 'merged']
         return alive or list(self.services.services)
 
     def plan(self, task: str, services=(), env: str = '') -> list:
@@ -224,7 +225,12 @@ class ReleaseFlow:
         for step in steps:
             repo = self.repo_of(step.service)
             sha = self.github.branch_sha(repo, branch)
-            if step.step == 'branch':
+            if step.step in ('branch', 'pr', 'checks', 'merge') and not sha and \
+                    self.github.pr_state(repo, branch, self.base_branch) == 'merged':
+                # the branch was deleted after its merge: everything up to the merge is behind,
+                # a repeat must not create the branch and the PR again
+                step.done, step.detail = True, 'merged'
+            elif step.step == 'branch':
                 step.done, step.detail = bool(sha), sha[:8]
             elif step.step == 'pr':
                 state = self.github.pr_state(repo, branch, self.base_branch)
@@ -232,8 +238,8 @@ class ReleaseFlow:
             elif step.step == 'checks':
                 step.done = bool(sha) and self.github.checks_pass(repo, sha)
             elif step.step == 'merge':
-                # merged = the branch head is reachable from the base head; the branch was deleted
-                # after the merge — the step is closed through the PR 'merged' all the same
+                # merged = the branch head is reachable from the base head: a live branch with new
+                # commits after an earlier merged PR is not merged yet
                 step.done = bool(sha) and self.github.contains(
                     repo, f'origin/{self.base_branch}', sha)
                 step.detail = 'merged' if step.done else ''
@@ -410,7 +416,7 @@ def project_release_text(steps: list, task: str, dry: bool) -> str:
 
 def project_release_flow(root: str = '.'):
     """
-    The release flow of the project from `.clacoto/clacoto_/clacoto_release.py`; none — None.
+    The release flow of the project from `.clacoto/tools/clacoto_/clacoto_release.py`; none — None.
 
     Search: release flow from the declaration file, read how this project releases, where the release steps are declared
 
