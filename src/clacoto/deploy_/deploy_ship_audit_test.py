@@ -78,6 +78,21 @@ def test_audit_is_read_only_and_reports_rules_with_evidence(tmp_path):
     text = ds._ship_audit_format(audit)
     assert 'release audit' in text and 'one_runtime_environment' in text
 
+
+def test_audit_before_the_first_release_list_reports_rules(tmp_path):
+    """The active environment is older than release lists: the audit still gives every rule a row."""
+    repo, _remote = _make_repo(tmp_path)
+    data = tmp_path / 'data'
+    (data / 'venvs' / '0.1.0@old').mkdir(parents=True)
+    (data / 'venvs' / 'current').symlink_to('0.1.0@old')
+    audit = ds.deploy_ship_audit(repo, data_dir=str(data), claude_home=tmp_path / 'claude')
+
+    assert not audit['error']
+    rules = {one['rule']: one['status'] for one in audit['rules']}
+    assert set(rules) == set(ds._ship_audit_rule_names())
+    assert rules['release_list_and_journal'] == 'not_met'
+
+
 def test_audit_names_units_and_pinned_files_pointing_outside_venvs(tmp_path):
     """Audit names an outside environment when a unit or a pinned settings file points into it."""
     data = tmp_path / 'data'

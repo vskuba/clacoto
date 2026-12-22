@@ -331,8 +331,7 @@ def _ship_audit_interpreters(main, services):
             argv, cwd=main, env=deploy_profile_env(), timeout=10.0,
             display=shlex.join(argv))
         text = (done['out'] or '').strip()
-        match = re.search(
-            r'(?:path=|argv\[\]=\s*)([^\s;}\'"]*python[^\s;}\'"]*)', text)
+        match = re.search(r'(?:path=|argv\[\]=\s*)([^\s;}\'"]+)', text)   # python or a console script
         ok = done['rc'] == 0 and not done['timeout']
         out.append({
             'unit': f'{one.name}.service',
@@ -411,7 +410,7 @@ def _ship_audit_rules(main, data_dir, current, releases, services, interpreters,
     envs = _ship_audit_environments(data_dir)
     current = current or {}
     result = str(current.get('result') or '')
-    journal = current.get('journal') if isinstance(current, dict) else []
+    journal = current.get('journal') or []
     states = [str(one.get('result') or '') for one in journal if isinstance(one, dict)]
     has_current = bool(current)
     release_count = len(releases)
@@ -426,7 +425,7 @@ def _ship_audit_rules(main, data_dir, current, releases, services, interpreters,
                 for one in str(git_command_ask(main, 'tag', '--points-at', 'HEAD') or '').splitlines()
                 if one.strip()
             ]
-            tag = next((one for one in tags if one in (f'v{version}', version)), '')
+            tag = next((one for one in tags if one in (f'v{version}', f'clacoto-v{version}')), '')
         except Exception as bad:                     # noqa: BLE001 — audit reports, never crashes
             tag_error = str(bad) or type(bad).__name__
     interps = [one.get('interpreter') or '' for one in interpreters]
@@ -436,7 +435,7 @@ def _ship_audit_rules(main, data_dir, current, releases, services, interpreters,
         1 for _path, one in releases if str(one.get('result') or '') == 'rolled_back')
     rows = [
         row('one_runtime_environment',
-            'met' if envs['count'] == 1 and not envs.get('outside') else 'not_met',
+            'met' if versioned and not envs.get('outside') and not outside_refs else 'not_met',
             {'environments': envs, 'outside_references': list(outside_refs)}),
         row('worktree_never_writes', 'not_checked',
             {'reason': 'not observable statically'}),
