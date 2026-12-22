@@ -24,8 +24,11 @@ land bumps is the landed commits' business (`deploy_integrate` names them); a pl
 The bump cannot be forgotten: `deploy_integrate --land` runs `deploy_version_release` after
 the fast-forward — it bumps the PATCH in every declared place, regenerates the layer's
 generated docs (the About page renders the base version), commits the bump with the profile
-identity and tags the release **locally**. Nothing is pushed. `--no-bump` opts out; a landing
-that brought no commits does not bump; a repo that declares no version skips.
+identity and tags the release **locally**. Nothing is pushed. `--no-bump` opts out of the
+bump; a landing that brought no commits does not bump; a repo that declares no version skips.
+The tag is not the bump's alone: after every land, a declared version with no tag yet gets
+one on the landed commit (`deploy_version_tag_declared`), bump or not — a version raised by
+hand must not stay untagged.
 
     PYTHONPATH=src:. python -m clacoto.deploy_.deploy_version .            # what is declared
     PYTHONPATH=src:. python -m clacoto.deploy_.deploy_version . --bump     # edit only, no git
@@ -212,6 +215,55 @@ def deploy_version_release(repo, identity=None, python=None, packages=None) -> d
     res['tag'] = ', '.join(t for t in (one['tag'] for one in releases) if one.get('tagged'))
     if kept:
         res['error'] = '; '.join(kept)
+    res['ok'] = True
+    return res
+
+
+def deploy_version_tag_declared(repo, identity=None) -> dict:
+    """Tag every declared version that has no tag yet, on the current HEAD.
+
+    Search: tag declared version, missing release tag, tag hand-raised version.
+
+    Args:
+        repo: the repository to tag (the main checkout, just landed).
+        identity: `{'name', 'email'}` for the annotated tag; None — the repo's own
+            git identity.
+
+    Returns:
+        dict: `{'ok', 'skipped', 'tags', 'releases', 'error'}`. `tags` names the
+        tags made here (a package whose tag already exists is left alone, never
+        moved); `skipped` — nothing full-semver is declared. A version raised by
+        hand (`--no-bump`) and a bumped one alike get their tag on the commit
+        they stand on; the push that follows sends it with the branch.
+    """
+    repo = Path(repo).resolve()
+    res = {'ok': False, 'skipped': False, 'tags': [], 'releases': [], 'error': ''}
+    packages = []
+    declared = deploy_version_read(repo)
+    version = declared['pyproject'] or declared['plugin']
+    if version and DEPLOY_VERSION_SEMVER.match(version):
+        packages.append(('core', version))
+    tools = _tools_declared(repo)
+    if tools and DEPLOY_VERSION_SEMVER.match(tools):
+        packages.append(('tools', tools))
+    if not packages:
+        res.update(ok=True, skipped=True,
+                   error='no full semver version declared — nothing to tag')
+        return res
+    env = _release_env(identity)
+    errors = []
+    for package, version in packages:
+        tag = _tag_name(repo, {'package': package, 'new': version})
+        if git_command_ask(repo, 'rev-parse', '--verify', f'refs/tags/{tag}'):
+            continue
+        rc, _, err = git_command_run(repo, 'tag', '-a', tag, '-m', f'release {tag}', env=env)
+        if rc != 0:
+            errors.append(f'git tag {tag} failed: {err.strip()}')
+            continue
+        res['tags'].append(tag)
+        res['releases'].append({'package': package, 'version': version,
+                                'tag': tag, 'tagged': True})
+    res['error'] = '; '.join(errors)
     res['ok'] = True
     return res
 

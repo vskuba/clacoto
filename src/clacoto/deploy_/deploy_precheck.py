@@ -27,6 +27,8 @@ every deploy, and it is needed exactly every time.
 |---------------|---------------------|--------------------------------------------|
 | `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `rule/code_latin.md` §1 rule |
 | `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/rule/pattern_tool.md`) |
+| `docs_lint`   | `docs_lint`         | a documentation page breaking the docs pattern — caught here, before the suite, not three minutes into it |
+| `pattern_lint` | `pattern_lint`     | a pattern-rule stop **new against the base** (plugin, skill, service, settings) — an old stop is debt, not a hold |
 | `debt`        | `code_lint` (`--full` counts) | a rule whose whole-repo debt **grew** since the base — the ratchet: paying debt is optional, adding it is not |
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias`       | `clacoto_alias`     | an alias site without a registry row, a row whose place is gone, the alias docs page drifted, a row past its `remove_after` |
@@ -70,8 +72,10 @@ how a gate gets bypassed and then switched off.
 
 What stays everywhere: `conflict` (a half-merged file), `private` (a secret or a machine name
 leaving), `commits` (the author's identity on a public repo), `js`, `migrations`, `collate`,
-`lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`. These judge the repository by its own
-artifacts, and most of them already skip themselves with a note where the files are absent.
+`lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint` and `pattern_lint` (self-scoping:
+the docs switch and the matched pattern files decide, with a note where there is nothing to hold).
+These judge the repository by its own artifacts, and most of them already skip themselves with a
+note where the files are absent.
 
 `project_.project.project_is_clacoto(root)` decides, and the repository's own
 `.clacoto/dsh.json` may overrule it with `"clacoto_conventions": false` or `true`. On a skipped
@@ -107,7 +111,10 @@ code too, the rule is the same.
 not run, rather than passing silently: "checked" and "could not check" are different.
 """
 import ast
+import concurrent.futures
+import hashlib
 import json
+import multiprocessing
 import os
 import re
 import shutil
@@ -115,6 +122,7 @@ import subprocess
 import sys
 import tempfile
 import warnings
+from collections import Counter
 
 from pathlib import Path
 
@@ -176,7 +184,10 @@ from clacoto.clacoto.clacoto_journal import clacoto_journal_append, clacoto_jour
 from clacoto.docs_.docs_blocks import (docs_blocks_drift, docs_blocks_layer_dir,
                                        docs_blocks_page_home_drift,
                                        docs_blocks_prose_numbers)
+from clacoto.docs_.docs_lint import DOCS_LINT_STOP, docs_lint, docs_lint_switch
 from clacoto.docs_.docs_paths import docs_paths_page
+import clacoto.pattern_.pattern_lint as pattern_lint_module
+from clacoto.pattern_.pattern_lint import pattern_lint_cards, pattern_lint_report
 from clacoto_tools.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from clacoto_tools.git_.git_commit import git_commit_ahead, git_commit_shape
 from clacoto_tools.git_.git_ref import (git_ref_branch, git_ref_default_branch,
@@ -234,6 +245,15 @@ DEPLOY_PRECHECK_CONVENTIONS = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs
 DEPLOY_PRECHECK_CONVENTIONS_NOTE = ('not a Clacoto project — conventions skipped '
                                     '(`.clacoto/dsh.json`: `"clacoto_conventions": true` to ask '
                                     'for them)')
+
+# The cheap lints run together: `lint`, `docs_lint` and `pattern_lint` are all
+# whole-tree static passes over the same checkout, so one waits for none of the
+# others — and none of them waits for the rest of the set either. They run in
+# separate processes, not threads: the lints are pure Python, and under the GIL
+# three threads are one slow thread. Their findings land together, in
+# `DEPLOY_PRECHECK_ORDER`, so one fix round covers every stop. `debt` reads the
+# same `code_lint` rows as `lint`, so it runs after `lint` lands.
+DEPLOY_PRECHECK_PARALLEL = ('lint', 'docs_lint', 'pattern_lint')
 
 # The memory headroom line: the last full suite peak above this share of the profile's
 # `MemoryMax` is a `look` — the wall is close, the run itself is not stopped.
@@ -342,7 +362,12 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False, base=None) -> list[
     ⚠ The order follows `DEPLOY_PRECHECK_ORDER`, not strictness: the output is read
     top to bottom, and one check should not be smeared across it in two places.
 
-    ⚠⚠ A check's own error does not crash the set: it becomes a `look` entry with
+    ⚠⚠ The cheap lints (`lint`, `docs_lint`, `pattern_lint`) run in parallel with
+    each other and with the rest of the set (`DEPLOY_PRECHECK_PARALLEL`): a stop in
+    one does not hide the others, so every finding lands in one run and one round
+    of fixes covers them all. The report still follows the declared order.
+
+    ⚠⚠ A check's own error does not crash the set: it becomes a `stop` entry with
     the exception text. Otherwise one broken check would cancel all the others —
     right before a deploy, when the set is needed.
     """
@@ -381,12 +406,35 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False, base=None) -> list[
         # They have nothing to do with findings: fixing them is not the job of a pre-deploy check.
         warnings.simplefilter('ignore', SyntaxWarning)
 
-        for name in want:
+        parallel = [one for one in want if one in DEPLOY_PRECHECK_PARALLEL]
+        if parallel:
+            # ⚠⚠ The cheap lints start first and run while the rest of the set
+            # runs; their rows are collected in `DEPLOY_PRECHECK_ORDER` below,
+            # so the report reads as if they had run one by one. `debt` waits
+            # for `lint` — it reads the same `code_lint` rows.
+            results = {}
             try:
-                found += _CHECKS[name](root_path, going)
-            except Exception as bad:  # noqa: BLE001 — see ⚠⚠ above
-                found.append({'check': name, 'level': DEPLOY_PRECHECK_LOOK,
-                              'where': '', 'what': f'check crashed: {bad}'})
+                with concurrent.futures.ProcessPoolExecutor(
+                        max_workers=len(parallel),
+                        mp_context=multiprocessing.get_context('fork')) as pool:
+                    futures = {one: pool.submit(_run_check, root_path, one, going)
+                               for one in parallel}
+                    for one in want:
+                        if one in parallel or (one == 'debt' and 'lint' in futures):
+                            continue
+                        results[one] = _run_check(root_path, one, going)
+                    for one in parallel:
+                        results[one] = futures[one].result()
+                    if 'debt' in want and 'debt' not in results:
+                        results['debt'] = _run_check(root_path, 'debt', going)
+            except Exception:                    # noqa: BLE001 — no fork, no pool: run them in place
+                for one in want:
+                    if one not in results:
+                        results[one] = _run_check(root_path, one, going)
+            found += [row for one in want for row in results[one]]
+        else:
+            for name in want:
+                found += _run_check(root_path, name, going)
     finally:
         _BASE_REF_ACTIVE = None
         _VISIBILITY_CACHE.clear()
@@ -431,6 +479,18 @@ def deploy_precheck_main() -> int:
     print(_report_with_base(text, found, chosen, sha))
 
     return 1 if deploy_precheck_stopped(found) else 0
+
+
+def _run_check(root_path: Path, name: str, going) -> list[dict]:
+    """One check's rows: an exception becomes a `stop` entry, never a lost set.
+
+    "Could not check" is not "checked": a crashed check holds the deploy like a finding does.
+    """
+    try:
+        return _CHECKS[name](root_path, going)
+    except Exception as bad:  # noqa: BLE001 — see the ⚠⚠ above `deploy_precheck`
+        return [{'check': name, 'level': DEPLOY_PRECHECK_STOP,
+                 'where': '', 'what': f'check crashed: {type(bad).__name__}: {bad}'}]
 
 
 def _default_base_ref(base: Path) -> str:
@@ -575,6 +635,121 @@ def _check_lint(base: Path, going) -> list[dict]:
              'where': f"{_short(base, one['file'])}:{one['line']}",
              'what': f"{one['kind']} [{one['name']}]: {one['what']}"}
             for one in _lint_rows(base, spots) if _going(base, one['file'], going)]
+
+
+def _check_docs_lint(base: Path, going) -> list[dict]:
+    """The documentation pattern (`docs_lint`): stops only, whole tree.
+
+    ⚠ Applicability is the repository's own: `docs_lint_switch` — every docs root has
+    only `readme.md` and the four folders. A repository that has not moved its docs
+    skips with a note; where it has, every stop holds the deploy, so a docs breakage
+    is caught here, before the suite runs, not three minutes into it.
+    """
+    if not docs_lint_switch(base):
+        return [_note('docs_lint', 'docs not moved — skipped')]
+    return [{'check': 'docs_lint', 'level': one['level'],
+             'where': f"{_short(base, one['file'])}:{one['line']}",
+             'what': f"{one['kind']}: {one['what']}"}
+            for one in docs_lint(base) if one.get('level') == DOCS_LINT_STOP]
+
+
+def _check_pattern_lint(base: Path, going) -> list[dict]:
+    """Pattern rules over the tree: only a stop new against the base holds the deploy.
+
+    ⚠ The base's own stops are debt, not a hold: a land is stopped by a finding new
+    against the base, never by an old one. Current and base trees are linted with the
+    same cards, in parallel; the base run is cached by tree hash like the debt ratchet.
+    The comparison is whole-tree, not by departing files, so an untracked new file
+    (outside `_changed`) owes the pattern too.
+    """
+    cards = pattern_lint_cards()
+    tree = _git_answer(base, 'rev-parse', '--verify', '--quiet',
+                       f'{_base_ref(base)}^{{tree}}')
+    if tree:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            now_future = pool.submit(pattern_lint_report, base, cards=cards)
+            before_future = pool.submit(_pattern_base_keys, base, tree, cards)
+            now = now_future.result()
+            base_keys = before_future.result()
+    else:
+        now = pattern_lint_report(base, cards=cards)
+        base_keys = None
+    if not now.get('files'):
+        return [_note('pattern_lint', 'no pattern files — skipped')]
+    if base_keys is None:
+        return [_note('pattern_lint', f'base {_base_ref(base)} is not visible — the lint is silent')]
+    stops = [one for one in now['findings'] if one.get('level') == DEPLOY_PRECHECK_STOP]
+    counts = Counter((_pattern_rel(base, one['file']), one['kind']) for one in stops)
+    fresh = [one for one in stops
+             if counts[key := (_pattern_rel(base, one['file']), one['kind'])] > base_keys[key]]
+    return [{'check': 'pattern_lint', 'level': DEPLOY_PRECHECK_STOP,
+             'where': f"{_short(base, base / one['file'])}:{one['line']}",
+             'what': f"{one['kind']}: {one['what']}"} for one in fresh]
+
+
+def _pattern_base_keys(base: Path, tree: str, cards) -> Counter | None:
+    """How many stops each (`file`, `kind`) has in the base tree; None — nothing to unpack.
+
+    ⚠ The key omits line and `what` on purpose: an old finding keeps its identity
+    when lines move above it or its text names an absolute path that differs in
+    the extracted tree — a land is held by one more stop of a kind in a file, not by a shifted one.
+
+    Search: pattern lint stops of the base revision, cache pattern stops by tree hash.
+    """
+    cache = _pattern_cache_file(tree)
+    try:
+        if cache.is_file():
+            return Counter(tuple(one) for one in json.loads(cache.read_text(encoding='utf-8')))
+    except (OSError, ValueError, TypeError):
+        pass                             # a cache is a cache — a broken one just recomputes
+    with tempfile.TemporaryDirectory(prefix='clacoto-pattern-') as tmp:
+        try:
+            unpacked = subprocess.run(['git', '-C', str(base), 'archive', '--format=tar', tree],
+                                      capture_output=True, check=False)
+            if unpacked.returncode != 0:
+                return None
+            extracted = subprocess.run(['tar', '-x', '-C', tmp, '-f', '-'],
+                                       input=unpacked.stdout, capture_output=True, check=False)
+            if extracted.returncode != 0:
+                return None
+            report = pattern_lint_report(tmp, cards=cards)
+        except OSError:
+            return None
+    keys = Counter((_pattern_rel(Path(tmp), one['file']), one['kind'])
+                   for one in report['findings'] if one.get('level') == DEPLOY_PRECHECK_STOP)
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(sorted(keys.elements()), ensure_ascii=False), encoding='utf-8')
+        for old in sorted(cache.parent.glob('*.json'),
+                          key=lambda one: one.stat().st_mtime, reverse=True)[20:]:
+            old.unlink(missing_ok=True)  # a bounded cache: the newest trees, the rest is dust
+    except OSError:
+        pass
+    return keys
+
+
+def _pattern_rel(root: Path, path) -> str:
+    """A pattern finding's file as a path under `root` — `pattern_lint_report`
+    names files absolutely when the root is a Path, relatively for `.`."""
+    try:
+        return os.path.relpath(str(path), str(root))
+    except ValueError:               # a foreign drive (Windows) — the absolute path stands
+        return str(path)
+
+
+def _pattern_cache_file(tree: str) -> Path:
+    """The cache slot of one base tree under one set of rules.
+
+    The rules are part of the key: a new rule must be counted on the base too, or its old
+    stops would look new. The home is re-read at call time, so a test with a temporary home
+    redirects the cache without re-import.
+    """
+    rules = hashlib.sha256()
+    for one in sorted(Path(pattern_lint_module.__file__).parent.glob('pattern_*.py')):
+        if not one.stem.endswith('_test'):
+            rules.update(one.read_bytes())
+    name = f'{tree}-{rules.hexdigest()[:16]}.json'
+    return Path.home() / '.cache' / 'clacoto' / 'lint_pattern' / name
 
 
 def _check_debt(base: Path, going) -> list[dict]:
@@ -2177,7 +2352,8 @@ def _memory_limit_mib(command: str) -> float:
 
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
-_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'debt': _check_debt,
+_CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'docs_lint': _check_docs_lint,
+           'pattern_lint': _check_pattern_lint, 'debt': _check_debt,
            'env': _check_env,
            'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,
            'api': _check_api,

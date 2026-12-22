@@ -37,7 +37,7 @@ worktree, runs the steps (§ 4–7) and merges the result; nothing of it touches
 | `downstream` | only with a `downstream` list in the profile: the suites of the named repositories run against the candidate build (`tool/deploy_matrix.md`); no list — a `skip` row | the first red suite stops the run, with its log saved and the repository named |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run (§ 5) |
-| `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant; for the workspace member also its `__version__` and the floors in the core's `requirements*.txt`) and the generated docs regenerate; the bump commits with the profile identity (`release: <tag list>`) and tags **locally** — in the monorepo only the packages the landed commits touched, each under its own prefixed tag (`clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z`), so a tools-only landing spends no core version; `--no-bump` opts out, a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
+| `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant; for the workspace member also its `__version__` and the floors in the core's `requirements*.txt`) and the generated docs regenerate; the bump commits with the profile identity (`release: <tag list>`) and tags **locally** — in the monorepo only the packages the landed commits touched, each under its own prefixed tag (`clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z`), so a tools-only landing spends no core version; `--no-bump` opts out of the bump, not of the tag — a declared version with no tag yet gets one on the landed commit, bump or not; a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
 | `gc` | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory, and plugin cache copies nobody uses (§ 7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
 
 The answer is a short table — step, result, time — and the new HEAD on success. The header
@@ -265,14 +265,14 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          35c42250
+page          81955cd7
 deploy_baseland e440ac00
 deploy_dependent 58a07ebc
-deploy_integrate da4ad202
+deploy_integrate ca506af9
 deploy_plugin_cache 82edb14b
 deploy_profile 70aed0b6
 deploy_regen  d66ad1c7
 deploy_report d898878e
-deploy_version 894b3ba0
+deploy_version 6acea8b0
 deploy_workdirs 4396bdad
 -->

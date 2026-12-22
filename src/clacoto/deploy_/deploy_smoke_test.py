@@ -78,6 +78,56 @@ def test_clean_env_drops_the_pytest_marker_and_keeps_the_model_guard(monkeypatch
     assert env[CLACOTO_TESTS_NO_REAL_MODEL_ENV] == '1'
 
 
+def test_clean_env_sets_the_model_guard_for_an_outside_smoke(monkeypatch):
+    """A caller with no guard — an outside smoke, not a suite — still gets one:
+    every probe carries `CLACOTO_TESTS_NO_REAL_MODEL=1`, so the shared encoder
+    is never spawned from a smoke folder that will be deleted."""
+    from clacoto_tools.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV
+    monkeypatch.delenv(CLACOTO_TESTS_NO_REAL_MODEL_ENV, raising=False)
+    env = deploy_smoke_env_clean({'PYTHONPATH': '/fresh'})
+    assert env[CLACOTO_TESTS_NO_REAL_MODEL_ENV] == '1'
+    assert deploy_smoke_env_clean({CLACOTO_TESTS_NO_REAL_MODEL_ENV: ''})[CLACOTO_TESTS_NO_REAL_MODEL_ENV] == '1'
+
+
+def test_smoke_run_leaves_no_child_process(tmp_path, monkeypatch):
+    """A smoke run leaves no detached child behind: the probe script spawns one
+    only when the model guard is off, so a caller without a guard still leaves
+    the tree as it found it (the guard is set by `deploy_smoke_env_clean`)."""
+    import clacoto.deploy_.deploy_smoke as ds
+    from clacoto_tools.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV
+    monkeypatch.delenv(CLACOTO_TESTS_NO_REAL_MODEL_ENV, raising=False)
+    pidfile = tmp_path / 'child.pid'
+
+    def probe(base, tmp, timeout):
+        script = tmp / 'spawn_if_unguarded.py'
+        script.write_text(
+            'import subprocess, sys\n'
+            'from pathlib import Path\n'
+            'from clacoto_tools.tests_.tests_model_guard import clacoto_model_guard_active\n'
+            'if not clacoto_model_guard_active():\n'
+            "    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],\n"
+            '                             start_new_session=True)\n'
+            '    Path(sys.argv[1]).write_text(str(child.pid))\n', encoding='utf-8')
+        env = deploy_smoke_env_clean(
+            {'PYTHONPATH': f'{REPO}/src:{REPO}:{REPO}/clacoto-tools'})
+        deploy_smoke_probe('fake_child', [sys.executable, str(script), str(pidfile)],
+                           tmp, env=env, timeout=timeout)
+        return []
+
+    monkeypatch.setattr(ds, '_DEPLOY_SMOKE_PROBES', (probe,))
+    monkeypatch.setattr(ds, '_deploy_smoke_is_layer', lambda base: True)
+    monkeypatch.setattr(ds, 'deploy_smoke_applies', lambda base: True)
+    try:
+        assert deploy_smoke(str(tmp_path)) == []
+        assert not pidfile.exists(), 'the smoke left a detached child process behind'
+    finally:
+        if pidfile.exists():                       # an old guard would leave one: reap it
+            try:
+                os.kill(int(pidfile.read_text()), 15)
+            except (OSError, ValueError):
+                pass
+
+
 def test_clean_env_marks_probe_and_drops_every_session_name(monkeypatch, tmp_path):
     """The probe env sets `CLACOTO_USAGE_PROBE=1` and drops every session-id name the reader uses, so a
     child under it reads no session and is a probe — the smoke searches are not attributed to the human."""

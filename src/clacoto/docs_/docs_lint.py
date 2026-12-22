@@ -14,9 +14,9 @@ is called from here.
 
 The repository switch is not a setting: `docs_lint_switch(repo)` is true only when every
 docs root (`docs/` and, when present, `clacoto-tools/docs/`) holds nothing but `readme.md`
-and the four folders `guide`, `rule`, `tool`, `reference`. The lint is checked by the tests,
-not by a deploy precheck or hook: while the switch is off it reports the counts and never
-stops; when the switch is on the test run checks the whole tree and stops on `stop` findings.
+and the four folders `guide`, `rule`, `tool`, `reference`. The lint is checked by the tests and by the deploy precheck's `docs_lint` check, not by a
+hook: while the switch is off it reports the counts and never stops; when the switch is on
+the test run and the precheck check the whole tree and stop on `stop` findings.
 
 Page exceptions are `<!-- pattern_lint: allow <rule> — <why> -->` markers (the older
 `docs_lint:` spelling is accepted too). A marker with no

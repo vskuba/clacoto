@@ -18,6 +18,8 @@ parentheses is the one answered with `look`. "By find type" — the tool decides
 |----------|-----|-----------|----------------------------|
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `rule/code_latin.md` § 1; a foreign key is marked `# cyrillic-key: reason` |
 | `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`rule/pattern_tool.md`) |
+| `docs_lint` | `docs_lint` | stop (docs not moved — a note) | a documentation page breaking the docs pattern, caught before the suite runs (`tool/docs_lint.md`) |
+| `pattern_lint` | `pattern_lint` | stop (no pattern files / no base — a note) | a pattern-rule stop new against the base — an old stop is debt, never a hold; stops are counted per file and kind, so one more of the same kind is new (`rule/pattern.md`) |
 | `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool/code_lint.md`) |
 | `env` | `config_env` | stop (no registry page — a note) | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias` | `clacoto_alias` | stop (no registry page — a note) | an alias site without a registry row, a row whose place is gone, the alias page drifted, a row past its `remove_after` |

@@ -20,8 +20,8 @@ environment and a timeout.
 
 Every probe is a subprocess with a timeout, from a fresh temp dir under a `/tmp`-like `TMPDIR`,
 with a clean environment (`PYTHONPATH`, `PYTEST_CURRENT_TEST`, `CLACOTO_*` and the session-id
-names dropped, the test model guard kept when the caller has it, the probe mark
-`CLACOTO_USAGE_PROBE=1` set — a probe sets what it needs itself and is not attributed to the
+names dropped, the test model guard always set to `1` (a probe never spawns the shared
+encoder), the probe mark `CLACOTO_USAGE_PROBE=1` set — a probe sets what it needs itself and is not attributed to the
 human's session), inside a total budget of 120 seconds:
 
 | Probe                | What it pins                                                          |
@@ -163,8 +163,10 @@ def deploy_smoke_env_clean(extra=None) -> dict:
     `PYTEST_CURRENT_TEST` is dropped so a probe is an outside caller, not a test process: the tool
     catalog reaches its disk cache under the suite's temporary home instead of rebuilding the layer
     inventory on every probe. The test model guard (`CLACOTO_TESTS_NO_REAL_MODEL`) is the one
-    `CLACOTO_*` name restored: a suite probe must never spawn the real encoder daemon or load a
-    model; an outside caller has no guard to restore.
+    `CLACOTO_*` name always set, to `1`: a probe must never spawn the real encoder daemon or
+    load a model, suite or not — an outside caller has no guard of its own, and a smoke that
+    inherits none used to leave a detached `--serve` behind for hours, serving the real
+    machine from a worktree that no longer existed.
 
     Two things keep a probe's searches out of the human's journals, and both live here — the one
     place every probe builds its env:
@@ -180,15 +182,13 @@ def deploy_smoke_env_clean(extra=None) -> dict:
     from clacoto_tools.tests_.tests_model_guard import CLACOTO_TESTS_NO_REAL_MODEL_ENV  # noqa: PLC0415 — the guard's one name
     from clacoto.tool_.tool_usage import TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV  # noqa: PLC0415 — the names' one source
     session_names = set(TOOL_USAGE_SESSION_ENV)
-    guard = os.environ.get(CLACOTO_TESTS_NO_REAL_MODEL_ENV)
     env = {key: value for key, value in os.environ.items()
            if key not in DEPLOY_SMOKE_CLEAN_DROP_EXACT
            and not key.startswith(DEPLOY_SMOKE_CLEAN_DROP_PREFIX)
            and key not in session_names}
-    if guard is not None:
-        env[CLACOTO_TESTS_NO_REAL_MODEL_ENV] = guard
     env[TOOL_USAGE_PROBE_ENV] = '1'
     env.update(extra or {})
+    env[CLACOTO_TESTS_NO_REAL_MODEL_ENV] = '1'  # last, so an `extra` cannot drop it: no probe spawns the encoder
     return env
 
 

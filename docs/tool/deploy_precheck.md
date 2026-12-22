@@ -28,7 +28,7 @@ The checks are split in half by **whose rule they hold**, and the split is decid
 
 | Scope | Checks | Asked of |
 |-------|--------|----------|
-| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself |
+| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `pattern_lint` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself; `docs_lint` and `pattern_lint` self-scope (the docs switch and the matched pattern files decide) |
 | conventions | `cyrillic`, `lint`, `debt`, `env`, `alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `tools_face`, `instead`, `hooks`, `memory` (`DEPLOY_PRECHECK_CONVENTIONS`) | a repository **of the ecosystem** only: the layer's own checkout, or one with tools on the layer, the layer vendored, or `clacoto` among its dependencies |
 
 A standalone project — its own `pyproject.toml`, the layer named nowhere — is not forced to
@@ -51,7 +51,8 @@ predicate too: naming a check is asking a question, not requesting a scope.
 
 ## 3. ⚠⚠ Two severities, and the difference is material
 
-`stop` holds the deploy; `look` prints but does not hold; a **note** only says that a check had
+`stop` holds the deploy, and so does a check that crashed: could not check is not checked;
+`look` prints but does not hold; a **note** only says that a check had
 nothing to look at. Guesses are obliged to be `look`: `collate` searches by pattern, `pages`
 cannot know a page is hidden deliberately, `instead` returns candidates. A suite that holds on
 guesses gets switched off, and the real finds go with it.
@@ -194,11 +195,11 @@ Exit code 0 with no stops means the deploy is not held; the deploy gate runs the
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7adeeb13
+page          b312aa70
 deploy_conflict ef51b863  unverified
 deploy_hooks  cdfe317e  unverified
 deploy_lock   68ddc0d1  unverified
 deploy_plugin 52bdd5e3  unverified
-deploy_precheck 13a5b0da  unverified
-deploy_smoke  ada1c0a8  unverified
+deploy_precheck 75b84d54  unverified
+deploy_smoke  72040e55  unverified
 -->

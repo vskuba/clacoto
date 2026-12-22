@@ -274,8 +274,8 @@ def test_precheck_runs_only_wanted_checks(tmp_path, monkeypatch):
     assert called == ['keys'] and len(out) == 1
 
 
-def test_precheck_check_crash_becomes_a_note_not_a_cancel(tmp_path, monkeypatch):
-    """A check's own error — a `look` entry with the exception text; the rest keep going."""
+def test_precheck_check_crash_is_a_stop_and_the_rest_keep_going(tmp_path, monkeypatch):
+    """A check's own error — a `stop` with the exception text; the rest keep going."""
     def boom(base, going):
         raise RuntimeError('no node')
     monkeypatch.setitem(pc._CHECKS, 'js', boom)
@@ -285,8 +285,8 @@ def test_precheck_check_crash_becomes_a_note_not_a_cancel(tmp_path, monkeypatch)
 
     out = deploy_precheck(str(tmp_path), only=('js', 'keys'), whole=True)
     assert [one['check'] for one in out] == ['js', 'keys']
-    assert out[0]['level'] == DEPLOY_PRECHECK_LOOK
-    assert out[0]['what'].startswith('check crashed: no node')
+    assert out[0]['level'] == 'stop'
+    assert out[0]['what'] == 'check crashed: RuntimeError: no node'
 
 
 def test_precheck_unknown_check_name_selects_nothing(tmp_path):
@@ -342,6 +342,139 @@ def test_lint_check_reports_the_changed_file(tmp_path, monkeypatch):
     assert 'search_line' in found[0]['what']
 
     assert pc._check_lint(tmp_path, ['src/other.py']) == []
+
+
+def test_lint_checks_are_registered_and_ordered():
+    """`docs_lint` and `pattern_lint` sit right after `lint`: cheap lints first."""
+    assert pc.DEPLOY_PRECHECK_ORDER.index('docs_lint') \
+        == pc.DEPLOY_PRECHECK_ORDER.index('lint') + 1
+    assert pc.DEPLOY_PRECHECK_ORDER.index('pattern_lint') \
+        == pc.DEPLOY_PRECHECK_ORDER.index('docs_lint') + 1
+    assert pc._CHECKS['docs_lint'] is pc._check_docs_lint
+    assert pc._CHECKS['pattern_lint'] is pc._check_pattern_lint
+
+
+def test_docs_lint_check_skips_when_docs_not_moved(tmp_path):
+    """No docs switch — a note, not a finding: the check self-scopes."""
+    found = pc._check_docs_lint(tmp_path, [])
+    assert len(found) == 1 and found[0]['level'] == '' and 'skipped' in found[0]['what']
+
+
+def test_docs_lint_check_reports_stops_only(tmp_path, monkeypatch):
+    """Every docs_lint stop lands in the report; looks do not hold the deploy."""
+    page = tmp_path / 'docs' / 'rule' / 'broken.md'
+    page.parent.mkdir(parents=True)
+    page.write_text('', encoding='utf-8')
+    monkeypatch.setattr(pc, 'docs_lint_switch', lambda root: True)
+    monkeypatch.setattr(pc, 'docs_lint', lambda root: [
+        {'file': str(page), 'line': 1, 'kind': 'bad_title', 'level': 'stop',
+         'what': 'no title', 'hint': ''},
+        {'file': str(page), 'line': 2, 'kind': 'soft', 'level': 'look',
+         'what': 'a guess', 'hint': ''}])
+
+    found = pc._check_docs_lint(tmp_path, [])
+
+    assert len(found) == 1 and found[0]['check'] == 'docs_lint' and found[0]['level'] == 'stop'
+    assert found[0]['where'] == 'docs/rule/broken.md:1'
+    assert 'bad_title' in found[0]['what']
+
+
+def test_pattern_lint_check_skips_without_pattern_files(tmp_path):
+    """A tree with no pattern files — a note, not a finding and not a crash."""
+    found = pc._check_pattern_lint(tmp_path, [])
+    assert len(found) == 1 and found[0]['level'] == '' and 'skipped' in found[0]['what']
+
+
+def test_pattern_lint_reports_only_a_new_stop(tmp_path):
+    """An old stop (the base's plugin manifest) never holds the land; a stop new
+    against the base — a pattern page with no check — does."""
+    repo = tmp_path / 'repo'
+    manifest = repo / '.claude-plugin' / 'plugin.json'
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"name": "demo", "version": "0.0.0"}', encoding='utf-8')
+    _git(repo, 'init', '-q')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base with an old pattern stop')
+
+    found = deploy_precheck(repo, only=('pattern_lint',), base='main')
+    stops = [one for one in found if one['level'] == 'stop']
+    assert stops == [], found                       # the base's own stop is debt
+
+    page = repo / 'docs' / 'rule' / 'pattern_demo.md'
+    page.parent.mkdir(parents=True)
+    page.write_text('# Demo pattern\n', encoding='utf-8')
+
+    found = deploy_precheck(repo, only=('pattern_lint',), base='main')
+    stops = [one for one in found if one['level'] == 'stop']
+    assert any('pattern_pair' in one['what'] and 'pattern_demo.md' in one['where']
+               for one in stops), stops
+    assert not any('plugin.json' in one['where'] for one in stops), stops
+
+
+def test_pattern_lint_counts_a_second_stop_of_the_same_kind(tmp_path, monkeypatch):
+    """One more stop of a kind the file already had is new, and holds the land."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'page.md').write_text('bad\n', encoding='utf-8')
+    _git(repo, 'init', '-q')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base with one stop')
+
+    def report(root, cards=None):
+        lines = (Path(root) / 'page.md').read_text(encoding='utf-8').splitlines()
+        rows = [{'file': str(Path(root) / 'page.md'), 'line': at, 'kind': 'demo', 'what': one,
+                 'level': 'stop'} for at, one in enumerate(lines, 1) if one == 'bad']
+        return {'files': 1, 'findings': rows}
+    monkeypatch.setattr(pc, 'pattern_lint_report', report)
+
+    assert deploy_precheck(repo, only=('pattern_lint',), base='main') == []
+    (repo / 'page.md').write_text('moved\nbad\n', encoding='utf-8')
+    assert deploy_precheck(repo, only=('pattern_lint',), base='main') == []
+    (repo / 'page.md').write_text('bad\nbad\n', encoding='utf-8')
+    found = deploy_precheck(repo, only=('pattern_lint',), base='main')
+    assert [one['level'] for one in found] == ['stop', 'stop'], found
+
+
+def test_pattern_base_cache_follows_the_rules(tmp_path, monkeypatch):
+    """A changed pattern rule gives the base another cache slot, so it is counted again."""
+    rules = tmp_path / 'pattern_'
+    rules.mkdir()
+    (rules / 'pattern_lint.py').write_text('one = 1\n', encoding='utf-8')
+    monkeypatch.setattr(pc.pattern_lint_module, '__file__', str(rules / 'pattern_lint.py'))
+    before = pc._pattern_cache_file('tree')
+    assert pc._pattern_cache_file('tree') == before
+    (rules / 'pattern_new.py').write_text('PATTERN = {}\n', encoding='utf-8')
+    assert pc._pattern_cache_file('tree') != before
+
+
+def test_lint_checks_run_in_parallel_and_all_findings_land(tmp_path, monkeypatch):
+    """The cheap lints run together, in separate processes: each records its own
+    pid, so a sequential run would show one pid — and every stop lands in one
+    report, in `DEPLOY_PRECHECK_ORDER`."""
+    seen = tmp_path / 'pids.txt'
+
+    def make(name):
+        def check(base, going):
+            with seen.open('a', encoding='utf-8') as handle:
+                handle.write(f'{name} {os.getpid()}\n')
+            return [{'check': name, 'level': 'stop', 'where': f'{name}.py:1',
+                     'what': f'{name} first stop'},
+                    {'check': name, 'level': 'stop', 'where': f'{name}.py:2',
+                     'what': f'{name} second stop'}]
+        return check
+
+    for name in ('lint', 'docs_lint', 'pattern_lint'):
+        monkeypatch.setitem(pc._CHECKS, name, make(name))
+
+    found = deploy_precheck(tmp_path, only=('lint', 'docs_lint', 'pattern_lint'),
+                            whole=True)
+
+    assert [one['check'] for one in found] == ['lint', 'lint', 'docs_lint',
+                                               'docs_lint', 'pattern_lint',
+                                               'pattern_lint']
+    assert deploy_precheck_stopped(found) == 6
+    pids = {line.rsplit(' ', 1)[-1] for line in seen.read_text(encoding='utf-8').splitlines()}
+    assert len(pids) == 3, seen.read_text(encoding='utf-8')
 
 
 def test_lint_check_carries_test_profile_findings(tmp_path, monkeypatch):
@@ -1121,8 +1254,9 @@ def test_universal_checks_are_the_rest_of_the_order():
     named = set(pc.DEPLOY_PRECHECK_CONVENTIONS) | set(pc.DEPLOY_PRECHECK_NOTE_SECTIONS)
     universal = [one for one in pc.DEPLOY_PRECHECK_ORDER if one not in named]
 
-    assert universal == ['lock', 'js', 'migrations', 'collate', 'pages', 'dead', 'keys',
-                         'smoke', 'conflict', 'private', 'commits', 'plugin']
+    assert universal == ['docs_lint', 'pattern_lint', 'lock', 'js', 'migrations', 'collate',
+                         'pages', 'dead', 'keys', 'smoke', 'conflict', 'private', 'commits',
+                         'plugin']
     assert 'isolation' not in universal and 'private' in universal
 
 

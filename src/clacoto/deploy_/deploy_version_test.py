@@ -108,6 +108,27 @@ def test_release_without_a_declaration_skips(tmp_path):
     assert _git(repo, 'tag', '--list') == ''
 
 
+def test_tag_declared_tags_the_declared_version_on_head(tmp_path):
+    """A declared version with no tag gets one on HEAD, bump or not; an existing
+    tag is never moved, and a second call makes nothing new."""
+    repo = _versioned_repo(tmp_path)
+    got = dv.deploy_version_tag_declared(repo)
+    assert got['ok'] and got['tags'] == ['v0.1.0']
+    assert _git(repo, 'rev-parse', 'v0.1.0^{commit}') == _git(repo, 'rev-parse', 'HEAD')
+    again = dv.deploy_version_tag_declared(repo)
+    assert again['ok'] and again['tags'] == []
+
+
+def test_tag_declared_tags_every_package_of_a_monorepo(tmp_path):
+    """Both packages of the monorepo get their prefixed tag for the declared versions."""
+    repo = _monorepo(tmp_path)
+    got = dv.deploy_version_tag_declared(repo)
+    assert got['ok'], got['error']
+    assert sorted(got['tags']) == ['clacoto-tools-v1.0.0', 'clacoto-v0.1.0']
+    for tag in got['tags']:
+        assert _git(repo, 'rev-parse', f'{tag}^{{commit}}') == _git(repo, 'rev-parse', 'HEAD')
+
+
 def test_release_does_not_move_an_existing_tag(tmp_path):
     """An existing tag is never moved: the commit lands, the tag step notes it."""
     repo = _versioned_repo(tmp_path)

@@ -876,8 +876,9 @@ def test_land_bumps_the_patch_and_tags_locally(tmp_path):
     assert _git(repo, 'status', '--porcelain') == ''        # the bump is committed, tree clean
 
 
-def test_no_bump_skips_the_release(tmp_path):
-    """`--no-bump` opts out: the land succeeds, no bump commit, no tag."""
+def test_no_bump_skips_the_bump_but_tags_the_declared_version(tmp_path):
+    """`--no-bump` opts out of the bump, not of the tag: the land succeeds, no
+    bump commit, and the declared 0.1.0 gets its tag on the landed commit."""
     repo = _repo(tmp_path)
     _version_declarations(repo)
     _git(repo, 'checkout', '-qb', 'feature')
@@ -889,9 +890,52 @@ def test_no_bump_skips_the_release(tmp_path):
 
     assert res['ok'], res['error']
     bump = next(one for one in res['steps'] if one['step'] == 'bump')
-    assert bump['result'] == 'skip' and '--no-bump' in bump['detail']
-    assert _git(repo, 'tag', '--list') == ''
+    assert bump['result'] == 'ok' and '--no-bump' in bump['detail'] and 'v0.1.0' in bump['detail']
+    assert _git(repo, 'tag', '--list') == 'v0.1.0'
+    assert _git(repo, 'rev-parse', 'v0.1.0^{commit}') == res['head']
     assert _git(repo, 'log', '-1', '--format=%s') != 'release: v0.1.1'
+
+
+def test_no_bump_never_moves_an_existing_tag(tmp_path):
+    """A declared version that already has a tag keeps it where it stood."""
+    repo = _repo(tmp_path)
+    _version_declarations(repo)
+    _git(repo, 'tag', '-a', 'v0.1.0', '-m', 'release v0.1.0')
+    tagged = _git(repo, 'rev-parse', 'v0.1.0^{commit}')
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'a.py', 'one\n', 'to land')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, ['feature'], tmp_path, land=True, no_bump=True)
+
+    assert res['ok'], res['error']
+    assert _git(repo, 'rev-parse', 'v0.1.0^{commit}') == tagged
+    assert _git(repo, 'rev-parse', 'v0.1.0^{commit}') != res['head']
+
+
+def test_no_bump_tags_every_package_of_a_monorepo(tmp_path):
+    """A hand-raised version in both packages gets both prefixed tags on the land."""
+    repo = _repo(tmp_path)
+    _version_declarations(repo)
+    member = repo / 'clacoto-tools'
+    member.mkdir()
+    (member / 'pyproject.toml').write_text(
+        '[project]\nname = "clacoto-tools"\nversion = "1.0.0"\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'member declaration')
+    _git(repo, 'checkout', '-qb', 'feature')
+    _commit(repo, 'clacoto-tools/note.txt', 'member work\n', 'member work')
+    _git(repo, 'checkout', '-q', 'master')
+    _profile(repo)
+
+    res = _run(repo, ['feature'], tmp_path, land=True, no_bump=True)
+
+    assert res['ok'], res['error']
+    assert sorted(_git(repo, 'tag', '--list').splitlines()) == [
+        'clacoto-tools-v1.0.0', 'clacoto-v0.1.0']
+    for tag in ('clacoto-v0.1.0', 'clacoto-tools-v1.0.0'):
+        assert _git(repo, 'rev-parse', f'{tag}^{{commit}}') == res['head']
 
 
 def test_green_rerun_does_not_bump_again(tmp_path):

@@ -197,8 +197,10 @@ when the work is ready to be judged.
 
 The engine is registered as the lint name `pattern` in
 `src/clacoto/clacoto/clacoto_tests_seam.py`, beside `docs`. The shared test runner can call it, but
-no `pyproject.toml` switches it on yet, so the tests do not run it automatically. To check a file
-earlier, run `python -m clacoto.pattern_.pattern_lint` on it by hand.
+no `pyproject.toml` switches it on yet, so the tests do not run it automatically. The deploy
+precheck runs it as `pattern_lint` — stops new against the base only, so an old stop is debt and
+never holds a land. To check a file earlier, run `python -m clacoto.pattern_.pattern_lint` on it
+by hand.
 
 ## 7. The rules of a pattern
 
@@ -235,9 +237,10 @@ beside its module.
 
 ⚠ Only `docs_lint` runs in the tests, in a repository that switches it on
 ([tests_lint.md](../../clacoto-tools/docs/tool/tests_lint.md)). The `pattern` lint is registered in
-the seam but no repository switches it on yet. Until `code_lint` does too, it is called by the
-review gate (`claude_hook_gate_code_review`). The change that adds the lint to the tests removes
-that call. The gate keeps only the questions a machine cannot answer.
+the seam and runs in the deploy precheck (stops new against the base), but no repository switches
+it on in the tests yet. Until `code_lint` does too, it is called by the review gate
+(`claude_hook_gate_code_review`). The change that adds the lint to the tests removes that call.
+The gate keeps only the questions a machine cannot answer.
 
 Open:
 

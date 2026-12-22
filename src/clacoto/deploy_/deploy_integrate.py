@@ -44,7 +44,7 @@ fast test step on by default (`--full` forces the suite).
 | dependent  | only when the integrated repo is the base (it has `src/clacoto/clacoto`): the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree on an interpreter resolved against the EXTENSION (its `.venv` / its `dependent_python`, probed for its declared deps); no extension declares one, or none provides such an interpreter — skip with the reason |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
-| bump       | after a landing that brought commits: the patch version bumps in every declared place of each package the landing touched (`deploy_version`), the bump is committed with the profile identity and tagged `clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z` locally (plain `vX.Y.Z` in a one-package repo); `--no-bump` opts out |
+| bump       | after a landing that brought commits: the patch version bumps in every declared place of each package the landing touched (`deploy_version`), the bump is committed with the profile identity and tagged `clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z` locally (plain `vX.Y.Z` in a one-package repo); `--no-bump` opts out of the bump, not of the tag — a declared version with no tag yet gets one on the landed commit |
 | gc         | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
 
 The report header always names the commits the integration branch has AHEAD of the default
@@ -201,7 +201,8 @@ from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_dep
                                              deploy_matrix_downstream_run)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
-from clacoto.deploy_.deploy_version import DEPLOY_VERSION_PACKAGES, deploy_version_release
+from clacoto.deploy_.deploy_version import (DEPLOY_VERSION_PACKAGES, deploy_version_release,
+                                            deploy_version_tag_declared)
 from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_gc, deploy_workdirs_guard,
                                              deploy_workdirs_root, deploy_workdirs_start)
 from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
@@ -280,7 +281,8 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
             to the profile's `test` command) — the DEFAULT of a single-branch land; False
             (the CLI `--full`) runs the whole suite. A FULL decision or a command that cannot
             take paths falls back to the full suite, with the reason in the step row.
-        no_bump: skip the post-land patch bump and local tag (`deploy_version_release`).
+        no_bump: skip the post-land patch bump; a declared version with no tag yet
+            still gets one on the landed commit (`deploy_version_tag_declared`).
         batch: force (True) or forbid (False) the batch mode; None — auto: two or more LOCAL
             BRANCH refs run as one batch (`deploy_integrate_batch`), anything else keeps the
             single-branch loop.
@@ -984,7 +986,7 @@ def _main(argv: list) -> int:
                     help='fast-forward the default branch of the main checkout to the result')
     ap.add_argument('--no-smoke', action='store_true', help='skip the smoke check')
     ap.add_argument('--no-bump', action='store_true',
-                    help='skip the post-land patch bump and local release tag')
+                    help='skip the post-land patch bump (a declared version with no tag yet still gets one)')
     ap.add_argument('--fast', action='store_true',
                     help='the default of a single-branch land: run only the tests the change '
                          'touches (code_deps_tests selection); kept for scripts')
@@ -1916,19 +1918,31 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
 
     The work already landed, so a refusal here is a `fail` row, not a failed run (the same
     stance as the gc step). A landing that brought no commits — a green rerun — does not
-    bump; `--no-bump` opts out; a repo that declares no version skips with its reason.
-    In the monorepo only the packages the landed commits touched get their patch bump and
-    their prefixed tag — a tools-only landing never spends a core version.
+    bump; `--no-bump` opts out of the bump, not of the tag: a declared version with no
+    tag yet gets one on the landed commit, bump or not. A repo that declares no version
+    skips with its reason. In the monorepo only the packages the landed commits touched
+    get their patch bump and their prefixed tag — a tools-only landing never spends a
+    core version.
     """
     started = time.monotonic()
-    if no_bump:
-        _row(res, 'bump', started, 'skip', '--no-bump')
-        return
     if not (res.get('ahead') or []):
         _row(res, 'bump', started, 'skip', 'the landing brought no commits')
         return
     identity = ({'name': profile.get('identity_name'), 'email': profile.get('identity_email')}
                 if str(profile.get('identity_email') or '').strip() else None)
+    if no_bump:
+        got = deploy_version_tag_declared(main, identity=identity)
+        if got['skipped']:
+            _row(res, 'bump', started, 'skip', got['error'])
+        elif got['tags']:
+            _row(res, 'bump', started, 'ok',
+                 f'--no-bump, tag {", ".join(got["tags"])}')
+        elif got['error']:
+            _row(res, 'bump', started, 'fail', got['error'])
+        else:
+            _row(res, 'bump', started, 'skip',
+                 '--no-bump — every declared version already tagged')
+        return
     got = deploy_version_release(main, identity=identity, python=project_setup_python(str(main)),
                                  packages=_landed_packages(main, res['ahead']))
     if got['skipped']:
