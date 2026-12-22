@@ -9,6 +9,7 @@ recorded or run against this interpreter, and the plugin data directory is a tem
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -307,8 +308,8 @@ def test_old_root_never_replaces_newer_venv(tmp_path):
     assert calls == []
 
 
-def test_equal_version_different_hash_refreshes_and_old_generation_is_cleaned(tmp_path):
-    """At equal versions a different digest is a newer refresh; old versions are cleaned up."""
+def test_equal_version_different_hash_refreshes_and_keeps_previous_generation(tmp_path):
+    """At equal versions a different digest refreshes; the previous generation stays until old."""
     first_root = _root(tmp_path / 'first', version='1.0.0', pinned='one\n')
     data = _old_venv(tmp_path)
     first_calls = []
@@ -333,9 +334,23 @@ def test_equal_version_different_hash_refreshes_and_old_generation_is_cleaned(tm
     assert second['ok'], second
     assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == second_stamp
     venvs = data / 'venvs'
-    assert not (venvs / first_stamp).exists()
+    assert (venvs / first_stamp / 'bin' / 'python').is_file()      # previous generation stays
     assert (venvs / second_stamp / 'bin' / 'python').is_file()
     assert (venvs / 'current').is_symlink()
+
+    old_time = time.time() - 25 * 3600
+    os.utime(venvs / first_stamp, (old_time, old_time))
+    third_root = _root(tmp_path / 'third', version='1.0.0', pinned='three\n')
+    third_stamp = claude_plugin_venv.claude_plugin_venv_stamp(third_root)
+    third = claude_plugin_venv.claude_plugin_venv_sync(
+        third_root, data, create_missing=False,
+        run=lambda cmd, **kw: (_make_venv_python(cmd),
+                               SimpleNamespace(returncode=0, stdout='', stderr=''))[1],
+        wait_seconds=0)
+    assert third['ok'], third
+    assert not (venvs / first_stamp).exists()                     # old and unused: removed
+    assert (venvs / second_stamp).is_dir()                         # previous: kept
+    assert (venvs / third_stamp / 'bin' / 'python').is_file()
 
 
 def test_ten_concurrent_starts_install_once(tmp_path):
@@ -535,6 +550,317 @@ def test_new_venv_survives_old_legacy_stamp_downgrade(tmp_path):
     assert calls == []
 
 
+def test_cleanup_keeps_previous_and_live_generations(tmp_path, monkeypatch):
+    """Old generations stay while the previous or a live process uses them; unknown keeps all."""
+    data = _versioned_current(tmp_path, '1.0.0@one')
+    venvs = data / 'venvs'
+    previous = venvs / 'previous@one'
+    old = venvs / 'old@one'
+    live = venvs / 'live@one'
+    for name, one in (('previous', previous), ('old', old), ('live', live)):
+        _make_generation(one, f'1.0.0@{name}')
+    old_time = time.time() - 25 * 3600
+    for one in (previous, old, live):
+        os.utime(one, (old_time, old_time))
+    proc = subprocess.Popen(
+        [sys.executable, '-c', 'import time; time.sleep(60)'],
+        env={**os.environ, 'VIRTUAL_ENV': str(live)})
+    try:
+        deadline = time.monotonic() + 5
+        environ = Path(claude_plugin_venv.CLAUDE_PLUGIN_VENV_PROC) / str(proc.pid) / 'environ'
+        while time.monotonic() < deadline:
+            try:
+                if f'VIRTUAL_ENV={live}'.encode() in environ.read_bytes():
+                    break
+            except OSError:
+                pass
+            time.sleep(0.02)
+        lock = claude_plugin_venv._venv_lock_file(data)
+        assert claude_plugin_venv._venv_lock_acquire(lock, 0)
+        try:
+            claude_plugin_venv._venv_cleanup_children(data, keep={'previous@one'})
+        finally:
+            claude_plugin_venv._venv_lock_release(lock)
+        assert previous.is_dir() and live.is_dir()
+        assert not old.exists(), claude_plugin_venv._venv_live_generations(data)
+    finally:
+        proc.kill()
+        proc.wait(timeout=5)
+
+    lock = claude_plugin_venv._venv_lock_file(data)
+    assert claude_plugin_venv._venv_lock_acquire(lock, 0)
+    try:
+        claude_plugin_venv._venv_cleanup_children(data)
+    finally:
+        claude_plugin_venv._venv_lock_release(lock)
+    assert not live.exists() and not previous.exists()
+
+    unknown = venvs / 'unknown@one'
+    _make_generation(unknown, '1.0.0@unknown')
+    os.utime(unknown, (old_time, old_time))
+    monkeypatch.setattr(claude_plugin_venv, '_venv_live_generations', lambda data: None)
+    lock = claude_plugin_venv._venv_lock_file(data)
+    assert claude_plugin_venv._venv_lock_acquire(lock, 0)
+    try:
+        claude_plugin_venv._venv_cleanup_children(data)
+    finally:
+        claude_plugin_venv._venv_lock_release(lock)
+    assert unknown.is_dir()
+
+
+def test_cleanup_logs_when_more_than_four_generations_stay(tmp_path):
+    """Five recent generations stay and the install log gets one warning line."""
+    data = _versioned_current(tmp_path, '1.0.0@one')
+    venvs = data / 'venvs'
+    for index in range(4):
+        _make_generation(venvs / f'keep-{index}@one', f'1.0.0@keep{index}')
+    lock = claude_plugin_venv._venv_lock_file(data)
+    assert claude_plugin_venv._venv_lock_acquire(lock, 0)
+    try:
+        claude_plugin_venv._venv_cleanup_children(data)
+    finally:
+        claude_plugin_venv._venv_lock_release(lock)
+    generations = [one for one in venvs.iterdir() if one.is_dir() and not one.is_symlink()]
+    assert len(generations) == 5
+    log = (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOG_FILE).read_text(encoding='utf-8')
+    assert 'keeping 5 plugin venv generations' in log
+
+
+def test_first_migration_carries_legacy_distribution_and_console_script(tmp_path):
+    """The first sync carries legacy packages and console scripts; both script paths run."""
+    data = _old_venv(tmp_path)
+    site = data / 'venv' / 'lib' / 'python3.11' / 'site-packages'
+    legacy_script = data / 'venv' / 'bin' / 'demo-script'
+    _make_dist_info(site, 'demo-pkg', '1.0', 'demo_pkg', 'carried-ok',
+                    script='demo-script',
+                    shebang=str(data / 'venv' / 'bin' / 'python'))
+
+    def fake(cmd, **kw):
+        _make_venv_python(cmd)
+        if '-m' in cmd and 'venv' in cmd:
+            target = Path(str(cmd[-1]))
+            target_site = target / 'lib' / 'python3.11' / 'site-packages'
+            target_site.mkdir(parents=True, exist_ok=True)
+            python = target / 'bin' / 'python'
+            python.write_text(
+                '#!/bin/sh\n'
+                f'PYTHONPATH={shlex.quote(str(target_site))} '
+                f'exec {shlex.quote(sys.executable)} "$@"\n', encoding='utf-8')
+            python.chmod(0o755)
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        ROOT, data, create_missing=False, run=fake, wait_seconds=0)
+    assert report['ok'], report
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    target = data / 'venvs' / stamp
+    target_site = target / 'lib' / 'python3.11' / 'site-packages'
+    assert (target_site / 'demo_pkg' / '__init__.py').is_file()
+    assert (target_site / 'demo-pkg-1.0.dist-info' / 'METADATA').is_file()
+    target_script = target / 'bin' / 'demo-script'
+    assert target_script.read_text(encoding='utf-8').splitlines()[0] == \
+        f'#!{target / "bin" / "python"}'
+    env = {**os.environ, 'HOME': str(tmp_path / 'home')}
+    legacy_run = subprocess.run([str(legacy_script)], capture_output=True, text=True,
+                                timeout=10, env=env)
+    assert legacy_run.returncode == 0, legacy_run.stderr
+    assert legacy_run.stdout.strip() == 'carried-ok'
+    target_run = subprocess.run([str(target_script)], capture_output=True, text=True,
+                                timeout=10, env=env)
+    assert target_run.returncode == 0, target_run.stderr
+    assert target_run.stdout.strip() == 'carried-ok'
+    log = (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOG_FILE).read_text(encoding='utf-8')
+    assert 'carried over distribution demo-pkg' in log
+
+
+def test_carry_over_skips_pinned_and_takes_newest_duplicate(tmp_path):
+    """A pinned distribution is not copied; two dist-info dirs of one package resolve newest."""
+    root = _root(tmp_path, version='1.0.0', pinned='demo-pkg==1.0\n')
+    data = _old_venv(tmp_path)
+    site = data / 'venv' / 'lib' / 'python3.11' / 'site-packages'
+    _make_dist_info(site, 'demo-pkg', '1.0', 'demo_pkg', 'pinned')
+    old_dist = _make_dist_info(site, 'extra-pkg', '1.0', 'extra_pkg', 'old')
+    new_dist = _make_dist_info(site, 'extra-pkg', '2.0', 'extra_pkg', 'new')
+    old_time = time.time() - 100
+    new_time = time.time() - 10
+    os.utime(old_dist, (old_time, old_time))
+    os.utime(new_dist, (new_time, new_time))
+
+    def fake(cmd, **kw):
+        _make_venv_python(cmd)
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        root, data, create_missing=False, run=fake, wait_seconds=0)
+    assert report['ok'], report
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(root)
+    target_site = data / 'venvs' / stamp / 'lib' / 'python3.11' / 'site-packages'
+    assert (target_site / 'extra_pkg' / '__init__.py').read_text(
+        encoding='utf-8').strip() == "VALUE = 'new'"
+    assert (target_site / 'extra-pkg-2.0.dist-info').is_dir()
+    assert not (target_site / 'extra-pkg-1.0.dist-info').exists()
+    assert not (target_site / 'demo_pkg').exists()
+    assert not (target_site / 'demo-pkg-1.0.dist-info').exists()
+    log = (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOG_FILE).read_text(encoding='utf-8')
+    assert 'carried over distribution extra-pkg' in log
+    assert 'demo-pkg' not in log
+
+
+def test_carry_over_failure_is_logged_and_switch_still_happens(tmp_path, monkeypatch):
+    """A broken carry-over is logged, never blocks the atomic switch."""
+    data = _old_venv(tmp_path)
+    site = data / 'venv' / 'lib' / 'python3.11' / 'site-packages'
+    _make_dist_info(site, 'demo-pkg', '1.0', 'demo_pkg', 'ok')
+
+    def fail(*args, **kwargs):
+        raise OSError('carry boom')
+
+    monkeypatch.setattr(claude_plugin_venv, '_venv_copy_file', fail)
+
+    def fake(cmd, **kw):
+        _make_venv_python(cmd)
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        ROOT, data, create_missing=False, run=fake, wait_seconds=0)
+    assert report['ok'], report
+    assert (data / 'venvs' / 'current').is_symlink()
+    assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == (
+        claude_plugin_venv.claude_plugin_venv_stamp(ROOT))
+    log = (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOG_FILE).read_text(encoding='utf-8')
+    assert 'carry-over failed for distribution demo-pkg' in log
+    assert 'carry boom' in log
+
+
+def test_killed_hook_group_does_not_kill_detached_build(tmp_path):
+    """SIGKILLing the hook's process group leaves the detached build running and current switching."""
+    data = _old_venv(tmp_path)
+    fakebin = tmp_path / 'fakebin'
+    fakebin.mkdir()
+    marker = tmp_path / 'uv-started'
+    fake_python = tmp_path / 'fake-python'
+    fake_python.write_text(
+        '#!/bin/sh\n'
+        'target="$3"\n'
+        'mkdir -p "$target/bin"\n'
+        'printf "#!/bin/sh\\nexit 0\\n" > "$target/bin/python"\n'
+        'chmod +x "$target/bin/python"\n'
+        'exit 0\n', encoding='utf-8')
+    fake_python.chmod(0o755)
+    fake_uv = fakebin / 'uv'
+    fake_uv.write_text(
+        '#!/bin/sh\n'
+        f'if [ ! -f {marker} ]; then\n'
+        f'    touch {marker}\n'
+        '    sleep 2.5\n'
+        'fi\n'
+        'exit 0\n', encoding='utf-8')
+    fake_uv.chmod(0o755)
+    env = {**os.environ, 'HOME': str(tmp_path / 'home'),
+           'PATH': str(fakebin) + os.pathsep + os.environ.get('PATH', '')}
+    helper_code = (
+        'import sys\n'
+        'sys.path.insert(0, sys.argv[1])\n'
+        'from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure\n'
+        'claude_plugin_venv_ensure(sys.argv[2], sys.argv[3], create_missing=False,\n'
+        '    wait_seconds=2, python=sys.argv[4])\n')
+    helper = subprocess.Popen(
+        [sys.executable, '-c', helper_code, str(ROOT / 'scripts'), str(ROOT),
+         str(data), str(fake_python)],
+        start_new_session=True, env=env, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 10
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert marker.exists(), 'the fake build did not start'
+        os.killpg(helper.pid, 9)
+        helper.wait(timeout=5)
+    finally:
+        if helper.poll() is None:
+            os.killpg(helper.pid, 9)
+            helper.wait(timeout=5)
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if claude_plugin_venv.claude_plugin_venv_stamp_read(data) == stamp and \
+                (data / 'venvs' / 'current').is_symlink():
+            break
+        time.sleep(0.05)
+    assert (data / 'venvs' / 'current' / 'bin' / 'python').is_file()
+    assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == stamp
+    next_code = (
+        'import sys\n'
+        'sys.path.insert(0, sys.argv[1])\n'
+        'from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure\n'
+        'r = claude_plugin_venv_ensure(sys.argv[2], sys.argv[3], wait_seconds=2)\n'
+        'raise SystemExit(0 if r.get("ok") else 1)\n')
+    started = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, '-c', next_code, str(ROOT / 'scripts'), str(ROOT), str(data)],
+        env=env, capture_output=True, timeout=5)
+    elapsed = time.monotonic() - started
+    assert done.returncode == 0, done.stderr.decode('utf-8', errors='replace')
+    assert elapsed < 2.0
+
+
+def test_old_dead_lock_and_degraded_stamp_twenty_hooks_one_build(tmp_path, monkeypatch):
+    """Today's incident: a dead old pid lock and a stale degraded marker still build exactly once."""
+    data = _old_venv(tmp_path)
+    dead = subprocess.Popen([sys.executable, '-c', 'pass'])
+    dead.wait()
+    lock = data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOCK_FILE
+    lock.write_text(str(dead.pid), encoding='utf-8')
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    claude_plugin_venv.claude_plugin_venv_degraded_write(
+        data, stamp, ts=time.time(), error='another session is syncing the plugin venv')
+    fakebin = tmp_path / 'fakebin'
+    fakebin.mkdir()
+    build_log = tmp_path / 'builds'
+    uv_log = tmp_path / 'uv-calls'
+    fake_python = tmp_path / 'fake-python'
+    fake_python.write_text(
+        '#!/bin/sh\n'
+        f'printf "%s\\n" "$*" >> {build_log}\n'
+        'target="$3"\n'
+        'mkdir -p "$target/bin"\n'
+        'printf "#!/bin/sh\\nexit 0\\n" > "$target/bin/python"\n'
+        'chmod +x "$target/bin/python"\n'
+        'exit 0\n', encoding='utf-8')
+    fake_python.chmod(0o755)
+    fake_uv = fakebin / 'uv'
+    fake_uv.write_text(
+        '#!/bin/sh\n'
+        f'printf "%s\\n" "$*" >> {uv_log}\n'
+        'case "$*" in *requirements-pinned.txt*) sleep 0.3;; esac\n'
+        'exit 0\n', encoding='utf-8')
+    fake_uv.chmod(0o755)
+    monkeypatch.setenv('PATH', str(fakebin) + os.pathsep + os.environ.get('PATH', ''))
+
+    def one_start(_):
+        started = time.monotonic()
+        report = claude_plugin_venv.claude_plugin_venv_ensure(
+            ROOT, data, create_missing=False, wait_seconds=2, python=str(fake_python))
+        return report, time.monotonic() - started
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        results = list(pool.map(one_start, range(20)))
+    assert all(report['ok'] for report, _ in results), results
+    assert max(elapsed for _, elapsed in results) < 2.0
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if claude_plugin_venv.claude_plugin_venv_stamp_read(data) == stamp and \
+                (data / 'venvs' / 'current').is_symlink():
+            break
+        time.sleep(0.05)
+    assert (data / 'venvs' / 'current' / 'bin' / 'python').is_file()
+    builds = build_log.read_text(encoding='utf-8').splitlines() if build_log.exists() else []
+    assert len([line for line in builds if '-m venv' in line]) == 1
+    uv_calls = uv_log.read_text(encoding='utf-8').splitlines() if uv_log.exists() else []
+    assert len([line for line in uv_calls if 'requirements-pinned.txt' in line]) == 1
+    assert not lock.exists()
+
+
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
     """Replaced home and plugin data directory: no test touches the real `~/.claude`."""
@@ -580,6 +906,43 @@ def _versioned_current(tmp_path, stamp):
     (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_STAMP_FILE).write_text(
         stamp, encoding='utf-8')
     return data
+
+
+def _make_generation(target, stamp='1.0.0@one'):
+    """A minimal finished versioned generation with the active stamp metadata."""
+    venv_bin = target / 'bin'
+    venv_bin.mkdir(parents=True, exist_ok=True)
+    python = venv_bin / 'python'
+    python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+    python.chmod(0o755)
+    (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).write_text(
+        stamp, encoding='utf-8')
+
+
+def _make_dist_info(site, name, version, module, value='ok', script=None, shebang=None):
+    """Create a package plus its dist-info/RECORD (and an optional console script)."""
+    package = site / module
+    package.mkdir(parents=True, exist_ok=True)
+    (package / '__init__.py').write_text(f'VALUE = {value!r}\n', encoding='utf-8')
+    dist = site / f'{name}-{version}.dist-info'
+    dist.mkdir(parents=True, exist_ok=True)
+    (dist / 'METADATA').write_text(
+        f'Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n', encoding='utf-8')
+    records = [
+        f'{module}/__init__.py,,',
+        f'{name}-{version}.dist-info/METADATA,,',
+        f'{name}-{version}.dist-info/RECORD,,',
+    ]
+    if script:
+        venv_root = site.parents[2]
+        script_path = venv_root / 'bin' / script
+        script_path.parent.mkdir(parents=True, exist_ok=True)
+        script_path.write_text(
+            f'#!{shebang}\nimport {module}\nprint({module}.VALUE)\n', encoding='utf-8')
+        script_path.chmod(0o755)
+        records.append(f'../../../bin/{script},,')
+    (dist / 'RECORD').write_text('\n'.join(records) + '\n', encoding='utf-8')
+    return dist
 
 
 def _make_venv_python(cmd, execute=False):

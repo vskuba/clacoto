@@ -139,12 +139,25 @@ new, its dependencies are old, and the version number looks right.
   then blocks everybody.
 * **A hook neither builds nor waits.** It runs on the present environment; a build belongs to the
   release or update command.
+* **While an automatic build runs today** (the session-start path § 9 still lists as not yet
+  replaced by the release command), a hook continues on the present environment and returns within
+  about two seconds; the detached build writes `venv-install.log`. **After it fails** the old
+  environment stays current and stamped old, one line names the exact repair command and the log,
+  and the same plugin version is not retried for sixty seconds.
 * **A build becomes `current` only after its check passed.** A failed build changes nothing
   except the log and one line with the command that repairs it.
+* **A build carries over what another plugin installed.** After install and before the switch,
+  distributions present in the previous or legacy venv, absent from the new build and not pinned,
+  are copied with their console scripts and corrected shebangs; the newest dist-info wins when one
+  package has two, every carry-over and every failure is logged, and a failure never blocks the
+  switch. The first migration reads the legacy `<data>/venv`.
 * **An older plugin copy never replaces a newer environment.** Sessions opened before an update
   keep the old copy in memory; they say once that plugins should be reloaded.
 * **The active and the previous environment are never cleaned**, whatever their age: the previous
-  one is the way back (§ 7). Older ones stay for a day and as long as a live process uses them.
+  one is the way back (§ 7). Any generation a live process uses stays (checked through `/proc`:
+  executable, command line and `VIRTUAL_ENV`); a finished generation is removed only when unused
+  and older than a day, and abandoned half-built directories only under the build lock. More than
+  four remaining generations append one warning line to the log.
 
 ### 3.1 The plugin copy is not the environment
 

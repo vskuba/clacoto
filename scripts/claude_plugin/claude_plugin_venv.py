@@ -32,10 +32,12 @@ the previous copy.
 The module is stdlib-only: the plugin launcher runs on bare python3, and
 `claude_plugin_session` / `claude_plugin_hook` import it before any layer dependency is available.
 """
+import csv
 import fcntl
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -79,6 +81,7 @@ CLAUDE_PLUGIN_VENV_LEGACY_VENV = 'venv-legacy'
 CLAUDE_PLUGIN_VENV_LOG_FILE = 'venv-install.log'
 CLAUDE_PLUGIN_VENV_LOCK_FILE = 'venv-install.lock'          # the old code's O_EXCL pid file
 CLAUDE_PLUGIN_VENV_FLOCK_FILE = 'venv-install.flock'        # the new build lock (flock)
+CLAUDE_PLUGIN_VENV_SPAWN_LOCK_FILE = 'venv-install.spawn'    # one detached builder at a time
 CLAUDE_PLUGIN_VENV_DEGRADED_FILE = 'venv-degraded.stamp'
 CLAUDE_PLUGIN_VENV_RELOAD_FILE = 'venv-reload.stamp'
 
@@ -93,9 +96,18 @@ CLAUDE_PLUGIN_VENV_LEGACY_LOCK_GRACE = 5.0
 # sync command may wait for another session.
 CLAUDE_PLUGIN_VENV_WAIT_SECONDS = 2.0
 CLAUDE_PLUGIN_VENV_SYNC_WAIT_SECONDS = 120.0
+# Automatic callers leave this much of the two-second budget for interpreter startup.
+CLAUDE_PLUGIN_VENV_WAIT_MARGIN = 0.1
 
 # A failed sync is not retried on every hook call; the next attempt waits this long.
 CLAUDE_PLUGIN_VENV_RETRY_SECONDS = 60.0
+
+# A finished generation is kept for a day after its last write, and is never removed while a
+# live process can still import from it. Abandoned half-built generations are removed only under
+# the build lock. If more than four generations remain, the log gets one warning line.
+CLAUDE_PLUGIN_VENV_KEEP_SECONDS = 24 * 3600
+CLAUDE_PLUGIN_VENV_MAX_GENERATIONS = 4
+CLAUDE_PLUGIN_VENV_PROC = '/proc'
 
 # The import check every successful sync must pass: the distribution and the compatibility alias.
 CLAUDE_PLUGIN_VENV_PROBE = 'import clacoto_tools; import clacoto.text_.text_short'
@@ -114,6 +126,12 @@ _ORIGINAL_SUBPROCESS_RUN = subprocess.run
 # Open file descriptors of flock locks held by this process, keyed by absolute path.
 _VENV_LOCK_FDS = {}
 _VENV_LOCK_GUARD = threading.Lock()
+
+# The tools-source digest is expensive (thousands of files, tens of megabytes). Every hook start
+# needs the same stamp, so cache it per process and validate it with file metadata.
+_VENV_TOOLS_CACHE = {}
+_VENV_TOOLS_CACHE_GUARD = threading.Lock()
+_VENV_TOOLS_CACHE_LIMIT = 32
 
 
 def claude_plugin_venv_root(root=None) -> Path:
@@ -167,24 +185,59 @@ def claude_plugin_venv_tools_digest(root=None) -> str:
     The pinned export deliberately carries no member line, so a tools-only land would leave
     the pinned hash and the plugin version untouched — and the venv would keep an old tools
     wheel forever. Hashing the member's `pyproject.toml` and its `.py` sources makes the
-    stamp move with exactly the code the venv would install.
+    stamp move with exactly the code the venv would install. The digest is cached per process
+    and revalidated against file metadata, so twenty concurrent hook starts do not re-read the
+    whole member twenty times.
     """
     member = claude_plugin_venv_root(root) / CLAUDE_PLUGIN_VENV_TOOLS_DIR
     manifest = member / 'pyproject.toml'
     if not manifest.is_file():
         return ''
-    digest = hashlib.sha256()
-    digest.update(b'pyproject.toml\0')
-    digest.update(manifest.read_bytes())
-    for path in sorted((member / 'clacoto_tools').rglob('*.py')):
-        digest.update(str(path.relative_to(member)).encode('utf-8'))
-        digest.update(b'\0')
+    files = sorted((member / 'clacoto_tools').rglob('*.py'))
+    signature = _venv_tools_signature(member, manifest, files)
+    key = str(member)
+    if signature is not None:
+        with _VENV_TOOLS_CACHE_GUARD:
+            cached = _VENV_TOOLS_CACHE.get(key)
+        if cached is not None and cached[0] == signature:
+            return cached[1]
+    with _VENV_TOOLS_CACHE_GUARD:
+        cached = _VENV_TOOLS_CACHE.get(key)
+        if cached is not None and cached[0] == signature:
+            return cached[1]
+        digest = hashlib.sha256()
+        digest.update(b'pyproject.toml\0')
         try:
-            digest.update(path.read_bytes())
+            digest.update(manifest.read_bytes())
         except OSError:
-            digest.update(b'<unreadable>')
-        digest.update(b'\0')
-    return digest.hexdigest()
+            return ''
+        for path in files:
+            digest.update(str(path.relative_to(member)).encode('utf-8'))
+            digest.update(b'\0')
+            try:
+                digest.update(path.read_bytes())
+            except OSError:
+                digest.update(b'<unreadable>')
+            digest.update(b'\0')
+        result = digest.hexdigest()
+        if signature is not None:
+            if len(_VENV_TOOLS_CACHE) >= _VENV_TOOLS_CACHE_LIMIT:
+                _VENV_TOOLS_CACHE.clear()
+            _VENV_TOOLS_CACHE[key] = (signature, result)
+        return result
+
+
+def _venv_tools_signature(member: Path, manifest: Path, files) -> tuple:
+    """Metadata of the tools member's install face; None when it cannot be stat'ed."""
+    try:
+        info = manifest.stat()
+        parts = [(str(manifest), info.st_mtime_ns, info.st_size, info.st_ctime_ns)]
+        for path in files:
+            info = path.stat()
+            parts.append((str(path), info.st_mtime_ns, info.st_size, info.st_ctime_ns))
+        return tuple(parts)
+    except OSError:
+        return None
 
 
 def claude_plugin_venv_stamp(root=None) -> str:
@@ -395,6 +448,23 @@ def claude_plugin_venv_degraded_clear(data=None) -> None:
     (data / CLAUDE_PLUGIN_VENV_DEGRADED_FILE).unlink(missing_ok=True)
 
 
+def _venv_degraded_transient(data: Path, error) -> bool:
+    """Whether a stored degraded marker came from old lock contention rather than a failed build.
+
+    The old code stored "another session is syncing the plugin venv" and then skipped the next
+    sixty seconds of starts. That marker must not suppress a build when the old pid lock is dead
+    (or when the new flock is free): the first start after the upgrade has to build once.
+    """
+    text = str(error or '').lower()
+    if 'another session is syncing' in text or 'already being built' in text:
+        return True
+    try:
+        state, _ = _venv_legacy_lock_state(data)
+    except OSError:
+        return False
+    return state == 'dead'
+
+
 def claude_plugin_venv_failure_line(data=None, root=None, detail='') -> str:
     """One clear line with the exact fix hint — never a traceback."""
     data = claude_plugin_venv_data_dir(data)
@@ -529,6 +599,7 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
             return report
         try:
             # Another session may have finished while we waited; re-read under the lock.
+            _venv_legacy_lock_clear_if_dead(data)
             installed = claude_plugin_venv_stamp_read(data)
             present_python = claude_plugin_venv_python_path(data)
             if installed and present_python.is_file() and \
@@ -548,6 +619,7 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
             venvs = _venv_venvs_dir(data)
             venvs.mkdir(parents=True, exist_ok=True)
             _venv_cleanup_children(data)
+            carry_sources = _venv_carry_sources(data)
             target = _venv_build_target(data, stamp)
             build_target = target
             if target.exists():
@@ -557,6 +629,7 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
                       log, run, timeout)
             for argv in claude_plugin_venv_install_argvs(data, root, python, venv=target):
                 _venv_run(argv, log, run, timeout)
+            _venv_carry_over(data, root, target, carry_sources)
             venv_python = target / 'bin' / 'python'
             ok, detail = claude_plugin_venv_probe(venv_python, root, run=run)
             if not ok:
@@ -564,12 +637,16 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
                 report['error'] = detail
                 report['line'] = claude_plugin_venv_failure_line(data, root, detail)
                 return report
+            try:
+                previous_target = Path(os.readlink(_venv_current_link(data))).name
+            except OSError:
+                previous_target = ''
             _venv_write_atomic(target / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE, stamp)
             _venv_switch_current(data, target.name)
             build_target = None
             claude_plugin_venv_stamp_write(data, stamp)
             _venv_wrapper_install(data, python or sys.executable)
-            _venv_cleanup_children(data)
+            _venv_cleanup_children(data, keep={previous_target})
             claude_plugin_venv_degraded_clear(data)
             _venv_reload_clear(data)
             report['action'] = 'synced' if had_venv else 'created'
@@ -606,6 +683,8 @@ def claude_plugin_venv_ensure(root=None, data=None, create_missing=False, probe_
     """
     root = claude_plugin_venv_root(root)
     data = claude_plugin_venv_data_dir(data)
+    deadline = time.monotonic() + max(
+        0.0, float(wait_seconds or 0) - CLAUDE_PLUGIN_VENV_WAIT_MARGIN)
     stamp = claude_plugin_venv_stamp(root)
     report_base = {'action': 'skipped', 'ok': False, 'stamp': stamp, 'line': '',
                    'error': None, 'log': str(data / CLAUDE_PLUGIN_VENV_LOG_FILE)}
@@ -628,10 +707,11 @@ def claude_plugin_venv_ensure(root=None, data=None, create_missing=False, probe_
     degraded = claude_plugin_venv_degraded_read(data)
     if stored != stamp and degraded.get('stamp') == stamp:
         age = now - float(degraded.get('ts') or 0)
-        if 0 <= age < CLAUDE_PLUGIN_VENV_RETRY_SECONDS:
+        if _venv_degraded_transient(data, degraded.get('error')):
+            claude_plugin_venv_degraded_clear(data)
+        elif 0 <= age < CLAUDE_PLUGIN_VENV_RETRY_SECONDS:
             return {**report_base, 'action': 'failed', 'error': degraded.get('error')}
     custom_runner = (run is not None) or (subprocess.run is not _ORIGINAL_SUBPROCESS_RUN)
-    deadline = time.monotonic() + max(0.0, float(wait_seconds or 0))
     if current_python.is_file() and stored == stamp:
         if not probe_current:
             _venv_repair_legacy(data, python)
@@ -853,25 +933,569 @@ def _venv_switch_current(data: Path, key: str) -> None:
         raise
 
 
-def _venv_cleanup_children(data: Path) -> None:
-    """Remove old versioned generations and abandoned temp entries under `venvs/`."""
+def _venv_log_append(data: Path, line: str) -> None:
+    """Append one line to the install log; logging never breaks the caller."""
+    try:
+        log = data / CLAUDE_PLUGIN_VENV_LOG_FILE
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, 'a', encoding='utf-8') as handle:
+            handle.write(str(line).rstrip('\n') + '\n')
+    except OSError:
+        pass
+
+
+def _venv_path_inside(candidate, generation) -> bool:
+    """Whether a process path/argument points inside a generation (raw path, before symlinks)."""
+    text = str(candidate or '')
+    if not text:
+        return False
+    try:
+        candidates = [os.path.abspath(text)]
+        if '=' in text:
+            candidates.append(os.path.abspath(text.split('=', 1)[1]))
+    except OSError:
+        return False
+    try:
+        generation_abs = os.path.abspath(str(generation))
+    except OSError:
+        return False
+    try:
+        generation_real = os.path.realpath(str(generation))
+    except OSError:
+        generation_real = generation_abs
+    for one in candidates:
+        for root in (generation_abs, generation_real):
+            if one == root or one.startswith(root + os.sep):
+                return True
+        try:
+            real = os.path.realpath(one)
+        except OSError:
+            real = one
+        for root in (generation_abs, generation_real):
+            if real == root or real.startswith(root + os.sep):
+                return True
+    return False
+
+
+def _venv_process_may_use_venv(args, exe='', venvs=None) -> bool:
+    """Whether an unreadable process points into this data directory's venvs.
+
+    Same-user processes such as system daemons, ssh-agent or another plugin data directory often
+    deny `/proc/<pid>/environ`; ignoring them is necessary to clean anything at all. A process
+    whose readable command line or executable names this data directory's venvs is different:
+    its environment could point at a generation, so the result stays unknown.
+    """
+    if venvs is None:
+        return False
+    candidates = [str(one) for one in args]
+    if exe:
+        candidates.append(str(exe))
+    return any(_venv_path_inside(one, venvs) for one in candidates)
+
+
+def _venv_live_generations(data: Path):
+    """Names of generations a live process uses, or None when `/proc` cannot be inspected.
+
+    Linux exposes the executable, command line and `VIRTUAL_ENV` of each process. A generation is
+    kept when any of those points inside it. If the process table is unavailable, or a process
+    whose readable path names this data directory's venvs cannot be read, the answer is unknown and
+    cleanup must keep every generation.
+    """
+    proc = Path(CLAUDE_PLUGIN_VENV_PROC)
+    try:
+        names = os.listdir(proc)
+    except OSError:
+        return None
+    venvs = _venv_venvs_dir(data)
+    try:
+        generations = [entry for entry in venvs.iterdir()
+                       if entry.is_dir() and not entry.is_symlink()]
+    except OSError:
+        return None
+    if not generations:
+        return set()
+    tokens = []
+    for name in names:
+        if not name.isdigit():
+            continue
+        base = proc / name
+        try:
+            info = base.stat()
+        except OSError:
+            continue
+        if info.st_uid != os.getuid():
+            continue
+        try:
+            raw_cmdline = (base / 'cmdline').read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        except PermissionError:
+            return None
+        except OSError:
+            return None
+        args = [os.fsdecode(part) for part in raw_cmdline.split(b'\0') if part]
+        try:
+            exe = os.readlink(str(base / 'exe'))
+        except (FileNotFoundError, ProcessLookupError):
+            exe = ''
+        except PermissionError:
+            exe = ''
+        except OSError:
+            exe = ''
+        if exe:
+            tokens.append(exe)
+        tokens.extend(args)
+        try:
+            raw_env = (base / 'environ').read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            raw_env = b''
+        except PermissionError:
+            if _venv_process_may_use_venv(args, exe, venvs):
+                return None
+            raw_env = b''
+        except OSError:
+            return None
+        if raw_env:
+            for part in raw_env.split(b'\0'):
+                if not part:
+                    continue
+                text = os.fsdecode(part)
+                if text.startswith('VIRTUAL_ENV='):
+                    tokens.append(text.split('=', 1)[1])
+    live = set()
+    for entry in generations:
+        for token in tokens:
+            if _venv_path_inside(token, entry):
+                live.add(entry.name)
+                break
+    return live
+
+
+def _venv_cleanup_children(data: Path, keep=()) -> None:
+    """Remove only unused, old generations; caller holds the new build lock.
+
+    The current and previous generations and any generation referenced by a live process are
+    kept. A finished generation (`<stamp>` metadata present) is removed only when it is older
+    than a day; a half-built directory without the metadata may go immediately under the lock.
+    If more than four generations remain, one line is appended to the install log.
+    """
     venvs = _venv_venvs_dir(data)
     if not venvs.is_dir():
         return
     try:
+        current = Path(os.readlink(_venv_current_link(data))).name
+    except OSError:
+        current = ''
+    keep_names = {name for name in keep if name}
+    if current:
+        keep_names.add(current)
+    live = _venv_live_generations(data)
+    now = time.time()
+    try:
+        entries = list(venvs.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        name = entry.name
+        if name == CLAUDE_PLUGIN_VENV_CURRENT_LINK or name in keep_names:
+            continue
+        if name.startswith('.current-'):
+            try:
+                entry.unlink(missing_ok=True)
+            except OSError:
+                pass
+            continue
+        try:
+            is_dir = entry.is_dir() and not entry.is_symlink()
+        except OSError:
+            continue
+        if not is_dir or live is None or name in live:
+            continue
+        try:
+            finished = (entry / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).is_file()
+        except OSError:
+            continue
+        if finished:
+            try:
+                age = now - entry.stat().st_mtime
+            except OSError:
+                continue
+            if age < CLAUDE_PLUGIN_VENV_KEEP_SECONDS:
+                continue
+        try:
+            shutil.rmtree(entry)
+        except OSError:
+            pass
+    try:
+        generations = [entry for entry in venvs.iterdir()
+                       if entry.is_dir() and not entry.is_symlink()]
+    except OSError:
+        generations = []
+    if len(generations) > CLAUDE_PLUGIN_VENV_MAX_GENERATIONS:
+        _venv_log_append(
+            data, f'clacoto layer: keeping {len(generations)} plugin venv generations '
+                  f'(more than {CLAUDE_PLUGIN_VENV_MAX_GENERATIONS}) under {venvs}')
+
+
+def _venv_normalize_name(name: str) -> str:
+    """The PEP 503 normalized distribution name."""
+    return re.sub(r'[-_.]+', '-', str(name or '')).lower()
+
+
+def _venv_site_packages(venv: Path):
+    """Return `(site-packages, relative path)` for a venv, or `(None, None)`."""
+    root = Path(venv)
+    candidates = []
+    for libname in ('lib', 'lib64', 'Lib'):
+        lib = root / libname
+        if not lib.is_dir():
+            continue
+        try:
+            for one in sorted(lib.glob('python*/site-packages')):
+                if one.is_dir():
+                    candidates.append(one)
+        except OSError:
+            continue
+    direct = root / 'Lib' / 'site-packages'
+    if not candidates and direct.is_dir():
+        candidates.append(direct)
+    if not candidates:
+        return None, None
+    site = candidates[0]
+    try:
+        relative = site.relative_to(root)
+    except ValueError:
+        relative = Path('lib') / 'site-packages'
+    return site, relative
+
+
+def _venv_dist_metadata(dist_dir: Path):
+    """`(normalized name, version)` from a dist-info directory's METADATA or its name."""
+    name = ''
+    version = ''
+    try:
+        text = (dist_dir / 'METADATA').read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        text = ''
+    for line in text.splitlines():
+        if not line:
+            break
+        lowered = line.lower()
+        if lowered.startswith('name:') and not name:
+            name = line.split(':', 1)[1].strip()
+        elif lowered.startswith('version:') and not version:
+            version = line.split(':', 1)[1].strip()
+    if not name:
+        stem = dist_dir.name[:-len('.dist-info')] \
+            if dist_dir.name.endswith('.dist-info') else dist_dir.name
+        name = stem.rsplit('-', 1)[0] if '-' in stem else stem
+    return _venv_normalize_name(name), version
+
+
+def _venv_version_key(text: str):
+    numbers = []
+    for part in str(text or '').replace('-', '.').replace('_', '.').split('.'):
+        digits = ''.join(ch for ch in part if ch.isdigit())
+        if digits:
+            numbers.append(int(digits))
+    return tuple(numbers)
+
+
+def _venv_dist_version(dist_dir: Path):
+    _, version = _venv_dist_metadata(dist_dir)
+    if version:
+        return _venv_version_key(version)
+    stem = dist_dir.name[:-len('.dist-info')] \
+        if dist_dir.name.endswith('.dist-info') else dist_dir.name
+    if '-' in stem:
+        return _venv_version_key(stem.rsplit('-', 1)[1])
+    return ()
+
+
+def _venv_dist_key(dist_dir: Path):
+    """The newest dist-info of one package: mtime first, version as a stable tie-breaker."""
+    try:
+        mtime = dist_dir.stat().st_mtime_ns
+    except OSError:
+        mtime = 0
+    return mtime, _venv_dist_version(dist_dir), dist_dir.name
+
+
+def _venv_source_distributions(sources):
+    """Map normalized name -> newest `(dist_dir, site, source_venv, relative site)`."""
+    found = {}
+    for source in sources:
+        source = Path(source)
+        site, relative = _venv_site_packages(source)
+        if site is None:
+            continue
+        try:
+            dists = [entry for entry in site.glob('*.dist-info') if entry.is_dir()]
+        except OSError:
+            continue
+        for dist_dir in dists:
+            name, _ = _venv_dist_metadata(dist_dir)
+            if not name:
+                continue
+            candidate = (dist_dir, site, source, relative)
+            current = found.get(name)
+            if current is None or _venv_dist_key(dist_dir) > _venv_dist_key(current[0]):
+                found[name] = candidate
+    return found
+
+
+def _venv_carry_sources(data: Path):
+    """The previous active generation and the legacy shared venv, in that order."""
+    sources = []
+    try:
         target = Path(os.readlink(_venv_current_link(data))).name
     except OSError:
         target = ''
-    for entry in list(venvs.iterdir()):
-        if entry.name == CLAUDE_PLUGIN_VENV_CURRENT_LINK or entry.name == target:
-            continue
+    if target:
+        current = _venv_venvs_dir(data) / target
+        if current.is_dir():
+            sources.append(current)
+    legacy = data / 'venv'
+    if legacy.is_dir() and legacy not in sources:
+        sources.append(legacy)
+    return sources
+
+
+def _venv_pinned_names(root: Path):
+    """Normalized distribution names in the pinned export (or the legacy floors)."""
+    pinned = Path(root) / CLAUDE_PLUGIN_VENV_PINNED
+    paths = [pinned] if pinned.is_file() else [
+        Path(root) / name for name in CLAUDE_PLUGIN_VENV_FLOORS]
+    names = set()
+    for path in paths:
         try:
-            if entry.is_dir() and not entry.is_symlink():
-                shutil.rmtree(entry)
-            else:
-                entry.unlink(missing_ok=True)
+            text = path.read_text(encoding='utf-8', errors='replace')
         except OSError:
+            continue
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line.startswith('#') or line.startswith('-'):
+                continue
+            token = re.split(r'[\s\[=<>!~@;]', line, maxsplit=1)[0]
+            if token:
+                names.add(_venv_normalize_name(token))
+    return names
+
+
+def _venv_record_path(site: Path, venv_root: Path, record_path: str):
+    """Resolve one RECORD path to a path inside the venv, or None when it escapes."""
+    if not record_path or os.path.isabs(record_path):
+        return None
+    try:
+        candidate = Path(os.path.normpath(str(site / Path(record_path))))
+        root = Path(os.path.abspath(str(venv_root)))
+        common = Path(os.path.commonpath([str(candidate), str(root)]))
+    except (OSError, ValueError):
+        return None
+    if common != root:
+        return None
+    return candidate
+
+
+def _venv_map_record_path(src: Path, source_site: Path, source_venv: Path,
+                          target_site: Path, target_venv: Path):
+    """Map a source file inside the old venv to the same place in the new venv."""
+    try:
+        relative = src.relative_to(source_venv)
+    except ValueError:
+        return None
+    source_site_rel = source_site.relative_to(source_venv)
+    if relative == source_site_rel or source_site_rel in relative.parents:
+        dst = target_site / relative.relative_to(source_site_rel)
+    else:
+        dst = target_venv / relative
+    try:
+        root = Path(os.path.abspath(str(target_venv)))
+        common = Path(os.path.commonpath([str(Path(os.path.abspath(str(dst)))), str(root)]))
+    except (OSError, ValueError):
+        return None
+    return dst if common == root else None
+
+
+def _venv_rewrite_shebang(path: Path, source_venv: Path, target_venv: Path) -> None:
+    """Point a copied console script at the new venv interpreter."""
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return
+    if not raw.startswith(b'#!'):
+        return
+    newline = raw.find(b'\n')
+    first = raw[:newline if newline >= 0 else len(raw)]
+    body = first[2:].decode('utf-8', errors='replace').strip()
+    if not body:
+        return
+    parts = body.split()
+    if not parts or not _venv_path_inside(parts[0], source_venv):
+        return
+    line = '#!' + str(target_venv / 'bin' / 'python')
+    if len(parts) > 1:
+        line += ' ' + ' '.join(parts[1:])
+    try:
+        path.write_bytes(line.encode('utf-8') + raw[len(first):])
+    except OSError:
+        pass
+
+
+def _venv_copy_file(src: Path, dst: Path, source_venv: Path, target_venv: Path) -> bool:
+    """Copy one file without clobbering the new build; fix a console-script shebang."""
+    try:
+        if dst.exists() or dst.is_symlink():
+            return False
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+    except OSError:
+        raise
+    if dst.is_file() and not dst.is_symlink():
+        _venv_rewrite_shebang(dst, source_venv, target_venv)
+    return True
+
+
+def _venv_copy_tree_missing(src: Path, dst: Path, source_venv: Path, target_venv: Path) -> None:
+    """Copy a package tree, skipping files already supplied by the new build."""
+    if src.is_dir():
+        for child in src.rglob('*'):
+            if child.is_dir():
+                continue
+            target = dst / child.relative_to(src)
+            if not target.exists():
+                _venv_copy_file(child, target, source_venv, target_venv)
+    elif src.is_file() and not dst.exists():
+        _venv_copy_file(src, dst, source_venv, target_venv)
+
+
+def _venv_dist_top_levels(dist_dir: Path):
+    names = []
+    try:
+        text = (dist_dir / 'top_level.txt').read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        text = ''
+    for line in text.splitlines():
+        line = line.strip()
+        if line and line not in names:
+            names.append(line)
+    if not names:
+        name, _ = _venv_dist_metadata(dist_dir)
+        if name:
+            names.append(name.replace('-', '_'))
+    return names
+
+
+def _venv_dist_entry_scripts(dist_dir: Path):
+    """Console-script names from `entry_points.txt` (fallback when RECORD has none)."""
+    names = []
+    try:
+        text = (dist_dir / 'entry_points.txt').read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return names
+    section = ''
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith('[') and stripped.endswith(']'):
+            section = stripped[1:-1].strip().lower()
+            continue
+        if section not in ('console_scripts', 'gui_scripts') or '=' not in stripped:
+            continue
+        name = stripped.split('=', 1)[0].strip()
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _venv_copy_distribution(dist_dir: Path, source_site: Path, source_venv: Path,
+                            target_site: Path, target_venv: Path) -> None:
+    """Copy all files of one distribution and its console scripts into the new venv."""
+    record = dist_dir / 'RECORD'
+    copied_scripts = False
+    if record.is_file():
+        try:
+            with open(record, 'r', encoding='utf-8', errors='replace', newline='') as handle:
+                for row in csv.reader(handle):
+                    if not row or not row[0].strip():
+                        continue
+                    src = _venv_record_path(source_site, source_venv, row[0].strip())
+                    if src is None or not (src.is_file() or src.is_symlink()):
+                        continue
+                    dst = _venv_map_record_path(src, source_site, source_venv,
+                                                target_site, target_venv)
+                    if dst is None:
+                        continue
+                    if _venv_copy_file(src, dst, source_venv, target_venv):
+                        if dst.parent == target_venv / 'bin':
+                            copied_scripts = True
+        except (OSError, csv.Error):
             pass
+    target_dist = target_site / dist_dir.name
+    if not target_dist.exists():
+        target_dist.mkdir(parents=True, exist_ok=True)
+    try:
+        for src in dist_dir.rglob('*'):
+            if src.is_dir():
+                continue
+            dst = target_dist / src.relative_to(dist_dir)
+            if not dst.exists():
+                _venv_copy_file(src, dst, source_venv, target_venv)
+    except OSError:
+        raise
+    if not record.is_file():
+        for top in _venv_dist_top_levels(dist_dir):
+            src = source_site / top
+            if src.exists():
+                _venv_copy_tree_missing(src, target_site / top, source_venv, target_venv)
+    if not copied_scripts:
+        for script in _venv_dist_entry_scripts(dist_dir):
+            src = source_venv / 'bin' / script
+            dst = target_venv / 'bin' / script
+            if src.is_file() and not dst.exists():
+                _venv_copy_file(src, dst, source_venv, target_venv)
+
+
+def _venv_carry_over(data: Path, root: Path, target: Path, sources) -> None:
+    """Carry over distributions the new build lacks and the pinned export does not own.
+
+    Runs after the install steps and before the switch. Every carried distribution and every
+    failed carry-over is logged; a failure never blocks the switch. Duplicate dist-info
+    directories of one package resolve to the newest one (mtime, then version).
+    """
+    try:
+        pinned = _venv_pinned_names(root)
+        target_site, _ = _venv_site_packages(target)
+        if target_site is None:
+            for source in sources:
+                source_site, relative = _venv_site_packages(Path(source))
+                if source_site is not None:
+                    target_site = target / relative
+                    target_site.mkdir(parents=True, exist_ok=True)
+                    break
+            if target_site is None:
+                target_site = target / 'lib' / 'site-packages'
+                target_site.mkdir(parents=True, exist_ok=True)
+        target_names = set()
+        for dist_dir in target_site.glob('*.dist-info'):
+            if dist_dir.is_dir():
+                name, _ = _venv_dist_metadata(dist_dir)
+                if name:
+                    target_names.add(name)
+        for name, (dist_dir, source_site, source_venv, _) in \
+                sorted(_venv_source_distributions(sources).items()):
+            if name in target_names or name in pinned:
+                continue
+            try:
+                _venv_copy_distribution(dist_dir, source_site, source_venv,
+                                        target_site, target)
+            except Exception as exc:                     # noqa: BLE001 — carry-over is best effort
+                _venv_log_append(
+                    data, f'clacoto layer: carry-over failed for distribution {name}: {exc}')
+            else:
+                _venv_log_append(
+                    data, f'clacoto layer: carried over distribution {name} from {source_venv}')
+    except Exception as exc:                             # noqa: BLE001 — never block the switch
+        _venv_log_append(data, f'clacoto layer: carry-over failed: {exc}')
 
 
 def _venv_pid_alive(pid: int) -> bool:
@@ -1060,13 +1684,14 @@ def _venv_lock_acquire(lock: Path, wait_seconds: float) -> bool:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             break
         except BlockingIOError:
-            if time.monotonic() >= deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 try:
                     os.close(fd)
                 except OSError:
                     pass
                 return False
-            time.sleep(0.05)
+            time.sleep(min(0.05, remaining))
         except OSError:
             try:
                 os.close(fd)
@@ -1168,16 +1793,31 @@ def _venv_spawn_build(root: Path, data: Path, python=None, probe_current=False):
         'raise SystemExit(0 if r.get("ok") else 1)\n')
     env = {**os.environ, CLAUDE_PLUGIN_VENV_SYNCING_ENV: '1'}
     log = data / CLAUDE_PLUGIN_VENV_LOG_FILE
+    guard = data / CLAUDE_PLUGIN_VENV_SPAWN_LOCK_FILE
+    guard_fd = None
+    try:
+        guard.parent.mkdir(parents=True, exist_ok=True)
+        guard_fd = os.open(str(guard), os.O_CREAT | os.O_RDWR, 0o644)
+        fcntl.flock(guard_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (OSError, BlockingIOError):
+        if guard_fd is not None:
+            os.close(guard_fd)
+        return None
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, 'ab') as log_file:
-            return subprocess.Popen(
+            proc = subprocess.Popen(
                 [sys.executable, '-c', code, scripts, str(root), str(data),
                  str(python) if python else '', '1' if probe_current else '0'],
                 stdout=log_file, stderr=log_file, stdin=subprocess.DEVNULL,
-                start_new_session=True, env=env)
+                start_new_session=True, env=env, pass_fds=(guard_fd,))
     except OSError:
+        os.close(guard_fd)
         return None
+    # The child inherits the open file description and with it the lock; it stays held until the
+    # detached builder exits, so concurrent callers collapse to one spawn instead of a stampede.
+    os.close(guard_fd)
+    return proc
 
 
 def _venv_ensure_postprocess(report: dict, data: Path, root: Path, stamp: str,
@@ -1192,6 +1832,8 @@ def _venv_ensure_postprocess(report: dict, data: Path, root: Path, stamp: str,
         report['error'] = report.get('error')
         return report
     if not report.get('ok'):
+        if _venv_degraded_transient(data, report.get('error')):
+            return report
         degraded = claude_plugin_venv_degraded_read(data)
         first = degraded.get('stamp') != stamp
         claude_plugin_venv_degraded_write(data, stamp, ts=now,
@@ -1214,6 +1856,12 @@ def _venv_ensure_automatic(root: Path, data: Path, stamp: str, stored: str,
     except OSError:
         initial_target = ''
     spawned = None
+    current_python = _venv_current_python(data)
+    installed = claude_plugin_venv_stamp_read(data)
+    if current_python.is_file() and installed == stamp and not lying:
+        _venv_repair_legacy(data, python)
+        claude_plugin_venv_degraded_clear(data)
+        return {**base, 'action': 'current', 'ok': True}
     if _venv_lock_available(lock):
         spawned = _venv_spawn_build(root, data, python, probe_current=probe_current)
     while True:
@@ -1252,8 +1900,9 @@ def _venv_ensure_automatic(root: Path, data: Path, stamp: str, stored: str,
                                                       present_python)
                     return report
                 spawned = None
-        if time.monotonic() >= deadline:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
             break
-        time.sleep(0.05)
+        time.sleep(min(0.05, remaining))
     # The builder keeps running detached; the caller continues on the present venv.
     return base
