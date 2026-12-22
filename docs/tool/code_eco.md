@@ -76,3 +76,10 @@ sites.
 - **`code_channel` judges only declared ports**: a number nobody owns says nothing.
 - **A finding in production Python for an undeclared env is the lint's**, not
   `code_channel`'s — do not expect a second report here.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fcd87cb3
+code_channel  ed865dbd  unverified
+code_eco      408c55e5  unverified
+code_surface  98244508  unverified
+-->

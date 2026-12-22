@@ -65,3 +65,12 @@ The same rule for the trace and for any of your `logger_info`: the **name** of t
 the fact of the access go into the log, not the value. An access to the password — a
 separate event ("someone pressed show"), and this is valuable; the password itself is not
 needed there.
+
+## 2. Why
+
+The log is copied and stored outside the machine; one secret in it is already revealed.
+
+## 3. Example
+
+❌ Logging a raw query with a password literal.
+✅ Run the query through the secret cleaner; the log shows the masked value.

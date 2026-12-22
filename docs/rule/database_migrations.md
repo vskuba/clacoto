@@ -26,7 +26,7 @@ the change.
 
 A tool's function name is a key in the registry (`tool` in the DB) and in the workflow
 steps that call it by name. You renamed the function — the `tool_name` changed, and
-everything that called the old name will stop working.
+every caller that still sends the replaced key stops working.
 
 An edit of code is thereby reversible, an edit of the database is not, and the database is
 common to all the deployments. Therefore: we put SQL as **a migration** and do not apply it
@@ -120,7 +120,7 @@ outside the block.
 The violation looks harmless — one extra trip to the database — but under load it gives a
 **deadlock, not a slowdown**. The pool is finite (10 here). While requests come one by one,
 the handler manages to take the second connection and return both. Let ten come at once —
-each holds one and waits for the second one the pool no longer has. Everyone waits for each
+each holds one and waits for the second one the pool does not have. Everyone waits for each
 other forever.
 
 ⚠ **The feature is quiet.** No errors occur at all: an exhausted pool does not drop a
@@ -145,3 +145,12 @@ Such places can be found in a project by an AST walk: collect functions containi
 `mysql_get_db_async`, and look for their calls inside other blocks' `async with`. ⚠ The
 search gives false positives on same-named methods (`set.add`, `dict.update`) — verify by
 eye.
+
+## 5. Why
+
+A task's database change must reach every stand in order; a timestamped yoyo migration and a sandbox check do that.
+
+## 6. Example
+
+❌ Run `UPDATE ...` on the shared database by hand.
+✅ Commit `<timestamp>_task_fix.py`, check it in a sandbox, and let yoyo apply it.

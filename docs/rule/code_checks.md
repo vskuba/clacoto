@@ -47,3 +47,12 @@ subfolder ([code folders](code_folders.md) §1.1) and functions with matching bo
 ([code structure](code_structure.md) §3); there a line means "look here". What is found is
 fixed as those files are edited ([code structure](code_structure.md) §8) — **no list of
 "agreed exceptions" exists.**
+
+## 5. Why
+
+A rule that no machine checks drifts; one checker keeps the rules and the findings in one place.
+
+## 6. Example
+
+❌ A new public helper below private helpers and no `Search:` line.
+✅ Run `cct code_.code_lint src`; fix the order with `--fix` and add the `Search:` line.

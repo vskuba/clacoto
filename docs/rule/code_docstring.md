@@ -78,3 +78,8 @@ async def mysql_pool_get() -> Pool:
 
 A module as a whole is described not by a docstring but by a page in `docs/` —
 [pattern docs text](pattern_docs_text.md) §4.
+
+## 2. Example
+
+❌ A public function with a one-line `"""Does the thing."""` and no warning for its rake.
+✅ First line says why to call it, volume matches complexity, and a `⚠` block names the rake.

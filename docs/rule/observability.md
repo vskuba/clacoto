@@ -141,3 +141,12 @@ services.
     ([observability watch](observability_watch.md) §1)
 12. **A measurement with the counter off** — gives an honest zero and the false conclusion
     "no overhead expenses". The observation price is only checked with the observation on.
+
+## 12. Why
+
+A trace that fails must not fail the run, and a snapshot must not change after the fact; the journal is read a week later.
+
+## 13. Example
+
+❌ Storing a live object reference in the trace and letting a logging error raise.
+✅ Store a snapshot, catch logging errors, and close unfinished runs.

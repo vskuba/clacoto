@@ -49,7 +49,7 @@ def tool_find(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
 - a typo silently returns the line to ordinary prose ("Search phrase —", "Search -" are not
   indexed); `tool_catalog_search_typos` (`python3 -m clacoto.tool_.tool_catalog --typos [ROOT]`,
   exit 1 = lines the search will not see) catches it — run it over the area after translating;
-- the Russian marker «Ищут словами: …» is still indexed; new docstrings use the English form.
+- the older Cyrillic marker is still indexed; new docstrings use the English form.
   A docstring line starting with a bare "search" + punctuation trips the near-marker — keep
   the marker exact.
 
@@ -95,3 +95,12 @@ A test that asserts message text is updated in the same commit as the message: e
 strings, header lines, table headers, and CLI hints all change together with the code that
 prints them. After translating a file, run its tests plus `tool_catalog_test.py` (the marker
 regexes are shared) and `tool_typo` (mechanical traces of a hand edit).
+
+## 8. Why
+
+English text is the searchable, portable form for every file; mixed languages and stale markers hide the entry.
+
+## 9. Example
+
+❌ `"""Proverit zadachu."""` and a `Search:` line with a typo.
+✅ `"""Check the task state and return the closed subtasks."""` and a clean `Search:` line.

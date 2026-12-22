@@ -126,3 +126,12 @@ Rules for working with the prod database:
    unequal to `NULL`; scoped records need a manual upsert (see
    [env config](env_config.md))
 5. **The default client encoding** — "corrupted" data that is actually intact
+
+## 7. Why
+
+A second source of schema or data in a migration makes prod drift; one DDL file and hand-run targeted `ALTER`s keep it reviewable.
+
+## 8. Example
+
+❌ Adding a column in a task migration and letting it run on prod.
+✅ Change the single DDL file, and apply a targeted `ALTER` to prod by hand after review.

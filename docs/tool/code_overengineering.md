@@ -25,7 +25,8 @@ PYTHONPATH=src:. python3 -m clacoto.code_.code_overengineering . --root .  # whe
 ```
 
 The exit code is the number of finds (0 — clean). PHP files in the tree are taken by
-themselves; the parser is the project's `nikic/php-parser` from its vendor directory.
+themselves; the PHP pass is `code_overengineering_php` and the parser is the project's
+`nikic/php-parser` from its vendor directory.
 `CODE_OVERENGINEERING_PHP_VENDOR` points at a vendor path when the autoloader cannot.
 
 ## 3. How it works
@@ -66,3 +67,9 @@ finds. Implementations are counted by "file + class" pairs, not by names.
 - **`.py` and `.php` only.** For JS the signs are the same; the one who edited looks.
 - If you deliberately keep a find (a foreign format, a known second case), put the reason
   into the docstring, or the next revisor removes it.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7fd69327
+code_overengineering 59cb022a  unverified
+code_overengineering_php 6e7417eb  unverified
+-->

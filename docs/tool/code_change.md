@@ -59,3 +59,9 @@ name; `f().x` and `a[0].b` end on a node that is not a name and answer empty.
   callers match against.
 - **Docstring-only edits are read differently by different rules** — use `ranges` or
   `code_ranges` deliberately, not interchangeably.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7023f86e
+code_change   8a888e1b  unverified
+code_dotted   a2ddd953  unverified
+-->

@@ -27,9 +27,9 @@ The file does several different things. A typical breakdown of one module of ~37
 
 Each file after the split gets **its own function prefix** per [code](code.md) §2.2. The same goes for HTTP routers: an entity's CRUD in one file, the pipeline/operations in a separate one.
 
-## 2. The approach — GRASP + DDD
+## 2. The approach — DDD, SOLID and GRASP
 
-Splitting is not the goal in itself, otherwise instead of one fat file you get five thin ones with the same confused knowledge. **The cut follows the subject (DDD), and responsibility goes where the data for it already lie (GRASP).** What this means in edits here:
+Splitting is not the goal in itself, otherwise instead of one fat file you get five thin ones with the same confused knowledge. **The cut follows the subject (DDD), and responsibility goes where the data for it already lie (GRASP).** SOLID names the same discipline for a class or module: one reason to change, extension without modifying the closed part, substitutable subtypes, small interfaces and dependencies on abstractions. What this means in edits here:
 
 | Principle | How it looks in this code |
 |---------|--------------------------|
@@ -46,7 +46,7 @@ The principle names are needed not for beauty but as a shared vocabulary in an a
 about an edit: "Information Expert is violated here" is shorter than "the function visits
 three other modules to compute what one of them knows in full".
 
-## 3. The same thing is done once — by a pattern
+## 3. The same thing is done once
 
 **Three places doing the same thing is not three functions, but one pattern with a point of difference.** Code smeared over copies is not "slightly duplicated": an edit goes into one copy of three, and from then on that is three different behaviors under one meaning. Copies drift silently — that is what makes them dangerous.
 
@@ -114,7 +114,7 @@ The mechanical part of this is caught by the "functions with matching bodies" ch
 
 ## 6. Wrapping that outlived its reason (overengineering)
 
-New code is rarely written "for growth" — its **edits** make it overcomplicated. Three implementations, two were removed — the abstraction stayed over one. Two modes, nobody turns the second one on anymore — the parameter and the branch under it live. The function was renamed — the old name was left as a wrapper "just in case". Separately each trace is harmless and looks like part of the design: the reader builds a reasoning on it ("there are apparently several implementations here") and spends time on mechanics that are long gone.
+New code is rarely written "for growth" — its **edits** make it overcomplicated. Three implementations, two were removed — the abstraction stayed over one. Two modes, nobody turns the second one on anymore — the parameter and the branch under it live. A function carries a second name as a wrapper "just in case". Separately each trace is harmless and looks like part of the design: the reader builds a reasoning on it ("there are apparently several implementations here") and spends time on mechanics that are long gone.
 
 That is why they look at **the file, not the diff**: you came into an old file for one line —
 look around, whether wrapping from past edits stayed nearby.
@@ -126,7 +126,7 @@ look around, whether wrapping from past edits stayed nearby.
 | a parameter every call passes the same value to | it distinguishes nothing — make the value part of the function |
 | a function that only passes its parameters to another | the second name of one action — leave one |
 | a class of `__init__` and one method | state for a single call — a function |
-| a `try`/fallback/check for a case that no longer happens | protection against a removed mode — remove it together with the mode |
+| a `try`/fallback/check for a case that does not happen | protection against a removed mode — remove it together with the mode |
 | a setting, flag or config key that never changes anywhere | a constant disguised as a choice |
 
 ⚠ **An abstraction stays when it closes something foreign** — an API format, a driver, a
@@ -178,3 +178,8 @@ grep -rn "old_name" <code_dirs> <template_dirs> tests/
 
 If what got renamed/moved is a tool, the tools registry must be re-synchronized after the
 edit: the paths live in the DB.
+
+## 9. Example
+
+❌ Three files each with a near-identical `_format_*` helper.
+✅ One `format_value()` function with a point of difference for each caller.

@@ -125,7 +125,7 @@ launch's working directory.
 
 1. **"The code looks right"** instead of a run — the most frequent reason of a broken
    release
-2. **`grep` after a rename is forgotten** — string calls stayed on the old name
+2. **`grep` after a rename is forgotten** — string calls still use the replaced name
 3. **The application is not running** — the suite looks like a total failure
 4. **Tests depend on order** — green locally, red in CI
 5. **Checked only under an admin** — a user finds the 403
@@ -140,3 +140,12 @@ launch's working directory.
 
 Which environment tests run in, and which tests a landing runs —
 [deploy integrate](../tool/deploy_integrate.md) §8, §13.3.
+
+## 8. Why
+
+A call that actually runs proves the path; a test that never leaves the process can miss routing, permissions and serialization.
+
+## 9. Example
+
+❌ Unit-testing a handler and calling the endpoint "checked".
+✅ Run the integration suite over HTTP against a raised app under the test account.

@@ -167,3 +167,8 @@ is.
   three geometry, round four frame — [frontend check measure](frontend_check_measure.md).
 - **Live and acceptance:** the matrix of widths and data, a live page, the model's eyesight,
   the element aspects, the checklist and the rakes — [frontend check live](frontend_check_live.md).
+
+## 4. Example
+
+❌ "The HTML looks right" with no frame and no DOM numbers.
+✅ Take the base frame, read `web_probe` rects, count the geometry, then inspect the frame.

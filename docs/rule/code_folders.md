@@ -78,3 +78,8 @@ Hence the order:
 
 ⚠ **One long file does not require a folder.** The feature is exactly **a group**: three or
 more leaf objects of one sub-object. A lonely `http_log_json.py` has nowhere to move.
+
+## 2. Example
+
+❌ `http/log/http_log_json.py` with a subfolder for one leaf object.
+✅ `http/http_log_json.py` until the chain holds three objects and a sub-object has more than two leaves.

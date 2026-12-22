@@ -70,7 +70,7 @@ the process's clients; websockets are substituted separately, they have their ow
 **Place it on the whole run, not on a test.** Some work outlives the test that started it:
 an endpoint replies at once and writes its data down later. That work continues past the
 next test and may only stop at the end of the run — where the watcher, removed with its
-test, no longer exists.
+test, does not exist.
 
 ⚠ **A socket watcher on each test is green while the suite logs into the live site under
 live accounts** — and feeds its failed-login counter, because of which the site closes the
@@ -177,3 +177,12 @@ subscription installed (metadata) or, in a source checkout, straight from the la
 no-real-model guard ([testing model](testing_model.md) §1) is universal too
 (`tests_/tests_model_guard.py`). An absent subscriber degrades softly: the isolation keeps
 working, only the journal write and the core caches are skipped.
+
+## 4. Why
+
+A test that touches working data or the network leaves state behind and fails on another machine; a temporary home and a guard keep it repeatable.
+
+## 5. Example
+
+❌ A test that writes to the working database and calls a live HTTP endpoint.
+✅ A separate test database, a stubbed outward call, and the shared isolation plugin.

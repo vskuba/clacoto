@@ -62,5 +62,11 @@ path committed stays a real change and is judged as any other data file.
   select a conftest-dependent test.
 - **An unmapped non-prose file forces the whole suite**; a new file type without a module
   address cannot be proven safe.
-- In the layer checkout the command is `cct code_.code_deps_tests`; bare
+- In the layer checkout the command is
+  `PYTHONPATH=src:. python3 -m clacoto.clacoto.code_.code_deps_tests`; bare
   `cct code_deps_tests` is not a module name.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          33f07578
+code_deps_tests a8412d55  unverified
+-->

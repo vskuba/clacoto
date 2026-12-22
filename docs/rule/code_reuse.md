@@ -69,3 +69,12 @@ writing a second one next to it: half of the "not its" turn out to be the very o
 is not in the list. The list is extended exactly when `tool_find` found something by words
 and the gate stayed silent: `python3 -m clacoto.tool_.tool_instead --marks` shows where each
 mark leads.
+
+## 2. Why
+
+A duplicate in a project drifts from the shared layer; a search and a gate stop the copy before it is written.
+
+## 3. Example
+
+❌ Writing a new `text_cyrillic_has` helper in a project.
+✅ `cct find "check cyrillic"` finds the layer tool, and the gate cancels the write.

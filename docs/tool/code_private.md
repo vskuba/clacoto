@@ -16,7 +16,7 @@ runs always, with or without that file.
 
 ## 2. Commands
 
-The module has no CLI. It runs as part of `deploy_precheck`:
+The `code_private` tool has no CLI. It runs as part of `deploy_precheck`:
 
 ```bash
 PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck .
@@ -62,3 +62,8 @@ by name; the e-mail and denylist shapes still run there.
   cannot hide in an untouched file.
 - **The allow-list is a fixture list, not a loophole**: a new hit needs a reason, not just
   a glob.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          108ae293
+code_private  44eaef85  unverified
+-->

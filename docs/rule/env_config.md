@@ -140,3 +140,12 @@ registry alone — an extension's table is its own file, printed by
 5. **No default** — the application falls on a fresh database where the setting record does
    not exist yet
 6. **`localhost` instead of a service name** — works locally, does not work in the composition
+
+## 8. Why
+
+Secrets belong in the environment and mutable values in the settings table; mixing them leaks secrets or needs a restart for a UI change.
+
+## 9. Example
+
+❌ A password in the settings table and a UI-edited toggle in `.env`.
+✅ Password in `.env`; the toggle in the settings table with its scope.

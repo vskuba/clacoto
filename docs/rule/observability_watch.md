@@ -79,3 +79,12 @@ sought in data that was not seen.
 ⚠ **The one who drains the batch must stay silent about itself** (`mysql_watch_hold()`): the
 drain goes to the database with ordinary queries, and without this the counter would count
 its own work — registering it anew at every drain, so the batch would never empty out.
+
+## 2. Why
+
+A counter over a long run shows which query kind eats the database; printing each query only shows the last one.
+
+## 3. Example
+
+❌ Reading one `mysql_log_line` and guessing the slowest query.
+✅ Read the `mysql_watch` counter rows, one per query kind.

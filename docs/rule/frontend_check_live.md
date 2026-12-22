@@ -153,3 +153,12 @@ silently skipped.
     (§4).
 16. **Fixed one instance** — the same class lives in N places, under-treated copies live on
     to the next edit; hence the "twins" and "surroundings" aspects (§4).
+
+## 7. Why
+
+A single width hides clipping and a single state hides empty-data defects; the matrix and a live drive show the page a user gets.
+
+## 8. Example
+
+❌ One 1440px shot of the populated page only.
+✅ Check three widths with empty, one-record and many-record data; drive the live page and read the console.

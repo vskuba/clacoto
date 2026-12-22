@@ -174,3 +174,12 @@ find <root>/cronjob -name '*.py' -not -path '*__pycache__*' \
 ## 8. What the recipes miss
 
 The recipes are a fallback, not the contract: `code_lint` sees classes, methods inside a class, constants and a misplaced `__main__` hook, and it does not guess by layout. In a tree with the layer, use the machine check ([code checks](code_checks.md) §1).
+
+## 9. Why
+
+A tree without the layer still needs the same checks; the shell recipes cover the ground until `code_lint` is available.
+
+## 10. Example
+
+❌ Relying on a review to catch a missing prefix.
+✅ Run the prefix recipe over the folder, then fix the function name.

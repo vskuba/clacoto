@@ -63,3 +63,9 @@ nested core (`src/clacoto/clacoto/...`) is never a domain.
   not usage.
 - A subpackage folded into its parent namespace needs `keep` (the declaration's slash form)
   or the boundary cannot see the edge.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          322f10e7
+code_domain   bb4ee0fb  unverified
+code_graduation c4740274  unverified
+-->

@@ -78,3 +78,12 @@ untouched: that move is a human decision.
 whoever reads it, and its place is there. The private part is opened only by a definition —
 `def` or `class`. Without this caveat the check would flag every private constant in a
 header.
+
+## 3. Why
+
+A reader opens the file for its public surface; privates below it and the guard last keep the entry point visible.
+
+## 4. Example
+
+❌ `if __name__ == '__main__':` above `_helper()`.
+✅ Public function first, then `_helper()`, then the `__main__` guard as the last block.

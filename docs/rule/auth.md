@@ -107,3 +107,12 @@ local environment file, never in test code.
 4. **No `'*'` key in the policy** — a new role gets access to everything
 5. **One permission per page instead of per action** — a read-only role can delete
 6. **Checked only under admin** — 403 is found by a user, not by a developer
+
+## 7. Why
+
+A capability check keeps permissions out of role-name conditionals, and a session row can be revoked at once.
+
+## 8. Example
+
+❌ `if user.role == 'admin': ...` inside the endpoint.
+✅ `AuthChecker(['task_write'])` on the endpoint, with the permission set read from the role row.

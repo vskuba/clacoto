@@ -65,3 +65,10 @@ new line but also what lies nearby.
   where the name is described in words.
 - **A code line does not count as prose**: `send_every = ...` lower in the file is code, not
   a description.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          8964ed65
+code_impact   3c794722  unverified
+code_strip    709c8eb0  unverified
+code_wording  7b3d3ae8  unverified
+-->

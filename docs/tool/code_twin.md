@@ -44,3 +44,8 @@ Bodies are compared without docstrings: the docstring explains, but does not dis
   noise. The same threshold is inherited from the auto-check of the rule.
 - **Only Python**; other languages are judged by the one who edited.
 - A deliberate duplicate needs the reason in its docstring, or the next reader removes it.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0279b416
+code_twin     e9672925  unverified
+-->

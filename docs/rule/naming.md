@@ -171,3 +171,12 @@ A package rename touches the package directory, its namesake module
 (`<n>_/<n>_.py` → `<n>/<n>.py`) and its namesake test (`<n>__test.py` → `<n>_test.py`); every
 other file name stays (`mysql_query.py`-style compound names are untouched). Function names
 never change.
+
+## 7. Why
+
+The underscore prevents a layer package from shadowing a stdlib or installed library; removing it when the bare name is free keeps the name short.
+
+## 8. Example
+
+❌ A layer folder `email/` that shadows the installed `email` package.
+✅ `email_/` in the layer; a project package keeps its `_` too.

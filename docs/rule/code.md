@@ -11,7 +11,7 @@ placement — [code structure](code_structure.md); folders — [code folders](co
 Latin names — [code Latin](code_latin.md); order and privates — [code layout](code_layout.md);
 docstrings — [code docstring](code_docstring.md); automatic checks — [code checks](code_checks.md).
 
-## 1. Before creating a new file — look at the neighbors
+## 1. Why look at the neighbors first
 
 **Always open the target folder and repeat its naming template.** Once nothing ready was found, this is the first action, before writing any code.
 
@@ -173,7 +173,7 @@ Separately about tools (`<root>/tool/**`): there a function's name is also a key
 
 The second exception — **scheduler entry points**: a script launched as a process names its function `main()`. The logic still lives in the domain module and obeys the rule completely.
 
-## 3. Constants: UPPER_CASE with a namespace prefix
+## 3. Example — constants with a namespace prefix
 
 The namespace for a constant — the path from the code root to the file, separators `/` → `_`.
 

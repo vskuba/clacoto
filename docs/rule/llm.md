@@ -108,3 +108,12 @@ the provider switched.
 5. **A journal without cleanup** — the largest table in the database
 6. **A metric counted over the whole table per request** — growing latency
 7. **A model's answer used without validation** — a fall on an unexpected format
+
+## 8. Why
+
+A model-name prefix picks one client and a priority list decides fallback; the journal is the only place cost and failure are visible.
+
+## 9. Example
+
+❌ Trying every provider in a loop and logging nothing.
+✅ Resolve the provider from the model prefix, fall back by priority, and write the request to the journal.

@@ -72,3 +72,12 @@ source of discrepancies caught by the eye and never by autotests.
 - [ ] the setting is read once per list, not per row;
 - [ ] the freshness comparison takes both sides from one source;
 - [ ] in manual database queries `NOW()` is not compared with an application stamp.
+
+## 6. Why
+
+UTC storage and one display zone stop a timestamp from changing meaning between the container and the reader.
+
+## 7. Example
+
+❌ `datetime.now()` written to the DB and shown as-is.
+✅ Store UTC, read the `timezone` setting once, and show the converted value.

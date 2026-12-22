@@ -68,3 +68,12 @@ quality bench:
 @pytest.mark.clacoto_real_encoder
 def test_real_encoder_quality_bench(): ...
 ```
+
+## 2. Why
+
+A real model load is slow, can OOM a worker, and checks the model rather than the meaning; a fake encoder keeps the test deterministic.
+
+## 3. Example
+
+❌ Importing `bge_m3` in a test and ranking real texts.
+✅ Use the `fake_encoder` fixture; only a file marked `clacoto_real_encoder` loads a real model.

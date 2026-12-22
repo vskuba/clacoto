@@ -116,3 +116,12 @@ is discovered at the worst moment. **Check restore in advance.**
 4. **Password in command arguments** — visible in `ps`
 5. **Auto-generated tables ended up in the seed** — they conflict with synchronization at
    startup
+
+## 6. Why
+
+Seed carries architecture to a fresh install and may repeat; backup restores a failed database and must be complete.
+
+## 7. Example
+
+❌ Restoring a full dump to seed a new installation.
+✅ An `INSERT IGNORE` seed file at startup on an empty DB; a full compressed backup only for a restore.

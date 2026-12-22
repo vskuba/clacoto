@@ -73,3 +73,8 @@ Three verdicts:
   guess. The selection is double — a name defined in a departing file, or a name mentioned
   in removed lines (the edit removed its last caller). A whole-tree sweep is a separate
   run.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          804b03ab
+code_dead     9e9bf2b7  unverified
+-->

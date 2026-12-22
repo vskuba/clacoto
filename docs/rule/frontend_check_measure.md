@@ -31,10 +31,10 @@ the duration of the work, not a project artifact.
 Before measuring, make sure the page is alive at all. The check is static and costs half a
 second. The scanner graduated with its domain into an extension plugin
 ([ecosystem](../guide/ecosystem.md)); where the plugin is installed it is found by name
-through the extension's tool roots:
+through the extension's tool roots; the scanner's module is `html_scan`:
 
 ```bash
-cct html_scan <templates…> \
+cct <scanner> <templates…> \
   --globals data/uvicorn/public,dashboard \
   --templates data/uvicorn/template,dashboard/template
 # 🔴 admin/e2e.html: calls loadTz() but does not include tz.js
@@ -156,3 +156,12 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_typo        # a letter swapped from a
 
 A Latin `c` in a Russian template word is never visible — neither in a frame nor in a
 review, and a search over a page containing it does not work.
+
+## 6. Why
+
+The DOM and the frame answer different questions; the base frame and the arithmetic catch what either one alone misses.
+
+## 7. Example
+
+❌ One after-shot with no before frame and no rect numbers.
+✅ Before frame, `web_probe` rects, geometry arithmetic, after frame.

@@ -85,3 +85,12 @@ Handler function names follow the prefix rule from [code](code.md) §2.2.
 5. **Checking `id` exists without checking the owner** — someone else's data via a direct
    link
 6. **Long operation done synchronously** — proxy timeout, repeated requests, duplicated work
+
+## 7. Why
+
+One response shape and one error shape let a client parse every endpoint without a special case; validation at the edge keeps hostile input out of the domain.
+
+## 8. Example
+
+❌ One route returns `{"error": "bad"}` and another returns `{"detail": "bad"}`.
+✅ Both routes return the same error envelope, and the handler rejects a missing field before it touches the database.

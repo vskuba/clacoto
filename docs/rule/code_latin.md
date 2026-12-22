@@ -67,3 +67,12 @@ test_подзадача_в_планировании_меняет_тип  ->  tes
 test_ответ_не_режется                     ->  test_task_log_shell_answer_kept_whole
 test_всегда_думающей_ставим_минимум       ->  test_llm_reasoning_disable_falls_back_to_minimal
 ```
+
+## 2. Why
+
+Latin names survive keyboard-layout changes, search and tooling; transliteration is not a translation.
+
+## 3. Example
+
+❌ `def test_nezakrytuyu():`; `data['klyuch']`
+✅ `def test_task_state_late_round_skips_closed_subtask():`; `data['key']`

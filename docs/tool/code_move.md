@@ -56,3 +56,9 @@ that the first occurrences go in the given order. `--then` is repeated for each 
   place, not by the whole module.
 - **`needs` are candidates, not an automatic fix**: pass them as parameters or carry them
   along.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2811569c
+code_move     970bee77  unverified
+code_order    0e19f61c  unverified
+-->

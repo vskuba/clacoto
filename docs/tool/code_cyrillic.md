@@ -63,3 +63,8 @@ needed in JS, where `лица → faces` produced `const faces = faces`.
   it means fixing that file, not the import line.
 - **JS has its own units.** Positions there are UTF-16 code units; an emoji takes two.
   This module parses Python only.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d4466531
+code_cyrillic 8e793a16  unverified
+-->

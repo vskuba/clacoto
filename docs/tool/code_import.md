@@ -65,3 +65,9 @@ their package.
   rebound at module level, an f-string holding a dotted name, a dotted string with a
   non-name tail (`'X.y:attr'`), a file that does not parse, a mixed
   `from jira_ import jira_api, jira_branches`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          545daccc
+code_import   56b5a8f2  unverified
+code_import_prefix a7191f4c  unverified
+-->

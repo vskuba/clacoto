@@ -65,3 +65,8 @@ under the same condition.
   and a binding at its end fails on the very first iteration. If the name is bound before
   the loop, there is no find.
 - **A syntax error is skipped silently.**
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          76758c6a
+code_unbound  f838ea1d  unverified
+-->

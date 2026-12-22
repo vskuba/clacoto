@@ -84,3 +84,8 @@ initialization call, and a page without it counts as broken.
 5. **Permissions checked only in the UI** — the endpoint stayed open
 6. **A library from a CDN** — the admin panel does not work without internet and depends on
    someone else's host
+
+## 9. Example
+
+❌ A React bundle and a CDN script tag in the admin panel.
+✅ A server-rendered template, plain local JS files, no build step.

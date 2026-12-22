@@ -145,7 +145,7 @@ The practical consequences:
 
 Renaming a tool touches the database — [database migrations](database_migrations.md) §1.1.
 
-## 5. A name's uniqueness
+## 5. Why a name stays unique
 
 > ⚠️ If a tool's name is stored in a column with a unique index and a length limit, **two
 > tools with a matching prefix will collapse** — and synchronization may trim/overwrite the
@@ -179,8 +179,7 @@ Parameters arrive from an LLM and a scenario's definition **as strings**. The en
 7. The call was verified manually with a valid and with a knowingly bad input.
 8. Dangerous actions (deletion, sending outward, spending money) — are named explicitly in
    the docstring and where possible demand confirmation.
-
-## 8. Pitfalls
+## 8. Example — pitfalls
 
 1. **Business logic in the tools' branch** — becomes a tool and is offered to the LLM
 2. **A key is not described in `Returns:`** — unavailable in a scenario, "the tool returned
@@ -198,3 +197,4 @@ Parameters arrive from an LLM and a scenario's definition **as strings**. The en
     the other projects are the ones to learn about it
 11. **A self-made analog of a function that already exists in the common layer** — the same
     thing lies in two places and lives its own life in both; before an edit — an `ls` of packages and docstrings
+❌ A tool raises `ValueError` and shares its name with another. / ✅ Return `{'error': '...'}`, keep the name unique, and document the contract in the docstring.

@@ -37,6 +37,9 @@ graph run prints the namespace table, cycles and cut candidates; `--json` is for
 
 ## 3. How it works
 
+The implementation splits into `code_deps_graph` (the graph), `code_deps_layers` (layer edges),
+`code_deps_domains` (domain edges) and `code_deps_floors` (floor checks); `code_deps` is the CLI over them.
+
 The graph folds a file path into a namespace and extracts references by the same shapes
 the layer already owns (`code_import`'s import extraction, `code_import_prefix`'s dotted
 string pattern). The report counts fan-in/fan-out per namespace, finds strongly connected
@@ -62,3 +65,12 @@ boundary excludes test files as sources; domain → base is fine, domain → ano
 - **`--prod` changes the cycle verdict** for the core floors by dropping test edges;
   the default keeps them.
 - **No `clacoto_` package in the layer**; the adapter is a project-side name only.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a6abf0e5
+code_deps     48558ca6  unverified
+code_deps_domains ee97833a  unverified
+code_deps_floors fabd1ebb  unverified
+code_deps_graph b19b4004  unverified
+code_deps_layers c90be955  unverified
+-->

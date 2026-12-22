@@ -84,3 +84,12 @@ database.
 3. **Healthcheck through the proxy** — you check the old version
 4. **A connection error taken for failure** — the deploy aborts at a normal start
 5. **A breaking migration** — code rollback impossible, the database is already new
+
+## 8. Why
+
+A slot that has not passed the healthcheck must never take traffic; the proxy config is the one source of the active slot.
+
+## 9. Example
+
+❌ Switching traffic to the new slot before the healthcheck answers.
+✅ Start the new slot, wait for the healthcheck, then switch the proxy config; keep the old slot for rollback.
