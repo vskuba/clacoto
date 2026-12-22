@@ -115,6 +115,6 @@ non-zero on the first red end. It writes no git ref and pushes nothing.
 * `guide/deploy_ship.md` § 4 — ranges, floors and the pinned set the matrix holds honest
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8cfd3345
-deploy_matrix 06b0dbe4  unverified
+page          4facece2
+deploy_matrix 06b0dbe4
 -->

@@ -61,6 +61,6 @@ the culprit branch.
 * `reference/deploy_checks.md` — the `api` row these rules repair
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a4ebc0e5
-deploy_counters 539b4396  unverified
+page          03526355
+deploy_counters 539b4396
 -->

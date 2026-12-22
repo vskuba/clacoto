@@ -57,10 +57,11 @@ cannot know a page is hidden deliberately, `instead` returns candidates. A suite
 guesses gets switched off, and the real finds go with it.
 
 ⚠ For migrations the severity depends on the find type: `alter-before-create`, `shared-label`,
-`re-runs-on-start`, `merged-statements` — stop (the migration will not run or will run the wrong
-one); `unguarded`, `no-stage-markers`, `non-latin-in-query` — `look` (cosmetics).
-`merged-statements` means that yoyo cuts the file differently than it is written; why a rehearsal
-does not show it — `clacoto-tools/docs/tool/mysql_sync.md` § 4.
+`re-runs-on-start`, `merged-statements`, `unique-on-defaulted-column` — stop (the migration will
+not run or will run the wrong one); `unguarded`, `no-stage-markers` — `look` (cosmetics);
+`non-latin-in-query` is muted here (`DEPLOY_PRECHECK_MIGRATION_MUTE`) — the lint gate already
+reports non-Latin in queries. `merged-statements` means that yoyo cuts the file differently than
+it is written; why a rehearsal does not show it — `clacoto-tools/docs/tool/mysql_sync.md` § 6.
 
 ## 4. ⚠⚠ What is checked is what leaves, not the whole project
 
@@ -103,13 +104,15 @@ repo (`.claude-plugin/plugin.json`); elsewhere it is skipped with a note. A plug
 commit of the repo.
 
 The probes: `bin/cct` in a synthetic new-layout project (the project tool must be found and
-listed), `bin/cct` in a synthetic old-layout project (the `tools/dev/project_` stub must be
-reached), `bin/cct` with no project around, `bin/cct` in a synthetic pip project (its
-`.venv/bin/cct` stub must be exec'd, args and cwd through), the same pip project nested under a
-checkout with the submodule layout (the walk must stop at the nearest `.clacoto/`, not climb to
-the outer project), `hooks/hook.sh` for a PreToolUse Bash and Write event, and one subprocess
-importing every `src/clacoto/<pkg>`. Each failing probe is one `stop` finding with the command
-and the last lines of its stderr. An extension ships the probes of its own parts. Standalone:
+listed), `bin/cct status` in a synthetic project (the base version and API level must print),
+`bin/cct` in a synthetic old-layout project (the `tools/dev/project_` stub must be reached),
+`bin/cct` with no project around, `bin/cct` in a synthetic pip project (its `.venv/bin/cct` stub
+must be exec'd, args and cwd through), the same pip project nested under a checkout with the
+submodule layout (the walk must stop at the nearest `.clacoto/`, not climb to the outer project),
+`hooks/hook.sh` for every wired target — both `PreToolUse` matchers, both `PostToolUse` ones, the
+prompt submit and the turn end — and one subprocess importing every `src/clacoto/<pkg>`. Each
+failing probe is one `stop` finding with the command and the last lines of its stderr. An
+extension ships the probes of its own parts. Standalone:
 `python -m clacoto.deploy_.deploy_smoke <checkout>` — exit 1 on a `stop`.
 
 `hooks` runs the same way — one subprocess per hook, a made-up event on stdin, a temp `HOME` and
@@ -133,7 +136,10 @@ The repo is public; the machine that works on it is not. Two kinds of traces get
 deliberately lives OUTSIDE the repo (`code_private_words`, `~/.config/clacoto/private-words.txt`,
 `CLACOTO_PRIVATE_WORDS_FILE`): in the repo it would publish the very words it guards. One entry
 per line: a bare line is a word, `/.../` is a regex, `#` is a comment. No file — the words part
-says "skipped". **Shapes anyone can recognize** run always, with or without that file: a
+says "skipped". And the words apply to a **public** repository only: a private repo exists to
+hold those names and is held by no word — the same one-gh-call publicity decision the `commits`
+check uses. **Shapes anyone can recognize** run always, with or without that file, on public and
+private repositories alike: a
 routable IPv4 outside the RFC 5737 documentation ranges (documentation ranges and loopback are
 the clean style; LAN ranges get a `look`, not a stop), an e-mail at a real domain (`example.*`,
 reserved `.test`-class TLDs, GitHub `noreply` and the canonical public examples are quiet;
@@ -167,7 +173,7 @@ HEAD) — the check is skipped with a note. What is judged, per commit:
 
 ## 8. How to run it
 ```bash
-    PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck .            # all checks, diff against HEAD~
+    PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck .            # all checks, diff against the base branch
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --only lint,debt,docs,env .   # a subset
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --base master .               # compare with a ref
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --full .                      # nothing truncated
@@ -180,7 +186,7 @@ Exit code 0 with no stops means the deploy is not held; the deploy gate runs the
 * Precheck does not run the test suite — it is seconds, not minutes; the suite is the landing's
   job (`tool/deploy_integrate.md` § 3).
 * The debt rows count findings over the whole tree and compare with the base: on a young branch
-  the counts move for reasons outside the change; read the delta, not the total (§ 3).
+  the counts move for reasons outside the change; read the delta, not the total (§ 4).
 * `smoke` imports entry points in a subprocess, so a service that dies only under systemd is
   not this check's find.
 
@@ -188,17 +194,20 @@ Exit code 0 with no stops means the deploy is not held; the deploy gate runs the
 
 * `reference/deploy_checks.md` — every check, its tool and its severity
 * `deploy_.deploy_conflict`, `deploy_.deploy_lock`, `deploy_.deploy_plugin` — three of the
-  universal checks answer for themselves: merge markers, lock drift, plugin wiring
+  universal checks answer for themselves: merge markers, lock drift, plugin wiring. The plugin
+  half has one rule worth knowing before a release: on a versioned plugin, changed files under
+  `hooks/`, `skills/` or `scripts/` with `version` left at the upstream value are a `look`, and
+  two different versions in `plugin.json` and `pyproject.toml` are a `stop` (one semver per repo).
 * `tool/deploy_integrate.md` — the loop that runs the checks as its `precheck` step
 * `guide/deploy_ship.md` § 3 — the step of a release the checks hold; `tool/code_cyrillic.md`,
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7adeeb13
-deploy_conflict ef51b863  unverified
-deploy_hooks  cdfe317e  unverified
-deploy_lock   68ddc0d1  unverified
-deploy_plugin 2a3b4b01  unverified
-deploy_precheck 13a5b0da  unverified
-deploy_smoke  ada1c0a8  unverified
+page          b3943195
+deploy_conflict ef51b863
+deploy_hooks  cdfe317e
+deploy_lock   68ddc0d1
+deploy_plugin 2a3b4b01
+deploy_precheck 13a5b0da
+deploy_smoke  ada1c0a8
 -->
