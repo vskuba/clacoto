@@ -54,7 +54,9 @@ arguments, never an interpreter path and never the port: the renderer starts the
 `Persistent=true`, or, for an interval, `OnActiveSec` and `OnUnitActiveSec` without
 `Persistent=true`; an empty schedule keeps the service running with `Restart=on-failure`,
 `RestartSec=<wait_s>` and `StartLimitIntervalSec=0`. `may_restart` is release policy, not a unit
-directive. Validation at construction names the service and the field in every error.
+directive. So are `replaces`, the older units (`name.service`, `name.timer`) the release stops, disables
+and removes before the new one starts, and `after_release`, one command for a person that the release
+prints and never runs. Validation at construction names the service and the field in every error.
 
 `systemd_service_record_install` compares the rendered text with the installed files first. An
 unchanged unit and timer cause no write, no backup and no `systemctl` call; a changed unit is backed
@@ -94,6 +96,6 @@ from clacoto_tools.systemd_.systemd_service_record import ServiceRecord, systemd
   version with the one installed in the runtime environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a22fc26e
-systemd_service_record cf559ecd
+page          1d796a3c
+systemd_service_record ea01913b
 -->

@@ -6,7 +6,7 @@ import package, `clacoto_tools`.
 The repository has two halves in the wider Clacoto project:
 
 * **clacoto-base** — the core: its own `clacoto` package, the launcher and the ecosystem workflows.
-  It depends on this distribution (`clacoto-tools>=1.0,<2`) and consumes the tools through the
+  It depends on this distribution (the range is in the core's `requirements.txt`) and consumes the tools through the
   frozen face in [`clacoto_tools/api.py`](clacoto_tools/api.py).
 * **clacoto-tools** (this repository) — the universal tools: 84 topic packages under
   `clacoto_tools/` (web, browser, AI, databases, messaging, documents, testing and the rest),
@@ -57,7 +57,7 @@ from clacoto_tools.config_ import config_env
 `clacoto_tools/api.py` is the one public face the core may import. It freezes a major version,
 sorted unique module addresses and entry names, and the list of face modules. The face only grows
 inside a major version; a breaking change bumps the major. `clacoto-tools 1.x` stays compatible
-with the core that pins `clacoto-tools>=1.0,<2`.
+with the core that asks for this version or a later one of the same major.
 
 ## Tests
 

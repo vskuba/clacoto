@@ -13,6 +13,7 @@ import subprocess
 import pytest
 
 from clacoto.deploy_ import deploy_version as dv
+from clacoto_tools.config_.config_root import config_root_layer_checkout
 
 
 def test_read_collects_the_three_declarations(tmp_path):
@@ -144,6 +145,40 @@ def test_bump_of_the_member_raises_only_its_own_patch(tmp_path):
     assert got['old'] == '1.0.0' and got['new'] == '1.0.1'
     assert got['files'] == ['clacoto-tools/pyproject.toml']
     assert dv.deploy_version_read(repo)['pyproject'] == '0.1.0'      # the core was left alone
+
+
+def test_bump_of_the_member_raises_its_constant_and_the_floors_of_the_core(tmp_path):
+    """The core asks for at least the member it was tested with; other lines stay as they are."""
+    repo = _monorepo(tmp_path)
+    new = dv.deploy_version_bump(repo, packages=('tools',))['new']
+    init = repo / dv.DEPLOY_VERSION_TOOLS_INIT
+    init.parent.mkdir(parents=True, exist_ok=True)
+    init.write_text(f"__version__ = '{new}'\n", encoding='utf-8')
+    (repo / 'requirements.txt').write_text('clacoto-tools>=1.0,<2\nhttpx>=0.28\n', encoding='utf-8')
+    (repo / 'requirements-doc.txt').write_text('clacoto-tools[doc]>=1.0,<2\n', encoding='utf-8')
+    manifest = repo / dv.DEPLOY_VERSION_TOOLS_MANIFEST
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({'distribution': 'clacoto-tools', 'version': new}, indent=2), encoding='utf-8')
+    got = dv.deploy_version_bump(repo, packages=('tools',))
+    assert got['ok'], got['error']
+    assert json.loads(manifest.read_text(encoding='utf-8'))['version'] == got['new']
+    assert init.read_text(encoding='utf-8') == f"__version__ = '{got['new']}'\n"
+    assert (repo / 'requirements.txt').read_text(encoding='utf-8') == \
+        f"clacoto-tools>={got['new']},<2\nhttpx>=0.28\n"
+    assert (repo / 'requirements-doc.txt').read_text(encoding='utf-8') == \
+        f"clacoto-tools[doc]>={got['new']},<2\n"
+
+
+def test_this_repository_asks_for_the_member_it_carries():
+    """Every floor of clacoto-tools and its `__version__` equal the member's declared version."""
+    root = config_root_layer_checkout(__file__)
+    if root is None or not (root / dv.DEPLOY_VERSION_TOOLS_PYPROJECT).is_file():
+        pytest.skip('no monorepo checkout here')
+    declared = dv._tools_declared(root)
+    floors = {path.name: found[1] for path in sorted(root.glob('requirements*.txt'))
+              for found in dv.DEPLOY_VERSION_TOOLS_FLOOR.findall(path.read_text(encoding='utf-8'))}
+    assert floors and set(floors.values()) == {declared}, floors
+    assert f"__version__ = '{declared}'" in (root / dv.DEPLOY_VERSION_TOOLS_INIT).read_text(encoding='utf-8')
 
 
 def test_bump_of_an_unknown_package_refuses(tmp_path):

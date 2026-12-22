@@ -13,7 +13,9 @@ constant of `clacoto_extensions.py` (the suite holds the three equal).
 
 The monorepo carries TWO packages, each versioned on its own: the core, declared where a
 standalone repo declares its version, and the workspace member, declared in its own
-`clacoto-tools/pyproject.toml`. A release tags each bumped package with its own prefixed
+`clacoto-tools/pyproject.toml` and repeated in the member's `__version__`. The two are tested
+together, so a member's bump also raises the floor the core's `requirements*.txt` ask for: an
+environment can no longer hold a new core beside an older member. A release tags each bumped package with its own prefixed
 tag — `clacoto-vX.Y.Z` and `clacoto-tools-vX.Y.Z` — so the two histories of tags never
 collide; a repo without the member keeps the single plain `vX.Y.Z` tag. Which packages a
 land bumps is the landed commits' business (`deploy_integrate` names them); a plain
@@ -49,8 +51,13 @@ DEPLOY_VERSION_CONSTANT = 'CLACOTO_BASE_VERSION'
 # The monorepo's packages: the core and the workspace member, each with its own tag prefix —
 # a repo without the member is the core alone and keeps the plain `v` tag.
 DEPLOY_VERSION_TOOLS_PYPROJECT = 'clacoto-tools/pyproject.toml'
+DEPLOY_VERSION_TOOLS_INIT = 'clacoto-tools/clacoto_tools/__init__.py'
+DEPLOY_VERSION_TOOLS_MANIFEST = 'src/clacoto/docs_/about/clacoto_tools.json'
 DEPLOY_VERSION_PACKAGES = ('core', 'tools')
 DEPLOY_VERSION_TAG_PREFIX = {'core': 'clacoto-', 'tools': 'clacoto-tools-'}
+
+# The core's floor of the member in its requirement files: `clacoto-tools[extra]>=X,<2`.
+DEPLOY_VERSION_TOOLS_FLOOR = re.compile(r'(?m)^(clacoto-tools(?:\[[\w,-]+\])?\s*>=\s*)([\w.]+)')
 
 # A bumpable version is full semver; anything else is bumped by hand, never guessed.
 DEPLOY_VERSION_SEMVER = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
@@ -215,8 +222,8 @@ def _package_bump(root: Path, package: str) -> dict:
     Search: bump one package, member patch bump, core declarations bump, two package release.
 
     The core reads its three declarations and refuses when pyproject and plugin.json
-    disagree; the member declares itself in its own packaging file and nothing else — the
-    plugin manifest and the layer constant are the core's.
+    disagree; the member declares itself in its own packaging file and its `__version__` — the
+    plugin manifest and the layer constant are the core's — and its bump raises the core's floor.
     """
     res = {'ok': False, 'package': package, 'old': '', 'new': '', 'files': [], 'error': ''}
     spot = None
@@ -252,6 +259,8 @@ def _package_bump(root: Path, package: str) -> dict:
     if isinstance(writes, str):
         res['error'] = writes
         return res
+    if package == 'tools':
+        writes.extend(_tools_writes(root, new))
     for path, text in writes:
         path.write_text(text, encoding='utf-8')
     res.update(ok=True, old=old, new=new,
@@ -270,6 +279,23 @@ def _tools_declared(root) -> str:
         return str((data.get('project') or {}).get('version') or '')
     except (OSError, ValueError):
         return ''
+
+
+def _tools_writes(root: Path, new: str) -> list:
+    """The member's `__version__`, the core's manifest and floors of it, as (path, new text) pairs."""
+    writes = []
+    spots = [(root / DEPLOY_VERSION_TOOLS_INIT,
+              re.compile(r'(?m)^(__version__\s*=\s*["\'])([^"\']+)')),
+             (root / DEPLOY_VERSION_TOOLS_MANIFEST, re.compile(r'(?m)^(  "version": ")([^"]+)'))]
+    spots += [(path, DEPLOY_VERSION_TOOLS_FLOOR) for path in sorted(root.glob('requirements*.txt'))]
+    for path, pattern in spots:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding='utf-8')
+        bumped = pattern.sub(lambda m: m.group(1) + new, text)
+        if bumped != text:
+            writes.append((path, bumped))
+    return writes
 
 
 def _tag_name(root: Path, release: dict) -> str:
