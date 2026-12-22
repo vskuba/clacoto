@@ -1,11 +1,12 @@
-"""The release switch: build beside, check, switch, services, publish, rollback.
+"""The release switch: build beside, check, switch, restart, live check, publish, rollback.
 
 Search: build release environment, check new environment, switch current, release services,
-rollback a release, publish plugin copies after switch.
+rollback a release, publish plugin copies last.
 Documentation: deploy_ship
 Builds the release generation beside the active one with the real plugin-venv builder,
-checks it, switches `venvs/current`, updates the installed plugin copy, snapshots and restarts
-the declared services and rolls back by switching when a post-switch step is red.
+checks it (including that installed plugin copies' launchers answer from it), switches
+`venvs/current`, restarts the declared services, verifies the live machine and only then
+publishes the plugin copies, so a red live check rolls back before any copy moves.
 """
 import ast
 import json
@@ -37,7 +38,8 @@ except ImportError:                                  # a checkout without the sc
         claude_plugin_venv_release_cleanup,
         claude_plugin_venv_release_switch,
     )
-from clacoto.deploy_.deploy_plugin import (deploy_plugin_identity, deploy_plugin_installed_info)
+from clacoto.deploy_.deploy_plugin import (deploy_plugin_identity, deploy_plugin_installed_info,
+                                           deploy_plugin_registry_file)
 from clacoto.deploy_.deploy_plugin_cache import deploy_plugin_cache_sweep
 from clacoto.deploy_.deploy_profile import deploy_profile_env
 from clacoto.deploy_.deploy_integrate import (
@@ -70,6 +72,7 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_lock_release,
     _ship_package_roots,
     _ship_read_release,
+    _ship_registry_entries,
     _ship_release_lock_acquire,
     _ship_release_mark,
     _ship_release_prepare,
@@ -87,8 +90,15 @@ DEPLOY_SHIP_TIMEOUTS = {
     'build': DEPLOY_SHIP_BUILD_TIMEOUT,
     'check': DEPLOY_SHIP_CHECK_TIMEOUT,
     'service': DEPLOY_SHIP_SERVICE_TIMEOUT,
+    'release_list': 30.0,
+    'switch': 30.0,
+    'publish': 30.0,
 }
-DEPLOY_SHIP_TIMEOUT_KEYS = {'build': 'ship_build_timeout', 'service': 'ship_service_timeout'}
+DEPLOY_SHIP_TIMEOUT_KEYS = {'build': 'ship_build_timeout', 'service': 'ship_service_timeout',
+                            'check': 'ship_check_timeout',
+                            'release_list': 'ship_release_list_timeout',
+                            'switch': 'ship_switch_timeout',
+                            'publish': 'ship_publish_timeout'}
 
 
 def _ship_timeout(profile, kind):
@@ -111,6 +121,20 @@ def _ship_previous_live_stamp(data_dir, stamp):
         if str(got.get('result') or '') == 'live':
             return str(got.get('stamp') or path.stem)
     return ''
+
+
+def _ship_after_mark(data_dir, payload, step):
+    """Record one finished after-switch step on the release list, so a resume skips only it."""
+    if not isinstance(payload, dict) or not payload.get('stamp'):
+        return
+    progress = payload.get('after_switch')
+    if not isinstance(progress, dict):
+        progress = {}
+        payload['after_switch'] = progress
+    if progress.get(step) is True:
+        return
+    progress[step] = True
+    _ship_write_release(data_dir, payload)
 
 
 def _ship_release_fail(res, log, step, started, message, reason='release_failed'):
@@ -495,6 +519,7 @@ def _ship_service_live(records, payload, data_dir, profile, main=None, log=None)
 def _ship_environment_probe(env_python, main, profile, post_switch=False):
     timeout = _ship_timeout(profile, 'check')
     probe = {'ok': None, 'detail': 'no environment interpreter to probe'}
+    started = time.monotonic()
     if env_python:
         try:
             result = claude_plugin_venv_probe(env_python, timeout=timeout, isolated=True)
@@ -509,6 +534,9 @@ def _ship_environment_probe(env_python, main, profile, post_switch=False):
     if probe.get('ok') is False:
         return f'check {"after switch" if post_switch else "before switch"} failed: ' + (
             probe.get('detail') or 'environment probe reported red')
+    if env_python and time.monotonic() - started > timeout:
+        return (f'check {"after switch" if post_switch else "before switch"} timed out '
+                f'after {timeout:g} s: the environment probe answered too late')
     return ''
 
 
@@ -521,6 +549,76 @@ def _ship_check_environment(env_python, payload, profile, main, log=None):
     if error:
         return error, []
     return _ship_service_precheck(records, payload, env_python, main, profile, log), records
+
+
+_SHIP_LAUNCHER_PROBE = (
+    "import json, sys\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "from claude_plugin import claude_plugin_launcher\n"
+    "print(json.dumps({'ok': bool(claude_plugin_launcher.claude_plugin_launcher_python_ready(sys.argv[2]))}))\n"
+)
+
+
+def _ship_installed_launcher_check(env_python, claude_home, profile, log=None):
+    """Prove every installed plugin copy's launcher answers from the new environment.
+
+    Publish goes last, so for a moment the old copies run on the new environment; the
+    check must catch a copy that does not before `current` moves. Returns an error or ''.
+    """
+    if not env_python:
+        return 'no environment interpreter to answer the installed launchers'
+    home = Path(claude_home) if claude_home else Path(
+        os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
+    try:
+        registry = deploy_plugin_registry_file(home)
+    except Exception as bad:                         # noqa: BLE001 — a registry read is evidence
+        return (f'installed plugin registry unreadable: {bad}; the machine is still on the '
+                f'previous environment; next: fix the registry and re-run the release')
+    roots = []
+    if registry is not None:
+        try:
+            with open(registry, encoding='utf-8') as handle:
+                data = json.load(handle)
+        except (OSError, ValueError) as bad:
+            return (f'installed plugin registry unreadable: {bad}; the machine is still on the '
+                    f'previous environment; next: fix the registry and re-run the release')
+        plugins = data.get('plugins') if isinstance(data, dict) else None
+        if not isinstance(plugins, dict):
+            return (f'installed plugin registry {registry} has no plugins table; the machine '
+                    f'is still on the previous environment; next: fix the registry and re-run the release')
+        for key in sorted(plugins):
+            raw = plugins[key]
+            raw = [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+            for entry in raw:
+                if not isinstance(entry, dict):
+                    continue
+                install = str(entry.get('installPath') or '').strip()
+                if not install or install in roots:
+                    continue
+                if (Path(install) / 'scripts' / 'claude_plugin' /
+                        'claude_plugin_launcher.py').is_file():
+                    roots.append(install)
+    for root in roots:
+        done = deploy_integrate_shared_run(
+            [env_python, '-c', _SHIP_LAUNCHER_PROBE, str(Path(root) / 'scripts'), env_python],
+            cwd=root, env=deploy_profile_env(), timeout=_ship_timeout(profile, 'check'),
+            log=log, display=f'installed launcher {root}')
+        lines = [one for one in (done.get('out') or '').splitlines() if one.strip()]
+        try:
+            got = json.loads(lines[-1]) if lines else None
+        except ValueError:
+            got = None
+        if isinstance(got, dict) and 'ok' in got and not got['ok']:
+            return (f'installed plugin copy {root} launcher does not answer from the new '
+                    f'environment; the machine is still on the previous environment; '
+                    f'next: fix the copy and re-run the release')
+        if isinstance(got, dict) and 'ok' in got:
+            continue
+        if done.get('rc') != 0:
+            return (f'installed plugin copy {root} launcher failed (rc {done["rc"]}): '
+                    f'{deploy_integrate_shared_tail(done["out"], 1)}; the machine is still '
+                    f'on the previous environment; next: fix the copy and re-run the release')
+    return ''
 
 
 def _ship_check_detail(env_python, records):
@@ -544,61 +642,74 @@ def _ship_after_release_next(records):
 
 def _ship_after_switch(res, log, main, head, profile, data_dir, claude_home, dry_run=False,
                        skip_rows=(), payload=None):
-    for step in ('publish', 'restart', 'live_check'):
+    """Restart, live check, then publish last: a red live check rolls back before any copy moves.
+
+    Returns 'ok', 'publish_failed' (the machine runs the new release, one copy is still old,
+    `--resume` finishes only the publish) or 'failed' (the caller rolls back). Dry runs: True.
+    """
+    for step in ('restart', 'live_check', 'publish'):
         if step in skip_rows:
             deploy_integrate_shared_row(res, step, time.monotonic(), 'skipped',
-                                        'already done for this live release', reason='already_live')
+                                        'already done for this release', reason='already_done')
     records = None
     if _ship_stored_services(payload):
         try:
             records = _ship_records(_ship_stored_services(payload).get('records'))
         except (TypeError, ValueError):
             records = None
-    if 'publish' not in skip_rows:
-        row = _ship_publish_step(res, log, main, head, claude_home, dry_run)
-        if row['result'] == 'failed':
-            res['error'] = row.get('error') or row['detail']
-            return False
     if 'restart' not in skip_rows:
         row, records = _ship_restart_step(res, log, main, profile, data_dir, dry_run, payload)
         if row['result'] == 'failed':
             res['error'] = row.get('error') or row['detail']
-            return False
+            return 'failed'
+        if not dry_run:
+            _ship_after_mark(data_dir, payload, 'restart')
     else:
         if records is None:
             records, _error = _ship_service_discover(
                 _ship_current_python(data_dir), _ship_timeout(profile, 'service'), log)
     if dry_run:
+        deploy_integrate_shared_row(res, 'live_check', time.monotonic(), 'skipped',
+                                    'check the live environment and service health', reason='dry-run')
+        row = _ship_publish_step(res, log, main, head, claude_home, dry_run, profile)
         if not res.get('next'):
             res['next'] = _ship_after_release_next(records or [])
-        started = time.monotonic()
-        deploy_integrate_shared_row(res, 'live_check', started, 'skipped',
-                                    'check the live environment and service health', reason='dry-run')
         return True
     if 'live_check' in skip_rows:
-        res['next'] = _ship_after_release_next(records or [])
-        return True
-    started = time.monotonic()
-    env_python = _ship_current_python(data_dir)
-    error = _ship_environment_probe(env_python, main, profile, post_switch=True)
-    if not error:
-        error = _ship_service_live(
-            records or [], payload or res.get('release') or {}, data_dir, profile, main, log)
-    if isinstance(error, tuple):
-        error, still = error
+        pass
     else:
-        still = []
-    if error:
-        res['error'] = error
-        deploy_integrate_shared_row(res, 'live_check', started, 'failed', error,
-                                    reason='live_check_red', error=error)
-        return False
-    detail = _ship_check_detail(env_python, records or [])
-    if still:
-        detail += '; still old: ' + ', '.join(still)
-    deploy_integrate_shared_row(res, 'live_check', started, 'ok', detail, reason='')
+        started = time.monotonic()
+        env_python = _ship_current_python(data_dir)
+        error = _ship_environment_probe(env_python, main, profile, post_switch=True)
+        if not error:
+            error = _ship_service_live(
+                records or [], payload or res.get('release') or {}, data_dir, profile, main, log)
+        if isinstance(error, tuple):
+            error, still = error
+        else:
+            still = []
+        if error:
+            res['error'] = error
+            deploy_integrate_shared_row(res, 'live_check', started, 'failed', error,
+                                        reason='live_check_red', error=error)
+            return 'failed'
+        detail = _ship_check_detail(env_python, records or [])
+        if still:
+            detail += '; still old: ' + ', '.join(still)
+        deploy_integrate_shared_row(res, 'live_check', started, 'ok', detail, reason='')
+        _ship_after_mark(data_dir, payload, 'live_check')
+    if 'publish' in skip_rows:
+        res['next'] = _ship_after_release_next(records or [])
+        return 'ok'
+    row = _ship_publish_step(res, log, main, head, claude_home, dry_run, profile)
+    if row['result'] == 'failed':
+        res['error'] = row.get('error') or row['detail']
+        res['next'] = (f'cct deploy_.deploy_ship {main} --resume' if main
+                       else 'cct deploy_.deploy_ship <repo> --resume')
+        return 'publish_failed'
+    _ship_after_mark(data_dir, payload, 'publish')
     res['next'] = _ship_after_release_next(records or [])
-    return True
+    return 'ok'
 
 
 def _ship_current_python(data_dir):
@@ -982,7 +1093,7 @@ def _ship_publish_fail(res, started, message, reason):
                                        reason=reason, error=message)
 
 
-def _ship_publish_step(res, log, main, head, claude_home, dry_run):
+def _ship_publish_step(res, log, main, head, claude_home, dry_run, profile=None):
     started = time.monotonic()
     if not main:
         return deploy_integrate_shared_row(
@@ -1024,10 +1135,14 @@ def _ship_publish_step(res, log, main, head, claude_home, dry_run):
             what = 'marketplace update' if argv[2] == 'marketplace' else 'plugin update'
             return deploy_integrate_shared_row(
                 res, 'publish', started, 'failed',
-                f'claude plugin {what} failed (rc {done["rc"]}): '
+                f'{key}: claude plugin {what} failed (rc {done["rc"]}): '
                 f'{deploy_integrate_shared_tail(done["out"], 1)}',
-                reason='plugin_update_failed', error=f'claude plugin {what} failed',
+                reason='plugin_update_failed', error=f'{key}: claude plugin {what} failed',
                 tail=deploy_integrate_shared_tail(done['out']))
+    if profile is not None and time.monotonic() - started > _ship_timeout(profile, 'publish'):
+        message = (f'{key}: publish timed out after {_ship_timeout(profile, "publish"):g} s; '
+                   f'the machine runs the new release, the plugin copy is still old')
+        return _ship_publish_fail(res, started, message, 'publish_timeout')
     after = deploy_plugin_installed_info(main, claude_home)
     if not after['installed']:
         return _ship_publish_fail(
@@ -1150,12 +1265,19 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
                 res, step, time.monotonic(), 'skipped',
                 f'current already points at {stamp}; continue after the switch',
                 reason='resume_after_switch')
-        if _ship_after_switch(res, log, main, head, profile, data_dir, claude_home,
-                              dry_run=False, payload=payload):
+        progress = payload.get('after_switch')
+        skip = tuple(step for step in ('restart', 'live_check', 'publish')
+                     if isinstance(progress, dict) and progress.get(step) is True)
+        outcome = _ship_after_switch(res, log, main, head, profile, data_dir, claude_home,
+                                     dry_run=False, skip_rows=skip, payload=payload)
+        if outcome == 'ok':
             _ship_release_mark(data_dir, payload, 'live', '')
             res['release'].update(result='live')
             _ship_cleanup_generations(data_dir, payload, log)
             return True
+        if outcome == 'publish_failed':
+            res['release'].update(result='checked')
+            return False
         rollback_stamp = (str(payload.get('previous') or '') or
                           _ship_previous_live_stamp(data_dir, stamp))
         _ship_release_rollback(
@@ -1186,11 +1308,20 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
     if state_row is None:
         deploy_integrate_shared_row(
             res, 'release_list', started, 'ok', f'{stamp} -> {release_path}', reason='')
+    if time.monotonic() - started > _ship_timeout(profile, 'release_list'):
+        message = f'release list timed out after {_ship_timeout(profile, "release_list"):g} s'
+        _ship_release_mark(data_dir, payload, 'failed', message)
+        deploy_integrate_shared_row(res, 'release_list', started, 'failed', message,
+                                    reason='release_list_timeout', error=message)
+        res['error'] = message
+        res['release'].update(result='failed')
+        return False
     build = _ship_build_step(res, log, main, data_dir, payload, stamp, profile)
     if build is None:
         return False
     env_python = str(build.get('python') or '')
-    checked = _ship_check_step(res, log, main, profile, data_dir, payload, env_python)
+    checked = _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
+                               claude_home=claude_home)
     if not checked:
         return False
     if not _ship_switch_step(
@@ -1238,9 +1369,12 @@ def _ship_build_step(res, log, main, data_dir, payload, stamp, profile):
     return build
 
 
-def _ship_check_step(res, log, main, profile, data_dir, payload, env_python):
+def _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
+                     claude_home=None):
     started = time.monotonic()
     error, records = _ship_check_environment(env_python, payload, profile, main, log)
+    if not error:
+        error = _ship_installed_launcher_check(env_python, claude_home, profile, log)
     if error:
         _ship_release_mark(data_dir, payload, 'failed', error)
         deploy_integrate_shared_row(res, 'check', started, 'failed', error,
@@ -1297,6 +1431,17 @@ def _ship_check_step(res, log, main, profile, data_dir, payload, env_python):
 def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, claude_home,
                       previous_stamp):
     started = time.monotonic()
+    if previous_stamp and (Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{previous_stamp}.json').is_file() \
+            and not (Path(data_dir) / DEPLOY_SHIP_VENVS_DIR / previous_stamp).is_dir():
+        message = (f'previous generation {previous_stamp} is missing, so a rollback would '
+                   f'have nothing to return to; the machine is still on {previous_stamp}; '
+                   f'next: restore the generation, then run the release again')
+        _ship_release_mark(data_dir, payload, 'failed', message)
+        deploy_integrate_shared_row(res, 'switch', started, 'failed', message,
+                                    reason='previous_missing', error=message)
+        res['error'] = message
+        res['release'].update(result='failed')
+        return False
     try:
         switch = claude_plugin_venv_release_switch(str(data_dir), stamp)
     except Exception as bad:                         # noqa: BLE001 — switch failure is a row
@@ -1311,6 +1456,14 @@ def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, c
         res['error'] = message
         res['release'].update(result='failed')
         return False
+    if time.monotonic() - started > _ship_timeout(profile, 'switch'):
+        message = f'switch timed out after {_ship_timeout(profile, "switch"):g} s'
+        _ship_release_mark(data_dir, payload, 'failed', message)
+        deploy_integrate_shared_row(res, 'switch', started, 'failed', message,
+                                    reason='switch_timeout', error=message)
+        res['error'] = message
+        res['release'].update(result='failed')
+        return False
     switch_previous = switch.get('previous') or previous_stamp
     payload['previous'] = switch_previous
     _ship_write_release(data_dir, payload)
@@ -1318,12 +1471,16 @@ def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, c
         res, 'switch', started, 'ok',
         f'current -> {stamp} (previous {switch_previous or "none"})', reason='')
     res['release'].update(result='checked', previous=switch_previous)
-    if _ship_after_switch(res, log, main, head, profile, data_dir, claude_home,
-                          dry_run=False, payload=payload):
+    outcome = _ship_after_switch(res, log, main, head, profile, data_dir, claude_home,
+                                 dry_run=False, payload=payload)
+    if outcome == 'ok':
         _ship_release_mark(data_dir, payload, 'live', '')
         res['release'].update(result='live')
         _ship_cleanup_generations(data_dir, payload, log)
         return True
+    if outcome == 'publish_failed':
+        res['release'].update(result='checked', previous=switch_previous)
+        return False
     _ship_release_rollback(
         res, log, main, data_dir, payload, claude_home,
         switch_previous, 'post-switch step failed', profile)

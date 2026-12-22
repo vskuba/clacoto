@@ -79,10 +79,11 @@ cannot be switched back by the release command. So the two have separate duties:
 | the plugin copy | what Claude Code reads itself: the manifest, the hooks list, the launcher, skills and commands |
 | the runtime environment | all Python code the launcher starts, the core included |
 
-* The copy is updated in step 6 of the release, right after the switch (`guide/deploy_ship.md` § 3).
+* The copy is updated in step 8 of the release, last: after the switch, restart and live check are green (`guide/deploy_ship.md` § 3).
 * **A launcher works with the environment before it and after it.** For a moment at every
-  release, and for as long as a rollback lasts, a new copy runs on the previous environment.
-  Step 5 checks the new launcher against both.
+  release, the old copies run on the new environment. Step 5 checks the launcher of each
+  installed copy against the new environment before the switch, so a copy that does not
+  answer stops the release while the machine is still wholly old.
 
 ## 3. Which interpreter runs what
 

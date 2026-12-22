@@ -69,6 +69,10 @@ interpreter; `{repo}`, `{worktree}` and `{layer_src}` keep their profile meaning
 |---|---|---|
 | `ship_build_timeout` | seconds | ceiling for one build (default 1800) |
 | `ship_service_timeout` | seconds | release health deadline for spare-port and live checks (default 30); `wait_s` is only systemd `RestartSec` |
+| `ship_check_timeout` | seconds | ceiling for the new-environment probe and the installed-launcher check (default 10) |
+| `ship_release_list_timeout` | seconds | ceiling for building the release list (default 30) |
+| `ship_switch_timeout` | seconds | ceiling for the `current` switch (default 30) |
+| `ship_publish_timeout` | seconds | ceiling for publishing the plugin copies (default 30) |
 | `identity_email` | email string | when set, every pushed commit must match this author and committer email |
 | `identity_name` | name string | when set with `identity_email`, the author and committer name must match too |
 
@@ -79,7 +83,7 @@ the package entry point and read by `systemd_service_record_discover`
 starts it on a port, the health check, how long to wait, whether `may_restart` permits a restart,
 its schedule and environment.
 
-Before the switch, the release starts each record's command from the NEW environment on a spare
+Before the switch, the release runs the launcher of each installed plugin copy from the new environment and requires it to answer, then starts each record's command from the NEW environment on a spare
 port, asks `/health` and compares the returned version with the version in the release list,
 retrying until the release deadline; a wrong name or version may still turn right before the
 deadline, so the last answer is reported only when time is over. It snapshots every unit it may write, stop or
@@ -91,7 +95,7 @@ disappeared from the package, installs changed units, restarts a changed timer w
 unchanged process is an error. The live check asks `/health` on the live port, checks timers and
 the runtime `ExecStart`, or checks the same main PID over two reads one second apart for a
 service without port and schedule. A red answer rolls back to the stored snapshot, restoring old
-unit text or absence, enabled and active state without asking the old environment for records. A
+unit text or absence, enabled and active state without asking the old environment for records. The guide's step 8 publishes the copies at the end; a publish failure is finished by `--resume` alone, with no rollback. A
 repeated release after a red one takes a new snapshot; only an interrupted one keeps its own. A
 service with `may_restart` false that still answers from the old version is reported `still old`,
 not red. `after_release` text is printed as `next:` and never executed.
@@ -139,11 +143,11 @@ previous environment always stays, also one older than release lists; it is the 
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          56069ec9
+page          10719a57
 deploy_ship   bcd660b9  unverified
 deploy_ship_audit a7b1a4b5  unverified
 deploy_ship_pins b1f9916d  unverified
 deploy_ship_release afa7b196  unverified
-deploy_ship_switch 8fba6898  unverified
+deploy_ship_switch fd7032b3  unverified
 deploy_ship_test_helpers e07a78c3  unverified
 -->

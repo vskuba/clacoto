@@ -1,6 +1,6 @@
 # Deploy Ship — the release: from a branch to a working machine
 
-> A change is released when the machine runs it, not when it is pushed: one command lands, pushes, builds the new environment, checks it, switches, updates the plugin copies, restarts the declared services and verifies the live machine — and rolls back when the live check is red.
+> A change is released when the machine runs it, not when it is pushed: one command lands, pushes, builds the new environment, checks it, switches, restarts the declared services, verifies the live machine and only then updates the plugin copies — and rolls back when the live check is red.
 
 Search: how to release a change, steps to deploy the new version, first installation of the plugin, ordinary plugin update, rollback to the previous version, where the version number is written, release checklist, release broke something what to do
 
@@ -25,7 +25,7 @@ The change lives on its own branch in its own worktree: written, tested with the
 cct deploy_.deploy_ship <repo> <branch> --push
 ```
 
-The command lands, pushes, writes the release list, builds and checks the new environment, switches `current`, updates the plugin copies, restarts declared services and checks the live machine. `--dry-run` prints commands without writing; `--resume` continues an interrupted run. Then run `/reload-plugins` in an open session and the checks of § 13.
+The command lands, pushes, writes the release list, builds and checks the new environment, switches `current`, restarts declared services, checks the live machine and only then updates the plugin copies. `--dry-run` prints commands without writing; `--resume` continues an interrupted run. Then run `/reload-plugins` in an open session and the checks of § 13.
 
 Several repositories: from the dependency upwards, the pins move with the locks (§ 5).
 
@@ -42,7 +42,7 @@ A red post-switch check rolls back by itself (§ 11).
 
 ## 3. The release steps
 
-The release command is `deploy_ship`. One invocation owns steps 1–7 and reports each step as a row; the update command (§ 8) is the same tool without the landing and the push.
+The release command is `deploy_ship`. One invocation owns steps 1–8 and reports each step as a row; the update command (§ 8) is the same tool without the landing and the push.
 
 ```bash
 cct deploy_.deploy_ship <repo> <branch> [<branch> ...] --push
@@ -56,16 +56,17 @@ cct deploy_.deploy_ship <repo> --update [--dry-run]
 | 2 | `push` | fast-forward-only push of the default branch and the tag with `--push` | the identity or privacy gates, or the remote |
 | 3 | `release_list` | discovers the installed ecosystem packages and their git libraries, resolves one third-party `locked` map, writes the list beside the environments | a range that excludes a listed version (the error names which repository to release first when its floor is higher), or two incompatible exact demands |
 | 4 | `build` | builds `venvs/<stamp>` from the list beside the active environment, with no carry-over | a failed install, `pip check` or probe |
-| 5 | `check` | checks the new environment before the switch: versions equal the list, `pip check`, imports and probe, and each declared service started on a spare port from the new environment with `/health` and version compared; before the switch it snapshots every unit the release may write, stop or remove (file text or absence, enabled, active) into the release list | any mismatch or red service check, or an unreadable unit snapshot |
-| 6 | `switch`, `publish`, `restart` | switches `current` atomically (`rule/deploy_env.md` § 2), updates the plugin copies (its § 2.1), stops/disables/removes `replaces` units and records that disappeared, installs changed units, restarts a changed timer with `restart <name>.timer` (never starts the scheduled job), and restarts running services whose record says `may_restart`, checking `MainPID` and `ExecMainStartTimestampMonotonic` before and after | a copy that does not update, a unit/restart failure, or a restart that leaves the same process |
+| 5 | `check` | checks the new environment before the switch: versions equal the list, `pip check`, imports and probe, the launcher of each installed plugin copy answering from it, and each declared service started on a spare port from the new environment with `/health` and version compared; before the switch it snapshots every unit the release may write, stop or remove (file text or absence, enabled, active) into the release list | any mismatch or red service check, or an unreadable unit snapshot |
+| 6 | `switch`, `restart` | switches `current` atomically (`rule/deploy_env.md` § 2), stops/disables/removes `replaces` units and records that disappeared, installs changed units, restarts a changed timer with `restart <name>.timer` (never starts the scheduled job), and restarts running services whose record says `may_restart`, checking `MainPID` and `ExecMainStartTimestampMonotonic` before and after | a unit/restart failure, or a restart that leaves the same process |
 | 7 | `live_check` | asks `/health` on the live port for each declared service until the release deadline (30 s, profile key `ship_service_timeout`), compares the version, checks timers and service `ExecStart`, or for a service without port and schedule checks that the unit is active with the same main PID over two reads one second apart | anything red — the command rolls back (§ 11) |
+| 8 | `publish` | updates the plugin copies (its § 2.1) last, after restart and live check are green; a failed publish leaves the machine running the new release with one copy still old, the list not `live`, and `--resume` finishes only that publish — no rollback | a copy that does not update |
 
-Until step 6 the machine has not changed, so a failure there costs nothing.
+Until the switch the machine has not changed, so a failure there costs nothing; a red restart or live check rolls back before any plugin copy moves.
 
 * **Release when a change is ready.** While the project is in development there is no schedule and no batching rule: several changes ready at the same moment go together, nothing waits for more.
 * **Repositories land in parallel, releases do not.** There is one runtime environment, so there is one release at a time, held by a file lock on the data directory, not on a repository.
-* **An interrupted release is run again.** Before the switch the half-built environment is removed and built anew. After the switch the command sees `current` on a list that is not `live` yet and continues with the plugin copies, restart and live check (`--resume`). What is done is read from git, the list and the link, never from a remembered step number.
-* **"Landed" is not "released".** A landing changes a branch. Work is reported as visible only after step 7.
+* **An interrupted release is run again.** Before the switch the half-built environment is removed and built anew. After the switch the command sees `current` on a list that is not `live` yet and continues with restart, live check and publish (`--resume`); each finished step is recorded on the list, so a resume after a green live check finishes only the publish. What is done is read from git, the list and the link, never from a remembered step number.
+* **"Landed" is not "released".** A landing changes a branch. Work is reported as visible only after step 8.
 
 **How the command knows the services.** The core names no extension. A package that has services ships a `service_/service.py` module whose `SERVICES` records are read by `systemd_service_record_discover`: name, command, port, health, wait, `may_restart`, schedule, environment, `replaces` and `after_release` (`rule/pattern_service.md` § 4). The release reads those records; a package whose records cannot be read stops the release, and a service nobody declared is neither restarted nor checked. A wrong health name or version is not final before the deadline: the release keeps asking and reports the last answer when time is over. The version in `/health` is the version the process started with; metadata read later may already name the new version from an old process. `wait_s` is only systemd's `RestartSec`, never the health deadline. A `may_restart=False` service that still answers from the old version is reported as `still old`, not red, provided the answer names the old or the new version. `after_release` is printed as `next:` after a live release and is never run by the release.
 
@@ -164,7 +165,7 @@ Different repositories may land at the same time.
 2. Install the core plugin, then the extensions (`guide/plugin.md`); this builds nothing.
 3. The first session starts one detached builder and prints the update command; until an
    environment works, hooks let everything through and `cct` answers with the command.
-4. Run `cct deploy_.deploy_ship <repo> --update`: it makes the first release list, builds, checks and switches (steps 3–7).
+4. Run `cct deploy_.deploy_ship <repo> --update`: it makes the first release list, builds, checks and switches (steps 3–8).
 5. Check with § 13.
 
 ## 8. An ordinary update
@@ -177,8 +178,8 @@ cct deploy_.deploy_ship <repo> --update
 ```
 
 It reads the installed plugin copies, builds the release list, builds and checks the new
-environment, switches `current`, updates the plugin copies, restarts declared services and runs
-the live check. `--dry-run` prints the commands without writing; it reads `service_/service.py`
+environment, switches `current`, restarts declared services, runs the live check and only then
+updates the plugin copies. `--dry-run` prints the commands without writing; it reads `service_/service.py`
 from the release package sources and names the units it would write, replace, remove and restart,
 or says that a record is unreadable. Until it is run the old
 environment keeps working, stamped old, and its sessions build nothing — they print the command
@@ -219,7 +220,7 @@ old gives one clear line, not a crash. The `statusLine` setting itself is never 
 
 ## 11. Rollback
 
-Rollback is step 6 backwards and the release command performs it: `current` is pointed at the previous environment and every unit in the release's stored snapshot is restored exactly — old file text or absence, enabled state, active state and `daemon-reload` — without asking the old environment for records. It takes seconds because nothing is installed — the previous generation stayed beside `current` (`rule/deploy_env.md` § 2).
+Rollback is steps 6–7 backwards and the release command performs it: `current` is pointed at the previous environment and every unit in the release's stored snapshot is restored exactly — old file text or absence, enabled state, active state and `daemon-reload` — without asking the old environment for records. It takes seconds because nothing is installed — the previous generation stayed beside `current` (`rule/deploy_env.md` § 2).
 
 * The check after the switch does it on its own when it fails: `current` returns to the previous
   generation, the snapshotted units are restored exactly, and the failed environment and log stay.
@@ -228,8 +229,7 @@ Rollback is step 6 backwards and the release command performs it: `current` is p
 * The repository does not go back with it. The fault is fixed by a new commit and a new release;
   a published version or tag is never rewritten.
 * The release list returns to the previous set, otherwise the next release brings the fault back.
-* **The plugin copy stays new** (`rule/deploy_env.md` § 2.1): its launcher works with the
-  previous environment.
+* **The plugin copy stays old** (`rule/deploy_env.md` § 2.1): publish goes last, so a rollback happens before any copy moves, and the copy that runs on the previous environment is the one it was already on.
 * **Data does not roll back.** Settings, statistics and search memory are shared by both versions.
   A release may add fields, and the previous version must be able to ignore them. A change it
   cannot read goes in two releases: first the version that reads both forms, then the one that
@@ -246,7 +246,7 @@ Rollback is step 6 backwards and the release command performs it: `current` is p
 - [ ] the new environment is built beside the active one and equals the list
 - [ ] the previous version can read what the new one writes, or the change is split in two releases
 - [ ] entry modules import, hooks answer, the service starts on a spare port
-- [ ] switched, plugin copies updated, services restarted
+- [ ] switched, services restarted, live check green, then plugin copies updated
 - [ ] the live page shows the released version and the change itself was seen
 - [ ] the previous environment is still there
 - [ ] services left on the old version are named in the report

@@ -50,8 +50,19 @@ def _fake_release_env(tmp_path, monkeypatch):
         for name in ('python', 'true', 'slow', 'old-serve', 'new-serve', 'slow-serve'):
             script = runtime / name
             if not script.exists():
-                body = ('#!/bin/sh\necho \'{"records": [], "errors": []}\'\nexit 0\n'
-                        if name == 'python' else '#!/bin/sh\nexit 0\n')
+                if name == 'python':
+                    body = (f'#!{sys.executable}\nimport sys\n'
+                            'if len(sys.argv) > 1 and sys.argv[1] == "-c":\n'
+                            '    code = sys.argv[2]\n'
+                            '    if "systemd_service_record_discover" in code:\n'
+                            '        print(\'{"records": [], "errors": []}\')\n'
+                            '    else:\n'
+                            '        sys.argv = ["-c"] + sys.argv[3:]\n'
+                            '        exec(compile(code, "<ship>", "exec"), {"__name__": "__main__"})\n'
+                            '        sys.exit(0)\n'
+                            'print(\'{"records": [], "errors": []}\')\n')
+                else:
+                    body = '#!/bin/sh\nexit 0\n'
                 script.write_text(body, encoding='utf-8')
                 script.chmod(0o755)
         return {'ok': True, 'stamp': release['stamp'],
@@ -76,6 +87,8 @@ def _fake_release_env(tmp_path, monkeypatch):
             if temp.exists() or temp.is_symlink():
                 temp.unlink()
             os.symlink(str(stamp), temp)
+            if link.is_dir() and not link.is_symlink():
+                link.rmdir()
             os.replace(temp, link)
         except OSError:
             pass
@@ -592,4 +605,100 @@ sys.exit(0)
     monkeypatch.setenv('FAKE_SYSTEMD_STATE', str(tmp_path / 'fake-systemd-state.json'))
     return bin_dir
 
-__all__ = ['_FAKE_RELEASE_FLAGS', '_isolated_home', '_fake_release_env', '_make_release_package', '_make_release_repo', '_service_record', '_patch_service_discover', '_make_service_package', '_add_registry_entry', '_use_real_release_env', '_hide_uv', '_row', '_cli', '_git', '_commit', '_profile', '_write_profile_file', '_make_repo', '_bare', '_feature', '_make_consumer', '_registry', '_fake_bins', '_IDENTITY']
+
+def _ship_machine_state(data_dir, claude_home=None):
+    """One comparable snapshot of the (fake) machine: current link, units, services,
+    plugin copies and release-list results. Equality means the machine is wholly alike."""
+    data = Path(data_dir)
+    link = data / 'venvs' / 'current'
+    if link.is_symlink():
+        target = Path(os.readlink(link)).name
+        kind = 'link' if (data / 'venvs' / target).is_dir() else 'dangling'
+        current = {'kind': kind, 'target': target}
+    elif link.is_dir():
+        current = {'kind': 'dir', 'target': ''}
+    elif link.exists():
+        current = {'kind': 'file', 'target': ''}
+    else:
+        current = {'kind': 'missing', 'target': ''}
+    # `_isolated_home` puts HOME into the test's folder, and the fake systemd keeps its state beside it.
+    state_path = Path(os.environ['HOME']).parent / 'fake-systemd-state.json'
+    try:
+        fake_state = json.loads(state_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        fake_state = {}
+    fake_units = fake_state.get('units') if isinstance(fake_state, dict) else {}
+    unit_dir = Path(os.environ.get('HOME') or '') / '.config' / 'systemd' / 'user'
+    units = {}
+    if unit_dir.is_dir():
+        for path in sorted(unit_dir.iterdir()):
+            if path.suffix not in ('.service', '.timer') or not path.is_file():
+                continue
+            entry = fake_units.get(path.name) if isinstance(fake_units, dict) else None
+            entry = entry if isinstance(entry, dict) else {}
+            units[path.name] = {
+                'text': path.read_bytes(),
+                'enabled': entry.get('UnitFileState') in ('enabled', 'enabled-runtime') if entry else None,
+                'active': entry.get('ActiveState') == 'active' if entry else None,
+                'pid': entry.get('MainPID', 0) if entry else 0,
+            }
+    releases = {}
+    release_dir = data / 'releases'
+    if release_dir.is_dir():
+        for path in sorted(release_dir.glob('*.json')):
+            try:
+                payload = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                payload = {}
+            if isinstance(payload, dict):
+                releases[path.stem] = {
+                    'result': str(payload.get('result') or ''),
+                    'reason': str(payload.get('reason') or ''),
+                    'previous': str(payload.get('previous') or ''),
+                    'after_switch': dict(payload.get('after_switch') or {}),
+                }
+            else:
+                releases[path.stem] = {'result': '', 'reason': '', 'previous': '', 'after_switch': {}}
+    current_payload = {}
+    if current.get('target'):
+        try:
+            current_payload = json.loads((release_dir / f"{current['target']}.json").read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            current_payload = {}
+    packages = current_payload.get('packages') if isinstance(current_payload, dict) else []
+    services = {}
+    for unit, entry in units.items():
+        name = unit.rsplit('.', 1)[0]
+        version = ''
+        for package in packages or []:
+            pname = str(package.get('name') or '')
+            if name == pname or name.startswith(pname + '-'):
+                version = str(package.get('version') or '')
+        services[unit] = {'active': entry.get('active'), 'pid': entry.get('pid'), 'version': version}
+    home = Path(claude_home) if claude_home else Path(
+        os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
+    registry_path = home / 'plugins' / 'installed_plugins.json'
+    if registry_path.is_file():
+        try:
+            registry_data = json.loads(registry_path.read_text(encoding='utf-8'))
+            plugins = registry_data.get('plugins') if isinstance(registry_data, dict) else None
+            plugins = plugins if isinstance(plugins, dict) else {}
+            plugins = {key: [{'commit': str(e.get('gitCommitSha') or ''),
+                              'version': str(e.get('version') or ''),
+                              'installPath': str(e.get('installPath') or '')}
+                             for e in (raw if isinstance(raw, list) else [raw] if isinstance(raw, dict) else [])
+                             if isinstance(e, dict)]
+                       for key, raw in sorted(plugins.items())}
+        except (OSError, ValueError):
+            plugins = {'raw': registry_path.read_bytes()}
+    else:
+        plugins = {}
+    generations = []
+    venvs = data / 'venvs'
+    if venvs.is_dir():
+        generations = sorted(one.name for one in venvs.iterdir()
+                             if one.is_dir() and not one.is_symlink())
+    return {'current': current, 'units': units, 'services': services,
+            'plugins': plugins, 'releases': releases, 'generations': generations}
+
+__all__ = ['_ship_machine_state', '_FAKE_RELEASE_FLAGS', '_isolated_home', '_fake_release_env', '_make_release_package', '_make_release_repo', '_service_record', '_patch_service_discover', '_make_service_package', '_add_registry_entry', '_use_real_release_env', '_hide_uv', '_row', '_cli', '_git', '_commit', '_profile', '_write_profile_file', '_make_repo', '_bare', '_feature', '_make_consumer', '_registry', '_fake_bins', '_IDENTITY']

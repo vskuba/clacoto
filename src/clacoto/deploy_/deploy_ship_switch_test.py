@@ -45,6 +45,7 @@ def test_declared_services_are_checked_and_only_permitted_ones_restart(tmp_path,
     assert (units / 'new.service').is_file()
     assert (units / 'old.service').is_file()
 
+
 def test_build_overrun_names_the_build_step_and_marks_the_list_failed(tmp_path, monkeypatch):
     """A builder that returns after the provisional limit fails build and records the reason."""
     repo, _remote = _make_repo(tmp_path, profile={'ship_build_timeout': 0.05})
@@ -68,6 +69,7 @@ def test_build_overrun_names_the_build_step_and_marks_the_list_failed(tmp_path, 
         encoding='utf-8'))
     assert payload['result'] == 'failed' and 'build timed out' in payload['reason']
 
+
 def test_service_restart_overrun_names_the_restart_step(tmp_path, monkeypatch):
     """A service restart over its profile limit fails restart with the step's name."""
     repo, _remote = _make_repo(tmp_path, profile={'ship_service_timeout': 0.05})
@@ -84,6 +86,7 @@ def test_service_restart_overrun_names_the_restart_step(tmp_path, monkeypatch):
     row = _row(res, 'restart')
     assert row['result'] == 'failed' and row['reason'] == 'restart_timeout'
     assert 'restart of slow.service timed out' in row['detail']
+
 
 def test_plugin_copies_update_after_switch_and_never_after_a_failed_switch(tmp_path, monkeypatch):
     """Step order is build/check/switch/publish; a failed switch publishes no plugin copy."""
@@ -123,6 +126,7 @@ def test_plugin_copies_update_after_switch_and_never_after_a_failed_switch(tmp_p
     assert _row(failed, 'switch')['result'] == 'failed'
     text = other_log.read_text(encoding='utf-8') if other_log.exists() else ''
     assert 'plugin update' not in text
+
 
 def test_resume_after_switch_reads_the_link_and_continues_without_rebuilding(tmp_path, monkeypatch):
     """current already on a checked list: skip list/build/check/switch, finish publish/restart/check."""
@@ -172,6 +176,7 @@ def test_resume_after_switch_reads_the_link_and_continues_without_rebuilding(tmp
     assert [one['result'] for one in current['journal']][-2:] == ['checked', 'live']
     assert ds._ship_current_stamp(data) == stamp
 
+
 def test_red_live_check_switches_back_to_the_previous_release(tmp_path, monkeypatch):
     """A red after-switch check rolls current back, keeps the failed env and marks it rolled_back."""
     repo, _remote = _make_repo(tmp_path)
@@ -201,6 +206,7 @@ def test_red_live_check_switches_back_to_the_previous_release(tmp_path, monkeypa
     assert 'rolled back' in payload['reason']
     assert _row(failed, 'rollback')['reason'] == 'rolled_back'
     assert _git(repo, 'rev-parse', 'master') == head
+
 
 def test_every_step_row_appears_once_in_success_failed_build_and_rollback(tmp_path, monkeypatch):
     """The row helper is the one append place: no run duplicates a step."""
@@ -242,8 +248,9 @@ def test_every_step_row_appears_once_in_success_failed_build_and_rollback(tmp_pa
     assert _row(failed, 'build')['result'] == 'failed'
     assert _row(rolled, 'rollback')['result'] == 'ok'
 
-def test_rollback_names_the_new_plugin_copy_and_the_old_environment(tmp_path, monkeypatch):
-    """After rollback the row and final text name the new plugin and the current old env."""
+
+def test_rollback_names_the_old_plugin_copy_and_the_old_environment(tmp_path, monkeypatch):
+    """Publish goes last: a red live check rolls back before any copy moves, so the copy stays old."""
     repo, _remote = _make_repo(tmp_path, plugin=True)
     claude = tmp_path / 'claude'
     _registry(claude, 'demo@demo', '0' * 40, '0.9.0')
@@ -255,25 +262,29 @@ def test_rollback_names_the_new_plugin_copy_and_the_old_environment(tmp_path, mo
     assert first['ok'], first['error']
     data = Path(first['data_dir'])
     old_stamp = ds._ship_current_stamp(data)
+    old_head = _git(repo, 'rev-parse', 'master')
 
     path = repo / 'pyproject.toml'
     path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', '0.2.0'), encoding='utf-8')
     _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'second version')
     head = _git(repo, 'rev-parse', 'master')
+    assert head != old_head
     _FAKE_RELEASE_FLAGS['live_red'] = True
     failed = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                             claude_home=claude)
     assert not failed['ok']
     assert ds._ship_current_stamp(data) == old_stamp
+    assert not any(one['step'] == 'publish' for one in failed['steps'])
     info = ds.deploy_plugin_installed_info(repo, claude)
-    assert info['commit'] == head
+    assert info['commit'] == old_head
     assert info['version'] == '1.0.0'
     row = _row(failed, 'rollback')
-    for bit in ('demo@demo', '1.0.0', head[:12], old_stamp):
+    for bit in ('demo@demo', '1.0.0', old_head[:12], old_stamp):
         assert bit in row['detail']
     text = ds.deploy_ship_format(failed)
     for bit in ('demo@demo', '1.0.0', old_stamp):
         assert bit in text
+
 
 def test_real_release_first_release_builds_and_switches(tmp_path, monkeypatch):
     """First release: real builder builds beside, real switch moves current, list is live."""
@@ -297,6 +308,7 @@ def test_real_release_first_release_builds_and_switches(tmp_path, monkeypatch):
                           capture_output=True, text=True, timeout=60,
                           env={**os.environ, 'PYTHONPATH': ''})
     assert done.returncode == 0 and done.stdout.strip() == '0.1.0', done.stderr
+
 
 def test_real_release_one_package_changes_others_keep_versions(tmp_path, monkeypatch):
     """An ordinary release bumps the core and leaves the installed extension at its version."""
@@ -331,6 +343,7 @@ def test_real_release_one_package_changes_others_keep_versions(tmp_path, monkeyp
                           env={**os.environ, 'PYTHONPATH': ''})
     assert done.returncode == 0 and done.stdout.strip() == '0.2.0 1.0.0', done.stderr
 
+
 def test_real_release_build_failure_keeps_current(tmp_path, monkeypatch):
     """A red build of a new package list leaves current and the old generation untouched."""
     repo, _remote = _make_release_repo(tmp_path)
@@ -354,6 +367,7 @@ def test_real_release_build_failure_keeps_current(tmp_path, monkeypatch):
     assert (data / 'venvs' / old_stamp).is_dir()
     new_stamp = failed['release']['stamp']
     assert new_stamp != old_stamp and not (data / 'venvs' / new_stamp).exists()
+
 
 def test_real_release_red_check_before_switch_keeps_current(tmp_path, monkeypatch):
     """A service spare-port check stops before switch; current stays on the old env."""
@@ -393,6 +407,7 @@ def test_real_release_red_check_before_switch_keeps_current(tmp_path, monkeypatc
     assert 'switch' not in [one['step'] for one in failed['steps']]
     assert ds._ship_current_stamp(data) == old_stamp
 
+
 def test_real_release_first_release_from_old_generation_without_list_rolls_back(
         tmp_path, monkeypatch):
     """Proof nine: no base list means discovery; a red post-switch check returns to the old env."""
@@ -431,6 +446,7 @@ def test_real_release_first_release_from_old_generation_without_list_rolls_back(
     assert payload['result'] == 'rolled_back'
     assert any(one.get('name') == 'ext' for one in payload['packages'])
 
+
 def test_real_release_red_check_after_switch_rolls_back_and_restarts(tmp_path, monkeypatch):
     """A red live check returns current to the old env and restarts services on it."""
     repo, _remote = _make_release_repo(tmp_path)
@@ -467,6 +483,7 @@ def test_real_release_red_check_after_switch_rolls_back_and_restarts(tmp_path, m
     assert payload['result'] == 'rolled_back'
     text = log.read_text(encoding='utf-8') if log.exists() else ''
     assert text.count('systemctl --user restart ext.service') >= 2
+
 
 def test_real_release_resume_after_interruption_finishes_live(tmp_path, monkeypatch):
     """An interruption after the real switch is finished by --resume without rebuilding."""
@@ -509,6 +526,7 @@ def test_real_release_resume_after_interruption_finishes_live(tmp_path, monkeypa
     payload = json.loads((data / 'releases' / f'{new_stamp}.json').read_text(encoding='utf-8'))
     assert payload['result'] == 'live'
 
+
 def test_real_release_incompatible_demands_stop_before_build(tmp_path, monkeypatch):
     """Two extensions demanding different exact third-party versions stop before any build."""
     repo, _remote = _make_release_repo(tmp_path)
@@ -530,6 +548,7 @@ def test_real_release_incompatible_demands_stop_before_build(tmp_path, monkeypat
         assert bit in failed['error']
     assert not (Path(failed['data_dir']) / 'venvs' / 'current').exists()
     assert 'build' not in [one['step'] for one in failed['steps']]
+
 
 def test_real_release_going_back_builds_the_earlier_list_again(tmp_path, monkeypatch):
     """Returning to an earlier list builds that generation again; it is not reused."""
@@ -564,6 +583,7 @@ def test_real_release_going_back_builds_the_earlier_list_again(tmp_path, monkeyp
                           capture_output=True, text=True, timeout=60,
                           env={**os.environ, 'PYTHONPATH': ''})
     assert done.returncode == 0 and done.stdout.strip() == '0.1.0', done.stderr
+
 
 def test_real_release_first_release_over_old_unit_same_port_is_green(tmp_path, monkeypatch):
     """Proof: old env unit under another name on the same port is stopped, replaced, and green."""
@@ -811,6 +831,7 @@ def test_real_release_resume_after_crash_between_stop_and_start_finishes(tmp_pat
     assert payload['result'] == 'live'
     assert payload['services']['snapshot'] == stored_snapshot
 
+
 def test_dry_run_names_service_units_read_from_package_sources(tmp_path):
     """Dry-run reads service_/service.py from release checkouts and names write/replace/restart."""
     repo, _remote = _make_release_repo(tmp_path)
@@ -870,6 +891,69 @@ def test_real_release_may_not_restart_names_the_old_version_and_stays_green(tmp_
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_publish_goes_last_and_a_failed_publish_resumes_only_the_publish(tmp_path, monkeypatch):
+    """switch, restart, live_check, publish: a red publish keeps the new env, `--resume` only publishes."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    claude = tmp_path / 'claude'
+    _registry(claude, 'demo@demo', _git(repo, 'rev-parse', 'master'), '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_TOOL_LOG', str(tmp_path / 'tool.log'))
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    monkeypatch.setenv('FAKE_CLAUDE_FAIL', '1')
+    failed = ds.deploy_ship(repo, ['feature'], push=True,
+                            worktree_root=tmp_path / 'base', claude_home=claude)
+    assert not failed['ok']
+    names = [one['step'] for one in failed['steps']]
+    assert names.index('switch') < names.index('restart') < names.index('live_check') < names.index('publish')
+    assert _row(failed, 'restart')['result'] == 'skipped'
+    assert _row(failed, 'live_check')['result'] == 'ok'
+    publish = _row(failed, 'publish')
+    assert publish['result'] == 'failed' and 'demo@demo' in publish['detail']
+    assert '--resume' in failed['next']
+    data = Path(failed['data_dir'])
+    payload = json.loads((data / 'releases' / f'{failed["release"]["stamp"]}.json').read_text(encoding='utf-8'))
+    assert payload['result'] == 'checked'
+    assert ds._ship_current_stamp(data) == failed['release']['stamp']
+    monkeypatch.delenv('FAKE_CLAUDE_FAIL', raising=False)
+    again = ds.deploy_ship(repo, None, push=True, resume=True,
+                           worktree_root=tmp_path / 'base', claude_home=claude)
+    assert again['ok'], again['error']
+    assert _row(again, 'restart')['result'] == 'skipped'
+    assert _row(again, 'restart')['reason'] == 'already_done'
+    assert _row(again, 'live_check')['result'] == 'skipped'
+    assert _row(again, 'publish')['result'] == 'ok'
+    payload = json.loads((data / 'releases' / f'{again["release"]["stamp"]}.json').read_text(encoding='utf-8'))
+    assert payload['result'] == 'live'
+
+
+def test_check_proves_installed_launchers_answer_from_the_new_environment(tmp_path, monkeypatch):
+    """A launcher that only answers from the old environment stops the release before the switch."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    claude = tmp_path / 'claude'
+    _registry(claude, 'clacoto@clacoto', _git(repo, 'rev-parse', 'master'), '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    copy = tmp_path / 'copy'
+    (copy / '.claude-plugin').mkdir(parents=True)
+    (copy / '.claude-plugin' / 'plugin.json').write_text(
+        json.dumps({'name': 'clacoto', 'version': '0.9.0'}) + '\n', encoding='utf-8')
+    (copy / 'scripts' / 'claude_plugin').mkdir(parents=True)
+    (copy / 'scripts' / 'claude_plugin' / '__init__.py').write_text('', encoding='utf-8')
+    (copy / 'scripts' / 'claude_plugin' / 'claude_plugin_launcher.py').write_text(
+        'def claude_plugin_launcher_python_ready(py, timeout=5):\n    return False\n', encoding='utf-8')
+    _add_registry_entry(claude, 'clacoto@clacoto', _git(repo, 'rev-parse', 'master'), '0.9.0', copy)
+    res = ds.deploy_ship(repo, ['feature'], push=True,
+                         worktree_root=tmp_path / 'base', claude_home=claude)
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed'
+    assert str(copy) in row['detail'] and 'new environment' in row['detail']
+    assert 'still on the previous environment' in row['detail']
+    assert not any(one['step'] == 'switch' for one in res['steps'])
 
 
 def _start_health_server(version, port=0):

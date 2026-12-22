@@ -172,6 +172,7 @@ def _ship_release_reset(payload):
     payload = dict(payload)
     payload.pop('services', None)
     payload.pop('previous', None)
+    payload.pop('after_switch', None)
     payload.update(result='planned', reason='', journal=list(payload.get('journal') or []))
     return payload
 
