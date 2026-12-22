@@ -107,8 +107,29 @@ PATTERN = {
 | `match` | takes a path, answers whether the file is of this kind |
 | `rules` | every rule of the page's table, `reader` ones included |
 
-A rule function takes one file and returns findings: the line, what is wrong and **how to fix it**.
-It does not print, does not read settings, does not decide whether old code is forgiven.
+A rule function takes one file and returns findings: the line, **the expected value, the value found**
+and how to fix it. It does not print, does not read settings, does not decide whether old code is
+forgiven.
+
+### 5.1 A rule is exact
+
+A check answers "equal" or "not equal". It never answers "probably" or "looks like".
+
+| Part of a rule | Requirement | Example |
+|----------------|-------------|---------|
+| expected | computed from one source: a name, a list or a number | `tmp_guard_test.py` |
+| found | read from the file, not guessed | `tmp_guard_tests.py` |
+| comparison | equality, membership in a list, or a numeric bound | equality |
+| message | carries both values | expected `tmp_guard_test.py`, found `tmp_guard_tests.py` |
+
+- **No exact value, no lint rule.** "The message is clear" has no expected value: it is a question for
+  a reader, not a check.
+- **A check that has to guess points at a loose structure.** When one thing may live in three places, fix
+  the structure so that one place is left, and check that place. Do not teach the check the three places.
+- **What depends on the machine is not lint.** The same code gives another time under load, so a time is
+  measured by a `live` rule; the lint compares only what is written in the file.
+- **Every rule has a right and a wrong example in its tests.** The machine does exactly what the rule
+  says; the examples prove that the rule says what was meant.
 
 One file belongs to one kind. When two patterns match, the one that names the other as its `base`
 wins; any other double match is an error in the patterns, not in the file.
@@ -163,7 +184,7 @@ included, apart from the two differences named in § 3.
 | `pattern_sections` | stop | lint | the seven headings of § 4, in order | the reader knows where to look before opening the page |
 | `pattern_rules_match` | stop | lint | the table and the card list the same rules, with the same level and way of checking | otherwise the text and the lint demand different things |
 | `pattern_rule_why` | stop | lint | every rule has a reason | a rule without one is broken at the first inconvenience |
-| `pattern_rule_test` | stop | lint | every `lint` and `live` rule has a test on a file that breaks it | a check that never fired may not work at all |
+| `pattern_rule_test` | stop | lint | every `lint` and `live` rule has a test on a file that breaks it and on one that passes | a check that never fired may not work at all, and one that always fires forbids the right shape |
 | `pattern_sample` | stop | live | the sample from § 4 passes its own check | people copy the sample first |
 | `pattern_owner` | stop | lint | a public repository describes no private kind | the core would publish the inside of a private plugin |
 | `pattern_single` | stop | lint | one `<entity>` is announced by one package | two owners means two versions of one rule |
@@ -187,3 +208,7 @@ hooks are held by `code_lint` in one module; their pages now have the seven head
 ⚠ The lint does not run in the tests yet. Until it does, `code_lint` is called by the review gate
 (`claude_hook_gate_code_review`). The change that adds the lint to the tests removes that call. The
 gate keeps only the questions a machine cannot answer.
+
+⚠ Some rules on the pattern pages are still `look`, which § 5.1 does not allow. With the engine each of them
+gets an exact value and becomes `stop`, or leaves the table and stays a question for a reader. The
+messages of today's lints do not always show both values.
