@@ -184,10 +184,12 @@ def _is_production(path: Path) -> bool:
     Search: production file test naming convention, shipped code vs tests split
 
     The same convention the debt survey counts by: what is not named a test ships, and a shipped
-    off-surface import is a stop, not a look.
+    off-surface import is a stop, not a look. `conftest.py` and the files of a `tests` folder
+    are the suite's own helpers and do not ship.
     """
     name = path.name
-    return not (name.endswith('_test.py') or name.startswith('test_'))
+    return not (name.endswith('_test.py') or name.startswith('test_') or name == 'conftest.py'
+                or path.parent.name == 'tests')
 
 
 def _is_core_tier(dotted: str) -> bool:
@@ -232,6 +234,8 @@ def _module_on_base(dotted: str) -> bool:
 
 def _steps_to(floor: Path, parts) -> bool:
     """Whether the dotted path steps down from this floor: packages in the middle, a leaf last."""
+    if not parts:                                 # `import clacoto`: the package root itself
+        return floor.is_dir()
     spot = floor / parts[0]
     for index, one in enumerate(parts[1:], 1):
         if not spot.is_dir():

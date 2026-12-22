@@ -37,6 +37,20 @@ def test_surface_module_level_import_passes_in_either_tier(tmp_path):
     assert code_surface.code_surface_findings(tmp_path) == []
 
 
+def test_surface_bare_package_root_is_a_module_import(tmp_path):
+    """`import clacoto` alone is the package root: a pass, never a crash of the whole check."""
+    _surface_file(tmp_path, 'src/app.py',
+                  'import clacoto\nimport clacoto_tools\nfrom clacoto import tool_\n')
+    assert code_surface.code_surface_findings(tmp_path) == []
+
+
+def test_surface_suite_helpers_do_not_ship():
+    """`conftest.py` and a `tests` folder are test code; a module beside them ships."""
+    assert not code_surface._is_production(Path('src/conftest.py'))
+    assert not code_surface._is_production(Path('tests/settings_fixture.py'))
+    assert code_surface._is_production(Path('src/tests_/runner.py'))
+
+
 def test_surface_private_name_is_flagged(tmp_path):
     """An underscore name behind the face is internals — a finding, fresh without git history."""
     _surface_file(tmp_path, 'src/app.py',

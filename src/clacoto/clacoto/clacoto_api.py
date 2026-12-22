@@ -100,7 +100,10 @@ import sys
 # Level 19 added the About live-example readers (`clacoto_report_live_example`,
 # `clacoto_report_result_cases`): the dashboard renders real tool-loop terminal frames and the
 # search-result reference through the frozen public face, never through the core modules behind it.
-CLACOTO_API_LEVEL = 20
+# Level 21 froze two seams the hooks and services of several extensions call and have no other
+# way to: the hook answer's renderer input (`clacoto_hook_widgets_stage`) and the append to the
+# one journal (`clacoto_journal_append`).
+CLACOTO_API_LEVEL = 21
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -203,6 +206,8 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_chain_plain',
     'clacoto.clacoto.clacoto_report:clacoto_report_step_parts',
     'clacoto.clacoto.clacoto_hook:clacoto_hook_main',
+    'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_stage',
+    'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
     'clacoto.commit_.commit_pr:commit_pr_retry',
     'clacoto.commit_.commit_pr:commit_pr_gh',
     'clacoto_tools.systemd_.systemd_service:systemd_service_install',
