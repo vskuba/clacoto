@@ -20,14 +20,16 @@ r['pushed']    # the tail of surge's output
 ```
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.deploy_.deploy_sha .tmp/wt/site site.surge.sh
+PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_sha .tmp/wt/site site.surge.sh
 ```
 
 ## 2. How it works
 
 The check runs over **all** files of the directory, not only the index; `npx surge` runs under
 `npm_config_cache` next to the directory, and the fetch asks for `Accept-Encoding` so served and
-local forms are comparable.
+local forms are comparable. A surge run gets 180 seconds, each file fetch — the `timeout`
+argument, 60 by default. An empty directory never matches: `ok` is false when nothing was
+pushed, with an empty mismatch list.
 
 ## 3. Known problems
 
@@ -41,8 +43,8 @@ Whether the running service is already on the new code — `deploy_.deploy_wait`
 `deploy_.deploy_proof` (change markers in the live loop), the deploy gate territory, not this page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9af2c853
-deploy_proof  ac0652f0  unverified
-deploy_sha    462aa1b7  unverified
-deploy_wait   8d6cdda9  unverified
+page          984fce9d
+deploy_proof  ac0652f0
+deploy_sha    462aa1b7
+deploy_wait   8d6cdda9
 -->

@@ -43,7 +43,10 @@ Exit codes: `0` — the plan or run completed; `1` — a flow value error or a f
 Every rung is idempotent: `status` checks whether the branch is on origin, the PR is open or
 merged, the checks are green, the merge is reachable from the base, the tag is on the base head,
 and the flow's `deploy_state`/`verify_state` reports the environment. A repeat skips the finished
-rungs. Every executed step leaves a trace in runs through `project_run_artifact`.
+rungs. The two project-owned rungs are the exception the flow itself controls: with the default
+`deploy_state`, which reports nothing, a repeat run up to `deploy` deploys again — override the
+state method if a re-deploy must be skipped. Every executed step leaves a trace in runs through
+`project_run_artifact`.
 
 The production guard runs before the first outward step, not halfway up the ladder. A run without
 `--apply` still asks for the flow and prints the planned steps, but sends nothing. The default tag
@@ -76,6 +79,6 @@ explicit production confirmation.
 | A tag is not found | The tag rule or prefix differs; check the flow's `tag_prefix` and `next_tag`. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          23a54aa4
-project_release 5d5c4001  unverified
+page          e43f3b8b
+project_release 5d5c4001
 -->
