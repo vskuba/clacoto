@@ -352,6 +352,8 @@ def test_layout_prefixes_are_stripped_before_the_namespace(tmp_path):
         'plugins/demo/src/parts/panel.mjs': '',
         'plugins/demo/src/index.mjs': '',
         'src/demo_pkg/direct.py': '',
+        'src/demo_pkg/demo_pkg/code_/code_one.py': 'code_',
+        'src/demo_pkg/demo_pkg/demo_one.py': 'demo_pkg',
         'src/demo_pkg/static/direct_ui.py': '',
         'src/demo_pkg/static/parts/part_one.py': 'parts',
         'hooks/direct_hook.py': '',

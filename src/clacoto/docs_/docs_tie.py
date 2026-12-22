@@ -458,8 +458,8 @@ def _docs_tie_namespace(root: Path, path: Path, walk_root: Path) -> str:
     Layout is never a namespace: `src/<package>/`, `hooks/`, `scripts/`, `etc/`,
     `.clacoto/tools/`, a web package's `static/` and a plugin's `plugins/<name>/src/` are
     stripped from the front.
-    The first remaining folder names the namespace; a file standing directly in the
-    layout has none.
+    The first remaining folder ending with `_` names the namespace, or, when there is none,
+    the first remaining folder; a file standing directly in the layout has none.
     """
     rel = _docs_tie_rel(root, path)
     parts = [part for part in rel.split('/') if part]
@@ -487,7 +487,8 @@ def _docs_tie_namespace(root: Path, path: Path, walk_root: Path) -> str:
         elif parts[0] == 'plugins' and len(parts) >= 3:
             parts = parts[2:]
             changed = True
-    return parts[0] if len(parts) > 1 else ''
+    topics = [one for one in parts[:-1] if one.endswith('_')]
+    return (topics or parts[:-1] or [''])[0]
 
 
 def _docs_tie_tool_name(path: Path) -> str:

@@ -657,7 +657,7 @@ def _docs_lint_page_findings(record: dict, repo_root: Path, tools: list,
                     if not namespace:
                         continue
                     prefixes.append(namespace if namespace.endswith('_') else namespace + '_')
-                if prefixes and not any(stem.startswith(one) for one in prefixes):
+                if prefixes and not any(f'{stem}_'.startswith(one) for one in prefixes):
                     out.append(_docs_lint_row(
                         path, 1, 'name', DOCS_LINT_STOP,
                         f'tool page name {stem!r} does not start with its namespace '

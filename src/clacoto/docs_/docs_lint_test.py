@@ -448,6 +448,12 @@ def test_tool_page_name_may_repeat_the_folder_word_for_its_namespace(tmp_path):
     for page in pages:
         assert not [one for one in _for(page) if one['kind'] == 'name']
 
+    # One page for the whole folder is named after it, without the closing underscore.
+    _write(tmp_path, 'src/clacoto/video_/video_cut.py', _command_tool('video_cut').replace(
+        'Documentation: video_cut', 'Documentation: video'))
+    whole = _write(tmp_path, 'docs/tool/video.md', _tool('video'))
+    assert not [one for one in _for(whole) if one['kind'] == 'name']
+
     unlinked = _write(tmp_path, 'docs/tool/notes_tool.md', _tool('notes_tool'))
     assert any(one['kind'] == 'name' for one in _for(unlinked))
 
