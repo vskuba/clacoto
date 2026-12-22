@@ -523,13 +523,13 @@ def _clacoto_hook_widgets_skew_reason(record: dict, versions: dict, rendered_dif
         source = wrote or got_layer or 'not recorded'
         return (f'The record was written by an older project layer (version {source}); its choices '
                 f'have no weight/confidence, so the rows have no bar and no percent. Installed layer: '
-                f'{layer or "not recorded"}. Update the project layer (.clacoto/core).')
+                f'{layer or "not recorded"}. Update the project layer (the clacoto pip package).')
     if wrote and layer and wrote != layer:
         return (f'The record was written by project layer {wrote}; installed layer is {layer}. '
-                'Update the project layer (.clacoto/core) and reload plugins.')
+                'Update the project layer (the clacoto pip package) and reload plugins.')
     if got_layer and layer and got_layer != layer:
         return (f'The record was written by project layer {got_layer}; installed layer is {layer}. '
-                'Update the project layer (.clacoto/core) and reload plugins.')
+                'Update the project layer (the clacoto pip package) and reload plugins.')
     if printed and installed and printed != installed:
         return (f'Printed by {plugin} {printed}; installed is {installed}. This open session still '
                 'runs an older plugin: reload plugins (or restart the session).')
