@@ -35,7 +35,7 @@ splitting), `docs/clacoto.md` (layer boundaries, double import), `docs/tool_rule
 | `http_/`, `ssh_/`, `net_/` | `http_card.md`, `http_graphql_drift.md`, `ssh_fleet.md`, `net_serve.md`, `net_sockets.md`, `net_sub.md`, `net_who.md`, `net_wireguard.md` |
 | `page_/`, `panel`, `tests_panel` | `page_slice.md`, `panel.md`, `tests_panel.md` |
 | `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `git_conflict.md`, `journal.md`, `round.md`, `cli_argparse.md`, `docker.md`, `plugin.md` |
-| `deploy_/` | `deploy_rules.md`, `deploy_precheck.md`, `deploy_integrate.md`, `deploy_sha.md` |
+| `deploy_/` | `deploy_rules.md`, `deploy_integrate.md`, `deploy_sha.md` |
 | `sql_/`, `mysql_`, `qdrant/` | `database_rules.md`, `api_rules.md`, `auth_rules.md`, `new_project.md` |
 | `project_/` | `new_project.md`, `deploy_rules.md`, `project_probe_ssh.md`, `project_runtime.md`, `project_submodule.md`, `project_test.md` |
 | `tool_/` | `tool_rules.md`, `tool_cost.md`, `tool_find.md`, `tool_report.md`, `tool_typo.md` |

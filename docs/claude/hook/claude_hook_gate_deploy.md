@@ -3,7 +3,7 @@
 > There is no `pre_deploy` event in Claude Code: for hooks a deploy is an ordinary `Bash`
 > launch, indistinguishable from `ls`. The gate stands at every `Bash`, looks at **the command's text**
 > and wakes up only on deploy signs; the checks are the `deploy_precheck` set (see
-> `docs/deploy_precheck.md`), run by the repo's own code when it has any (§ 4).
+> `docs/deploy_integrate.md` § 11), run by the repo's own code when it has any (§ 4).
 
 ## 1. The order, not a list of functions
 

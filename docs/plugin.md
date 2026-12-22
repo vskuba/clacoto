@@ -68,27 +68,9 @@ compares the file with the table byte for byte).
 
 ## Environment
 
-The plugin installs nothing at install time. The plugin's data-directory venv
-(`~/.claude/plugins/data/clacoto*/venv`) is synced to the plugin's pinned runtime dependencies
-from the committed `requirements-pinned.txt` export of `uv.lock`. Its freshness stamp is
-`<plugin version>@<sha256 of requirements-pinned.txt>` in `venv-requirements.sha256` beside the
-venv: **every plugin update re-syncs the venv**, even when the pinned file is unchanged, and a
-regenerated lock does too. An existing venv is synced **synchronously before any hook or consumer
-uses it** (SessionStart, the hook launcher, `cct`, and the installed plugin's other console
-scripts); a brand-new machine has no venv yet, so its first build stays in the background
-(`python -m venv`, the log is `venv-install.log`, a lock file keeps parallel sessions to one
-build; an older cache without the export falls back to `requirements-tools.txt`). Success is
-written only after an import probe passes: `import clacoto_tools` and the compatibility alias
-`import clacoto.text_`. If the synced venv cannot import them, the hook degrades to one line with
-the exact fix command (`<venv>/bin/python -m pip install -r requirements-pinned.txt`) instead of
-a traceback, and does not retry on every call for the same plugin version. The interpreter is
-chosen the same way everywhere:
-the `python` userConfig (`CLAUDE_PLUGIN_OPTION_PYTHON`) → `CLACOTO_PYTHON` → the project's `.venv` →
-the plugin's venv → python3. The entry point `bin/cct` probes every candidate for
-`clacoto_tools` with the layer it runs on the path, in every project layout: an environment
-answer that fails is reported with one note and skipped; the plugin data-directory venv
-matching the layer, the layer checkout's `.venv`, the project's `.venv`, and python3 are tried
-in that order, and python3 is used only when the same probe passes.
+The plugin installs nothing at install time: its environment is built in the data directory at the
+first session, in the background. What it is made of, who may change it, which interpreter runs a
+hook and how a release reaches it — [`deploy_integrate.md`](deploy_integrate.md) § 1–7.
 
 ## Update and removal
 

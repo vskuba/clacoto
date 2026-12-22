@@ -127,5 +127,5 @@ is not a find).
 
 - `code_impact.md` — the reverse question: where does **one** named name occur
 - `tool_find.md` — searching a tool by intention
-- `deploy_precheck.md` — the gates before a commit and a deploy
+- `deploy_integrate.md` § 11 — the gates before a commit and a deploy
 - `code_rules.md` — the rule about searching for a ready one before writing your own

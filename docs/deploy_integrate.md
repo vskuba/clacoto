@@ -1,4 +1,202 @@
-# Deploy Integrate — the integration loop in one command
+# Deploy Integrate — landing, checks, versions and release in one document
+
+> Everything that works on a machine — hooks, `cct`, the board, services, the dashboard — runs
+> from **one runtime environment**, and only the release command changes it: the new version is
+> built beside the old one, checked, switched in one step, and can be switched back. This is the
+> only document about environments, versions, landing and release; every other file links here.
+> Where the code does not follow a rule yet, § 9 says so.
+
+| Question | Section |
+|---|---|
+| What runs from where, who may change it | § 1–4 |
+| Where a version is written, which record wins | § 5 |
+| How a change gets from a branch to the machine, how to go back | § 6–7 |
+| Where to develop and test | § 8 |
+| What is not built yet | § 9 |
+| The landing loop, command and options | § 10 |
+| Precheck: what holds a deploy | § 11 |
+| Something is broken | § 12 |
+
+The document lives in the core because the core does the work: it lands every repository of the
+ecosystem and holds the dependency rules. An extension's own docs carry a link and only what is
+special about that extension. Facts about one particular machine (its services, paths, private
+packages) do not belong here: this repository is public.
+
+## 1. One runtime environment
+
+```
+ branch ──► land ──► release command ──► venvs/<stamp>  (new, checked)
+ (own .venv)  § 10         § 6                 │ switch
+                                              ▼
+                                        venvs/current
+                    ┌────────────┬─────────────┼──────────────┬─────────────┐
+                  hooks         cct      board, status     services     dashboard
+```
+
+| Environment | What for | Who writes to it |
+|---|---|---|
+| **runtime** — the plugin data directory, `~/.claude/plugins/data/clacoto*/` | everything that runs on the machine: the core, all extensions, services | the release command and the plugin update, nobody else |
+| **project** — `<project>/.venv` | the tools and tests of that project, at the versions it pins | the project's owner |
+| **development** — `.venv` of a checkout or of its worktree | writing and testing one repository | whoever works there |
+| **landing** — created by `deploy_integrate` (§ 10.2) | the test step of one landing | `deploy_integrate` |
+
+Why one and not one per extension: the extensions import each other and the core. Two shared
+environments mean two sets of versions on one machine, and a release that reached only one of
+them looks finished while half of the machine still runs the old code.
+
+The price is plain: a bad release reaches everything at once. That is why the check before the
+switch, the restart of services and the way back (§ 6–7) are part of the release and not advice.
+
+## 2. Who never writes to the runtime environment
+
+* **A worktree or a checkout.** Unlanded code must not install, sync, convert or repair it, not
+  even when its hooks are started with the real home directory.
+* **Tests.** They get a temporary home (`testing_rules.md`).
+* **A hand-typed `pip install`.** It changes one package and none of its pins, and no record
+  remembers it.
+* **A project.** Its `.venv` is its own; the runtime does not look into it and does not serve it.
+
+❌ `pip install --no-deps --reinstall <package>` into the running environment: the package is
+new, its dependencies are old, and the version number looks right.
+✅ the release command: a whole environment from the pinned list, then the switch.
+
+## 3. Layout and switch
+
+| Path in the data directory | Role |
+|---|---|
+| `venvs/<stamp>/` | one complete environment per release; never changed after its check passed |
+| `venvs/current` | the link to the active one; replaced atomically |
+| `venv/bin/python` | the stable address for hooks, units and scripts; leads to `current` |
+| `venv-install.log` | the output of the last build |
+
+* **Stamp** — the plugin version plus a digest of what is installed: `requirements-pinned.txt`
+  and the sources of the `clacoto-tools` member. A changed pin gives a new stamp even under the
+  same version.
+* **One build at a time**, under an operating-system file lock: it disappears together with the
+  process that held it. A file with a process number inside does not, and one killed installer
+  then blocks everybody.
+* **A hook never waits for a build.** It waits two seconds at most and runs on the present
+  environment while the build goes on in the background.
+* **A build becomes `current` only after its check passed.** A failed build changes nothing
+  except the log and one line with the command that repairs it.
+* **An older plugin copy never replaces a newer environment.** Sessions opened before an update
+  keep the old copy in memory; they say once that plugins should be reloaded.
+* **Old environments stay** for a day and as long as a live process uses them.
+
+## 4. Which interpreter runs what
+
+Everything outside a project runs on `venv/bin/python` of the runtime environment. The user's
+own answer (`python` in the plugin settings, `CLAUDE_PLUGIN_OPTION_PYTHON`) outranks it; bare
+`python3` is the last resort while there is no environment yet, and only for the launcher, which
+needs the standard library alone.
+
+`cct` inside a project runs the project's tools, so there the project's `.venv` is right. Every
+candidate is probed with `import clacoto_tools` before use; none passes — exit code 2 and one
+install line instead of a traceback. The search order is in the header of `bin/cct`.
+
+## 5. Versions: where they are written and which record wins
+
+| Record | What it says | Who changes it |
+|---|---|---|
+| `pyproject.toml` | the version of this repository and the **range** of dependencies it works with | the version — the landing (`bump`, § 10.1); ranges — by hand |
+| `uv.lock` | the exact set resolved from the ranges | `python -m clacoto.deploy_.deploy_lock` |
+| `requirements-pinned.txt` | the same set exported for installers | the same command, never by hand |
+| `.claude-plugin/plugin.json`, `marketplace.json` | the version Claude Code sees | the landing, together with `pyproject.toml` |
+| **the release list** | the versions of all packages that were checked together | the release command |
+
+1. **The release list wins.** The runtime environment is built from it and from nothing else.
+   The per-repository lock answers for one repository: seven correct locks can still disagree
+   with each other, and the installer that runs last decides.
+2. **A floor is the lowest version that really works.** `clacoto>=0.1.0` in a package that needs
+   a name added in 0.1.100 installs without a complaint and fails at import.
+3. **Installers read the export, not the ranges.** Otherwise every rebuild brings whatever was
+   published that day.
+4. **A git dependency is pinned to a full commit.** pip treats a package of the same version as
+   already installed, so a changed commit under an unchanged version is reinstalled explicitly.
+5. **A moved dependency moves in every repository that names it**, in one release.
+
+Precheck holds the lock and the export together (`lock`, § 11.2), and the frozen public names
+with the API level (`api`; the contract is `ecosystem.md` § 4).
+
+## 6. The release: from a branch to a working machine
+
+| # | Step | What stops it |
+|---|---|---|
+| 1 | **Land** — `deploy_integrate … --land` (§ 10): checks, tests, merge, version, local tag | a red check, a conflict |
+| 2 | **Push** the default branch and the tag | anything `commits` or `private` finds (§ 11) |
+| 3 | **Update the release list**: the new version next to the ones it was checked with | a range that excludes a listed version |
+| 4 | **Build** a new environment from the list, beside the active one | a failed install |
+| 5 | **Check before the switch**, in the new environment: versions equal the list, `pip check`, every entry module imports, hooks answer, a service starts on a spare port | any mismatch |
+| 6 | **Switch** `current` and restart the services that run from it | a service that does not come up |
+| 7 | **Check after the switch**, on the live machine: services active, pages answer and show the released version, hooks answer | anything red — back to the previous environment (§ 7) |
+
+The order carries the safety: until step 6 the machine has not changed, so a failure there costs
+nothing and needs no rollback.
+
+* **Several ready changes make one release.** Each release runs the whole path; two or three a
+  day with everything that is ready are cheaper and safer than one per change. A fix for
+  something broken goes at once.
+* **Repositories land in parallel, releases do not.** There is one runtime environment, so there
+  is one release at a time.
+* **"Landed" is not "released".** A landing changes a branch. Work is reported as visible only
+  after step 7.
+
+**Pieces outside the environment.** A plugin update replaces the read-only plugin cache and
+leaves the status line script, the service unit and the bridge hook files behind. Two base
+functions (API level 2) bring them along:
+
+* `clacoto_machine_stamp(plugin_root)` — the installed version plus the commit of the cache, so
+  a reinstall under the same version is still seen as new;
+* `clacoto_machine_refresh(plugin_root, stamp_path, refresh=…, command=…, name=…)` — compares
+  the stamp with the stored one and, when they differ, writes the new stamp first and runs the
+  extension's own `refresh` (or starts a detached `command`). One attempt per version: a failure
+  is recorded and told in one line, never raised.
+
+The base owns this mechanism and names no extension; what to refresh is the extension's side.
+Its SessionStart hook calls `clacoto_api_check(min_api_level, name)` first: a base that is too
+old gives one clear line, not a crash. The `statusLine` setting itself is never touched.
+
+## 7. Rollback
+
+Rollback is step 6 backwards: `current` is pointed at the previous environment and the services
+restart. It takes seconds because nothing is installed.
+
+* The check after the switch does it on its own when it fails. It keeps the failed environment
+  and its log: they explain the reason.
+* The repository does not go back with it. The fault is fixed by a new commit and a new release;
+  a published version or tag is never rewritten.
+* The release list returns to the previous set, otherwise the next release brings the fault back.
+
+## 8. Development and tests
+
+* Each checkout has its own `.venv`; a worktree uses it or creates its own. Neither is ever the
+  runtime environment.
+* Code is run from the source tree with `PYTHONPATH=src:.`, not installed into a shared place.
+* The landing tests an extension against the **current** default branch of the base, in an
+  environment it builds itself (§ 10.2), so a stale checkout cannot turn the result green.
+* To see an unreleased change live, build a separate environment and start the service from it on
+  a spare port.
+
+## 9. What works today and what does not yet
+
+Rules above are the target. This table is the honest state; a row leaves it together with the
+commit that closes the gap.
+
+| Rule | Today |
+|---|---|
+| one runtime environment (§ 1) | **two**: the plugin's, and a second one that the session extension keeps for its services and the dashboard |
+| a worktree never writes to it (§ 2) | **not enforced**: a worktree's hooks started with the real home can sync the environment |
+| versioned environments and the switch (§ 3) | **not landed**: one `venv` is changed in place, the lock is a file with a process number |
+| hooks run on the runtime environment (§ 4) | **partly**: `hooks/hook.sh` tries the `.venv` of the current project first |
+| the release list (§ 5) | **missing**: every repository has its own lock, nothing compares them |
+| real floors (§ 5) | **partly**: some extensions still declare `clacoto>=0.1.0` |
+| the lock and the export agree (§ 5) | works — precheck `lock` |
+| land, version, local tag (§ 6, step 1) | works — `deploy_integrate` |
+| one command for steps 2–7 (§ 6) | **missing**: push, install and restart are separate manual steps |
+| check before the restart (§ 6, step 5) | **partly**: only the dashboard's refresh verifies versions and imports |
+| rollback by switching back (§ 7) | **missing**: going back means installing the old version again |
+
+## 10. Integrate — the landing loop in one command
 
 > `deploy_integrate` is the orchestrator's loop, done by hand dozens of times a day:
 > a scratch worktree, cherry-picks, the repo's checks, the commit identity, and only then
@@ -9,22 +207,22 @@
     cct deploy_.deploy_integrate <repo> <branch1> <branch2> ... [--batch|--no-batch] [--land] [--no-bump]
     cct deploy_.deploy_integrate <repo> --gc
 
-## 1. The steps
+### 10.1 The steps
 
 | Step | What happens | On failure |
 |------|--------------|------------|
-| `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch: commits ahead whose `git patch-id` matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note naming what was dropped (§4) | a dirty worktree or a foreign directory at the stable path stops the run |
-| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§4) is skipped with a note; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)`; when the mechanical resolver cannot finish, the SHARED-COUNTER rules (`deploy_.deploy_counters`, §9) resolve `CLACOTO_API_LEVEL`/`CLACOTO_API_NAMES`/`TOOL_STATS_MODEL_VERSION` hunks from the three index stages, and `deploy_.deploy_regen` regenerates what lies wholly in generated docs; the row says `counters: …`/`regenerated: <files>` (§6) | anything unresolved (real code): the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts; in a batch (§8) only that branch is skipped |
-| `counters` | after the picks, the drift rules over the merged tree (§9): the level follows the names union, `TOOL_STATS_MODEL_VERSION` takes max when the tree sits below the default branch, the generated docs (alias page, About + packaged copy, the api-names/env/about blocks) regenerate, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
+| `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch: commits ahead whose `git patch-id` matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note naming what was dropped (§ 10.4) | a dirty worktree or a foreign directory at the stable path stops the run |
+| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§ 10.4) is skipped with a note; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)`; when the mechanical resolver cannot finish, the SHARED-COUNTER rules (`deploy_.deploy_counters`, § 10.9) resolve `CLACOTO_API_LEVEL`/`CLACOTO_API_NAMES`/`TOOL_STATS_MODEL_VERSION` hunks from the three index stages, and `deploy_.deploy_regen` regenerates what lies wholly in generated docs; the row says `counters: …`/`regenerated: <files>` (§ 10.6) | anything unresolved (real code): the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts; in a batch (§ 10.8) only that branch is skipped |
+| `counters` | after the picks, the drift rules over the merged tree (§ 10.9): the level follows the names union, `TOOL_STATS_MODEL_VERSION` takes max when the tree sits below the default branch, the generated docs (alias page, About + packaged copy, the api-names/env/about blocks) regenerate, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
-| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§3); `--full` forces the suite, a batch always runs it. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§2) | the same |
+| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§ 10.3); `--full` forces the suite, a batch always runs it. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§ 10.2) | the same |
 | `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
 | `dependent` | only when the integrated repo is the base: the `dependent_tests` commands of the discovered extensions (plugin mode + entry points, `deploy_.deploy_dependent`), run against the integration worktree on an interpreter resolved **against the extension** — its `dependent_python` profile key (a path, an env-var name, or `{land_python}` for a land-owned venv carrying its pins), its `.venv`, or the `.venv` of the checkout behind a worktree copy, each probed to carry the extension's declared deps | the first red command stops the run like any check, with its log saved; an extension whose deps no found interpreter carries is a `skip` row with that reason, never a false failure |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run |
 | `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant), the generated docs regenerate, the bump is committed with the profile identity (`release: vX.Y.Z`) and tagged `vX.Y.Z` **locally**; `--no-bump` opts out, a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
-| `gc` | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory (§7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
+| `gc` | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory (§ 10.7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
 
 The answer is a short table — step, result, time — and the new HEAD on success. The header
 always names the commits the integration branch has **ahead of the default branch**, with
@@ -32,7 +230,7 @@ their subjects (`ahead` in the returned dict): kept picks of a failed run are no
 picked, but they are still on the branch and still land — so what a landing brings is always
 shown. The default branch is found from `origin/HEAD`, else the first of `master`/`main`.
 
-## 2. The per-repo profile
+### 10.2 The per-repo profile
 
 `<repo>/.clacoto/dsh.json` — the same profile the DSH cards read:
 
@@ -89,7 +287,7 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
 * `identity_email`, when set, is also the committer identity of the cherry-picks and of
   the `counters` commit: the author stays as it was, the committer becomes the profile's.
   The identity step then verifies both roles of every new commit.
-* `regen_goldens`, when set, is the repo's golden-regeneration command (§9): the `counters`
+* `regen_goldens`, when set, is the repo's golden-regeneration command (§ 10.9): the `counters`
   step runs it in the worktree after the picks and commits the goldens it rewrote. It takes
   the same tokens (`{python}`, `{repo}`, `{worktree}`, `{layer_src}`, `{regen_python}`).
 * No profile — defaults for a clacoto-layer checkout (the structural signs of
@@ -97,7 +295,7 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
   A repo that is neither a layer checkout nor carries a profile stops with a clear report:
   there is nothing to verify.
 
-## 3. The fast test step — only the tests the change touches (the default)
+### 10.3 The fast test step — only the tests the change touches (the default)
 
 A single-branch land runs the test step **fast by default**: it runs the selection of
 `clacoto.clacoto.code_.code_deps_tests` instead of the whole suite — the tests of every module
@@ -133,12 +331,12 @@ The step row always says what happened:
   every touched path is documentation or a non-code asset (`deploy_.deploy_batch.deploy_batch_docs_only`:
   no source, test, config or lock file moved), so the step skips without consulting the
   selector; the docs that matter are held by the precheck's `docs`/`env`/`alias` gates and,
-  where declared, by the `counters` step's golden diff (§9).
+  where declared, by the `counters` step's golden diff (§ 10.9).
 
-A BATCH (§8) never takes the fast lane: the full suite over the combined tree is the batch's
+A BATCH (§ 10.8) never takes the fast lane: the full suite over the combined tree is the batch's
 point, and it pays the full-suite slot for it.
 
-## 4. ⚠⚠ The integration branch is scratch — and a rerun recognises itself
+### 10.4 ⚠⚠ The integration branch is scratch — and a rerun recognises itself
 
 When a run stops (a failed check, a conflict), its cherry-picks stay on the integration
 branch. The next run compares every commit the branch has ahead of the default with the
@@ -163,7 +361,7 @@ When the default branch has **not** moved since a failed run, the kept picks sim
 where they are. The next run picks nothing new — but the header and the land row list those
 commits ahead of the default with their subjects, so what is landed is never invisible.
 
-## 5. ⚠ The landing guards
+### 10.5 ⚠ The landing guards
 
 `--land` writes the default branch of the **main** checkout only when all three hold:
 
@@ -178,7 +376,7 @@ Any refusal leaves everything as it was. The merge is `--ff-only` — no merge c
 rewrites. Nothing is pushed; no ref other than the integration branch, (with `--land`)
 the default branch and the local release tag is ever written.
 
-## 6. The failure report
+### 10.6 The failure report
 
 A failing check prints the tail of its output (20 lines) and saves the whole output to
 `/tmp/<user>/<repo>-integrate-<step>-<timestamp>.log` — the path is in the table and in the
@@ -188,7 +386,7 @@ resolved pick is staged and continued with the original author and the profile c
 identity, and the checks after it are the safety net.
 
 When the mechanical resolver cannot finish, the shared-counter rules get the conflicted
-files first (`deploy_.deploy_counters`, §9): the two sides of `CLACOTO_API_NAMES` union and
+files first (`deploy_.deploy_counters`, § 10.9): the two sides of `CLACOTO_API_NAMES` union and
 the level takes max(both)+1, `TOOL_STATS_MODEL_VERSION` likewise — only whole declaration
 lines qualify, a clash that reached anything else in the file stays real code. What still
 has markers goes to `deploy_.deploy_regen`: it asks whether EVERY
@@ -204,7 +402,7 @@ the pick aborts as before. Anything unresolved names the files, their hunk count
 unresolved hunk with its base/ours/theirs excerpts before the abort, so the report survives
 the cleanup.
 
-## 7. `--gc` — the loop's own temp outputs
+### 10.7 `--gc` — the loop's own temp outputs
 
 The loop cleans after itself. A successful `--land` ends with a `gc` row: this repo's check
 logs beyond the newest 5 (`DEPLOY_INTEGRATE_LOG_KEEP`) under `/tmp/<user>` are dropped —
@@ -216,7 +414,7 @@ worktree went stale — its directory removed by hand under a human's fingers. A
 is never pruned, a live file is never dropped, no ref is ever touched. The report names what
 fell and which registrations were pruned.
 
-## 8. Batch landing: several branches, one suite run
+### 10.8 Batch landing: several branches, one suite run
 
 `deploy_integrate <repo> <branch1> <branch2> ... --land` runs the whole set as ONE batch —
 the flag `--batch` forces it for a single ref, `--no-batch` keeps the flat sequence. Two or
@@ -239,15 +437,15 @@ re-runs of the same branches after a counter conflict — a batch pays the suite
   are named in the report and in `culprits`. Every extra cycle is a `bisect-run` row; the
   header line counts them (`batch: N run(s), S skipped, C culprit(s)`), `runs` carries the
   number for the journal.
-* **The batch never takes the fast lane** (§3): the full suite over the combined tree is
+* **The batch never takes the fast lane** (§ 10.3): the full suite over the combined tree is
   exactly what the batch is for, and it runs marked for the sandbox full-suite slots.
 
-## 9. Shared counters: the merge rules and the drift pass
+### 10.9 Shared counters: the merge rules and the drift pass
 
 The counters several branches move at once — `CLACOTO_API_LEVEL`, `CLACOTO_API_NAMES`
 (`src/clacoto/clacoto/clacoto_api.py`), `TOOL_STATS_MODEL_VERSION`
 (`src/clacoto/tool_/tool_stats.py`) — are ecosystem numbers, not line content, so
-`deploy_.deploy_counters` decides them by rule instead of stopping the batch (§6 applies
+`deploy_.deploy_counters` decides them by rule instead of stopping the batch (§ 10.6 applies
 them mid-pick; the `counters` step applies them after it):
 
 | situation | resolution |
@@ -267,9 +465,9 @@ a constant with no parseable value, a conflict beyond the named collection — a
 markers stay and the pick aborts with the original report: **real code conflicts are never
 auto-resolved here**. Whatever the rules repair is committed as one
 `chore: shared counters resolved for the integrated set` commit; a rerun recognises its own
-counters commit on the scratch branch (§4) and does not stack a second one.
+counters commit on the scratch branch (§ 10.4) and does not stack a second one.
 
-## 10. Dependency matrix
+### 10.10 Dependency matrix
 
 A repository whose dependency is released separately can make its land test the whole range it
 declares instead of the one copy its interpreter happens to carry. The machinery is generic: no
@@ -350,3 +548,275 @@ cct deploy_.deploy_matrix <repo> [--full|--fast] [--worktree-root <base>] [--jso
 It snapshots the repo's current HEAD, runs the same floor/newest dependency suites and every
 declared downstream suite, prints the same detail lines and returns non-zero on the first red
 end. It writes no git ref and pushes nothing.
+
+## 11. Precheck — what holds a deploy
+
+> `deploy_precheck` gathers the static checks of the layer and runs them over the code that
+> **leaves** with the edit, not over the whole project. It is called from the gate `claude_hook_gate_deploy`
+> (how gates work — `docs/claude/hook/`), but the same module is also used by hand.
+> Half of the checks are the layer's house rules and are asked of a Clacoto repository only —
+> § 11.2.1 is the split and the knob that switches it.
+
+### 11.1 Why a check when there is a suite
+
+The suite checks behavior, and for what breaks exactly at deploy it has neither eyes nor
+reason: a Cyrillic name works, the function order works, a `.js` with a typo
+breaks the page silently (the suite never loads it), and a migration in a subfolder simply does not run.
+
+### 11.2 What is checked
+
+| Check | By what | Severity | Why it breaks the deploy |
+|----------|-----|-----------|----------------------------|
+| `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `code_rules.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
+| `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`tool_pattern.md`) |
+| `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool_pattern.md`) |
+| `env` | `config_env` | stop (no registry page — a note) | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
+| `alias` | `clacoto_alias` | stop (no registry page — a note) | an alias site without a registry row, a row whose place is gone, the alias page drifted, a row past its `remove_after` |
+| `docs` | `docs_blocks` | stop (no registered blocks — a note) | a generated docs block drifted from its renderer — the block lies about the code it describes |
+| `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `testing_rules.md` §5.2 |
+| `api` | the `clacoto_api.py` declarations vs the base branch | stop (no module / no base copy — a note) | the frozen public names list changed without an API level bump, or the level went down — an extension's compatibility contract must not move silently (`ecosystem.md` §4) |
+| `lock` | `deploy_lock` | stop (no lock adopted — a note) | a dependency declaration moved while `uv.lock` stayed, or the lock moved while the committed export `requirements-pinned.txt` did not — the installer gets another dependency graph than the developer |
+| `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; a production reach is `stop` always (the universal side stays free of core reaches), a test reach stays `look` |
+| `eco` | `code_eco` | stop/look | the base naming a graduated extension — the reverse rule (`ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
+| `channels` | `code_channel` | stop/look | rule 9 on literals — a path or port of another owner hard-coded in code (the ledger `config_channel`: base rows, env defaults, a repo's `.clacoto/env.json`, installed plugins), an env read no registry declares in the shell/web the lint does not parse; `look` is existing debt, `stop` is a new line (`ecosystem.md` §3.6) |
+| `tools_face` | `clacoto_tools.api` | stop/look | a production core import of a universal name/module absent from the frozen tools face, or a face entry removed without a major bump; a test import is `look` |
+| `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
+| `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |
+| `collate` | `mysql_collate_risks` | watch | different collations on prod and locally |
+| `pages` | `page_wire_check` | watch | a template is missing, a page outside navigation |
+| `dead` | `code_dead` | watch | a name the change left without callers |
+| `instead` | `tool_instead` | watch | your own on top of a ready one |
+| `keys` | dict-registry parsing | watch | a key vanished from a registry — a set value reverts to the default |
+| `smoke` | `deploy_smoke` | stop | a live entry point broken — the suite imports modules one by one and never sees the call site |
+| `conflict` | `deploy_conflict` | stop | a file still carrying both sides of a conflict (`<<<<<<<` with `>>>>>>>`), or a path the index still holds unmerged: half a merge deploys as a broken artifact, and git lets you commit it |
+| `hooks` | `deploy_hooks` | stop (an unregistered file, a missing card — watch) | the hook wiring run: a registered hook that is gone, a card naming another event than the wiring, a hook that dies or overruns on the event it is handed |
+| `private` | `code_private` | stop (internal addresses — watch) | traces of the private machine in a public repo: denylist words, routable IPv4, an e-mail at a real domain |
+| `commits` | `git log` + `code_private` | stop (message shape — watch) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
+| `plugin` | `deploy_plugin` | stop (wiring is a guess — look) | a hooks.json entry points at a file that does not exist, a skill without frontmatter — the plugin loads with a hole in it |
+
+⚠ `private` differs from the rest: the **denylist file is not in the repo** — it would
+defeat its own purpose. It lives in `~/.config/clacoto/private-words.txt`
+(`CLACOTO_PRIVATE_WORDS_FILE`): one entry per line, a bare line is a word, `/.../` is a
+regex, `#` is a comment. No file — the words part says "skipped", and the **shape**
+detectors run anyway: they need no config (a routable IPv4 outside the RFC 5737
+documentation ranges, an e-mail at a real domain; `example.com/.net/.org`, GitHub
+`noreply` and the usual public examples are quiet). The words are judged over every
+**tracked file** (`git ls-files`), not only the departing lines; a folder without git
+falls back to the selected files. For a full shape sweep of the repo rather than the
+departing files: `--whole --only private`.
+
+#### 11.2.1 ⚠⚠ Two scopes: what any repository owes, and what only a Clacoto one does
+
+The checks are split in half by **whose rule they hold**, and the split is decided once, by
+`project_.project.project_is_clacoto(root)`:
+
+| Scope | Checks | Asked of |
+|-------|--------|----------|
+| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself |
+| conventions | `cyrillic`, `lint`, `debt`, `env`, `alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `tools_face`, `instead`, `hooks`, `memory` | a repository **of the ecosystem** only: the layer's own checkout, or one with tools on the layer, the layer vendored, or `clacoto` among its dependencies |
+
+A standalone project — its own `pyproject.toml`, the layer named nowhere — is not forced to
+adopt the base isolation plugin, name its folders by the tool pattern, or keep the env and alias
+registries in step: it never asked for the layer, and a gate that holds such a push is a gate
+that gets bypassed. On a skipped run the report carries one line, `conventions: not a Clacoto
+project — conventions skipped`, so the absent sections read as a decision rather than as a
+broken set.
+
+The repository answers for itself through its machine-local profile, `.clacoto/dsh.json`:
+
+```json
+{"clacoto_conventions": false}      // or true: the signs are overruled either way
+```
+
+⚠ A key that is not a boolean is not an answer — a typo (`"false"` as a string) never silently
+switches the checks off; the structural signs decide. An explicit `--only isolation` outranks the
+predicate too: naming a check is asking a question, not requesting a scope.
+
+### 11.3 ⚠⚠ Two severities, and the difference is material
+
+`stop` holds the deploy; `watch` prints but does not hold. Guesses are obliged to be
+`watch`: `collate` searches by pattern, `pages` cannot know a page is hidden
+deliberately, `instead` returns candidates. A suite that fires on guesses gets switched
+off wholesale — and real finds leave together with the guesses.
+
+⚠ For migrations the severity depends on the find type: `alter-before-create`, `shared-label`,
+`re-runs-on-start`, `merged-statements` — "stop" (the migration will not run or will run the wrong
+one); `unguarded`, `no-stage-markers`, `non-latin-in-query` — "watch" (cosmetics).
+
+⚠⚠ **`merged-statements` — about the file applying differently than it is written.**
+yoyo does not split a migration into statements itself but via `sqlparse.split()`, and on nested
+calls with backslashes it loses the boundary: a file of eight statements went into the database
+as **two**, MySQL answered `1064 … near 'UPDATE …'`, the migration broke off, and the application
+fell at start together with it — the prod deploy rolled back by slot.
+
+Neither eyes nor a rehearsal see this: eyes — because the semicolons are in place,
+a rehearsal — because it runs the file with the **`mysql` client**, which has its own parser, and it
+accepts the same thing silently. The check compares the statement count of `sqlparse` with the
+semicolon tally and complains **only when it is smaller**: "more" is legal
+(`sqlparse` splits finer), "less" — always a glue. Over 295 live files of two
+projects "less" was never met. The device — `mysql_migration_split_merged`.
+
+### 11.4 ⚠⚠ What is checked is what leaves, not the whole project
+
+The most important setting, and it is measured. A full pass over a live project gave **642**
+holding finds: the whole accumulated debt at once, including the frozen initial schema.
+A suite that on day one demands fixing 642 places does not get launched on day two.
+
+The same project, selecting what leaves (`git diff` against the base branch plus the working
+tree): **7** finds, all in files touched by this edit.
+
+The base branch defaults to the repository's default branch; `--base <ref>` compares against the
+merge-base with another ref and names it in the summary line (`N stops vs <ref> @ <sha>`).
+
+⚠ `--whole` returns the full pass — for a one-off debt review, not for a deploy.
+
+⚠ The selection goes **by files**, not by lines: a find in a file you touched
+shows even if the line is old. This is a deliberate trade — checking against line
+ranges would cost more than it saves.
+
+**The debt ratchet (`debt`).** The departing selection keeps a deploy from demanding the whole
+642-place debt at once — but it also lets the debt grow unseen, because an old file's new violation
+can ride in as `look`, and an untracked new file is outside the diff entirely. The `debt` check is
+the complement: it counts every rule's `--full` findings over the **whole** tree under check and
+compares them with the counts on the base (`origin/master`). A rule whose count **grew** stops the
+deploy, naming the rule, the before → after counts and the new offenders; a rule that shrank or held
+passes — paying debt down is optional, adding it is not. The base counts are cached by tree hash
+(`~/.cache/clacoto/lint_debt/`), so linting the base revision runs only when the base moves; with no
+visible base the check is a silent note, never a hold. Each run records its per-rule counts as a
+`lint.debt` journal event, which the stats report's Clacoto "Lint debt" table reads (rule × repo,
+latest count, change vs the previous interval).
+
+**The severity switch.** The ratchet holds growth; it does not turn old debt into a wall. That is a
+separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the rules that stop in
+**every** file, touched or not. It names `CODE_LINT_SEARCH` since 18.12 (the repos paid their
+missing-`Search:`-line debt): every missing line stops the deploy, not just the ones in changed files
+(`tool_pattern.md`).
+
+### 11.5 The two live checks: `smoke` and `hooks`
+
+The other checks parse files; `smoke` **runs** the layer's entry points the way outside callers
+run them — in a subprocess, with a clean environment, from a temp dir, inside a 120-second budget (one probe at most 45 s).
+It applies when the pushed repository IS the layer itself (structural signs: `src/clacoto/cct.py`
+and `hooks/claude_hook`) or any Claude Code plugin repo (`.claude-plugin/plugin.json`); elsewhere
+it is skipped with a note, like every check that finds nothing to look at. A plugin repo runs the
+`plugin_installed` probe only: the copy installed under the Claude home must not be a stale commit
+of the repo — dsh-board once ran from a plugin copy a day behind, and nothing ever compared the two.
+
+The probes: `bin/cct` in a synthetic new-layout project (the project tool must be found and
+listed), `bin/cct` in a synthetic old-layout project (the `tools/dev/project_` stub must be
+reached — the entry point once asked for a package that does not exist there), `bin/cct` with no
+project around, `bin/cct` in a synthetic pip project (its `.venv/bin/cct` stub must be exec'd,
+args and cwd through), the same pip project nested under a checkout with the submodule layout
+(the walk must stop at the nearest `.clacoto/`, not climb to the outer project),
+`hooks/hook.sh` for a PreToolUse Bash and Write event, and one subprocess importing every
+`src/clacoto/<pkg>`. Each failing probe is one `stop` finding with the command and the last
+lines of its stderr. (The session-table probe graduated with the session machinery — the
+session extension plugin ships its own panel smoke probe.)
+
+Run it standalone: `python -m clacoto.deploy_.deploy_smoke <checkout>` — exit 1 on a `stop`.
+
+`hooks` runs the same way — one subprocess per hook, a made-up event on stdin, a temp `HOME` and
+a temp `cwd`, the same 60-second promise — but it runs the **whole registry**, not the launcher.
+`plugin` already reads a plugin's `hooks.json` and asks whether the paths it names exist; `hooks`
+asks the rest, which only running can answer: that every registered hook is a file, that the file's
+own `HOOK` card names the event the wiring calls it at (a hook moved to another event keeps running
+where its answer means nothing), that it neither raises nor exits `1` nor prints prose where Claude
+Code parses JSON, and that it answers inside its `budget_ms`. A hook file nothing registers is a
+`watch`, and so is a registered file with no card — nothing times those, they are debt. A gate that
+stops the made-up event exited `2` and is not a finding: it worked. Run it standalone:
+`python -m clacoto.deploy_.deploy_hooks <checkout>` — exit 1 on a `stop`; the shape a hook is
+written for is `hook_pattern.md`.
+
+### 11.6 `private` — traces of the private machine in a public repo
+
+The repo is public; the machine that works on it is not. Two kinds of traces get
+here. **Words the owner knows** — brands, machines, handles — come from the
+denylist file that deliberately lives OUTSIDE the repo (`~/.config/clacoto/private-words.txt`,
+`CLACOTO_PRIVATE_WORDS_FILE`): a file naming the secrets cannot live where they
+hide from the world. **Shapes anyone can recognize** run always, with or without
+that file: a routable IPv4 outside the RFC 5737 documentation ranges (documentation
+ranges and loopback are the clean style; LAN ranges get a watch, not a stop), an
+e-mail at a real domain (`example.*`, reserved `.test`-class TLDs, GitHub `noreply`
+and the canonical public examples are quiet; `a@2x.jpg` is a file, `app@home.service`
+a unit, `git@github.com` ssh notation).
+
+⚠ The words are read from every **tracked file**, not only the departing lines: a
+name usually arrived earlier and sits in an untouched file. The shape detectors read
+the departing files (or the whole tree under `--whole --only private`); the layer's
+own fixture addresses answer for themselves in `code_private_allow.txt` next to the
+tool.
+
+### 11.7 `commits` — the commits that leave for the upstream
+
+The selection here is **commits, not files**: everything in `origin/<branch>..HEAD`
+is judged whole, and `--whole` does not widen it. No upstream (a fresh branch nobody
+pushed, a detached HEAD) — the check is skipped with a note.
+
+What is judged, per commit:
+
+- **Author and committer e-mail.** On a **public** repository only a GitHub noreply
+  address (`*@users.noreply.github.com`) is allowed — anything else is a `stop`.
+  Public is decided by `gh repo view --json visibility` when the remote is
+  github.com and `gh` is available; otherwise the explicit marker the `private`
+  check already lives by: the owner's denylist file exists because the repo is
+  public. A gh that cannot answer falls back to the marker too. The visibility
+  answer is taken **once per run** — the only network this check may touch is that
+  one optional gh call. On **any** repository an address matched by the private
+  words file (`code_private_words`, `~/.config/clacoto/private-words.txt`, may be
+  absent) is a `stop`.
+- **Message shape — `watch`:** an English subject (no Cyrillic), a subject of at
+  most 72 characters, a blank line between the subject and the body.
+- **A required trailer.** `CLACOTO_COMMIT_TRAILER` (e.g. `Co-Authored-By:`) names a
+  trailer every departing commit must carry; a commit without it is a `stop`.
+  Unset by default — no check, the layer invents no obligations for a foreign project.
+
+## 12. Rakes
+
+1. **The version is new, the behaviour is old** — the package was installed with `--no-deps` and
+   its dependencies stayed. Compare the environment with the pinned list, not one version number.
+2. **"Pushed", and the page has not changed** — the release stopped after step 2, or the service
+   was not restarted. A process keeps the code it started with.
+3. **Every hook hangs** — an installer was killed and its lock file stayed. Look whether the
+   process in the file is alive; the file lock of § 3 removes the case.
+4. **The environment is rebuilt again and again** — copies of the plugin with different stamps
+   take turns: an old session, a worktree, the installed one. Only the installed copy may write.
+5. **The same package twice in `pip list`** — pip and uv took turns in one environment and left
+   two metadata folders. One installer per environment; rebuild instead of repairing.
+6. **Works in the checkout, `ModuleNotFoundError` once installed** — a module lies outside the
+   package that is built. The check before the switch imports from the installed copy.
+7. **Tests are green, the machine is broken** — the suite ran on the checkout's `.venv`. Only
+   the environment that will be switched on says anything about the release.
+8. **`private` or `commits` stops a private repository** — `gh` did not answer and visibility
+   fell back to "public" (§ 11.7). Repeat the run before hunting for words.
+
+## 13. Release checklist
+
+- [ ] landed with green checks, `ahead` lists only the expected commits
+- [ ] pushed; for a public repository the private-words check ran
+- [ ] the release list names the new version, all ranges accept it
+- [ ] the new environment is built beside the active one and equals the list
+- [ ] entry modules import, hooks answer, the service starts on a spare port
+- [ ] switched, services restarted
+- [ ] the live page shows the released version and the change itself was seen
+- [ ] the previous environment is still there
+
+## 14. Check commands
+
+```bash
+V=~/.claude/plugins/data/clacoto-clacoto/venv/bin/python
+"$V" -c "import sys, clacoto_tools; print(sys.prefix, clacoto_tools.__file__)"  # which environment
+uv pip check --python "$V"                                   # broken or missing dependencies
+uv pip freeze --python "$V"                                  # what is really installed
+cat ~/.claude/plugins/data/clacoto-clacoto/venv-requirements.sha256   # the stamp of the last sync
+python -m clacoto.deploy_.deploy_precheck . --only lock      # the lock and the export agree
+systemctl --user cat <unit> | grep ExecStart                 # which environment a service uses
+```
+
+## 15. Adjacent
+
+- `ecosystem.md` — layers, extension points, the API level contract
+- `plugin.md` — installing the plugin and what it gives
+- `deploy_rules.md` — blue-green deploy of an application, `deploy_sha.md` — static pages
+- `claude/hook/` — the hooks' contract, the gates and the interruption policy
+- `tool_find.md` — searching by words; `code_rules.md` — "first look for a ready one"
+- `code_cyrillic.md`, `js_check.md` — individual checks in detail

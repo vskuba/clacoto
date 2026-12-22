@@ -267,4 +267,4 @@ the same rule over the 22 files you did not touch is **look** debt, listed with 
 | `claude/hook/claude_hook_gate.md` | the interruption policy a gate's `valve` belongs to |
 | `claude/hook/readme.md` | the gates: what stands in the agent's path |
 | `tool_pattern.md` | the sibling page: the shape of a module **tool**, which a hook is not |
-| `deploy_precheck.md` | the `hooks` line that runs the registration live |
+| `deploy_integrate.md` § 11.5 | the `hooks` line that runs the registration live |
