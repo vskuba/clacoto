@@ -1124,6 +1124,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 if env.get('PYTHONPATH'):
                     paths.append(env['PYTHONPATH'])
                 step_env['PYTHONPATH'] = os.pathsep.join(paths)
+                # the tools package sits beside the core, not around it: this names the core to it
+                step_env['CLACOTO_PATH_ROOT'] = prepared['base_root']
                 if prepared['mode'] == 'venv':
                     bin_dir = Path(prepared['python']).parent
                     step_env['PATH'] = str(bin_dir) + os.pathsep + env.get('PATH', '')

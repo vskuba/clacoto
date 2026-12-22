@@ -343,6 +343,20 @@ def test_extension_test_step_sees_current_base_master_and_journals_its_sha(tmp_p
     assert res2['base_sha'] == second_sha != first_sha
 
 
+def test_extension_test_step_names_the_core_root_to_the_tools_package(tmp_path):
+    """The tools package cannot find the core beside it: the seams of the core stay unseen."""
+    base = _foreign_base(tmp_path, 'one')
+    out = tmp_path / 'env.txt'
+    ext = _extension_with_base(tmp_path, base, profile_extra={'test': f'env > {out}'})
+
+    res = _run(ext, ['feature'], tmp_path)
+
+    assert res['ok'], res['error']
+    env = dict(line.split('=', 1) for line in out.read_text(encoding='utf-8').splitlines()
+               if '=' in line)
+    assert (Path(env['CLACOTO_PATH_ROOT']) / 'src') == Path(env['PYTHONPATH'].split(':')[0])
+
+
 def test_base_dependency_is_detected_from_pyproject_dependencies(tmp_path):
     """No `depends_on_base` key: the pyproject's clacoto dependency asks for the overlay."""
     base = _foreign_base(tmp_path, 'project')

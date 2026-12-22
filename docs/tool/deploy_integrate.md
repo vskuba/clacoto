@@ -89,7 +89,7 @@ neighbouring checkouts; a fresh clone of the core therefore lands on the default
   and the running base, so the extension's own deps remain importable and no shared venv is
   ever written. For that step `{python}` and `{land_python}` resolve to the land venv,
   `{base}` to the snapshot root, and the test environment also starts with
-  `PYTHONPATH=<snapshot>/src:<snapshot>`; the other checks keep the main interpreter. The
+  `PYTHONPATH=<snapshot>/src:<snapshot>` and `CLACOTO_PATH_ROOT=<snapshot>`; the other checks keep the main interpreter. The
   test step detail starts `base <repo> @ <sha>` (and names the lock hash when pins are
   installed), and every `deploy.integrate` journal event carries `base_sha`, `base_branch`,
   `base_repo` and `base_lock`. A dependency with no resolvable base checkout, or a pinned
@@ -263,7 +263,7 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a3e515e7
+page          072e9bff
 deploy_baseland e440ac00
 deploy_dependent 58a07ebc
 deploy_integrate 0735c27c
