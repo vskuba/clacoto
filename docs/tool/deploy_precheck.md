@@ -203,7 +203,7 @@ Exit code 0 with no stops means the deploy is not held; the deploy gate runs the
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b3943195
+page          c70388c3
 deploy_conflict ef51b863
 deploy_hooks  cdfe317e
 deploy_lock   68ddc0d1
