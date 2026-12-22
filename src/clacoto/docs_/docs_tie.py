@@ -445,7 +445,7 @@ def _docs_tie_python_is_tool(rel: str) -> bool:
 def _docs_tie_namespace(root: Path, path: Path, walk_root: Path) -> str:
     """The namespace folder of a tool after stripping every layout prefix.
 
-    Layout is never a namespace: `src/<package>/`, `hooks/`, `scripts/`,
+    Layout is never a namespace: `src/<package>/`, `hooks/`, `scripts/`, `etc/`,
     `.clacoto/tools/`, a web package's `static/` and a plugin's `plugins/<name>/src/` are
     stripped from the front.
     The first remaining folder names the namespace; a file standing directly in the
@@ -465,7 +465,7 @@ def _docs_tie_namespace(root: Path, path: Path, walk_root: Path) -> str:
         elif parts[:2] == ['.clacoto', 'tools']:
             parts = parts[2:]
             changed = True
-        elif parts[0] in ('hooks', 'scripts'):
+        elif parts[0] in ('hooks', 'scripts', 'etc'):
             parts = parts[1:]
             changed = True
         elif parts[:2] == ['clacoto-tools', 'clacoto_tools']:
@@ -671,11 +671,8 @@ def _docs_tie_module_path(tool: dict) -> str:
         if rel.startswith(prefix):
             rel = rel[len(prefix):]
             break
-    for suffix in ('.py', '.js', '.mjs', '.css'):
-        if rel.endswith(suffix):
-            rel = rel[:-len(suffix)]
-            break
-    return rel.replace('/', '.')
+    # Only `.py` is dropped: `panel.js` and `panel.css` lie side by side and need two names.
+    return rel.removesuffix('.py').replace('/', '.')
 
 
 def _docs_tie_row_names(linked: list) -> dict:

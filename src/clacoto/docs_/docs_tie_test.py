@@ -339,6 +339,7 @@ def test_layout_prefixes_are_stripped_before_the_namespace(tmp_path):
         'src/demo_pkg/static/parts/part_one.py': 'parts',
         'hooks/direct_hook.py': '',
         'scripts/direct_script.py': '',
+        'etc/direct_check.py': '',
         '.clacoto/tools/direct_tool.py': '',
     }
     for rel in files:
@@ -411,6 +412,24 @@ def test_mjs_source_is_scanned_like_js(tmp_path):
     assert row['doc_entries'] and row['doc_entries'][0][1] == 'panel'
     assert not [one for one in _kinds(root, 'documentation_line')
                 if one['file'].endswith('index.mjs')]
+
+
+def test_a_script_and_its_style_get_two_fingerprint_rows(tmp_path):
+    """`panel.js` and `panel.css` share a stem: each keeps its own row, and a second sync changes nothing."""
+    static = tmp_path / 'src' / 'demo_ui' / 'static'
+    static.mkdir(parents=True)
+    for suffix in ('js', 'css'):
+        source = f'/* Panel {suffix}.\n\nSearch: panel {suffix}.\nDocumentation: panel\n*/\n'
+        (static / f'panel.{suffix}').write_text(source, encoding='utf-8')
+    page = tmp_path / 'docs' / 'tool' / 'panel.md'
+    page.parent.mkdir(parents=True)
+    page.write_text('# Panel — a tool page\n\n> Point.\n\nSearch: panel widget.\n\n## 1. Purpose\n\npanel.\n',
+                    encoding='utf-8')
+    docs_tie_sync(page)
+    text = page.read_text(encoding='utf-8')
+    assert 'demo_ui.static.panel.js ' in text and 'demo_ui.static.panel.css ' in text
+    docs_tie_sync(page)
+    assert page.read_text(encoding='utf-8') == text
 
 
 def test_sync_tree_writes_every_tool_page_and_skips_a_syntax_error(tmp_path):
