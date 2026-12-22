@@ -18,7 +18,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.telegram_.telegram_stars trans
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.telegram_.telegram_stars link 'Pro report' 100 --payload order-42
 ```
 
-`balance` reads the bot's stars; `transactions` takes `--offset` and `--limit`; `link` takes a title, an amount in stars, `--description` and `--payload`. The token comes from `TELEGRAM_BOT_TOKEN` in the environment or `.env`. From Python, the invoice, checkout, payment, refund and balance functions are async.
+`balance` reads the bot's stars; `transactions` takes `--offset` and `--limit`; `link` takes a title, an amount in stars, `--description` and `--payload`. The token comes from `TELEGRAM_BOT_TOKEN` in the environment or `.env`. From Python, the network functions (invoice, answer, refund, balance, transactions) are async; `telegram_stars_checkout` and `telegram_stars_payment` parse updates synchronously.
 
 ## 3. How it works
 
@@ -40,6 +40,6 @@ Credit only on `successful_payment`, never on the pre-checkout answer: a “yes�
 - **The token is in the query's address.** The module builds errors from the Bot API `description` or the exception type, not from httpx's `str(exc)`, which contains the full address.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d4ecc8c5
-telegram_stars 7f7010e4  unverified
+page          7e083bf6
+telegram_stars 7f7010e4
 -->

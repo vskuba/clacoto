@@ -25,9 +25,9 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.slack_.slack_render digest --p
 
 ## 3. How it works
 
-The bot token comes from an env file. When it is stale, `slack_alerts_bot_token` refreshes it with the refresh token via `oauth.v2.access` and writes both new halves back; the refresh token is single-use, so the new one is saved before the access token is used. `slack_alerts_history` calls `conversations.history` page by page. `slack_alerts_events` parses `[FIRING:N] Name` into N events along the `*Alert:*` blocks; a subject is the queue in a back-tick value or the first line's back-tick values. For elastalert, the name is the attachment title and the subject comes from the text. The summary groups by name and subject with first and last firing, repeat count and RESOLVED state.
+The bot token comes from an env file. When it is stale, `slack_alerts_bot_token` refreshes it with the refresh token via `oauth.v2.access` and writes both new halves back; the refresh token is single-use, so the new one is saved before the access token is used. `slack_alerts_history` calls `conversations.history` page by page. `slack_alerts_events` parses `[FIRING:N] Name` and splits the `*Alert:*` blocks into events (one per block; the N is not read separately); a subject is the queue in a back-tick value or the first line's back-tick values. For elastalert, the name is the attachment title and the subject comes from the text. The summary groups by name and subject with first and last firing, repeat count and RESOLVED state.
 
-All times are UTC and printed under the `UTC time` header without shifting. PII is limited: the summary takes titles and back-tick values only; the event feed adds up to three body lines, each cut to about 160 characters. `slack_render_history` converts a conversation dump into `[time UTC] author: text` lines with quotes, files, bot marks and truncation; `slack_render_digest` gives per-author counts, first/last time and quote/file totals.
+All times are UTC and printed under the `UTC time` header without shifting. PII is limited: the summary takes titles, the first text line when there is no title (cut to 80 characters) and back-tick values only; the event feed adds up to three body lines, each cut to about 160 characters. `slack_render_history` converts a conversation dump into `[time UTC] author: text` lines with quotes, files, bot marks and truncation; `slack_render_digest` gives per-author counts, first/last time and quote/file totals.
 
 ## 4. Known problems
 
@@ -41,7 +41,7 @@ All times are UTC and printed under the `UTC time` header without shifting. PII 
 - **The alert history may be empty.** The CLI says so in words; that is not a breakage.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f9e8dc1d
-slack_alerts  3f7a1998  unverified
-slack_render  6c7b088a  unverified
+page          309e77f0
+slack_alerts  3f7a1998
+slack_render  6c7b088a
 -->

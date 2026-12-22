@@ -40,8 +40,8 @@ source the library supports, and the `recognize_*` methods send it to a backend.
 1. **The name lies about the type**: "create microphone" returns a recognizer; the
    microphone itself — `sr.Microphone()` — the caller opens.
 2. **Recognition needs the library's backends** (Google by default) and the native
-   `pyaudio` at import time of `speech_recognition`; a missing one fails at import,
-   not at the call.
+   `pyaudio` when a microphone is opened; a missing one fails at `sr.Microphone()`,
+   not at import of the module.
 3. **One threshold for all microphones.** A noisy desk still needs the constant raised
    by hand on the returned object — the dynamic mode adapts between phrases, not around
    a constant hiss.
@@ -49,6 +49,6 @@ source the library supports, and the `recognize_*` methods send it to a backend.
    index decides which one hears.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4f4c620d
-microphone    ea9b8d6b  unverified
+page          39e27fa3
+microphone    ea9b8d6b
 -->

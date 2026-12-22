@@ -23,7 +23,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_app stop com.example.
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_app current
 ```
 
-`--serial` selects the device. `adb_input swipe X1 Y1 X2 Y2 --ms 300` and `adb_input scroll down --part 0.6` cover gestures; `adb_input key BACK` and `adb_input wake-full` cover the system keys and the wake ritual.
+`--serial` selects the device. `adb_input swipe X1 Y1 X2 Y2 --ms 300` and `adb_input scroll down` cover gestures (`scroll` takes `part` only from Python); `adb_input key BACK` and `adb_input wake-full` cover the system keys and the wake ritual.
 
 ## 3. How it works
 
@@ -53,8 +53,8 @@ A whole run is a loop: clear the log, start the app and wait, read the map, tap 
 - **A system `input tap` waits for a drawn frame.** On a cold or loaded WebView the touch can sit in the SurfaceFlinger queue for 3–5 seconds; use CDP `adb_cdp_tap` for a WebView tap, and keep the system tap for screens without debugging.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          506d918e
-adb_app       0f0c7201  unverified
-adb_input     ac67479e  unverified
-adb_ui        9b8b8b9a  unverified
+page          5eb191b5
+adb_app       0f0c7201
+adb_input     ac67479e
+adb_ui        9b8b8b9a
 -->

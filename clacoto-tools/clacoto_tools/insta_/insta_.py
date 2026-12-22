@@ -94,7 +94,7 @@ async def insta_look(url: str, proxy: str = '', limit: int = 0) -> dict:
     from the first one at the first edit.
     """
     card = await insta_profile(url, proxy)
-    media = await web_insta_posts(url)
+    media = await web_insta_posts(url, proxy=proxy)
     return {'profile': card, 'media_total': len(media),
             'media': media[:limit or None]}
 
@@ -104,8 +104,8 @@ async def insta_pull(url: str, out: str, proxy: str = '', limit: int = 0) -> lis
 
     Search: download instagram profile media, pull the photos that hooked you, save an account's media to a directory
     """
-    media = await web_insta_posts(url)
-    return await web_insta_download(media[:limit or None], out)
+    media = await web_insta_posts(url, proxy=proxy)
+    return await web_insta_download(media[:limit or None], out, proxy=proxy)
 
 
 async def _page(url: str, proxy: str) -> str:

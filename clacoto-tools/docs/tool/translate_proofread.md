@@ -36,13 +36,14 @@ python3 -m clacoto_tools.text_.text_grammar apply site/index.html --fixes ok.jso
 | 5 | `clacoto_tools/text_/text_grammar.py apply` | applies only to visible text | — |
 
 The machine translation these passes then check comes from `translate_engine`: its
-`translate_text` sends chunks under 5000 characters to Google, and the library behind it is
-imported lazily, so a module that never translates does not pay for it.
+`translate_text` sends text up to 4500 characters to Google, splits longer text along lines
+and sends it through `translate_batch`, and the library behind it is imported lazily, so a
+module that never translates does not pay for it.
 
 ## 4. Known problems
 
 - **A straight apostrophe in a JS literal** closes the string and drops the whole map script.
-  `apply` escapes the replacement in place; `merge` turns a `'` between letters into `’`.
+  `apply` escapes the replacement in place; `merge` turns a `'` between Cyrillic letters into `’`.
 - **A short edit before a long one** gives many misses; `merge` sorts from a long `from` to a
   short one.
 - **LanguageTool suggests the nearest by letters**, not by meaning; a human picks the hint.
@@ -55,9 +56,9 @@ imported lazily, so a module that never translates does not pay for it.
 - **To a sub-agent send a piece of about 600 lines**, not 1500.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          931d939f
-translate_engine 70bb4547  unverified
-translate_falsefriend de1dbc5d  unverified
-translate_fixes 58aecf55  unverified
-translate_review 01161c90  unverified
+page          33c02a6b
+translate_engine 70bb4547
+translate_falsefriend de1dbc5d
+translate_fixes 58aecf55
+translate_review 01161c90
 -->

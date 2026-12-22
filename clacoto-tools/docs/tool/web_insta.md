@@ -6,7 +6,7 @@ Search: download instagram photos without login, instagram post media urls, list
 
 ## 1. Purpose
 
-`web_insta` reads an Instagram profile or post URL, extracts the media candidates from the page dump and downloads the chosen images. `web_insta_posts` returns the list (`pk`, `taken_at`, `url`, `w`, `h`); `web_insta_download` downloads the rows into a directory and returns a manifest.
+`web_insta` reads an Instagram profile or post URL, extracts the media candidates from the page dump and downloads the chosen images. `web_insta_posts` returns the list (`pk`, `taken_at`, `url`, `w`, `h`); `web_insta_download` downloads the rows into a directory and returns a manifest. Both functions accept an optional `proxy` URL and pass it to the HTTP client.
 
 Use it for a public profile or a post when no login is available. A private profile or a login-only post is not reachable this way.
 
@@ -35,6 +35,6 @@ The page is requested with a search-engine user agent, because an ordinary brows
 - **The page is not rendered by a browser.** A post whose media is created only by JavaScript after login is not in the dump.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          be0194a7
-web_insta     50730b19  unverified
+page          624c27bc
+web_insta     bf371292  unverified
 -->

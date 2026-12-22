@@ -122,6 +122,28 @@ def test_pull_downloads_sliced_media_into_out(monkeypatch):
     assert seen['media'] == media   # limit=0 — nothing was cut
 
 
+def test_look_and_pull_forward_proxy_to_media_and_download(monkeypatch):
+    """The proxy reaches the media fetch and the download, not only the card page."""
+    calls = {}
+    media = [{'pk': '1', 'taken_at': 1, 'url': 'u1', 'w': 1, 'h': 1}]
+
+    async def posts(url, proxy=''):
+        calls['posts'] = (url, proxy)
+        return list(media)
+
+    async def download(media, out, concurrency=6, proxy=''):
+        calls['download'] = (out, proxy)
+        return []
+    monkeypatch.setattr(insta_mod, '_page', _stub_page(_dump_html()))
+    monkeypatch.setattr(insta_mod, 'web_insta_posts', posts)
+    monkeypatch.setattr(insta_mod, 'web_insta_download', download)
+    asyncio.run(insta_mod.insta_look('nasa', proxy='http://proxy:1', limit=1))
+    assert calls['posts'] == ('nasa', 'http://proxy:1')
+    asyncio.run(insta_mod.insta_pull('nasa', '/tmp/dest', proxy='http://proxy:1', limit=1))
+    assert calls['posts'] == ('nasa', 'http://proxy:1')
+    assert calls['download'] == ('/tmp/dest', 'http://proxy:1')
+
+
 # ————— the page through crawler eyes —————
 
 def test_page_builds_crawler_url_and_ua_for_bare_username(monkeypatch):
@@ -218,14 +240,14 @@ def _stub_page(html):
 
 def _stub_posts(media):
     """A `web_insta_posts` fake: the same media list for any profile."""
-    async def posts(url):
+    async def posts(url, proxy=''):
         return list(media)
     return posts
 
 
 def _stub_download(seen, extra_err=False):
     """A `web_insta_download` fake: remembers what and where was downloaded; no network or disk."""
-    async def download(media, out, concurrency=6):
+    async def download(media, out, concurrency=6, proxy=''):
         seen['media'], seen['out'] = media, out
         rows = [{'file': 'a.jpg', 'pk': '1'}]
         if extra_err:

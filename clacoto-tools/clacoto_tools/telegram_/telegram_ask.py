@@ -75,16 +75,21 @@ async def telegram_ask_send(client, bot: str, text: str, wait: float = TELEGRAM_
     last_hit = asyncio.get_running_loop().time()
     deadline = last_hit + wait
     while asyncio.get_running_loop().time() < deadline:
+        room = cap - len(replies)
+        if room <= 0:
+            break
         await asyncio.sleep(2)
-        ids = [m.id async for m in client.iter_messages(chat, limit=cap, min_id=since)]
+        ids = [m.id async for m in client.iter_messages(chat, limit=room, min_id=since)]
         if ids:
             new = []
             async for m in client.iter_messages(chat, ids=sorted(ids)):
                 new.append({'id': m.id, 'date': str(m.date), 'text': m.text or ''})
             fresh = [r for r in new if not any(r['id'] == s['id'] for s in replies)]
             if fresh:
-                replies.extend(fresh)
+                replies.extend(fresh[:room])
                 last_hit = asyncio.get_running_loop().time()
+                if len(replies) >= cap:
+                    break
         if replies and asyncio.get_running_loop().time() - last_hit >= idle:
             break
     replies.sort(key=lambda r: r['id'])

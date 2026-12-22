@@ -80,6 +80,20 @@ def test_posts_normalizes_bare_login_and_uses_crawler_ua(monkeypatch):
     assert rows[0]['pk'] == '313131'
 
 
+def test_posts_and_download_forward_proxy_to_http_client(monkeypatch, tmp_path):
+    """Both HTTP clients receive the proxy URL, so signed media stays on the same exit."""
+    seen = {}
+    dump = _post('313131', 77, _cands('https://cdn/n.jpg', big_w=400))
+    monkeypatch.setattr(httpx, 'AsyncClient',
+                        _client({'https://www.instagram.com/nights/': _Resp(dump)}, seen))
+    asyncio.run(web_insta.web_insta_posts('nights', proxy='socks5://proxy:1080'))
+    assert seen['kw']['proxy'] == 'socks5://proxy:1080'
+    seen.clear()
+    monkeypatch.setattr(httpx, 'AsyncClient', _client({}, seen))
+    asyncio.run(web_insta.web_insta_download([], str(tmp_path), proxy='http://proxy:1'))
+    assert seen['kw']['proxy'] == 'http://proxy:1'
+
+
 def test_download_names_by_content_hash_and_writes_registry(monkeypatch, tmp_path):
     """The names are sha256 of the contents, posts.json is appended to, not rewritten."""
     (tmp_path / 'posts.json').write_text(

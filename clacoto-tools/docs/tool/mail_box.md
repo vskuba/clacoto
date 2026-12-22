@@ -20,8 +20,8 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.mail_.mail_wait follow 'https:
 `wait` takes the box login and token, `--contains` for a substring of from/subject/greeting and `--timeout` in seconds; `follow` takes one link and `--proxy`, the same exit as the registration. From Python:
 
 ```python
-from mail_.mail_box import mail_box_new
-from mail_.mail_wait import mail_wait_letter, mail_wait_follow
+from clacoto_tools.mail_.mail_box import mail_box_new
+from clacoto_tools.mail_.mail_wait import mail_wait_letter, mail_wait_follow
 
 box = await mail_box_new()
 letter = await mail_wait_letter(box, contains='example.com', timeout=180)
@@ -44,7 +44,7 @@ verdict = await mail_wait_follow(letter['links'][0], proxy=proxy)
 - **There is no CLI for creating the box.** Use the Python API; the CLI covers waiting and following.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          df9d4ab2
-mail_box      ca40ad92  unverified
-mail_wait     31c622ae  unverified
+page          3f06c087
+mail_box      ca40ad92
+mail_wait     31c622ae
 -->

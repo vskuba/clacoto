@@ -19,13 +19,13 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.slack_.slack_ call --dir /tmp/
   --method conversations.history --params channel=C123 limit=20
 ```
 
-`extract` reads the profile and writes the token file; `token` shows the saved keys with a prefix; `call` takes `--method` and `--params KEY=VALUE`. `--profile` defaults to the token directory's profile; `--dir` is the token box.
+`extract` reads the profile and writes the token file, replacing an older one; `token` shows the saved keys with a prefix; `call` takes `--method` and `--params KEY=VALUE`. `--profile` defaults to the token directory's profile; `--dir` is the token box.
 
 ## 3. How it works
 
 Firefox stores the Slack `xoxc` token in `storage/default/https+++app.slack.com/ls/data.sqlite` as a BLOB in a JSON envelope `{key, value, ms, db, dbf, pk}`. The value is raw bytes and `typeof(value)` can say text, so the extractor slices it by regex over a read-only copy, not by JSON parsing. Cookies are read from `cookies.sqlite` (or the Chromium `Network/Cookies`). The SQLite copies are made with the shared read-only helper.
 
-`slack_api_call` puts the parameters in the query string, the token in the JSON body (and `Authorization: Bearer`), the cookies in the `Cookie` header and body names, and sets `Content-Type: application/json;charset=utf-8`. Without the charset Slack answers `invalid_json`; parameters only in the body give `missing required field`. The token file is 0600 in a 0700 directory.
+`slack_api_call` puts the parameters in the query string, the token in the JSON body (and `Authorization: Bearer`), the cookies in the `Cookie` header, and sets `Content-Type: application/json;charset=utf-8`. Without the charset Slack answers `invalid_json`; parameters only in the body give `missing required field`. The token file is 0600 in a 0700 directory.
 
 ## 4. Known problems
 
@@ -38,6 +38,6 @@ Firefox stores the Slack `xoxc` token in `storage/default/https+++app.slack.com/
 - **The browser `fetch()` is not the path.** CSP blocks it; use the Python call.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e9dc8179
-slack         186d4599  unverified
+page          84e2a00d
+slack         186d4599
 -->

@@ -21,7 +21,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_doc save --dir Downlo
 From Python:
 
 ```python
-from adb_.adb_doc import adb_doc_save
+from clacoto_tools.adb_.adb_doc import adb_doc_save
 
 saved = adb_doc_save(save_dir='Download', timeout=30)
 ```
@@ -38,10 +38,10 @@ A file appears in `Download` with zero length before the write is finished: `Med
 - **The dialog language changes the button text.** The module looks for the localized save label; on a device with another language the button may not be found.
 - **The dialog background cancels.** Do not tap a coordinate from a screenshot; only the clickable node from the dump is safe.
 - **The directory may be outside `/sdcard/`.** `--dir` is relative to the shared storage root; a private application directory is not visible this way.
-- **A file with the same name may exist.** The result is the newest file that appeared in the snapshot difference, not “the file called report.pdf”.
+- **A file with the same name may exist.** The result is the first file in the directory listing whose size or mtime changed since the snapshot, not “the file called report.pdf”.
 - **A picker left after a cancelled save holds the screen.** It covers the WebView, breaks the page's loading and stops `adb_app_start`; stop `com.google.android.documentsui` before the scenario.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a446adef
-adb_doc       0512f00d  unverified
+page          dc811ff4
+adb_doc       0512f00d
 -->

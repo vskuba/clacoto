@@ -90,6 +90,30 @@ def test_token_load_missing_file_and_empty_file(tmp_path):
     assert 'no "<key>=<value>"' in slack_token_load(str(box))[1]
 
 
+def test_cli_extract_saves_tokens_and_prints_prefixes(tmp_path, monkeypatch, capsys):
+    """`extract` writes the token file and still prints only prefixes."""
+    tokens = {'xoxc': XOX, 'd': 'DVAL_abcdefghij'}
+    monkeypatch.setattr(slack, 'slack_extract_tokens',
+                        lambda profile, host='', tmp_dir='': (tokens, None))
+    box = tmp_path / 'box'
+    assert slack._slack_cli(['extract', '--profile', str(tmp_path / 'profile'),
+                             '--dir', str(box)]) == 0
+    assert slack.slack_token_load(str(box)) == (tokens, None)
+    out = capsys.readouterr().out
+    assert XOX not in out and tokens['d'] not in out and 'xoxc' in out
+
+
+def test_cli_extract_replaces_older_token_file(tmp_path, monkeypatch):
+    """An expired session can be extracted again: the older token file is replaced."""
+    box = tmp_path / 'box'
+    assert slack.slack_token_save({'d': 'old'}, str(box))[1] is None
+    monkeypatch.setattr(slack, 'slack_extract_tokens',
+                        lambda profile, host='', tmp_dir='': ({'d': 'new'}, None))
+    assert slack._slack_cli(['extract', '--profile', str(tmp_path / 'profile'),
+                             '--dir', str(box)]) == 0
+    assert slack.slack_token_load(str(box)) == ({'d': 'new'}, None)
+
+
 def test_api_call_rejects_url_or_empty_method(monkeypatch):
     seen = _stub_transport(monkeypatch)
     for bad in ('', 'https://api.slack.com/api/auth.test'):

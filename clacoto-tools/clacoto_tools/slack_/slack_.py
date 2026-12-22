@@ -372,7 +372,8 @@ def _slack_parse_payload(payload: str, method: str) -> object:
     return {'raw': payload}
 
 
-if __name__ == '__main__':
+def _slack_cli(argv=None) -> int:
+    """CLI entry: `extract` saves the token box, `extract`/`token` print only prefixes."""
     import argparse
     import sys
 
@@ -386,26 +387,31 @@ if __name__ == '__main__':
     _P.add_argument('--method', default='', help='RPC method for call')
     _P.add_argument('--params', nargs='*', default=None, metavar='KEY=VALUE',
                     help='parameters into the query string')
-    _C = _P.parse_args()
+    _C = _P.parse_args(argv)
     if _C.cmd in ('extract', 'token'):
         if _C.cmd == 'extract':
             _tokens, _err = slack_extract_tokens(_C.profile, host=_C.host, tmp_dir=_C.dir)
+            if _tokens and not _err:
+                _saved, _save_err = slack_token_save(_tokens, _C.dir, force=True)
+                if _saved is None:
+                    print(f'error: {_save_err}', file=sys.stderr)
+                    return 1
         else:
             _tokens, _err = slack_token_load(_C.dir)
         if not _tokens and _err:
             print(f'error: {_err}', file=sys.stderr)
-            raise SystemExit(1)
+            return 1
         for _name in sorted(_tokens or {}):
             print(f'{_name:<6} = {_tokens[_name][:SLACK_TOKEN_PREFIX_LEN]!r}… '
                   f'({len(_tokens[_name])} chars)')
     else:
         if not _C.method:
             print('error: call needs --method', file=sys.stderr)
-            raise SystemExit(1)
+            return 1
         _tokens, _err = slack_token_load(_C.dir)
         if _tokens is None:
             print(f'error: {_err}', file=sys.stderr)
-            raise SystemExit(1)
+            return 1
         _params = dict(p.split('=', 1) for p in (_C.params or []))
         _body, _err = slack_api_call(_C.method, token=_tokens.get('xoxc', ''), params=_params,
                                      d_cookie=_tokens.get('d', ''), b_cookie=_tokens.get('b', ''),
@@ -413,6 +419,10 @@ if __name__ == '__main__':
                                      timeout=30)
         if _body is None or (isinstance(_body, dict) and _body.get('ok') is False):
             print(f'error: {_err or _body}', file=sys.stderr)
-            raise SystemExit(1)
+            return 1
         print(json.dumps(_body, ensure_ascii=False)[:4000])
-    raise SystemExit(0)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_slack_cli())

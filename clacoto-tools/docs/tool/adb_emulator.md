@@ -43,5 +43,5 @@ The status bar and navigation panel heights belong to the device and the Android
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          aeb4a41e
-adb_emu       084fa642  unverified
+adb_emu       084fa642
 -->

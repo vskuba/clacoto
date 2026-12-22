@@ -15,7 +15,7 @@ Use it after a failed step (`adb_step`) or when a launch measurement needs the s
 ```bash
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_log read --package com.example.app --lines 200 --level W
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_log crash --lines 100
-PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_log pid com.example.app
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_log pid --package com.example.app
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_log clear
 ```
 
@@ -23,7 +23,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_log clear
 
 ## 3. How it works
 
-`adb_log_read` takes the tail of `logcat` and narrows it by package, minimum level and tag. Every module call uses `logcat -d`; a command without `-d` waits forever. `adb_log_crash` reads the crash buffer (`-b crash`), where uncaught exceptions and process deaths land. `adb_log_clear` clears the main and crash buffers. `adb_log_pid` resolves the process id through `pidof`.
+`adb_log_read` takes the tail of `logcat` and narrows it by package, minimum level and tag. `adb_log_read` and `adb_log_crash` use `logcat -d`; a command without `-d` waits forever. `adb_log_crash` reads the crash buffer (`-b crash`), where uncaught exceptions and process deaths land. `adb_log_clear` runs `logcat -c -b all`, clearing every buffer. `adb_log_pid` resolves the process id through `pidof`.
 
 Filtering by package needs the application to be running: logcat selects lines by process id, and an application that never started has none. A crashed application is filtered through the crash buffer, not by package.
 
@@ -38,6 +38,6 @@ The pid is useful for two things: filtering the log by process and checking that
 - **The crash buffer is small.** Old traces fall out; pull the crash buffer right after the failure.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a8ed411c
-adb_log       9ea249b7  unverified
+page          e97ba394
+adb_log       9ea249b7
 -->

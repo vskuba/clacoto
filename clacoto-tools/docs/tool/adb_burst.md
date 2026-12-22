@@ -28,7 +28,7 @@ The capture loop writes `frame_%03d.png` and a `t` timestamp taken when the byte
 
 ## 4. Known problems
 
-- **A short interval lies.** One `screencap` costs up to a second, so the real spread is `interval` plus about a second per frame, and adjacent frames can be byte-equal when the interval is shorter: the transport returns the same buffer, and a shift measurement reports a calm that is not real. For a running ticker keep at least 1.5–2 seconds and check for duplicate bytes; `t` is written for exactly this.
+- **A short interval lies.** One `screencap` costs up to a second, so the real spread is `interval` plus about a second per frame, and adjacent frames can be byte-equal when the interval is shorter: the transport returns the same buffer, and a shift measurement reports a calm that is not real. For a running ticker keep at least 3 seconds and check for duplicate bytes; `t` is written for exactly this.
 - **The band must be the content area.** For the whole screen, dark status-bar pixels and text shift the box away from any content. On 1080×2400 the measured content strip is `900 1500 250 850`; the CLI example uses its own band.
 - **A dark theme is not a sleeping screen.** Dispersion separates a dark application from screen sleep; use the `dark` mark instead of assuming a blank frame means the device is off.
 - **Launch timing depends on the device.** A cold launch on a slow emulator is not a hardware measurement; compare like with like.
@@ -36,6 +36,6 @@ The capture loop writes `frame_%03d.png` and a `t` timestamp taken when the byte
 - **`screenrecord` can fail silently.** On HyperOS after a USB reconnect it writes about 0.3 s and stops; the burst is the fallback, not an error path. A pair of frames at about 0.3–0.45 s per frame catches a 0.3–0.5 s window.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2f0efbd6
-adb_burst     d3c7f616  unverified
+page          fa1b841c
+adb_burst     d3c7f616
 -->

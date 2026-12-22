@@ -38,11 +38,11 @@ A state is the foreground application, the map of targets and a fingerprint of t
 - **`adb_crop_on` refuses an element with no own bounds.** Bottom-tab captions have `[0,0][0,0]`, their coordinate comes from the ancestor; cut by area or by the tap point, as the error says.
 - **A transition can settle twice.** A short animation can pause long enough to look stable; raise `--timeout` when the screen is slow.
 - **The remembered state is per serial and per process-independent file.** A fresh process sees the last measurement of an earlier run; call `adb_state read` when the baseline is unknown.
-- **A label that is absent is a refusal.** `adb_step_tap` by label waits and fails rather than tapping a guessed coordinate; use `adb_ui_find` to see what is actually on the screen.
+- **A label that is absent is a refusal.** `adb_step_tap` by label fails immediately rather than waiting or tapping a guessed coordinate; use `adb_ui_find` to see what is actually on the screen.
 - **A screenshot after the step is not the measurement.** `--shot` is evidence for a human; the diff comes from the UI dump.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7ae4f6d8
-adb_state     b408066f  unverified
-adb_step      6ef186d1  unverified
+page          7e71971a
+adb_state     b408066f
+adb_step      6ef186d1
 -->

@@ -25,14 +25,14 @@ PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_flavor names.txt      # TSV n
 ### 3.1 How
 
 ```python
-from osint_.osint_ct import osint_ct_names
-from osint_.osint_flavor import osint_flavor_sweep
-from osint_.osint_arch import osint_arch_snapshots, osint_arch_fetch
+from clacoto_tools.osint_.osint_ct import osint_ct_names
+from clacoto_tools.osint_.osint_flavor import osint_flavor_sweep
+from clacoto_tools.osint_.osint_arch import osint_arch_snapshots, osint_arch_fetch
 
 names = osint_ct_names(['auebox.shop', 'trend-house.shop'])  # {'names': […]}
 rows = osint_flavor_sweep(names['names'])      # class + cookies of each host
 arch = osint_arch_snapshots('studio.example')  # {'first','last','rows'}
-body = osint_arch_fetch('studio.example', arch['first']['ts'])  # the raw copy
+copy = osint_arch_fetch('studio.example', arch['first']['ts'])  # the raw copy is in copy['body']
 ```
 
 The `osint_flavor` classes: `nx` (no DNS) / `dns` / `down` / `ghost` (the hoster's
@@ -60,7 +60,7 @@ tag container, a payment merchant. This is a registry of foreign identifiers, an
 them the farm lights up at the neighbors (the same GTM on two sites — the same hand).
 
 ```python
-from osint_.osint_keys import osint_keys_harvest, osint_keys_sweep
+from clacoto_tools.osint_.osint_keys import osint_keys_harvest, osint_keys_sweep
 
 k = osint_keys_harvest('https://example.com/')          # {'ok', 'found': {type: [values]}}
 k = osint_keys_harvest('https://example.com/', deep=True)  # climb into <script src> too
@@ -81,10 +81,10 @@ product count, titles, and collection. The platform — by markers in the markup
 (`OSINT_SHOP_PLATFORM`: shopify/opencart/woocommerce/prestashop/okaycms/tilda).
 
 ```python
-from osint_.osint_shop import osint_shop_map, osint_shop_models
+from clacoto_tools.osint_.osint_shop import osint_shop_map, osint_shop_models
 
 m = osint_shop_map('https://example.org')   # {'platform','products','titles','collections'}
-osint_shop_models(m['titles'])              # frequent article numbers: 14960-…, 8K…
+osint_shop_models(m['titles'])              # frequent article numbers: 14960-051, 4179
 ```
 
 The homonym guess: "Ariete" at the farm is goggles, not De'Longhi coffee makers; the
@@ -100,7 +100,7 @@ by union-find across any shared layer and shows which exact layer each cluster w
 glued by.
 
 ```python
-from osint_.osint_twin import osint_twin_probe, osint_twin_group
+from clacoto_tools.osint_.osint_twin import osint_twin_probe, osint_twin_group
 
 p = osint_twin_probe('megasvit.shop', deep=True)   # {'net','robots','favicon',
                                                    #  'notfound','footer','marks'}
@@ -118,13 +118,13 @@ stays silent for such sites, not "clean".
 contact UA — 200.
 
 ```python
-from osint_.osint_wiki import osint_wiki_summary, osint_wiki_text
+from clacoto_tools.osint_.osint_wiki import osint_wiki_summary, osint_wiki_text
 
 osint_wiki_summary('it', 'Ariete_(azienda)')   # the brief extract + URL
-osint_wiki_text('ru', 'Ариете', intro=False)   # the full intro (or the whole article)
+osint_wiki_text('ru', 'Ариете', intro=False)   # the whole article; intro=True gives the intro
 ```
 
-⚠ It resolves redirects (`redirects=1`): the article about a brand homonym may turn
+⚠ It resolves redirects (`redirects=1` on the action API; the REST summary follows them too): the article about a brand homonym may turn
 out to be the article about the parent company — read the `title` in the response,
 not the one you asked for.
 
@@ -142,16 +142,16 @@ not the one you asked for.
    appearance and the crawler's first visit.
 5. **A shared layer ≠ kinship**: the engine's stock favicon and robots glue a whole
    engine cluster, and a CDN substitutes the IP and its own 404; look at the layer's
-   occupancy in the cluster's `shares` and `via` — a silent layer is more honest than
+   occupancy in the result's `shares` and the cluster's `via` — a silent layer is more honest than
    a lie.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          761010ae
-osint_arch    ea16ef88  unverified
-osint_ct      6bee130c  unverified
-osint_flavor  98d74742  unverified
-osint_keys    bf788efd  unverified
-osint_shop    cd7288ed  unverified
-osint_twin    20bfdcf3  unverified
-osint_wiki    20738b3f  unverified
+page          17f1d1a3
+osint_arch    ea16ef88
+osint_ct      6bee130c
+osint_flavor  98d74742
+osint_keys    bf788efd
+osint_shop    cd7288ed
+osint_twin    20bfdcf3
+osint_wiki    20738b3f
 -->

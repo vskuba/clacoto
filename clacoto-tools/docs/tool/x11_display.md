@@ -20,7 +20,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.x11.x11 probe
 `env` prints `DISPLAY`, `XAUTHORITY` and a temporary profile path; `probe` prints the display lookup, whether `:1` is open and the Xauthority lookup. From Python:
 
 ```python
-from x11.x11 import x11_display_env
+from clacoto_tools.x11.x11 import x11_display_env
 
 env, err = x11_display_env(profile_dir='')
 if err:
@@ -30,7 +30,7 @@ if err:
 
 ## 3. How it works
 
-`x11_display_find` uses `DISPLAY` from the given environment if the X socket answers; otherwise it tries the fallback display numbers and tests `127.0.0.1:6000+N`. `x11_display_is_open` parses `:N` or `host:N` and connects to the X11 TCP port. `x11_xauthority_find` checks `XAUTHORITY`, then the candidate paths for the current uid, including the gdm path. `x11_display_env` returns a copy of the environment with `DISPLAY` and `XAUTHORITY` set and a profile directory under the temporary root when none is given.
+`x11_display_find` uses `DISPLAY` from the given environment if the X socket answers; otherwise it tries the fallback display numbers and tests `127.0.0.1:6000+N`. `x11_display_is_open` parses `:N` or `host:N` for the number and connects to `127.0.0.1:6000+N` (the host part is not used). `x11_xauthority_find` checks `XAUTHORITY`, then the candidate paths for the current uid, including the gdm path. `x11_display_env` returns a copy of the environment with `DISPLAY`, `XAUTHORITY`, `MOZ_HEADLESS=0` and `DISPLAY_DIR` set, and a profile directory under the temporary root when none is given.
 
 The session is taken from the user, not from the daemon's environment where `DISPLAY` is empty. The fingerprint probe reports `navigator.webdriver`, `window.chrome` and the plugin count, to distinguish a managed headless browser from a headed one.
 
@@ -45,6 +45,6 @@ The session is taken from the user, not from the daemon's environment where `DIS
 - **Wayland is not X11.** A Wayland session may have XWayland; `xdotool` and X11 tools see only X11 windows.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          82229fd4
-x11           ca4e94b4  unverified
+page          5eff3e76
+x11           ca4e94b4
 -->

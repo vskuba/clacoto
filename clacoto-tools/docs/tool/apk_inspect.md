@@ -25,7 +25,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ extract /tmp/app/bas
 
 ## 3. How it works
 
-`apk_entries(apk, pattern='', base_only=False)` returns zip paths, optionally filtered by a glob; `base_only=True` keeps only entries without configuration suffixes. `apk_dump` runs `aapt2 dump resources` and keeps the matching lines together with the nearest `resource`/`type`/`package` header, so a value is readable with its name and configuration. `apk_dump(apk, 'AppTheme.Launcher')` shows the whole launch theme, including `windowSplashScreenAnimatedIcon=@drawable/…` and `windowSplashScreenBackground=@color/…`, which may come from a library rather than the layout. `apk_xml` runs `dump xmltree`; a bare file name is resolved only when it is unique among `res/*/<name>`, otherwise the candidates are listed and `ValueError` is raised. `apk_pathdata` returns a list of `{'tag', 'attrs'}` for elements with `pathData`, with attribute names without the `android:` prefix; `fillColor` and the contours are visible directly for comparison with another icon, and `image_svg_render` can rasterize the same numbers. `apk_extract(apk, entry, out_dir='/tmp/apk_extract', png=False)` writes the entry to disk and optionally converts webp to RGBA png. Text assets such as `.json` are visible through `entries` and `extract`; only compiled XML needs `xml`/`dump`.
+`apk_entries(apk, pattern='', base_only=False)` returns zip paths, optionally filtered by a glob; `base_only=True` keeps only `res/` and `assets/` entries. `apk_dump` runs `aapt2 dump resources` and keeps the matching lines together with the nearest `resource`/`type`/`package` header, so a value is readable with its name and configuration. `apk_dump(apk, 'windowSplashScreen')` shows the matching launch-theme lines, including `windowSplashScreenAnimatedIcon=@drawable/…` and `windowSplashScreenBackground=@color/…`, which may come from a library rather than the layout; searching by `AppTheme.Launcher` finds only the style's resource line. `apk_xml` runs `dump xmltree`; a bare file name is resolved only when it is unique among `res/*/<name>`, otherwise the candidates are listed and `ValueError` is raised. `apk_pathdata` returns a list of `{'tag', 'attrs'}` for elements with `pathData`, with attribute names without the `android:` prefix; `fillColor` and the contours are visible directly for comparison with another icon, and `image_svg_render` can rasterize the same numbers. `apk_extract(apk, entry, out_dir='/tmp/apk_extract', png=False)` writes the entry to disk and optionally converts webp to RGBA png. Text assets such as `.json` are visible through `entries` and `extract`; only compiled XML needs `xml`/`dump`.
 
 ## 4. Known problems
 
@@ -37,6 +37,6 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ extract /tmp/app/bas
 - **Webp icons are not readable everywhere.** Pass `--png` when the extracted icon has to be viewed or measured.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          209ac59e
-apk           90c9a9ea  unverified
+page          97a2925a
+apk           90c9a9ea
 -->

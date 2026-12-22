@@ -24,7 +24,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_crop point 60 40 --bo
 
 ## 3. How it works
 
-`adb_device_info` reads model, Android version, resolution and density. `adb_screen_size` returns `(width, height)`. On a scaled display `wm size` prints an `Override size` line above a `Physical` line; the last named line is the one in effect, so taking the first line computes from a resolution that is not in force. `px = dp × density / 160`, so a 48 dp target is 144 px at density 480 and a different number on another phone. Without the module the same facts come from `getprop ro.product.model`, `getprop ro.build.version.release`, `wm size` and `wm density`.
+`adb_device_info` reads model, Android version, resolution and density. `adb_screen_size` returns `(width, height)`. On a scaled display `wm size` prints a `Physical size` line first and an `Override size` line below it; the last named line is the one in effect, so taking the first line computes from a resolution that is not in force. `px = dp × density / 160`, so a 48 dp target is 144 px at density 480 and a different number on another phone. Without the module the same facts come from `getprop ro.product.model`, `getprop ro.build.version.release`, `wm size` and `wm density`.
 
 `mCurrentFocus` names the window that receives touches; an empty value means a locked or dark screen, not a broken dump. A notification shade closes with `KEYCODE_BACK`; a system “Open with” dialog is not an application error, close it and treat the link as a dead end. The keyboard can cover the field that is visible; one `KEYCODE_BACK` closes the keyboard, not the screen. Biometrics or another system dialog own the focus even when the application is still visible underneath.
 
@@ -40,6 +40,6 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_crop point 60 40 --bo
 - **A reader still sees a crop at reduced size.** A 1080×2400 screen can arrive as 922×2048, about a 1.17 multiplier; pass the size the reader actually saw to `adb_crop_point`, because without it the back-conversion is wrong.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          dde10ae4
-adb_crop      ef002851  unverified
+page          e7c55970
+adb_crop      ef002851
 -->

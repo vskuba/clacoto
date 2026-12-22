@@ -20,7 +20,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.tmux.tmux window main /tmp 'ba
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.tmux.tmux enter /tmp /tmp 'bash' '-l'
 ```
 
-`panes` lists every pane; `pane-of PID` prints its target; `focus TARGET` shows a `session:window.pane`; `window SESSION DIR COMMAND...` opens a new window; `enter BASE DIR COMMAND...` launches in tmux in the current directory. Commands are bare positional words; `tmux_panes` declares no options.
+`panes` lists every pane; `pane-of PID` prints its target; `focus TARGET` shows a `session:window.pane`; `window SESSION DIR COMMAND...` opens a new window; `enter BASE DIR COMMAND...` launches the program in tmux attached to the current terminal, with DIR as its working directory. Commands are bare positional words; `tmux_panes` declares no options.
 
 ## 3. How it works
 
@@ -39,6 +39,6 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.tmux.tmux enter /tmp /tmp 'bas
 - **`enter` execs the program.** It replaces the current process, so it is for a launcher, not a library call.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d3278db3
-tmux          abdc28ed  unverified
+page          d32790a0
+tmux          abdc28ed
 -->

@@ -19,7 +19,7 @@ an empty field.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto_tools.person.person_ua 10 --gender f --seed 7
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.person.person_ua 10 --gender f --seed 7
 ```
 
 ## 3. How it works
@@ -30,14 +30,14 @@ The module answers exactly the question "what is the name": a first name and sur
 agreed by gender, from a reference of living Ukrainian names. The phone, the address, and
 the rest it does not touch — the neighboring data stays as it was.
 
-`tool/email_address.md` is built the same way: not "glue a string", but "look like the real
+`email_address.md` is built the same way: not "glue a string", but "look like the real
 thing". The difference is in the price of an error — a list that gives itself away is
 useless entirely.
 
 ### 3.2 How to call it
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto_tools.person.person_ua 10 --gender f --seed 7
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.person.person_ua 10 --gender f --seed 7
 ```
 
 | Function | Contract |
@@ -46,7 +46,7 @@ PYTHONPATH=.clacoto/core python3 -m clacoto_tools.person.person_ua 10 --gender f
 | `person_ua_surname_female(last) -> str` | the feminine form of the surname; an indeclinable one — as is |
 
 ```python
-from person_.person_ua import person_ua_name
+from clacoto_tools.person.person_ua import person_ua_name
 
 person = person_ua_name()          # {'first': 'Олена', 'last': 'Левицька', 'gender': 'f'}
 ```
@@ -85,7 +85,7 @@ keeping a second reference of names — and diverging from the first.
 The variety is checked by count: "on two hundred names that many distinct ones came out".
 Such a check needs a repeatable source of randomness, otherwise the test passes sometimes and
 fails sometimes. Passed `random.Random(42)` — got the same set; did not pass — an ordinary
-random one. The rule is shared with `email_` (`tool/email_address.md`, §5).
+random one. The rule is shared with `email_` (`email_address.md`).
 
 ### 3.6 What is not here
 
@@ -110,7 +110,7 @@ responsible for its own, and any of the three can be substituted separately.
 4. **Pass `rand` for a repeatable check**; a global random makes a test pass sometimes.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1575fee9
-person_ua     479e0e10  unverified
-person_ua_postcode 15b0b148  unverified
+page          aae2c938
+person_ua     479e0e10
+person_ua_postcode 15b0b148
 -->

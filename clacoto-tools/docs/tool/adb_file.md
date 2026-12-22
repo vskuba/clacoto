@@ -23,7 +23,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_file latest /sdcard/D
 
 `adb_file_push` sends the local file to the remote path; `adb_file_pull` copies the remote file into a local directory, creates that directory and returns the resulting path. The push and pull default to a 60-second timeout. After a pull the module checks that the file really appeared on the host, because bare adb is not always honest about that.
 
-`adb_file_ls` runs a directory listing on the device and filters it by a shell pattern; each entry is `{'name', 'size', 'mtime', 'dir'}`. It parses the toybox format: the date has minute precision, a name with spaces runs to the end of the line, and `total` or other junk must not become an entry. `adb_file_latest` sorts the matching entries by modification time and returns the freshest one with its size and path; its pattern defaults to `*`.
+`adb_file_ls` runs a directory listing on the device and filters it by a shell pattern; each entry is `{'name', 'size', 'mtime', 'dir'}`. It parses the toybox format: the date has minute precision, a name with spaces runs to the end of the line, and `total` or other junk must not become an entry. `adb_file_latest` returns the matching entry with the latest mtime — a dict `{'name', 'size', 'mtime', 'dir'}` — its pattern defaults to `*`.
 
 `latest` is the answer to “the dialog saved something, what is it called”: the name is chosen by the system dialog and may contain a timestamp.
 
@@ -36,6 +36,6 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_file latest /sdcard/D
 - **A large file can outlast the command ceiling.** The helper waits for `adb`; a transfer cut by the caller leaves a partial file behind, so remove it before retrying.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          eaa7d084
-adb_file      7796f7c2  unverified
+page          3dfe8b4f
+adb_file      7796f7c2
 -->

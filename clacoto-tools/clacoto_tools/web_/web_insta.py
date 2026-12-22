@@ -33,7 +33,7 @@ WEB_INSTA_UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/b
 WEB_INSTA_TIMEOUT = 30
 
 
-async def web_insta_posts(url: str) -> list[dict]:
+async def web_insta_posts(url: str, proxy: str = '') -> list[dict]:
     """The list of a profile's/post's media: {pk, taken_at, url, w, h}.
 
     Search: list instagram posts media urls, instagram media of a profile with dates, instagram post urls and sizes
@@ -43,6 +43,7 @@ async def web_insta_posts(url: str) -> list[dict]:
     """
     import httpx
     async with httpx.AsyncClient(timeout=WEB_INSTA_TIMEOUT, follow_redirects=True,
+                                proxy=proxy or None,
                                 headers={'User-Agent': WEB_INSTA_UA}) as c:
         r = await c.get(url if url.startswith('http') else
                         f'https://www.instagram.com/{url.strip("/")}/')
@@ -50,7 +51,8 @@ async def web_insta_posts(url: str) -> list[dict]:
     return _parse(r.text)
 
 
-async def web_insta_download(posts: list[dict], out: str, concurrency: int = 6) -> list[dict]:
+async def web_insta_download(posts: list[dict], out: str, concurrency: int = 6,
+                             proxy: str = '') -> list[dict]:
     """Download the posts' media into the directory out; return the manifest rows.
 
     Search: download instagram posts to a folder, save instagram media with manifest, bulk download a profile
@@ -66,6 +68,7 @@ async def web_insta_download(posts: list[dict], out: str, concurrency: int = 6) 
     out.mkdir(parents=True, exist_ok=True)
     rows, seen = [], _seen_rows(out)
     async with httpx.AsyncClient(timeout=WEB_INSTA_TIMEOUT, follow_redirects=True,
+                                 proxy=proxy or None,
                                  headers={'User-Agent': WEB_INSTA_UA}) as c:
         sem = asyncio.Semaphore(concurrency)
 

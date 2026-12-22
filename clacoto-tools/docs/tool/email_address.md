@@ -21,9 +21,9 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.email_.email_address Anna --do
 
 ## 3. How it works
 
-`email_address_latin` transliterates Cyrillic letter for letter, lowercases and drops everything that is not a Latin letter (digits, emoji, punctuation). The local part is built from a weighted shape list: first name, first.last, firstlast, first_last, first-last, initial plus surname, surname plus initial, and similar. A surname-less name uses only first-name shapes; an empty first name drops the shapes that need it. A bare first name always gets a tail, because a bare name is usually already taken: `EMAIL_ADDRESS_TAILS_FORCED` drops the empty-tail variant for a single name, while a form with a surname may have no digits (`o.petrova@example.net` may still be free). The tail is a number, a year, a two-digit year or a single digit; separators are mixed.
+`email_address_latin` transliterates Cyrillic letter for letter, lowercases and drops everything that is not a Latin letter (digits, emoji, punctuation). The local part is built from a weighted shape list: first name, first.last, firstlast, first_last, first-last, initial plus surname, surname plus initial, and similar. A surname-less name uses only the `first` shape; an empty first name drops the shapes that need it. A bare first name always gets a tail, because a bare name is usually already taken: `EMAIL_ADDRESS_TAILS_FORCED` drops the empty-tail variant whenever the local part equals the bare first name (also when the `first` shape is chosen with a surname), while a form with a surname may have no digits (`o.petrova@example.net` may still be free). The tail is a number, a year, a two-digit year or a single digit; separators are mixed.
 
-A tail is added sometimes, not always. The intended shares are about 35% without digits, 44% with a dot, 22% with an underscore and 33% joined; left parts are 4–22 characters, average about 12. With few names and many addresses the short forms run out, the duplicate guard fires and digits appear where they were not planned — the shares collide with uniqueness. Consecutive separators and separators at the edges are collapsed. The address is capped at the local-part length limit. The domain is picked by weight. A collision with `taken` rebuilds up to ten times, then returns the last address as is. `rand` is an argument so a test can pass `random.Random(42)`.
+A tail is added sometimes, not always. The tail weights are 34% without digits, 26% with digits, 22% with a year, 10% with a two-digit year and 8% with a single digit; the separator before digits is none in 74% of cases, a dot in 13% and an underscore in 13%. Left parts are capped at 30 characters. With few names and many addresses the short forms run out, the duplicate guard fires and digits appear where they were not planned — the shares collide with uniqueness. Consecutive separators and separators at the edges are collapsed. The address is capped at the local-part length limit. The domain is picked by weight. A collision with `taken` rebuilds up to ten times, then returns the last address as is. `rand` is an argument so a test can pass `random.Random(42)`.
 
 ## 4. Known problems
 
@@ -37,6 +37,6 @@ A tail is added sometimes, not always. The intended shares are about 35% without
 - **Digits in the name are dropped.** A nickname tail does not carry into the address.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4590fc73
-email_address d5e8c3d9  unverified
+page          b59270a6
+email_address d5e8c3d9
 -->

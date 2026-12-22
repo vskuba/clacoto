@@ -74,6 +74,8 @@ def whatsapp_draft(to: str, text: str = '', files=(), caption: str = '') -> dict
     `to` — the number in digits, international format (`380501234567`, plus and spaces allowed).
     Files are checked at once: missing, empty, or heavier than `WHATSAPP_MAX_FILE` — ValueError.
     Images go as photos, everything else (pdf, html, xlsx…) as a document; `caption` labels the files.
+    The bytes of the files are part of the content: a file rewritten under the same name is another
+    draft. Drafting the same content again starts over: it needs a new "ok".
     ⚠ Show the human the number, text and file names in full and wait for "ok": a draft is not a send.
     """
     digits = re.sub(r'\D', '', to or '')
@@ -87,7 +89,8 @@ def whatsapp_draft(to: str, text: str = '', files=(), caption: str = '') -> dict
             raise ValueError(f'file not found or empty: {path}')
         if os.path.getsize(path) > WHATSAPP_MAX_FILE:
             raise ValueError(f'file heavier than {WHATSAPP_MAX_FILE // 2**20} MB: {path}')
-    body = {'to': digits, 'text': text, 'files': paths, 'caption': caption}
+    body = {'to': digits, 'text': text, 'files': paths, 'caption': caption,
+            'digests': [_digest(path) for path in paths]}
     ident = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:10]
     draft = {**body, 'id': ident, 'created': int(time.time()), 'approved': False, 'sent': None}
     _save(draft)
@@ -127,6 +130,8 @@ def whatsapp_send(draft_id: str) -> dict:
     draft = _load(draft_id)
     if draft['sent']:
         return {'ok': False, 'error': 'the draft is already sent — no repeats'}
+    if [_digest(path) for path in draft['files']] != draft.get('digests', []):
+        return {'ok': False, 'error': 'a file changed after the draft was made — draft it again and ask for a new "ok"'}
     if not draft['approved']:
         return {'ok': False, 'error': 'the draft is not approved: show it to the human and wait for "ok"'}
     argv = ['send', '--to', draft['to']]
@@ -160,6 +165,14 @@ def _bridge(argv: list) -> dict:
         hint = ' (run `npm install` in whatsapp_/bridge)' if 'Cannot find' in tail else ''
         return {'ok': False, 'error': f'the bridge did not answer: {tail}{hint}'}
     return json.loads(lines[-1])
+
+
+def _digest(path: str) -> str:
+    """The hash of a file's bytes, '' for a file that is gone: approval binds to the content, not to the name."""
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return ''
 
 
 def _path(draft_id: str) -> Path:

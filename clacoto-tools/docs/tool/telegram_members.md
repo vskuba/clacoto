@@ -21,13 +21,13 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.telegram_.telegram_members \
   --phone +380501234567 --api-id 12345 --api-hash HASH --session /tmp/tg @channel --limit 200
 ```
 
-`--session` is the path without `.session`; `--code` is the code from the app, or `--code-file` is a file where it will be written; `--password` is the 2FA password. `telegram_dialogs` takes `--kind`; `telegram_members` takes one or more channels and `--limit` (0 means all).
+`--session` is the path without `.session`; `--code` is the code from the app, or `--code-file` is a file where the owner will write it; `--password` is the 2FA password. `telegram_dialogs` takes `--kind`; `telegram_members` takes one or more channels and `--limit` (0 means all).
 
 ## 3. How it works
 
 `telegram_session_start` opens a Telethon client with the session path and signs in. If the session is already alive, no code is asked; on the first sign-in it takes `--code`, or waits for `--code-file` up to the configured timeout, and asks for the 2FA password when enabled. `telegram_session_me` returns the account's id, username, name, phone and bot flag.
 
-`telegram_dialogs_list` iterates `get_dialogs()` and filters by kind (`channel`, `megagroup`, `group`, `user`). `telegram_members_phones` calls `iter_participants` on each channel and keeps users whose `phone` is filled; a channel gives at most about the last 10,000 subscribers, the MTProto ceiling. The result is `{rows, failed}`: a channel that tears is listed in `failed`, not a refusal of the whole collection. Each row carries `{phone, first_name, last_name, middle_name, operator_code}`; `middle_name` is always empty because Telegram does not know patronymics. A bot token cannot see a subscriber list at all; only an authorized user account can, and only where the channel or privacy settings allow it.
+`telegram_dialogs_list` iterates `get_dialogs()` and filters by kind (`channel`, `megagroup`, `group`, `user`). `telegram_members_phones` calls `iter_participants` on each channel and keeps users whose `phone` is filled; a channel gives at most about the last 10,000 subscribers, the MTProto ceiling. The result is `{rows, failed}`: a channel that tears is listed in `failed`, not a refusal of the whole collection. Each row carries `{phone, first_name, last_name, middle_name, operator_code, username, channel}`; `middle_name` is always empty because Telegram does not know patronymics. A bot token cannot see a subscriber list at all; only an authorized user account can, and only where the channel or privacy settings allow it.
 
 The confirmation code arrives in the Telegram application of the number. `--code-file` lets a one-off login run without a terminal: the process waits for the file, the owner writes the code into it and the login continues.
 
@@ -45,8 +45,8 @@ The confirmation code arrives in the Telegram application of the number. `--code
 - **The account's own number is not the subscribers' data.** `telegram_session_me` describes the collector, not the list.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          377f90e0
-telegram_dialogs 04a5d6bd  unverified
-telegram_members 80ffd5f5  unverified
-telegram_session 304d8ac7  unverified
+page          fb48a602
+telegram_dialogs 04a5d6bd
+telegram_members 80ffd5f5
+telegram_session 304d8ac7
 -->

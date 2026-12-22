@@ -113,6 +113,16 @@ def test_send_cap_stops_at_newest_messages(monkeypatch):
     assert client.limits[0] == 1
 
 
+def test_send_cap_bounds_total_across_polls(monkeypatch):
+    """`cap` bounds the whole exchange, not one poll: a later batch cannot grow past it."""
+    monkeypatch.setattr(m, 'asyncio', _FakeAsyncio())
+    client = _Client(older=[900], bot={1002: 1, 1003: 2})
+
+    res = asyncio.run(m.telegram_ask_send(client, 'botX', 'query', wait=10, idle=4, cap=1))
+
+    assert [r['id'] for r in res['replies']] == [1002]
+
+
 # ————— the `_run` pass —————
 
 def test_run_writes_files_counts_silence_and_closes(monkeypatch, tmp_path):

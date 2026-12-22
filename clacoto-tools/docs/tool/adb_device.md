@@ -25,7 +25,7 @@ The question goes after `describe`, the flags before it.
 From Python:
 
 ```python
-from adb_.adb_ import adb_capture, adb_device_info, adb_screen_size
+from clacoto_tools.adb_.adb_ import adb_capture, adb_device_info, adb_screen_size
 
 info = adb_device_info(serial='emulator-5554')  # model, Android version, resolution, density
 w, h = adb_screen_size(serial='emulator-5554')
@@ -38,7 +38,7 @@ frame = adb_capture(serial='emulator-5554')     # RGB JPEG bytes
 
 The device is connected over USB with debugging unlocked; the first connection asks for permission on the phone, and an empty list or an `unauthorized` entry is about the cable, the switch or that prompt, not about Python. A human can watch the same device through `scrcpy`, a live mirror with keyboard and mouse; code uses `adb` and, for a description, the vision model.
 
-The vision call is optional and lazy: `adb_capture` works without `pydantic_ai`, and only `adb_screen_describe` imports the model stack, so a missing package raises `ModuleNotFoundError` at `describe`, not at import. The model comes from `AI_VISION_MODEL_NAME` or the `model_name` argument; the answer ceiling defaults to `max_tokens=2500` and can be raised per call. The model address comes from the provider registry, not hardcoded. `ai_vision_normalize` converts any Pillow-readable image to JPEG without alpha; its CLI `normalize FILE --out FILE` is useful without a model call to check whether a 400 is about the image format. When the question is about a control, the dump (`adb_ui`) is cheaper and gives exact bounds; when the question is about an image, a code or a canvas, the screen shot or a crop (`adb_crop`) is the right input.
+The vision call is optional and lazy: `adb_capture` works without `pydantic_ai`; only the model call inside `ai_vision_describe` imports the provider registry (and with it `pydantic_ai`), so a missing package raises `ModuleNotFoundError` at `describe`, not at `adb_capture` or at import. The model comes from `AI_VISION_MODEL_NAME` or the `model_name` argument; the answer ceiling defaults to `max_tokens=2500` in the underlying `ai_vision_describe_wait`, and `adb_screen_describe` does not expose it. The model address comes from the provider registry, not hardcoded. `ai_vision_normalize` converts any Pillow-readable image to JPEG without alpha; its CLI `normalize FILE --out FILE` is useful without a model call to check whether a 400 is about the image format. When the question is about a control, the dump (`adb_ui`) is cheaper and gives exact bounds; when the question is about an image, a code or a canvas, the screen shot or a crop (`adb_crop`) is the right input.
 
 The screen changes while a model thinks: for a reproducible dissection, save the frame with `adb_capture_save` and describe that file, not the live screen. An empty `prompt` asks for a detailed description; a short question gets a short answer.
 
@@ -52,9 +52,9 @@ The screen changes while a model thinks: for a reproducible dissection, save the
 - **`400 Failed to load image or audio file` means alpha or WebP.** `screencap` returns RGBA PNG and some wrappers save WebP; `adb_capture` and the vision normalizer convert to RGB JPEG before the request.
 - **`400 Failed to tokenize prompt` can come from a poisoned history.** A raw server dump, chat template or token-shaped text left in the conversation breaks the next turn; keep dumps out of the dialogue or remove the exchange.
 - **A black frame can be the app's security flag.** Payment and some banking screens set `FLAG_SECURE`; there is no adb workaround and no model for it. Check the link on the home screen.
-- **A long description can be cut by the answer ceiling.** Raise `max_tokens` for the call; the server context is much larger than the default 2500.
+- **A long description can be cut by the answer ceiling.** The ceiling is `max_tokens=2500` in `ai_vision_describe_wait`, which `adb_screen_describe` does not expose; call `ai_vision_describe_wait` directly to raise it. The server context is much larger than 2500.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          341442b7
-adb           6b156063  unverified
+page          e53043b5
+adb           6b156063
 -->

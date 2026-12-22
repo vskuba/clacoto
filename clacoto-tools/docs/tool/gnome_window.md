@@ -38,5 +38,5 @@ An extension installed on Wayland is seen by the shell only after logging out of
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          e55b3efa
-gnome_window  c67ac567  unverified
+gnome_window  c67ac567
 -->

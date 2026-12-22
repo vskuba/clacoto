@@ -19,6 +19,18 @@ def test_second_send_of_same_draft_is_refused(_data):
     assert 'already sent' in m.whatsapp_send(draft['id'])['error'] and len(_data) == 1
 
 
+def test_a_rewritten_file_is_another_draft_and_loses_the_approval(_data, tmp_path):
+    """The human approved the bytes they saw: new bytes under the old name are neither sent nor approved."""
+    report = tmp_path / 'report.pdf'
+    report.write_bytes(b'first')
+    draft = m.whatsapp_draft('380501234567', files=[str(report)])
+    m.whatsapp_approve(draft['id'])
+    report.write_bytes(b'second')
+    assert 'changed' in m.whatsapp_send(draft['id'])['error'] and _data == []
+    again = m.whatsapp_draft('380501234567', files=[str(report)])
+    assert again['id'] != draft['id'] and again['approved'] is False
+
+
 def test_failed_send_not_marked_sent(monkeypatch):
     draft = m.whatsapp_draft('380501234567', text='Hello')
     m.whatsapp_approve(draft['id'])
