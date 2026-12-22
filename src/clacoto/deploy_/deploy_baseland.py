@@ -16,13 +16,14 @@ local default-branch commit without writing into any shared virtual environment:
 * base resolution — the declared checkout, else the main checkout of the running base layer;
 * a cached source snapshot of the base commit (`git archive` into the land directory) and a
   land-owned overlay virtual environment beside it, cached by the base sha and the extension's
-  lock hash: the snapshot's `src` and root sit first on the interpreter's path (through a
-  `.pth` file), followed by the site-packages of the interpreter the extension already used
-  and of the running base, so the extension's own dependencies and the base's current code
-  are both visible;
+  lock hash: the snapshot's `src`, root and `clacoto-tools` sit first on the interpreter's path
+  (through a `.pth` file), followed by the site-packages of the interpreter the extension
+  already used and of the running base, so the extension's own dependencies and the base's
+  current code are both visible;
 * the extension's own pinned dependencies (`requirements-pinned.txt`, or `uv.lock` exported
   when no export is committed) are installed into the land venv, so a pin newer than the
-  fallback interpreter's installed copy wins and the shared interpreter is never touched;
+  fallback interpreter's installed copy wins and the shared interpreter is never touched. The
+  base's own two packages are left out: an installed pin would win over the snapshot;
 * the result names the base sha and lock hash the extension was tested against for the step
   detail and the deploy journal.
 
@@ -61,6 +62,8 @@ DEPLOY_BASELAND_PYTHON_TOKEN = 'land_python'
 
 # The base distribution name is this package's own name (rule 6 names no extension).
 DEPLOY_BASELAND_DEPENDENCY = 'clacoto'
+# The member package of the base repository, tested from the same snapshot as the base itself.
+DEPLOY_BASELAND_MEMBER = 'clacoto-tools'
 
 # Files carrying the extension's dependency declarations and its pinned lock/export.
 DEPLOY_BASELAND_PYPROJECT = 'pyproject.toml'
@@ -514,10 +517,13 @@ def _baseland_venv(cache, snapshot, bridge, fallback_python, extension=None, loc
         if lock['hash']:
             raise RuntimeError('the land venv for pinned deps has no site-packages')
         return str(fallback_python or sys.executable), 'overlay', 'the land venv has no site-packages'
-    lines = [str(Path(snapshot) / 'src'), str(snapshot)]
+    own = [str(Path(snapshot) / 'src'), str(snapshot)]
+    member = Path(snapshot) / DEPLOY_BASELAND_MEMBER
+    if member.is_dir():
+        own.append(str(member))
+    lines = list(own)
     lines.extend(one for one in bridge if str(one) not in lines)
-    existing = [one for one in lines if one in (str(Path(snapshot) / 'src'), str(snapshot))
-                or Path(one).is_dir()]
+    existing = [one for one in lines if one in own or Path(one).is_dir()]
     pth = Path(site_dir) / 'clacoto_land_base.pth'
     text = '\n'.join(dict.fromkeys(existing)) + '\n'
     try:
@@ -528,7 +534,8 @@ def _baseland_venv(cache, snapshot, bridge, fallback_python, extension=None, loc
             raise RuntimeError(f'cannot write {pth.name}: {bad}') from bad
         return str(fallback_python or sys.executable), 'overlay', f'cannot write {pth.name}: {bad}'
     if lock['hash']:
-        failed = _baseland_install_pins(extension, lock, cache, venv, python)
+        failed = _baseland_install_pins(extension, lock, cache, venv, python,
+                                        with_member=member.is_dir())
         if failed:
             shutil.rmtree(venv, ignore_errors=True)
             raise RuntimeError(f'cannot install pinned dependencies from {lock["file"]} '
@@ -536,7 +543,7 @@ def _baseland_venv(cache, snapshot, bridge, fallback_python, extension=None, loc
     return str(python), 'venv', ''
 
 
-def _baseland_install_pins(extension, lock, cache, venv, python) -> str:
+def _baseland_install_pins(extension, lock, cache, venv, python, with_member=False) -> str:
     """Install the extension's locked requirements into the land venv; '' on success/cached."""
     marker = Path(venv) / '.baseland-lock'
     if marker.is_file():
@@ -546,7 +553,7 @@ def _baseland_install_pins(extension, lock, cache, venv, python) -> str:
         except OSError:
             pass
     try:
-        requirements = _baseland_requirements_file(extension, lock, cache)
+        requirements = _baseland_requirements_file(extension, lock, cache, with_member=with_member)
     except RuntimeError as bad:
         return str(bad)
     if not requirements:
@@ -571,8 +578,12 @@ def _baseland_install_pins(extension, lock, cache, venv, python) -> str:
     return ''
 
 
-def _baseland_requirements_file(extension, lock, cache) -> str:
-    """A requirements file filtered of the base distribution, ready for the land venv install."""
+def _baseland_requirements_file(extension, lock, cache, with_member=False) -> str:
+    """A requirements file without the packages the snapshot carries, ready for the land venv.
+
+    `with_member` — the snapshot carries `clacoto-tools` too, so its pin is left out as well.
+    """
+    carried = {DEPLOY_BASELAND_DEPENDENCY} | ({DEPLOY_BASELAND_MEMBER} if with_member else set())
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
     source = lock.get('source')
@@ -607,7 +618,7 @@ def _baseland_requirements_file(extension, lock, cache) -> str:
         stripped = line.strip()
         if stripped and not stripped.startswith('#'):
             name = _baseland_requirement_name(stripped.split('@', 1)[0])
-            if name == DEPLOY_BASELAND_DEPENDENCY:
+            if name in carried:
                 continue
         lines.append(line)
     out = cache / 'requirements-land.txt'

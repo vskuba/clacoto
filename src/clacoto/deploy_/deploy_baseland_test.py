@@ -147,6 +147,23 @@ def test_prepare_installs_the_extensions_pinned_dependency(tmp_path):
     assert _package_version(moved['python'], 'pinnedkit') == '3.0'
 
 
+def test_prepare_takes_the_member_package_from_the_snapshot_not_from_the_pin(tmp_path):
+    """The extension's pin of clacoto-tools hides the member package of the base under test."""
+    base = _base_repo(tmp_path)
+    _commit(base, 'clacoto-tools/clacoto_tools/__init__.py', "__version__ = 'snapshot'\n", 'member')
+    ext = tmp_path / 'ext'
+    ext.mkdir()
+    pins = [f'{name} @ file://{_wheel(tmp_path, package, "0.9")}\n'
+            for name, package in (('clacoto-tools', 'clacoto_tools'), ('pinnedkit', 'pinnedkit'))]
+    (ext / 'requirements-pinned.txt').write_text(''.join(pins), encoding='utf-8')
+    _, sha = bl.deploy_baseland_sha(base)
+    prepared = bl.deploy_baseland_prepare(
+        ext, base, sha, tmp_path / 'land', fallback_python=sys.executable)
+    assert prepared['mode'] == 'venv', prepared['error']
+    assert _package_version(prepared['python'], 'clacoto_tools') == 'snapshot'
+    assert _package_version(prepared['python'], 'pinnedkit') == '0.9'
+
+
 def test_prepare_exports_uv_lock_when_no_requirements_export_is_committed(tmp_path):
     """A repo with only `uv.lock` gets its locked pins installed into the land venv."""
     uv = bl._baseland_which('uv')

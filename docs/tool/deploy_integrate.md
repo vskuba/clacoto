@@ -83,8 +83,9 @@ neighbouring checkouts; a fresh clone of the core therefore lands on the default
   gets a fresh venv, while a rerun reuses the pair. The extension's own pinned dependencies
   are installed into the land venv from `requirements-pinned.txt` (or exported from
   `uv.lock` with `uv`); a pin newer than the fallback interpreter's installed copy wins, and
-  the fallback is never modified. The venv's `.pth` puts the snapshot's `src/` and root
-  first on the path, followed by the site-packages of the extension's previous interpreter
+  the fallback is never modified. The pins of the base's own two packages are left out: an
+  installed copy would win over the snapshot. The venv's `.pth` puts the snapshot's `src/`,
+  root and `clacoto-tools` first on the path, followed by the site-packages of the extension's previous interpreter
   and the running base, so the extension's own deps remain importable and no shared venv is
   ever written. For that step `{python}` and `{land_python}` resolve to the land venv,
   `{base}` to the snapshot root, and the test environment also starts with
@@ -262,8 +263,8 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cb4fa868
-deploy_baseland f24b3bc1
+page          a3e515e7
+deploy_baseland e440ac00
 deploy_dependent 58a07ebc
 deploy_integrate 0735c27c
 deploy_plugin_cache 82edb14b
