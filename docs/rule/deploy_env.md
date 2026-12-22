@@ -36,8 +36,9 @@ Search: environments on the machine and who writes each, project venv versus plu
 | `venv-install.log` | the output of the last build |
 
 * **Stamp** — the core version plus a digest of the release list (`guide/deploy_ship.md` § 4.1),
-  so a change in any package gives a new stamp even when the core version stays the same. Today
-  the freshness record is the stamp inside the active generation and the mirror
+  so a change in any package gives a new stamp even when the core version stays the same; in the
+  monorepo the tools member's sources ride in the same hash, so a tools-only land re-syncs too.
+  Today the freshness record is the stamp inside the active generation and the mirror
   `venv-requirements.sha256` beside `venvs/` — the name kept from the requirements-hash era.
 * **One build at a time**, under an operating-system file lock: it disappears together with the
   process that held it. The older plugin versions left a lock file with a process number inside;
