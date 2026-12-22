@@ -502,6 +502,20 @@ def test_contents_rule_requires_a_current_docs_toc_block(tmp_path, capsys):
     assert len(found) == 1 and 'current' in found[0]['what']
 
 
+def test_contents_rule_stops_a_second_contents_table(tmp_path):
+    """A hand-kept table next to the generated one repeats the section numbers: expected and found are named."""
+    _write(tmp_path, 'docs/rule/sample.md', _rule('sample'))
+    readme = _write(tmp_path, 'docs/readme.md', '# Docs — index\n\n> Main point.\n\nSearch: docs index, find docs, '
+                    'page map\n\n<!-- generated:docs-toc -->\n<!-- /generated:docs-toc -->\n\n## 2. Install\n')
+    docs_blocks_regenerate(tmp_path)
+    assert not [one for one in docs_lint(tmp_path) if one['kind'] == 'contents']
+    text = readme.read_text(encoding='utf-8')
+    readme.write_text(text.replace('<!-- generated:docs-toc -->', '## 1. Contents\n\n<!-- generated:docs-toc -->', 1),
+                      encoding='utf-8')
+    found = [one for one in docs_lint(tmp_path) if one['kind'] == 'contents']
+    assert len(found) == 1 and 'expected [1, 2, 3], found [1, 1, 2]' in found[0]['what']
+
+
 def test_new_page_creates_the_readme_with_its_marker_when_missing(tmp_path):
     """--new creates the page and a docs/readme with the docs-toc marker when the readme is absent."""
     spot = docs_lint_new('rule', 'sample', tmp_path)

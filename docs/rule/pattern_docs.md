@@ -68,8 +68,9 @@ The contents table in `docs/readme.md` is generated from the page heads by
 has one numbered table per non-empty folder (empty folders are skipped, numbers stay
 consecutive), a page link with its title explanation and the main point cut to one line of at
 most 160 characters. Text outside the block stays by hand: the title, the main point and
-`Search:`; nothing else is required. The `contents` rule is a stop when the readme is missing,
-lacks the marker, or the block is not current; `docs_lint --new` creates the readme with the
+`Search:`; nothing else is required. Sections of your own go after the block and continue its
+numbers. The `contents` rule is a stop when the readme is missing, lacks the marker, the block is
+not current, or the section numbers are not 1, 2, 3… (a second table repeats them); `docs_lint --new` creates the readme with the
 marker when missing. The rule rows are split by topic: page shape here, body and text on
 `pattern_docs_text.md` § 5, tie on `pattern_docs_tie.md` § 5. `cct docs_.docs_lint` checks all
 three.
@@ -143,7 +144,7 @@ The body, the required parts for each folder, the text rules and the length tabl
 | `allow` | stop | lint | an exception names a rule and a non-empty reason, and silences a finding | a false alarm is silenced in the page with a reason; a marker that silences nothing is a hole |
 | `command` | stop | lint | a command names an existing module and a known long option | readers and agents copy commands as they stand |
 | `outside_docs` | stop | lint | a tracked `.md` stands in `docs/`, except the files listed in § 2 | a page outside `docs/` is found by no search and checked by nobody |
-| `contents` | stop | lint | `docs/readme.md` exists, carries the `docs-toc` block and the block is current | one generated contents page answers where a page lives; a hand-maintained table drifts |
+| `contents` | stop | lint | `docs/readme.md` exists, carries the `docs-toc` block, the block is current and the section numbers run 1, 2, 3… | one generated contents page answers where a page lives; a hand-maintained table drifts |
 | `search_rank` | stop | lint | a page is among the first three `cct find --docs` results for each of its own `Search:` phrases | a phrase that does not lead back to its page is a search promise the page breaks |
 
 ## 6. Exceptions

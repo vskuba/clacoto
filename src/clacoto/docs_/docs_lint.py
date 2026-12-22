@@ -460,6 +460,12 @@ def _docs_lint_contents_rows(repo_root: Path) -> list:
                 readme, 1, 'contents', DOCS_LINT_STOP,
                 f'{rel} is missing — run `{command}`', f'run `{command}`'))
             continue
+        numbers = [int(one) for one in re.findall(r'^## (\d+)\. ', readme.read_text(encoding='utf-8'), re.M)]
+        if numbers != list(range(1, len(numbers) + 1)):
+            rows.append(_docs_lint_row(
+                readme, 1, 'contents', DOCS_LINT_STOP,
+                f'{rel}: section numbers, expected {list(range(1, len(numbers) + 1))}, found {numbers}',
+                'keep one contents table, the generated one, and number your own sections after it'))
         found = docs_blocks_drift(repo_root, [(rel, 'docs-toc', render)])
         if found:
             rows.append(_docs_lint_row(

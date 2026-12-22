@@ -29,7 +29,7 @@ One tie is one tool and one page in the same package's `docs/tool/` folder.
   without either line gets one `documentation_line` stop naming both missing lines; one with
   `Documentation:` but no `Search:` gets one stop naming the missing `Search:` line.
 - The layout floor is never a namespace: `src/<package>/`, `hooks/`, `scripts/`,
-  `.clacoto/tools/` and `plugins/<name>/` are stripped from the front (combined forms too);
+  `.clacoto/tools/`, `static/` and `plugins/<name>/` are stripped from the front (combined forms too);
   the first remaining folder is the namespace, and a file standing directly there has none.
 - The page must name at least one of its tools in its text. More than 15 tools on one page is a
   `look`: split the page or group the tools.
