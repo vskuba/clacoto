@@ -2,6 +2,7 @@
 
 Search: reverse leak guard, base names no extension, ecosystem source name guard,
 extension name allow-list.
+Documentation: code_eco
 
 `code_deps` guards the import boundary (a tool reaching into the core, `--layers`) and the
 domain boundary (`--domains`); this guards the NAME side of the reverse rule

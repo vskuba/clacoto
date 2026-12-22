@@ -2,6 +2,7 @@
 Where the change is still told in the old words: comments, docstrings, docs.
 
 Search: change still told in old words, comments and docs naming the renamed thing, stale wording after a rename
+Documentation: code_impact
 
 `code_impact` walks **by name**: who calls `send_every`, what will stay dead on a rename.
 But trouble also comes with a live name: the key is not renamed, but **the meaning moved**

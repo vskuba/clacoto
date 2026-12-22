@@ -678,7 +678,7 @@ class TestJournalFacts:
         return {'session_id': 's1', 'cwd': str(repo), 'hook_event_name': name}
 
 
-# ————— private fixtures and helpers: below all public ones (rule/code.md, §3) —————
+# ————— private fixtures and helpers: below all public ones (rule/code_layout.md, §1) —————
 
 
 @pytest.fixture(autouse=True)

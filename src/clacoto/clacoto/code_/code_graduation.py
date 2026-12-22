@@ -2,6 +2,7 @@
 The graduation report: is a domain ready to leave the base for an extension plugin.
 
 Search: domain graduation report, ready to extract extension, domain modules functions runs.
+Documentation: code_domain
 
 A domain incubates inside the base and graduates once it has enough tools (`docs/guide/ecosystem.md`).
 This report measures each declared domain (`code_domain.CODE_DOMAINS`) against the

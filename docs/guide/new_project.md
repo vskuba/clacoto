@@ -473,10 +473,10 @@ network, and seizing its addresses will leave the host without internet.
 | **What lives in the pages skeleton and under which permissions** | **`dashboard/README.md`** (in the submodule itself) |
 | **The suite harness: clients, guards, cleanup** | **`clacoto-tools/docs/tool/tests_panel.md`** |
 | Where to write: a library or a tool | `rule/llm_tool.md`, §1 |
-| Naming, splitting files | `rule/code.md` |
+| Naming, splitting files | `rule/code.md`, `rule/code_structure.md` |
 | The answer and error contract | `rule/api.md` |
 | Sessions, roles, permissions | `rule/auth.md` |
-| Migrations, DDL, idempotency | `rule/database.md` |
+| Migrations, DDL, idempotency | `rule/database.md`, `rule/database_migrations.md` |
 | Seed versus backup | `rule/backup.md` |
 | The `.env` layers, secrets | `rule/env_config.md` |
 | SSR pages, dependencies locally | `rule/frontend.md` |

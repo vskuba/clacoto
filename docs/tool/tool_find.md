@@ -118,7 +118,7 @@ only module-level functions are visible; class methods do not get into the inven
 
 Hence a direct consequence: **the quality of search equals the quality of the first lines of
 docstrings**. The first line answers "why to call", not for beauty — it is the corpus itself
-(`rule/code.md`, §7.1). A function without a docstring is invisible to search, whatever it is.
+(`rule/code_docstring.md`, §1.1). A function without a docstring is invisible to search, whatever it is.
 
 The `[CLI]` mark is set per function, not by the presence of `__main__` in the file: the module's
 command reaches the function if it is called from the `if __name__ == '__main__'` block (directly
@@ -353,7 +353,7 @@ rows = tool_find_bench(FLAT, CHAINS, find=FIND.search)   # own lines, own search
 ⚠⚠ The base appeared **before the second heir by the Owner's decision of 2026-12-02**: this is
 the base of the planned family — every project with its own tools will have its own word search,
 inheriting `ToolFindProject`. The first heir is the search of `acme-service-ai` (the example
-above), then the rest. The reason the abstraction outran `rule/code.md` §4.2 (there the third
+above), then the rest. The reason the abstraction outran `rule/code_structure.md` §3 (there the third
 repeat) is duplicated in the module docstring — so that the "extra abstract class" edit does not
 eat it before the first project moves; for the same reason `code_overengineering` shows `single_impl`.
 
@@ -941,7 +941,7 @@ without tokens. The device, visibility areas, and pitfalls — `tool/tool_report
 ## Pitfalls
 
 1. **A function without a docstring is found by nothing** — neither by this search, nor by `grep`
-   by meaning. An empty docstring of a public function is caught by the auto-check from `rule/code.md`.
+   by meaning. An empty docstring of a public function is caught by the auto-check from `rule/code_checks.md`.
 2. **A first line of the form "Returns X"** — words by which they do not search. The function is
    formally described and practically invisible.
 3. **`tool_` is not a branch of the project's tools.** `<root>/tool/**` from `rule/llm_tool.md` — the

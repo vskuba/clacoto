@@ -1,6 +1,7 @@
 """A local variable read EARLIER than its first assignment: UnboundLocalError before the run.
 
 Search: local read before its assignment, unboundlocalerror before the run, variable used too early
+Documentation: code_unbound
 
 Python decides the fate of a name over the whole function at once: assigned anywhere in
 the body — the name is local EVERYWHERE, including lines above the assignment. So such code

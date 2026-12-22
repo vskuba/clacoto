@@ -2,6 +2,7 @@
 Imports that nobody in the file reads: dead wires as a list.
 
 Search: imports nobody reads in the file, dead import wires, unused imports as a list
+Documentation: code_import
 
     PYTHONPATH=.clacoto/core python -m code_.code_import src
     PYTHONPATH=.clacoto/core python -m code_.code_import . ; echo $?   # the watchman

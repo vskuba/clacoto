@@ -3,6 +3,7 @@ Rewrite imports of chosen top-level packages to a prefix: the layer move codemod
 
 Search: rewrite imports to a package prefix, move packages under a namespace,
 codemod import statements, patch target strings to the new module address.
+Documentation: code_import
 
 The layer's packages move from `tools/<topic>/<pkg>/` to `src/clacoto/<pkg>/`;
 every consumer of the old short names (`from mysql_.mysql_ import …`) must start

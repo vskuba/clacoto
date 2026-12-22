@@ -164,7 +164,7 @@ things are needed.
 **The module docstring: the first line is the search text.** `find` catches it, `list` shows
 it. It should carry the words with which one would ask for the task: "One-off SQL query to the project's
 database with table output", not "A module for working with a database". Further — `Args`/`Returns` on
-the public functions, as `docs/rule/code.md` requires. Below the first line stands the `Search:` line
+the public functions, as `docs/rule/code_docstring.md` requires. Below the first line stands the `Search:` line
 of synonyms — required here **and** in every public function (`docs/rule/english_style.md` §3); the whole
 contract, assembled into one shape and checked by `cct code_.code_lint`, is `docs/rule/pattern_tool.md`.
 
@@ -603,7 +603,7 @@ Each decision carries:
   a hit in the shared layer or another project is never an IMPROVE target of this project's report;
   `improve_tool` also names the target of a `described_with_other_words` weak cluster that passes
   the same same-project + topic-affinity gate;
-- `suggest` (for `create`) — a name and place per `docs/rule/code.md` §1 / `docs/rule/naming.md`:
+- `suggest` (for `create`) — a name and place per `docs/rule/code.md` §2.1 / `docs/rule/naming.md`:
   a file carries only objects (`object[_object…]`), starts with its folder (namespace) word and
   never an action verb (actions live in function names). The concept tokens minus the action words
   form the object chain (up to three words); no object word remains — the suggestion is **omitted**

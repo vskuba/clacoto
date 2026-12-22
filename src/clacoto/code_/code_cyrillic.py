@@ -1,6 +1,7 @@
 """Cyrillic in code IDENTIFIERS: find them, without confusing them with comments and strings.
 
 Search: cyrillic identifiers in code not comments, find cyrillic names safely, catch kosinuc lookalike names
+Documentation: code_cyrillic
 
 The rule is simple — names in Latin letters, Cyrillic only in comments and human
 texts. Checking it with `grep` is impossible: in these projects comments and messages are

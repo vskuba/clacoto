@@ -117,15 +117,15 @@ def test_claude_hook_tool_usage_answers_silent(monkeypatch):
 
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
-| `public_after_private` | stop | lint | the entry function stands above private helpers | the hook's one function is the first thing a reader looks for; helpers follow (`rule/code.md` §3) |
-| `main_not_last` | stop | lint | the `__main__` guard is the very last block | a guard above a helper raises `NameError` when the hook runs by path (`rule/code.md` §3) |
+| `public_after_private` | stop | lint | the entry function stands above private helpers | the hook's one function is the first thing a reader looks for; helpers follow (`rule/code_layout.md` §1) |
+| `main_not_last` | stop | lint | the `__main__` guard is the very last block | a guard above a helper raises `NameError` when the hook runs by path (`rule/code_layout.md` §2) |
 | `module_docstring` | stop | lint | the module docstring opens with a one-line summary | the first line is the title a search displays (`guide/project_tools.md`) |
 | `search_line` | stop | lint | the module docstring and the entry function carry a `Search:` line | the catalog finds a hook by the same line as a tool |
-| `cyrillic` | stop | lint | hook names and keys use Latin letters and English words | Cyrillic hook names break search and need a layout change (`rule/code.md` §1.2) |
-| `folder_word` | stop | lint | the stem continues the hook subject folder above it | the hook folder is the subject prefix, so the stem must carry it (`rule/code.md` §1.1) |
+| `cyrillic` | stop | lint | hook names and keys use Latin letters and English words | Cyrillic hook names break search and need a layout change (`rule/code_latin.md` §1) |
+| `folder_word` | stop | lint | the stem continues the hook subject folder above it | the hook folder is the subject prefix, so the stem must carry it (`rule/code_folders.md` §1) |
 | `function_prefix` | stop | lint | the public function starts with the file's namespace | the dispatcher calls `<stem>`, so the prefix and the name are the registration |
-| `function_grammar` | stop | lint | objects come first and the action last | the object names the hook area and the verb names its action (`rule/code.md` §1) |
-| `file_action` | stop | lint | a hook file names its subject; the action is the function | a file names its subject and its functions add their actions (`rule/code.md` §1) |
+| `function_grammar` | stop | lint | objects come first and the action last | the object names the hook area and the verb names its action (`rule/code.md` §2.1) |
+| `file_action` | stop | lint | a hook file names its subject; the action is the function | a file names its subject and its functions add their actions (`rule/code.md` §2.1) |
 | `package_dir` | stop | lint | a hook folder is a subject (`claude_hook`, `claude_dsh`, or the manifest's own) or a role (`gate`, `hook`) | the underscore would break the path the launcher lays |
 | `env_registry` | stop | lint | a hook env read names a variable declared in `config_.config_env` or the extension registry | a file, the linter and its generated page all read the same registry (`rule/env_config.md` §6) |
 | `alias_use` | stop | lint | the same as for a tool | [`pattern_tool.md`](pattern_tool.md) § 5 |

@@ -2,6 +2,7 @@
 A name is struck out from places — and from the lines that described it: tails do not go silent.
 
 Search: strike a name from places and lines, delete a feature without silent tails, remove a name and rename the wordings
+Documentation: code_impact
 
 `code_impact` answers where the name stands. Removing it — is half the job: above the
 removed line stays a comment that spoke about it. That is how the edit "the name left the

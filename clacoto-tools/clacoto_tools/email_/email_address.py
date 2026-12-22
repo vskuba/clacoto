@@ -16,7 +16,7 @@ that occur in the wild and mixes them at random.
 `email` is **a standard-library module**. A package without the underscore would
 override it for the whole process: `import email.mime` after such neighbors
 lands somewhere else, and it breaks not here but at whoever sends mail. Same rule
-as `queue_` and `mysql_` (`rule/code.md`, §1).
+as `queue_` and `mysql_` (`rule/naming.md`, §1).
 
 ## ⚠ Why `rand` is an argument, not the global `random`
 

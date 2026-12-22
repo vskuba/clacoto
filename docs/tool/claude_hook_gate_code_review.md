@@ -3,7 +3,7 @@
 > The rules it guards are `docs/rule/code.md`: the same functionality does not live in
 > two files, DDD / SOLID / GRASP and names by the prefix rule, Latin in identifiers,
 > private below public, dead code removed, no wrapper that outlived its cause
-> (overengineering, §4.5), documentation current. While an edit lies
+> (overengineering, `code_structure.md` §6), documentation current. While an edit lies
 > in one file, it is visible by eye together with the edit; at three files the change stops
 > reading as a whole — and exactly at this size "I will glance later" never comes.
 
@@ -60,8 +60,8 @@ a notebook is edited with `NotebookEdit`, and it drifts across files no better t
 ## 3. What the gate counts itself
 
 Three of eight items have a machine formulation — the gate counts them **before**
-opening its mouth, and puts the finds into the text: `tool_typo_cyrillic` (§1.2, Cyrillic in names and
-keys), `code_lint` (§3, definition order) and `code_overengineering` (§4.5,
+opening its mouth, and puts the finds into the text: `tool_typo_cyrillic` (`code_latin.md` §1, Cyrillic in names and
+keys), `code_lint` (`code_layout.md` §1, definition order) and `code_overengineering` (`code_structure.md` §6,
 a wrapper that outlived its cause) over the batch's `.py` files. The price is one `ast` per file;
 without them the agent spends a round on what is already counted.
 
@@ -88,7 +88,7 @@ itself** of a function or a dictionary key, the second looks at names inside the
 `def ai_лицо()` and a Latin body would have passed by.
 
 Finds in `.js`, `.php` and other non-`.py` are not visible to the tree — there stay the grep templates
-of §1.2, the gate names them in words.
+of `code_latin.md` §1, the gate names them in words.
 
 ## 4. What the gate does not decide
 

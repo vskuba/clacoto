@@ -2,6 +2,7 @@
 Overengineering signs in finished code: scaffolding that outlived its reason.
 
 Search: overengineering signs in finished code, scaffolding that outlived its reason, wrappers and dead options audit
+Documentation: code_overengineering
 
     PYTHONPATH=.clacoto/core python -m code_.code_overengineering src            # the whole tree
     PYTHONPATH=.clacoto/core python -m code_.code_overengineering a.py b.py      # a batch of files
@@ -39,7 +40,7 @@ candidate.
 PHP is handled by the neighbour `code_overengineering_php` (nikic/php-parser from the
 project's vendor, the same signs except `class_as_function`). If `php` or the parser is not
 found — the report has a `skipped` row, not a quiet "clean". JS and others —
-`rule/code.md` §4.5, looked at by whoever made the edit.
+`rule/code_structure.md` §6, looked at by whoever made the edit.
 
 ## What is deliberately absent here
 
@@ -199,7 +200,7 @@ def _passthrough(tree) -> list:
             continue
 
         if isinstance(call.func, ast.Name) and call.func.id.startswith('_'):
-            continue           # a public door to its own private implementation — §4.3, not an extra layer
+            continue           # a public door to its own private implementation — code_structure.md §4, not an extra layer
 
         params = [a.arg for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs
                   if a.arg not in ('self', 'cls')]

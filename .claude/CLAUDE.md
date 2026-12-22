@@ -16,8 +16,8 @@ the project only the submodule pointer moves.
 
 The digest of universal rules lives in `docs/` — the **single source**; projects get it via
 `.claude/docs-common -> ../.clacoto/core/docs`; contents — `docs/readme.md`.
-Before editing **any** code, read `docs/rule/code.md` (naming, privates at the bottom, file
-splitting), `docs/guide/clacoto.md` (layer boundaries, double import), `docs/rule/llm_tool.md` §1,
+Before editing **any** code, read `docs/rule/code.md` (naming, constants), `docs/rule/code_layout.md` (privates at the
+bottom), `docs/rule/code_structure.md` (file splitting), `docs/guide/clacoto.md` (layer boundaries, double import), `docs/rule/llm_tool.md` §1,
 `docs/rule/pattern_docs.md` if `docs/` is edited. Then the doc of what you edit, if one exists:
 
 | Editing | Read (`docs/` or `clacoto-tools/docs/`) |
@@ -40,7 +40,7 @@ splitting), `docs/guide/clacoto.md` (layer boundaries, double import), `docs/rul
 | `project_/` | `docs/guide/new_project.md`, `docs/rule/deploy_blue_green.md`, `docs/tool/project_probe_ssh.md`, `docs/guide/project_runtime.md`, `docs/tool/project_submodule.md`, `docs/tool/project_test.md` |
 | `tool_/` | `docs/rule/llm_tool.md`, `docs/tool/tool_cost.md`, `docs/tool/tool_find.md`, `docs/tool/tool_report.md`, `docs/tool/tool_typo.md` |
 
-From `docs/rule/code.md`, most often missed:
+From the code rules, most often missed:
 
 - A public function's name starts with its file's namespace stem; a `_`-suffixed namespace
   keeps the underscore (`mysql_query`, `file_walk`). A module docstring carries a `Search:`

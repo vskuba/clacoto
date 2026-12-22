@@ -5,6 +5,7 @@ Search: namespace graph building, who references whom walk, module reference ext
 fold a path to a namespace, edges of the package graph, fan-in fan-out per namespace,
 import cycle groups, most depended-on package, cut candidates single-site, reverse
 dependency query, production package graph without tests.
+Documentation: code_deps
 
 The facade `code_deps.py` keeps the CLI and the public entry points; this module holds
 the machinery the graph itself is made of: the walk of the layout floors, the reference

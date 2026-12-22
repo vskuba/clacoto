@@ -400,7 +400,7 @@ def tool_catalog_subcommand(where: str, name: str, subs) -> str:
 
     Search: which subcommand matches a function name, declared argparse subcommands of a tool.
 
-    Functions in this layer are named after the module (`code_rules`, §7), so argparse also
+    Functions in this layer are named after the module (`code.md` §2.2), so argparse also
     calls them by the same name, only with `-` instead of `_`: `jira_api_issue_text` →
     `issue-text`. If the command is named differently (`branches` for `jira_api_issue_branches`)
     — '': the call graph from the `__main__` block catches it.
@@ -1152,7 +1152,7 @@ def _search(doc: str) -> str:
 
 
 def _summary(doc: str) -> str:
-    """The first line of the docstring — the one answering "why call it" (code_rules, §7.1)."""
+    """The first line of the docstring — the one answering "why call it" (code_docstring.md §1.1)."""
     if not doc:
         return ''
 

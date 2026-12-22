@@ -2,7 +2,7 @@
 
 The pattern is documented in `docs/rule/pattern_tool.md`; this file checks it. The rules
 live in one place because the checks live in one place: what no tool enforces drifts,
-and `docs/rule/code.md` §"Automatic checks" said so outright — its recipes were always
+and `docs/rule/code_checks.md` §1 said so outright — its recipes were always
 meant to move into a checker. This is that checker: it grew out of `code_def_order`
 (order of definitions, `__main__` last — those rules and the safe `--fix` stayed
 exactly as they were) and added the naming-shape rules that until now were shell
@@ -11,15 +11,15 @@ recipes or prose only.
 ## What is checked
 
 * `public_after_private` / `main_not_last` — privates below publics, the `__main__`
-  hook as the very last line (`docs/rule/code.md` §3);
-* `module_docstring` — a module docstring with a non-empty first line (§7);
+  hook as the very last line (`docs/rule/code_layout.md` §2);
+* `module_docstring` — a module docstring with a non-empty first line (docs/rule/code_docstring.md §1);
 * `search_line` — a `Search:` line in the module docstring and in every public
   function's docstring (marker spelling is verified through `tool_catalog_search_typos`);
 * `cyrillic` — names and keys in Latin only, by the `tool_typo_cyrillic` lane;
 * `folder_word` — the file name continues the folder's object word;
 * `function_prefix` — a public function starts with its file's prefix;
 * `function_grammar` — `object[_object][_action]`: an action only at the end;
-* `file_action` — a file's name carries objects only, never an action (§1 rule 4);
+* `file_action` — a file's name carries objects only, never an action (docs/rule/code.md §2.1 rule 4);
 * `package_dir` — the trailing underscore by `docs/rule/naming.md`;
 * `test_file` — a runnable tool has `<module>_test.py` next to it;
 * `cli_help` — a runnable tool has argparse/`--help` or a documented argv contract;
@@ -118,7 +118,7 @@ Documentation: code_lint
 below the last public one and the `__main__` hook to the very end. Each block travels
 whole — with its leading comments, decorators and blank-line separation; the relative
 order inside the moved group is kept, section headers stay with what they introduce.
-Private constants are not moved: the rule lets them live in the header (§3). The fix
+Private constants are not moved: the rule lets them live in the header (code_layout.md §1). The fix
 repairs the order rules only; a naming finding is a rename, and a rename is a human
 decision.
 
@@ -325,11 +325,11 @@ CODE_LINT_WALK_SKIP = CODE_LINT_SKIP + FILE_WALK_SKIP
 CODE_LINT_GLUE = ('conftest.py', 'sitecustomize.py', 'setup.py')
 
 # Action words — verbs a name may carry only at the END of a function name, and never
-# in a file name (`docs/rule/code.md` §1). ⚠ A heuristic list, deliberately narrow:
+# in a file name (`docs/rule/code.md` §2.1). ⚠ A heuristic list, deliberately narrow:
 # words that read as a subject as often as a verb (`record`, `query`, `watch`, `mask`)
 # are NOT here — the file-name rule would fire on `circleci_watch.py` (the recording of
 # circleci) as loudly as on a real action, and a check that errs is a check that gets
-# switched off. `rule/code.md` §1 rule 4 keeps those words a human decision.
+# switched off. `rule/code.md` §2.1 rule 4 keeps those words a human decision.
 CODE_LINT_ACTIONS = frozenset({
     'add', 'build', 'check', 'clean', 'close', 'collect', 'compare', 'convert',
     'copy', 'create', 'delete', 'dump', 'export', 'find', 'fix', 'get', 'import',
@@ -339,7 +339,7 @@ CODE_LINT_ACTIONS = frozenset({
     'upgrade', 'wait', 'write',
 })
 
-# A trailing word that qualifies the action instead of naming a new object (§1 rule 6):
+# A trailing word that qualifies the action instead of naming a new object (`docs/rule/code.md` §2.1 rule 6):
 # `fact_collection_remove_by()` — `by` belongs to `remove`, it is not the next object.
 CODE_LINT_QUALIFIERS = frozenset({'all', 'by', 'now', 'once', 'with'})
 
@@ -347,7 +347,7 @@ CODE_LINT_QUALIFIERS = frozenset({'all', 'by', 'now', 'once', 'with'})
 CODE_LINT_HINTS = {
     CODE_LINT_DOCSTRING: 'module docstring with a first-line summary is missing',
     CODE_LINT_SEARCH: 'a docstring needs a `Search:` line (the phrases people ask with)',
-    CODE_LINT_CYRILLIC: 'Cyrillic in code — Latin only by §1.2',
+    CODE_LINT_CYRILLIC: 'Cyrillic in code — Latin only by docs/rule/code_latin.md §1',
     CODE_LINT_FOLDER_WORD: 'the file name must continue the folder word',
     CODE_LINT_PREFIX: 'a public function must start with the file prefix',
     CODE_LINT_GRAMMAR: 'an action stands before an object — objects first, the action '
@@ -373,10 +373,10 @@ CODE_LINT_HINTS = {
                          'that is not a test becomes private `_`',
     CODE_LINT_TEST_DOCSTRING: 'a test function needs a one-line docstring saying what it catches',
     CODE_LINT_TEST_NETWORK: 'a network library is imported with no stub/guard in the file — '
-                            'stub the outward call (docs/rule/testing.md §5.1)',
+                            'stub the outward call (docs/rule/testing_isolation.md §2)',
     CODE_LINT_TEST_MODEL: 'a real-model library is imported in a test — use the fake_encoder '
                           'fixture, or mark the file clacoto_real_encoder for an explicit quality '
-                          'bench (docs/rule/testing.md §5.3)',
+                          'bench (docs/rule/testing_model.md §1)',
     CODE_LINT_TEST_DUPLICATE: 'this helper body is copied across several test files — a shared '
                               'fixture in the family conftest.py would hold it once',
     CODE_LINT_TEST_ASSERT: 'a test asserts something or uses pytest.raises; a documented '
@@ -558,7 +558,7 @@ def code_lint_fix(path: str, dry: bool = False) -> list:
 
     ⚠ Only the order rules are fixed; a naming finding is a rename, and a rename is a
     human decision. Only top-level private **definitions** move (`def`, `class`);
-    private constants stay in the header — the rule (§3) does not count them as the
+    private constants stay in the header — the rule (code_layout.md §1) does not count them as the
     private section. Findings inside class bodies are reported as `manual`: a top-level
     move cannot fix them. Encoding, final newline and the two blank lines between
     top-level defs are preserved; a rewritten file must still parse and pass the order
@@ -1191,7 +1191,7 @@ def _test_network_check(tree, path: Path, text: str) -> list:
 def _test_model_check(tree, path: Path, text: str) -> list:
     """T6: a top-level real-model library import in a test, without the opt-in marker — a stop.
 
-    A test never runs a real model (docs/rule/testing.md §5.3): it takes the `fake_encoder`
+    A test never runs a real model (docs/rule/testing_model.md §1): it takes the `fake_encoder`
     fixture. The one exception is an explicit quality bench, marked `clacoto_real_encoder` — a file
     carrying that marker may import the model library. The check reads the module top (like T5): a
     lazy import inside a guard test that verifies the refusal is not a module-top model import.
@@ -1243,7 +1243,7 @@ def _test_asserts(node, helpers: frozenset = frozenset()) -> bool:
 def _test_duplicate_checks(spot: Path) -> list:
     """T7: one private helper body copied across >=3 test files — a shared fixture in the
     family's `conftest.py` would hold it once. Advisory; a helper whose docstring explains
-    the deliberate duplicate (`rule/code.md` §4) is left alone.
+    the deliberate duplicate (`rule/code_structure.md` §3) is left alone.
     """
     groups = {}
 
@@ -1384,7 +1384,7 @@ def _name_checks(path: Path, root: Path, change: dict) -> list:
 
     # ⚠ Chain-aware: the file may continue the word of **any** ancestor folder —
     # `mysql_/repository/repository_...py` is named by the nearer one, and the check
-    # must not demand the outer one (`docs/rule/code.md` §1.1). A file at the tree
+    # must not demand the outer one (`docs/rule/code_folders.md` §1). A file at the tree
     # root has no folder word to continue — the rule is silent there.
     folders = [one.rstrip('_') for one in _under_root(path, root)[:-1]
                if not one.startswith('.')]
@@ -1912,10 +1912,10 @@ def _hook_quiet_checks(tree, path: Path, change: dict) -> list:
 
 
 def _package_checks(root: Path, profile: str, changes) -> list:
-    """The trailing underscore on package directories, exactly as naming_rules.md states it.
+    """The trailing underscore on package directories, exactly as `docs/rule/naming.md` states it.
 
     The project profile is the strict half: packages there **always** keep the trailing
-    underscore (naming_rules.md: they are top-level names that collide with libraries by
+    underscore (`docs/rule/naming.md`: they are top-level names that collide with libraries by
     design). The layer profile checks the collision guard, not the style: a bare layer
     directory must not be a Python keyword or a stdlib module name — where the bare name
     is taken, the underscore stays; where it is provably free, the bare name is correct
@@ -1963,7 +1963,7 @@ def _package_checks(root: Path, profile: str, changes) -> list:
             bad = name == bare and (bare in taken or keyword.iskeyword(bare))
             why = (f'`{name}/` — the bare name collides with '
                    f"{'a stdlib module' if bare in taken else 'a keyword'}, the "
-                   f'underscore stays (rule 2 of naming_rules.md)') if bad else ''
+                   f'underscore stays (rule 2 of docs/rule/naming.md)') if bad else ''
 
         if bad:
             fresh = changes is None or any(_change_of(one, changes)['new']

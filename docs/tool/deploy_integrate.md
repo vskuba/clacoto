@@ -875,13 +875,13 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 
 | Check | By what | Severity | Why it breaks the deploy |
 |----------|-----|-----------|----------------------------|
-| `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `rule/code.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
+| `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `rule/code_latin.md` §1; a foreign key is marked `# cyrillic-key: reason` |
 | `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`rule/pattern_tool.md`) |
 | `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool/code_lint.md`) |
 | `env` | `config_env` | stop (no registry page — a note) | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias` | `clacoto_alias` | stop (no registry page — a note) | an alias site without a registry row, a row whose place is gone, the alias page drifted, a row past its `remove_after` |
 | `docs` | `docs_blocks` | stop (no registered blocks — a note) | a generated docs block drifted from its renderer — the block lies about the code it describes |
-| `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `rule/testing.md` §5.2 |
+| `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `rule/testing_isolation.md` §3 |
 | `api` | the `clacoto_api.py` declarations vs the base branch | stop (no module / no base copy — a note) | the frozen public names list changed without an API level bump, or the level went down — an extension's compatibility contract must not move silently (`guide/ecosystem.md` §4) |
 | `lock` | `deploy_lock` | stop (no lock adopted — a note) | a dependency declaration moved while `uv.lock` stayed, or the lock moved while the committed export `requirements-pinned.txt` did not — the installer gets another dependency graph than the developer |
 | `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; a production reach is `stop` always (the universal side stays free of core reaches), a test reach stays `look` |
@@ -1064,5 +1064,5 @@ What is judged, per commit:
 - `rule/testing.md`, `clacoto-tools/docs/tool/tests_sandbox.md` — how tests are written and isolated
 - `rule/deploy_blue_green.md` — blue-green deploy of an application, `tool/deploy_sha.md` — static pages
 - `claude/hook/` — the hooks' contract, the gates and the interruption policy
-- `tool/tool_find.md` — searching by words; `rule/code.md` — "first look for a ready one"
+- `tool/tool_find.md` — searching by words; `rule/code_reuse.md` — "first look for a ready one"
 - `tool/code_cyrillic.md`, `clacoto-tools/docs/tool/js_check.md` — individual checks in detail

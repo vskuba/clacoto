@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Checkpoint for review after an edit: the code is cut into three files — compare it with the rules.
 
-The rules it guards are `clacoto/docs/rule/code.md`: the same functionality does not live in two files,
+The code rules it guards start at `clacoto/docs/rule/code.md`: the same functionality does not live in two files,
 DDD / SOLID / GRASP and names by the prefix rule, latin in names, privates below publics, dead code removed,
-no wrapping that outlived its reason (overengineering, §4.5), documentation is up to date. While an edit lies in one file,
+no wrapping that outlived its reason (overengineering, `code_structure.md` §6), documentation is up to date. While an edit lies in one file,
 it is seen by the eyes together with the edit; at three files the change stops reading as a whole — and exactly at
 that size "I'll look later" never arrives.
 
@@ -43,9 +43,8 @@ question.
 
 ## What the checkpoint counts itself and what the agent decides
 
-Items with a machine formulation it counts **itself** — the ready `tool_typo_cyrillic` (§1.2), `code_lint` (§5,
-`docs/rule/pattern_tool.md`), `code_deps_layers` (the core/tools boundary, `docs/guide/clacoto.md`), and
-`code_overengineering` (§4.5) over the batch files, and puts the findings in the remark:
+Items with a machine formulation it counts **itself** — the ready `tool_typo_cyrillic` (`code_latin.md` §1), `code_lint` (`code_layout.md` §1, `docs/rule/pattern_tool.md` §5), `code_deps_layers` (the core/tools boundary, `docs/guide/clacoto.md`), and
+`code_overengineering` (`code_structure.md` §6) over the batch files, and puts the findings in the remark:
 the price is one `ast`
 per file, and without them the agent spends a round on what is already counted.
 
@@ -295,7 +294,7 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
     ⚠ Cyrillic is judged by `tool_typo_cyrillic`, not by `code_cyrillic`: the former sees
     **the name itself** of a function or a dictionary key, while the latter looks at names inside the body — that
     is, a file with `def ai_face()` and a latin body would pass by. Only `.py` are parsed — `ast`; for `.js`, `.php`,
-    and others the grep templates of §1.2 remain. `code_lint` is called with `cyrillic=False`:
+    and others the grep templates of `code_latin.md` §1 remain. `code_lint` is called with `cyrillic=False`:
     its Cyrillic lane would report the very same findings twice.
 
     ⚠ A break on one file does not cancel the findings from the others: that file is silently
@@ -384,15 +383,15 @@ def claude_hook_gate_code_review_format(verdict) -> str:
         'reads it, not the whole repository):',
         '1. Whether the same functionality is smeared across files: one logic is answered by',
         '   one pattern, a second similar place is already a point of difference in it, not a second',
-        f'   function (§4.2, §4.4). `{impact}` — who else',
+        f'   function (`code_structure.md` §3, §5). `{impact}` — who else',
         f'   does this; `{find_cmd} "<what you are doing>"` — whether this is not in the common layer.',
         '2. DDD / SOLID / GRASP: the name — a chain of objects from general to specific, the action',
         '   only at the end, a verb first is forbidden (`log_save`, not `save_log`); the name of a',
         '   FILE has no actions ever (`mysql_seed.py` → `mysql_seed_up()`); a public',
-        '   function is named by the prefix of its file (§1); a folder — an object, a subfolder at three',
+        '   function is named by the prefix of its file (`code.md` §2.2); a folder — an object, a subfolder at three',
         '   objects in the chain and more than two final neighbours, the file name in it holds the whole',
-        '   chain (`http/log/http_log_json.py`, §1.1); a file stands in its domain',
-        '   (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).',
+        '   chain (`http/log/http_log_json.py`, `code_folders.md` §1); a file stands in its domain',
+        '   (`code_folders.md` §1, `code_structure.md` §2), project knowledge has not leaked into the common layer (`code_structure.md` §7).',
         *_cyrillic_lines(lint, commands),
         *_lint_lines(lint),
         *_layers_lines(lint),
@@ -463,7 +462,7 @@ def _repo_root(spot) -> Path:
 
 
 def _over_lines(lint, commands: dict = None) -> list:
-    """Item 9 of the remark: the wrapping that outlived its reason (§4.5) — the findings and the judge part.
+    """Item 9 of the remark: the wrapping that outlived its reason (`code_structure.md` §6) — the findings and the judge part.
 
     Search: overengineering item nine remark judge part
     """
@@ -471,7 +470,7 @@ def _over_lines(lint, commands: dict = None) -> list:
 
     commands = commands if isinstance(commands, dict) else {}
     found = lint.get('over') or []
-    head = ['9. Overengineering (§4.5) — look at the batch files WHOLE, not only your edit:',
+    head = ['9. Overengineering (`code_structure.md` §6) — look at the batch files WHOLE, not only your edit:',
             '   an abstraction with one implementation, an option nobody passes, a wrapper-',
             '   rename, a fallback for a removed mode, a flag that is never changed anywhere.',
             '   Left deliberately (a foreign format, a known second case) — put the reason in the docstring.']
@@ -499,10 +498,10 @@ def _cyrillic_lines(lint, commands: dict = None) -> list:
     found = lint.get('cyrillic') or []
 
     if not found:
-        return ['3. Cyrillic in names and keys (§1.2): checked per the batch files — clean;',
+        return ['3. Cyrillic in names and keys (`code_latin.md` §1): checked per the batch files — clean;',
                 f'   in the rest of the repository and in non-`.py`: `{commands.get("typo") or project_exec("clacoto.tool_.tool_typo", "--cyrillic")}`.']
 
-    lines = ['3. Cyrillic in names and keys (§1.2) — the checkpoint found itself:',
+    lines = ['3. Cyrillic in names and keys (`code_latin.md` §1) — the checkpoint found itself:',
              *[f"   {one.get('file', '')}:{one.get('line', 0)} {one.get('word', '')}"
                f" — {one.get('hint', '')}" for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND]]]
 
@@ -526,11 +525,11 @@ def _lint_lines(lint) -> list:
     found = [one for one in (lint.get('lint') or []) if one.get('level', 'stop') == 'stop']
 
     if not found:
-        return ['4. Order and tool pattern in the file (§5, docs/rule/pattern_tool.md):',
+        return ['4. Order and tool pattern in the file (`code_layout.md` §1, `docs/rule/pattern_tool.md` §5):',
                 '   checked per the batch files — privates below publics, `__main__` last,',
                 '   names, docstrings and Search lines of the touched code in order.']
 
-    return ['4. Order and tool pattern in the file (§5, docs/rule/pattern_tool.md) —',
+    return ['4. Order and tool pattern in the file (`code_layout.md` §1, `docs/rule/pattern_tool.md` §5) —',
             '   the checkpoint found itself:',
             # Empty report lines are cut: here they would turn into a line of spaces.
             *[f'   {one.strip()}' for one in code_lint_format(found).splitlines() if one.strip()]]

@@ -24,7 +24,7 @@ def mysql_migration_seed(rows, table: str, *, column: str = 'word') -> dict:
         table: the table name.
         column: the column name for scalar rows (not needed with dicts);
             the default is `word`, in Latin script: the column name travels into the
-            migration text, and Cyrillic is forbidden in the schema (`rule/code.md`, §1.2).
+            migration text, and Cyrillic is forbidden in the schema (`rule/code_latin.md`, §1).
 
     Returns:
         {'sql': the INSERT IGNORE text with VALUES rows in order (empty if

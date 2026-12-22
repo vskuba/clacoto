@@ -88,7 +88,7 @@ def _quiet(text: str, marks) -> str:
     """Drop noise lines from the output.
 
     The identical copy in `docker_/compose_x.py` is deliberate — the reason is
-    there (`rule/code.md`, §4.2): two copies are not yet a pattern, and a shared
+    there (`rule/code_structure.md`, §3): two copies are not yet a pattern, and a shared
     file for three lines would tie ssh to docker.
     """
     return '\n'.join(line for line in text.splitlines()

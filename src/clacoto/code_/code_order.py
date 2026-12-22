@@ -2,6 +2,7 @@
 Order as a code fact: where in the file each of the pieces first appears.
 
 Search: order as a code fact, where each piece first appears, check pieces follow the required order
+Documentation: code_move
 
 There are places where the order of lines is a subject truth, not a taste: a queue that the
 worker takes from top to bottom, a panel that must show the views in the worker's order.

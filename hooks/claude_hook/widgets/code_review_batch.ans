@@ -10,18 +10,18 @@ What to check for the touched functionality (the boundary is this edit and what
 reads it, not the whole repository):
 1. Whether the same functionality is smeared across files: one logic is answered by
    one pattern, a second similar place is already a point of difference in it, not a second
-   function (§4.2, §4.4). `python -m acme.code_.code_impact <name>` — who else
+   function (`code_structure.md` §3, §5). `python -m acme.code_.code_impact <name>` — who else
    does this; `cct find "<what you are doing>"` — whether this is not in the common layer.
 2. DDD / SOLID / GRASP: the name — a chain of objects from general to specific, the action
    only at the end, a verb first is forbidden (`log_save`, not `save_log`); the name of a
    FILE has no actions ever (`mysql_seed.py` → `mysql_seed_up()`); a public
-   function is named by the prefix of its file (§1); a folder — an object, a subfolder at three
+   function is named by the prefix of its file (`code.md` §2.2); a folder — an object, a subfolder at three
    objects in the chain and more than two final neighbours, the file name in it holds the whole
-   chain (`http/log/http_log_json.py`, §1.1); a file stands in its domain
-   (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).
-3. Cyrillic in names and keys (§1.2): checked per the batch files — clean;
+   chain (`http/log/http_log_json.py`, `code_folders.md` §1); a file stands in its domain
+   (`code_folders.md` §1, `code_structure.md` §2), project knowledge has not leaked into the common layer (`code_structure.md` §7).
+3. Cyrillic in names and keys (`code_latin.md` §1): checked per the batch files — clean;
    in the rest of the repository and in non-`.py`: `python -m acme.tool_.tool_typo --cyrillic`.
-4. Order and tool pattern in the file (§5, docs/rule/pattern_tool.md):
+4. Order and tool pattern in the file (`code_layout.md` §1, `docs/rule/pattern_tool.md` §5):
    checked per the batch files — privates below publics, `__main__` last,
    names, docstrings and Search lines of the touched code in order.
 5. The layer boundary (docs/guide/clacoto.md): checked per the batch files —
@@ -36,7 +36,7 @@ reads it, not the whole repository):
    a word unfamiliar to the dictionary whose one-letter substitution is frequent in the repository.
    ⚠ The corpus needs the whole root, per a single file the check goes blind; your own craft word —
    into `.spell-allow`.
-9. Overengineering (§4.5) — look at the batch files WHOLE, not only your edit:
+9. Overengineering (`code_structure.md` §6) — look at the batch files WHOLE, not only your edit:
    an abstraction with one implementation, an option nobody passes, a wrapper-
    rename, a fallback for a removed mode, a flag that is never changed anywhere.
    Left deliberately (a foreign format, a known second case) — put the reason in the docstring.

@@ -1,6 +1,7 @@
 """Private traces in text: a denylist from the machine plus detectors that always run.
 
 Search: secret leak check; what must not leave the machine; private names gate.
+Documentation: code_private
 
 The repo is public; the machine that works on it is not. Two kinds of traces live
 here: **names the owner knows** — brands, machines, handles — which no tool could

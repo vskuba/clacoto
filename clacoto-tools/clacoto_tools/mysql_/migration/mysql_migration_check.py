@@ -64,7 +64,7 @@ _MUTATES = re.compile(r'\b(?:ADD|DROP|MODIFY|CHANGE)\s+COLUMN|CREATE\s+TABLE',
 _STAGE = re.compile(r"'(before|after|ДО|ПОСЛЕ)'\s+AS\s+`?\w+", re.I | re.U)
 _LABEL = re.compile(r'^(\d{14})_')
 # Alphabets for finding a letter swap. ⚠ A copy of the same in `tool_/tool_typo.py`
-# is deliberate (`rule/code.md`, §4.2): two copies are not a pattern yet, while a
+# is deliberate (`rule/code_structure.md`, §3): two copies are not a pattern yet, while a
 # shared file for the sake of three character classes would tie migration
 # acceptance to the prose linter.
 _CYRILLIC = re.compile(r'[а-яёА-ЯЁ]')

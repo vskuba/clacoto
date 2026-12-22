@@ -3,6 +3,7 @@ Which tests a change touches: test selection by the module dependency graph.
 
 Search: select tests affected by a change, run only affected tests, tests by dependency
 graph, test selection changed files, reverse dependency test closure, full run triggers.
+Documentation: code_deps_tests
 
     cct code_deps_tests [--base REF] [--explain]
     cct code_deps_tests . --base master --json

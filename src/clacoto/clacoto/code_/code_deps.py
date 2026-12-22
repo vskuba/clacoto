@@ -6,6 +6,7 @@ imports whom, reverse dependencies of a package, import cycles, fan-in fan-out,
 layer boundary check, tool to core references, cut candidates, single-use edge,
 media floors rule, rule 7 cycle guard, dependencies between packages, import graph statistics,
 import cycle between packages check, core import cycle floors.
+Documentation: code_deps
 
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps .          # graph + stats
     PYTHONPATH=src:. python -m clacoto.clacoto.code_.code_deps . --why tool_ code_

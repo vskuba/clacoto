@@ -23,8 +23,7 @@ import sys
 
 # The wrapper over the user code. Its five lines are a constant numbering shift:
 # in the traceback the line number = the piece's line + 5, and this is better than ragged
-# blank lines that would drift with the insertion order (see `code_rules`, about
-# clear arithmetic instead of magic).
+# blank lines that would drift with the insertion order (clear arithmetic instead of magic).
 _WRAP_HEAD = ('import asyncio\nimport json as _json\n\n\n'
               'async def _docker_compose_code():\n')
 _WRAP_TAIL = ('\n\n\n_got = asyncio.run(_docker_compose_code())\n'

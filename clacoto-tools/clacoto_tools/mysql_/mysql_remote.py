@@ -45,7 +45,7 @@ from clacoto_tools.ssh_.ssh_x import ssh_x
 from clacoto_tools.sql_.sql_split import sql_split_statements
 
 # The first words of a reading query — the same as `MYSQL_QUERY_READ_ONLY` in
-# `mysql_query`; the copy is kept by it (rule/code.md, §4.2): a shared file for the sake
+# `mysql_query`; the copy is kept by it (rule/code_structure.md, §3): a shared file for the sake
 # of a tuple would tie the ssh tool to the pymysql driver, which it does not need.
 MYSQL_REMOTE_READ = ('select', 'show', 'describe', 'desc', 'explain', 'with')
 

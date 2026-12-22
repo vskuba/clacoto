@@ -33,7 +33,7 @@ that picked a shared-layer function the project imports is moved by the base to 
 tool the project actually uses — with the `wraps:` mark (`_wrapped`). The flat list stays with the
 `--flat` flag.
 
-⚠⚠ The class is written ahead of the second heir: `docs/rule/code.md` §4.2 calls for an
+⚠⚠ The class is written ahead of the second heir: `docs/rule/code_structure.md` §3 calls for an
 abstraction at the third repeat, and here it is the **base of a planned family** — every project
 with its own tools will have its own word search inheriting this class, and this is the owner
 decision of 2026-12-02. The first heir is the search class of the author's project
@@ -161,7 +161,7 @@ class ToolFindProject(ABC):
     projects (`cct find`), so there is nothing for `entry()` to override. Ranking, the header, the
     merge, the fallback, the map and the argument parsing live here — the heir must not have them.
 
-    Method names without the module prefix: rule §1 of `rule/code.md` keeps top-level names, and
+    Method names without the module prefix: rule §2.2 of `rule/code.md` keeps top-level names, and
     here the context is already named by the class — `ClacotoFind.roots()` from a foreign module
     reads better than `ClacotoFind.clacoto_find_roots()`.
 

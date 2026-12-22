@@ -129,7 +129,7 @@ def _base(base_dir: str) -> str:
     The same trick as `_dir` in `mysql_/mysql_seed.py` — and the copy there is
     deliberate: both are four-liners, both already call `config_root_project_root`, and a
     shared helper for them would tie the Cronicle journal to database seeding
-    (`rule/code.md`, §4.2).
+    (`rule/code_structure.md`, §3).
     """
     if base_dir:
         return os.path.abspath(base_dir)

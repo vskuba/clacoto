@@ -4,6 +4,7 @@ The media floors rule of `code_deps`: no upward edges between the universal pack
 Search: media floors rule, upward edge between universal packages, rule 7 cycle guard,
 universal package dependency order, floors report, core import cycle floors,
 import cycle between universal packages check.
+Documentation: code_deps
 
 Owner rule 7 (`docs/guide/ecosystem.md`): the universal tools depend on each other only
 top-down, so no cycle of them can form. The order bottom → top is

@@ -2,6 +2,7 @@
 Overengineering marks in PHP — the same ones as `code_overengineering`, parsed by nikic/php-parser.
 
 Search: overengineering marks in php parsed by nikic php parser, php scaffolding audit, same marks as python on php code
+Documentation: code_overengineering
 
     PYTHONPATH=.clacoto/core python -m code_.code_overengineering src processors   # .php are taken by themselves
 
@@ -138,7 +139,7 @@ def _passthrough(cls) -> list:
         target = fwd['target']
 
         if target.startswith('$this->') and target[len('$this->'):] in private:
-            continue           # a public door to one private implementation — §4.3
+            continue           # a public door to one private implementation — code_structure.md §4
 
         if target.startswith('new '):
             continue           # factory method: the substitution point in the heir (the processors pattern), not a second name

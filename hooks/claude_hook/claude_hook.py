@@ -10,7 +10,7 @@ and all three are the same for any gate:
     a different tool         → exit immediately
 
 The subject of this module is the **Claude Code hook protocol**, not a "tool": hence the
-`claude_/` folder (see `rule/code.md` § 0.1 — the folder is named after its subject).
+`claude_/` folder (see `rule/code_folders.md` §1 — the folder is named after its subject).
 Before this module the plumbing existed twice — in `claude_hook_gate_deploy` and `claude_hook_gate_tool_exists_check` — and
 it drifted already on the second edit: one gate checked the tool name as
 `not in (None, 'Bash')`, the other as `not in ('Write', 'Edit')`, that is they answered an
@@ -459,7 +459,7 @@ def claude_hook_tool_calls(rows) -> list:
     return out
 
 
-# --- Private: below all public ones (rule/code.md, §3) -----------------------
+# --- Private: below all public ones (rule/code_layout.md, §1) -----------------------
 
 def claude_hook_claude_pid() -> int:
     """The `claude` process that started the hook: the nearest ancestor with such a name; none — 0.

@@ -2,6 +2,7 @@
 
 Search: cross layer literal guard, hard-coded port of another layer, hardcoded state path of
 another owner, rule 9 channel check, foreign declared port in code, undeclared env in shell.
+Documentation: code_eco
 
 Rule 9 (`docs/guide/clacoto.md` §1.1, `docs/guide/ecosystem.md` §1.1): files on disk, env variables, HTTP
 ports and command calls are dependencies too, each with ONE owner that declares its name — a

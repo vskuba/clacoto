@@ -19,7 +19,7 @@ digits: `o.petrova@example.net` may still be free.
 ⚠⚠ **The trailing underscore in the package name is mandatory.** `email` is a standard
 library module, and a package without the underscore would shadow it for the whole
 process: after such neighbors `import email.mime` leads somewhere else, and
-it breaks for whoever sends mail. The rule — `docs/rule/code.md`, §1.
+it breaks for whoever sends mail. The rule — `docs/rule/naming.md`, §1.
 
 ## 2. How to call
 

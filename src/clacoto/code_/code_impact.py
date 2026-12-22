@@ -2,6 +2,7 @@
 Who reads this name: all usage places at once, not a grep over four layers.
 
 Search: who reads this name everywhere, all usage sites of a symbol at once, impact analysis of a rename
+Documentation: code_impact
 
 Removing or renaming a module leaves lines in four places: python code, JS and page
 templates, tests, docs. One grep over one layer catches two of four — that is how a

@@ -1,8 +1,9 @@
 """Moving a top-level definition whole: header, decorators, body, seams.
 
 Search: move a function, move a definition, reorder privates, definition move.
+Documentation: code_move
 
-The rule — `docs/rule/code.md` §3: privates at the bottom, publics on top; while editing
+The rule — `docs/rule/code_layout.md` §1: privates at the bottom, publics on top; while editing
 a file, the order is fixed at the same time. Before the tool the block moved by hand: a
 heredoc with `assert old in text`, a cut by line index, a seam of four empty lines at the
 cut place. Measured in one session: four refactoring steps, two close misses — the site's
@@ -210,7 +211,7 @@ def _dotted(src: Path) -> str:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Move a top-level definition whole (code_rules §3).')
+        description='Move a top-level definition whole (code_layout.md §1).')
     parser.add_argument('path', help='the source file')
     parser.add_argument('name', help='what moves')
     parser.add_argument('--to', default=None, help='the destination; empty — the same file')

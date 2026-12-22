@@ -681,7 +681,7 @@ def test_colored_empty_bricks_are_gray_not_the_bar_color():
     assert gate.SEARCH_HINT_BAR_EMPTY_COLOR + '◼' * 6 + gate.RECIPE_SHOW_RESET in painted
 
 
-# ── the implementation details: below the public ones (rule/code.md, §3) ──
+# ── the implementation details: below the public ones (rule/code_layout.md, §1) ──
 
 
 @pytest.fixture(autouse=True)

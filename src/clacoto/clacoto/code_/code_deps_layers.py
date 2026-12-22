@@ -4,6 +4,7 @@ The inward boundary of `code_deps`: every reference from outside the core into i
 Search: layer boundary check, tool to core references, stop or look findings, seam
 allowlist reading, diff-aware finding level, which line is new in the diff, findings of
 the core/tools split, the frozen public face a consumer may cross.
+Documentation: code_deps
 
 The boundary rule of the split (`docs/guide/clacoto.md`, `docs/guide/ecosystem.md`): a tool must not
 reach into the core — `code_deps_layers` walks the graph of `code_deps_graph.py` and

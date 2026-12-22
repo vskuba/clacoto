@@ -1,6 +1,7 @@
 """What actually changed in a file — and what only moved.
 
 Search: move-aware change detection, changed lines after reorder, moved definitions not changed.
+Documentation: code_change
 
 A `git diff` says a line is *added* wherever it appears on the `+` side — and a definition
 that only changed place reads as a block of added lines. The stop/look split of the lint and

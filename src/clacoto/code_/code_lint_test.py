@@ -364,7 +364,7 @@ def test_a_verb_first_file_name_is_flagged_too(tmp_path):
 
 def test_a_file_continues_the_word_of_its_folder(tmp_path):
     """Under `note_book/` a file must continue the folder's word; the chain counts —
-    the nearer folder's word is enough (§1.1)."""
+    the nearer folder's word is enough (code_folders.md §1)."""
     (tmp_path / 'note_book').mkdir()
     _file(tmp_path / 'note_book', 'note_book_page.py', '"""A page."""\n')
     _file(tmp_path / 'note_book', 'page_flip.py', '"""Flips."""\n')

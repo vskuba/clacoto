@@ -2,6 +2,7 @@
 Names that are defined but nobody reads them: dead code as a list.
 
 Search: names defined but never read, dead code as a list, find unused functions and classes
+Documentation: code_dead
 
     PYTHONPATH=.clacoto/core python -m code_.code_dead src
     PYTHONPATH=.clacoto/core python -m code_.code_dead . --private   # private only

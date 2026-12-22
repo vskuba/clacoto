@@ -3,7 +3,7 @@
 > A gate does not ask to remember a rule, it stands in the path: a write, an edit, a deploy, the end
 > of a turn — and is silent while there is nothing to nitpick. Here are the contract, the policy and the gates
 > in full; the checks they call (`tool_instead`, `deploy_precheck`,
-> `frontend_check_rules`) are described at their own modules.
+> `frontend_check`) are described at their own modules.
 
 Two contract pages stand above the gates themselves: [`rule/pattern_hook.md`](../rule/pattern_hook.md) —
 the shape of the hook **module**, one function `<stem>(event) -> dict` plus the `HOOK` card, checked

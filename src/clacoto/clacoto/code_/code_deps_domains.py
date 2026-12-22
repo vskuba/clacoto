@@ -3,6 +3,7 @@ The outward boundary of `code_deps`: the base must not reference a domain packag
 
 Search: domain boundary check, base imports domain package, graduation edge debt,
 cross-domain reference look, domain package reference report.
+Documentation: code_deps
 
 The companion of `code_deps_layers.py` turned outward (`docs/guide/ecosystem.md`): the base
 (core + universal) never reads a domain package, because a domain graduates into an

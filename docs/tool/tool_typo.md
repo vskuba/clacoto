@@ -87,13 +87,13 @@ types (`"`, `'`, `` ` ``) are balanced to its left and there is no sign of an ad
 
 Here the tool is already not about prose but about code: a `*.py` is parsed by a syntax
 tree, and function names and dictionary keys on Cyrillic are shown — what the
-`rule/code.md` §1.2 rule does not tolerate. Unlike grep templates, a tree does not
+`rule/code_latin.md` §1 rule does not tolerate. Unlike grep templates, a tree does not
 guess by layout and catches even mixed names (`test_metadata_строкой`).
 
 A key counts as a key in four records: a dictionary literal (`{'ключ': 1}`), an index
 (`row['ключ']`), and a read by method — `get`, `pop`, `setdefault`.
 
-⚠ A tree does not see SQL and markup — grep templates §1.2 remain for them. The tool
+⚠ A tree does not see SQL and markup — grep templates in `code_latin.md` §1 remain for them. The tool
 does not replace them, but closes the upper half of the same acceptance.
 
 ### ⚠⚠ This is called by the deployment gate — and it has been called only recently

@@ -88,7 +88,7 @@ def _dollar(text: str) -> str:
 
 def _wrap(code: str) -> str:
     """A coroutine body as a coroutine; the same rule as in `project_probe`
-    (`rule/code.md`, §4.2: two copies are not a pattern yet).
+    (`rule/code_structure.md`, §3: two copies are not a pattern yet).
     """
     if 'await ' not in code:
         return code

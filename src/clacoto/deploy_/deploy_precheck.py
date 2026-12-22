@@ -25,7 +25,7 @@ every deploy, and it is needed exactly every time.
 
 | Check         | With                | Why it breaks a deploy                     |
 |---------------|---------------------|--------------------------------------------|
-| `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `rule/code.md` §1.2 rule |
+| `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `rule/code_latin.md` §1 rule |
 | `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/rule/pattern_tool.md`) |
 | `debt`        | `code_lint` (`--full` counts) | a rule whose whole-repo debt **grew** since the base — the ratchet: paying debt is optional, adding it is not |
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
@@ -216,7 +216,7 @@ DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 # (advisory `look` rows about the change itself).
 #
 # ⚠ `cyrillic` belongs to the conventions, not to the universal set: the rule it holds — names
-# in Latin, prose in the human's language (`docs/rule/code.md` §1.2), with the `# cyrillic-key:`
+# in Latin, prose in the human's language (`docs/rule/code_latin.md` §1), with the `# cyrillic-key:`
 # mark for a foreign key — is this ecosystem's, and a repository written in another script is not
 # breaking anything of ours.
 #
@@ -500,7 +500,7 @@ def _check_cyrillic(base: Path, going) -> list[dict]:
     `code_cyrillic` judges **identifiers** — `ast` sees them as nodes. A dict key
     is an ordinary string literal for it and is invisible there: `{'текст': ''}`
     stood in a table parser for years with a green gate. Keys are judged by
-    `tool_typo_cyrillic`, called right here — the §1.2 rule covers names and keys
+    `tool_typo_cyrillic`, called right here — the code_latin.md §1 rule covers names and keys
     alike, and splitting it across two report lines would split attention too.
 
     ⚠ A foreign key (a scenario step name, a protocol field) is marked in code with

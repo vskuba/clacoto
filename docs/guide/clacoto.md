@@ -307,7 +307,7 @@ enumerate everything down to the last function: signatures are looked at in the 
 ### The `clacoto-first` skill
 
 `.clacoto/core/skills/clacoto-first/` — a Claude Code skill: "before writing your own,
-ask `tool_find`". The rule is the same as in `rule/code.md`, but the rule is read when already
+ask `tool_find`". The rule is the same as in `rule/code_reuse.md`, but the rule is read when already
 the rules are open, and the skill fires **at the moment** — when you are about to write a function.
 
 It is connected by symlink, and, unlike the documentation, **not into the project, but into the home** — from there
@@ -358,7 +358,7 @@ machine settings.
 
 ## 4. Naming
 
-The same rule as in all the code (`rule/code.md`, §1): **a public function's name starts
+The same rule as in all the code (`rule/code.md`, §2.2): **a public function's name starts
 with its file's namespace**.
 
 ```
@@ -430,7 +430,7 @@ What requires caution:
 | Font: passport, coverage, subset comparison against the master — the tools live in the extension plugin | `guide/ecosystem.md` |
 | Database schema, migrations; dump and restore | `rule/database.md`, `rule/backup.md` |
 | How to start a new project on this layer | `guide/new_project.md` |
-| Namespace, file splitting, private at the bottom | `rule/code.md` |
+| Namespace, file splitting, private at the bottom | `rule/code.md`, `rule/code_structure.md`, `rule/code_layout.md` |
 | Time storage and display timezone | `rule/datetime.md` |
 | Journal, tracing, "a journal failure does not drop the process" | `rule/observability.md` |
 | LLM providers, priority and fallback | `rule/llm.md` |

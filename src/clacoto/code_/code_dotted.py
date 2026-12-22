@@ -1,6 +1,7 @@
 """The dotted name of an AST node — an attribute chain read as `sys.exit`.
 
 Search: dotted name of an ast node, attribute chain to dotted string, call target name from a syntax tree, resolve a dotted path in an ast, ast function name extraction
+Documentation: code_change
 
 Two tools needed the same walk: core's `code_lint` matches calls against a name
 table, patterns' `deps_py` reads dotted references out of a module. The walk

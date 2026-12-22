@@ -1,8 +1,9 @@
 """Identical bodies named in different words: candidates to become one pattern.
 
 Search: identical bodies named differently, twin functions to merge into one pattern, code duplication by ast shape
+Documentation: code_twin
 
-The rule — `docs/rule/code.md` §4.2: three places doing the same thing — it is not three
+The rule — `docs/rule/code_structure.md` §3: three places doing the same thing — it is not three
 functions but one pattern with a point of difference. The threshold is a named number (the
 rule of three) and does not depend on whether the author "feels it looks similar".
 
@@ -18,10 +19,10 @@ not a quote.
 
 ## ⚠ This is a hint, not a ban
 
-Like groups in §1.1: the output does not have to be empty, a deliberate duplicate lives on
+Like the folder group check in code_folders.md §1: the output does not have to be empty, a deliberate duplicate lives on
 if explained in the docstring. The tool shows **what** matched by tree — whether it is one
 thing or two different (a false generalization costs more than a duplicate) is decided by
-a human, as §4.2 commands.
+a human, as code_structure.md §3 commands.
 """
 import argparse
 import ast
@@ -54,7 +55,7 @@ def code_twin(root: str, min_nodes: int = 5) -> list:
     Args:
         root: a file or a `.py` tree.
         min_nodes: nodes in the body without the docstring, fewer — noise, not a copy
-            (the threshold is inherited from the auto-check of §4.2).
+            (the threshold is inherited from the auto-check of code_structure.md §3).
 
     Returns:
         A list of groups; a group — a list of `{'file', 'line', 'name'}`, definitions
@@ -152,7 +153,7 @@ class _Norm(ast.NodeTransformer):
 
         ⚠ The method did not exist at all — the three `visit_*` above called it from the
         first version, and `code_twin` fell with `AttributeError` on any non-empty body.
-        That is, the "matching bodies" check promised by the rules (§4.2, "Auto-check")
+        That is, the "matching bodies" check promised by the rules (code_structure.md §3, "Auto-check")
         did not work a single time since the moment it was written.
 
         ⚠⚠ A separate table for each kind of name (`names`, `consts`) — not a trifle:
@@ -167,7 +168,7 @@ class _Norm(ast.NodeTransformer):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
-        description='Bodies matched by tree: candidates to become one pattern (§4.2).')
+        description='Bodies matched by tree: candidates to become one pattern (code_structure.md §3).')
     parser.add_argument('root', help='file or tree')
     parser.add_argument('--min', type=int, default=5, help='nodes in the body, fewer — noise')
     args = parser.parse_args()

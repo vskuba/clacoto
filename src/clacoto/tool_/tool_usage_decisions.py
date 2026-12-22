@@ -154,8 +154,8 @@ TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN = 2
 # candidate (and never a shown-but-never-run improve). Matched on the underscore words of the
 # module's short name (so `latest_news` is not mistaken for a `test_` module).
 TOOL_USAGE_DECISIONS_NON_TOOL_WORDS = frozenset({'bench', 'test', 'tests', 'fixture', 'fixtures'})
-# Action verbs (docs/rule/code.md §1): a file name carries only objects, so a suggested name
-# drops these and keeps the object chain. Grounded in the code_rules action examples.
+# Action verbs (docs/rule/code.md §2.1): a file name carries only objects, so a suggested name
+# drops these and keeps the object chain. Grounded in the `code.md` action examples.
 TOOL_USAGE_DECISIONS_ACTION_WORDS = frozenset(
     {'get', 'set', 'copy', 'save', 'write', 'open', 'run', 'check', 'apply', 'up', 'create',
      'send', 'rotate', 'sign', 'make', 'build', 'draw', 'render', 'add', 'remove', 'delete',
@@ -1679,7 +1679,7 @@ def _nearest_tools(query: str, search) -> list:
 def _suggest_name_place(query: str, projects: int) -> dict:
     """A suggested name and place for a new tool, or {} when no valid name can be formed.
 
-    The name follows docs/rule/code.md §1 / docs/rule/naming.md: a file carries only
+    The name follows docs/rule/code.md §2.1 / docs/rule/naming.md: a file carries only
     objects (`object[_object…]`), starts with its folder (namespace) word, and never an
     action verb — actions live in function names. Action words are dropped from the concept
     tokens; the surviving object chain (up to three words) is the name, its first word the

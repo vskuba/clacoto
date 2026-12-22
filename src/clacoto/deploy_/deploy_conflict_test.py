@@ -155,7 +155,7 @@ def test_a_missing_or_unreadable_path_is_quiet(tmp_path):
     assert deploy_conflict_findings(repo, files=['app/gone.py', 'app/../outside.py']) == []
 
 
-# --- Private: below all the public ones (rule/code.md, §3) -----------------------
+# --- Private: below all the public ones (rule/code_layout.md, §1) -----------------------
 
 def _repo(tmp_path: Path, conflicted: bool = False) -> Path:
     """A real repository with one committed file; with the flag, a merge left unresolved.

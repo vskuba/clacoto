@@ -2,6 +2,7 @@
 
 Search: frozen surface guard, extension import check, off-surface clacoto imports,
 private phantom unfrozen, API names coverage, production import stop.
+Documentation: code_eco
 
 The base's plugin-facing surface is two-tier (`docs/guide/ecosystem.md` §4.1): the core — the nested
 `clacoto.clacoto.*` and the core-in-place packages of `code_deps.CODE_DEPS_CORE` — may be crossed
