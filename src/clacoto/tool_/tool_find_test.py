@@ -1162,6 +1162,37 @@ def test_core_and_collection_are_separate_roots(tmp_path, monkeypatch):
     assert sum(1 for base in bases if base['base'] == core.resolve()) == 1
 
 
+def test_monorepo_member_root_replaces_the_installed_collection(tmp_path, monkeypatch):
+    """In a monorepo checkout the member tree is the tools side of the search: the installed
+    copy of the same distribution is not indexed a second time beside it."""
+    checkout = tmp_path / 'mono'
+    core = checkout / 'src' / 'clacoto'
+    _write(core / 'ns_/ns_thing.py', '''
+        def ns_thing(x):
+            """Exactly nothing useful."""
+    ''')
+    _write(checkout / 'clacoto-tools' / 'clacoto_tools' / 'image_/image_probe.py', '''
+        def image_probe(x):
+            """The probe picture."""
+    ''')
+    installed = tmp_path / 'site-packages' / 'clacoto_tools'
+    _write(installed / 'image_/image_probe.py', '''
+        def image_probe(x):
+            """The probe picture."""
+    ''')
+    row = {'name': 'clacoto-tools', 'package': 'clacoto_tools', 'version': '1.2.3',
+           'root': installed.resolve(), 'tag': 'clacoto-tools 1.2.3',
+           'distribution': 'clacoto-tools'}
+    monkeypatch.setattr(roots_module, 'tool_collections', lambda: [row])
+
+    bases, _ = tf_module._roots([], root=checkout)
+    hits = tool_find('probe picture', root=checkout)
+
+    assert installed.resolve() not in [base['base'] for base in bases]
+    probes = [one for one in hits if one['name'] == 'image_probe']
+    assert probes and all('clacoto-tools/clacoto_tools' in one['where'] for one in probes)
+
+
 @pytest.fixture
 def real_tools():
     """Opt in to the installed universal tools for a live query."""

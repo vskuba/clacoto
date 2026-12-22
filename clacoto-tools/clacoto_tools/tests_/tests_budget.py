@@ -1,0 +1,974 @@
+"""What a test run costs: the selection instead of the suite, the slot cap, the worker count.
+
+Search: fast test selection in the sandbox wrapper, machine-wide cap on concurrent full suite
+runs, full-suite slot lock under the run dir, xdist workers from free cores per running slot,
+CLACOTO_TESTS_FULL force the whole suite, tests-budget decision line, set the number of
+full-suite slots, where the slots setting lives, slot wait seconds of a suite run.
+
+A card's command `python -m pytest -q -n 8` runs the WHOLE suite while the change touches a
+dozen files; four such runs at once starve the machine (measured 19.12: 32 xdist workers on 32
+cores, load 71, the host itself left with nothing). The base already answers "which tests
+does this change touch" (the core's `code_.code_deps_tests`, reached through the seam) and
+`deploy_integrate --fast` already runs it — what was missing was the DEFAULT. Both entrances of
+the test sandbox (`tests_sandbox`: the wrapper CLI and the isolation plugin's re-exec of a bare
+pytest) ask this module to plan the run before it spawns:
+
+* a pytest command with NO explicit paths and no person's filter (`-k`, `-m`, `--lf`, …) is the
+  profile's whole-suite command: the plan asks the seam (`tests_seam.tests_seam_select`) for the
+  selection against the repo's default branch and APPENDS the selected test files — the decision
+  line reads `N of M test files selected vs <base>` or `FULL — <reasons>`;
+* a FULL run — forced by the selector (conftest, pytest config, dependencies, the isolation
+  plugin, a hub module, a docs-only nothing-affected answer) or CHOSEN (`--full`,
+  `CLACOTO_TESTS_FULL=1`, or a whole-suite intent the caller states) — takes one of
+  `CLACOTO_TESTS_SLOTS` (default 2) slot locks under the base's run dir
+  (`~/.cache/clacoto/runs/full-suite`): ONE machine-wide pool, because clacoto, the plugins and
+  the shop all run through this sandbox; a waiting run prints that it waits and for whom,
+  and hands the waited seconds to the child (`CLACOTO_TESTS_SLOT_WAIT`) so its `tests.run`
+  event carries `slot_wait_s`;
+* the slot also bounds the xdist width: the command's `-n`/`--numprocesses` is narrowed to at
+  most cores / active full runs, so two concurrent suites never ask for 64 workers on 32 cores;
+  a profile number already smaller (the repo's memory-tuned `-n 8`) stands — the plan cuts,
+  it never widens;
+* a FULL run that names no `--dist` of its own gets `--dist worksteal`: files hand over to
+  workers as they free up instead of pinning each file to one worker (measured −26% wall time
+  of the base suite at -n 8, peak inside the same 3G scope). A command that names its own
+  `--dist` keeps it, and a run that names nothing outside the plan falls to the base conftest's
+  `loadfile` — the fallback stands.
+
+A selected (fast) run takes no slot, keeps its `-n` as given, and marks the child with
+`CLACOTO_TESTS_FAST=1` so the suite's `tests.run` event says honestly it was a selected run.
+Commands with explicit paths, filtered runs, non-pytest commands, runs already inside a sandbox
+(the `CLACOTO_TESTS_SANDBOX` marker — the outer run owns the budget) and trees with no git or no
+seam subscriber pass UNTOUCHED: the wrapper stays an OS sandbox, not a trap.
+`CLACOTO_TESTS_BUDGET_OFF=1` switches the plan off as a whole — the escape hatch for measuring
+the machine or for any run that must not be rewritten.
+
+The slot files follow the layer's lock shape (`clacoto_stats_cache_lock_acquire` is the twin,
+core-side): `O_CREAT|O_EXCL` under a 0700 dir, the record inside names the owner (pid, repo,
+cwd, branch, start), a dead pid's slot is taken over, and so is one older than the stale window
+(a run the check timeout killed). The universal side names no core module (rule 8): the selector
+lives behind the seam the core subscribes to.
+
+The CAP itself is a persisted MACHINE setting (`tests_budget_slots_set`, owner's ask 19.12 — the
+Tests page shows and changes it): the cap is the `tests.slots` setting of the one settings store
+(`~/.config/clacoto/settings.json`, `config_/config_setting.py`); precedence
+`CLACOTO_TESTS_SLOTS` env > the stored setting > the default 2; the setter bounds the value into
+1..cores, writes it atomically and records a `tests.slots.set` journal event (old→new,
+who=dashboard/cli). For one release it also mirrors the cap into the legacy `slots.json` beside
+the slot locks (the `{slots, set_ts, who}` record released plugin copies still read) — the store
+is the only place a new READ asks; the mirror and its writer go one release after the store
+lands (`_tests_budget_slots_mirror`).
+
+    python -m clacoto_tools.tests_.tests_budget            # who holds the full-suite slots now
+    python -m clacoto_tools.tests_.tests_budget slots      # the cap, where it comes from, the holders
+    python -m clacoto_tools.tests_.tests_budget slots 3    # set the cap (clamped to 1..cores)
+    python -m clacoto_tools.tests_.tests_sandbox --full -- pytest -q -n 8   # a chosen full run
+
+Search: which tests this change touches before running them, cap the machine's suite runs.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+from clacoto_tools.config_.config_env import TESTS_SANDBOX_MARKER_ENV
+from clacoto_tools.config_.config_setting import (config_setting_legacy_import, config_setting_migrated,
+                                            config_setting_path, config_setting_set,
+                                            config_setting_state)
+from clacoto_tools.git_.git_ref import git_ref_branch, git_ref_default_branch
+from clacoto_tools.tests_ import tests_seam
+
+# The plan kinds: the run as asked / the whole suite (needs a slot) / the selection appended.
+TESTS_BUDGET_PLAIN = 'plain'
+TESTS_BUDGET_FULL = 'full'
+TESTS_BUDGET_SELECTED = 'selected'
+
+# The word the decision lines carry; one prefix for every line of this module's reporting.
+TESTS_BUDGET_MARK = 'tests-budget'
+
+# The switches (registered in `config_env`): force the suite / switch the plan off / the cap and
+# where it lives. `1` is the on value for the first two, as everywhere in the family.
+TESTS_BUDGET_FULL_ENV = 'CLACOTO_TESTS_FULL'
+TESTS_BUDGET_OFF_ENV = 'CLACOTO_TESTS_BUDGET_OFF'
+TESTS_BUDGET_SLOTS_ENV = 'CLACOTO_TESTS_SLOTS'
+TESTS_BUDGET_SLOT_DIR_ENV = 'CLACOTO_TESTS_SLOT_DIR'
+TESTS_BUDGET_ON_VALUE = '1'
+
+# The wrapper's CLI flag equivalent to the full-env switch.
+TESTS_BUDGET_FULL_FLAG = '--full'
+
+# The xdist dist mode a FULL run gets when it names none: files hand over to workers as they
+# free up (measured −26% wall time over `loadfile` at -n 8, peak inside the same 3G scope).
+TESTS_BUDGET_FULL_DIST = 'worksteal'
+
+# How many concurrent FULL-suite runs one machine allows when nothing says otherwise.
+TESTS_BUDGET_SLOTS = 2
+
+# The slot dir under the base's run dir (`project_run_dir`'s layout, machine-wide by the base's
+# name): every repo that runs through the base sandbox contends here for the same slots.
+TESTS_BUDGET_SLOT_DIR = '~/.cache/clacoto/runs/full-suite'
+
+# A held slot older than this is a killed run's remains — taken over like a dead pid's.
+TESTS_BUDGET_STALE_S = 4 * 3600
+
+# The waiting cadence and the re-announcement period of the holder line.
+TESTS_BUDGET_POLL_S = 15.0
+TESTS_BUDGET_REPEAT_S = 120.0
+
+# How long an unreadable slot file is trusted as a holder that is mid-write (create and record
+# land back to back); older remains of a crashed owner are dropped instead.
+TESTS_BUDGET_CORRUPT_S = 120.0
+
+# The LEGACY home of the cap: `slots.json`, kept beside the slot locks for one release after the
+# settings store (config_/config_setting.py, key `tests.slots`) took over — the store reads it
+# ONCE on first sight (the migration marker in the store remembers), and the setter keeps writing
+# it as a compatibility MIRROR for released plugin copies that still read the old record; a new
+# read asks the store only. The mirror and its writer (`_tests_budget_slots_mirror`) are REMOVED
+# one release after the store lands. Precedence stays the law: the env `CLACOTO_TESTS_SLOTS` >
+# the stored setting > the default 2; the setter bounds the value into 1..cores (the machine's
+# cores, tighter than the row's 1..64) and one `tests.slots.set` event records the change.
+TESTS_BUDGET_SLOTS_FILE = 'slots.json'
+
+# The child-env marker of the slot wait (registered in config_env): the seconds a FULL run spent
+# waiting in `tests_budget_acquire`; the isolation plugin reads it into the tests.run event.
+TESTS_BUDGET_SLOT_WAIT_ENV = 'CLACOTO_TESTS_SLOT_WAIT'
+
+# The child-env marker of a selected run (the registry entry lives in config_env, owner
+# `tests_/tests_isolation.py`, which reads it into the tests.run event).
+TESTS_BUDGET_FAST_ENV = 'CLACOTO_TESTS_FAST'
+
+# The land quarantine: on a FULL run that carries land's trigger the plan appends this filter,
+# so land's suite is the suite minus the `e2e`-marked tests (the marker is registered in
+# `pyproject.toml`). A command that names its own `-m` never reaches it — the bare-suite gate
+# leaves such a command alone — so this filter never merges with a person's expression.
+TESTS_BUDGET_E2E_ARGS = ['-m', 'not e2e']
+
+# The trigger value `deploy_integrate` exports into its check steps for the integration run;
+# the plan reads the env name from `tests_isolation`, the value is deploy_integrate's word.
+TESTS_BUDGET_TRIGGER_INTEGRATE = 'integrate'
+
+# The command words a bare whole-suite run opens with.
+_TESTS_BUDGET_PYTEST_WORDS = ('pytest', 'py.test')
+_TESTS_BUDGET_INTERPRETER_RE = re.compile(r'(^|[\\/])(python|pypy)[\d.]*$')
+
+# Words that may stand right before the command word as pass-through launchers; anything else
+# that is not a flag (`echo pytest`) makes `pytest` an argument, not the run.
+_TESTS_BUDGET_LAUNCHERS = frozenset({'env', 'time', 'exec', 'sudo', 'nohup', 'command'})
+
+# Options that NARROW the run by expression, not by path: the command is already the person's
+# own selection, planning it further would change its meaning — leave the run as typed.
+_TESTS_BUDGET_FILTER_FLAGS = frozenset({
+    '-k', '--keyword', '--keywords', '-m', '-M', '--markers', '--mark',
+    '--lf', '--last-failed', '--nf', '--new-first', '--co', '--collect-only',
+    '--deselect', '--ignore', '--ignore-glob', '--pyargs', '--testmon'})
+
+# Options that carry their value in the NEXT token: that token is a value, not a test path.
+# An unknown option followed by a bare token counts as a path too — the conservative side.
+_TESTS_BUDGET_VALUE_FLAGS = frozenset({
+    '-p', '--plugin', '-n', '--numprocesses', '--dist', '-r', '-o', '--override-ini',
+    '--tb', '--capture', '--assert', '--color', '--maxfail', '--timeout',
+    '-W', '--pythonwarnings', '--junitxml', '--rootdir', '--basetemp', '-c',
+    '--config-file', '--result-log', '--distmode'})
+
+
+def tests_budget_pytest_span(command) -> int:
+    """Where pytest starts inside the argv: the index of the `pytest` word, -1 when it does not run.
+
+    Search: detect a pytest command in argv, find the pytest word under systemd-run or python -m.
+
+    A profile command carries launchers before the tool (`systemd-run --user --scope ... python
+    -m pytest -q`); what matters is the pytest INVOCATION: the word `pytest`/`py.test` standing
+    as a command (bare, or after an interpreter's `-m`), not a plugin value (`-p pytest-cov`)
+    and not a substring of a longer word.
+    """
+    for i, tok in enumerate(command):
+        word = str(tok).rsplit('/', 1)[-1]
+        if word not in _TESTS_BUDGET_PYTEST_WORDS:
+            continue
+        if i and str(command[i - 1]) == '-m':
+            exe = str(command[i - 2]) if i >= 2 else ''
+            if _TESTS_BUDGET_INTERPRETER_RE.search(exe):
+                return i
+            continue
+        if not i:
+            return i                         # the argv opens with pytest itself
+        prev = str(command[i - 1])
+        if prev.startswith('-') or prev not in _TESTS_BUDGET_LAUNCHERS:
+            continue                         # an option's value or a word's argument, not a run
+        return i
+    return -1
+
+
+def tests_budget_bare_suite(command, span) -> bool:
+    """Whether the pytest span runs the whole suite: no path arguments, no person's filter.
+
+    Search: is this the profile full pytest run, distinguish a bare pytest from a path run.
+
+    Anything positional (a file, a directory, a `file::test` id) means the caller already said
+    WHAT to run — the plan must keep such a command byte for byte. The narrowing options
+    (`-k`, `-m`, `--lf`, …) say the same in another channel: the person chose a subset of the
+    whole collection, adding paths would shrink it below what was typed. An option not in the
+    known tables counts against the run: a stray token could be a path, a stray value could be
+    an unknown option's — the conservative answer is "leave it as asked".
+    """
+    expect_value = False
+    for tok in [str(one) for one in command[span + 1:]]:
+        if expect_value:
+            if tok.startswith('-'):
+                return False                   # a flag stands where the value should be
+            expect_value = False
+            continue
+        if not tok.startswith('-'):
+            return False                       # a positional: an explicit path (or a stray value)
+        name = tok.split('=', 1)[0]
+        if name in _TESTS_BUDGET_FILTER_FLAGS:
+            return False
+        if '=' not in tok and tok in _TESTS_BUDGET_VALUE_FLAGS:
+            expect_value = True
+    return not expect_value                    # a dangling value-taking option is not our shape
+
+
+def tests_budget_plan(command, cwd='', env=None, full=False) -> dict:
+    """Decide what this command costs: the plan (kind, new command, lines, fast marker).
+
+    Search: plan a sandbox test run, fast selection vs full suite decision, budget off switch.
+
+    Pure with respect to the machine: no slot is taken and nothing is printed here — the caller
+    (`tests_budget_execute`) prints the lines and holds the slot across the run. The order of
+    gates is the escape hatch's: `CLACOTO_TESTS_BUDGET_OFF=1` first, then the sandbox marker (an
+    inner run does not double-plan), then the shape of the command.
+
+    Args:
+        command: the argv to run (the wrapper's `--` tail, or pytest's own args re-built).
+        cwd: the tree under test; empty — the process's current directory.
+        env: the environment to read; empty — `os.environ`.
+        full: the CLI `--full` flag (choosing the suite even when a selection exists).
+
+    Returns:
+        dict: `{'kind', 'command', 'lines', 'fast', 'reason'}` — `kind` is `plain` (untouched),
+        `full` (the whole suite: slot and worker rewrite apply) or `selected` (paths appended);
+        `lines` are the decision lines to print before the run; `fast` marks a selected run.
+    """
+    env = os.environ if env is None else env
+    out = {'kind': TESTS_BUDGET_PLAIN, 'command': [str(one) for one in command],
+           'lines': [], 'fast': False, 'reason': ''}
+    if env.get(TESTS_BUDGET_OFF_ENV) == TESTS_BUDGET_ON_VALUE:
+        return out
+    if env.get(TESTS_SANDBOX_MARKER_ENV):
+        return out                             # inside a sandbox: the outer run owns the budget
+    span = tests_budget_pytest_span(command)
+    if span < 0 or not tests_budget_bare_suite(command, span):
+        return out
+    if full or env.get(TESTS_BUDGET_FULL_ENV) == TESTS_BUDGET_ON_VALUE:
+        why = TESTS_BUDGET_FULL_FLAG if full else f'{TESTS_BUDGET_FULL_ENV}=1'
+        out.update(kind=TESTS_BUDGET_FULL, reason=f'full suite chosen ({why})')
+        out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL — {out["reason"]}')
+        _tests_budget_e2e_quarantine(out, env)
+        return out
+    decision = _tests_budget_select(cwd or os.getcwd())
+    if not decision:
+        return out
+    if decision.get('full'):
+        reasons = [str(one) for one in decision.get('reasons') or []]
+        out.update(kind=TESTS_BUDGET_FULL, reason='; '.join(reasons) or 'the selector forced it')
+        out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL ({len(reasons)} reason(s)) — '
+                            + '; '.join(reasons))
+        _tests_budget_e2e_quarantine(out, env)
+        return out
+    tests = [str(one) for one in decision.get('tests') or []]
+    if not tests:
+        out.update(kind=TESTS_BUDGET_FULL,
+                   reason='the selection found no affected test files — the suite runs as asked')
+        out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL — {out["reason"]}')
+        _tests_budget_e2e_quarantine(out, env)
+        return out
+    total = int(decision.get('test_files') or 0)
+    changed = len(decision.get('changed') or [])
+    base = str(decision.get('base') or '')
+    out.update(kind=TESTS_BUDGET_SELECTED, fast=True,
+               command=[str(one) for one in command] + tests)
+    of = f' of {total}' if total else ''
+    out['lines'].append(f'{TESTS_BUDGET_MARK}: {len(tests)}{of} test files selected vs '
+                        f'{base or "the working tree"} ({changed} changed file(s)) — '
+                        f'no full-suite slot taken')
+    return out
+
+
+def tests_budget_execute(command, run, cwd='', env=None, full=False, out=None) -> int:
+    """Plan the command, hold the slot across `run(argv, env)`, release after; the wrapper's body.
+
+    Search: run the test command with its budget applied, slot around the sandboxed run.
+
+    `tests_sandbox` calls this from both entrances. A FULL run waits for a slot (the wait and
+    the holders are printed), then gets its `-n` rewritten to cores / active runs; the marker
+    for a selected run (`CLACOTO_TESTS_FAST=1`) is set in the child environment, never in the
+    caller's. Slot troubles never stop the run: an unwritable slot dir runs the suite
+    unscheduled with a note — the cap is a courtesy, a locked-out machine is a bug.
+
+    Args:
+        command: the argv to run.
+        run: `run(argv, env)` — spawns the command and returns its exit code.
+        cwd: the tree under test.
+        env: the environment to read and extend; empty — `os.environ`.
+        full: the CLI `--full` flag.
+        out: the stream for the plan's lines; empty — stdout.
+
+    Returns:
+        int: the command's exit code.
+    """
+    env_map = dict(os.environ if env is None else env)
+    plan = tests_budget_plan(command, cwd=cwd, env=env_map, full=full)
+    stream = out if out is not None else sys.stdout
+    for line in plan['lines']:
+        print(line, file=stream, flush=True)
+    child = dict(env_map)
+    if plan['fast']:
+        child[TESTS_BUDGET_FAST_ENV] = TESTS_BUDGET_ON_VALUE
+    argv = plan['command']
+    slot = None
+    if plan['kind'] == TESTS_BUDGET_FULL:
+        # The dist shape of a full run stands on its own, slot or no slot: worksteal unless the
+        # command already names a dist of its own.
+        argv = tests_budget_dist_apply(argv)
+        slot = tests_budget_acquire(cwd=cwd, env=env_map, out=stream)
+        if slot:
+            active = max(1, int(slot.get('active') or 1))
+            width = tests_budget_workers(active)
+            argv = tests_budget_workers_apply(argv, width)
+            waited = float(slot.get('waited') or 0)
+            if waited > 0:
+                child[TESTS_BUDGET_SLOT_WAIT_ENV] = f'{waited:.1f}'
+            print(f'{TESTS_BUDGET_MARK}: full-suite slot {slot["index"]} of {slot["count"]} — '
+                  f'{active} run(s) active, -n ≤ {width} ({tests_budget_cores()} cores '
+                  f'/ {active} run(s))'
+                  + (f', waited {waited:.0f} s for the slot' if waited > 0 else ''),
+                  file=stream, flush=True)
+    try:
+        return run(argv, child)
+    finally:
+        tests_budget_release(slot)
+
+
+def tests_budget_slot_dir(env=None) -> str:
+    """The directory of the full-suite slot locks: the env override, else under the base run dir.
+
+    Search: where the full-suite slot locks live, the slot dir default.
+
+    Returns:
+        str: the absolute dir; it may not exist yet — the acquirer creates it (0700).
+    """
+    env = os.environ if env is None else env
+    raw = env.get(TESTS_BUDGET_SLOT_DIR_ENV) or TESTS_BUDGET_SLOT_DIR
+    return os.path.abspath(os.path.expanduser(raw))
+
+
+def tests_budget_slots_path(env=None) -> str:
+    """The LEGACY setting file: `slots.json`, kept beside the slot locks for one release.
+
+    Search: where the slots setting file lives, full-suite slots.json path, legacy slots file.
+
+    The settings store (`tests.slots`) owns the cap now; this locator stays for the one-time
+    import and for the one-release compatibility mirror the setter writes
+    (`_tests_budget_slots_mirror`) — a released plugin copy still reads that record. The dir is
+    the one `tests_budget_slot_dir` answers (env `CLACOTO_TESTS_SLOT_DIR` included), so a scratch
+    dir redirects the locks and the legacy file together.
+    """
+    return os.path.join(tests_budget_slot_dir(env), TESTS_BUDGET_SLOTS_FILE)
+
+
+def tests_budget_slots_state(env=None) -> dict:
+    """The cap as it stands for this machine, and where it comes from.
+
+    Search: effective full-suite slot cap and its source, slots env vs setting vs default.
+
+    Returns:
+        dict: `{'count', 'source', 'env_raw', 'stored', 'cores', 'dir', 'path'}` — `source` is
+        `env` (CLACOTO_TESTS_SLOTS shadows everything), `setting` (the stored setting) or
+        `default`; `env_raw`/`stored` are the raw values or None, `cores` bounds what the setter
+        may store, `path` names the settings store file the cap lives in now.
+    """
+    env = os.environ if env is None else env
+    row = _tests_budget_slots_row(env)
+    cores = tests_budget_cores()
+    stored = row['stored']
+    stored = min(max(1, stored), max(1, cores)) \
+        if isinstance(stored, int) and stored >= 1 else None
+    try:
+        env_raw = int(str(row['env_raw']).strip())            # the old shape: a number, else raw
+    except (TypeError, ValueError):
+        env_raw = row['env_raw']                              # present but not a number, or None
+    home = {'cores': cores, 'dir': tests_budget_slot_dir(env), 'path': str(config_setting_path()),
+            'stored': stored, 'env_raw': env_raw}
+    if isinstance(env_raw, int) and env_raw >= 1:
+        return {'count': env_raw, 'source': 'env', **home}
+    if stored:
+        return {'count': stored, 'source': 'setting', **home}
+    return {'count': max(1, TESTS_BUDGET_SLOTS), 'source': 'default', **home}
+
+
+def tests_budget_slots_set(n, who: str = '', journal_path: str = '', env=None) -> dict:
+    """Persist the machine-wide cap on concurrent FULL-suite runs; the answer names what happened.
+
+    Search: set the full-suite slots number, persist slots cap, tests.slots.set journal event slots.
+
+    The cap lands in the settings store (key `tests.slots`, `config_/config_setting.py`): the
+    bounds there are 1..64, the machine's cores bound it tighter (1..cores — a value outside is
+    clamped, the answer says so), and one `tests.slots.set` event (`old`→`new`, `who` =
+    dashboard/cli) records the move through the tests seam — the store write is atomic and
+    locked, a journal that cannot be written never cancels the setting. The env
+    `CLACOTO_TESTS_SLOTS` keeps precedence: a stored setting under an env override lands but
+    stays shadowed — the answer names it (`shadowed`) so the caller (the Tests page) can say so
+    honestly.
+
+    While the store is the only place a read asks (`tests_budget_slots_state`), the setter also
+    writes the LEGACY `slots.json` mirror (`_tests_budget_slots_mirror`, `{slots, set_ts, who}`
+    beside the slot locks): released plugin copies still read that record in their own dependent
+    tests, so the mirror stays for ONE RELEASE and is removed together with its writer then. The
+    mirror is written best-effort after the store landed — a legacy write that fails never
+    reports the stored change as lost.
+
+    Args:
+        n: the requested number of slots (an int or its string spelling).
+        who: who asked — `dashboard` / `cli`; empty — `cli` (the module's own entrance).
+        journal_path: the journal file for the event; empty — the default layout.
+        env: the environment to read the override from; empty — `os.environ`.
+
+    Returns:
+        dict: `{ok, message, path, old, new, stored, who, shadowed}` — `old`/`new` are the
+        EFFECTIVE caps before and after, `path` names the settings store file; a non-number
+        answers `{ok: False, message}` without touching anything.
+    """
+    env = os.environ if env is None else env
+    before = tests_budget_slots_state(env)
+    who = str(who or 'cli')
+    try:
+        asked = int(str(n).strip())
+    except (TypeError, ValueError):
+        return {'ok': False, 'path': before['path'], 'old': before['count'],
+                'new': before['count'], 'who': who, 'shadowed': before['source'] == 'env',
+                'message': f'not a number of slots: {n!r}'}
+    value = min(max(1, asked), max(1, before['cores']))       # the machine bounds the row
+    answer = config_setting_set({'tests.slots': value}, who=who, env=env)
+    if not answer['ok']:
+        return {'ok': False, 'path': before['path'], 'old': before['count'],
+                'new': before['count'], 'who': who, 'shadowed': before['source'] == 'env',
+                'message': str(answer['errors'].get('tests.slots')
+                               or 'the settings store refused the change')}
+    config_setting_legacy_import('tests.slots', None)   # the store owns the cap now: the marker
+    # stands, so the legacy mirror below is never imported back after a reset
+    os.makedirs(tests_budget_slot_dir(env), mode=0o700, exist_ok=True)  # the cap file lived beside
+    # the slot locks — setting the cap keeps the pool directory standing, as the setter always did
+    _tests_budget_slots_mirror(env, value, who)        # ONE-RELEASE legacy mirror for old readers
+    after = tests_budget_slots_state(env)
+    if answer['changed']:                                   # one event per real change
+        _tests_budget_slots_journal(before, after, value, asked, who, journal_path)
+    note = '' if value == asked else f' (clamped to {value}: the bounds are 1..{before["cores"]} cores)'
+    if after['source'] == 'env':
+        note += (f' — CLACOTO_TESTS_SLOTS={after["env_raw"]} still outranks the stored setting'
+                 ' and is in force until it is cleared')
+    return {'ok': True, 'path': after['path'], 'old': before['count'], 'new': after['count'],
+            'stored': value, 'who': who, 'shadowed': after['source'] == 'env',
+            'message': f'the machine-wide full-suite slot cap is stored as {value}{note}'}
+
+
+def tests_budget_slot_count(env=None) -> int:
+    """How many full-suite runs a machine allows at once: env > the stored setting > default.
+
+    Search: how many full suite runs at once, slot cap override from the environment,
+    persisted slots setting precedence.
+    """
+    env = os.environ if env is None else env
+    return tests_budget_slots_state(env)['count']
+
+
+def tests_budget_holders(env=None, now=None) -> list:
+    """The live slot holders: `[{'index', 'record', 'age'}]`, oldest first; dead owners skipped.
+
+    Search: who holds the full-suite slots, list the running suite owners.
+
+    The walk covers every `full-*.json` in the slot dir — not only the current pool — so a holder
+    left over from a bigger cap (the cap was lowered while its run was live) still shows up.
+    """
+    env = os.environ if env is None else env
+    now = float(now if now is not None else time.time())
+    folder = tests_budget_slot_dir(env)
+    paths = {idx: path for idx, path in _tests_budget_slot_paths(
+        folder, tests_budget_slot_count(env))}
+    try:
+        for spot in Path(folder).glob('full-*.json'):
+            m = re.fullmatch(r'full-(\d+)\.json', spot.name)
+            if m:
+                paths.setdefault(int(m.group(1)), spot)
+    except OSError:
+        pass                                   # no dir yet: nothing is held
+    out = []
+    for idx, path in sorted(paths.items()):
+        rec = _tests_budget_slot_read(path, now)
+        if rec is not None:
+            out.append({'index': idx, 'record': rec, 'age': now - float(rec.get('started') or 0)})
+    return sorted(out, key=lambda one: one['age'], reverse=True)
+
+
+def tests_budget_acquire(cwd='', env=None, out=None, sleep=None, deadline=None) -> dict:
+    """Take one full-suite slot, waiting (and saying so) when every slot is held; None on trouble.
+
+    Search: acquire a full-suite slot lock, wait for a free suite slot and say for whom.
+
+    `O_CREAT|O_EXCL` per slot file, the record inside naming the owner (pid, repo, cwd, branch,
+    start, why). A fresh lock owned by another is left alone; a dead pid's or one older than the
+    stale window is dropped and retaken — the run that left it is gone. When every slot stands
+    held, the wait is announced once with its holders and repeated on the announcement period,
+    then the poll resumes. `deadline` bounds the wait for tests; None means "until a slot frees".
+
+    Args:
+        cwd: the tree whose run takes the slot (names the holder).
+        env: the environment carrying the dir/count overrides; empty — `os.environ`.
+        out: the stream the wait lines print to.
+        sleep: a `time.sleep` replacement (tests stand in their own clock).
+        deadline: seconds to wait before answering None; None — wait forever.
+
+    Returns:
+        dict or None: `{'path', 'index', 'count', 'active', 'waited'}` for the held slot — `waited`
+        is the seconds spent in the loop — or None when the wait ended on the deadline or the slot
+        dir is unwritable (the caller then runs unscheduled — the cap never holds a machine
+        hostage).
+    """
+    env = os.environ if env is None else env
+    out = out if out is not None else sys.stderr
+    nap = sleep if sleep is not None else time.sleep
+    folder = tests_budget_slot_dir(env)
+    count = tests_budget_slot_count(env)
+    label = Path(str(cwd or os.getcwd())).name or 'repo'
+    branch = _tests_budget_branch(cwd or os.getcwd())
+    started = time.monotonic()
+    announced = last_note = 0.0
+    while True:
+        now = time.time()
+        paths = _tests_budget_slot_paths(folder, count)
+        holders, dropped = [], False
+        for idx, path in paths:
+            try:
+                os.makedirs(folder, mode=0o700, exist_ok=True)
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                rec = _tests_budget_slot_read(path, now)
+                if rec is None:
+                    try:
+                        path.unlink(missing_ok=True)
+                        dropped = True
+                    except OSError:
+                        pass
+                    continue
+                holders.append((idx, rec))
+                continue
+            except OSError as err:
+                print(f'{TESTS_BUDGET_MARK}: the slot dir {folder} is unwritable ({err}) — '
+                      f'the full-suite cap does not apply to this run', file=out, flush=True)
+                return None
+            with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+                json.dump({'pid': os.getpid(), 'repo': label, 'cwd': str(cwd or os.getcwd()),
+                           'branch': branch, 'started': now}, handle)
+            return {'path': str(path), 'index': idx, 'count': count, 'active': len(holders) + 1,
+                    'waited': round(time.monotonic() - started, 1)}
+        if dropped:
+            continue                           # a dead owner's slot just freed — retry at once
+        if deadline is not None and time.monotonic() - started >= deadline:
+            return None
+        if not announced:
+            announced = 1.0
+            last_note = time.monotonic()
+            print(f'{TESTS_BUDGET_MARK}: waiting for a full-suite slot — '
+                  f'{len(holders)} of {count} held: {_tests_budget_holders_line(holders)}',
+                  file=out, flush=True)
+        elif time.monotonic() - last_note >= TESTS_BUDGET_REPEAT_S:
+            last_note = time.monotonic()
+            print(f'{TESTS_BUDGET_MARK}: still waiting — '
+                  f'{len(holders)} of {count} held: {_tests_budget_holders_line(holders)}',
+                  file=out, flush=True)
+        nap(TESTS_BUDGET_POLL_S)
+
+
+def tests_budget_release(slot) -> None:
+    """Give the slot back when this process owns it; failure-soft, a foreign lock stays.
+
+    Search: release the full-suite slot, remove own slot lock only.
+    """
+    if not slot:
+        return
+    path = Path(str(slot.get('path') or ''))
+    if not path.is_file():
+        return
+    rec = _tests_budget_slot_raw(path)
+    if rec is not None and int(rec.get('pid') or -1) != os.getpid():
+        return                                 # another run took this file meanwhile
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass                                   # it will go stale; nothing to escalate
+
+
+def tests_budget_cores() -> int:
+    """The cores a run may spread over: the affinity mask, else the machine's count, else 1.
+
+    Search: free cores for xdist workers, sched_getaffinity cpu count fallback.
+    """
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        return max(1, os.cpu_count() or 1)
+
+
+def tests_budget_workers(active: int) -> int:
+    """The xdist width for a full run: cores divided by the full runs active now (at least 1).
+
+    Search: derive pytest xdist workers from free cores and running slots.
+
+    Args:
+        active: how many FULL-suite runs hold a slot right now (this one included).
+
+    Returns:
+        int: workers for one run, so N runs together never exceed the cores.
+    """
+    return max(1, tests_budget_cores() // max(1, int(active or 1)))
+
+
+def tests_budget_dist_apply(command) -> list:
+    """Name `--dist worksteal` on a full run that does not name a dist of its own.
+
+    Search: full-suite xdist dist mode, worksteal for whole-suite runs.
+
+    A full suite hands files to workers as they free up (`worksteal`) instead of pinning each
+    file to one worker (`loadfile`, xdist's default and the base conftest's forcing): the
+    measured wall time of the base suite at -n 8 fell by a quarter, the memory peak stayed
+    inside the same 3G scope. A command that names its own `--dist` keeps it — the repository's
+    own choice stands, `loadfile` among them. The naming stands only when a worker count is
+    asked: a serial full run has no workers to distribute, and a bare pytest without xdist
+    would not know the flag at all.
+    """
+    argv = [str(one) for one in command]
+    span = tests_budget_pytest_span(argv)
+    if span < 0:
+        return argv
+    workers_named = False
+    for tok in argv[span + 1:]:
+        tok = str(tok)
+        if tok.split('=', 1)[0] == '--dist':
+            return argv
+        if (tok in ('-n', '--numprocesses')
+                or (tok.startswith('-n') and len(tok) > 2 and not tok.startswith('--'))
+                or tok.startswith('--numprocesses=')):
+            workers_named = True
+    if not workers_named:
+        return argv
+    argv.insert(span + 1, '--dist')
+    argv.insert(span + 2, TESTS_BUDGET_FULL_DIST)
+    return argv
+
+
+def tests_budget_workers_apply(command, workers: int) -> list:
+    """Narrow the pytest span's `-n`/`--numprocesses` to `workers`; a smaller asked number stands.
+
+    Search: rewrite xdist -n value in argv, numprocesses attached or separate form, cap auto.
+
+    The plan caps the parallel, it does not invent or widen it: a run without `-n` stays serial,
+    and a profile number already below the derived one stays — it is the repository's own
+    memory-tuned ceiling (the clacoto suite fits its 3G scope at `-n 8`; doubling workers would
+    not). An `auto`-like request carries no number to respect and takes the derived width.
+    All four spellings (`-n 8`, `-n8`, `--numprocesses 8`, `--numprocesses=auto`) fold in; only
+    the first occurrence is the worker count.
+    """
+    argv = [str(one) for one in command]
+    span = tests_budget_pytest_span(argv)
+    if span < 0:
+        return argv
+    for i in range(span + 1, len(argv)):
+        tok = argv[i]
+        if tok in ('-n', '--numprocesses') and i + 1 < len(argv):
+            argv[i + 1] = _tests_budget_narrow(argv[i + 1], workers)
+            return argv
+        if tok.startswith('-n') and len(tok) > 2 and not tok.startswith('--'):
+            argv[i] = '-n' + _tests_budget_narrow(tok[2:], workers)
+            return argv
+        if tok.startswith('--numprocesses='):
+            argv[i] = '--numprocesses=' + _tests_budget_narrow(tok.split('=', 1)[1], workers)
+            return argv
+    return argv
+
+
+def tests_budget_summary(env=None) -> str:
+    """One line answering 'what does the machine allow, where from, and who stands in it' (the CLI body).
+
+    Search: show full-suite slot holders, tests budget status line, slots cap source.
+    """
+    env = os.environ if env is None else env
+    state = tests_budget_slots_state(env)
+    holders = tests_budget_holders(env)
+    pool = (f'{state["count"]} slot(s) at {state["dir"]} '
+            f'(from {state["source"]}; bounds 1..{state["cores"]} cores)')
+    if not holders:
+        return f'{TESTS_BUDGET_MARK}: the machine is quiet — {pool}'
+    return f'{TESTS_BUDGET_MARK}: {pool} — ' + _tests_budget_holders_line(
+        [(one['index'], one['record']) for one in holders])
+
+
+def _tests_budget_select(cwd):
+    """The seam's selection for this tree against its default branch; None when nothing answers.
+
+    Search: which tests the change touches via the seam, default branch of the tree under test.
+
+    No git, no default branch, no subscriber or a subscriber that fails — the tree cannot be
+    judged, so the run is left exactly as asked (a full suite someone already typed, outside
+    the slot pool). Judging a run the caller never chose to schedule is not this module's right.
+    """
+    try:
+        base = git_ref_default_branch(cwd)
+    except (RuntimeError, OSError):
+        return None
+    try:
+        decision = tests_seam.tests_seam_select(cwd, base)
+    except Exception:                               # noqa: BLE001 — a broken seam is no answer
+        return None
+    if not isinstance(decision, dict) or 'tests' not in decision:
+        return None
+    decision.setdefault('base', base)
+    return decision or None
+
+
+def _tests_budget_branch(cwd) -> str:
+    """The checkout's current branch for a slot record — what card runs hold the pool; '' on trouble.
+
+    Search: branch of the repo holding a suite slot, slot record card name.
+
+    A detached HEAD, no git or a git that will not answer leaves the field empty: the record still
+    names the repo and the cwd, which is the worktree the DSH card lives in. Failure-soft: the
+    branch is a label on the lock, never a reason to skip taking it.
+    """
+    try:
+        return git_ref_branch(str(cwd or os.getcwd())) or ''
+    except (RuntimeError, OSError):
+        return ''
+
+
+def _tests_budget_slots_migrate(env=None) -> None:
+    """Bring the old `slots.json` cap into the settings store — the §5 migration, once.
+
+    Search: slots.json migration into the settings store, one-time import of the slots cap.
+
+    The store's marker says whether the file was already consulted; a missing file marks nothing
+    (a rolled-back build may leave a fresh one — the next read tries again), a junk file marks
+    without landing. A machine that already set the cap online keeps its answer.
+    """
+    env = os.environ if env is None else env
+    if config_setting_migrated('tests.slots'):
+        return
+    path = Path(tests_budget_slots_path(env))
+    if not path.exists():
+        return
+    try:
+        got = int(json.loads(path.read_text(encoding='utf-8')).get('slots'))
+    except (OSError, ValueError, TypeError, AttributeError):
+        got = None
+    config_setting_legacy_import('tests.slots', max(1, got) if got else None)
+
+
+def _tests_budget_slots_row(env=None) -> dict:
+    """The store row of the cap, with the one-time import of the legacy file behind it.
+
+    Search: slots cap settings store row, tests.slots row state.
+    """
+    env = os.environ if env is None else env
+    _tests_budget_slots_migrate(env)
+    return config_setting_state(('tests.slots',), env=env)['rows']['tests.slots']
+
+
+def _tests_budget_slots_stored(env=None):
+    """The stored cap as an int; None when nothing is stored or the stored value is unusable.
+
+    Search: read the stored slots setting, settings store tests.slots stored value.
+
+    A value outside 1..cores (a bigger cap stored when the machine had more cores) is clamped,
+    not dropped — the setting says what the owner asked for; the cores bound says what today's
+    machine can honour.
+    """
+    env = os.environ if env is None else env
+    got = _tests_budget_slots_row(env)['stored']
+    if not isinstance(got, int) or got < 1:
+        return None
+    return min(got, max(1, tests_budget_cores()))
+
+
+def _tests_budget_slots_mirror(env, value, who) -> None:
+    """Write the LEGACY `slots.json` mirror beside the slot locks — ONE RELEASE, for old readers.
+
+    Search: legacy slots.json mirror write, slots cap file for old plugin copies, compatibility
+    mirror of the stored cap.
+
+    The settings store (`tests.slots`, `config_/config_setting.py`) owns the cap and is the only
+    place a read asks; this mirror keeps the record shape released dashboard plugin copies still
+    read in their own dependent tests (`{'slots', 'set_ts', 'who'}`, atomic, 0600, in a 0700
+    dir). REMOVAL: delete this helper and its call in `tests_budget_slots_set` one release after
+    the store lands — nothing in the base reads the file back (the store's migration marker
+    stands, so a reset keeps the default). Best-effort: the store already holds the cap, a
+    mirror that cannot be written is history, not a failed setting.
+    """
+    from clacoto_tools.file_.file_write_atomic import file_write_atomic  # noqa: PLC0415 — the shared writer
+    path = tests_budget_slots_path(env)
+    raw = {'slots': value, 'set_ts': round(time.time(), 3), 'who': who}
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        file_write_atomic(path, json.dumps(raw) + '\n')
+        os.chmod(path, 0o600)
+    except OSError:
+        pass                            # history, not a gate — the store already holds the cap
+
+
+def _tests_budget_slots_journal(before, after, value, asked, who, journal_path) -> None:
+    """One `tests.slots.set` event for a stored cap: old→new effective, requested, who.
+
+    Search: tests.slots.set journal event slots, journal slot cap change old new who.
+
+    The write goes through the seam (rule 8 — the universal side names no core module): the core
+    subscriber journals it, honoring the off switch, the pytest guard and the live target. The
+    kind is the slots doorway's own legacy `tests.slots.set` (the store's settings facade writes
+    `setting.set`; the journal merges both kinds in the change log) — kept for ONE RELEASE so
+    released dashboard plugin copies see the event they assert in their dependent suite. The
+    payload keeps the slots fields (requested, stored, source, env_raw, shadowed). A missing
+    subscriber or a journal that cannot be written never cancels the setting. `journal_path`,
+    when given, is the explicit target (tests).
+    """
+    try:
+        tests_seam.tests_seam_emit('tests.slots.set',
+                                   {'repo': 'clacoto', 'old': before['count'],
+                                    'new': after['count'], 'requested': asked,
+                                    'stored': value, 'who': who, 'source': after['source'],
+                                    'env_raw': after['env_raw'],
+                                    'shadowed': after['source'] == 'env'},
+                                   {'home': str(Path.home()), 'cwd': os.getcwd(),
+                                    'journal': str(journal_path or '')})
+    except Exception:                               # noqa: BLE001 — history, not a gate
+        pass
+
+
+def _tests_budget_narrow(asked, workers: int) -> str:
+    """The worker count for a run: the asked number when it is already smaller, else derived."""
+    try:
+        return str(min(int(asked), max(1, int(workers))))
+    except ValueError:
+        return str(max(1, int(workers)))       # `auto` and friends: no number to respect
+
+
+def _tests_budget_slot_paths(folder, count) -> list:
+    """`[(index, path)]` for the pool of `count` slots under `folder`."""
+    return [(i, Path(folder) / f'full-{i}.json') for i in range(1, max(1, int(count)) + 1)]
+
+
+def _tests_budget_slot_raw(path: Path):
+    """A slot file's record; None when it cannot be read or parsed."""
+    try:
+        rec = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return rec if isinstance(rec, dict) else None
+
+
+def _tests_budget_slot_read(path: Path, now: float):
+    """A slot's record when the holder is alive and young; None when the slot is freeable.
+
+    Search: is a suite slot stale, dead pid slot takeover, half-written lock grace.
+
+    A pid that no longer answers is a killed run's remains; a holder older than the stale window
+    is a run the check timeout left behind even if its pid was reused. An unreadable file that
+    just appeared is trusted for a short grace (the owner is mid-write), an old one dropped.
+    """
+    rec = _tests_budget_slot_raw(path)
+    if rec is None:
+        try:
+            age = now - path.stat().st_mtime
+        except OSError:
+            return None                        # the file vanished between the looks: free
+        if age <= TESTS_BUDGET_CORRUPT_S:
+            return {'pid': 0, 'repo': path.stem, 'started': now - age}
+        return None                            # an unreadable old remains — freeable
+    if now - float(rec.get('started') or 0) > TESTS_BUDGET_STALE_S:
+        return None
+    return rec if _tests_budget_pid_alive(int(rec.get('pid') or 0)) else None
+
+
+def _tests_budget_pid_alive(pid: int) -> bool:
+    """Whether this machine still runs `pid`; a permission refusal counts as alive (another uid)."""
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _tests_budget_holders_line(holders) -> str:
+    """The holders in words: `repo (pid N, M min)`, comma-joined — the 'for whom' of the wait."""
+    bits = []
+    for _idx, rec in holders:
+        age = max(0, int(time.time() - float(rec.get('started') or time.time())))
+        bits.append(f'{rec.get("repo") or "?"} (pid {rec.get("pid") or "?"}, '
+                    f'{age // 60} min)')
+    return ', '.join(bits) if bits else 'no live holder at the last look'
+
+
+def _tests_budget_e2e_quarantine(out: dict, env: dict) -> None:
+    """Land's FULL plan learns to skip the `e2e` tests; every other plan is untouched.
+
+    Search: land deselects e2e tests, where the -m not e2e comes from, e2e quarantine.
+
+    The gate is the trigger `deploy_integrate` exports into its check steps, so the same
+    `--full` run means two things: land's is the suite minus the end-to-end ones (real
+    packaging, the live smoke, real git subprocesses — minutes of CPU the `smoke` step and
+    the full runs outside land already pay), any other — a card's, a person's, the nightly —
+    is the whole suite, e2e included. The one documented way to run everything stays the
+    suite outside land; nothing extra to remember. A command with its own `-m` never comes
+    here — the bare-suite gate left it plain — so this filter never merges with a person's.
+    """
+    from clacoto_tools.tests_.tests_isolation import TESTS_RUN_TRIGGER_ENV  # noqa: PLC0415 — late: isolation loads the sandbox that loads this module
+    if out['kind'] != TESTS_BUDGET_FULL:
+        return
+    if env.get(TESTS_RUN_TRIGGER_ENV) != TESTS_BUDGET_TRIGGER_INTEGRATE:
+        return
+    out['command'] = out['command'] + TESTS_BUDGET_E2E_ARGS
+    out['lines'].append(f'{TESTS_BUDGET_MARK}: land run — `-m "{TESTS_BUDGET_E2E_ARGS[1]}"` '
+                        'added, the e2e-marked tests are deselected '
+                        '(full runs outside land keep them)')
+
+
+def _main(argv=None) -> int:
+    """CLI: who holds the full-suite slots now; `slots [N]` reads or sets the machine cap.
+
+    Search: tests budget cli, cct tests_.tests_budget slots command, show or set slot cap.
+    """
+    ap = argparse.ArgumentParser(
+        prog='tests_budget',
+        description='The test-run budget: show which full-suite slots of this machine are held, '
+                    'read or set the machine-wide cap (1..cores, stored next to the slot locks).')
+    ap.add_argument('command', nargs='?', default='status', choices=('status', 'slots'),
+                    help='status (default): the holders line; slots: the cap and where it comes '
+                         'from; slots N: persist the cap (CLACOTO_TESTS_SLOTS keeps precedence)')
+    ap.add_argument('value', nargs='?', default='',
+                    help='the number of slots to store (with `slots`)')
+    ns = ap.parse_args(argv)
+    if ns.command == 'slots' and str(ns.value or '') != '':
+        answer = tests_budget_slots_set(ns.value, who='cli')
+        print(f'{TESTS_BUDGET_MARK}: {answer["message"]}')
+        print(tests_budget_summary())
+        return 0 if answer['ok'] else 1
+    print(tests_budget_summary())
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main(sys.argv[1:]))

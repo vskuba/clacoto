@@ -16,6 +16,15 @@ def test_regenerate_runs_lock_then_export(tmp_path):
     assert '--extra' in export_cmd and 'tools' in export_cmd
     assert '--no-emit-package' in export_cmd and 'clacoto' in export_cmd
     assert '--no-emit-project' in export_cmd and '--no-hashes' in export_cmd
+    # The monorepo: a workspace export must never carry an editable member line.
+    assert '--no-emit-workspace' in export_cmd
+
+
+def test_regenerate_export_never_carries_member_editable(tmp_path):
+    """The export command of the monorepo excludes workspace members — no `-e ./clacoto-tools`."""
+    run = _Run()
+    dl.deploy_lock_regenerate(tmp_path, runner=run)
+    assert '--no-emit-workspace' in run.calls[1][0]
 
 
 def test_regenerate_failure_is_reported_not_raised(tmp_path):

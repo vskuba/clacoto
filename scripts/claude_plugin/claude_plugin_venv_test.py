@@ -152,6 +152,56 @@ def test_degraded_hint_is_one_line_and_keyed_by_stamp(tmp_path):
     assert marker['stamp'] == claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
 
 
+def test_stamp_moves_on_tools_only_land(tmp_path):
+    """The monorepo stamp carries the tools member sources: a tools-only change re-syncs the venv."""
+    root = _root(tmp_path, version='1.0.0', pinned='one\n')
+    before = claude_plugin_venv.claude_plugin_venv_stamp(root)
+    member = root / claude_plugin_venv.CLAUDE_PLUGIN_VENV_TOOLS_DIR
+    (member / 'clacoto_tools').mkdir(parents=True)
+    (member / 'pyproject.toml').write_text('[project]\nname = "clacoto-tools"\n', encoding='utf-8')
+    (member / 'clacoto_tools' / 'a.py').write_text('A = 1\n', encoding='utf-8')
+    with_member = claude_plugin_venv.claude_plugin_venv_stamp(root)
+    assert with_member != before and with_member.startswith('1.0.0@')
+    (member / 'clacoto_tools' / 'a.py').write_text('A = 2\n', encoding='utf-8')
+    assert claude_plugin_venv.claude_plugin_venv_stamp(root) != with_member
+
+
+def test_sync_installs_the_member_non_editably(tmp_path):
+    """The monorepo sync adds one command: a `--no-deps` NON-editable install of `clacoto-tools/`."""
+    root = _root(tmp_path, version='1.0.0', pinned='one\n')
+    member = root / claude_plugin_venv.CLAUDE_PLUGIN_VENV_TOOLS_DIR
+    member.mkdir()
+    (member / 'pyproject.toml').write_text('[project]\nname = "clacoto-tools"\n', encoding='utf-8')
+    data = _old_venv(tmp_path)
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append([str(one) for one in cmd])
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        root, data, create_missing=False, run=fake)
+    assert report['ok'], report
+    installs = [one for one in calls if 'pip' in one]
+    assert len(installs) == 2 and any('-r' in one for one in installs)
+    member_run = [one for one in installs if str(member) in ' '.join(one)]
+    assert member_run and '--no-deps' in member_run[0]
+    assert not any(one == '-e' or one.startswith('--editable') for one in calls for one in one)
+    command = claude_plugin_venv.claude_plugin_venv_install_command(
+        data, root, which=lambda name: '/usr/bin/uv')
+    assert command.count('&&') == 1 and '--no-deps' in command
+
+
+def test_split_repo_cache_keeps_one_install_command(tmp_path):
+    """A cache without the member (the split-repo era) keeps the single pinned-install behaviour."""
+    root = _root(tmp_path, version='1.0.0', pinned='one\n')
+    argvs = claude_plugin_venv.claude_plugin_venv_install_argvs(
+        tmp_path / 'data', root, which=lambda name: '/usr/bin/uv')
+    assert len(argvs) == 1 and '-r' in argvs[0]
+    assert '&&' not in claude_plugin_venv.claude_plugin_venv_install_command(
+        tmp_path / 'data', root, which=lambda name: '/usr/bin/uv')
+
+
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
     """Replaced home and plugin data directory: no test touches the real `~/.claude`."""

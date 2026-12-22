@@ -30,8 +30,9 @@ DEPLOY_LOCK_FILE = 'uv.lock'
 DEPLOY_LOCK_EXPORT = 'requirements-pinned.txt'
 
 # The dependency declarations watched by the drift gate: the project manifest, the legacy setup
-# script, and every requirements half. A change to any of them must carry a regenerated lock.
-DEPLOY_LOCK_MANIFESTS = ('pyproject.toml', 'setup.py')
+# script, the workspace member manifest of the monorepo (`clacoto-tools/`), and every requirements
+# half. A change to any of them must carry a regenerated lock.
+DEPLOY_LOCK_MANIFESTS = ('pyproject.toml', 'setup.py', 'clacoto-tools/pyproject.toml')
 
 # The base ref the departing change is measured against (the precheck's own).
 DEPLOY_LOCK_BASE = 'origin/master'
@@ -43,9 +44,14 @@ def deploy_lock_regenerate(root='.', extras=(), no_emit=(), export=DEPLOY_LOCK_E
 
     Search: regenerate uv lock and pinned export, uv lock then uv export, refresh pinned requirements.
 
-    Runs `uv lock` then `uv export --no-emit-project --no-hashes --format requirements-txt`
-    (plus `--extra` per `extras` and `--no-emit-package` per `no_emit`) into `export`. `runner`
-    replaces `subprocess.run` (the tests record the calls). A failed uv is an `error` in the
+    Runs `uv lock` then `uv export --no-emit-project --no-emit-workspace --no-hashes
+    --format requirements-txt` (plus `--extra` per `extras` and `--no-emit-package` per
+    `no_emit`) into `export`. `--no-emit-workspace` matters in the monorepo: the default
+    export of a workspace emits every member as an editable `-e ./clacoto-tools` line,
+    and an editable line in the pinned file breaks the plugin venv (its cache is replaced
+    on update, an editable path would die with it) — the members are installed from their
+    own source floors or a local non-editable install instead. `runner` replaces
+    `subprocess.run` (the tests record the calls). A failed uv is an `error` in the
     report, never an exception — the caller decides whether to hold.
 
     Args:
@@ -63,7 +69,7 @@ def deploy_lock_regenerate(root='.', extras=(), no_emit=(), export=DEPLOY_LOCK_E
     run = runner if runner is not None else subprocess.run
     export_path = base / export
     lock_cmd = ['uv', 'lock']
-    export_cmd = ['uv', 'export', '--no-emit-project', '--no-hashes',
+    export_cmd = ['uv', 'export', '--no-emit-project', '--no-emit-workspace', '--no-hashes',
                   '--format', 'requirements-txt', '--output-file', str(export_path)]
     for one in extras:
         export_cmd += ['--extra', one]
@@ -132,9 +138,10 @@ def deploy_lock_drift(base, changed=None) -> list:
 def _lock_dep_moved(base: Path, name: str, changed: set) -> bool:
     """Whether a dependency declaration's dep-bearing content differs from the base ref.
 
-    A file not in the departing change did not move. For pyproject.toml only the dependency
-    arrays and `[tool.uv.sources]` are compared (a version bump alone is not a dep change);
-    for setup.py and the requirements halves the whole text is the declaration.
+    A file not in the departing change did not move. For any `pyproject.toml` — the root
+    manifest and a workspace member's alike — only the dependency arrays and
+    `[tool.uv.sources]` are compared (a version bump alone is not a dep change); for
+    setup.py and the requirements halves the whole text is the declaration.
     """
     if name not in changed:
         return False
@@ -142,7 +149,7 @@ def _lock_dep_moved(base: Path, name: str, changed: set) -> bool:
     before = _lock_show(base, name)
     if before is None:
         return True                                   # a new declaration is a change
-    if name == 'pyproject.toml':
+    if name == 'pyproject.toml' or name.endswith('/pyproject.toml'):
         return _lock_pyproject_deps(now) != _lock_pyproject_deps(before)
     return now != before
 

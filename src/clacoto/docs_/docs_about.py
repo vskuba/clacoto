@@ -433,8 +433,9 @@ def docs_about_package_count(root) -> int:
     The same count the About page shows for the core (`_about_namespaces` below), so a figure
     written into prose can be checked against the tree instead of typed by hand:
     `docs_blocks_prose_numbers` compares a stated number with this one and stops on a drift.
-    Universal tool packages come from the committed `clacoto-tools` manifest and are counted
-    separately (`_about_tools_namespaces`), never as if they lived under this tree.
+    Universal tool packages come from the committed `clacoto-tools` manifest — in a monorepo
+    checkout the workspace member is what that manifest mirrors — and are counted separately
+    (`_about_tools_namespaces`), never as if they lived under `src/clacoto`.
     """
     return len(_about_namespaces(root))
 
@@ -499,12 +500,20 @@ def _about_tools_namespaces(root):
 
 
 def _about_tools_note(root):
-    """A short line naming the manifest's universal namespaces and distribution version."""
+    """A short line naming the manifest's universal namespaces and distribution version.
+
+    Search: universal namespaces note, workspace member wording, separate tools root line
+
+    In a monorepo checkout the committed figures mirror the workspace member beside the core,
+    and the line says so; a split-era tree names the separate root instead — same figures.
+    """
     manifest = docs_about_tools_manifest(root)
     namespaces = manifest['namespaces']
-    return (_about_caption(f'{len(namespaces)} universal namespaces come from the separate '
-                           f'`clacoto_tools` root, distribution `clacoto-tools` '
-                           f'{manifest["version"]}'))
+    home = ('the workspace member `clacoto-tools`, package `clacoto_tools`'
+            if (Path(root) / 'clacoto-tools' / 'clacoto_tools').is_dir()
+            else 'the separate `clacoto_tools` root')
+    return (_about_caption(f'{len(namespaces)} universal namespaces come from {home}, '
+                           f'distribution `clacoto-tools` {manifest["version"]}'))
 
 
 def _about_ns_subject(namespace_dir):

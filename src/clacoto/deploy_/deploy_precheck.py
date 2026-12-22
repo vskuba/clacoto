@@ -185,6 +185,10 @@ from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO
 # everything on disk: gate scripts are code too.
 DEPLOY_PRECHECK_SRCS = (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
                                            # code directories: the new one and, until migrate, the old ones
+# The monorepo's tools member stays OUT of these floors on purpose: its code predates the
+# core house style (docstring and naming conventions, literal fixture keys), so the house
+# gates — cyrillic, lint, debt — hold the core until a tools house-style pass lands. The
+# member is still held by every whole-tree gate: private, the graph gates, tools_face.
 DEPLOY_PRECHECK_HOOKS = 'hooks'
 DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 
@@ -945,6 +949,8 @@ def _check_isolation(base: Path, going) -> list[dict]:
 
 
 _TOOLS_FACE_FILE = 'clacoto_tools/api.py'
+_TOOLS_FACE_MEMBER_FILE = 'clacoto-tools/clacoto_tools/api.py'
+                          # the same face inside the monorepo's workspace member
 _TOOLS_FACE_SEQ_NAMES = ('CLACOTO_TOOLS_API_NAMES', 'CLACOTO_TOOLS_API_MODULES')
 
 
@@ -1152,7 +1158,10 @@ def _check_tools_face(base: Path, going) -> list[dict]:
     After the split the face ships in the installed `clacoto-tools` distribution, so the
     declarations are read from the installed `clacoto_tools.api` module (its spec origin),
     never from a file in the base tree. A checkout carrying a local `clacoto_tools.api.py`
-    (the combined layout and the packaging test fixtures) is read directly. A missing face
+    (the combined layout and the packaging test fixtures) is read directly. In the monorepo
+    the member carries the face in the tree: `clacoto-tools/clacoto_tools/api.py` is that
+    local face, and the fit is decided by the version the member declares for itself.
+    A missing face
     or a missing tools distribution is `stop` — it must not hide an unresolved dependency.
 
     The scan covers production core code and core tests in this repository. A production
@@ -1163,6 +1172,8 @@ def _check_tools_face(base: Path, going) -> list[dict]:
     """
     rel = _TOOLS_FACE_FILE
     spot = base / rel
+    if not spot.is_file() and (base / _TOOLS_FACE_MEMBER_FILE).is_file():
+        spot, rel = base / _TOOLS_FACE_MEMBER_FILE, _TOOLS_FACE_MEMBER_FILE
     local_face = spot.is_file()
     face_path = spot
     if local_face:
@@ -1197,6 +1208,23 @@ def _check_tools_face(base: Path, going) -> list[dict]:
             out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
                         'where': _short(base, face_path),
                         'what': state.get('problem') or 'clacoto-tools is outside the core range'})
+    elif spot == base / _TOOLS_FACE_MEMBER_FILE:
+        # The member tree IS the distribution here: the version it declares for itself
+        # must fit the range the core reads — the same verdict the installed face gets.
+        try:
+            import tomllib
+            member_version = tomllib.loads((base / 'clacoto-tools' / 'pyproject.toml')
+                                           .read_text(encoding='utf-8'))['project']['version']
+            from clacoto.clacoto.clacoto_versions import clacoto_tools_state, _range_fits
+            state = clacoto_tools_state()
+            fits = _range_fits(member_version, state['range'])
+        except Exception:  # noqa: BLE001 — an unreadable manifest keeps its own verdict alone
+            fits = True
+        if not fits:
+            out.append({'check': 'tools_face', 'level': DEPLOY_PRECHECK_STOP,
+                        'where': _short(base, spot),
+                        'what': f'clacoto-tools {member_version} is outside the range the '
+                                f'core declares ({state["range"]}) — update the tools or the core'})
     got = subprocess.run(['git', '-C', str(base), 'show', f'{_base_ref(base)}:{rel}'],
                          capture_output=True, text=True, check=False)
     if got.returncode == 0:

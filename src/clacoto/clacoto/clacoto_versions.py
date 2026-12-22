@@ -60,6 +60,10 @@ CLACOTO_TOOLS_DIST = 'clacoto-tools'
 CLACOTO_TOOLS_FLOOR = '1.0'
 # The tools major fallback when `clacoto_tools.api` (the face module) is not importable.
 CLACOTO_TOOLS_MAJOR_FALLBACK = 1
+# In a monorepo checkout the workspace member sits beside the core's own tree: its manifest
+# declares the tools version where pip metadata answers nothing (the `checkout` source).
+# None derives the spot from the checkout root at read time; a test points it at one file.
+CLACOTO_TOOLS_CHECKOUT_PYPROJECT: Path | None = None
 
 # A PEP 508 specifier of one comparator: `>=1.0`, `<2`.
 CLACOTO_VERSIONS_SPECIFIER = re.compile(r'(>=|<=|==|!=|>|<)\s*([0-9][0-9a-zA-Z.]*)')
@@ -138,17 +142,19 @@ def clacoto_tools_state() -> dict:
     The ONE reader of the tools side (contract.md: tools know nothing of core, core is the one
     reading tools metadata). The `clacoto-tools` distribution is discovered in the pip
     metadata — `source` is `installed`, and the range the core declares decides `fits`:
-    metadata first, the floor constant plus the face major as the checkout fallback. Without
-    the distribution `source` is `missing`, `fits` is False and `problem` names the install —
+    metadata first, the floor constant plus the face major as the checkout fallback. In a
+    monorepo checkout, where the member lives beside the core and pip says nothing, the
+    member's own manifest speaks — `source` is `checkout`. Without either `source` is
+    `missing`, `fits` is False and `problem` names the install —
     the base no longer carries the universal packages itself.
 
     Returns:
         dict: `{'name', 'source', 'version', 'range', 'major', 'fits', 'problem'}`. `source` is
-        `installed` or `missing`; `version` is '' while missing; `range` is the specifier part
-        of what the core declares (`>=1.0,<2`); `fits` is False for a missing distribution or
-        an installed tools outside that range; `problem` is '' or the one line saying what to
-        update. Failure-soft throughout: a broken metadata backend degrades to the missing
-        shape, never raises.
+        `installed`, `checkout` or `missing`; `version` is '' while missing; `range` is the
+        specifier part of what the core declares (`>=1.0,<2`); `fits` is False for a missing
+        distribution or a version outside that range; `problem` is '' or the one line saying
+        what to update. Failure-soft throughout: a broken metadata backend degrades to the
+        missing shape, never raises.
     """
     version, installed = '', False
     try:
@@ -160,7 +166,11 @@ def clacoto_tools_state() -> dict:
     major = _tools_face_major()
     spec = _core_declared_tools_range() or f'>={CLACOTO_TOOLS_FLOOR},<{major + 1}'
     fits, problem = True, ''
-    if installed:
+    source = 'installed'
+    if not installed:
+        version = _tools_checkout_version()
+        source = 'checkout' if version else 'missing'
+    if version:
         fits = _range_fits(version, spec)
         if not fits:
             problem = (f'{CLACOTO_TOOLS_DIST} {version} is outside the range the core declares '
@@ -169,7 +179,7 @@ def clacoto_tools_state() -> dict:
         fits = False
         problem = (f'{CLACOTO_TOOLS_DIST} is not installed — install '
                    f'{CLACOTO_TOOLS_DIST}{spec}')
-    return {'name': CLACOTO_TOOLS_DIST, 'source': 'installed' if installed else 'missing',
+    return {'name': CLACOTO_TOOLS_DIST, 'source': source,
             'version': version, 'range': spec, 'major': major, 'fits': fits, 'problem': problem}
 
 
@@ -178,12 +188,34 @@ def clacoto_tools_line(tools: dict, verbose: bool = True) -> str:
 
     Search: tools line for status, find header tools version, missing tools wording.
     """
-    if tools['source'] != 'installed':
+    if tools['source'] == 'missing':
         face = f' — face major {tools["major"]}' if verbose else ''
         return f'{CLACOTO_TOOLS_DIST}: missing{face} — {tools.get("problem") or "not installed"}'
     warn = '' if tools['fits'] else f' — MISMATCH: {tools["problem"]}'
-    return (f'{CLACOTO_TOOLS_DIST} {tools["version"]} (installed) — '
+    return (f'{CLACOTO_TOOLS_DIST} {tools["version"]} ({tools["source"]}) — '
             f'core range {CLACOTO_TOOLS_DIST}{tools["range"]}{warn}')
+
+
+def _tools_checkout_version() -> str:
+    """The version the monorepo's workspace member declares beside this checkout; '' without it.
+
+    Search: monorepo member version, checkout tools version, clacoto-tools pyproject version.
+    The checkout root comes from `config_root_layer_checkout` (None in a wheel install, where
+    only an installed distribution can answer), unless the module constant names one spot.
+    """
+    spot = CLACOTO_TOOLS_CHECKOUT_PYPROJECT
+    if spot is None:
+        from clacoto_tools.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
+        checkout = config_root_layer_checkout(__file__)
+        if checkout is None:
+            return ''
+        spot = Path(checkout) / 'clacoto-tools' / 'pyproject.toml'
+    try:
+        import tomllib
+        data = tomllib.loads(Path(spot).read_text(encoding='utf-8'))
+        return str((data.get('project') or {}).get('version') or '')
+    except (OSError, ValueError):
+        return ''
 
 
 def _tools_face_major() -> int:

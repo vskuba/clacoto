@@ -136,6 +136,45 @@ def test_cli_read_and_bump(tmp_path, capsys):
     assert '0.1.0 -> 0.1.1' in capsys.readouterr().out
 
 
+def test_bump_of_the_member_raises_only_its_own_patch(tmp_path):
+    """A two-package repo bumps the member alone: the core keeps its version."""
+    repo = _monorepo(tmp_path)
+    got = dv.deploy_version_bump(repo, packages=('tools',))
+    assert got['ok'], got['error']
+    assert got['old'] == '1.0.0' and got['new'] == '1.0.1'
+    assert got['files'] == ['clacoto-tools/pyproject.toml']
+    assert dv.deploy_version_read(repo)['pyproject'] == '0.1.0'      # the core was left alone
+
+
+def test_bump_of_an_unknown_package_refuses(tmp_path):
+    """A package the repo does not know refuses the bump with its name."""
+    repo = _monorepo(tmp_path)
+    got = dv.deploy_version_bump(repo, packages=('side',))
+    assert not got['ok'] and 'unknown package' in got['error']
+
+
+def test_release_of_both_packages_tags_each_package(tmp_path):
+    """A two-package landing commits one bump and tags it twice, each tag naming its package."""
+    repo = _monorepo(tmp_path)
+    got = dv.deploy_version_release(repo, packages=('core', 'tools'))
+    assert got['ok'], got['error']
+    assert set(_git(repo, 'tag', '--list').split()) == {'clacoto-v0.1.1', 'clacoto-tools-v1.0.1'}
+    assert _git(repo, 'log', '-1', '--format=%s') == \
+        'release: clacoto-v0.1.1, clacoto-tools-v1.0.1'
+    assert got['old'] == 'core 0.1.0, tools 1.0.0'
+    assert got['new'] == 'core 0.1.1, tools 1.0.1'
+    assert {one['package'] for one in got['releases']} == {'core', 'tools'}
+
+
+def test_release_of_the_core_of_a_monorepo_tags_with_its_prefix(tmp_path):
+    """A core-only landing of a monorepo spends only the core version, prefixed like the rest."""
+    repo = _monorepo(tmp_path)
+    got = dv.deploy_version_release(repo, packages=('core',))
+    assert got['ok'], got['error']
+    assert _git(repo, 'tag', '--list') == 'clacoto-v0.1.1'
+    assert dv.deploy_version_read(repo)['pyproject'] == '0.1.1'
+
+
 _IDENTITY = {'GIT_AUTHOR_NAME': 'Test Author', 'GIT_AUTHOR_EMAIL': 'author@example.com',
              'GIT_COMMITTER_NAME': 'Test Author', 'GIT_COMMITTER_EMAIL': 'author@example.com'}
 
@@ -175,4 +214,16 @@ def _versioned_repo(tmp_path, py='0.1.0', plugin='0.1.0', constant='0.1.0'):
         spot.write_text(f'"""Demo."""\nCLACOTO_BASE_VERSION = "{constant}"\n', encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'base')
+    return repo
+
+
+def _monorepo(tmp_path):
+    """A two-package repo: the core declares its version, the workspace member — its own."""
+    repo = _versioned_repo(tmp_path, plugin=None, constant=None)
+    member = repo / 'clacoto-tools'
+    member.mkdir()
+    (member / 'pyproject.toml').write_text(
+        '[project]\nname = "clacoto-tools"\nversion = "1.0.0"\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'the member joins')
     return repo

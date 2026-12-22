@@ -43,7 +43,7 @@ fast test step on by default (`--full` forces the suite).
 | dependent  | only when the integrated repo is the base (it has `src/clacoto/clacoto`): the `dependent_tests` commands of discovered extensions (plugin mode + entry points), run against the integrated worktree on an interpreter resolved against the EXTENSION (its `.venv` / its `dependent_python`, probed for its declared deps); no extension declares one, or none provides such an interpreter — skip with the reason |
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
-| bump       | after a landing that brought commits: the patch version bumps in every declared place (`deploy_version`), the bump is committed with the profile identity and tagged `vX.Y.Z` locally; `--no-bump` opts out |
+| bump       | after a landing that brought commits: the patch version bumps in every declared place of each package the landing touched (`deploy_version`), the bump is committed with the profile identity and tagged `clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z` locally (plain `vX.Y.Z` in a one-package repo); `--no-bump` opts out |
 | gc         | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
 
 The report header always names the commits the integration branch has AHEAD of the default
@@ -71,7 +71,11 @@ take paths (no `pytest` in it) falls back to the full suite with a note; no affe
 skip the step. Whatever test step runs the whole command carries `CLACOTO_TESTS_FULL=1`, so
 the sandbox budget plan (`tests_budget`) schedules the suite instead of re-selecting: the run
 waits for one of the machine's full-suite slots and has its `-n` bounded by the cores over the
-active runs (never widened). A change that touches ONLY docs and non-code assets
+active runs (never widened). A monorepo checkout carries two suites: the selector's `scope`
+decides where the run happens — a tools change runs the member's own pytest in
+`clacoto-tools/` alone (core tests never run for it), a core change runs the core suite alone,
+and a change in a root shared file (the conftest, a config, the lock) chains the two suites
+with `&&`. A change that touches ONLY docs and non-code assets
 (`deploy_.deploy_batch.deploy_batch_docs_only`) takes the fast lane to its end: the test step
 skips with `docs/assets-only change` — the docs that matter are held by the precheck's
 `docs`/`env`/`alias` gates and, where the repo declares them, by the `regen_goldens` diff. A
@@ -192,7 +196,7 @@ from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_dep
                                              deploy_matrix_downstream_run)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
-from clacoto.deploy_.deploy_version import deploy_version_release
+from clacoto.deploy_.deploy_version import DEPLOY_VERSION_PACKAGES, deploy_version_release
 from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_gc, deploy_workdirs_guard,
                                              deploy_workdirs_root, deploy_workdirs_start)
 from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
@@ -248,6 +252,10 @@ DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
              '{python} -m pytest -q -p no:cacheprovider -n 8 --dist worksteal'),
     'smoke': 'PYTHONPATH=src:.:{layer_src} {python} -m clacoto.deploy_.deploy_smoke .',
 }
+
+# The monorepo's workspace member dir; its `clacoto_tools/` package runs its own pytest
+# (see `_fast_test_command`). The name matches `code_deps_tests`' constant of the same file.
+_TOOLS_MEMBER_DIR = 'clacoto-tools'
 
 def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=True,
                      no_bump=False, batch=None) -> dict:
@@ -1034,7 +1042,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 _row(res, name, started, 'skip',
                      'fast: docs/assets-only change — the suite adds nothing')
                 continue
-            cmd, note, fast_run = _fast_test_command(cmd, _fast_select(wt, res['default'], python))
+            cmd, note, fast_run = _fast_test_command(
+                cmd, _fast_select(wt, res['default'], python), wt)
             if cmd is None:
                 _row(res, name, started, 'skip', note)
                 continue
@@ -1367,10 +1376,12 @@ def _fast_select(wt: Path, default: str, python: str):
     may not carry: under the Claude plugin environment `CLAUDE_PLUGIN_OPTION_PYTHON` can
     point at a bare system Python while the layer's own interpreter has the tools. A run
     that fails with the missing `clacoto_tools` is therefore retried once on the
-    interpreter running this integration (`sys.executable`), which imports the tools.
+    interpreter running this integration (`sys.executable`), which imports the tools. In a
+    monorepo worktree the member dir stands on the path in front of the layer, so the
+    selector reads the checkout's own tools, not an installed copy.
     """
     paths = [str(wt / 'src'), str(wt), str(wt / 'scripts'), str(wt / 'hooks'),
-             _deploy_integrate_layer_src()]
+             str(wt / _TOOLS_MEMBER_DIR), _deploy_integrate_layer_src()]
     env = {**deploy_profile_env(), 'PYTHONPATH': ':'.join(paths)}
     argv = [python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
             str(wt), '--base', default, '--json']
@@ -1388,34 +1399,86 @@ def _fast_select(wt: Path, default: str, python: str):
     return res
 
 
-def _fast_test_command(cmd, decision):
+def _fast_test_command(cmd, decision, wt=None):
     """The test command under `--fast`: (command or None to skip, the note for the row, applied).
 
     The selected paths are appended to the profile command — a shell string gets them
     quoted, an argv list as they stand. A command without `pytest` in it cannot take
     paths: the full suite runs instead, with a note. A FULL decision keeps the command
-    and carries the selector's reasons; an empty selection skips the step.
-    `applied` is True only when the paths actually reached the command — the caller marks
-    the subprocess with `CLACOTO_TESTS_FAST` from it, so the run's `tests.run` event says
-    honestly whether it was a selected run or a fallback of the full suite.
+    and carries the selector's reasons; an empty selection skips the step. In a monorepo
+    the selector's `scope` sends the run: a `tools` decision runs the member's own pytest
+    inside `clacoto-tools/` (paths member-relative), a `both` decision chains the two
+    suites with `&&`. `applied` is True only when the paths actually reached the command —
+    the caller marks the subprocess with `CLACOTO_TESTS_FAST` from it, so the run's
+    `tests.run` event says honestly whether it was a selected run or a fallback of the
+    full suite.
     """
     if decision is None:
         return cmd, 'fast: selector unavailable in the worktree — full suite', False
     reason = decision.get('unavailable')
     if reason:
         return cmd, (f'fast: selector unavailable in the worktree — {reason}; full suite'), False
+    scope = decision.get('scope') or 'core'
+    member = (Path(wt) / _TOOLS_MEMBER_DIR) if wt and scope in ('tools', 'both') else None
+    if member is None or not (member / 'clacoto_tools').is_dir():
+        scope = 'core'                             # not a monorepo worktree — the old behaviour
+
     if decision.get('full'):
-        return (cmd, 'fast: full run — ' + '; '.join(decision.get('reasons') or []), False)
+        note = 'fast: full run — ' + '; '.join(decision.get('reasons') or [])
+        if scope == 'tools':
+            return (_member_test_command(cmd, member), f'{note} (tools suite only)', False)
+        if scope == 'both':
+            return (_core_and_tools_command(cmd, member, ''), f'{note} (both suites)', False)
+        return cmd, note, False
+
+    parts = [cmd] if isinstance(cmd, str) else [str(one) for one in cmd]
     tests = decision.get('tests') or []
     if not tests:
         return None, 'fast: no affected tests — step skipped', False
-    parts = [cmd] if isinstance(cmd, str) else [str(one) for one in cmd]
     if not any('pytest' in one for one in parts):
         return cmd, 'fast: the profile test command cannot take paths — full suite', False
-    quoted = ' '.join(shlex.quote(one) for one in tests)
-    if isinstance(cmd, str):
-        return f'{cmd} {quoted}', f'fast: {len(tests)} selected test file(s)', True
-    return [*cmd, *tests], f'fast: {len(tests)} selected test file(s)', True
+    core_tests = [one for one in tests if not one.startswith(f'{_TOOLS_MEMBER_DIR}/')]
+    tools_tests = [one[len(_TOOLS_MEMBER_DIR) + 1:] for one in tests
+                   if one.startswith(f'{_TOOLS_MEMBER_DIR}/')]
+    halves, said = [], []
+    if core_tests:
+        quoted = ' '.join(shlex.quote(one) for one in core_tests)
+        halves.append(f'{cmd} {quoted}' if isinstance(cmd, str) else [*cmd, *core_tests])
+        said.append(f'{len(core_tests)} selected test file(s)')
+    if tools_tests:
+        halves.append(_member_test_command(cmd, member, paths=tools_tests))
+        said.append(f'{len(tools_tests)} tools test file(s) in the member suite')
+    note = 'fast: ' + '; '.join(said)
+    if scope == 'tools':
+        return halves[-1], note, True
+    if len(halves) == 2 and isinstance(halves[0], str):
+        return f'{halves[0]} && {halves[1]}', note, True
+    return halves[0], note, True
+
+
+def _core_and_tools_command(cmd, member: Path, paths: str) -> str:
+    """One string running the core suite and then the whole tools suite, `&&`-chained."""
+    return f'{cmd} && {_member_test_command(cmd, member, paths=paths)}'
+
+
+def _member_test_command(cmd, member: Path, paths=''):
+    """The profile test command moved into the workspace member: its own pytest config runs.
+
+    `cd` into the member makes it the pytest rootdir (its `[tool.pytest]` wins over the
+    root's), and `$PWD` in front of `PYTHONPATH` puts the member's `clacoto_tools` ahead of
+    anything the interpreter carries — the member's suite tests the checkout's own tools.
+    """
+    parts = [str(one) for one in cmd] if not isinstance(cmd, str) else [cmd]
+    line = ' '.join(parts)
+    start = line.find('pytest')
+    if start < 0:
+        return f'cd {shlex.quote(str(member))} && {line}'
+    run = line[:start].rstrip() + ' ' if line[:start].rstrip() else ''
+    rest = line[start:]
+    if paths:
+        rest += ' ' + ' '.join(shlex.quote(one) for one in paths)
+    return (f'cd {shlex.quote(str(member))} && PYTHONPATH="$PWD{os.pathsep}${{PYTHONPATH:-}}" '
+            f'{run}{rest}')
 
 
 def _identity(res: dict, profile: dict) -> None:
@@ -1471,6 +1534,8 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
     The work already landed, so a refusal here is a `fail` row, not a failed run (the same
     stance as the gc step). A landing that brought no commits — a green rerun — does not
     bump; `--no-bump` opts out; a repo that declares no version skips with its reason.
+    In the monorepo only the packages the landed commits touched get their patch bump and
+    their prefixed tag — a tools-only landing never spends a core version.
     """
     started = time.monotonic()
     if no_bump:
@@ -1481,7 +1546,8 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
         return
     identity = ({'name': profile.get('identity_name'), 'email': profile.get('identity_email')}
                 if str(profile.get('identity_email') or '').strip() else None)
-    got = deploy_version_release(main, identity=identity, python=project_setup_python(str(main)))
+    got = deploy_version_release(main, identity=identity, python=project_setup_python(str(main)),
+                                 packages=_landed_packages(main, res['ahead']))
     if got['skipped']:
         _row(res, 'bump', started, 'skip', got['error'])
         return
@@ -1491,8 +1557,31 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
         return
     if got['commit']:
         res['head'] = got['commit']
-    tag = got['tag'] or f'v{got["new"]} (tag exists, not moved)'
+    tag = got['tag'] or ', '.join(f'{one["tag"]} (tag exists, not moved)'
+                                  for one in got['releases'])
     _row(res, 'bump', started, 'ok', f'{got["old"]} -> {got["new"]}, tag {tag}')
+
+
+def _landed_packages(main, ahead) -> tuple:
+    """The packages the landed commits touched: member paths are the tools', the rest core's.
+
+    Search: which package did a landing change, per-package bump, monorepo release scope.
+
+    Without the member tree the repo is one package and the answer is simply core. When git
+    cannot name a landing commit's files, both packages are named — bumping a package the
+    landing never touched is cheaper than staying silent about one it did.
+    """
+    if not (Path(main) / _TOOLS_MEMBER_DIR).is_dir():
+        return ('core',)
+    hit = {'core': False, 'tools': False}
+    for one in ahead:
+        rc, out, _ = git_command_run(main, 'show', '--name-only', '--pretty=format:',
+                                     str(one).split(' ', 1)[0])
+        if rc != 0:
+            return ('core', 'tools')
+        for path in out.splitlines():
+            hit['tools' if path.startswith(f'{_TOOLS_MEMBER_DIR}/') else 'core'] = True
+    return tuple(name for name in DEPLOY_VERSION_PACKAGES if hit[name]) or ('core',)
 
 
 def _gc_logs(res: dict, base: Path) -> None:

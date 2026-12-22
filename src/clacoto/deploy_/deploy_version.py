@@ -1,8 +1,8 @@
 """
-Per-repo semver: read the declared versions, bump the patch on land, tag locally.
+Per-package semver: read the declared versions, bump the patch on land, tag locally.
 
 Search: version bump on land, pyproject plugin.json version sync, local release tag,
-semver patch bump, read repo version declarations.
+semver patch bump, read repo version declarations, per-package tag monorepo.
 
 Each repository carries its own version (`docs/ecosystem.md` §4); compatibility across the
 ecosystem is the base's API level, not these numbers. The version lives in `pyproject.toml`
@@ -10,10 +10,18 @@ and — for a plugin repo — `.claude-plugin/plugin.json`, kept equal (the prec
 check stops a difference); a layer checkout also mirrors it into the `CLACOTO_BASE_VERSION`
 constant of `clacoto_extensions.py` (the suite holds the three equal).
 
+The monorepo carries TWO packages, each versioned on its own: the core, declared where a
+standalone repo declares its version, and the workspace member, declared in its own
+`clacoto-tools/pyproject.toml`. A release tags each bumped package with its own prefixed
+tag — `clacoto-vX.Y.Z` and `clacoto-tools-vX.Y.Z` — so the two histories of tags never
+collide; a repo without the member keeps the single plain `vX.Y.Z` tag. Which packages a
+land bumps is the landed commits' business (`deploy_integrate` names them); a plain
+`--bump` is the core, as it has always been.
+
 The bump cannot be forgotten: `deploy_integrate --land` runs `deploy_version_release` after
 the fast-forward — it bumps the PATCH in every declared place, regenerates the layer's
 generated docs (the About page renders the base version), commits the bump with the profile
-identity and tags `vX.Y.Z` **locally**. Nothing is pushed. `--no-bump` opts out; a landing
+identity and tags the release **locally**. Nothing is pushed. `--no-bump` opts out; a landing
 that brought no commits does not bump; a repo that declares no version skips.
 
     PYTHONPATH=src:. python -m clacoto.deploy_.deploy_version .            # what is declared
@@ -36,6 +44,12 @@ DEPLOY_VERSION_PYPROJECT = 'pyproject.toml'
 DEPLOY_VERSION_PLUGIN = '.claude-plugin/plugin.json'
 DEPLOY_VERSION_CONSTANT_FILE = 'src/clacoto/clacoto/clacoto_extensions.py'
 DEPLOY_VERSION_CONSTANT = 'CLACOTO_BASE_VERSION'
+
+# The monorepo's packages: the core and the workspace member, each with its own tag prefix —
+# a repo without the member is the core alone and keeps the plain `v` tag.
+DEPLOY_VERSION_TOOLS_PYPROJECT = 'clacoto-tools/pyproject.toml'
+DEPLOY_VERSION_PACKAGES = ('core', 'tools')
+DEPLOY_VERSION_TAG_PREFIX = {'core': 'clacoto-', 'tools': 'clacoto-tools-'}
 
 # A bumpable version is full semver; anything else is bumped by hand, never guessed.
 DEPLOY_VERSION_SEMVER = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
@@ -80,54 +94,53 @@ def deploy_version_read(root) -> dict:
     return out
 
 
-def deploy_version_bump(root, python=None) -> dict:
-    """Bump the PATCH in every declared place and regenerate the layer's generated docs.
+def deploy_version_bump(root, python=None, packages=None) -> dict:
+    """Bump the PATCH in every declared place of each named package, then regen the docs.
 
     Search: bump repo patch version, sync pyproject plugin.json constant, bump on land.
 
     Args:
         root: the repository whose version is bumped (its main checkout at land time).
         python: the interpreter for the docs regeneration; None — this process's one.
+        packages: which packages to bump, a subset of ('core', 'tools'); None — ('core',):
+            a repo without the workspace member is one package, and so was every repo
+            before the merge.
 
     Returns:
-        dict: `{'ok', 'old', 'new', 'files', 'error'}` — `files` are the repo-relative
-        paths the bump changed (the version files plus whatever the regeneration rewrote).
-        Refuses (ok False, a reason in `error`) when nothing is declared, the version is not
-        full semver, or the declarations differ. Pure file edits: no git write here.
+        dict: `{'ok', 'old', 'new', 'files', 'error', 'releases'}` — `files` are the
+        repo-relative paths the bump changed (the version files plus whatever the
+        regeneration rewrote); `releases` names each bumped package with its `old` and
+        `new`, while a single-package bump keeps the bare `old`/`new` and a two-package
+        one labels them ('core 0.1.112, tools 1.0.0'). Refuses (ok False, a reason in
+        `error`) when nothing is declared, a version is not full semver, or a package's
+        own declarations differ. Pure file edits: no git write here.
     """
     root = Path(root).resolve()
-    res = {'ok': False, 'old': '', 'new': '', 'files': [], 'error': ''}
-    declared = deploy_version_read(root)
-    old = declared['pyproject'] or declared['plugin']
-    if not old:
-        res['error'] = 'no version declared (pyproject.toml / plugin.json) — nothing to bump'
-        return res
-    match = DEPLOY_VERSION_SEMVER.match(old)
-    if not match:
-        res['error'] = f'version {old!r} is not full semver X.Y.Z — bump it by hand'
-        return res
-    if declared['pyproject'] and declared['plugin'] and declared['pyproject'] != declared['plugin']:
-        res['error'] = (f'versions differ: pyproject {declared["pyproject"]}, '
-                        f'plugin.json {declared["plugin"]} — equalize them first')
-        return res
-    new = f'{match.group(1)}.{match.group(2)}.{int(match.group(3)) + 1}'
-    res['old'], res['new'] = old, new
-    writes = _version_writes(root, declared, old, new)
-    if isinstance(writes, str):
-        res['error'] = writes
-        return res
-    for path, text in writes:
-        path.write_text(text, encoding='utf-8')
+    res = {'ok': False, 'old': '', 'new': '', 'files': [], 'error': '', 'releases': []}
+    written = []
+    for package in packages or ('core',):
+        got = _package_bump(root, package)
+        if not got['ok']:
+            res['error'] = (f"{got['package']}: {got['error']}" if res['releases']
+                            else got['error'])
+            return res
+        res['releases'].append(got)
+        written.extend(got['files'])
     regen = _regen_docs(root, python)
     if regen is not None:
         res['error'] = regen
         return res
-    res['files'] = _changed_files(root, [str(path.relative_to(root)) for path, _ in writes])
+    res['files'] = _changed_files(root, written)
+    if len(res['releases']) == 1:
+        res['old'], res['new'] = res['releases'][0]['old'], res['releases'][0]['new']
+    else:
+        res['old'] = ', '.join(f"{one['package']} {one['old']}" for one in res['releases'])
+        res['new'] = ', '.join(f"{one['package']} {one['new']}" for one in res['releases'])
     res['ok'] = True
     return res
 
 
-def deploy_version_release(repo, identity=None, python=None) -> dict:
+def deploy_version_release(repo, identity=None, python=None, packages=None) -> dict:
     """Bump the patch, commit the bump and tag it locally — the release half of a land.
 
     Search: release on land, bump commit tag local, land version release step.
@@ -137,18 +150,22 @@ def deploy_version_release(repo, identity=None, python=None) -> dict:
         identity: `{'name', 'email'}` for the bump commit (the profile's); None — the
             repo's own git identity. Never pushed.
         python: the interpreter for the docs regeneration; None — this process's one.
+        packages: which packages the landing touched (`deploy_version_bump`); None — core.
 
     Returns:
-        dict: `{'ok', 'skipped', 'old', 'new', 'tag', 'commit', 'files', 'error'}`.
-        `skipped` — the repo declares no version (ok True, nothing done). An existing tag
-        is never moved: the commit lands, the tag step notes it. A bump refusal leaves the
-        edits in the tree and reports the reason — the caller decides (the work already
+        dict: `{'ok', 'skipped', 'old', 'new', 'tag', 'commit', 'files', 'error',
+        'releases'}`. `skipped` — the repo declares no version (ok True, nothing done).
+        `releases` names each released package with its `old`, `new` and `tag`; a
+        one-package release keeps the bare scalars. A monorepo's tags carry the package
+        prefix, a plain repo's stay `vX.Y.Z`. An existing tag is never moved: the commit
+        lands, the tag step notes it. A bump refusal leaves the edits in the tree and
+        reports the reason — the caller decides (the work already
         landed; a dirty tree refuses the next land until a human looks).
     """
     repo = Path(repo).resolve()
     res = {'ok': False, 'skipped': False, 'old': '', 'new': '', 'tag': '', 'commit': '',
-           'files': [], 'error': ''}
-    bumped = deploy_version_bump(repo, python=python)
+           'files': [], 'error': '', 'releases': []}
+    bumped = deploy_version_bump(repo, python=python, packages=packages)
     if not bumped['ok'] and bumped['error'].startswith('no version declared'):
         res.update(ok=True, skipped=True, error=bumped['error'])
         return res
@@ -156,35 +173,119 @@ def deploy_version_release(repo, identity=None, python=None) -> dict:
         res['error'] = bumped['error']
         return res
     res.update(old=bumped['old'], new=bumped['new'], files=bumped['files'])
+    releases = [dict(one, tag=_tag_name(repo, one)) for one in bumped['releases']]
+    res['releases'] = releases
+    if len(releases) == 1:
+        res['tag'] = releases[0]['tag']
     env = _release_env(identity)
     rc, _, err = git_command_run(repo, 'add', '-u', env=env)
     if rc != 0:
         res['error'] = f'git add failed: {err.strip()}'
         return res
-    rc, _, err = git_command_run(repo, 'commit', '-m', f'release: v{res["new"]}', env=env)
+    message = 'release: ' + ', '.join(one['tag'] for one in releases)
+    rc, _, err = git_command_run(repo, 'commit', '-m', message, env=env)
     if rc != 0:
         res['error'] = f'git commit failed: {err.strip()}'
         return res
     res['commit'] = git_command_ask(repo, 'rev-parse', 'HEAD')
-    tag = f'v{res["new"]}'
-    if git_command_ask(repo, 'rev-parse', '--verify', f'refs/tags/{tag}'):
-        res['error'] = f'tag {tag} already exists — not moved'
-        res['ok'] = True
-        return res
-    rc, _, err = git_command_run(repo, 'tag', '-a', tag, '-m', f'release {tag}', env=env)
-    if rc != 0:
-        res['error'] = f'git tag failed: {err.strip()}'
-        return res
-    res['tag'] = tag
+    made, kept = [], []
+    for one in releases:
+        tag = one['tag']
+        if git_command_ask(repo, 'rev-parse', '--verify', f'refs/tags/{tag}'):
+            kept.append(f'tag {tag} already exists — not moved')
+            continue
+        rc, _, err = git_command_run(repo, 'tag', '-a', tag, '-m', f'release {tag}', env=env)
+        if rc != 0:
+            res['error'] = f'git tag failed: {err.strip()}'
+            res['ok'] = True
+            return res
+        made.append(tag)
+        one['tagged'] = True
+    res['tag'] = ', '.join(t for t in (one['tag'] for one in releases) if one.get('tagged'))
+    if kept:
+        res['error'] = '; '.join(kept)
     res['ok'] = True
     return res
 
 
-def _version_writes(root: Path, declared: dict, old: str, new: str):
-    """The (path, new text) pairs of a bump, verified in memory; a reason string on refusal."""
+def _package_bump(root: Path, package: str) -> dict:
+    """Bump one package of the repo: its declarations in, `ok/old/new/files` or the reason out.
+
+    Search: bump one package, member patch bump, core declarations bump, two package release.
+
+    The core reads its three declarations and refuses when pyproject and plugin.json
+    disagree; the member declares itself in its own packaging file and nothing else — the
+    plugin manifest and the layer constant are the core's.
+    """
+    res = {'ok': False, 'package': package, 'old': '', 'new': '', 'files': [], 'error': ''}
+    spot = None
+    if package == 'tools':
+        old = _tools_declared(root)
+        if not old:
+            res['error'] = ('no version declared (' + DEPLOY_VERSION_TOOLS_PYPROJECT
+                            + ') — nothing to bump')
+            return res
+        declared = {'pyproject': old, 'plugin': '', 'constant': ''}
+        spot = root / DEPLOY_VERSION_TOOLS_PYPROJECT
+    elif package == 'core':
+        declared = deploy_version_read(root)
+        old = declared['pyproject'] or declared['plugin']
+        if not old:
+            res['error'] = 'no version declared (pyproject.toml / plugin.json) — nothing to bump'
+            return res
+        if declared['pyproject'] and declared['plugin'] \
+                and declared['pyproject'] != declared['plugin']:
+            res['error'] = (f'versions differ: pyproject {declared["pyproject"]}, '
+                            f'plugin.json {declared["plugin"]} — equalize them first')
+            return res
+    else:
+        res['error'] = (f'unknown package {package!r} — expected one of '
+                        f'{" / ".join(DEPLOY_VERSION_PACKAGES)}')
+        return res
+    match = DEPLOY_VERSION_SEMVER.match(old)
+    if not match:
+        res['error'] = f'version {old!r} is not full semver X.Y.Z — bump it by hand'
+        return res
+    new = f'{match.group(1)}.{match.group(2)}.{int(match.group(3)) + 1}'
+    writes = _version_writes(root, declared, old, new, pyproject=spot)
+    if isinstance(writes, str):
+        res['error'] = writes
+        return res
+    for path, text in writes:
+        path.write_text(text, encoding='utf-8')
+    res.update(ok=True, old=old, new=new,
+               files=[str(path.relative_to(root)) for path, _ in writes])
+    return res
+
+
+def _tools_declared(root) -> str:
+    """The version the workspace member declares for itself; '' without the file.
+
+    Search: member declared version, clacoto-tools pyproject version, monorepo marker.
+    """
+    try:
+        data = tomllib.loads((Path(root) / DEPLOY_VERSION_TOOLS_PYPROJECT)
+                             .read_text(encoding='utf-8'))
+        return str((data.get('project') or {}).get('version') or '')
+    except (OSError, ValueError):
+        return ''
+
+
+def _tag_name(root: Path, release: dict) -> str:
+    """A release's tag: the package prefix where two packages share the tags, a plain v alone."""
+    prefix = DEPLOY_VERSION_TAG_PREFIX[release['package']] if _tools_declared(root) else ''
+    return f"{prefix}v{release['new']}"
+
+
+def _version_writes(root: Path, declared: dict, old: str, new: str, pyproject=None):
+    """The (path, new text) pairs of a bump, verified in memory; a reason string on refusal.
+
+    `pyproject` points the packaging file elsewhere than the repo root — the workspace
+    member declares its version in its own file, nothing else.
+    """
     writes = []
     if declared['pyproject']:
-        path = root / DEPLOY_VERSION_PYPROJECT
+        path = Path(pyproject) if pyproject else root / DEPLOY_VERSION_PYPROJECT
         text = path.read_text(encoding='utf-8')
         bumped = re.sub(r'(?m)^(version\s*=\s*)(["\'])' + re.escape(old) + r'\2',
                         lambda m: f'{m.group(1)}{m.group(2)}{new}{m.group(2)}', text, count=1)
@@ -263,12 +364,15 @@ def _release_env(identity) -> dict:
 def _main(argv=None) -> int:
     """CLI: print the declared versions; `--bump` edits them (no commit, no tag)."""
     ap = argparse.ArgumentParser(prog='deploy_version',
-                                 description='Per-repo semver: read the declarations, bump the patch.')
+                                 description='Per-package semver: read the declarations, '
+                                             'bump the patch.')
     ap.add_argument('root', nargs='?', default='.', help='the repository (default: cwd)')
     ap.add_argument('--bump', action='store_true', help='bump the patch in every declared place')
+    ap.add_argument('--package', action='append', choices=DEPLOY_VERSION_PACKAGES,
+                    help='with --bump: which package to bump, repeatable (default: core)')
     ns = ap.parse_args(argv)
     if ns.bump:
-        got = deploy_version_bump(ns.root)
+        got = deploy_version_bump(ns.root, packages=tuple(ns.package) if ns.package else None)
         if not got['ok']:
             print(f'FAILED: {got["error"]}')
             return 1
@@ -277,6 +381,9 @@ def _main(argv=None) -> int:
     declared = deploy_version_read(ns.root)
     for key, value in declared.items():
         print(f'{key}: {value or "—"}')
+    tools = _tools_declared(ns.root)
+    if tools:
+        print(f'tools: {tools}')
     return 0
 
 
