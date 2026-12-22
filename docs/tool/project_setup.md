@@ -51,24 +51,48 @@ python -m clacoto.project.project_venv [root]
 
 `setup` runs `init`, then ensures `.venv` and the layer dependencies, optionally writes hooks, and
 ends with a checklist. The scaffold is written only where a file is missing; existing files are
-reported as `skipped`. The files are:
+reported as `skipped`; the report marks created files `+`, appended or replaced files `~`, and
+untouched files `=`. The files are:
 
-- `.clacoto/tools/clacoto_/`: `clacoto_find.py`, `clacoto_env.py`, `clacoto_services.py`,
-  `clacoto_doctor.py`, `clacoto_logs.py`, `clacoto_report.py`, `clacoto_release.py`;
-- `.clacoto/tools/hello_/hello_world.py` and its test next door;
+- `.clacoto/tools/clacoto_/`: `__init__.py`, `clacoto_find.py`, `clacoto_env.py`,
+  `clacoto_services.py`, `clacoto_doctor.py`, `clacoto_logs.py`, `clacoto_report.py`,
+  `clacoto_release.py`;
+- `.clacoto/tools/hello_/`: `__init__.py`, `hello_world.py`, and its test `hello_world_test.py`;
 - `conftest.py`, `CLAUDE.md`, `.gitignore`, `.clacoto/.gitignore`, `.clacoto/.env`, and the layer key
   example `.env.example` (or `.clacoto/.env.example` when the project already has `.env.example`).
 
+The appended `.gitignore` lines are `.env.local`, `.clacoto/.env`, `.recipe/`, `.venv`,
+`__pycache__/`, `.claude/settings.local.json`, and `.clacoto/memory/local/`. The templates are
+`src/clacoto/project/template/*.tmpl`; the `.tmpl` suffix keeps pytest and walkers from treating
+the blanks as live code. The `CLAUDE.md`
+section between the `clacoto:begin`/`clacoto:end` markers is replaced whole when stale; text outside
+the markers stays byte for byte.
+
 The checklist checks the `~/.local/bin/cct` link, the interpreter and its imports, the ignore lines, the machine
 file `.clacoto/.env`, `CLAUDE.md`, the declarations, the search class, the project keys, the hooks,
-and the reranker. The venv step creates `.venv` with `uv venv` when `uv` is in `PATH`, otherwise
-with `python3 -m venv`, and installs `.clacoto/core/requirements-tools.txt`. It does not touch a
-symlinked environment or an environment named by `CLACOTO_PYTHON`.
+and the reranker. It marks `✅` done, `❌` needs fixing, and `➖` optional and not done; under a
+non-`✅` line it prints a `↳` pointer to the exact command or file. It checks the deed, not just
+the files: a probe query for search, key names against `.env`/`.env.local` (names only; a separate
+note when `.env.local` is wider than `0600`), and the hooks actually present. The venv step creates
+`.venv` with `uv venv` when `uv` is in `PATH`, otherwise with `python3 -m venv`, and installs
+`.clacoto/core/requirements-tools.txt`. It does not touch a symlinked environment or an environment
+named by `CLACOTO_PYTHON`; a `.venv` symlink is reported, not replaced. A second run is idempotent:
+nothing changes and the picture is the same. `--json` returns `{ok, root, init, venv, hooks, checks}`.
 
 The dispatcher resolves a short name in `.clacoto/tools/*/`, then in the layer; a full address is
 the canonical module path, for example `cct clacoto.project.project_db`. A name found twice is
 refused and asks for the full one. `project_files` supplies the same inventory to setup, search,
 and the dispatcher.
+
+`cct migrate --apply` moves the old tool roots into `.clacoto/tools/` with `git mv`, fixes paths
+in `conftest.py`, the pytest configuration (`pytest.ini`, `pyproject.toml`, `setup.cfg`, or
+`tox.ini`), and the search class's `roots()`, and corrects the moved tools' `parents[N]` roots;
+anything its simple pattern does not recognize is printed as `file:line` for a manual fix. For a
+core-only project (no tools at all) it lays out the search declaration under
+`.clacoto/tools/clacoto_/`. It stages its own edits and prints the commit command but does not
+commit; the history is preserved. Without `--apply` it only prints the plan. Idempotent: what was
+moved is not moved again. The old project-local `bin/project_ai` entry is retired; a project
+still using it is reminded to migrate, and the current entry is the plugin's `cct`.
 
 ## 4. Worked example
 

@@ -46,6 +46,10 @@ check first and only then calls the project publisher; the folder publisher is t
 fallback. `project_report_save` writes a spec with `O_EXCL`, so it never overwrites an existing
 file.
 
+A project's `ReportPublisher` supplies the destination, its keys, and the comment format — the
+layer does not guess a project's ground. The portable `ReportFolderPublisher` is a copy into a
+local folder. Every `publish` leaves a trace in runs through `project_run_save`.
+
 ## 4. Worked example
 
 A minimal spec:

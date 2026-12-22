@@ -11,7 +11,7 @@ Search: project environment registry, hosts databases and key names, project ser
 | Module | Job |
 |--------|-----|
 | `project_env` | the `EnvRegistry`: environments, hosts, databases, key prefix, production flag |
-| `project_services` | the `ServiceRegistry`: canonical service names, aliases, fields such as `repo`, `database`, `vhost` |
+| `project_services` | the `ServiceRegistry`: canonical service names, aliases, fields such as `repo`, `database`, `vhost`, `kind`, `log_filter` |
 | `project_keys` | read one key or the whole key dictionary from the main checkout |
 
 The declarations live in `.clacoto/tools/clacoto_/clacoto_env.py` and
@@ -46,14 +46,16 @@ project_env_key(registry, 'stage', 'mysql_password')
 `EnvRegistry` fields: `envs`, `hosts`, `http_roles`, `databases`, `key_prefix`, `prod_name`
 (default `prod`), `prod_read_only` (default `True`), and `env_prefix`. Host templates use `{env}`
 for the environment prefix (`stage-`, empty for production), `{name}` for the environment name, and
-`{prefix}` for the same prefix. `project_env_host`, `project_env_database`, and `project_env_key`
-validate the environment and the role or service; an unknown name raises `ValueError` listing the
-known ones. `project_env_check` reports whether the declared facts are complete, and
-`project_env_is_prod` is the single test tools use instead of comparing strings.
+`{prefix}` for the same prefix; a database template such as `orders_{name}` uses `{name}` too.
+`project_env_host`, `project_env_database`, and `project_env_key` validate the environment and the
+role or service; an unknown name raises `ValueError` listing the known ones. `project_env_check`
+reports the whole environment — hosts, databases, and the prod flag — and `project_env_is_prod` is
+the single test tools use instead of comparing strings.
 
-`ServiceRegistry` maps canonical names to fields. `project_service` finds a service by canonical
-name, any field value (for example a vhost), or the repository name with `repo_prefix`.
-`project_service_field` returns one field.
+`ServiceRegistry` maps canonical names to fields (`repo`, `database`, `vhost`, `kind`,
+`log_filter`, and other free-form fields) and keeps `repo_prefix`. `project_service` unfolds any
+of a service's names — for example `orders`, `shop-service-orders`, `orders_db`, or
+`api.shop.example` — into one record; `project_service_field` returns one field.
 
 `project_keys` reads only `.env` and `.env.local` of the **main checkout**; it does not merge the
 process environment and does not read `.clacoto/.env`. The key root is found through git, so a

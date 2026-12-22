@@ -73,6 +73,7 @@ search class is at `.clacoto/tools/clacoto_/clacoto_find.py`.
 | Symptom | Cause and fix |
 |---------|---------------|
 | `ModuleNotFoundError: No module named 'clacoto_tools'` | The setup interpreter cannot import the layer. Use the plugin's `cct`, or set `CLACOTO_PYTHON` to an environment where `clacoto-tools` is installed. |
+| `ModuleNotFoundError: No module named 'tool_'` | A layer module was run without the layer on `PYTHONPATH`. From a project use `.clacoto/core` (and `.clacoto/tools` for its own tools); from a layer checkout run from the checkout root or set that root. |
 | `cct: command not found` | The plugin is not on `PATH`. Use the layer's setup script, or add the plugin's bin directory to `PATH`; `setup --force-bin` creates `~/.local/bin/cct`. |
 | `❌ cct` in the checklist | The `~/.local/bin/cct` link is missing and setup refused to create one from a temporary checkout or a `.claude/worktrees/` path. Run from a normal project path or install the plugin. |
 | Hooks were skipped | The plugin already provides the gates; the checklist says so. Remove `--claude-hooks` only if you do not want project-local hooks. |
@@ -110,7 +111,8 @@ If the layer is a root `clacoto/` or `py_modules/` submodule, or the tools still
 `--apply`; `--apply` moves the layer and tool directories into `.clacoto/core` and
 `.clacoto/tools/`, rewrites known paths, and removes the former compatibility link. `--submodule`,
 `--layout`, `--from-src`, and `--compat-link` select one kind of move; read the plan before
-applying. Restart running containers whose `PYTHONPATH` or mounts name the old paths.
+applying. Restart running containers whose `PYTHONPATH` or mounts name the old paths — an old
+container may still mount the layer at `/app/clacoto`.
 
 ## 7. What to read next
 

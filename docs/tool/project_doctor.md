@@ -32,9 +32,13 @@ checks were found: neither a doctor declaration nor an environment registry.
 ## 3. How it works
 
 The check factories are `project_doctor_key`, `project_doctor_host`, `project_doctor_database`,
-`project_doctor_command`, and `project_doctor_file`. A check returns `(ok, detail)`; `ok` may be
-`None` for an optional thing that is not done. An exception inside a check becomes a `❌` with the
-exception class in the detail. `project_doctor_text` groups the lines and ends with
+`project_doctor_command`, and `project_doctor_file`. `project_doctor_host` resolves the host and,
+with `port=`, also checks a TCP connect; `project_doctor_database` runs `select 1` through
+`project.project_db`; `project_doctor_command` checks a command in `PATH`; `project_doctor_file`
+checks that a file exists. A check returns `(ok, detail)`; `ok` may be `None` for an optional thing
+that is not done. An exception inside a check becomes a `❌` with the exception class in the
+detail. A `hint` is printed only under a non-`✅` line; key values never appear in the report —
+only key names, hosts, and failure reasons. `project_doctor_text` groups the lines and ends with
 `summary: N ok, M fail`; `project_doctor_rc` only looks at `ok is False`.
 
 The shared checks resolve hosts from the environment registry and require the MySQL key names when

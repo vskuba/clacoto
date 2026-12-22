@@ -574,7 +574,12 @@ description line:
 
 The model is `bge-m3` int8 ONNX (1024 dimensions, CPU, onnxruntime + tokenizers): one vector per
 first docstring line and per "Search:" phrase, cache on disk (`~/.cache/tool_find_semantic/vectors.npz`)
-by text hash — only changed docstrings are re-encoded. The model is multilingual (XLM-RoBERTa, over
+by text hash — only changed docstrings are re-encoded. The model is the Hugging Face snapshot
+`gpahal/bge-m3-onnx-int8` (~560 MB), looked up at
+`~/.cache/huggingface/hub/models--gpahal--bge-m3-onnx-int8`; the layer does not download it.
+Install it once with `hf download gpahal/bge-m3-onnx-int8` (or `huggingface-cli download`), and
+install `onnxruntime` and `tokenizers`; without them the top-up is skipped. The model is
+multilingual (XLM-RoBERTa, over
 100 languages including Russian), so a Russian query is encoded directly: the semantic path needs
 no ru→en dictionary — the dictionary only feeds the lexical one. The top-up is optional: no
 dependencies or model, or something fell on load — the block is skipped after the encoder's

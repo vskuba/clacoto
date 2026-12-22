@@ -27,6 +27,9 @@ cct setup --claude-hooks --json     # machine-readable checklist
 The merge is idempotent: an existing hook is not duplicated, foreign keys and foreign hooks stay
 as they were, and a backup (`<file>.bak-clacoto-<timestamp>`) is written next to the file before the edit.
 The commands use the project interpreter and the absolute path of the dispatcher in the layer.
+The same file also gets read-only `permissions.allow` entries for `cct find` and `cct list`
+(`Bash(cct find:*)`, `Bash(cct list:*)`) so the agent can search and list without asking every
+turn; running a tool is granted nothing because it may touch data.
 
 ## 3. How it works
 
@@ -59,5 +62,6 @@ disable the plugin to remove those.
 | An edit is refused with a remark about search | The session has not recorded a search. Run `cct find "<what you need>"` and retry; this is the gate working, not an error. |
 | `settings.json` is not valid JSON | Setup refuses to edit a broken file and leaves it alone. Fix the JSON and rerun. |
 | The hook command cannot find Python | The project `.venv` moved or was recreated. Rerun `cct setup --claude-hooks`; the command uses the project interpreter. |
+| A gate is silent | Check the path in `settings.json` — it fixes the checkout the gate runs from — and the Python in the command; project hooks use the project `.venv/bin/python`, user hooks a Python with the layer's dependencies. |
 | A gate seems silent | Check the event and matcher in the settings file and the gate table in the reference. A broken hook is designed to let through rather than block everything. |
 | Hooks run twice | A plugin hook and a settings entry coexist. Disable one of the two sources. |

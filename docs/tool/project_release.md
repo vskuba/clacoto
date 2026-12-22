@@ -9,10 +9,12 @@ Search: release flow of a task step by step, branch pr merge tag deploy verify, 
 ## 1. What it is for
 
 Use it after the task's commits are on a feature branch in each service repository. The git and
-GitHub rungs are shared; the project declares the meaning of `deploy` and `verify` in
-`.clacoto/tools/clacoto_/clacoto_release.py` (`clacoto_release_flow()`). The flow names the
-`ServiceRegistry`, `EnvRegistry`, base branch, branch format, tag prefix, default environment, and
-repository root.
+GitHub rungs are shared and wrapped in a replaceable `GithubOps`; the project declares a
+`ReleaseFlow` subclass in `.clacoto/tools/clacoto_/clacoto_release.py` through
+`clacoto_release_flow()`. The flow names the `ServiceRegistry`, `EnvRegistry`, the PR base branch,
+`branch_fmt`, `tag_prefix`, `next_tag` (the tag rule; default semantic version with a patch bump),
+`default_env`, `deploy_state`/`verify_state` for idempotency, and the repository root. Its
+`prod_deploy_requires_confirm` defaults to `True`.
 
 The order is: `plan` → `status` → `run` without `--apply` → `run --apply` up to the rung you want.
 
@@ -41,7 +43,7 @@ Exit codes: `0` — the plan or run completed; `1` — a flow value error or a f
 Every rung is idempotent: `status` checks whether the branch is on origin, the PR is open or
 merged, the checks are green, the merge is reachable from the base, the tag is on the base head,
 and the flow's `deploy_state`/`verify_state` reports the environment. A repeat skips the finished
-rungs. A step result is saved as a run trace through `project_run_artifact`.
+rungs. Every executed step leaves a trace in runs through `project_run_artifact`.
 
 The production guard runs before the first outward step, not halfway up the ladder. A run without
 `--apply` still asks for the flow and prints the planned steps, but sends nothing. The default tag

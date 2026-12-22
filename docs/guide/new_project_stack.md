@@ -74,7 +74,8 @@ The app's env triad follows [`../rule/env_config.md`](../rule/env_config.md):
 | `.env.dist` | yes | the template with every key and empty/safe values |
 
 Add a new variable to `.env` and `.env.dist` together; a production variable belongs in the CI
-secret, not on the server. The variables every project has:
+secret, not on the server. If a project keeps a `.env.prod`, it is not committed either; production
+normally receives its `.env` from the CI secret. The variables every project has:
 
 ```bash
 DATA_DIR=  LOG_DIR=
@@ -97,7 +98,9 @@ put app secrets into the machine file.
 
 Schema and data change only by yoyo migrations, applied at application startup. The file name is
 a timestamp with seconds (`date +%Y%m%d%H%M%S`) plus a short description; sequential numbers
-collide when two branches are worked in parallel. Start with `<stamp>_initial_schema.sql`, then
+collide when two branches are worked in parallel, and two files with the same timestamp are applied
+by yoyo in an undefined order. Sequential names such as `0001.sql` are historical; start with
+`<stamp>_initial_schema.sql`, then
 add edits on top. Every migration is idempotent: MySQL has no `ADD COLUMN IF NOT EXISTS`, so use
 `information_schema` plus `PREPARE`, and guard an `UPDATE` with an already-applied marker.
 Development data lives in `data/seeds/`, separate from the schema; backups are not seeds.
@@ -128,7 +131,9 @@ project under a shared reverse proxy does not publish its ports outward.
 ## 7. Docker address pool
 
 `docker compose up` failing with `all predefined address pools have been fully subnetted` is not
-a project failure: the machine ran out of Docker networks. Expanding the daemon's
+a project failure: the machine ran out of Docker networks. A daemon without `daemon.json` hands
+out networks from `172.17.0.0/12` by `/16` (fifteen of them) and from `192.168.0.0/16` in pieces;
+with dozens of projects side by side, no free ones remain. Expanding the daemon's
 `default-address-pools` needs a full daemon restart and stops every container on the machine.
 The cheaper fix is an explicit network address in the local override, not in the production file:
 

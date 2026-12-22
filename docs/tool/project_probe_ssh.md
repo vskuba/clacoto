@@ -39,7 +39,8 @@ python -m clacoto.project.project_probe_ssh -a '<coroutine body>' --target <ssh 
 
 ## 3. How it works
 
-`project_probe` builds the environment of the project panel on the development host, substitutes
+The module is `src/clacoto/project/project_probe_ssh.py`. `project_probe` builds the environment
+of the project panel on the development host, substitutes
 the declared host addresses for the ones reachable from the host, and runs the body in the project
 interpreter. `project_probe_ssh` copies the body to the target, chooses the container, and runs it
 inside the container with the live environment. A container exit code that is not zero raises a

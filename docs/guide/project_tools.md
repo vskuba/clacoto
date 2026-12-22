@@ -16,9 +16,19 @@ resolves the project by the nearest `.clacoto/` directory. The two code layers a
 - `.clacoto/core` — the shared layer (a git submodule; a pip install is the other supported
   deployment). The layer knows no project names and never imports project tools.
 
+The layout folder is `.clacoto/`, its tools folder is `.clacoto/tools/`; the constants
+`CLACOTO_DIR` and `CLACOTO_TOOLS_NAME` name them. Layer artifacts — reports, scripts, and data
+the layer creates for the project — live in `.clacoto/report/` and elsewhere under `.clacoto/`;
+they are not tools, do not enter the inventory, and are not searched. Old layouts still work:
+the dispatcher, search, doctor, and hooks read `.clacoto/tools/` and the legacy `.clacoto/` and
+`src/` roots together, with the current root first.
+
 `cct list` prints the inventory; `cct find "<words>"` searches both layers; `cct <module> [args]`
-runs one. `cct setup`, `cct init`, `cct migrate`, `cct usage`, and the fixed declarations are
-described in [`../tool/project_setup.md`](../tool/project_setup.md) and the other tool pages.
+runs one. The dispatcher lives in `src/clacoto/project/project_tools.py`; a module launch goes
+through `clacoto.tool_.tool_run`, which passes a refusal through as its code and turns an unhandled
+exception into code 70. `cct setup`, `cct init`, `cct migrate`, `cct usage`, and the fixed
+declarations are described in [`../tool/project_setup.md`](../tool/project_setup.md) and the other
+tool pages.
 
 The project name is not in the entry point: it is `CLACOTO_NAME`, or the root directory's name.
 The interpreter is `CLACOTO_PYTHON`, then `.venv/bin/python`, then `python3`; see
@@ -76,8 +86,10 @@ on `PATH`, otherwise the module form.
 ## 5. Search and renames: the fixed `clacoto_` files
 
 `cct find` delegates to the search class at `.clacoto/tools/clacoto_/clacoto_find.py`, a descendant
-of `ToolFindProject` from `clacoto.tool_.tool_find_project`. The class must answer `roots()` — where
-the tools live. `local()` is optional and ranks project module docstrings, which the shared search
+of `ToolFindProject` from `clacoto.tool_.tool_find_project`. The class must answer `roots()` — the
+directory whose subdirectories are namespaces (`.clacoto/tools`, not the repository root); the
+`Search roots:` header shows what really went through search. `local()` is optional and ranks
+project module docstrings, which the shared search
 does not read the same way; the base adds the layer and keeps project finds first. `shadowed()`
 returns canonical names of layer tools that must not appear in this project's finds (for example a
 layer database tool that does not fit the project's key scheme).
@@ -105,7 +117,9 @@ file is created because most projects have a search detail of their own. A renam
 dispatcher calls it for an unknown name before the hint. The hook prints its own note; returning
 `None` or raising falls back to the ordinary hint. The public indexer and resolver are
 `project_tools_index(root)` and `project_tools_resolve(name, records=...)`; do not copy them into a
-project. The local scorer is `tool_find_project_local_find` in `clacoto.tool_.tool_find_project`.
+project. The local scorer is `tool_find_project_local_find` in `clacoto.tool_.tool_find_project`;
+the old names `project_tools_local_find` and `project_tools_find_local` remain lazy doors to it
+for callers outside the layer.
 
 ## 6. What goes where: clacoto or `.clacoto/tools/`
 
@@ -114,8 +128,14 @@ would move to another repository without edits goes into clacoto, where this pro
 one find it. The test is one question: "will the function move to another repository unchanged?"
 
 A project tool imports the layer with an ordinary import; the entry point's `PYTHONPATH` is already
-configured. The reverse dependency — the layer importing `.clacoto/tools/` — is an error: the layer
-does not know project names.
+configured:
+
+```python
+from text_.text_cyrillic import text_cyrillic_has   # do not write another `re`
+```
+
+The reverse dependency — the layer importing `.clacoto/tools/` — is an error: the layer does not
+know project names.
 
 ## 7. Moving a script into a tool
 

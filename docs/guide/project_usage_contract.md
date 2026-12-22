@@ -55,8 +55,9 @@ settle. Rejected and `later` rows are not in the report.
 
 `marks` is one `[t, project, who]` per piece of evidence (`who` 0 — journal, 1 — contributed
 signal); the same grouping feeds the report, the pending line, and the page. `projects` counts real
-projects only: the record's `cwd` folded to its repository root wins over a stale inherited label,
-and a bench/probe label naming the writer module is treated as no project.
+projects only: the attribution rule `tool_usage_event_project` prefers the record's `cwd` folded
+to its repository root over a stale inherited label, and treats a bench/probe label naming the
+writer module as no project.
 
 ## 3. Contributed signals (version 1)
 
@@ -95,9 +96,11 @@ extension, nothing is contributed.
 
 In a project-scoped report, a signal whose `project` names this project stands on its own; a signal
 naming another project, or with no project, opens a candidate only when its intent is repeated in
-at least two records. `--all-projects` treats nothing as own, so only recurring intents appear. A
-standalone candidate must also share a concept token with the real inventory vocabulary, as a weak
-cluster does; a junk query is dropped first.
+at least `TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN` (2) records. `--all-projects` treats nothing as
+own, so only recurring intents appear. A standalone candidate must also share a concept token with
+the real inventory vocabulary, as a weak cluster does; a junk query is dropped first. The report
+gets that catalog through `tool_usage_decisions_inventory` (the project's own roots, installed
+extensions' floors, and the shared layer); an empty inventory degrades the topic gate to a no-op.
 
 ## 6. Check the feed
 

@@ -48,8 +48,9 @@ The layout, containers, settings, migrations, docs, and deploy are in
    neighbor. Replace the project name in compose services, volumes, the session cookie, and
    `SESSION_SECRET_KEY`.
 4. Write `.env`, `.env.dist`, and `.env.local`; put ports in `.env`, not `.env.local`, because
-   compose substitution does not read `.env.local`. The variable list and the port rule are in
-   [`new_project_stack.md`](new_project_stack.md).
+   compose substitution does not read `.env.local`. Check free ports first:
+   `ss -ltn | awk '{print $4}' | grep -oE '[0-9]+$' | sort -nu`. The variable list and the port
+   rule are in [`new_project_stack.md`](new_project_stack.md).
 5. Install the application requirements into the `.venv` that setup created. Use the installer
    that created it: `uv pip install --python .venv/bin/python -r ...` when `uv` is available,
    otherwise `.venv/bin/python -m pip install -r ...`:

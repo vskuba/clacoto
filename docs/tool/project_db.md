@@ -32,7 +32,8 @@ python -m clacoto.project.project_db '<sql>' --env <env> [--service <service>]
 - `--allow-write` permits an edit only where the registry does not forbid it. Production is
   read-only by default through `prod_read_only`.
 - `--style` is `table`, `json`, or `csv`.
-- `--save` writes a trace through `project_run_artifact` without query values.
+- `--save` writes a trace through `project_run_artifact` (module
+  `src/clacoto/project/project_run_artifact.py`) without query values.
 - `--root` selects another project root.
 
 Exit codes: `0` — the query ran; `1` — the registry refused an edit; `2` — wrong environment,
@@ -41,13 +42,20 @@ service, key, or arguments; `70` — an unhandled failure from the dispatcher.
 ## 3. How it works
 
 `project_db_query` asks `project_env_registry` for the environment and `project_service_registry`
-for the service. The database name comes from the environment registry first, then from the
-service's `database` field. Credentials come from `project_keys`, which reads the main checkout's
-`.env`/`.env.local`; values are passed to the driver, not printed. The production read-only flag is
-checked before an edit; `--allow-write` cannot override a registry that forbids writes.
+for the service. The host is the `db` role; the port is `_MYSQL_PORT` (default `3306`); the user
+and password come from `_MYSQL_USER` and `_MYSQL_PASSWORD`, and `_MYSQL_SSL` enables SSL when it
+is `1`, `true`, `yes`, or `require`; `_WIREGUARD` names the tunnel. The database name comes from the
+environment registry first, then from the service's `database` field. Credentials come from
+`project_keys`, which reads the main checkout's `.env`/`.env.local`; values are passed to the
+driver, not printed. The production read-only flag is checked before an edit; `--allow-write`
+cannot override a registry that forbids writes. Without registries `project_db_query` raises
+`ValueError` naming the missing declaration file; it guesses neither addresses nor accounts.
 
 `--save` stores the query, environment, service, row count, and timing, not parameter values or
-credentials. The trace path is printed to stderr.
+credentials. Traces go to `~/.cache/<project>/runs/` through `project_run_save`: one timestamped
+file per launch, mode `0600` in a `0700` directory, a collision gets a suffix and is never
+overwritten. Only the metadata dictionary is written — secret values must not enter it. The trace
+path is printed to stderr.
 
 ## 4. Worked example
 

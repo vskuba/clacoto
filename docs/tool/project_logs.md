@@ -36,10 +36,24 @@ Exit codes: `0` — at least one hit; `1` — no hits; `2` — a declaration or 
 ## 3. How it works
 
 `project_logs_search` loads the project's log source and resolves the environment and service
-through the same registries as `project_db` and `project_doctor`. A file source filters lines by
-the query and window; an OpenSearch source sends the query to the declared backend. The service
-registry is used to find the service's index or path, and `project_env_key` supplies any declared
-authentication key.
+through the same registries as `project_db` and `project_doctor`. A `LogSource` declares `kind`
+(`file`, `opensearch`, or `command`), `env` (empty matches last), `path`, `index_template`,
+`url_template`, `auth_key`, `auth_saml_key`, and `service_filter`. In `path` and
+`index_template`, `{env}` is the raw environment name and `{name}` is the service name — neither is
+the host prefix; `url_template` uses `{env}` as well. `service_filter` is a file substring or a
+Lucene fragment with `{name}`, taken from the service registry's `log_filter`.
+
+A file source filters lines by the query and window; an OpenSearch source sends the query to the
+declared backend. OpenSearch delegates wholly to
+`clacoto_tools.opensearch_.opensearch_.opensearch_hits`; the layer sets up no Dashboards client of
+its own. `auth_key` and `auth_saml_key` name fields of the `<PREFIX>_<ENV>_<field>` keys read
+from `.env.local`; the cookie is not printed. An environment with no matching source raises
+`ValueError` listing the declared sources. `kind='command'` is an extension point: the layer has
+no executor, and the project's declaration file itself declares one.
+
+`project_logs_curl_cookie(curl_text)` parses the browser's F12 → Network → Copy as cURL into
+`{url, headers, cookies}`, handling `'`, `"`, `$'…'`, and backslash continuations. It reads cookies
+from the `Cookie:` header and `-b`/`--cookie` arguments; a jar file under `-b` is not read.
 
 The tool prints the hits to stdout and the count to stderr. A file hit prints its timestamp and
 line; a JSON hit is the whole source record. Nothing is written to the run journal by this module
@@ -76,3 +90,4 @@ python -m clacoto.project.project_logs 'level:ERROR AND service:api' --env stage
 | A file search returns nothing but the line exists | The window is applied to the file's timestamps; widen `--since` or check the time zone. |
 | An OpenSearch query behaves differently | File sources match substrings; OpenSearch uses Lucene syntax. |
 | `--service` is rejected | Use a canonical service name or an alias from `clacoto_services.py`. |
+| `the layer does not execute kind 'command'` | `kind='command'` is only an extension point; the project's log declaration must supply the executor. |

@@ -75,11 +75,13 @@ When the layer's config package is imported, it merges the files into the proces
 
 Readers that specifically ask for machine settings (`config_local_get`) use a simpler order:
 process environment, then the machine file, then the default. `config_get` reads the merged
-process environment, so the merge above is what it sees.
+process environment, so the merge above is what it sees; tools import it as
+`from clacoto_tools.config_.config_ import config_get`.
 
 `CLACOTO_PYTHON` is the exception: the entry script reads it before Python starts, so it must be
-in the shell, not only in a dotenv file. `CLACOTO_NAME` is the journal and signature label; the
-fallback is the project directory's name.
+in the shell, not only in a dotenv file. `CLACOTO_NAME` is the journal and signature label; it is
+read after the config layers, so setting it in `.env` is enough, and the fallback is the project
+directory's name.
 
 ## 5. If it fails
 
