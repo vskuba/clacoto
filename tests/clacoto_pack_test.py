@@ -33,6 +33,8 @@ from pathlib import Path
 
 import pytest
 
+from clacoto.clacoto.code_.code_deps_graph import CODE_DEPS_CORE
+
 # Every test here pays for a real build and two real venvs — the file-level mark, not per test.
 pytestmark = pytest.mark.e2e
 
@@ -59,8 +61,9 @@ PACK_DATA_FILES = (
     'clacoto/docs/readme.md',
 )
 # The core package directories the base wheel ships; the universal ones come from clacoto-tools.
-PACK_CORE_PACKAGES = {'clacoto', 'claude_', 'code_', 'commit_', 'deploy_', 'docs_',
-                      'project', 'tool_'}
+# One list with the dependency check: a new core package is named there and nowhere else.
+PACK_CORE_PACKAGES = {'clacoto'} | {
+    name for name in CODE_DEPS_CORE if (PACK_REPO / 'src' / 'clacoto' / name).is_dir()}
 # The import check from an unrelated cwd: the package must import and every module must
 # resolve into the install, not into a checkout.
 PACK_IMPORT_CHECK = '''
