@@ -351,6 +351,8 @@ def test_find_journal_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr(time, 'time', lambda: fixed)
     monkeypatch.setattr('clacoto.tool_.tool_find_journal.uuid.uuid4',
                         lambda: type('U', (), {'hex': '0123456789abcdef0123'})())
+    monkeypatch.setattr('clacoto.clacoto.clacoto_hook_widgets.clacoto_hook_widgets_layer_version',
+                        lambda: '1.2.3')
     step = {'text': 'q', 'lexical': 'x_.x_y', 'lexical_score': 1.0, 'confidence': 100.0,
             'affinity_moved': False, 'weak': False, 'verdict': 'confident'}
     norm = dict(step, cache='miss', memory='none', choices=[], ambiguous=False)
@@ -358,7 +360,7 @@ def test_find_journal_dual_write_keeps_legacy_bytes(tmp_path, monkeypatch):
     expected = {'t': fixed, 'session': 's1', 'cwd': os.getcwd(), 'kind': 'flat', 'query': 'q',
                 'search_id': '0123456789abcdef', 'steps': [norm], 'saved_recipe': None,
                 'cache': 'miss', 'memory': 'none', 'choices': [], 'ambiguous': False,
-                'verdict': 'confident'}
+                'verdict': 'confident', 'layer_version': '1.2.3'}
     assert legacy.read_text(encoding='utf-8') == json.dumps(expected, ensure_ascii=False) + '\n'
     event = json.loads(journal.read_text(encoding='utf-8'))
     assert event['kind'] == 'find.show' and event['t'] == fixed and event['session'] == 's1'
