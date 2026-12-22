@@ -32,7 +32,8 @@ from clacoto_tools.image_.image_hotspot import image_hotspot_overlay, image_hots
 image_arrows('shot.png', [{'box': (120, 240, 600, 40), 'label': 'Payco'}], 'out.png')
 image_hotspot_overlay('shot.png', rects=[(66, 290, 949, 1542)], crop=(0, 91, 1080, 2277),
                       out='check.png')
-html = image_hotspot_markup([(66, 290, 949, 1542)], hrefs=['/pay'], crop=(0, 91, 1080, 2277))
+markup = image_hotspot_markup([(66, 290, 949, 1542)], hrefs=['/pay'], crop=(0, 91, 1080, 2277))
+links = markup['links']  # one '<a ...>' string per rectangle
 ```
 
 ## 3. How it works
@@ -56,7 +57,7 @@ html = image_hotspot_markup([(66, 290, 949, 1542)], hrefs=['/pay'], crop=(0, 91,
 4. **Check a measurement window by drawing it** with `boxes` and `points` before trusting a number.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3328a386
-image_arrow   22ab9e98  unverified
-image_hotspot b4d7a570  unverified
+page          cabbf882
+image_arrow   22ab9e98
+image_hotspot b4d7a570
 -->

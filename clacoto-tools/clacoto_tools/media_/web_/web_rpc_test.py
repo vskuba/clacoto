@@ -188,6 +188,21 @@ def test_localstorage_first_origin_and_absent_origin(tmp_path, monkeypatch):
     assert gone is None and 'has no storage' in err
 
 
+def test_localstorage_bare_host_uses_https_storage_path(tmp_path, monkeypatch):
+    """A bare host from --origin is the https site's storage, not a relative directory."""
+    _profile(tmp_path, 'https+++app.slack.test')
+    seen = {}
+
+    def fake_read(db):
+        seen['db'] = db
+        return {TOKEN: 'v'}, None
+
+    monkeypatch.setattr(rpc, 'sqlite3_localstorage_read', fake_read)
+    kv, err = web_rpc_extract_localstorage(str(tmp_path), origin='app.slack.test')
+    assert err is None and kv == {TOKEN: 'v'}
+    assert seen['db'].endswith(os.path.join('https+++app.slack.test', 'ls', 'data.sqlite'))
+
+
 def test_cookies_db_search_delegates(tmp_path, monkeypatch):
     """No cookies file — in words; there is one — the parsing is handed to `browser_profile_cookies_read`."""
     monkeypatch.setattr(rpc, 'browser_profile_cookies_db', lambda p: '')

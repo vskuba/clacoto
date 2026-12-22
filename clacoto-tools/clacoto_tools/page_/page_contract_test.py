@@ -100,6 +100,18 @@ def test_cli_exit_code_counts_the_gap(tmp_path):
     assert bad.returncode == 1 and 'diverged: 1' in bad.stdout
 
 
+def test_cli_both_prints_matched_keys(tmp_path):
+    """CLI --both prints the keys present on both sides, not only the gap."""
+    router = _write(tmp_path, 'router.py', "return {'rows': rows}\n")
+    js = _write(tmp_path, 'page.js', "use(got['rows']);\n")
+    env = {**os.environ, 'PYTHONPATH': str(REPO)}
+    got = subprocess.run([sys.executable, '-m', 'clacoto_tools.page_.page_contract',
+                          '--router', str(router), '--js', str(js), '--both'],
+                         cwd=REPO, env=env, capture_output=True, text=True, timeout=30)
+    assert got.returncode == 0
+    assert "'rows'" in got.stdout and 'matched:' in got.stdout
+
+
 def _write(tmp_path, name, text):
     path = tmp_path / name
     path.write_text(text, encoding='utf-8')

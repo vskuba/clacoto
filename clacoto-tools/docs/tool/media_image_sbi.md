@@ -22,7 +22,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.media_.image_.image_sbi https:
 
 ## 3. How it works
 
-The file is uploaded to catbox (no key, no login) and the public link is fed to the engines: bing (`iss=sbi&imgurl=`), yandex (`rpt=imageview&url=`) and lens (`uploadbyurl?url=`). The engine page is opened in the browser container because the output is a rendered page, not a simple API answer. The module reads the page and returns links, a theme or first sign in `note`, and a status.
+The file is uploaded to catbox (no key, no login) and the public link is fed to the engines: bing (`iss=sbi`, the link in `q=imgurl:`), yandex (`rpt=imageview&url=`) and lens (`uploadbyurl?url=`). The engine page is opened in the browser container because the output is a rendered page, not a simple API answer. The module reads the page and returns links, a theme or first sign in `note`, and a status.
 
 A host must serve the picture directly with an `image/*` content type, not a viewing page; yandex requires that. Bing and lens load for seconds, so the reader waits for the image sign; an impatient read gives an empty page and a false `error`.
 
@@ -37,6 +37,6 @@ A host must serve the picture directly with an `image/*` content type, not a vie
 - **A JS dropzone upload is not supported.** The container cannot fill a dropzone without JS evaluation; this direction is not handled here.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          beaee92a
-image_sbi     e211f2c7  unverified
+page          625021e7
+image_sbi     e211f2c7
 -->

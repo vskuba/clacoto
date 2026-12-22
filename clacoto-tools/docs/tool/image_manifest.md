@@ -30,9 +30,11 @@ rows = image_manifest_find('out/', name='shot', sha='a1b2c3d4')
 ## 3. How it works
 
 A line is `{file, t, sha}` plus the caller's fields. `t` is UTC ISO time; `sha` is the first
-8 hex digits of the file hash. An existing line with the same name is updated, not duplicated.
+8 hex digits of the file hash. An existing line with the same `file` name is updated, not duplicated.
 `find` filters by name (stem), hash prefix, ISO time window and any extra field; an empty manifest
-gives an empty list, not an error.
+gives an empty list, not an error. The CLI exposes only name, sha, since and until; extra field
+filters are keyword arguments in Python. `find` accepts both the list and dict shapes;
+`save` always writes the list shape.
 
 ## 4. Known problems
 
@@ -42,6 +44,6 @@ gives an empty list, not an error.
 3. **The file name is the key.** Renaming a frame breaks the link to its line.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0079e5ee
-image_manifest ff34a436  unverified
+page          bd46a0cf
+image_manifest ff34a436
 -->

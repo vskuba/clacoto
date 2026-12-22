@@ -16,7 +16,7 @@ those measurements.
 
 ```bash
 python3 -m clacoto_tools.image_.image_ measure page.png --box 0.55,0.015,0.95,0.06
-python3 -m clacoto_tools.image_.image_ match a.png b.jpg --target ref.jpg --backup orig/ --box ...
+python3 -m clacoto_tools.image_.image_ match a.png b.jpg --target ref.jpg --backup orig/ --box 0.55,0.015,0.95,0.06
 python3 -m clacoto_tools.image_.image_ seam shot.png --pos 908 --best
 python3 -m clacoto_tools.image_.image_ audit card.png
 ```
@@ -72,8 +72,8 @@ within tolerance ±1) points at it too.
 ### 3.4 Audit: whether the measurement window is representative
 
 `image_audit(path)` checks the frame's background before anything is fitted by it: nine zones of a
-3×3 grid, four narrow strips along the edges (2% of the frame, with an indent so as not to capture
-the rounded corners) and a verdict — brightness groups over all regions (clusters with a
+3×3 grid, four narrow strips along the edges (3% thick, inset 2% along the other axis so as not to
+capture the rounded corners) and a verdict — brightness groups over all regions (clusters with a
 difference up to `IMAGE_AUDIT_FLAG`). More than one cluster is a warning: the background is not
 single, and the measurement window must be taken inside the region being fitted, not "at the top
 near the edge".
@@ -122,8 +122,8 @@ tone not left" in one glance.
 ### 3.8 The outline: where the frame is, how many pixels and what color — `image_stroke`
 
 `image_stroke(path, rect)` measures the stroke over all four sides of the rectangle: the core's
-center position and the shift from the given side, the core's width, the color (the core's mode),
-the brightness, and the hint in CSS by viewport-width shares (`--rect`, the `screen` record from
+center position and the shift from the given side, the core's width, the color (the median across
+the core), the brightness, and the hint in CSS by viewport-width shares (`--rect`, the `screen` record from
 `adb_cdp_element_rect`; without it, the frame along the frame's edge).
 
 - **Each section's brightness profile is a median across the band** (`IMAGE_STROKE_BAND`): a glyph
@@ -138,7 +138,7 @@ the brightness, and the hint in CSS by viewport-width shares (`--rect`, the `scr
 
 ### 3.9 Transferring tone between frames: `image_expose`
 
-`image_match` makes a frame the same as the reference. The reverse question arises when the tone has
+`image_match` matches a frame's background to the reference. The reverse question arises when the tone has
 already left for its own reason: "this hex from CSS — what will it become on a tinted frame?".
 `image_expose(path_a, path_b, pairs)` builds the transfer by reference windows (the same shares in
 both frames): per channel a piecewise-linear curve with anchors 0 and 255; the colors to transfer
@@ -166,8 +166,8 @@ h; `vw.x` is `px.x / width × 100`, not `frac.x0`) and `px` (for box, in whole f
 
 ### 3.12 The caption font on a picture: `image_font`
 
-Pillow's built-in font has no Cyrillic and draws squares. `image_font(size)` picks DejaVu from the
-system, otherwise gives the built-in one. In a thin container there may be no font at all: the sign
+Pillow's built-in font has no Cyrillic and draws squares. `image_font(size)` picks DejaVu (or
+Liberation Sans) from the system, otherwise gives the built-in one. In a thin container there may be no font at all: the sign
 is that the object has no `path` attribute. It is cured by `fonts-dejavu-core`; until then, write
 captions in Latin. The same pick lives privately in `clacoto_tools/adb_/adb_rec.py:_label_font`;
 collapse it at the next edit of that file.
@@ -182,6 +182,6 @@ collapse it at the next edit of that file.
 6. **A seam `at` on text inflates the step**; use `--best` or choose a letter-free band.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          37386c85
-image         75decc2c  unverified
+page          d94c2de6
+image         75decc2c
 -->

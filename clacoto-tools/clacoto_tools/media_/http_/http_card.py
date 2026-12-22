@@ -48,11 +48,12 @@ from clacoto_tools.http_.http_shot import HTTP_SHOT_MASK
 HTTP_CARD_WIDTH = 1548
 HTTP_CARD_DOTS = '•' * 6
 # The names of secret keys: the `http_shot` list plus the signature and encryption keys
-# from `data_mask`; comparison — by lower(), the settings' UPPER keys land here too.
+# from `data_mask`; comparison — lowercased with hyphens as underscores, so the
+# settings' UPPER and the `--mask` layout variants land here too.
 HTTP_CARD_SECRET_KEYS = frozenset(
-    {k.lower() for k in HTTP_SHOT_MASK} |
-    {k.lower() for k in DATA_MASK_SECRET_KEYS} |
-    {'x-api-key', 'api_token', 'encryption_key', 'signature'})
+    {k.lower().replace('-', '_') for k in HTTP_SHOT_MASK} |
+    {k.lower().replace('-', '_') for k in DATA_MASK_SECRET_KEYS} |
+    {'x_api_key', 'api_token', 'encryption_key', 'signature'})
 
 _CARD_SIDES = ('request', 'response', 'headers', 'url')
 _CARD_QUERY_KV = re.compile(r'([?&"])([A-Za-z0-9_.\-]+)(=)([^&"\\\s]*)')
@@ -134,7 +135,7 @@ def http_card_html(spec: dict, mask=()) -> str:
     The anchor — a `<span data-m="number">` on the found line: two marks in one body do
     not mix up, because the mark's number is part of the markup, not a position in the DOM.
     """
-    keys = HTTP_CARD_SECRET_KEYS | {k.lower() for k in mask}
+    keys = HTTP_CARD_SECRET_KEYS | {k.lower().replace('-', '_') for k in mask}
     marks = [_parse_path(m.get('path', ''), i)
             for i, m in enumerate(spec.get('marks') or [])]
     url_masked = _mask_url(spec.get('url', ''), keys)
@@ -179,7 +180,7 @@ def http_card_mask(value, mask=()):
 
     Search: mask secrets before showing json, hide password token and pan in a value, secrets scrubbed dict for display
     """
-    return _mask_value(value, HTTP_CARD_SECRET_KEYS | {k.lower() for k in mask})
+    return _mask_value(value, HTTP_CARD_SECRET_KEYS | {k.lower().replace('-', '_') for k in mask})
 
 
 # ── Private ──

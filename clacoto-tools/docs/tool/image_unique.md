@@ -11,7 +11,8 @@ Tell frames apart with perceptual hashes and feature points.
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.image_.image_unique <before> [after]`.
+python3 -m clacoto_tools.image_.image_unique before.png after.png
+python3 -m clacoto_tools.image_.image_unique before.png   # hashes only
 ```
 
 ## 3. How it works
@@ -101,10 +102,11 @@ selling false confidence.
 * **tying a test to one value.** Sensitivity depends on what exactly
   is on the frame's edges: a crop of 10% gave 15.0 on a photograph and 9.3 on a synthetic
   figure. Check the growth and the ratio, not the number.
-* **pHash over all DCT coefficients.** The first one holds the frame's overall brightness, and
-  a median threshold with it shifts from any brightening. It is discarded.
+* **The first DCT coefficient holds the frame's overall brightness.** A median threshold over
+  all coefficients shifts from any brightening; the threshold is taken without the first
+  coefficient.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1e202d82
-image_unique  fb37f9a7  unverified
+page          bb4cf67b
+image_unique  fb37f9a7
 -->

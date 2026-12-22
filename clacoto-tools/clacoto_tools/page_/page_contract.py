@@ -39,6 +39,13 @@ def page_contract(router, js) -> dict:
         delete), `only_js` — read but absent from the response (either the key
         moved, or the JS is looking at a different router).
     """
+    emitted, read, both = _page_contract_sides(router, js)
+    return {'only_server': {k: v for k, v in emitted.items() if k not in both},
+            'only_js': {k: v for k, v in read.items() if k not in both},
+            'both': len(both)}
+
+
+def _page_contract_sides(router, js):
     def keys(pattern, sources):
         out = {}
         files = sources if isinstance(sources, (list, tuple)) else [sources]
@@ -53,9 +60,7 @@ def page_contract(router, js) -> dict:
                   else [router])
     read = keys(_PAGE_CONTRACT_READ, js if isinstance(js, (list, tuple)) else [js])
     both = {k for k in emitted} & {k for k in read}
-    return {'only_server': {k: v for k, v in emitted.items() if k not in both},
-            'only_js': {k: v for k, v in read.items() if k not in both},
-            'both': len(both)}
+    return emitted, read, both
 
 
 if __name__ == '__main__':
@@ -66,6 +71,11 @@ if __name__ == '__main__':
     ap.add_argument('--js', nargs='+', required=True, help='page files')
     ap.add_argument('--both', action='store_true', help='show matches too')
     ns = ap.parse_args()
+    emitted, read, both = _page_contract_sides(ns.router, ns.js)
+    if ns.both:
+        for key in sorted(both):
+            print(f'  {key!r} — matched: {", ".join(emitted[key][:3])} '
+                  f'<> {", ".join(read[key][:3])}')
     r = page_contract(ns.router, ns.js)
     for name, title in (('only_server', 'returned and never read (dead contract)'),
                         ('only_js', 'read but never returned')):

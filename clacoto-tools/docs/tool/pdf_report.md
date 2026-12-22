@@ -14,7 +14,8 @@ Build a PDF report from a folder of artifacts, with previews and layout checks.
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.pdf_.pdf_report check
+python3 -m clacoto_tools.pdf_.pdf_report build report-dir --out report.pdf --landscape
+python3 -m clacoto_tools.pdf_.pdf_report check report.pdf
 ```
 
 ## 3. How it works
@@ -46,12 +47,11 @@ chrome.
   screenshot of a live page is white and does not read by ink — whether it covers the
   page, the area of the Image-XObjects counts. A cover or a divider page is taken out
   of the count by `--skip-page N` (several are allowed), a short cover — `--cover`. A
-  failure must name the reason by layout, not by a percentage: in the detail there are
+  failure must name the reason by layout, not by a percentage: the problem carries
   the tail band's strip, `free_mm` of free space under the tail, and `figure_mm` of the
   nearest figure ahead — "did not fit, edit its size" or "would fit, edit the breaks".
 
-The check is also called alone, on a finished PDF: `python3 -m clacoto_tools.pdf_.pdf_report check
-report.pdf`.
+The check is also called alone, on a finished PDF: `python3 -m clacoto_tools.pdf_.pdf_report check report.pdf`.
 
 ## 4. Known problems
 
@@ -65,6 +65,6 @@ report.pdf`.
   a catalog with both the first in the list is taken, silently.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          081eb475
-pdf_report    01a1c7cf  unverified
+page          dee9f580
+pdf_report    01a1c7cf
 -->

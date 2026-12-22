@@ -94,7 +94,8 @@ def _grid(files, out, cols, thumb, label):
     return {'out': str(out), 'n': len(files)}
 
 
-if __name__ == '__main__':
+def _image_sheet_main(argv=None):
+    """The CLI entry: a grid of frames, or crops by a box or a face mode."""
     ap = argparse.ArgumentParser(prog='image_sheet',
                                  description='contact sheets and numbered crops')
     ap.add_argument('files', nargs='+', help='files or globs')
@@ -104,13 +105,17 @@ if __name__ == '__main__':
     ap.add_argument('--label', default='mtime')
     ap.add_argument('--box', default='', help='crop x0,y0,x1,y1; empty — the whole frame')
     ap.add_argument('--mode', default='raw')
-    ns = ap.parse_args()
+    ns = ap.parse_args(argv)
     import glob as g
     files = [p for pat in ns.files for p in g.glob(pat)]
-    if ns.box:
-        b = tuple(int(v) for v in ns.box.split(','))
+    if ns.box or ns.mode != 'raw':
+        b = tuple(int(v) for v in ns.box.split(',')) if ns.box else None
         print(image_sheet_crops(files, ns.out, box=b, mode=ns.mode,
                                 cols=ns.cols, thumb=ns.thumb))
     else:
         print(image_sheet(files, ns.out, cols=ns.cols, thumb=ns.thumb,
                           label=ns.label))
+
+
+if __name__ == '__main__':
+    _image_sheet_main()

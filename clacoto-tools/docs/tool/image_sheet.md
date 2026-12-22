@@ -29,7 +29,8 @@ image_sheet_crops(['a.png', 'b.png'], 'crops.png', box=(100, 100, 400, 500))
 ## 3. How it works
 
 `image_sheet` sorts by mtime and places thumbnails in `cols` columns with a 30 px caption bar;
-`label` chooses what the caption repeats: `mtime`, `name` or empty. `image_sheet_crops` takes a
+`label` chooses the first caption line under the number: `mtime` prints the time, anything else
+(including empty) prints the name, which is always shown on the second line. `image_sheet_crops` takes a
 box in absolute frame pixels, or with `mode='face'/'face_hair'/'head_neck'` asks `ai_landmark`
 for the face box and widens it. A frame smaller than the crop is cut by its actual pixels instead
 of failing.
@@ -41,6 +42,6 @@ of failing.
 3. **The CLI accepts globs** and expands them before calling the functions.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fe373155
-image_sheet   c845378e  unverified
+page          f9b5fe18
+image_sheet   c845378e
 -->

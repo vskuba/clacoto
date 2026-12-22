@@ -35,9 +35,9 @@ PYTHONPATH=. python3 -m clacoto_tools.image_.body_.body_find --from-url <source 
 
 | File | Function | Why |
 |------|---------|-------|
-| `body_.py` | `body_passport(paths, model_name)` | photo(s) → JSON passport; frames merge by mode, a field dispute — "not visible" |
+| `body_.py` | `body_passport(paths, model_name)` (async; `body_passport_wait` is the sync entry) | photo(s) → JSON passport; frames merge by mode, a field dispute — "not visible" |
 | `body_compare.py` | `body_compare(a, b)` | two passports → score 0..1 + a field explanation; adjacent values of an ordered series — half the weight |
-| `body_find.py` | `body_find(photos, sources, ...)` | a one-off round: passport → sources (web_insta) → candidate passports → rank; `photos` optional — without a source there is no passport and no matching, the feed goes as is (`score: None`), the judge is the eyes |
+| `body_find.py` | `body_find(photos, sources, ...)` | a one-off round: passport → sources (web_insta) → candidate passports → rank; `photos` optional — without source photos there is no passport and no matching, the feed goes as is (`score: None`), the judge is the eyes |
 
 Reliance on the ready: reading a frame — `ai_vision_describe` (data-URI, JPEG),
 sources — `web_insta_*` (a polaris dump under a crawler-UA, without a browser).
@@ -70,8 +70,8 @@ values pass through untouched.
    a repeated run cheap (what is already downloaded is not re-downloaded).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fe2f2c95
-body          ce347d55  unverified
-body_compare  e6b1184d  unverified
-body_find     73d1e56c  unverified
+page          36697be7
+body          ce347d55
+body_compare  e6b1184d
+body_find     73d1e56c
 -->

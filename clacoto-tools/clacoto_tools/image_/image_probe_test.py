@@ -73,6 +73,13 @@ def test_seam_is_jump_on_top_band_of_box(tmp_path):
     assert image_probe_diff(comp, src, BOX)['seam'] == 200
 
 
+def test_seam_is_measured_when_box_starts_at_top(tmp_path):
+    """Top border at row 0: the first two rows are still the seam, not zero."""
+    src = _frame(tmp_path, 'src.png', GRAY)
+    comp = _frame(tmp_path, 'comp.png', GRAY, patch=(20, 0, 80, 80), patch_color=RED)
+    assert image_probe_diff(comp, src, [20, 0, 80, 80])['seam'] == 200
+
+
 def test_whole_frame_box_never_falls_over_edges(tmp_path):
     """box=None — the whole frame: the top slice is empty, seam=0, point-less zones are in place."""
     a = _frame(tmp_path, 'a.png', GRAY)

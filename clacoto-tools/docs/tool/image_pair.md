@@ -66,5 +66,5 @@ border: below the seam the differences are exactly the fixed ones, above — zer
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          10effb3c
-image_pair    49d0e95a  unverified
+image_pair    49d0e95a
 -->

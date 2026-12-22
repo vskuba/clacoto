@@ -17,7 +17,6 @@ Measure the background field, content border, indicator dots and rounded cutout 
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.image_.image_layout`. About tone and seams — the neighboring `tool/image_tooling.md`.
 python3 -m clacoto_tools.image_.image_layout bgfield slide.png --xy 540,900 --xy 80,1700
 ```
 
@@ -88,7 +87,8 @@ therefore 325, not 324.
 `image_layout_alpha(h, w, rect, radius, feather)` — a rounded
 rectangle's mask (signed distance to it: `d = min(max(qx, qy), 0) +
 hypot(max(qx,0), max(qy,0)) − r`), `image_layout_cutout(src, out, rect,
-radius)` applies it and writes an RGBA file. Application: the page draws a live
+radius)` applies it and writes an RGBA file (`out` must end in `.webp` or `.png`;
+JPEG has no alpha). Application: the page draws a live
 background (a CSS gradient with animation), the picture as a layer carries only the card's glass.
 
 - **`feather` is mandatory, JPEG shifts the edge by ±1 px.** A sharp mask on
@@ -120,6 +120,6 @@ python3 -m clacoto_tools.image_.image_layout cutout slide.png --rect 86,325,992,
 3. **A rounded cutout is an alpha operation over a live background**, not a crop.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7b375f7b
-image_layout  cbed91f2  unverified
+page          c7124074
+image_layout  cbed91f2
 -->

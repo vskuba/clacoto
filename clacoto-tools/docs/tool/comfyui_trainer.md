@@ -17,8 +17,8 @@ Assemble a trainer base, patch a monolith and start training on the ComfyUI farm
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> \
-python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh … --farm-container …
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> --farm-ssh <host> --farm-container <container>
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh <host> --farm-container <container>
 ```
 
 ## 3. How it works
@@ -52,8 +52,9 @@ farm), and the trainer writes weights straight into `{name}/` — there is no se
 
 ### 3.4 The run and the journals
 
-The workflow carries a top-level `_mem` key — the appetite in GB; the driver will not send
-/prompt if less than `_mem` + headroom is free. The shots arrive without EXIF and with
+The workflow carries a top-level `_mem` key — the appetite in GiB; `comfyui_gen` will not send
+/prompt if less than `_mem` + 0.3 GiB is free, while `comfyui_trainer_lora` does not read `_mem`
+and refuses to start when the farm's `MemAvailable` is below 4 GiB. The shots arrive without EXIF and with
 hash names (sha256[:32]); seed+1000 on a failed minute is decided by the caller.
 Farm logs come with `\r` (tqdm) and mixed with binary junk: read with
 `errors='replace'`, progress — after `tr '\r' '\n'`.
@@ -62,8 +63,8 @@ Farm logs come with `\r` (tqdm) and mixed with binary junk: read with
 
 - [ ] `comfyui_trainer_toolkit_check` → "trainer intact" (patch 2/2, symlinks 2/2)
 - [ ] the base assembled by `comfyui_trainer_base`, the catalog matches training's `--base`
-- [ ] the farm's free memory ≥ `_mem` + headroom (unified memory — someone else's process
-      fits into your estimate)
+- [ ] the farm's `MemAvailable` ≥ 4 GiB for the lora trainer, and free memory ≥ `_mem` + 0.3 GiB
+      for a frame workflow (unified memory — someone else's process fits into your estimate)
 - [ ] a trainer is already alive on the farm — do not raise a second one
 
 ### 3.6 Checking
@@ -71,9 +72,10 @@ Farm logs come with `\r` (tqdm) and mixed with binary junk: read with
 ```bash
 python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> \
        --farm-ssh <host> --farm-container <container>        # verdict "trainer intact"
-python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh … --farm-container …
-python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # training
-python3 -m clacoto_tools.comfyui_.comfyui_gen <workflow.json> …                  # a person's frame
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh <host> --farm-container <container>
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_lora --name <name> --dataset <dir> --base <base> \
+       --vae <vae> --out <dir> --farm-ssh <host>           # training
+python3 -m clacoto_tools.comfyui_.comfyui_gen run --workflow <workflow.json> --out <dir>  # a person's frame
 ```
 
 ## 4. Known problems
@@ -92,8 +94,8 @@ python3 -m clacoto_tools.comfyui_.comfyui_gen <workflow.json> …               
    "quality loss" in the conversion is pointless, the matter is the encoders (§3.2) or the dataset.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a470496c
-comfyui_trainer_base 946f3e47  unverified
-comfyui_trainer_lora 20875068  unverified
-comfyui_trainer_toolkit 5fd5c2f1  unverified
+page          2cda06bc
+comfyui_trainer_base 946f3e47
+comfyui_trainer_lora 20875068
+comfyui_trainer_toolkit 5fd5c2f1
 -->

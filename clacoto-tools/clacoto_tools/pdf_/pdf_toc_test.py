@@ -54,6 +54,17 @@ def test_pdf_build_toc_divergence_is_visible_in_unresolved(tmp_path):
     assert 'data-for="s-z">?' in html.read_text(encoding='utf-8')
 
 
+def test_pdf_build_toc_all_unresolved_writes_question_mark(tmp_path):
+    """Even when no heading resolves, the source gets ? and the id stays unresolved."""
+    entries = [('s-a', 'Alpha')]
+    html = tmp_path / 'doc.html'
+    html.write_text(_html(entries), encoding='utf-8')
+    got = pdf_build_toc(str(html), str(tmp_path / 'doc.pdf'),
+                        print_fn=_printer(['cover page']), rounds=2)
+    assert got['pages'] == {'s-a': None} and got['unresolved'] == ['s-a']
+    assert 'data-for="s-a">?' in html.read_text(encoding='utf-8')
+
+
 def test_pdf_build_toc_flapping_hits_the_round_ceiling(tmp_path):
     # each next printer pass arranges the sections differently: the check never
     # matches — the loop must hit the rounds ceiling, not run printing forever

@@ -744,6 +744,28 @@ def _farm_pull(host, container, remote, rel, out, name):
     return p
 
 
+def _comfyui_gen_cli_run(ns):
+    """The CLI `run` branch: the selected scenes through `comfyui_gen_batch`."""
+    if not ns.out:
+        raise SystemExit('error: run needs --out (a directory for the frames)')
+    scenes = json.loads(Path(ns.scenes).read_text())
+    if ns.scene:
+        scenes = [s for s in scenes if s['id'] == ns.scene]
+    qa_det = (tuple(int(v) for v in ns.qa_det.split(','))
+              if ns.qa_det else COMFYUI_GEN_QA_DET)
+    rows = []
+    for s in scenes:
+        rows.extend(comfyui_gen_batch(ns.workflow, s, ns.out, base=ns.base,
+                                    persona=ns.persona, anchor=ns.anchor or None,
+                                    anchor_input=ns.anchor_input,
+                                    seed=ns.seed, n=ns.n, denoise=ns.denoise,
+                                    qa_anchor=ns.qa_anchor, qa_det=qa_det,
+                                    farm_ssh=ns.farm_ssh,
+                                    farm_container=ns.farm_container,
+                                    reuse=ns.reuse))
+    return rows
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         description='run the workflow of a persona over a scene (or all scenes).')
@@ -866,22 +888,7 @@ if __name__ == '__main__':
                 print(r['file'], r['scene'], r['seed'], r['score'], r['pass'],
                       'grain', r['grain']['now'], 'mask', r['mask']['cover'])
             raise SystemExit
-        if not ns.out:
-            raise SystemExit('error: run needs --out (a directory for the frames)')
-        scenes = json.loads(Path(ns.scenes).read_text())
-        if ns.scene:
-            scenes = [s for s in scenes if s['id'] == ns.scene]
-        qa_det = (tuple(int(v) for v in ns.qa_det.split(','))
-                  if ns.qa_det else COMFYUI_GEN_QA_DET)
-        rows = []
-        for s in scenes:
-            rows.extend(comfyui_gen_batch(ns.workflow, s, ns.out, base=ns.base,
-                                        persona=ns.persona, anchor=ns.anchor or None,
-                                        anchor_input=ns.anchor_input,
-                                        seed=ns.seed, n=ns.n, denoise=ns.denoise,
-                                        qa_anchor=ns.qa_anchor, qa_det=qa_det,
-                                        farm_ssh=ns.farm_ssh,
-                                        farm_container=ns.farm_container))
+        rows = _comfyui_gen_cli_run(ns)
         for r in rows:
             print(r['file'], r['scene'], r['seed'], r['score'], r['pass'])
     except (ValueError, KeyError, OSError, RuntimeError,

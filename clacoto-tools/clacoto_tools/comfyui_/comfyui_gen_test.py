@@ -498,6 +498,27 @@ def test_comfy_gen_qa_scores_rows_and_manifest(tmp_path, monkeypatch):
     assert [r['pass'] for r in man] == [True, False]
 
 
+
+def test_cli_run_forwards_reuse_to_batch(tmp_path, monkeypatch):
+    """The run command forwards --reuse to the batch's memory gate."""
+    scenes = tmp_path / 'scenes.json'
+    scenes.write_text(json.dumps([{'id': 'a'}]), encoding='utf-8')
+    seen = {}
+
+    def fake_batch(*args, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(gen, 'comfyui_gen_batch', fake_batch)
+    ns = types.SimpleNamespace(
+        out=str(tmp_path), scenes=str(scenes), scene='', qa_det='',
+        workflow='wf', base=BASE, persona='', anchor='', anchor_input='',
+        seed=1, n=1, denoise=1.0, qa_anchor='', farm_ssh='',
+        farm_container='', reuse=True)
+    assert gen._comfyui_gen_cli_run(ns) == []
+    assert seen['reuse'] is True
+
+
 class _Resp:
     """The httpx substitute's answer: json/text/status from the arguments."""
 

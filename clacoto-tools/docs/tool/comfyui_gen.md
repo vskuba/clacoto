@@ -28,15 +28,18 @@ PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_collection <person's dire
 ### 3.1 Contract
 
 * the workflow — API-JSON sitting with the person; the markers `__PROMPT__` / `__ANCHOR__` / `__SEED__` /
-  `__DENOISE__` / `__FACE__` / `__DETAIL__` are filled by the driver; `_mem` as a top-level key —
-  the appetite in GiB, mandatory.
+  `__DENOISE__` / `__FACE__` / `__DETAIL__` / `__WIDTH__` / `__HEIGHT__` / `__STEPS__` / `__LORA__` are
+  filled by the driver; `_mem` as a top-level key — the appetite in GiB (absent reads as 0).
 * The gate: memory is always cleared before sending via `comfyui_gen_free` (free is always
   there, a lower figure is held only by the ComfyUI model cache, not by neighbors; no `/free` handle — the tool
-  itself restarts the container and waits for a live `system_stats`), and only then, if free
-  `< _mem + COMFYUI_GEN_MEM_MARGIN (0.3)` — refusal, without sending. The GB10's
-  unified memory: a task that just fit into memory brings down the whole farm along with other people's
-  processes.
-* `--base` is always explicit: the caller knows the farm's address, the module knows no hosts.
+  itself restarts the container when `--farm-ssh/--farm-container` are given and waits for a live
+  `system_stats`), and only then, if free `< _mem + COMFYUI_GEN_MEM_MARGIN (0.3)` — refusal, without
+  sending. The GB10's unified memory: a task that just fit into memory brings down the whole farm along
+  with other people's processes.
+* `--base` defaults to `http://127.0.0.1:8188`; a foreign farm is passed explicitly — the functions
+  take the address from the caller.
+* `--reuse` skips the unload when the free memory already covers `_mem` + the margin — a frame batch
+  on one graph saves the 17 GB reload per frame. The CLI `run` does not forward it (defect).
 * The farm is production, the project is the warehouse: with `--farm-ssh/--farm-container` the finished
   result (the train's lora, the run's frames) is downloaded into `--out` and erased on the farm;
   without them it silently stays on the farm.
@@ -56,10 +59,10 @@ Flux is built on the native aspect (2D RoPE): the dataset loads whole via
 LoadImageTextDataSetFromFolder into an input subfolder named after the person, each frame
 is Vae-encoded by its own, and TrainLoraNode drives the whole list of latents of DIFFERENT shapes
 (the node's multi-res; LatentBatch required the same size and crippled face proportions
-until it failed to reach SaveLoRA). The driver only rounds the dimensions up to multiples of 16
-(VAE stride 8 × flux patch 2) and would scale down proportionally beyond the area budget
-`--budget` — inside the budget the frame goes at its native size (extra area — someone else's
-GiB from someone else's neighborhood).
+until it failed to reach SaveLoRA). The driver rounds the dimensions to a multiple of 16
+(nearest, never below 16; VAE stride 8 × flux patch 2) and scales down proportionally beyond the area
+budget `--budget` (default 512x512) — inside the budget the frame goes at its native size (extra area —
+someone else's GiB from someone else's neighborhood).
 
 ### 3.3 Swap: the pattern goes into the graph, the assembler reassembles back
 
@@ -105,7 +108,7 @@ The verdicts — into the manifest: `probe`, `gen_score` (the graph before compo
 a detection larger than det_size drops score to 0 (measurement 2026-09-14: 0.0 at det 1024
 against 0.671 at 320). The acceptance threshold — a `--qa-pass` parameter, not a constant: on
 a hundred-pixel face a general 0.5 is physically unreachable, and a run would be resed
-blindly.
+blindly; `--qa-pass 0` never reseeds.
 
 ⚠ The branch through FaceDetailer (graph `swap_pulid.json`, Impact-Pack + Impact-Subpack,
 `bbox/face_yolov8m.pt` in `models/ultralytics/`) remains working: there the crop, the mask
@@ -126,9 +129,11 @@ in an asset's name is not needed.
 
 1. Evict the model cache: `comfyui_gen_free()` sends `POST /free {unload_models,
    free_memory}`; free memory is always ~93 GiB, a lower figure only comes from past runs' cache. There is nothing to
-   wait to "free by itself".
+   wait to "free by itself". With `--reuse` the unload is skipped when the free memory already covers
+   `_mem` + the 0.3 GiB margin.
 2. If this ComfyUI has no `/free` handle or it did not answer — the same tool
-   restarts the container (`--farm-ssh/--farm-container`) and waits for `system_stats`=200.
+   restarts the container when `--farm-ssh/--farm-container` are given and waits for `system_stats`;
+   without them it refuses with an error instead of sending.
 3. The handle is useful by itself before `train`/`run` from a foreign environment: a fresh
    lora under the same path will not be reloaded without a cache eviction (LoraLoader keys by path).
 
@@ -139,7 +144,7 @@ with `collection/manifest.json` (what was generated) and answers in one line: ho
 closed, which are failed with what best score (to finish off with seed+1000), which frames are
 missing entirely. It cannot and must not rescore anything — the verdict is built on ready
 `score/pass` from the rows; a scene without a face (`face_on=false`) needs no score, there any
-row closes it.
+row closes it; a face scene whose rows carry no score stays failed and is listed `(no score)`.
 
 ### 3.7 Accepting a patch: what exactly is measured
 
@@ -168,9 +173,9 @@ itself — minutes, but standing next to it are two expense items dearer than it
 
 | Item | Was | Cured by |
 |--------|------|-------------|
-| anchor and centroid ranking: detection over 209 patches on CPU **every run** | 8–15 minutes | the `anchors.json` and `centroid.json` caches next to the batch (recompute only when the file count changes) |
+| anchor and centroid ranking: detection over 209 patches on CPU **every run** | 8–15 minutes | the `anchors.json` (new files only) and `centroid.json` (when the frame count changes) caches next to the batch |
 | `FaceAnalysis` raises the whole pack — detection, 2d106, 3d68, gender-age, embedding | ×5 model runs per frame | `_face_app(..., modules=('detection','recognition'))` where only the cosine and the box are needed |
-| evicting the model cache before EVERY send (`comfyui_gen_free`) | a flux reload (17 GB) per run | the deliberate price of the memory gate: the farm is shared. For a series of runs in a row over one graph — a candidate for revision (check `ram_free` before eviction) |
+| evicting the model cache before EVERY send (`comfyui_gen_free`) | a flux reload (17 GB) per run | the deliberate price of the memory gate: the farm is shared. `--reuse` skips the unload while `ram_free` already covers `_mem` + 0.3 |
 
 ### 3.9 Checking
 
@@ -197,12 +202,12 @@ curl -s <farm>/system_stats | head -c 200                # the farm is alive and
    the provider is silently empty — the swap graph does not start at all.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          519abc26
-comfyui_collection 8d145963  unverified
-comfyui_gen   58c968b1  unverified
-comfyui_graph f3bb006c  unverified
-comfyui_mem   351b2566  unverified
-comfyui_model c2b93248  unverified
-comfyui_model_hf eda3f8ab  unverified
-comfyui_node  ae4b7f44  unverified
+page          e85c38bf
+comfyui_collection 8d145963
+comfyui_gen   58c968b1
+comfyui_graph f3bb006c
+comfyui_mem   351b2566
+comfyui_model c2b93248
+comfyui_model_hf eda3f8ab
+comfyui_node  ae4b7f44
 -->

@@ -81,7 +81,7 @@ def image_probe_diff(composite, source, box=None, kps=None):
                              ([int(d[:, :bx0].max())] if bx0 else []) +
                              ([int(d[:, bx1:].max())] if bx1 < w else [])))
     band = (comp[by0:by0 + 2, bx0:bx1].astype('int16') -
-            src[by0:by0 + 2, bx0:bx1].astype('int16')) if by0 else []
+            src[by0:by0 + 2, bx0:bx1].astype('int16')) if by1 > by0 else []
     out['seam'] = int(np.abs(band).max()) if len(band) else 0
     return out
 

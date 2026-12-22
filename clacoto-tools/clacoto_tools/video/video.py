@@ -92,7 +92,7 @@ def video_frames(video, every_sec: float = 2.0, out: str = '', width: int = 0) -
 
 def video_faces(video, out: str = '', every_sec: float = 2.0, top: int = 12,
                 min_side: int = 40) -> list:
-    """The best faces of the video: `[{path, sec, score, side, sheet}]` by falling quality.
+    """The best faces of the video: `[{path, sec, score, box, sheet}]` by falling quality.
 
     Search: best faces from a video, face per second with score and sheet, extract faces out of a recording
 

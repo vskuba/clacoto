@@ -10,7 +10,7 @@ Search: pick a system font for a caption, font that covers this text, check font
 <!-- pattern_lint: allow cyrillic — glyph characters in the mask-size samples are font data -->
 
 ```python
-from image_.image_font_pick import image_font_pick, image_font_pick_covers
+from clacoto_tools.image_.image_font_pick import image_font_pick, image_font_pick_covers
 
 caption = 'Step 7'
 font = image_font_pick(28, caption)
@@ -35,13 +35,13 @@ Pick a font that can write the exact text, including Cyrillic.
 ## 2. Commands
 
 ```python
-from image_.image_font_pick import image_font_pick, image_font_pick_covers
+from clacoto_tools.image_.image_font_pick import image_font_pick, image_font_pick_covers
 ```
 
 ## 3. How it works
 
 ```python
-from image_.image_font_pick import image_font_pick, image_font_pick_covers
+from clacoto_tools.image_.image_font_pick import image_font_pick, image_font_pick_covers
 caption = 'Step 7'
 font = image_font_pick(28, caption)
 draw.text((x, y), caption, font=font, fill='white', anchor='mm')
@@ -99,7 +99,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ```
 
 A megabyte and a half. Without it `image_font_pick` honestly returns the built-in font, and
-`image_font_pick_covers` — `False`, and the caller decides: write in Latin or not write
+`image_font_pick_covers` — `False` for non-Latin text, and the caller decides: write in Latin or not write
 at all.
 
 ## 4. Known problems
@@ -113,6 +113,6 @@ at all.
    are needed
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f010783f
-image_font_pick 687cde95  unverified
+page          88264c86
+image_font_pick 687cde95
 -->

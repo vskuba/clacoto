@@ -40,7 +40,7 @@ image_tone_row_delta(path, y, bg, card, height=1)
 image_tone_edge(path, y, x, w=3, probe=None, height=1)
 # -> {'file', 'y', 'x', 'w', 'before_rgb', 'edge_rgb', 'after_rgb', 'delta'}
 
-image_tone_glass_contract(bg, fill, alpha)     # -> {'alpha_share', 'delta'}
+image_tone_glass_contract(bg, fill, alpha)     # -> {'bg', 'fill', 'alpha', 'share', 'delta'}
 image_tone_glass_solve(bg, delta, alpha)       # -> {'fill', 'clipped', 'delta_check'}
 image_tone_glass_verify(path, y, bg, card, fill, alpha, tol=1.0, height=1)
 # -> {'measured', 'expected', 'residual', 'ok'}
@@ -94,7 +94,7 @@ with the readability of the glyphs under it.
 `band` finds the maximum jump between neighboring rows and is silent on a
 slow drift — that is the intent: the wallpaper's gradient is normal. A yellow patch
 that landed on one place gives a step and is called a band. If the tone
-crawls away gradually (the profile goes −9, −5, +5, +15), the verdict "even" is honest, and
+crawls away gradually (the profile goes −9, −5, 0, +4), the verdict "even" is honest, and
 one must measure the profile's **level** and compare the frames with each other: two `rows` calls
 on one window at "before" and "after" (or at two slides of one pack) read
 row into row.
@@ -115,6 +115,6 @@ row into row.
    there is drift; do not lower `min_jump` to noise, but compare the profiles of two frames.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          eb8b901a
-image_tone    4014c5bd  unverified
+page          dd537023
+image_tone    4014c5bd
 -->

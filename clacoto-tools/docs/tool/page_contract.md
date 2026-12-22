@@ -6,7 +6,7 @@ Search: compare router response keys with js, dead response fields, js reads a m
 
 ## 1. Purpose
 
-`page_contract` compares string literals: the keys the router puts into response dicts and the keys its JavaScript reads (`r['key']`). It returns `only_server` (returned and never read), `only_js` (read but not returned) and `both` (the matched count), each key with file and line places. The CLI prints the two gaps and exits with the gap count.
+`page_contract` compares string literals: the keys the router puts into response dicts and the keys its JavaScript reads (`r['key']`). It returns `only_server` (returned and never read), `only_js` (read but not returned) and `both` (the matched count), each key with file and line places. The CLI prints the two gaps and exits with the gap count (capped at 125).
 
 Use it after adding, moving or removing a field. It reads text, not types; a computed key or a helper alias is outside the check.
 
@@ -35,6 +35,6 @@ The comparison is textual on purpose: it catches the literals both layers are wr
 - **The exit code is the gap count capped at 125.** Use it as a gate, but read the lines for the places.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          47e6e56b
-page_contract dbb11ac9  unverified
+page          21a13970
+page_contract dbb11ac9
 -->

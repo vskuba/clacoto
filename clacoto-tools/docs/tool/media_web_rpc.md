@@ -6,7 +6,7 @@ Search: extract token from a browser profile, replay a site private api with coo
 
 ## 1. Purpose
 
-`media_web_rpc` takes a site's session out of a managed browser profile and replays its RPC from Python. `web_rpc_extract_secret` scans a profile or LevelDB path for a token by pattern; `web_rpc_extract_localstorage` and `web_rpc_extract_cookies` read the origin's stored values; `web_rpc_call` sends the RPC with the parameters, token and cookies. The CLI has `scan`, `localstorage` and `cookies`.
+`media_web_rpc` takes a site's session out of a managed browser profile and replays its RPC from Python. `web_rpc_extract_secret` scans a profile or LevelDB path for a token by pattern; `web_rpc_extract_localstorage` reads the origin's stored values and `web_rpc_extract_cookies` reads the selected cookie names; `web_rpc_call` sends the RPC with the parameters, token and cookies. The CLI has `scan`, `localstorage` and `cookies`.
 
 Use it when a `fetch()` inside the page is blocked by CSP and a plain Python request gets a 403. It reads the profile, not a live browser tab.
 
@@ -18,10 +18,10 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.media_.web_.web_rpc localstora
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.media_.web_.web_rpc cookies --path /path/to/Default --origin app.slack.com
 ```
 
-`--path` is a profile, LevelDB or `data.sqlite`; `--origin` is the site host. From Python:
+`--path` is a profile, LevelDB or `data.sqlite`; `--origin` is the site host (used by `localstorage`). From Python:
 
 ```python
-from media_.web_.web_rpc import web_rpc_call
+from clacoto_tools.media_.web_.web_rpc import web_rpc_call
 
 parsed, error = web_rpc_call(
     'https://app.example/api/conversations.history',
@@ -34,11 +34,11 @@ parsed, error = web_rpc_call(
 )
 ```
 
-`token_in_body_key=''` puts the token in `Authorization: Bearer`. `params` go in the query string, the token and cookies in the JSON body; `json_body` overrides the assembled body.
+`token_in_body_key=''` puts the token in `Authorization: Bearer`. `params` go in the query string and, on POST without `json_body`, are copied into the JSON body; the token and cookies go into the body (on POST); `json_body` replaces the assembled base body.
 
 ## 3. How it works
 
-The scan is bytewise, not JSON parsing: a token can live in a LevelDB `.log`, in a profile store or in a Blob's raw bytes where `typeof(value)` says text. `web_rpc_extract_secret` matches patterns over the raw bytes; `web_rpc_extract_localstorage` and `web_rpc_extract_cookies` read the origin's entries from the profile's databases. `web_rpc_call` builds the request: parameters in the query string, token in the body key or the `Authorization` header, cookies in both the `Cookie` header and the body names, and the site's `Origin`/`Referer`. It sets `Content-Type: application/json;charset=utf-8`; without the charset the site answers `invalid_json`. A site's `ok=false` is returned as an error string with the answer.
+The scan is bytewise, not JSON parsing: a token can live in a LevelDB `.log`, in a profile store or in a Blob's raw bytes where `typeof(value)` says text. `web_rpc_extract_secret` matches patterns over the raw bytes; `web_rpc_extract_localstorage` and `web_rpc_extract_cookies` read entries from the profile's databases (localStorage by origin; cookies by name). `web_rpc_call` builds the request: parameters in the query string (POST without `json_body` also copies them into the body), on POST the token in the body key or the `Authorization` header, cookies in the `Cookie` header and (on POST) the body names, and the site's `Origin`/`Referer`; on GET the token goes into the query string. It sets `Content-Type: application/json;charset=utf-8` on POST; without the charset the site answers `invalid_json`. A site's `ok=false` is returned as an error string with the answer.
 
 ## 4. Known problems
 
@@ -52,6 +52,6 @@ The scan is bytewise, not JSON parsing: a token can live in a LevelDB `.log`, in
 - **This is a private API.** It can change without notice and may violate the site's terms; use it only where you are authorized.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ad2a98b3
-web_rpc       9ee4cf30  unverified
+page          e88504db
+web_rpc       80b4e1a1
 -->

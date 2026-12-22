@@ -37,8 +37,16 @@ def test_scene_without_rows_is_missing_not_weak(tmp_path):
 
 def test_faceless_scene_closed_by_any_row_without_score(tmp_path):
     """Any line closes a faceless scene (lines without a score); the score is not printed."""
-    d = _persona(tmp_path, [{'id': 'a'}], [{'scene': 'a', 'score': None}])
+    d = _persona(tmp_path, [{'id': 'a', 'face_on': False}], [{'scene': 'a', 'score': None}])
     assert comfyui_collection_status(d) == 'the collection closed 1/1'
+
+
+def test_face_scene_with_unscored_row_is_not_closed(tmp_path):
+    """A face scene with rows but no score stays weak, not closed."""
+    d = _persona(tmp_path, [{'id': 'a', 'face_on': True}],
+                 [{'scene': 'a', 'score': None}])
+    assert comfyui_collection_status(d) == (
+        'the collection closed 0/1; finish off seed+1000: a (no score)')
 
 
 def test_passed_scene_reports_best_score_including_failed_attempts(tmp_path):

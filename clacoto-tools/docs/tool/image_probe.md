@@ -46,5 +46,5 @@ difference outside the box, `seam` the max difference in the first two rows insi
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          211b5ffd
-image_probe   3ca6d068  unverified
+image_probe   3ca6d068
 -->

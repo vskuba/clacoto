@@ -22,7 +22,7 @@ PYTHONPATH=. python3 -m clacoto_tools.image_.image_band frame.png f0ead8 --tol 8
 ### 3.1 How
 
 ```python
-from image_.image_band import image_band_find, image_band_crop
+from clacoto_tools.image_.image_band import image_band_find, image_band_crop
 
 bands = image_band_find('frame.png', (240, 234, 216), tol=(8, 8, 12))
 # [(17093, 17126), (17196, 17324)] — the y-ranges of the beige headers, top down
@@ -46,6 +46,6 @@ PYTHONPATH=. python3 -m clacoto_tools.image_.image_band frame.png f0ead8 --tol 8
    middle.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ddcf1646
-image_band    f54c6769  unverified
+page          c0164ace
+image_band    f54c6769
 -->

@@ -22,7 +22,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.media_.http_.http_card --spec 
 
 ## 3. How it works
 
-The spec has `title`, `method`, `url`, `request_headers`, `request_body` (a dict or text), `status`, `response_body`, `caption` and `marks` (`{"path": "$.fiat_data.amount", "label": "..."}`). A path is a JSONPath-like minimum: `$.key`, `response.$.description`, `headers.$.Authorization`, `url.$.signature`, or `items[2].id` (three steps); a bare `$.x` looks in the response first, then the request. Each pretty-JSON line carries its path steps, the mark is an anchor `data-m="N"` on that line, and the box comes from Playwright's `bounding_box`. The card can be rendered from Python with `http_card_render(spec, out, forbid=['values.txt'])`.
+The spec has `title`, `method`, `url`, `request_headers`, `request_body` (a dict or text), `status`, `response_body`, `caption` and `marks` (`{"path": "$.fiat_data.amount", "label": "..."}`). A path is a JSONPath-like minimum: `$.key`, `response.$.description`, `headers.$.Authorization`, `url.$.signature`, or `items[2].id` (three steps); a bare `$.x` looks in the response first, then the request. Each pretty-JSON line carries its path steps, the mark is an anchor `data-m="N"` on that line, and the box comes from Playwright's `bounding_box`. The card can be rendered from Python with `http_card_render(spec, out, forbid=['the-secret-value'])`.
 
 Secrets are erased before the render. Key names are matched case- and layout-insensitively (`API_KEY` equals `api-key`) at any depth and replaced by `••••••`: `authorization`, `x-api-key`, `api_key`, `api_token`, `apikey`, `secret`, `encryption_key`, `password`, `token`, `signature`, `cvv`/`cvc`, the `HTTP_SHOT_MASK` and `DATA_MASK_SECRET_KEYS` lists plus a few short names from stage-circuit configs. Query parameters such as `signature=` are blurred in the address line and inside a `continue_request.uri`, because a signed callback URL in a frame is a ready notification forgery. A card number keeps only its last four: `••••••••••••4242`. `--forbid` is a separate value guard: if any forbidden value survives in the assembled HTML, the PNG is not written.
 
@@ -36,6 +36,6 @@ Secrets are erased before the render. Key names are matched case- and layout-ins
 - **The card is an image, not a redaction proof.** Review the rendered frame before posting it; `--forbid` protects known values only.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9232c3be
-http_card     69235ea1  unverified
+page          203a9d70
+http_card     69235ea1
 -->

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
+import clacoto_tools.image_.image_sheet as sheet
 from clacoto_tools.image_.image_sheet import IMAGE_SHEET_BAR, image_sheet, image_sheet_crops
 
 NOW = datetime(2026, 5, 1, 12, 0)
@@ -93,6 +94,27 @@ def test_crops_skip_unreadable_frame(tmp_path):
                             box=(0, 0, 40, 40), cols=2, thumb=30)
     assert got['n'] == 1
     assert _cell_px(Image.open(got['out']), 0) == (7, 7, 7)
+
+
+
+def test_cli_face_mode_without_box_crops_by_landmark(tmp_path, monkeypatch):
+    """--mode face_hair without --box goes through image_sheet_crops and its landmark path."""
+    seen = {}
+
+    def fake_crops(files, out, **kwargs):
+        seen.update(kwargs)
+        return {'out': out, 'n': 0}
+
+    def fake_sheet(*args, **kwargs):
+        raise AssertionError('plain grid called for a face mode')
+
+    monkeypatch.setattr(sheet, 'image_sheet_crops', fake_crops)
+    monkeypatch.setattr(sheet, 'image_sheet', fake_sheet)
+    image = tmp_path / 'face.png'
+    image.write_bytes(b'')
+    sheet._image_sheet_main([str(image), '--out', str(tmp_path / 'out.png'),
+                             '--mode', 'face_hair'])
+    assert seen['mode'] == 'face_hair' and seen['box'] is None
 
 
 def _frames(tmp_path, names=('old.png', 'mid.png', 'new.png'), age_h=(2.0, 1.0, 0.0),

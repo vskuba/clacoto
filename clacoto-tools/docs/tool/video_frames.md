@@ -35,12 +35,13 @@ a sheet shows everything at once.
   enough for the sheet, the disk does not swell); a crop — a square of the box with a padding
   of `.55` of the side (the forehead and the chin), the center is raised by 10% — a face in a frame
   sits a bit below the geometric center;
-* the estimate `score = the side × the Laplace variance` — a large blur loses
+* the estimate `score = the face side × the Laplace variance` — a large blur loses
   to a medium one in focus; the repeats of a turn (an IoU > 0.6 of frames spaced no
   more than 2.5 s apart) collapse into the best one.
 
 The detector — a YuNet from OpenCV (`cv2.FaceDetectorYN`), the `yunet2023.onnx` model is downloaded from the
-opencv_zoo at the first call and put into a cache (the path is held by the `YUNET_PATH` constant). For
+opencv_zoo at the first call and put into a cache (the path is held by the `YUNET_PATH` constant). An old
+copy at `~/.dsh/models/yunet2023.onnx` is read before downloading. For
 matching "whose face is this" it is not a replacement for `ai_face` (there are insightface embeddings
 there) — here it is only "to find and cut out", but without gigabyte weights.
 
@@ -72,6 +73,6 @@ python3 -m clacoto_tools.video.video faces video.mp4 --top 12 --out faces/
   means exactly this.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c526e25a
-video         87b65759  unverified
+page          cd9f7de6
+video         571e4ed4
 -->

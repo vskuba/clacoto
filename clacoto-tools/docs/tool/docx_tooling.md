@@ -16,8 +16,10 @@ Edit .docx files as zip and XML without python-docx or lxml, including printed p
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.docx_.docx_ info`, `python3 -m clacoto_tools.docx_.docx_page
-python3 -m clacoto_tools.docx_.docx_toc fill`; no dependencies at all.
+python3 -m clacoto_tools.docx_.docx_ info FILE [--json]
+python3 -m clacoto_tools.docx_.docx_page setup FILE --out OUT --size A4 --margins 20,15,20,25
+python3 -m clacoto_tools.docx_.docx_page number FILE --out OUT --position bottom-right --from-section 2 --start 2 --hide-first
+python3 -m clacoto_tools.docx_.docx_toc fill FILE --out OUT --toc-after N --headings 'REGEX'
 ```
 
 ## 3. How it works
@@ -42,7 +44,7 @@ directory: `docx_unpack(path, dir)` → edit via `docx_load(dir)` → `docx_save
 reading, and misses cost more; `docx_part`/`docx_part_put` give text access to any part.
 
 ```python
-from docx_.docx_ import docx_unpack, docx_load, docx_save, docx_body_blocks, docx_text
+from clacoto_tools.docx_.docx_ import docx_unpack, docx_load, docx_save, docx_body_blocks, docx_text
 
 docx_unpack('work.docx', '/tmp/pkg')
 dom = docx_load('/tmp/pkg')
@@ -69,9 +71,9 @@ document root are created via `docx_element(dom, xml)`: it appends missing
 
 `docx_page_number(dir, ...)` draws the number where it is visible (the CLI takes a `.docx`
 and writes the result to `--out`): it creates (or reuses)
-`word/footer1.xml`/`word/header1.xml` with a PAGE field, registers the relationship in
-`word/_rels/document.xml.rels` and the content type in `[Content_Types].xml`, and puts
-`w:footerReference` on the section. `--from-section` counts by sections, not pages: in theses
+a free footer/header part (`word/footerN.xml`/`word/headerN.xml`) with a PAGE field, registers
+the relationship in `word/_rels/document.xml.rels` and the content type in
+`[Content_Types].xml`, and puts `w:footerReference`/`w:headerReference` on the section. `--from-section` counts by sections, not pages: in theses
 a title page, an introduction and a source list often live in different sections. `--hide-first`
 adds `w:titlePg` and an empty "first" part — no number on the section's first page.
 
@@ -90,8 +92,9 @@ PYTHONPATH=. python3 -m clacoto_tools.docx_.docx_toc fill in.docx --out out.docx
   --subs '^[0-9]+\.[0-9]+[.\s]'
 ```
 
-The `--toc-after` anchor — the number of the top-level block after which the TOC lines stand; finding
-it is convenient via `info --json`. The module itself does not invent headings: exactly what
+The `--toc-after` anchor — the 0-based number of the top-level block (a `w:p` or `w:tbl`) after
+which the TOC lines stand; `info --json` counts paragraphs and tables but does not list block
+indices. The module itself does not invent headings: exactly what
 `--headings`/`--subs` found in the document body lands in the TOC.
 
 ### 3.6 Work order
@@ -106,7 +109,7 @@ it is convenient via `info --json`. The module itself does not invent headings: 
 ### 3.7 Checking
 
 ```bash
-cd .clacoto/core && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # fixtures — zipfile+minidom
+PYTHONPATH=clacoto-tools python3 -m pytest -q -p no:cacheprovider clacoto-tools/clacoto_tools/docx_   # fixtures — zipfile+minidom
 PYTHONPATH=. python3 -m clacoto_tools.docx_.docx_ info file.docx --json                      # passport
 soffice --headless --convert-to pdf --outdir /tmp/r file.docx && pdfinfo /tmp/r/file.pdf
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo                                        # prose — before a commit
@@ -148,15 +151,16 @@ the repository; the LibreOffice probe skips when `soffice` is not installed.
     the first tag wrap. There are no regular expressions for structure: only DOM, `docx_text` and `docx_children`.
 11. **The edit's text not found though visible by eye** — the word is split across runs
     (`w:r`). `docx_paragraph_replace` gathers the paragraph's text into one line and writes the result into
-    the first run, clearing the rest; mid-phrase formatting is lost this way.
+    the run where the match began, clearing the touched tails of the following runs; mid-phrase
+    formatting is lost this way.
 12. **`caps` in the wrong place** — Word and LibreOffice draw `w:caps` differently, so
     `docx_paragraph_runs(caps=True)` uppercases the letters in the text instead of adding the attribute.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e63a29cd
-docx          84b35c35  unverified
-docx_page     2973e925  unverified
-docx_paragraph 9917870b  unverified
-docx_table    840cef3f  unverified
-docx_toc      58a29330  unverified
+page          16b3f34f
+docx          84b35c35
+docx_page     2973e925
+docx_paragraph 9917870b
+docx_table    840cef3f
+docx_toc      58a29330
 -->

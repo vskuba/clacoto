@@ -155,11 +155,11 @@ def pdf_build_toc(html_path: str, out_pdf: str, rounds: int = PDF_TOC_ROUNDS,
                                f'(<span class="pg" data-for=…>)')
         found = pdf_toc_find_pages(out_pdf, [e['find'] for e in entries], skip_pages=skip)
         pages_found = {e['id']: found[e['find']] for e in entries}
-        current = {m.group(2): m.group(3) for m in _SPAN.finditer(html)}
-        written = {k: (int(current[k]) if current.get(k, '').isdigit() else None)
-                   for k in pages_found}
-        if written == pages_found:  # the PDF printed from HTML that already carries these numbers
-            converged = True
+        current = {m.group(2): m.group(3).strip() for m in _SPAN.finditer(html)}
+        expected = {k: (str(v) if v is not None else '?')
+                    for k, v in pages_found.items()}
+        if {k: current.get(k, '') for k in pages_found} == expected:
+            converged = True  # the PDF printed from HTML that already carries these numbers
             break
         html = _SPAN.sub(lambda m: f'{m.group(1)}'
                          f'{pages_found.get(m.group(2)) or "?"}'

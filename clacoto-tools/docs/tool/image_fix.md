@@ -20,8 +20,9 @@ Erase text, inpaint glass, fill or blur a window, and set stroke alpha on screen
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.image_.image_fix`. Measurements before and after the edit — `tool/image_scan.md`.
+python3 -m clacoto_tools.image_.image_fix --help
 python3 -m clacoto_tools.image_.image_fix erase card.png --out card_clean.webp \
+    --box 591,150,1000,210 --box 560,1410,1050,1600
 ```
 
 ## 3. How it works
@@ -91,7 +92,8 @@ a window in the middle of a plane, glass, a diagonal gradient — `inpaint`.
 ### 3.3 Flat fill: `image_fix_fill`
 
 `image_fix_fill(path, out, boxes, color, radius=0, feather=2.0, quality=92)`
-paints windows with a solid measured `color` (`'#rrggbb'` or a 0-255 triple).
+paints windows with a solid measured `color` (`'#rrggbb'`, `'#rgb'` or a 0-255 triple;
+`radius` is clamped to half the short side).
 The mean between `erase` and "paint by eye": when the window's tone is known more precisely
 than `erase`'s edge donors, interpolation only adds noise to the right color.
 Typical cases — a photograph slot of the underlay's color, a form field's stub,
@@ -142,7 +144,7 @@ Lighter than `hi` — fully transparent, `span` brightness units to black — th
 alpha range. The edge's antialiasing turns into smooth alpha by the same
 formula — no manual keying needed. The thresholds are fitted on a real signature:
 a pen stroke lum 60–110 on paper lum 210+; at 150/120 the paper goes to zero,
-the stroke — to 85–255.
+the stroke — to 85–191 (255 at lum 30).
 
 CSS lays the resulting PNG over a clean underlay: the signature no longer carries
 the gray frame of the cut-out rectangle.
@@ -193,6 +195,6 @@ python3 -m clacoto_tools.image_.image_scan windows card_clean.webp \
    `image_scan windows` declares the window "empty".
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a8668594
-image_fix     f14c98cf  unverified
+page          d2cf6164
+image_fix     f14c98cf
 -->

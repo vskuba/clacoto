@@ -9,7 +9,7 @@ you cannot put bytes, and a picture must be returned. Everyone who worked with t
 their own two lines for encoding and parsing.
 
 ```python
-from image_.image_uri import image_uri_make, image_uri_bytes
+from clacoto_tools.image_.image_uri import image_uri_make, image_uri_bytes
 
 uri = image_uri_make(shot)      # bytes → 'data:image/jpeg;base64,…'
 raw = image_uri_bytes(uri)      # and back; did not parse — b''
@@ -22,7 +22,7 @@ Convert image bytes to a data URI and back.
 ## 2. Commands
 
 ```python
-from image_.image_uri import image_uri_make, image_uri_bytes
+from clacoto_tools.image_.image_uri import image_uri_make, image_uri_bytes
 ```
 
 ## 3. How it works
@@ -31,7 +31,7 @@ The browser container gives frames as `data:image/jpeg;base64,…` strings: over
 you cannot put bytes, and a picture must be returned. Everyone who worked with them wrote
 their own two lines for encoding and parsing.
 ```python
-from image_.image_uri import image_uri_make, image_uri_bytes
+from clacoto_tools.image_.image_uri import image_uri_make, image_uri_bytes
 uri = image_uri_make(shot)      # bytes → 'data:image/jpeg;base64,…'
 raw = image_uri_bytes(uri)      # and back; did not parse — b''
 ```
@@ -81,6 +81,6 @@ If another is needed — that is the `head` parameter, not a parsing of contents
 3. **An exception on a broken string** — the run falls, not the frame
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2697b8cd
-image_uri     407297b4  unverified
+page          72b0e081
+image_uri     407297b4
 -->

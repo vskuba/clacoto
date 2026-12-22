@@ -9,7 +9,7 @@ A scenario in a browser makes dozens of steps, and half of them change nothing o
 identical frames run in batches: watching it is useless, storing is expensive.
 
 ```python
-from image_.image_film import image_film_same, image_film_gif
+from clacoto_tools.image_.image_film import image_film_same, image_film_gif
 
 if not image_film_same(previous, shot):      # something changed
     film.append(shot)
@@ -27,8 +27,15 @@ Keep only changed frames and turn them into an ordered GIF.
 ## 2. Commands
 
 ```python
-from image_.image_film import image_film_same, image_film_gif
+from clacoto_tools.image_.image_film import image_film_same, image_film_gif
 ```
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.image_.image_film frame1.png frame2.png --out run.gif --ms 900
+```
+
+The CLI drops identical consecutive frames unless `--all` is given, and exits 1 when fewer
+than two frames remain.
 
 ## 3. How it works
 
@@ -36,7 +43,7 @@ A scenario in a browser makes dozens of steps, and half of them change nothing o
 — pauses, reads, computations. A shot after each gives a reel where
 identical frames run in batches: watching it is useless, storing is expensive.
 ```python
-from image_.image_film import image_film_same, image_film_gif
+from clacoto_tools.image_.image_film import image_film_same, image_film_gif
 if not image_film_same(previous, shot):      # something changed
     film.append(shot)
 image_film_gif(film, 'run.gif', ms=900)
@@ -114,7 +121,7 @@ are not cut.
 | What | Value | Why |
 |-----|----------|--------|
 | the splash holds | 1500 ms | it is read, not skimmed |
-| the splash text no smaller than | 360 points | otherwise it will not land in the list's thumbnail |
+| the splash text's y position | at most 360 points from the top | otherwise it will not land in the list's thumbnail |
 | the band's height | 4% of width | in shares: the film is assembled both at 600 and at 1280 |
 | the caption's size | 72% of the band | flush — descenders would be cut |
 
@@ -133,7 +140,7 @@ middle.
 ⚠ **The step number is not the frame number.** A frame is taken only when a step
 changed something: the third frame is usually the seventh step. The captions come as a list from
 the one who shot (`labels`); without them the frames are captioned by their own order
-("frame 3"). In a segmented run only the driver knows the numbers — the container
+("Step 3"). In a segmented run only the driver knows the numbers — the container
 was given one step, and at its place it is always the first.
 
 ⚠ The splash **does not count as a frame**: `frames` in the answer — how many were shot, not
@@ -154,7 +161,7 @@ looks like a breakage, not a caption.
 6. **A viewport shot instead of `full_page`** — a second crop, already at the one who
    shoots: in `browser_scenario_run` the frame is taken with `full_page=True`, and fixing
    one crop while leaving the second means fixing nothing
-7. **Captioning by frame number instead of step number** — "frame 3" on the twenty-third
+7. **Captioning by frame number instead of step number** — "Step 3" on the twenty-third
    step; the numbers are brought by the one who shot
 8. **Splash text at the geometric center of a long frame** — in the list's thumbnail
    it is not visible, the tile looks empty
@@ -164,6 +171,6 @@ looks like a breakage, not a caption.
     tofu boxes; the finished frame is the first place that shows it
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0adc7796
-image_film    0c563677  unverified
+page          705c1f30
+image_film    0c563677
 -->

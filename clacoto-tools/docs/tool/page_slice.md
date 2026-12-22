@@ -11,7 +11,7 @@ Search: pagination bounds for a list page, offset limit and page count, clamp a 
 ## 2. Commands
 
 ```python
-from page_.page_slice import page_answer, page_slice
+from clacoto_tools.page_.page_slice import page_answer, page_slice
 
 bounds = page_slice(page, per_page, total)
 rows = await db.fetch(..., bounds['limit'], bounds['offset'])
@@ -22,7 +22,7 @@ return page_answer(rows, total, bounds['page'], bounds['per_page'], whole=all_ro
 
 ## 3. How it works
 
-A page below one or a non-number becomes the first page; a zero or garbage `per_page` becomes the default; a value above 500 is capped. When `total` is known, a page past the end is clamped to the last existing page and `pages` is computed; when `total` is `None`, the page is not clamped and `pages` is zero, meaning unknown. The page count is computed with integer ceiling division, not `math.ceil`, so a large total is not rounded away.
+A page below one or a non-number becomes the first page; a non-number `per_page` becomes the default, zero or negative becomes one, and a value above 500 is capped. When `total` is known, a page past the end is clamped to the last existing page and `pages` is computed; when `total` is `None`, the page is not clamped and `pages` is zero, meaning unknown. The page count is computed with integer ceiling division, not `math.ceil`, so a large total is not rounded away.
 
 An empty list is one page, not zero. `shown` is the length of the returned rows, not `per_page`: the last page may have fewer. `total` in the envelope is the count the pages are computed from; for a filtered list it is the found count, while the database size goes in an extra field such as `whole`.
 
@@ -36,6 +36,6 @@ An empty list is one page, not zero. `shown` is the length of the returned rows,
 - **A per-list envelope would need a per-list pager.** Use `page_answer`; extra fields are merged in.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4f1f0f01
-page_slice    baaca5fc  unverified
+page          a5977e94
+page_slice    baaca5fc
 -->

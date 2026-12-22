@@ -131,11 +131,12 @@ Three functions close the chain:
   `<span class="pg" data-for>` stay empty. The builder lives in the extension plugin
   (`docs/rule/ecosystem.md`); the markup contract is what `pdf_build_toc` reads.
 * `pdf_build_toc(html, out_pdf)` — printing → finding the headings by the text layer → writing the
-  numbers in → reprinting until the numbers stop changing (two passes). The search text is taken
-  from `<span class="t">` of the table of contents' own lines; the page where more than half of the
-  headings gathered is declared the table of contents and excluded. A heading not found stays with
-  `?` and lands in `unresolved`; the CLI exits nonzero on unresolved ones. The source HTML is
-  edited atomically (temp + rename).
+  numbers in → reprinting until the numbers stop changing (two passes normally, a third as
+  insurance). The search text is taken from `<span class="t">` of the table of contents' own
+  lines (`data-find` on the span overrides it); the page where more than half of the headings
+  gathered (and at least two) is declared the table of contents and excluded. A heading not found
+  stays with `?` and lands in `unresolved`; the CLI exits nonzero on unresolved ones. The source
+  HTML is edited atomically (temp + rename).
 * `pdf_contact_sheet(pdf, out_png)` — the pages as a grid into one PNG (`pdf_render` +
   `image_sheet`).
 
@@ -180,13 +181,14 @@ numbers are recognized and do not move until the layout shifts.
 12. **The seed page is ASCII only** — a `<script>` without `<meta charset>` guesses the encoding
     wrong; `pdf_seed_page` writes `ensure_ascii=True` and escapes `<`/`>`.
 13. **The table-of-contents page passes itself off as every section** — `pdf_build_toc` excludes
-    such itself, but a duplicated table of contents in an appendix has to be added to `--skip`.
+    such itself (more than half the headings, at least two); a partial duplicated table of contents
+    in an appendix has to be added to `--skip`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a441c214
-pdf           eeadbf17  unverified
-pdf_sheet     8e5f101b  unverified
-pdf_spans     baa740ce  unverified
-pdf_toc       6ae19b6a  unverified
-pdf_xobject   27e82b12  unverified
+page          d362790f
+pdf           eeadbf17
+pdf_sheet     8e5f101b
+pdf_spans     baa740ce
+pdf_toc       6ae19b6a
+pdf_xobject   27e82b12
 -->

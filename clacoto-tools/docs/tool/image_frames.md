@@ -22,7 +22,6 @@ Measure frame delta, stitch a canvas, detect drift and shift, and build a montag
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.image_.image_frames`. Driving the phone itself —
 python3 -m clacoto_tools.image_.image_frames delta shot1.png shot2.png
 ```
 
@@ -36,8 +35,8 @@ moving average (window 151): the gradient background is glued to the screen and 
 between frames, while the content on the right delta coincides — a direct comparison
 of profiles slides off onto the gradient.
 
-- **The comparison band — from 1/6 of the height.** Above lies the sticking header:
-  it does not travel with the content and drags the minimum toward a zero delta.
+- **The comparison band starts at `max(h // 6, 300)` and is 400 rows tall.** Above lies
+  the sticking header: it does not travel with the content and drags the minimum toward a zero delta.
 - **Search in two beats:** roughly with step 4, then one by one ±6 around the best —
   on a full-screen frame a full per-pixel sweep adds nothing,
   and costs hundreds of times more.
@@ -46,8 +45,8 @@ of profiles slides off onto the gradient.
 
 `image_frames_stitch(paths, out, crop, start_row, blend, prefer_last)` —
 from a series of shots of one scroll into one canvas; from each frame a
-`crop` window is cut off (status/tab panels do not enter the canvas), only the last `dy` rows
-of the next frame are appended.
+`crop` row window `(top, bottom)` is cut off (status/tab panels do not enter the canvas),
+only the last `dy` rows of the next frame are appended.
 
 - **The seam — slanted alpha over `blend` rows** (default 12): the content's rows
   on the overlap coincide anyway, and the step of the background's gradient stretches
@@ -60,8 +59,8 @@ of the next frame are appended.
 - **`prefer_last` — against toasts.** A system toast ("Помилка з'єднання")
   hangs over the content and hides rows under itself; the next shot
   shows the same rows clean — the overlap is taken from the later frame.
-  But only below `start_row`: rows above the sticking header in the later
-  frame are the header itself, not content that moved away.
+  But only below `start_row`: rows above it in the later frame are the sticking
+  header itself, not content that moved away.
 
 ### 3.3 Drift: whether the frame animates and where it drifts
 
@@ -167,6 +166,6 @@ python3 -m clacoto_tools.image_.image_frames cycle f0.png f1.png f2.png f3.png f
 4. **A cycle needs the first frame as the reference**; a later start gives another period.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cd8f1e4d
-image_frames  170954a7  unverified
+page          8e65dcba
+image_frames  170954a7
 -->

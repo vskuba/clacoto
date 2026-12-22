@@ -23,7 +23,7 @@ The positional `routers` is a file or directory, or a comma-separated list; `--t
 
 For each route decorator (`get`, `post`, `put`, `delete`) the parser takes the URL and the `.html` template literal from the function body. The boundary is the next route decorator, not a character window: a long docstring does not drop a route, and a module-level literal after the last route is not paired with it. The template check is a file existence test under the template directory; the navigation check looks for the URL as a quoted literal in the navigation file.
 
-A route with no template literal gets no row: it may be an API route, not a page. The CLI prints `template=YES/NO` and `nav=YES/NO`; a non-zero exit is not set, the check mark is the verdict.
+A route with no template literal gets no row: it may be an API route, not a page. The CLI prints `template=✓/NO` and `nav=✓/NO`; a non-zero exit is not set, the check mark is the verdict.
 
 ## 4. Known problems
 
@@ -35,6 +35,6 @@ A route with no template literal gets no row: it may be an API route, not a page
 - **The check is static.** It does not render the page or click the menu; use `web_drive` for a live check.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f6565a6c
-page_wire     db5fb669  unverified
+page          f756cb86
+page_wire     db5fb669
 -->

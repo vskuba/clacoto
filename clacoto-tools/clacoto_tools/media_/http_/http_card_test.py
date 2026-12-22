@@ -66,6 +66,14 @@ def test_http_card_mask_cleans_values_by_key_name():
     assert got['nested']['ok'] == 1
 
 
+def test_http_card_masks_hyphenated_secret_and_custom_names():
+    """Hyphenated header names are secret by name, including a custom --mask key."""
+    got = http_card_mask({'x-api-key': 'SECRET123', 'X-Signature': 'SIG',
+                          'X-Internal-Id': 'INTERNAL'}, mask=['x-internal-id'])
+    assert got == {'x-api-key': HTTP_CARD_DOTS, 'X-Signature': HTTP_CARD_DOTS,
+                   'X-Internal-Id': HTTP_CARD_DOTS}
+
+
 def test_sweep_catches_value_before_png_write():
     html = http_card_html(SPEC) + 'deadbeefcafe1234'
     with pytest.raises(RuntimeError, match='forbidden values'):

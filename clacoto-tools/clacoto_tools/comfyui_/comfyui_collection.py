@@ -36,10 +36,12 @@ def comfyui_collection_status(persona_dir):
         scored = [r['score'] for r in rows if r.get('score') is not None]
         if not rows:
             gone.append(s['id'])
-        elif not scored or any(r.get('pass') for r in rows):
+        elif not s.get('face_on', True) or any(r.get('pass') for r in rows):
             done.append(f"{s['id']} {max(scored):.2f}" if scored else s['id'])
-        else:
+        elif scored:
             weak.append(f"{s['id']} (best {max(scored):.2f})")
+        else:
+            weak.append(f"{s['id']} (no score)")
     return (f"the collection closed {len(done)}/{len(scenes)}"
             + (f"; finish off seed+1000: {', '.join(weak)}" if weak else '')
             + (f"; frames missing entirely: {', '.join(gone)}" if gone else ''))

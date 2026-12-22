@@ -18,12 +18,14 @@ PYTHONPATH=. python3 -m clacoto_tools.gpu.gpu_vram                # JSON per boa
 PYTHONPATH=. python3 -m clacoto_tools.gpu.gpu_vram --procs --host node-2
 ```
 
+The CLI prints JSON and exits 0 when `code` is 0, 1 otherwise.
+
 ## 3. How it works
 
 ### 3.1 Boards
 
 ```python
-from gpu_.gpu_vram import gpu_vram_stat
+from clacoto_tools.gpu.gpu_vram import gpu_vram_stat
 
 g = gpu_vram_stat()                    # all boards of one's machine
 # {'code': 0, 'gpus': [{'index': 0, 'total_mib': 8188, 'used_mib': 3921,
@@ -38,7 +40,7 @@ inventing it breeds drift).
 ### 3.2 Holders
 
 ```python
-from gpu_.gpu_vram import gpu_vram_procs
+from clacoto_tools.gpu.gpu_vram import gpu_vram_procs
 
 p = gpu_vram_procs()
 # {'code': 0, 'procs': [{'pid': 3143934, 'used_mib': 60897,
@@ -71,6 +73,6 @@ PYTHONPATH=. python3 -m clacoto_tools.gpu.gpu_vram --procs --host node-2
    pool fragmentation and other contexts' reservations are not in this number.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e7f27c63
-gpu_vram      36b25972  unverified
+page          e613ce86
+gpu_vram      36b25972
 -->

@@ -16,8 +16,8 @@ Find background bands, text rows and glyph extent in a screenshot.
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.image_.image_scan`. Tone and frame shares — `tool/image_tooling.md`.
-python3 -m clacoto_tools.adb_.adb_ capture /tmp/zpass/card.png
+python3 -m clacoto_tools.image_.image_scan runs shot.png --axis y --pos 540 --tone white
+python3 -m clacoto_tools.adb_.adb_ capture --out /tmp/zpass/card.png
 ```
 
 ## 3. How it works
@@ -25,8 +25,8 @@ python3 -m clacoto_tools.adb_.adb_ capture /tmp/zpass/card.png
 ### 3.1 Runs: `image_scan_runs`
 
 `image_scan_runs(path, axis, pos, tone, tol, min_len, rect)` goes along the cut
-(`y` — a horizontal row of pixels at height `pos`, `x` — a vertical at
-`pos`) and returns segments where the pixel matches the tone (`white`, `black`,
+(`y` — a vertical column at x=`pos`, `x` — a horizontal row at y=`pos`) and
+returns segments where the pixel matches the tone (`white`, `black`,
 `chroma` — any colored one, `#rrggbb`) with tolerance `tol`; shorter than `min_len` — junk, discarded. The borders are inclusive, the coordinates — of the whole frame.
 
 That is how one measures the borders of a white sheet on a tinted background, the height of a sheet popup,
@@ -86,10 +86,10 @@ The whole clone-check cycle:
 
 ```bash
 # 1. a frame of the original from the phone
-python3 -m clacoto_tools.adb_.adb_ capture /tmp/zpass/card.png
+python3 -m clacoto_tools.adb_.adb_ capture --out /tmp/zpass/card.png
 # 2. the same screen from the laid-out page: the bus's seed through inject-js
 python3 -m clacoto_tools.web_.web_shot www/documents.html --out /tmp/zpass/render.png \
-    --size 1080x2276 --budget 4000 \
+    --size 1080,2276 --budget 4000 \
     --inject-js "localStorage.setItem('diaData', JSON.stringify({...}))"
 # 3. comparing by control points
 python3 -m clacoto_tools.image_.image_scan diff /tmp/zpass/card.png /tmp/zpass/render.png \
@@ -169,6 +169,6 @@ python3 -m clacoto_tools.image_.image_scan diff orig.png render.png --window tit
    `alpha_thresh=128`; on flat RGB the parameter is unneeded and changes nothing.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fdc82ff1
-image_scan    79d53477  unverified
+page          d3cdb03f
+image_scan    79d53477
 -->

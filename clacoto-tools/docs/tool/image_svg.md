@@ -16,8 +16,8 @@ Render an SVG icon to a transparent PNG of an exact size with supersampling.
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.image_.image_svg`. To measure the result — `tool/image_scan.md`.
 python3 -m clacoto_tools.image_.image_svg icon.svg                    # png next to the source, 512
+python3 -m clacoto_tools.image_.image_svg logo.svg -o /tmp/logo.png --size 1024
 ```
 
 ## 3. How it works
@@ -80,6 +80,6 @@ python3 -m clacoto_tools.image_.image_svg glyph.svg --size 64 --supersample 6
    does nonsense".
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          feb818cc
-image_svg     23eb35b7  unverified
+page          807ca472
+image_svg     23eb35b7
 -->

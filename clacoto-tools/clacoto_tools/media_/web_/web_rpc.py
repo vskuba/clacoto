@@ -95,8 +95,13 @@ def web_rpc_extract_localstorage(profile_dir: str, origin: str = '', key_prefix:
         ({key: value}, None) or (None, 'error text').
     """
     if origin:
+        origin_dir = origin
+        if '://' in origin:
+            origin_dir = origin.replace('://', '+++')
+        elif '+++' not in origin:
+            origin_dir = 'https+++' + origin
         ls_db = os.path.join(profile_dir, 'storage', 'default',
-                             origin.replace('://', '+++'), 'ls', 'data.sqlite')
+                             origin_dir, 'ls', 'data.sqlite')
         if not os.path.isfile(ls_db):
             return None, f'origin {origin!r} has no storage at {ls_db}'
     else:
@@ -149,7 +154,7 @@ def web_rpc_call(url: str, token: str = '', cookies: dict = None, params: dict =
         url: the method's base URL (…/api/conversations.history).
         token: the sessional token (xoxc-…); into the body/header by token_in_body_key.
         cookies: {'d': …, 'b': …} — go into the Cookie header and into the body by names.
-        params: the method's parameters — go into the query string (not the body!).
+        params: the method's parameters — go into the query string; POST repeats them in the body.
         method: 'POST' or 'GET'.
         json_body: the JSON body; None — assemble from params+cookies+token.
         token_in_body_key: the token key's name in the body ('' — do not lay it, lay it in Bearer).
