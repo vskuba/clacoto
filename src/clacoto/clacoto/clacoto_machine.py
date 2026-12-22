@@ -109,8 +109,9 @@ def clacoto_machine_refresh(plugin_root, stamp_path, refresh=None, command=None,
     Returns:
         dict: `{action, stamp, ok, error, line}`. `action` is `current` (stamp matched),
         `started` (background command spawned), `refreshed` (callable ran), `failed` (callable
-        raised), `running` (another session holds the claim) or `skipped` (stamp unreadable or
-        nothing to do). `line` is '' unless there is something to say at session start.
+        raised), `running` (another session holds the claim), `superseded` (a session still open on
+        an older version — a newer one already refreshed the machine) or `skipped` (stamp unreadable
+        or nothing to do). `line` is '' unless there is something to say at session start.
     """
     subject = name or 'the plugin'
     report = {'action': 'skipped', 'stamp': '', 'ok': False, 'error': None, 'line': ''}
@@ -140,6 +141,9 @@ def clacoto_machine_refresh(plugin_root, stamp_path, refresh=None, command=None,
                 report['action'] = 'current'
                 report['ok'] = True
                 return report
+        elif _machine_stamp_superseded(Path(plugin_root), current, str(stored.get('stamp') or '')):
+            report['action'] = 'superseded'
+            return report
         path.parent.mkdir(parents=True, exist_ok=True)
         if not _machine_lock_acquire(lock):
             report['action'] = 'running'
@@ -186,6 +190,23 @@ def clacoto_machine_refresh(plugin_root, stamp_path, refresh=None, command=None,
     except Exception as exc:                                # noqa: BLE001 — a refresh never breaks a session
         report['error'] = str(exc)
     return report
+
+
+def _machine_stamp_superseded(root: Path, current: str, stored: str) -> bool:
+    """Whether `stored` is a newer version and `root` is no longer the installed copy.
+
+    A session opened before a plugin update keeps running from the old cache directory. Without this
+    check its next start event put the old code back over the new one. A deliberate rollback still
+    refreshes: then the install registry points at the older directory.
+    """
+    ours, theirs = _machine_version_key(current), _machine_version_key(stored)
+    return bool(ours and theirs and ours < theirs and not _machine_registry_sha(root.resolve()))
+
+
+def _machine_version_key(stamp: str) -> tuple:
+    """The numeric version of a `<version>@<sha>` stamp; () when it is not plain dotted numbers."""
+    parts = stamp.split('@', 1)[0].split('.')
+    return tuple(int(part) for part in parts) if all(part.isdecimal() for part in parts) else ()
 
 
 def _machine_child_command(stamp_path: Path, lock: Path, current: str, command: list) -> list:

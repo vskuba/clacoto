@@ -88,6 +88,30 @@ def test_refresh_new_version_runs_again(tmp_path):
     assert calls == [1, 2]
 
 
+def test_refresh_from_an_older_open_session_leaves_the_newer_version(tmp_path, monkeypatch):
+    """A session still running the old plugin copy must not put the old code back."""
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'config'))
+    stamp = tmp_path / 'data' / 'machine.json'
+    calls = []
+    cm.clacoto_machine_refresh(_plugin(tmp_path / 'new', '0.1.10'), stamp, refresh=lambda: calls.append('new'))
+    old = cm.clacoto_machine_refresh(_plugin(tmp_path / 'old', '0.1.9'), stamp,
+                                     refresh=lambda: calls.append('old'))
+    assert old['action'] == 'superseded'
+    assert calls == ['new']
+    assert json.loads(stamp.read_text())['stamp'] == '0.1.10'
+
+
+def test_refresh_after_a_deliberate_rollback_runs(tmp_path, monkeypatch):
+    """When the install registry points at the older copy, the refresh follows it."""
+    stamp = tmp_path / 'data' / 'machine.json'
+    calls = []
+    cm.clacoto_machine_refresh(_plugin(tmp_path / 'new', '0.1.10'), stamp, refresh=lambda: calls.append('new'))
+    old = _plugin(tmp_path / 'old', '0.1.9')
+    _registry(tmp_path, monkeypatch, old, version='0.1.9', git_sha='a' * 40)
+    assert cm.clacoto_machine_refresh(old, stamp, refresh=lambda: calls.append('old'))['action'] == 'refreshed'
+    assert calls == ['new', 'old']
+
+
 def test_refresh_failure_is_recorded_not_raised_and_not_retried(tmp_path):
     """A raising refresh is one failed report; the stamp is claimed so it is not retried."""
     root = _plugin(tmp_path)
