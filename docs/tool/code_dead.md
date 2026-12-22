@@ -37,6 +37,11 @@ up the tree, and its existence is checked, not "is it a directory": a submodule'
 is a file with a link. Searching only inside the judged folder produced dozens of false
 finds whose callers lay in tests or in the entry script.
 
+Usage is searched by text, not by a call graph. A project reaches names through `getattr`
+and tests substitute private ones by a string (`monkeypatch.setattr(module, '_name', …)`):
+a graph would call such names dead, though the name must match exactly there. So the
+question is whether the name occurs anywhere besides its own definition.
+
 Comments and docstrings are struck out by parsing, so a name mentioned in a comment does
 not keep itself alive. Markdown and text files are not struck out at all: in markdown `#`
 is a heading, and a stripper would remove the line and hide a "docs only" verdict.
@@ -75,6 +80,6 @@ Three verdicts:
   run.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          804b03ab
+page          dd257e51
 code_dead     9e9bf2b7  unverified
 -->

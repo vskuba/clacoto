@@ -92,8 +92,9 @@ the only reliable test of the table order.
 
 ## 5. Prod: what is allowed and what is not
 
-> ⚠️ **Never apply the DDL file wholesale on prod.** The file contains `DROP TABLE` and
-> usually picks the database itself (`USE <db>`) — so both a "safe" pipe into another host,
+> ⚠️ **Never apply the DDL file wholesale on prod.** The file contains `DROP TABLE`, and
+> a dump or an old file picks the database itself (`USE <db>`; our own schema files must not,
+> `database_migrations.md` §2) — so both a "safe" pipe into another host,
 > and an attempt to "run it into a test database" demolish working data.
 
 If the file must be run in a sandbox — first **cut the lines that pick the database**

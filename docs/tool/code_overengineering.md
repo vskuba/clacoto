@@ -52,7 +52,9 @@ For PHP, the facts are extracted by `code_overengineering_php_dump.php` in one `
 over all files and judged by the same dictionary of signs. `class_as_function` is off
 there (a Symfony service is a constructor and one method). Methods of SPL protocols,
 factory methods `createX(): new X(...)`, framework entries and PHP attributes are not
-finds. Implementations are counted by "file + class" pairs, not by names.
+finds. Implementations are counted by "file + class" pairs, not by names: providers that each
+have a class of the same name would collapse into one. An interface whose only implementation
+is an abstract class with children of its own is not a find.
 
 ## 4. Known problems
 
@@ -64,12 +66,14 @@ finds. Implementations are counted by "file + class" pairs, not by names.
   and a false "simplify" gets executed. The gate states this half in words.
 - **PHP without `php` or without the parser** prints a `skipped` line, not a silent
   "clean".
+- **A PHP interface with one implementation** is often kept for `createMock(X::class)`: a
+  candidate, not a sentence.
 - **`.py` and `.php` only.** For JS the signs are the same; the one who edited looks.
 - If you deliberately keep a find (a foreign format, a known second case), put the reason
   into the docstring, or the next revisor removes it.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7fd69327
+page          520679a2
 code_overengineering 59cb022a  unverified
 code_overengineering_php 6e7417eb  unverified
 -->
