@@ -22,6 +22,8 @@ call actions through `clacoto_report_action`), or when **a section or the page i
 | the report page and model | `cct stats [--days N\|--since DATE --until DATE] [--project P] [--json]` |
 | force a fresh machine-wide model | `cct stats --refresh` |
 | write the HTML elsewhere | `cct stats --html PATH` |
+| open the HTML report in the browser | `cct stats --open` |
+| also print the PDF report to a file | `cct stats --pdf PATH` |
 | the facade's surface and schema | `python -m clacoto.clacoto.clacoto_report` |
 | what sections are discovered | `python -m clacoto.clacoto.clacoto_stats_sections` |
 | what renderer is discovered | `python -m clacoto.clacoto.clacoto_stats_renderer` |
@@ -53,8 +55,9 @@ over. `CLACOTO_STATS_REFRESH=0` turns the spawn off; probes and tests never spaw
 ## 4. Known problems
 
 1. **`cct stats` prints a hint about no renderer** — no page extension is installed or its
-   registration is broken. The model is still collected; install the renderer or run with
-   `--json`/`--html` according to what is available.
+   registration is broken. The terminal summary and `--json` still work; an explicit page
+   request (`--html`, `--out`, `--open`, `--pdf`) prints the hint and exits `2`. Install the
+   renderer or use `--json`.
 2. **A section is missing from the page** — its `collect` raised, timed out or returned the
    wrong shape; the report carries one "unavailable" line naming the error class. Check the
    section with `python -m clacoto.clacoto.clacoto_stats_sections` and its own logs.

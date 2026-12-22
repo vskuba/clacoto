@@ -74,7 +74,9 @@ page (`docs/reference/clacoto_about.html`, slide "Layers") draws them.
 
 `code_deps` (`--layers`) enforces rules 1–4/6 on imports: a universal tool reaching the core
 is a finding (`stop` on a new/changed line, `look` on existing debt); the precheck `layers`
-promotes a production reach to `stop` and keeps a test reach `look`. Rules 3 and 4: a plugin
+promotes a production reach to `stop` and keeps a test reach `look`. `code_deps_graph` keeps
+`code_domain_keep()` subpackages unfolded, so an edge into one is seen; `code_deps_layers` turns the graph
+into the layer verdict. Rules 3 and 4: a plugin
 or project tool crossing into the core only at frozen `module:name` pairs
 (`docs/reference/api_names.md`) stands on the **public face**. Inside `src/clacoto/` the face
 never applies: rule 2 forbids a universal tool to reach the core at all. The reverse-leak
@@ -118,8 +120,7 @@ Two guards make the rule enforceable, not aspirational:
    `code_deps_domains` (`cct code_deps . --domains`) judges every edge **into** a domain
    package (§4): a base core or universal package reaching a domain package is a finding —
    `stop` when its line is new or changed in the diff, `look` on existing debt. Domain → base
-   is fine; domain → another domain is `look` (cross-domain debt, never blocks). Test files
-   are excluded as sources: the boundary measures **production** references. The CLI exit
+   is fine; domain → another domain is `look` (cross-domain debt, never blocks). `code_deps_is_test` excludes test files as sources: the boundary measures **production** references. The CLI exit
    code is the `stop` count, so a base edit that reaches outward fails CI. The seam allowlist
    (`code_deps_allow.txt`) stays reserved for the inward `usage_signals` seam.
 2. **The base manifest and packaging name no extension.** `tests/clacoto_ecosystem_test.py`
@@ -164,7 +165,7 @@ an extension plugin.
 **The first graduation is done.** Before the move, the report measured `patterns` at 17
 modules, 47 public functions, 161 live runs, its `code-map` skill and 0 base → domain sites —
 READY. The former blocker — the universal `image_` reading `font_` — was cut first: the
-caption font picker moved into the base as `image_/image_font_pick.py`, and `image_film`
+caption font picker moved into the base as `image_/image_font_pick.py`, and `image_film.py`
 reads it there. With the declaration empty, `cct code_deps . --domains` prints an empty,
 clean report — the machinery stays for the next domain to incubate.
 

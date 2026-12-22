@@ -102,42 +102,42 @@ pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto@<sha>#subdire
 
 `site-packages/clacoto/` holds the 8 core packages plus `cct.py`;
 `site-packages/clacoto_tools/` holds the 84 universal packages plus `path.py` and `api.py`;
-`<venv>/bin/cct` is the console twin. Under pip the project root comes from cwd —
-`CLACOTO_PROJECT_ROOT`, then the `.clacoto/` and `.git` markers, never a directory inside
-site-packages.
+`<venv>/bin/cct` is the console twin. Each wheel is a **plain package**: no `clacoto.pth`, no
+`sitecustomize.py`, no floors, no shared PEP 420 namespace; the hook/plugin floors, docs and
+config stay in the checkout. Under pip the project root comes from cwd — `CLACOTO_PROJECT_ROOT`,
+then the `.clacoto/` and `.git` markers, never a directory inside site-packages.
 
-The checkout is a uv workspace (`clacoto-tools` is a member), so `uv sync --extra tools` fills
-the venv; with plain pip use `pip install ./clacoto-tools .` (`-e` for live tools edits). The
-machine runtime, versions and releases: [../tool/deploy_integrate.md](../tool/deploy_integrate.md).
+The tests are excluded: the distribution is built sdist-first (`setup.py sdist`, then `pip wheel <sdist>`), and `MANIFEST.in`'s `global-exclude *_test.py` drops them from the sdist.
+The requirements files stay in the repository — a project's docker still installs them by path (`-r .clacoto/core/requirements.txt`), and they resolve to `clacoto-tools` plus its extras.
+The checkout is a uv workspace (`clacoto-tools` is a member), so `uv sync --extra tools` fills the venv; with plain pip use `pip install ./clacoto-tools .` (`-e` for live tools edits).
+The machine runtime, versions and releases: [../tool/deploy_integrate.md](../tool/deploy_integrate.md).
 
 ## 4. What is inside
 
 The base owns the 8 core packages: the nested `clacoto/`, `claude_`, `code_`, `commit_`,
-`deploy_`, `docs_`, `project`, `tool_`, plus `cct.py`. The universal packages and their
-topics are indexed in the [tools documentation index](../../clacoto-tools/docs/readme.md);
-the list there is the canonical package inventory.
+`deploy_`, `docs_`, `project`, `tool_`, plus `cct.py`. The universal packages and their topics
+are in [universal_tools.md](universal_tools.md) and [external_services.md](external_services.md);
+the [tools documentation index](../../clacoto-tools/docs/readme.md) is the package inventory.
 
 The layer ships four Claude Code skills: `clacoto-first` ("before writing your own, ask
-`tool_find`"), `find`, `setup` and `tool-new`. From a checkout of the layer, link the first
-into the home (the target must be absolute):
-`ln -sfn "$PWD/skills/clacoto-first" ~/.claude/skills/clacoto-first`.
+`tool_find`"), `find`, `setup` and `tool-new`. Link the first into the home from a **separate
+checkout**, not the project's submodule (the target must be absolute):
+`ln -sfn "$PWD/skills/clacoto-first" ~/.claude/skills/clacoto-first`. Live: in four projects the
+pointer lagged by 69–150 commits, and `python3 -m clacoto.tool_.tool_find` answered
+`ModuleNotFoundError` — the tool was recommended, but physically was not there.
 
 ## 5. The project's machine settings
 
 Each project keeps machine-only values in one gitignored file at its root:
 `<project root>/.clacoto/.env` (a checkout is its own project). Rights `600`, secrets allowed;
-setup writes every key with its default from one registry in `config_/config_local.py`, and
-the loader's fallbacks and `cct doctor` read the same registry. A re-run never edits a value —
-it appends missing keys and names them. A variable only an extension reads is declared by the
-extension ([extension_declarations.md](extension_declarations.md) §1). See
-[../rule/env_config.md](../rule/env_config.md).
+setup writes every key with its default from one registry in `config_/config_local.py`, and the loader's fallbacks and the project doctor read the same registry.
+The loopback addresses in the file are the defaults the code falls back to; stating a default is not choosing it — a real edit wins.
+A re-run never edits a value — it appends missing keys and names them.
+A variable only an extension reads is declared by the extension ([extension_declarations.md](extension_declarations.md) §1); see [../rule/env_config.md](../rule/env_config.md).
 
-Precedence is the same for every reader: the real environment > `.clacoto/.env` > the
-deprecated fallbacks (the project's `.env`/`.env.local` for `CLACOTO_NAME`, and the legacy
-machine env file). `cct setup` creates the file; `cct doctor` reports it missing, open to
-other readers or tracked by git — key names only, values never. The loader finds the project
-by an explicit `CLACOTO_PROJECT_ROOT` or by the layer's own place — never by a borrowed
-working directory, so a test launched inside another project does not inherit its settings.
+Precedence is the same for every reader: the real environment > `.clacoto/.env` > the deprecated fallbacks (the project's `.env`/`.env.local` for `CLACOTO_NAME`, and the legacy machine env file).
+`cct setup` creates the file; the project doctor (`cct project.project_doctor`, check `project_doctor_local_env`) reports it missing, open to other readers or tracked by git — key names only, values never.
+The loader finds the project by an explicit `CLACOTO_PROJECT_ROOT` or by the layer's own place — never by a borrowed working directory, so a test launched inside another project does not inherit its settings.
 
 ## 6. Naming
 
@@ -172,9 +172,9 @@ What requires caution:
 - **Behavior defaults.** Changed the time format or the journal level — changed it everywhere.
 - **Project knowledge.** One project detail and the module stops being portable: the common
   part stays here, the specific goes to the project and imports it.
-- **Coherence between namespace folders.** The folders do not import each other; copies exist
-  (`_stats` in `pdf_` and `_image_stats` in `font_`). Duplication is cheaper than coherence,
-  **but count the copies: a third — a signal to move out** into a common module.
+- **Coherence between namespace folders.** The folders do not import each other; a shared
+  calculation may be copied rather than cross the border. Duplication is cheaper than
+  coherence, **but count the copies: a third — a signal to move out** into a common module.
 
 ## 8. Pitfalls
 

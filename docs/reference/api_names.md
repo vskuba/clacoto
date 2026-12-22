@@ -141,3 +141,30 @@ API level: **20**.
 | `claude_plugin_hooks_write_from` | `claude_plugin.claude_plugin_hooks` |
 | `project_exec` | `clacoto.project.project` |
 <!-- /generated:api-names -->
+
+## 2. Contracts behind the names
+
+* **Session counts.** `tool_usage_session_counts` returns
+  `{sessionId: {'runs', 'finds', 'failed', 'recipes', 'tools': {name: N}, 'projects': {project: {tool: N}}}}`;
+  a read error answers `{}` rather than raising, and the result is cached while the unified
+  journal's live segment `(mtime_ns, size)` and the legacy fallback's stamp stay unchanged. The
+  base also keeps `tool_usage_session_overall` (not in the frozen table) for its own overall
+  tally. The live sessions table (`--live`) and its panel graduated with the session
+  machinery; the base keeps the journal tally and the frozen counts provider.
+* **Usage journal.** Append-only JSONL at `~/.cache/tool_usage/usage.jsonl`, mode `0600`;
+  `TOOL_USAGE_FILE` changes the path and `TOOL_USAGE_OFF=1` turns it off. Records carry `t`,
+  `kind` (`run` | `find` | `recipe`), `project`, optional `session` and `cwd`, and
+  `synthetic` / `origin` markers; only module names, return codes, seconds and search words
+  are written — run arguments are not. By kind: `run` — `name`, `rc` (absent on hook records),
+  `sec`; `find` — `query`, `hits`, `n`, `best`, `weak`; `recipe` — `recipe`, `root`.
+  Every event is also dual-written to the unified event journal, and readers project `tool.*`
+  back and merge the legacy file (`CLACOTO_JOURNAL_READ=0` reads legacy only). Writers stay in
+  the base; extensions read through `tool_usage_session_counts`.
+* **Transcript locator.** `CLAUDE_SESSION_TRANSCRIPT_ROOT` is `~/.claude/projects`;
+  `CLAUDE_SESSION_TRANSCRIPT_HOMES` is the comma-separated list of project roots searched for a
+  session folder (default `~/projects/*,/srv/www/*,~/*`). The transcript module imports only the
+  standard library, so the base keeps the locator while the session machinery lives in its
+  extension.
+* **Moved helper.** `claude_session_switch_short(text, limit)` moved with the session plugin;
+  `agent_tip` imports it from there. The old private `_claude_session_switch_short` stays as an alias there, not in the base
+  ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §2).

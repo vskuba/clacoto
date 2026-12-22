@@ -134,12 +134,13 @@ that travels in commits, not a key in `plugin.json`:
   one escaping the install path is refused); `module` + `factory` address the same
   registration object the entry point names. The import and the factory call are time-boxed
   exactly like a collect.
-* `retro_sources[]` — retired: the Retro page reads the core retro store
-  (`tool_retro_signal_records`), not a plugin-side collect; a row is ignored by the report.
+* `retro_sources[]` — retired: the old `clacoto.retro_sources` entry point and its sidecar
+  row are ignored. The Retro page reads the core retro store (`tool_retro_signal_records`),
+  not a plugin-side collect.
 * `usage_signals[]` (optional) — the same row shape again, naming the contributed-signal
   providers: each `factory` is a no-argument callable `usage_signals() -> list` of signal
   records. Together with the `usage_signals` field of the `clacoto.extensions` registration
-  it forms the one provider resolver `clacoto_extensions_usage_signal_providers()`; a
+  it forms the one provider resolver `clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers()`; a
   provider discovered on both routes (pip-installed and enabled plugin) is kept once, entry
   point first.
 * `retro_channels[]` (optional) — channel rows in the `retro.channels` shape

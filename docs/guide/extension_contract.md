@@ -37,7 +37,10 @@ clacoto_example = "clacoto_example.extension:extension"
 ```
 
 The entry point resolves to a **registration object** (a dict, or a callable returning one)
-with a fixed, versioned schema:
+with a fixed, versioned schema. The base already uses entry points itself — `[project.scripts]
+cct`, `[project.entry-points.pytest11]` in the tools distribution, and its own
+`clacoto.tests_seam` / `clacoto.settings` groups — so this is the native path: no registry file,
+no env var, and no extension name in the base. A registration looks like this:
 
 ```python
 # clacoto_example/extension.py
@@ -71,7 +74,7 @@ extension = {
   `importlib.metadata.entry_points(group="clacoto.extensions")`, loads each (calling a
   factory), normalizes it to the schema, drops a wrong `contract`, a duplicate name, or a
   `min_base_version` / `min_api_level` newer than the installed base, and is
-  **failure-soft**: a missing, broken or throwing entry point degrades to "not present",
+  **failure-soft**: if an entry point is missing, broken or throws, it counts as not present,
   never crashes the base.
 * `clacoto_extensions_tool_roots()` returns the existing root directories of the
   entry-point registrations, flat (the pip mode).
@@ -91,9 +94,9 @@ extension = {
 The base only **discovers and adds roots**; it names no extension. Wiring an extension's
 hooks/skills from its registration is the extension's side, through the existing name-based
 routes (§3). The other consumed fields are `usage_signals` (§4), `retro_channels` (the core
-retro reader merges them next to the owner's `retro.channels` setting, owner rows winning a
+retro reader `clacoto.clacoto.clacoto_retro._clacoto_retro_channels_get` merges them next to the owner's `retro.channels` setting, owner rows winning a
 duplicate name) and `console_scripts` — the bare command names the extension owns:
-`clacoto_extensions_cli_names()` folds the registration field (pip mode) ∪ the sidecar rows
+`clacoto.clacoto.clacoto_extensions.clacoto_extensions_cli_names()` folds the registration field (pip mode) ∪ the sidecar rows
 into one `(name, plugin)` list; the Bash run detector (`tool_.tool_usage_bash`) counts a
 call of a declared name as that plugin's tool run, and the stats origin split
 (`tool_.tool_stats`) reads a run of such a name as a plugin tool. An extension's entry often

@@ -81,8 +81,10 @@ The dashboard page and the base meet at exactly two public places, both frozen a
   cli}` — a page writer `page(model, path)`, a legacy card renderer `legacy(data)`, a
   console-script name `cli` used only when the plugin's modules cannot be imported; a bare
   callable means the page writer. Nothing registered, every seam answers `''` and the caller
-  prints one clear hint. The base names no extension while discovering — the group and the
-  sidecar carry the name, not `tool_stats`.
+  prints one clear hint; the terminal summary, the model cache and `--json` still work, while
+  an explicit `cct stats --html/--open/--pdf` prints the hint and exits `2`. Discovery is lazy
+  and failure-soft. The base names no extension while discovering — the group and the sidecar
+  carry the name, not `tool_stats`.
 * **The report facade, page → base.** `clacoto.clacoto.clacoto_report` is the one module a
   dashboard-style extension imports for data and actions: `clacoto_report_model(...)` answers
   the versioned model with the base's own acquisition rule (filtered collects fresh; the

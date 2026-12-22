@@ -42,7 +42,7 @@ process was started from. The two roots differ only in a deployment, and the dif
 not cosmetic: everything that remembers the project **by directory** (the container
 orchestrator first of all) knows only the main one. The rule is simple: yours — from
 `config_root_project_root()`, someone else's — from `config_root_main_root()`. The old names
-`project_root` and `project_main_root` still answer as aliases
+`clacoto.project.project_root` and `project_main_root` still answer as aliases
 ([../reference/alias_registry.md](../reference/alias_registry.md)).
 
 ## 2. Run code — choose by the task
