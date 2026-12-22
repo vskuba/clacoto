@@ -2,6 +2,7 @@
 
 Search: transcript token counts per day session project, tokens collector for the stats report,
 cache transcript tokens by mtime and size, hook overhead share of the session wall span.
+Documentation: tool_report
 
 The Claude Code transcript (`~/.claude/projects/<slug>/<sessionId>.jsonl`) carries `message.usage`
 on assistant rows: `input_tokens`, `output_tokens`, `cache_read_input_tokens`,

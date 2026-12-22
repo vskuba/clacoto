@@ -2,6 +2,7 @@
 Tool chain for a multi-step query: each step is searched separately, steps are coordinated by areas.
 
 Search: tool chain for a multi step query, each step searched separately coordinated by areas, multi step search
+Documentation: tool_find_chain
 
 `tool_find` answers a question with a ranked list; a person asks several at once: "make the report
 in plain language, then in PDF, then send it to the client in WhatsApp". A word-bag smears the

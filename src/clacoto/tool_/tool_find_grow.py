@@ -13,6 +13,7 @@ writable copy under `~/.cache/clacoto/`, and the search reads shipped + cache as
     python3 -m tool_.tool_find_grow [--days N] [--limit N] [--query "..."] [--apply]
 
 Search: synonym table growth; weak query mining; orphan word suggestions; search vocabulary expansion.
+Documentation: tool_find_ranking
 """
 import argparse
 import contextlib

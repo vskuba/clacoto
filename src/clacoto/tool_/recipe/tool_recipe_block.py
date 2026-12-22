@@ -31,6 +31,7 @@ The search takes not only the block text but also the top hit (the journal recor
     print(tool_recipe_block('take a screenshot of a page and send it to telegram'))
 
 Search: recipe block output; show recipes after search; recipe print format; recipe display.
+Documentation: tool_recipe
 """
 import os
 import sys

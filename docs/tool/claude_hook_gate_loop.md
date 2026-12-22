@@ -5,6 +5,8 @@
 > create/improve it directly (the default is `auto`); `loop.universal_create_mode` does the same
 > for a universal (layer) candidate in maintainer mode (default `ask`).
 
+Search: creation hook, offer matured tools, ask or auto create, loop gate settings, loop throttling
+
 ## 1. What the gate offers
 
 The gate offers matured CREATE and IMPROVE decisions at a turn end, never mid-task. It reads
@@ -85,10 +87,10 @@ before offering: a candidate settled in `loop-asks.json` at or after the computa
 dropped, and a CREATE candidate whose target file already exists is dropped. The stored verdict is
 not offered after six hours. The explicit synchronous path (`compute=True`) remains for the loop
 drill, so `tool_loop_drill_verdict` still computes and journals its line directly. The worker entry
-`python -m clacoto.tool_.tool_loop_worker` is self-contained; a future common hook background
-worker can call the same verdict computation.
+`python -m clacoto.tool_.tool_loop_worker` is self-contained; a common hook background worker
+can call the same verdict computation.
 
-## Rakes
+## 5. Rakes
 
 1. **A hook that cannot compute must not hold the turn** — every failure path answers `{}`
 2. **The two modes are independent** — project auto does not auto-create/improve universal tools,
@@ -106,7 +108,7 @@ worker can call the same verdict computation.
 9. **A stored verdict is re-checked before offering** — candidates decided or created since the
    computation, and verdicts older than six hours, are never offered
 
-## How to check
+## 6. How to check
 
 ```bash
 python -m pytest src/clacoto/tool_/tool_loop_creation_test.py tests/tool_loop_e2e_test.py -q

@@ -2,6 +2,7 @@
 
 Search: lint debt stats, per rule debt counts over time, lint debt table data,
 debt trend per repo, ratchet trail in the report, lint debt total per day.
+Documentation: tool_stats_sections
 
 One source is the `lint.debt` journal event the deploy precheck writes per run (the ratchet's
 trail, `docs/tool/code_lint.md`): a repo name and a `{rule: count}` map of the whole-tree debt.

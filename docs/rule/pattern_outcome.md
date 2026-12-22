@@ -4,7 +4,7 @@
 > The record is English, values are `<snake_case>` placeholders, and a trusted record stores the
 > pattern only — no timestamps, sessions or counters.
 
-Search: outcome record shape, learned search outcome, outcome kinds, outcome placeholder, outcome store, outcome_lint
+Search: outcome record shape, learned search outcome, outcome kinds, outcome placeholder, outcome file, outcome_lint
 
 <!-- pattern_lint: allow command — `pkg.module` is a step shape, not a runnable command -->
 

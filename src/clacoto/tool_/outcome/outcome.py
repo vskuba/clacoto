@@ -3,6 +3,7 @@
 Search: outcome record shape, render the outcome block, lint an outcome record,
 intent id from a normalized query, values to placeholders, outcome fields from a note,
 outcome from a subagent retro block.
+Documentation: tool_outcome
 
 A learned outcome and a recipe are ONE format (the OUTCOME pattern, `docs/rule/pattern_outcome.md`):
 `Outcome / Kind / Do / Look / Avoid / Guard`. This module is the record's FACE — the name every

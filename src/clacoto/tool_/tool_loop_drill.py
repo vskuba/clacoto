@@ -2,6 +2,7 @@
 
 Search: tool loop drill harness, headless claude sessions drill, drill journal isolation,
 loop chain steps table, throwaway project tool loop
+Documentation: tool_loop
 
 The live audit of 21.12 (the report the lead keeps outside this repository) measured every link of the
 tool loop on the real machine and found the chain silent, not broken: searches and misses ARE

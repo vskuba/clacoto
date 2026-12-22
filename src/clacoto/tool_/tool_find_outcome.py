@@ -2,6 +2,7 @@
 
 Search: search outcome classification, what solved the task after a find, found tool used vs other
 tool vs solved without a tool, the outcome behind the search log right column.
+Documentation: tool_outcome
 
 A find returns a tool (a green confident hit or a yellow weak one). The outcome is what solved the
 task NEXT in the same session, from the find until the next find or a gap

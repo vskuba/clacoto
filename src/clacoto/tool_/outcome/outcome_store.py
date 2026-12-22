@@ -2,6 +2,7 @@
 
 Search: outcome store per project, trusted memory record, local draft state, the memory
 gitignore, migrate-read old recipes, atomic outcome write, the outcome file lock.
+Documentation: tool_outcome
 
 This module is the store's FACE — the address consumers import (`outcome_store.outcome_store_lock`,
 `outcome_store_trusted_save`). The store access itself lives in `outcome_base.py`, one floor below

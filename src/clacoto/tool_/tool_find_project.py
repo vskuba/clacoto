@@ -42,9 +42,10 @@ shows `single_impl` on the class: in this repository the base has only a test fa
 does not see the live heirs in other repositories. Deferring the base until the second one arrives
 means leaving every project at its own half of the glue.
 
-Details and a wiring example — `docs/tool/tool_find.md`, the "Project search" section.
+Details and a wiring example — `docs/tool/tool_find.md` §4.
 
 Search: project tool search by words, cct find in a project, search own and layer tools.
+Documentation: tool_find
 """
 import os
 import sys

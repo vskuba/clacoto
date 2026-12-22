@@ -2,6 +2,7 @@
 
 Search: learned outcome report rows, search memory page rows, memory records machine-wide collect,
 list learned outcomes of every project
+Documentation: tool_stats_sections
 
 A trusted record is not a per-day flow: it says what the project learned and keeps saying until a
 person edits it or forgets it. So it is listed as it stands (`tool_usage_memory_records`) instead of

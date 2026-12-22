@@ -3,6 +3,7 @@
 Search: match outcome records by meaning, embedding similarity a repeat search to the learned
 record, memory.similarity threshold accessor, cached outcome embeddings invalidate on text
 change, machine pool of universal outcomes, one need different words in decisions signals
+Documentation: tool_outcome
 
 The intent id (`outcome_intent_id`) keys records lexically: the same normalized words — the same
 record, for free — that is the fast exact path. A repeated need in different words is what this

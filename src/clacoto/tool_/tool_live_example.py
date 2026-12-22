@@ -10,6 +10,7 @@ journaled (the journal refuses prompts and run arguments), so those steps are ma
 this module.
 
 Search: live example chain, real tool loop, about live example, terminal cycle from journal.
+Documentation: tool_usage
 """
 import re
 import time

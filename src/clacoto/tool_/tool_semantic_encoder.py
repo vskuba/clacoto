@@ -1,6 +1,7 @@
 """One shared semantic encoder for the whole machine: a lazy service over a unix socket plus a small client.
 
 Search: shared encoder service, semantic encoder unix socket, one model for all projects, lazy encoder daemon, encode over a socket, semantic encoder service client.
+Documentation: tool_find_semantic
 
 The semantic top-up of `tool_find` and the recipe search used to load the bge-m3 model
 in-process: every consumer project paid its own ~1.3 s model load and its own share of the

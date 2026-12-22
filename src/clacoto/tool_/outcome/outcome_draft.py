@@ -3,6 +3,7 @@
 Search: outcome draft after a find, build a draft from the classifier, promote a draft to trusted,
 promote a stated main-session outcome at once, a retro entry never commits by itself, demote on
 drift, confirm with --note, the Stop-hook record check, the Stop confirmation gate block.
+Documentation: tool_outcome
 
 After each find the window closes at the next find of the session, a new user prompt, or 15
 minutes (design §8, the classifier's own window). The cheap Stop-hook record check

@@ -60,6 +60,7 @@ records (bench probes, DSH card searches — `tool_usage_event_live`) are not ev
     python3 -m tool_.tool_usage --pending
 
 Search: tool decisions; create improve fix remove; missing tool candidates; usage signals; retrospective tool report.
+Documentation: tool_usage
 """
 import ast
 import hashlib

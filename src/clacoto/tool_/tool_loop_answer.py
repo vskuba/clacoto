@@ -2,6 +2,7 @@
 
 Search: tool loop answer CLI, record human yes later never, suppress tool decision forever,
 snooze a tool decision, loop.answer journal.
+Documentation: tool_loop
 
 The Stop nudge asks the agent to put a matured tool candidate to the owner. This module is the
 one place that records the answer for a decision id:

@@ -8,7 +8,7 @@ context a miss is useless: "send a callback again" says nothing about what the h
 Here each such step gets its own line in `~/.cache/tool_usage/missing.jsonl` with the project and
 the last human remark before the search; `tool_missing_report` collapses the lines into a
 repetition table — what is searched again and again is the candidate for a tool
-(`docs/guide/retrospective.md`, §3.2–3.3). The reader also ignores old whole-query rows that glued a
+(`docs/guide/retrospective.md`, §3). The reader also ignores old whole-query rows that glued a
 chain's steps into one string (no chain identity, step equal to query and to a multi-step chain's
 query or joined steps in the same session, when that phrase is not itself a step); the registry
 itself is never rewritten.
@@ -33,6 +33,7 @@ between it and the query, and the remark may have gone stale. This is an anchor 
 — different report lines, even about the same thing. Synonyms are collapsed by the human eye, not code.
 
 Search: search miss registry; what was searched and not found; misses repetition table; tool candidate mining.
+Documentation: tool_find_journal
 """
 import argparse
 import datetime

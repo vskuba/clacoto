@@ -3,6 +3,7 @@ The usage sections table: the report halves the usage tiles contribute, read ins
 
 Search: usage report sections table, sections the usage tiles contribute, usage sections register,
 usage hub without importing its tiles, tool_findability probe provider.
+Documentation: tool_usage
 
 `tool_usage` owns the usage JOURNAL — the record, its keys, the stats and the summary — and every
 other floor reads it for those: the search writes through `tool_usage_log`, the journal readers

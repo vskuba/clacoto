@@ -3,6 +3,7 @@
 Search: stats shared helpers, query text normalization, cwd project attribution, quantile helper,
 confident score threshold, day project bucket slot, stats collection root, event project bucket,
 which checkouts the machine connects to the layer, project selector option list.
+Documentation: tool_stats_engine
 
 The stats report hub (`tool_stats`) and its section collectors (`tool_stats_recipes`,
 `tool_stats_tests`) share a handful of small private helpers and one threshold constant. They live

@@ -2,6 +2,7 @@
 
 Search: session time by category, tool call duration from the transcript, human wait between turns,
 model thinking time, where the time goes donut, longest operations, time by hour of day.
+Documentation: tool_stats_sections
 
 The transcripts (`~/.claude/projects/<slug>/<sessionId>.jsonl`, the same tree `tool_stats_tokens`
 reads through `claude_session_transcript_index`) carry the clock of the work: every `tool_use` block

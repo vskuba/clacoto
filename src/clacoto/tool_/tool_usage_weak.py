@@ -29,6 +29,7 @@ that the retrospective plugin reads; `--all-projects` aggregates the whole machi
     python3 -m tool_.tool_usage --weak [--json] [--all-projects] [--jaccard 0.6]
 
 Search: missing tools candidates; weak query clusters; repeated search ranking; new tool candidates from the usage journal.
+Documentation: tool_usage
 """
 import time
 from collections import Counter

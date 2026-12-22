@@ -1,6 +1,7 @@
 """Maintainer mode for universal tools: the checkout setting, its validation and the mode state.
 
 Search: universal tools maintainer mode, universal checkout validation, universal tools marker.
+Documentation: tool_loop
 
 A public user has no maintainer mode: `loop.universal_checkout` is empty (the default), the create
 classifiers collapse the scope to PROJECT and no universal candidate is offered anywhere. A

@@ -51,6 +51,7 @@ is impossible.
      python3 -m tool_.recipe.tool_recipe_save --task '…' --step 'text=path.py:fn'
 
 Search: recipe storage; save a tool chain; recipes folder; project recipes jsonl.
+Documentation: tool_recipe
 """
 # The file is also launched by path (`python3 clacoto/tool_/recipe/tool_recipe_store.py`):
 # then the file's own folder is first on the path, and `import tool_` finds the sibling

@@ -1,6 +1,7 @@
 """Semantic top-up for `tool_find` — the "by meaning:" block over the lexical output.
 
 Search: semantic top up for tool find, by meaning block over lexical output, meaning based search addition
+Documentation: tool_find_semantic
 
 Lexical search reduces words to fragments, and a person often names the task with words the
 listing does not have: "grab a picture from the phone" will not find `adb_capture` if its docstring

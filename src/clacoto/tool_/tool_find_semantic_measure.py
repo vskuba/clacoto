@@ -1,6 +1,7 @@
 """A visibility measurement of tool_find on the DEV set: lexical only vs with the semantic pick-up "by meaning:".
 
 Search: search visibility measure, semantic pickup measurement, find quality benchmark.
+Documentation: tool_find_semantic
 
 Step visibility = the expected name (or its alternative) appears somewhere in the top-`--top`
 findings of this step — in the lexical head or in the pick-up block; row visibility = all steps

@@ -5,7 +5,9 @@
 > **before** a `git commit`, together with the other machine checks. The prose — docstrings
 > and comments of `*.py`, comments of `*.js`/`*.mjs`/`*.cjs`, the text of `*.md`, and the visible
 > text of `*.html` (a page's scripts and styles are cut out, entities are removed; in
-> HTML prose a typo lived unnoticed until it was proofread by eye).
+> HTML prose a typo can live unnoticed until it is proofread by eye).
+
+Search: find typos, glued words, mixed alphabet letters, repeated word, mechanical text traces, typo check
 
 ## 1. How to call it
 
@@ -48,8 +50,8 @@ The last line is not an underwork but a boundary. There is no Russian dictionary
 
 ## 3. Why there is no "by similarness" check
 
-The first version searched lonely forms that are one edit away from a frequent word. It
-gave 1932 candidates over 508 records — and failed the main test:
+A lonely form one edit away from a frequent word is not a reliable signal. A search over
+508 records gave 1932 candidates and failed the main test:
 
 | Pair | Similarness | What it really is |
 |------|-----------|----------------------|
@@ -58,8 +60,8 @@ gave 1932 candidates over 508 records — and failed the main test:
 | `пояснем` ↔ `пояснение` ("let's explain" vs "explanation") | 0.75 | **a real typo** |
 
 In an inflective language legitimate forms resemble **more strongly** than a typo into a correct word:
-a heuristic ranks inversely and drowns in noise. The check was removed entirely, not softened
-by a threshold — a threshold separating these two cases does not exist.
+a heuristic ranks inversely and drowns in noise. No threshold separates these two cases, so the
+check is absent rather than softened.
 
 ## 4. A real proofread
 
@@ -77,8 +79,8 @@ or narrow it by a root through `text_prose_lines(root=...)` (`clacoto_tools.text
 
 ## 5. JS comments: prose without a tree
 
-Since the plugins and web shells moved to `.js`/`.mjs`, there is no less Cyrillic prose in
-them than in docstrings — but stdlib has no syntax tree for JS.
+The plugins and web shells hold no less Cyrillic prose in `.js`/`.mjs` than docstrings do, but
+stdlib has no syntax tree for JS.
 Comments are cut out by a heuristic: a `/* ... */` block entirely (with the JSDoc gutter
 `*` and the real line numbers), a `//` line — if all three quote
 types (`"`, `'`, `` ` ``) are balanced to its left and there is no sign of an address (a `:` before a slash).
@@ -96,13 +98,11 @@ A key counts as a key in four records: a dictionary literal (`{'ключ': 1}`),
 ⚠ A tree does not see SQL and markup — grep templates in `code_latin.md` §1 remain for them. The tool
 does not replace them, but closes the upper half of the same acceptance.
 
-### ⚠⚠ This is called by the deployment gate — and it has been called only recently
+### ⚠⚠ The deployment gate calls this check
 
-The `deploy_precheck`'s `cyrillic` check looked **only at names**
-(`code_cyrillic`), while a dictionary key for the tree is a string literal, not a name. Because of
-this, `{'текст': '', 'ссылка': ''}` stood for years in the ExampleAi panel's table parser
-with a green gate: the rule was there, the tool could, but the one who holds
-the deployment asked the wrong thing.
+The `deploy_precheck`'s `cyrillic` check also covers dictionary keys. A key is a string literal,
+not a name, so a names-only check would miss it: `{'текст': '', 'ссылка': ''}` could stand with a
+green gate while the rule says no.
 
 ### Someone else's key: a mark with a reason
 
@@ -130,7 +130,7 @@ checks are many times more numerous than keys — catching `in` would give a che
 is wrong more often than it finds, and such a one is taken down within a week together with the real
 finds.
 
-## Pitfalls
+## 7. Known problems
 
 1. **A letter's substitution is not visible by eye.** A `косинуc` with a Latin `c` reads as `косинус`
    and survives any proofread by a human — exactly for this reason the check is machine.
@@ -143,7 +143,14 @@ finds.
    caught: there is its own spelling there, and an import checks it, not a corrector.
 5. **The JS heuristic is rough — and deliberately.** A `//` inside a string with an unbalanced
    quote is not a comment; a regex with an escaped slash —
-   will not tell itself apart either. A missed comment is cheaper than a false one; when a `.js`
-   gets a tree — then we will replace it.
+   will not tell itself apart either. A missed comment is cheaper than a false one.
 6. **A repeat across an empty line is not caught** — see §2: the price of this decision is
    not seeing things glued across a paragraph, but the headings do not howl on each run.
+
+## 8. Check
+
+```bash
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --prose | head
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_typo_test.py -q
+```

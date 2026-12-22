@@ -2,6 +2,7 @@
 The scoring leaf of the find family: the word kernel, the verdict thresholds, the record predicates.
 
 Search: find scoring kernel, confidence verdict thresholds, query word match groups, stemming leaf.
+Documentation: tool_find_ranking
 
 Every entry point of the search needs the same three things and nothing else: how a query becomes
 comparable words (`_tokens`, `_stem`, the Russian → English map and its fold

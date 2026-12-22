@@ -1,0 +1,183 @@
+# Tool Usage — the run journal, weak searches and the decisions they feed
+
+> Every tool run, search and recipe show lands in one append-only journal. The readers answer
+> what is called, what is never called and why; weak searches become missing-tool candidates, and
+> the candidates plus crashes, untouched tools and contributed signals become one ranked decisions
+> report. The report page is in [tool_report.md](tool_report.md); the search-memory proposals are
+> in [tool_outcome.md](tool_outcome.md).
+
+Search: tool usage statistics, usage journal, weak searches, missing tool candidates, tool decisions, apply a search line, session tool counts, retro signals
+
+## 1. Purpose — the journal
+
+`tool_usage` owns the append-only JSONL `~/.cache/tool_usage/usage.jsonl` (0600; `TOOL_USAGE_FILE`
+moves it, `TOOL_USAGE_OFF=1` turns it off). A record carries the module name, return code, seconds,
+the search query words, the project label and the session number. Run arguments are never written;
+they may hold keys. A write never throws. Every event is also dual-written to the unified event
+journal (`clacoto.clacoto_journal`); the readers project the `tool.*` events back and merge the
+legacy file as fallback (`CLACOTO_JOURNAL_READ=0` reads legacy only).
+
+`tool_usage_journal` is the reader leaf: `tool_usage_journal_load` returns the merged stream,
+`tool_usage_journal_name_key` normalizes names, and `tool_usage_journal_event_live` filters
+synthetic and dead records. It imports only the core journal so the core can read without the
+reporting hub.
+
+`tool_usage_bash` closes the blind spot of runs made through Bash: a `PostToolUse` hook parses the
+command and writes a `run` for each shared-layer module, project tool, console script or plugin
+command it finds. Standard-library and third-party packages filter themselves out. The hook does
+not see the return code, so such a run has no `rc`; the project's own `cct` and the search write
+the exact code and are skipped by the hook to avoid double counting.
+
+## 2. The command
+
+```bash
+cct usage --days 7 --top 20
+cct usage --weak --all-projects
+cct usage --decisions
+cct usage --decisions --json
+cct usage --decide <id> accept --note "will build next week"
+cct usage --apply <id>
+cct usage --pending
+cct usage --probe-catalog
+cct usage --signals-check
+```
+
+`--days` is the lookback (0 is all time), `--project` selects a project, `--all-projects`
+aggregates the machine journal and `--roots` restricts to cwds under the given folders. `--weak`
+shows every missing-tool cluster, `--jaccard` sets the grouping threshold (default 0.6).
+`--decisions` prints the full create/improve/fix/remove report, `--json` the versioned whole
+report. `--decide ID ACTION` settles a decision (`accept`, `reject`, `later`, `done`) and
+`--note` keeps a note with it. `--apply ID` applies a memory improve-description proposal:
+it edits the tool's `Search:` line and runs the probe check. `--with-synthetic` includes bench and
+card searches; `--remove-days` sets the never-shown-never-run window (default 60); `--weights`
+overrides the weight formula knobs (`half_life`, `project_bonus`, `minutes_weight`).
+
+## 3. Weak searches and missing tools
+
+`tool_usage_weak` reads the journal's searches that the search itself did not trust, normalizes
+the queries (case, punctuation, stop words, stemming, synonyms), groups near-duplicates by token
+Jaccard, and ranks clusters by count, sessions and recency. Each cluster gets a class:
+
+* `no_tool` — the best score stays below `TOOL_USAGE_WEAK_TOOL`; there is no tool for the intent;
+* `described_with_other_words` — a decent hit exists but nobody ran it; fix its docstring or
+  `Search:` line, not a new tool.
+
+The journal is read-only here. The summary prints the top clusters as "Missing tools —
+candidates"; `--weak` prints all; `--json` prints the versioned contract. `--all-projects`
+aggregates the machine journal. The reader ignores legacy whole-query rows that glued a chain's
+steps into one string.
+
+## 4. The decisions report
+
+`tool_usage_decisions` folds four signal families into one ranked list: weak-search clusters, the
+run journal's crashes, the inventory's untouched tools and signals contributed by plugins
+(`usage_signals`). Each decision has a stable id, a weight, evidence grouped by source, the
+nearest existing tools, and for a new tool a suggested name and place. Four kinds:
+
+* `create` — no tool covers the intent; write one. A contributed intent stands alone only when
+  repeated, or when it is this project's own evidence in a project-scoped report. A create whose
+  nearest same-project tool clears the found threshold is reclassified as IMPROVE of that tool.
+* `improve_description` — a weak cluster described in other words, a shown-but-never-run tool, or
+  a converted create; fix the `Search:` line or extend the tool.
+* `fix` — crashes and repeated failures; repair the tool.
+* `remove_merge` — never shown and never run for the retire window; merge or retire.
+
+The state is machine-wide under `~/.cache/clacoto/usage/`, keyed by decision id, so a settle
+survives a report refresh. `--pending` is the cheap one-line summary for a hook. The Retro report
+section is the light render of this same engine.
+
+## 5. Memory proposals
+
+`tool_usage_memory` turns trusted outcomes into proposals. An other-tool outcome proposes the exact
+English words to add to a tool's `Search:` line; repeated own code or shell proposes a new tool;
+a wrongly offered tool gets a small bounded Avoid penalty and a clarification proposal. Nothing
+is auto-applied. `cct usage --apply <id>` appends the proposed words to the tool's `Search:` line
+and runs the probe check; once the tool ranks confident, the record is marked redundant and
+fades. The trusted pattern record is never rewritten by the apply.
+
+Other-tool words come from `tool_usage_memory_words_search`: RU→EN, values masked to placeholders
+and dropped, deduped against the tool's current phrases, at most `TOOL_USAGE_MEMORY_WORDS_MAX`
+(4). The apply path is `tool_usage_memory_apply`; it appends to the `Search:` line, invalidates
+search caches and runs `tool_usage_memory_tool_confident` with memory off and probe scope. Once
+the tool ranks confident alone, `tool_find_memory_redundant_mark` marks the record redundant in
+`local/`; the read side stops showing and indexing it, and the pattern stays. The full report
+probes lazily and drops an already-redundant proposal.
+
+Create proposals need 2+ trusted records (`TOOL_USAGE_MEMORY_CREATE_TRUSTED`) or 3+ identical
+successful drafts (`TOOL_USAGE_MEMORY_CREATE_DRAFTS`); the place follows
+`tool_usage_memory_place`: a record tied to project addresses (a Look project file or a Do project
+tool) lives in `.clacoto/tools/`, a clearly generic one in `src/clacoto/`, and doubt goes to the
+project.
+
+Avoid names a catalog tool W (`outcome_avoid_tool`, gated by `outcome_avoid_tool_keys` on a real
+module). It feeds a ranking penalty for W on that intent and a clarify proposal for W (narrow its
+Search line or summary). The penalty (`TOOL_FIND_AVOID_PENALTY = 0.8`) multiplies W's weight in
+`_tool_find_rank`, keeps weight > 0, is intent-scoped (L1 exact, `tool_find_memory_penalties`),
+trusted-only, gated by `TOOL_FIND_MEMORY`, and read from the same store pass
+(`tool_find_memory_corpus`). A redundant record still penalizes its Avoid tool. The generic
+scorer `tool_find_score` carries no penalty. Redundant marks ride the result-cache `mem` digest.
+
+The decisions report carries memory evidence (intent, source, kind, Do/Look/Avoid, repeats),
+weight, nearest tools and, for create, suggested name/place. `tool_usage_decisions_task` prints
+the apply command for an other-tool improve, the clarify note for an Avoid improve, and the
+Do/Look draft task for a create. The memory bench `tool_find_memory_bench` adds two rows proving
+the penalty demotes but never removes, and a redundant record stops being shown first.
+
+## 6. Session counts and the sections table
+
+`tool_usage_session` counts runs and shows per session. The session number is written by
+`tool_usage_log` from `CLAUDE_CODE_SESSION_ID` or `DSH_SESSION_ID`; records without one count as
+nobody's. Service modules of search and diagnostics do not count as runs. The positional argument
+is a session id:
+
+```bash
+PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session <sessionId>
+```
+
+`tool_usage_sections` is the registry that breaks the import circle between the hub and its report
+halves: a tile declares `<module>_sections()` and the hub asks the table by name instead of
+importing the tile. The weak table, the decisions report and the memory proposals register there.
+
+## 7. Retro signals and the live example
+
+`tool_retro_signal` stores parsed ```retro blocks outside any repository
+(`~/.cache/clacoto/usage/retro-signals.jsonl`). Each item is a contributed decision signal:
+`searched_not_found`, `hand_written`, `gate_block` and `suggestion` are create candidates;
+`time_sink` adds lost minutes. A content hash dedupes a repeated block. A retro signal never
+promotes to trusted search memory by itself.
+
+`tool_live_example` reads the public journal, outcome store and retro seams and picks one real
+tool loop for the About page. It prefers a search whose choices and outcome the hook captured;
+otherwise the most complete recent retro loop. Fields not journaled (prompt text, command body)
+are marked `reconstructed`; every field is scrubbed before it leaves the module.
+
+## 8. Crash versus refusal
+
+`tool_run` runs a module as `python -m` and tells a refusal from a crash. `SystemExit` passes
+through as is; an unhandled exception prints the traceback and exits `TOOL_RUN_CRASH` (70);
+a missing dependency prints one line with the module and the fix command; Ctrl-C is 130. The
+stats journal counts a refusal as a working answer and a crash as a defect.
+
+## 9. Known problems
+
+1. **A run through Bash has no return code.** The stats say "was run", not "passed"; the exact
+   code comes from the project entry or the search.
+2. **Arguments are not in the journal.** Do not expect a query or a run body to be recoverable.
+3. **A weak cluster is a candidate, not a verdict.** Read its class and its best hit before
+   writing a tool.
+4. **A decision id is stable; the state is machine-local.** Another machine starts unset.
+5. **A memory apply edits a docstring.** Review the diff and keep the `Search:` line unique.
+6. **A missing plugin signal provider is silent.** `--signals-check` lists the sources and import
+   failures.
+
+## 10. Check
+
+```bash
+cct usage --days 7 --weak --json > /tmp/clacoto-usage.json
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_bash_test.py src/clacoto/tool_/tool_usage_synthetic_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_weak_test.py src/clacoto/tool_/tool_usage_decisions_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_memory_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_session_test.py src/clacoto/tool_/tool_retro_signal_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/clacoto/tool_/tool_run_test.py -q
+```

@@ -6,13 +6,15 @@
 > pitfalls entry. The review goes by the log's facts, not by memory: memory remembers the lucky
 > parts, the log — the misses.
 
+Search: tools review after task, retrospective checklist, what was searched and not found, tool usage review, next tool to build, hand written code check
+
 ## 1. When to review
 
 - **The task is closed**, and code, a script, or a compound command was written along the way. A short answer
   does not need a review.
 - **A human asked**: "retrospective", "what was wrong with the tools".
 - **The Goal's plan is exhausted**: `next` returned `RETRO`, and the review is written by the `retro` command (§6).
-- **Before context compaction** in a long session: after compaction the call details can no longer be restored
+- **Before context compaction** in a long session: after compaction the call details cannot be restored
   from memory, only the log and the transcript remain.
 
 Only what the task touched gets reviewed. A retrospective is not a reason to rewrite neighboring modules.
@@ -27,16 +29,16 @@ The session number — the `CLAUDE_CODE_SESSION_ID` variable; the `Bash` hook wr
 | What the session launched | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session <sid>` | launches, searches, falls, a tally by tools and projects (the live sessions table graduated with the session machinery — `guide/ecosystem.md`) |
 | How the search worked | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage --days 1 [--project …]` | the funnel: total, empty, weak, brought to a launch; missing-tool candidates; tools that were shown but not launched |
 | What to build next | `cct usage --decisions` / `--json` (`--all-projects` for the whole machine) | the unified tool decisions: every signal weighed together — weak clusters, crashes, untouched tools, contributed `usage_signals` — ranked into create / improve description / fix / remove-merge, each with a stable id, a weight, evidence by source, nearest tools and a suggested name (`guide/project_usage.md`, §4); `--weak` — the candidate clusters alone |
-| Settling a decision | `cct usage --decide <id> accept\|reject\|later [--note …]`; `cct usage --pending` | accept prints a ready subagent task text; reject never returns; later resurfaces after 7 days or a ≥50% weight growth; state outside any repo (`~/.cache/clacoto/usage/decisions.json`); `--pending` — one cheap line for a hook |
+| Settling a decision | `cct usage --decide <id> accept\|reject\|later\|done [--note …]`; `cct usage --pending` | accept prints a ready subagent task text; reject never returns; later resurfaces after 7 days or a ≥50% weight growth; state outside any repo (`~/.cache/clacoto/usage/decisions.json`); `--pending` — one cheap line for a hook |
 | What the recipe and the agent choice showed | `claude_hook_recipe_show_load(session='<sid>')` over `~/.cache/claude_recipe_show/recipes.jsonl` | per step: the choice by words, the numbered choices and their `chosen:<tool>` / `used_after_pick` / `none_fit` outcomes, whether a saved recipe matched |
-| What was searched and not found | `PYTHONPATH=. python3 -m clacoto.tool_.tool_missing --days 7 [--project …]` | search misses with context: what the human said before the query, in how many sessions it repeated, what the lexics proposed and which choices got `none_fit` (`tool/tool_find.md`, §6.7) |
+| What was searched and not found | `PYTHONPATH=. python3 -m clacoto.tool_.tool_missing --days 7 [--project …]` | search misses with context: what the human said before the query, in how many sessions it repeated, what the lexics proposed and which choices got `none_fit` (`tool/tool_find.md`, §7) |
 | The exact sequence of calls | `claude_session_transcript_path(sid)`, then `claude_hook_transcript_rows` and `claude_hook_tool_calls` | all calls with time, including file edits and `Bash` that are not in the log |
 | What background sub-agents did | the harness adapter's CLI (each has its own; a plugin extension depending on clacoto) | cards, tokens, the round's dialogue, saving |
 | Whether the search finds itself | `python3 -m clacoto.tool_.tool_usage --probe-catalog`, `python3 -m clacoto.tool_.tool_catalog --typos` | tools that are not found by their own description; broken "Search:" lines |
 | Whether a search edit did not break the search | `python3 -m clacoto.tool_.tool_find_bench` | the search's regression measurement, exit code 1 on a miss |
 
 The log — `~/.cache/tool_usage/usage.jsonl`, the events `find`, `run`, `recipe`. The log's and the
-search's arrangement — `tool/tool_find.md`, the summary report — `tool/tool_report.md`, the hooks' — `claude/hook/claude_hook.md`.
+search's arrangement — `tool/tool_find.md`, the summary report — `tool/tool_report.md`, the hooks' — `tool/claude_hook.md`.
 
 ## 3. The review questions
 
@@ -62,8 +64,8 @@ Answer every point, referencing a fact from §2:
 | The tool almost fit | a parameter with a default, not a second function next door | the same module |
 | The tool fell or was worked around | the fix, a test for this case, an `⚠` block into the docstring | the module, `*_test.py` |
 | The hand-made thing will be useful again | a new tool: a docstring, CLI, tests, a `docs/` page, a line in `docs/readme.md` (`rule/pattern_docs.md`, §3) — no table rows to maintain: CLIs live in the machine inventory (`cct list`, `tool_catalog --cli`) | the layer, if universal; the project, if it knows its tables (`rule/llm_tool.md`, §1) |
-| The search does not assemble a chain of several tools itself | a recipe with a `why` reason: `python3 -m clacoto.tool_.recipe.tool_recipe_save …` | `<project root>/.recipe/` |
-| Rakes you stepped on | the "Pitfalls" section of the module's page; a comment in the code with a date: `(retrospective DD.MM)` | `docs/<namespace>.md`, the place in the code |
+| The search does not assemble a chain of several tools itself | a recipe with a `why` reason: `python3 -m clacoto.tool_.recipe.tool_recipe_save …` (`tool/tool_recipe.md`) | `<project>/.clacoto/memory/<intent>.json` |
+| Rakes you stepped on | the "If it fails" section of the module's page; a comment in the code with a date: `(retrospective DD.MM)` | the tool page under `docs/tool/`, the place in the code |
 | A human's correction about behavior | a `feedback` record into memory | the project's `memory/` |
 | A rule memory already failed to hold twice | a gate instead of a reminder | `hooks/claude_hook/gate/` |
 | A one-off script | leave in the scratchpad; in the summary, one line — why it is not a tool | the review's summary |
@@ -79,7 +81,7 @@ pausing the main work, not postponed until the review.
 
 - One find — one commit into `clacoto`: `module: what changed and why`. The submodule's pointer
   in the project moves with a separate deliberate commit. Push — only at the human's request.
-- A search edit is measured before and after on a set the editor has not seen (Pitfalls, 3).
+- A search edit is measured before and after on a set the editor has not seen (§9, 3).
 - Knowledge about a project does not get into the layer in any form (`guide/clacoto.md`).
 - Before the commit — `PYTHONPATH=. python3 -m clacoto.tool_.tool_typo`.
 
@@ -94,7 +96,7 @@ The summary is written to the human shortly, by sections:
 | Finds | the §3 points with facts |
 | Done | commits with hashes |
 | To decide | the candidates a human decides (§4), with a recommendation |
-| Lessons | where they are recorded: memory, "Pitfalls", a comment in the code |
+| Lessons | where they are recorded: memory, "If it fails", a comment in the code |
 
 In a session with a Goal the same text goes into the plan and into the common lessons memory.
 The Goal/Loop machinery (the plan tree, the lessons memory, the `g …`/`l …` hooks) graduated
@@ -102,10 +104,10 @@ with the session machinery: its CLI addresses ship with the session extension pl
 (`docs/guide/ecosystem.md`); the retro step itself is unchanged — `retro <sid> "…"` archives the
 plan, `add - lesson "…" --tags retro` records the lesson.
 
-## 7. Example: an НДР МАН paper formatting (a Ukrainian Academy of Sciences research work), 06.12.2026
+## 7. Example: an Academy of Sciences research paper formatting, 06.12.2026
 
-The session formatted a `.docx`: numbering from the third page, A4, headings, the ЗМІСТ (table of contents), tables, proofreading,
-a map, the список джерел (source list). The log: 50 launches, 21 searches. The searches for "docx to pdf", "map with points",
+The session formatted a `.docx`: numbering from the third page, A4, headings, the table of contents, tables, proofreading,
+a map, the source list. The log: 50 launches, 21 searches. The searches for "docx to pdf", "map with points",
 "heading page numbers in pdf" found nothing suitable, and this is a confirmed gap, not a search
 miss. Everything was done with one-off scripts in the scratchpad.
 
@@ -116,15 +118,23 @@ miss. Everything was done with one-off scripts in the scratchpad.
 | A static map of points over OSM tiles with captions and a scale | `geo_osm_map` next to `geo_osm_address` |
 | Checking the author's data by re-downloading the Open-Meteo archive | `weather_open_meteo` |
 | Checking the bibliography through Crossref | `biblio_crossref` |
-| The sub-agent proofreader gave about 10 false finds out of 50 | the rule: check a proofreader's finds against the original (Pitfalls, 4) |
+| The sub-agent proofreader gave about 10 false finds out of 50 | the rule: check a proofreader's finds against the original (§9, 4) |
 
 The decision on the candidates is the human's: these are new namespaces.
 
-## 8. Pitfalls
+## 8. Check
+
+```bash
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo
+PYTHONPATH=. python3 -m clacoto.tool_.tool_usage --days 1
+PYTHONPATH=. python3 -m clacoto.tool_.tool_find_bench
+```
+
+## 9. If it fails
 
 1. **A review by memory.** The session remembers what worked out and does not remember what it searched in vain.
    Over a three-day log sample about 4 % of searches reached a launch. Without the log this is invisible.
-2. **A synonym useful for one query breaks the neighbors.** The group «скриншот; …; экран» (screenshot…screen) fixed one
+2. **A synonym useful for one query breaks the neighbors.** A synonym group that mixed screenshot and screen fixed one
    step and broke two: "wake the screen" went to screen recording. Every line of synonyms is checked with a
    full `tool_find_bench`, not with the query it was written for.
 3. **A measurement on your own wordings is inflated.** Thirteen steps formulated by someone who knows

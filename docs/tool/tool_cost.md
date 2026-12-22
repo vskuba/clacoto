@@ -8,10 +8,12 @@
 > price is **the complexity of that part of it the task actually executed**, multiplied
 > by a coefficient from measurements. It is counted by `src/clacoto/tool_/tool_cost.py` over Claude Code transcripts.
 
+Search: tool cost, how long without tools, agent time estimate, cost of building a tool from scratch
+
 ## 1. How to call
 
 ```bash
-PYTHONPATH=. python3 -m clacoto.tool_.tool_cost ~/ab4-stand/ab4-transcripts --repo .          # a report over a folder of transcripts
+PYTHONPATH=. python3 -m clacoto.tool_.tool_cost /path/to/transcripts --repo .          # a report over a folder of transcripts
 PYTHONPATH=. python3 -m clacoto.tool_.tool_cost run.jsonl --calibration cal.json --json       # with a coefficient, by machine
 PYTHONPATH=. python3 -m clacoto.tool_.tool_cost fit calibration.json                          # a fit of k over measurements
 ```
@@ -62,7 +64,7 @@ estimate.
 ## 4. The transcript's parse
 
 A tool-step — a `tool_use` named `Bash` in whose command you can see:
-`bin/project_ai <module|find>` (the new layout `cct …` too),
+`bin/project_ai <module|find>` (the `cct …` layout too),
 a `python3 -m ns_.mod` or a `from ns_.mod import …` inside a `python -c`. With a `--repo` foreign
 imports are cut: a tool is only a module whose file lies in the repository. A step's time —
 between the timestamp of the `tool_use` line and its `tool_result`; in log versions where an `assistant`
@@ -80,7 +82,7 @@ are born by a twin run: the same task, tools forbidden, the agent writes a one-o
 file. Several pairs — more precise; a `fit` without `--` options prints the residuals: if some line
 explodes, that is not "the tool is expensive", but the run went astray — look at its transcript.
 
-## 6. Pitfalls
+## 6. Known problems
 
 - **Statics counts the whole reachable code, not the executed** — without coverage the `points` is an upper
   estimate; in the report it is visible by `source: static`, and do not trade with it as a fact.
@@ -95,3 +97,10 @@ explodes, that is not "the tool is expensive", but the run went astray — look 
   reached file; for optional ones — the `try` lines stay, but the foreign module itself does not.
 - A fit **through zero**: if the data say a zero complexity took minutes, the k
   will be inflated — that is an honest price of a linear model without overshoot, not a bug.
+
+## 7. Check
+
+```bash
+PYTHONPATH=. python3 -m clacoto.tool_.tool_cost --help
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_cost_test.py -q
+```

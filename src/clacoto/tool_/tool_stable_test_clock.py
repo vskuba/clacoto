@@ -1,6 +1,7 @@
 """The stable test clock shared by the stats/outcome tests.
 
 Search: stable test clock, midnight flake fix, pinned noon test now, day bucket test clock.
+Documentation: tool_report
 
 Those tests place synthetic events a few hours before their `NOW` and then read the day buckets
 those events must land in. With a raw `time.time()` captured at import, a run between 00:30 and

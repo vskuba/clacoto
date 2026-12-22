@@ -33,6 +33,7 @@ attributed only by label or session — a documented limitation, see `docs/tool/
 
 Search: project statistics; tool usage over days; weak searches and misses report;
 cct stats interval report with deltas; per-day buckets stats model.
+Documentation: tool_report
 """
 import argparse
 import bisect
@@ -809,7 +810,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # at its tool_result (one operation, one category), a gap after a turn ends is a wait, anything
     # else is the model writing. The categories are `tool_stats_time`'s data table, never a branch
     # of code; a background job counts only for the stretch the session waited on it, so no second
-    # is ever credited twice (docs/tool/tool_report.md §2, Time).
+    # is ever credited twice (docs/tool/tool_stats_sections.md §5).
     time_sessions = tool_stats_time_collect(since=since_ts, cache_path=time_cache_path,
                                             project=short if project else '', root=root)
     tool_stats_time_buckets(time_sessions, data['time'], items['time'], show_queries=show_queries)

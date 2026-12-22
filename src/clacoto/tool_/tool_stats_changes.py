@@ -2,6 +2,7 @@
 
 Search: tool file first commit, tool last change commits in window, new updated tools provenance,
 git log cached per repo head, run-first fallback for a file with no history.
+Documentation: tool_report
 
 Every run in the usage journal names a tool by its module address; a module lives in a file, a file
 lives in a repository. For each tool the report saw running this collector resolves the file

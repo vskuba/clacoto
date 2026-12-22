@@ -2,6 +2,7 @@
 The usage journal's readers: the leaf that reads and normalizes events, without the writers.
 
 Search: usage journal readers leaf, load journal events normalize keys, is a journal event live.
+Documentation: tool_usage
 
 `tool_usage` is the journal's front — it writes events and reports on them. These primitives
 are what any reader needs — `tool_usage_journal_load` (the merged stream), the key normalization

@@ -2,6 +2,7 @@
 
 Search: loop verdict cache, background creation report, matured candidates file, loop worker
 store, stale verdict age, loop verdict atomic write.
+Documentation: tool_loop
 
 The Stop hook never runs the decisions report itself. A detached worker builds one per project
 and stores the matured CREATE and IMPROVE candidates with a timestamp in

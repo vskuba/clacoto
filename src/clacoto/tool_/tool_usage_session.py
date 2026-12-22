@@ -2,6 +2,7 @@
 How many tools a Claude Code session ran and how many recipes it was shown — a count from the `tool_usage` journal by its number.
 
 Search: tools used per session, tool usage journal counts, session runs and finds summary.
+Documentation: tool_usage
 
 The session number is written by `tool_usage_log` itself: the agent console puts it into the environment of commands
 (Claude Code — `CLAUDE_CODE_SESSION_ID`, subagent consoles — `DSH_SESSION_ID`), and records from the session

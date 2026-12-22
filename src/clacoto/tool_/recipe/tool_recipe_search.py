@@ -22,6 +22,7 @@ is silent.
     hits = tool_recipe_search_hits('take a screenshot of a page and send it to telegram')
 
 Search: recipe search; find a tool chain; recipe ranking; lexical and semantic recipes.
+Documentation: tool_recipe
 """
 import hashlib
 import os

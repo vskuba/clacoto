@@ -38,6 +38,7 @@ static transitive call graph inside the repository from the called entry functio
 field `source`: `coverage`, `static` or `mixed`).
 
 Search: tool cost, how long without tools, agent time estimate, cost of building a tool from scratch
+Documentation: tool_cost
 """
 import argparse
 import ast

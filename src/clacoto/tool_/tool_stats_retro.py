@@ -2,6 +2,7 @@
 
 Search: retro tool gap candidates, searches answered nothing or weakly, solved without a tool
 own code, gate friction time sinks suggestions blocks, improve nearest existing tool vs new tool.
+Documentation: tool_stats_sections
 
 The centre of the section is ONE ranked list — "Candidates to create or improve tools" — and it
 is the render of ONE tool-decisions report (`tool_.tool_usage_decisions.tool_usage_decisions`

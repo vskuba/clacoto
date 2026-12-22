@@ -3,6 +3,7 @@
 Search: creation hook tool candidates, Stop hook ask hourly, matured create decisions,
 tool-new nudge, loop settings, universal tool candidates, automatic project tools,
 background verdict cache, verdict-being-computed.
+Documentation: tool_loop
 
 A Stop hook runs this at a turn end, never mid-task. It is throttled per project session by
 `loop.ask_every` minutes and `loop.daily_max` prompts per local day, honours `loop.quiet_hours`,

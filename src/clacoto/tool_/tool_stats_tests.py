@@ -5,6 +5,7 @@ fast runs per day, full suite duration, slowest tests, failing runs, test count 
 backfill suite history from integrate, suite memory peak per day, worker peak per day,
 memory cap line, tests memory event trend, module test coverage percent, full-suite slots widget,
 machine slot cap source, slot wait seconds sum p95, who holds a full-suite slot now.
+Documentation: tool_stats_sections
 
 One source is the `tests.run` journal event the isolation plugin writes per pytest session
 (counts, seconds, workers, trigger, the fast marker, the slot wait, the slowest ids). Before that event existed

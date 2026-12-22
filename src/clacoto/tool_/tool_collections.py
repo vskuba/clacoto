@@ -2,6 +2,7 @@
 
 Search: tool collections, installed collections, collection entry point, collection order,
 qualified tool address, collection version, third-party tools root.
+Documentation: tool_find
 
 A collection is an importable package whose top-level folders are tool namespaces. The core
 discovers collections only through `importlib.metadata.entry_points(group='clacoto.collections')`;

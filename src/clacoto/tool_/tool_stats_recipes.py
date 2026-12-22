@@ -3,6 +3,7 @@ Real recipes for the stats report — the Recipes section shows the chains that 
 
 Search: collect real recipes for the stats report, chains assembled by search, executed chains,
 recipe candidates, recipe KPIs and chains.
+Documentation: tool_stats_sections
 
 A RECIPE in Clacoto is a chain of 2+ tools. Saved recipes (`.recipe/<area>.jsonl`, written by
 `tool_recipe_save`) are rare by design — a recipe is saved only when the search cannot assemble

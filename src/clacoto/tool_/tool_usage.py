@@ -49,6 +49,7 @@ the weak clusters and the decisions report exclude them; `--with-synthetic` show
     python3 -m tool_.tool_usage --probe-catalog                      # findability of shared-layer functions
 
 Search: tool usage statistics; tool decisions; missing tools candidates; weak searches; run frequencies; search outcomes.
+Documentation: tool_usage
 """
 import argparse
 import json

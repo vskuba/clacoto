@@ -3,6 +3,7 @@
 Search: memory improves the tools, learned outcome decisions feed, improve description from memory,
 create tool from repeated own code, avoid penalty proposal, apply a search line improvement,
 redundant learned record fades, forget a memory record by id, edit the outcome phrase by id.
+Documentation: tool_usage
 
 The read side (`tool_find_memory`) shows what was learned; this module turns the trusted outcomes
 into tool-improvement proposals for `cct usage` (design §1 P5). Nothing is auto-applied: every

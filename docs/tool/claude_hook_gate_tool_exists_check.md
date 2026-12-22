@@ -4,6 +4,8 @@
 > that is about to be written, looks for craft signs in it (`tool_instead`) and, if it
 > found any, **cancels the write once**, showing what already does this.
 
+Search: code writing gate, duplicate check before writing, tool instead checkpoint, layer already has a tool
+
 ## 1. Why a gate when there is search
 
 Search by intention has existed long, stands as the first rule in `CLAUDE.md` and works
@@ -33,10 +35,10 @@ forgetting to write a nitpick inside the check itself — means standing to the 
   text means nothing, and gives as much noise;
 - **does not decide whether it is duplication** — `tool_instead` gives **candidates**;
   a person or an agent looks, the gate only ensures that they do look;
-- **at `Edit` it looks at the new piece**, not the whole file: a sign from old code
+- **at `Edit` it looks at the new piece**, not the whole file: a sign from existing code
   would cancel an edit of any line in a file written long ago.
 
-## Rakes
+## 4. Rakes
 
 1. **The memory's path is taken at call time, not declaration**: a file bound as an argument
    cannot be substituted in a test, and the check would run into the owner's live memory
@@ -46,7 +48,7 @@ forgetting to write a nitpick inside the check itself — means standing to the 
    there and there; only the tool name differs — `write`/`edit` lowercase, caught by
    `claude_hook_is_tool`, the search over the repository stays the same
 
-## How to check
+## 5. How to check
 
 ```bash
 python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_exists_check_test.py

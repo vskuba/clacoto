@@ -2,6 +2,7 @@
 
 Search: loop verdict worker, background creation report worker, loop verdict worker entry,
 compute matured candidates background process.
+Documentation: tool_loop
 
 `python -m clacoto.tool_.tool_loop_worker --root <project> --project <label>` builds the
 project's verdict record, stores it atomically with its timestamp and releases the project

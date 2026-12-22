@@ -2,6 +2,7 @@
 
 Search: search choices, agent chooses a tool, ambiguous search candidates, numbered choices,
 chosen outcome, none fit miss, search choice memory.
+Documentation: tool_find_journal
 
 The search no longer calls an external reranker. When the lexical result is weak (the one confidence
 floor from `tool_find_score`) or ambiguous (the top and the runner-up are within

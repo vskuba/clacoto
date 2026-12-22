@@ -3,6 +3,7 @@ Which roots a project's tool catalog lives on — the search roots, without the 
 
 Search: project tool roots, the search roots law, which folders hold a catalog, root inventory once
 per run, extension tool roots resolver.
+Documentation: tool_find
 
 `tool_find` searches the roots this module names: the project's own `.clacoto/tools` (or the
 legacy `src`), the roots installed extensions declare, every discovered tool collection and the

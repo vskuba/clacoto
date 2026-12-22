@@ -21,6 +21,7 @@ the search, not an index, and must not cost a walk over all modules of the root.
      live = tool_recipe_live(recipe, roots=search_roots)   # steps with a dead field on each step
 
 Search: recipe liveness check; mark dead steps; step function still exists; recipe step alive.
+Documentation: tool_recipe
 """
 import ast
 import os

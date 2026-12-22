@@ -1,6 +1,7 @@
-"""`tool_find` regression bench: docs/tool/tool_find.md §6.1, second measurement (06.12.2026).
+"""`tool_find` regression bench: docs/tool/tool_find_ranking.md §6, second measurement (06.12.2026).
 
 Search: tool find regression bench, measure search quality against expected, the find benchmark tables
+Documentation: tool_find_chain
 
 Two sets run side by side. The English set is the target language of the search:
 18 single queries with the expected #1 and 3 chains with the expected pick per step

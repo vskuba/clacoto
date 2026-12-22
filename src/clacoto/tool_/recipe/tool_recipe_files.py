@@ -2,6 +2,7 @@
 The recipe file domain: the `.recipe/` folder law, the step reference grammar, the main git root.
 
 Search: recipe folder location, project main git root of a directory, split a step reference, read a recipe area jsonl.
+Documentation: tool_recipe
 
 The recipe store keeps and reads recipes; the recipe *files* are what other floors also need to
 know. Four laws live here, none of them needing the store or the search:

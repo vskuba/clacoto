@@ -3,6 +3,7 @@
 Search: search memory read side, learned outcome block first, find result cache, inventory
 fingerprint, cache hit miss, stale learned record re-learning, new since last time,
 learned memory virtual entry, wording variant finds the learned outcome, similar learned block.
+Documentation: tool_outcome
 
 M1 wrote the OUTCOME pattern, M2 captured drafts and promoted the proven ones to trusted
 records. This is the read side: a search normalizes its query to the same intent id M1 uses,

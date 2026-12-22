@@ -7,6 +7,7 @@ and never copies a raw user path — the live example's cleaner scrubs each row 
 
 Search: search results reference cases, every search display in the terminal, found weak not
 found weights, outcome memory, chain, source tags, by meaning, search first gate, rerank choices.
+Documentation: tool_find_journal
 """
 from __future__ import annotations
 

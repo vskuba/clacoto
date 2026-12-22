@@ -2,6 +2,7 @@
 Find a tool by intent: "I want to log in" → what does the logging-in here.
 
 Search: find a tool by intent, search the layer functions, cct find.
+Documentation: tool_find
 
 The shared layer holds more than four hundred functions and keeps no central registry; a
 second variant of an existing function is usually written not from laziness but because

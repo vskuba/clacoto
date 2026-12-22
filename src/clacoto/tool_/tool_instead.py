@@ -39,6 +39,7 @@ described. The marks list is grown when `tool_find` finds something in words and
 silent.
 
 Search: code duplicate check; what already exists in the tool layer; reuse by craft marks; tool layer candidates.
+Documentation: tool_find_journal
 """
 import re
 import os

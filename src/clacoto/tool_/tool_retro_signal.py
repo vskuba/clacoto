@@ -1,6 +1,7 @@
 """The core's retro signal store: parsed retro blocks as decisions material, never trusted memory.
 
 Search: retro decision signals, retro signal store, content hash dedupe, retro signals to decisions.
+Documentation: tool_usage
 
 The core PostToolUse hook parses one ```retro block and calls `tool_retro_signal_add`. Every retro
 item becomes one contributed decision signal:

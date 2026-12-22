@@ -2,6 +2,7 @@
 Tool runs seen in the agent's Bash command — into the stats journal (`tool_usage`).
 
 Search: tool runs seen in the agent bash command, bash runs into the stats journal, track tools run from bash
+Documentation: tool_usage
 
 Only two points write to the journal themselves: the project's bin-script that runs tools with a
 return code (the common name `cct`), and the search (`ToolFindProject.search`). Everything else went unnoticed: a shared-layer

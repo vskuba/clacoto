@@ -45,7 +45,7 @@ def tool_find(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
   one line; the marker is matched case-insensitively by `tool_catalog`
   (`TOOL_CATALOG_SEARCH_ROW`);
 - write phrases in the module's own words; common words only if they truly describe it —
-  common words pull foreign queries ([tool find](../tool/tool_find.md) §7, pitfall 10);
+  common words pull foreign queries (`docs/tool/tool_find_ranking.md`, §4, pitfall 2);
 - a typo silently returns the line to ordinary prose ("Search phrase —", "Search -" are not
   indexed); `tool_catalog_search_typos` (`python3 -m clacoto.tool_.tool_catalog --typos [ROOT]`,
   exit 1 = lines the search will not see) catches it — run it over the area after translating;

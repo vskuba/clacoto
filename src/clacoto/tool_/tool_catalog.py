@@ -2,6 +2,7 @@
 The shared-layer inventory: what is here at all — public functions and their documentation pages.
 
 Search: layer inventory, what tools exist, public functions list, catalog cache.
+Documentation: tool_find
 
 clacoto has no registry and no entry point; a neighbouring namespace is unseen until you
 look into it. The inventory is built by walking the tree; a function renamed yesterday is

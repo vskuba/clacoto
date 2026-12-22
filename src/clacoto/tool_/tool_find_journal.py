@@ -2,6 +2,7 @@
 The search journal: every live search appends a line, the hook shows a session the new ones.
 
 Search: search journal, find log, journal records, session cursor.
+Documentation: tool_find_journal
 
 The `PostToolUse` hook used to guess from the Bash stdout what the search found: parsing
 someone else's text is fragile (the output format changes — the parse silently misses) and
@@ -23,7 +24,7 @@ unified event journal (`find.show`), and `tool_find_journal_load` is cut over to
 the legacy file stays the compat fallback (the legacy copy wins a dedupe tie while dual-write
 runs; `CLACOTO_JOURNAL_READ=0` reads legacy only), the hook's cursor semantics are unchanged. A step
 with verdict `none` is also appended to the miss registry (`tool_missing`, `docs/tool/tool_find.md`
-§6.7), and a shown search links its later `find.choice` outcome by `search_id`.
+§7), and a shown search links its later `find.choice` outcome by `search_id`.
 
     from clacoto.tool_.tool_find_journal import tool_find_journal_flat
     tool_find_journal_flat('capture a page screenshot', hits, saved_recipe=top)

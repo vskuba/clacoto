@@ -3,6 +3,7 @@ Recipe candidates: the stable id, the step refs, the forget mark, the cached-rep
 
 Search: candidate stable id, recipe candidate save by id, forgotten candidates store, resolve
 run keys to file function refs, candidate auto save threshold.
+Documentation: tool_recipe
 
 A CANDIDATE is an executed chain the search does not assemble (the Rules of the Recipes section
 in `tool_stats_recipes`): the report shows it, the report's buttons act on it, and everything the

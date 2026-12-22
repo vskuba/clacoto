@@ -40,6 +40,7 @@ step reference leads to no file in any root (a spare prefix like `.clacoto/`, `s
 itself, the rest goes here; the check — by `--root`).
 
 Search: save a recipe; store a tool chain CLI; recipe save command; recipe from arguments.
+Documentation: tool_recipe
 """
 import argparse
 import json

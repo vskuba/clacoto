@@ -2,6 +2,7 @@
 Run a module as `python -m`, but tell a crash apart from a refusal: an unhandled exception — code 70.
 
 Search: run a module telling crash from refusal, unhandled exception is code 70, run a tool and classify the exit
+Documentation: tool_usage
 
 Python exits with code 1 both for `SystemExit(1)` and for an unhandled exception, so the code alone
 does not say whether the tool answered "no" (transaction not found, report not publishable) or fell

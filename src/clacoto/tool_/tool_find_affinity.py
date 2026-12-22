@@ -2,6 +2,7 @@
 Namespace affinity 0–10: how closely `ssh_` and `mysql_`, `adb_` and `jira_` work together.
 
 Search: namespace affinity, area relatedness, tool chain step choice, wrapper finder.
+Documentation: tool_find_chain
 
 Needed when building a tool chain: a step has two similar candidates from different areas —
 the one whose area is more closely tied to the areas of the neighbouring steps wins («phone

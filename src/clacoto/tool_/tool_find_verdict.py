@@ -2,6 +2,7 @@
 The CLI's view of the search verdict: one law, the same line the hook shows.
 
 Search: find verdict text, search confidence percent in the CLI, search result head line, find JSON output
+Documentation: tool_find_ranking
 
 The search verdict is already one law (`tool_find_score_confidence`): the top hit's normalized
 confidence percent decides `confident`, `weak` or `none`. This leaf renders that one verdict for
