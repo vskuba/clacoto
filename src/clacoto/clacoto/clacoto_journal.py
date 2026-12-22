@@ -2,6 +2,7 @@
 
 Search: append an event to the unified journal, read journal events by kind and session,
 rotate journal segments, the event envelope, journal kinds and their text fields.
+Documentation: clacoto_journal
 
 The layer kept three append-only JSONL streams (usage, search-show, search-miss) with one
 discipline but accidental differences, and nothing ever rotated. This module is the substrate

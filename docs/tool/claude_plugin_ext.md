@@ -40,7 +40,7 @@ An `agent_tip` implementation shortens its lines with the panel's public helper
 the cut tail marked with `…`; the old private name `_claude_session_switch_short` stays as an
 alias). The name is public on purpose: an extension must not reach for a private one (§4).
 The helper travelled with the session machinery into its plugin — the import address changed
-with the move, the name did not (`docs/guide/ecosystem.md` §4.1).
+with the move, the name did not (`docs/reference/api_names.md`).
 
 ### 2.1 `table_columns` — extra table columns (declared, not implemented yet)
 
@@ -55,7 +55,7 @@ Failure-soft as everywhere: a contributor that throws contributes nothing; the t
 **Migration.** No base code walks `table_columns` — the seam belongs to the session plugin
 the session machinery graduated into. Column contributions are discovered through the
 plugin's **own entry-point group `clacoto_session_columns`** (the standard entry-point
-mechanism of `docs/guide/ecosystem.md` §3.1): each entry point resolves to a `table_columns` callable,
+mechanism of `docs/guide/extension_contract.md` §2): each entry point resolves to a `table_columns` callable,
 and the plugin's table builder merges the returned descriptors after the built-ins,
 version-checked via the registration `contract` field. This **replaces the base
 `claude_plugin_ext` walker for columns**: the six functions above keep the name-based walker

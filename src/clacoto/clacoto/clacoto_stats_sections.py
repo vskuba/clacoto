@@ -3,6 +3,7 @@ Extension report sections: the base discovers installed sections and folds them 
 
 Search: discover stats report sections, entry point report sections, extension section collect,
 stats section unavailable degrade, time-boxed section collect.
+Documentation: clacoto_report
 
 The dependency rule is base ← extensions (`docs/guide/ecosystem.md`): an extension may read the base,
 the base never reads an extension. So the base does not name, import or depend on any extension —
@@ -61,8 +62,7 @@ discovered report page's one layout (the `clacoto.stats_renderer` page's `tool_r
 section is data + widget specs, never template code, so a new section inherits the layout, the
 interval switch, the comparison and the project filter for free.
 
-Discovery has TWO sources, because an extension has two installation modes (`docs/guide/ecosystem.md`
-§3.5): a pip dist registers the entry-point group above, while a Claude Code plugin install is a
+Discovery has TWO sources, because an extension has two installation modes (`docs/guide/extension_sections.md` §3): a pip dist registers the entry-point group above, while a Claude Code plugin install is a
 git cache copy with NO registered entry points — there the hourly self-refresh (the hook
 interpreter) would silently lose every extension section. The second source is a committed
 **sidecar** at the plugin root, `.clacoto/stats_sections.json`:
@@ -84,7 +84,7 @@ mode — `clacoto_stats_plugin_tool_root_rows` serves them to the one extension-
 (`tool_.tool_find_roots.tool_find_roots_extension_rows`), which the search floors and the stats
 origin classification share; only the newest installed record of a plugin contributes. The
 optional `usage_signals` rows are the plugin-mode half of the one contributed-signal resolver
-(`clacoto_extensions.clacoto_extensions_usage_signal_providers`, `docs/guide/ecosystem.md` §3.3); each names a
+(`clacoto_extensions.clacoto_extensions_usage_signal_providers`, `docs/guide/extension_contract.md` §4); each names a
 callable `usage_signals() -> list` of signal records. The optional `retro_channels` rows are
 channel dicts in the `retro.channels` shape; the core retro reader
 (`clacoto.clacoto.clacoto_retro._clacoto_retro_channels_get`) merges them with the owner
@@ -270,7 +270,7 @@ def clacoto_stats_plugin_usage_signals() -> list:
     Search: plugin usage signals sidecar, signals provider plugin mode, sidecar module factory signals.
 
     The plugin-mode half of the one provider resolver
-    (`clacoto_extensions.clacoto_extensions_usage_signal_providers`, `docs/guide/ecosystem.md` §3.3): a sidecar
+    (`clacoto_extensions.clacoto_extensions_usage_signal_providers`, `docs/guide/extension_contract.md` §4): a sidecar
     row `{"name", "path", "module", "factory"}` names the provider the same way a
     `retro_sources` row names its collect — the callable `usage_signals() -> list` of contributed
     records. Resolution is failure-soft per row (a broken import answers with the row and its

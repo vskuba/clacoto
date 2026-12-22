@@ -10,7 +10,7 @@ A pass that resolves dead cached paths of many sessions (`claude_session_transcr
 one index of the projects tree: the scan is built once per pass, not once per session — a glob per
 session walked every project folder for each of them on every table build.
 
-This module is the frozen plugin-facing surface of the session machinery (`docs/guide/ecosystem.md` §4.1):
+This module is the frozen plugin-facing surface of the session machinery (`docs/reference/api_names.md`):
 it stayed in the base when the rest of `claude_/session/` graduated into the session plugin, and it
 imports only the standard library — no edge to any module that moved.
 

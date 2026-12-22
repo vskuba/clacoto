@@ -136,7 +136,7 @@ app.include_router(panel_backup_api_router())
 called by name.** Static serving and its version stamp must look at the same
 directories in the same order: if they diverge — the stamp is computed over one
 file and another one is served, and the ES module from `dashboard` gets stuck in
-the tab's cache forever (`guide/panel.md`, §11). Two identical `os.path.join` in two
+the tab's cache forever (`dashboard/README.md`). Two identical `os.path.join` in two
 calls keep this on the editor's attention, and such pairs diverge silently.
 
 ⚠ The skeleton routers are handed over **as a function**, not a module variable:
@@ -347,7 +347,7 @@ with pages for people, settings, seed, and backups — about an hour.
    a thin `auth.py` (§1.1, §3.1). Storage — only if the schema diverged from the default.
 6. The first migration `<stamp>_initial_schema.sql`: `user`, `user_access_token`,
    `setting`. ⚠⚠ `token` — `VARCHAR(64)`: the value is 43 characters, a narrower
-   column cuts it **silently** (`guide/panel.md`, §3).
+   column cuts it **silently** (`dashboard/README.md`).
 7. Connect the panel skeleton and your own page routes (§3.1), not forgetting §3.2.
 8. Raise it and **sign in with your eyes**: `docker compose up -d`, the sign-in
    page, the account from the seed, every skeleton page.
@@ -469,7 +469,6 @@ network, and seizing its addresses will leave the host without internet.
 | Question | File |
 |--------|------|
 | What is already in the shared layer | `guide/clacoto.md` |
-| **The panel skeleton's internals: agreements, seed, restrictions** | **`guide/panel.md`** |
 | **What lives in the pages skeleton and under which permissions** | **`dashboard/README.md`** (in the submodule itself) |
 | **The suite harness: clients, guards, cleanup** | **`clacoto-tools/docs/tool/tests_panel.md`** |
 | Where to write: a library or a tool | `rule/llm_tool.md`, §1 |

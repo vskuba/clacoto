@@ -3,10 +3,11 @@ The base's public API level: one integer an extension checks compatibility again
 
 Search: base api level, extension compatibility check, min_api_level check, frozen public names,
 session start version mismatch line.
+Documentation: clacoto_extensions
 
 Each repository carries its own semver (`pyproject.toml`, mirrored in `.claude-plugin/plugin.json`);
 compatibility across the ecosystem is NOT checked by comparing those versions — it is checked by
-this **API level** (`docs/guide/ecosystem.md` §4). The level is an integer that moves only when the
+this **API level** (`docs/guide/ecosystem_versioning.md` §1). The level is an integer that moves only when the
 base's public seam changes:
 
 * a frozen public name (`CLACOTO_API_NAMES`) is added, removed or renamed;
@@ -17,7 +18,7 @@ the precheck `api` gate stops a change that edits `CLACOTO_API_NAMES` without bu
 `CLACOTO_API_LEVEL`, and the suite holds every frozen name to a live address.
 
 An extension declares the minimal level it needs — `min_api_level` in its registration
-(the canonical place, `docs/guide/ecosystem.md` §4) — and checks it at session start through its
+(the canonical place, `docs/guide/ecosystem_versioning.md` §1) — and checks it at session start through its
 existing SessionStart hook:
 
     from clacoto.clacoto.clacoto_api import clacoto_api_check
@@ -69,7 +70,7 @@ import sys
 # compare/backup/reload/enable order.
 # Level 11 added the deprecated-alias row shape — `DeprecatedAlias` with its kind vocabulary
 # (`CLACOTO_ALIAS_KINDS`) — so an extension registers its own deprecated names in its own repo
-# through the base's one shape (docs/guide/ecosystem.md §3.7): the row type is core, and a plugin row
+# through the base's one shape (docs/guide/extension_declarations.md §3): the row type is core, and a plugin row
 # is only honest when the shape is a frozen face.
 # Level 12 added the report page's slots action (`clacoto_report_slots_set`, also dispatched as
 # `slots.set`): the Tests page shows the machine-wide full-suite cap and changes it through the
@@ -102,8 +103,8 @@ import sys
 CLACOTO_API_LEVEL = 20
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
-# ⚠ The stability rule of `docs/guide/clacoto.md` §5 applies to each entry: extend with defaulted
-# parameters, never rename/reorder/delete. The list is rendered into `docs/guide/ecosystem.md` §4.1
+# ⚠ The stability rule of `docs/guide/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
+# parameters, never rename/reorder/delete. The list is rendered into `docs/guide/ecosystem_versioning.md` §1.1
 # by the `api-names` docs block; a change here without a level bump is a precheck stop.
 CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_alias:CLACOTO_ALIAS_KINDS',

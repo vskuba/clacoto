@@ -1,11 +1,21 @@
-# Clacoto as a Claude Code plugin
+# Clacoto as a Claude Code plugin — one install for the whole machine
 
-The same repository supports two installations: a **submodule** in a project (`docs/guide/getting_started.md`)
-and a **Claude Code plugin** — once per machine, working across all projects at once.
-The plugin does not replace the submodule; it closes its "cold start": the `cct find`
-search and the gates work from the first session, before any `git submodule add`.
+> The same repository supports two installations: a **submodule** in a project
+> ([getting_started.md](getting_started.md)) and a **Claude Code plugin** — once per machine,
+> working across all projects at once. The plugin does not replace the submodule; it closes
+> its "cold start": the `cct find` search and the gates work from the first session, before
+> any `git submodule add`.
 
-## Installation
+Search: install clacoto claude code plugin, plugin marketplace clacoto, plugin and submodule together, plugin update and removal, plugin gates all projects
+
+## 1. Before you start
+
+* Claude Code on the machine, and a shell for the commands below.
+* The repository is public: `vskuba/clacoto`. A local checkout works too.
+* A project that needs its own `.clacoto/tools/` and `.env` still needs the submodule; the
+  plugin alone searches the layer and other installed extensions, not the project's tools.
+
+## 2. Install the plugin
 
 In a Claude Code session:
 
@@ -14,19 +24,18 @@ In a Claude Code session:
 /plugin install clacoto@clacoto
 ```
 
-(a local checkout: `/plugin marketplace add /path/to/clacoto`). Restart the session —
-and `cct` appears in the PATH, while `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new` —
-in the command list. Check: `/plugin list`. By time: the installation — 10 s, once per
-machine; connecting a project via `/clacoto:setup` — 90 s.
+For a local checkout: `/plugin marketplace add /path/to/clacoto`. Restart the session. By
+time: the installation — 10 s, once per machine; connecting a project via `/clacoto:setup`
+— 90 s.
 
-## What it gives and what it does not give
+## 3. Check the installation
 
-|                    | submodule + `cct_setup`     | plugin                                   |
-|--------------------|-----------------------------|------------------------------------------|
-| `cct find` from any directory | yes (`cct`) | yes (`cct` in the PATH, item 3 below)    |
-| gates ("search first", recipe, tool_usage) | in the project settings | across all projects at once |
-| the tools of **this project** (`.clacoto/tools/<ns>_/`, `.env`) | yes | no — only the submodule brings them |
-| edits of the universal tools | in a checkout of this repository (`clacoto-tools/`) | no: the plugin cache is read-only |
+* `/plugin list` shows `clacoto@clacoto` enabled.
+* `cct` is in the PATH and `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new` are in the
+  command list.
+* `cct status` prints the base and extension versions and the API level.
+* From a project, `cct find "one-off database query"` returns the project's tools and the
+  layer's.
 
 The entry point `bin/cct` in the plugin searches upward from the cwd: the nearest directory
 with `.clacoto/` is the project root — the walk stops there and does not climb to an outer
@@ -35,54 +44,78 @@ project; with `tools/` but no `core` (the pip layout) it execs the project's own
 `<root>/.venv/bin/cct`, same args and cwd; without any project — a search over the layer's
 universal tools from the plugin's directory. A pip project without that console script still
 runs the plugin's layer against the root, but only on an interpreter that imports
-`clacoto_tools`; how it is chosen — [`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 4. When this entry runs from a plugin cache directory, it follows
-the `installPath` of its plugin in `~/.claude/plugins/installed_plugins.json` — a stale cache
-directory left on a
+`clacoto_tools`; how it is chosen — [../tool/deploy_integrate.md](../tool/deploy_integrate.md)
+§4. When this entry runs from a plugin cache directory, it follows the `installPath` of its
+plugin in `~/.claude/plugins/installed_plugins.json` — a stale cache directory left on a
 session's PATH does not answer with its old layer; a checkout always answers for itself.
 
-## There is no doubled gate
+## 4. If it fails
+
+* **`cct` is not found** — restart the session after `/plugin install`; check `/plugin list`;
+  a local marketplace path must exist.
+* **No `/clacoto:*` commands** — the plugin is installed but not enabled; enable it in
+  `/plugin`.
+* **Gates do not fire in a project** — the plugin stays silent outside a Clacoto project by
+  design; set `CLACOTO_PLUGIN_EVERYWHERE=1` if the gates should run in every folder. A
+  submodule project with its own hooks stays silent to avoid a double check (§6).
+* **A project without the submodule has no project tools** — connect it with
+  `/clacoto:setup`; the plugin alone does not bring `.clacoto/tools/`.
+
+## 5. What it gives and what it does not give
+
+|                    | submodule + `cct_setup`     | plugin                                   |
+|--------------------|-----------------------------|------------------------------------------|
+| `cct find` from any directory | yes (`cct`) | yes (`cct` in the PATH)                  |
+| gates ("search first", recipe, tool_usage) | in the project settings | across all projects at once |
+| the tools of **this project** (`.clacoto/tools/<ns>_/`, `.env`) | yes | no — only the submodule brings them |
+| edits of the universal tools | in a checkout of this repository (`clacoto-tools/`) | no: the plugin cache is read-only |
+
+## 6. There is no doubled gate
 
 If a project is already connected as a submodule and its `cct_setup` wrote the hooks into
 settings.json, the plugin copy **does not double** the check: the launcher
 (`hooks/hook.sh`) on every call looks whether the same hook is listed in
 `.claude/settings.local.json`, the project's `.claude/settings.json`, or
-`~/.claude/settings.json` (by the script name or by the dispatcher group) — if it is, it stays silent. The flip side: `cct_setup --claude-hooks` on a machine with the plugin enabled
+`~/.claude/settings.json` (by the script name or by the dispatcher group) — if it is, it
+stays silent. The flip side: `cct_setup --claude-hooks` on a machine with the plugin enabled
 (`enabledPlugins: "clacoto@…": true`) does not write the hooks and says why — a second copy
-is not needed. In projects without Clacoto the plugin's gates stay silent altogether: the plugin for the whole machine
-must not block code writing where nobody called it — there only a hint at the start of a session remains.
+is not needed. In projects without Clacoto the plugin's gates stay silent altogether: the
+plugin for the whole machine must not block code writing where nobody called it — there only
+a hint at the start of a session remains.
 
-Want the gates in all folders — that is the plugin's `everywhere` userConfig answer (a checkbox
-at installation; a stale equivalent — a string in `~/.claude/settings.json`:
+Want the gates in all folders — that is the plugin's `everywhere` userConfig answer (a
+checkbox at installation; a stale equivalent — a string in `~/.claude/settings.json`:
 `"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`). What to run the hooks with — the `python`
 userConfig (a stale equivalent — `CLACOTO_PLUGIN_PYTHON`); without an answer —
-[`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 4.
+[../tool/deploy_integrate.md](../tool/deploy_integrate.md) §4.
 
 `hooks/hooks.json` is generated from the same `PROJECT_SETUP_HOOKS` table as the setup's
 writing (`python3 -m claude_plugin.claude_plugin_hooks` after editing the table; a test
 compares the file with the table byte for byte).
 
-## Environment
+## 7. Environment, update and removal
 
-The plugin installs nothing at install time. Today its environment is built in the data directory
-at the first session, in the background; the rule it moves to is one explicit command (§ 6.4, § 9). What it is made of, who may change it, which interpreter runs a
-hook and how a release reaches it — [`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 1–7.
+The plugin installs nothing at install time. Today its environment is built in the data
+directory at the first session, in the background; the rule it moves to is one explicit
+command ([../tool/deploy_integrate.md](../tool/deploy_integrate.md) §6.4, §9). What it is
+made of, who may change it, which interpreter runs a hook and how a release reaches it —
+[../tool/deploy_integrate.md](../tool/deploy_integrate.md) §1–7.
 
-## Update and removal
+**Update** — by the means of Claude Code (`/plugin` → marketplaces → auto-update or
+`claude plugin update clacoto@clacoto`): the repository is pulled, the cache is repacked,
+**the state from the data directory (venv, logs) is not touched**. For third-party
+marketplaces the auto-update is off by default — the update is on the human's request. What
+happens to the environment after that —
+[../tool/deploy_integrate.md](../tool/deploy_integrate.md) §6.5.
 
-The update — by the means of Claude Code (`/plugin` → marketplaces → auto-update
-or `claude plugin update clacoto@clacoto`): the repository is pulled, the cache is repacked,
-**the state from the data directory (venv, logs) is not touched**. For third-party marketplaces
-the auto-update is off by default — the update is on the human's request. What happens to the environment after that —
-[`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 6.5.
-
-Removal: `/plugin uninstall clacoto@clacoto`; the venv with the whole data directory stays on
-disk (a few dozen MB) — remove by hand: `rm -rf ~/.claude/plugins/data/clacoto*`.
+**Removal** — `/plugin uninstall clacoto@clacoto`; the venv with the whole data directory
+stays on disk (a few dozen MB) — remove by hand: `rm -rf ~/.claude/plugins/data/clacoto*`.
 The plugin did not add hooks or edits to the project's settings — nothing to fix.
 
-## Per command
+## 8. Per command
 
-For every project clone to enable the plugin itself, into the **project's** `.claude/settings.json`
-(committed):
+For every project clone to enable the plugin itself, into the **project's**
+`.claude/settings.json` (committed):
 
 ```json
 {
@@ -93,40 +126,28 @@ For every project clone to enable the plugin itself, into the **project's** `.cl
 }
 ```
 
-Claude Code will offer to enable the plugin when the project is trusted — this is a deliberate protection,
-nobody runs someone else's code without knowing.
+Claude Code will offer to enable the plugin when the project is trusted — this is a
+deliberate protection, nobody runs someone else's code without knowing.
 
-## The layer-extension plugin
+## 9. The layer-extension plugin
 
 Any Claude Code plugin extends this layer: if its manifest `.claude-plugin/plugin.json`
-lists a dependency on `clacoto` (a `clacoto` string or `clacoto@<marketplace>`, or
-an object with a `name` field), the `hooks/` and `scripts/` directories of its installation become plugin floors
-(the old `harness/` is accepted for one more release) —
-the session and hook extension points are described in [`docs/tool/claude_plugin_ext.md`](../tool/claude_plugin_ext.md). The registry
-of installations `~/.claude/plugins/installed_plugins.json` stores the plugin's `installPath`; a floor
-is put on the path only for an enabled plugin (`enabledPlugins` in the settings), and the module address
-from a floor is composed regardless of enabling. A plugin without a dependency on clacoto
-gets no floor — the layer does not know it.
+lists a dependency on `clacoto` (a `clacoto` string or `clacoto@<marketplace>`, or an object
+with a `name` field), the `hooks/` and `scripts/` directories of its installation become
+plugin floors (the old `harness/` is accepted for one more release) — the session and hook
+extension points are described in
+[../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md). The registry of installations
+`~/.claude/plugins/installed_plugins.json` stores the plugin's `installPath`; a floor is put
+on the path only for an enabled plugin (`enabledPlugins` in the settings), and the module
+address from a floor is composed regardless of enabling. A plugin without a dependency on
+clacoto gets no floor — the layer does not know it.
 
-An example of such a plugin is `clacoto-dsh` (a sub-agent harness: its own hooks, gates, a board
-of prompts). It lives in its own repository and its own marketplace (`clacoto-dsh@clacoto`),
-in this repository there is only a pointer string about it.
+An example of such a plugin is `clacoto-dsh` (a sub-agent harness: its own hooks, gates, a
+board of prompts). It lives in its own repository and its own marketplace
+(`clacoto-dsh@clacoto`); in this repository there is only a pointer string about it.
 
-## Pitfalls
+## 10. License
 
-* **The plugin cache is read-only** and is overwritten by an update: the universal tools are
-  edited only in the `clacoto-tools` repository and installed as that distribution; the base
-  checkout keeps the core and the plugin plumbing. Never edit the installed files in
-  `~/.claude/plugins/cache/...` or in a venv's site-packages.
-* The cache paths change at every update — that is why in the hook commands only
-  `${CLAUDE_PLUGIN_ROOT}`, and in the venv — only a relative path inside the data directory.
-* The `CLAUDE.md` of a Claude Code plugin is **not read**: a short knowledge about the layer is delivered
-  by SessionStart and the skills, the full one — `docs/` (in the cache: `${CLAUDE_PLUGIN_ROOT}/docs/`).
-* CLAUDE_PLUGIN_DATA is visible only to the hook processes; `bin/cct` and the Bash tool search
-  the data directory by name (`~/.claude/plugins/data/clacoto*`).
-
-## License
-
-MIT — the [`LICENSE`](../LICENSE) file at the repository root; it is also declared in the manifests
-(`"license": "MIT"` in `.claude-plugin/plugin.json` and in the marketplace entry), so that
-the Claude Code showcase shows the license without reading the repository.
+MIT — the [`LICENSE`](../LICENSE) file at the repository root; it is also declared in the
+manifests (`"license": "MIT"` in `.claude-plugin/plugin.json` and in the marketplace entry),
+so that the Claude Code showcase shows the license without reading the repository.

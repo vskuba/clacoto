@@ -3,6 +3,7 @@ The machine-piece refresh stamp: once per plugin version, idempotent and failure
 
 Search: machine refresh stamp, once per plugin version refresh, session start refresh machine
 pieces, plugin version sha stamp, idempotent machine refresh, background refresh claim.
+Documentation: clacoto_machine
 
 A Claude Code plugin update replaces the read-only cache (`${CLAUDE_PLUGIN_ROOT}`) but does NOT
 touch the machine pieces the plugin installed outside it — the status line script, the systemd

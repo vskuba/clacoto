@@ -172,16 +172,39 @@ def docs_blocks_gate_table(root) -> str:
 
 
 def docs_blocks_docs_toc(root) -> str:
-    """The contents table of the core `docs/`: every markdown file, one row, its first heading.
+    """The contents table of the core `docs/`, grouped by the four folders, one row per page.
 
     Search: docs contents table, table of contents from headings, list docs pages
 
-    The core folder is walked recursively; the heading is the first `# ` line of the file,
-    falling back to the file stem when there is none. Nothing is imported. A missing folder
-    renders a single note row. Universal tool pages live in `clacoto-tools/docs/` and have
-    their own table (`docs_blocks_tools_docs_toc`).
+    The root `readme.md` comes first, then the pages of `guide/`, `rule/`, `tool/` and
+    `reference/`, each group introduced by a bold folder row. The heading is the first `# `
+    line of the file, falling back to the file stem when there is none. Nothing is imported.
+    A missing folder renders a single note row. Universal tool pages live in
+    `clacoto-tools/docs/` and have their own table (`docs_blocks_tools_docs_toc`).
     """
-    return _docs_blocks_folder_toc(root, CLACOTO_DOCS_DIR)
+    docs = Path(root) / CLACOTO_DOCS_DIR
+    if not docs.is_dir():
+        return '_(no docs found)_'
+    rows = []
+    root_pages = sorted(docs.glob('*.md'), key=lambda p: p.name)
+    for page in root_pages:
+        rel = page.relative_to(docs).as_posix()
+        rows.append(f'| `{rel}` | {_docs_blocks_escape(_docs_blocks_first_heading(page))} |')
+    folders = [one for one in ('guide', 'rule', 'tool', 'reference') if (docs / one).is_dir()]
+    folders += sorted(one.name for one in docs.iterdir()
+                      if one.is_dir() and one.name not in folders)
+    for folder in folders:
+        pages = sorted((docs / folder).rglob('*.md'),
+                       key=lambda p: p.relative_to(docs).as_posix())
+        if not pages:
+            continue
+        rows.append(f'| **{folder}/** | |')
+        for page in pages:
+            rel = page.relative_to(docs).as_posix()
+            rows.append(f'| `{rel}` | {_docs_blocks_escape(_docs_blocks_first_heading(page))} |')
+    if not rows:
+        return '_(no docs found)_'
+    return '| File | Contents |\n|------|----------|\n' + '\n'.join(rows)
 
 
 def docs_blocks_tools_docs_toc(root) -> str:
@@ -203,7 +226,7 @@ def docs_blocks_api_names(root) -> str:
 
     Read by parsing `src/clacoto/clacoto/clacoto_api.py` — the declarations are data, never
     imported. The names list and the level move together (the precheck `api` gate); this
-    block keeps `docs/guide/ecosystem.md` §4.1 honest about both. A missing module renders a note.
+    block keeps `docs/reference/api_names.md` honest about both. A missing module renders a note.
     """
     spot = Path(root) / 'src' / 'clacoto' / 'clacoto' / 'clacoto_api.py'
     decl = _docs_blocks_api_decl(spot)
@@ -264,7 +287,7 @@ DOCS_BLOCKS = [
     (f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc),
     (f'{CLACOTO_DOCS_DIR}/readme.md', DOCS_BLOCKS_INDEX_NAME, docs_blocks_docs_index),
     (f'{CLACOTO_TOOLS_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_tools_docs_toc),
-    (f'{CLACOTO_DOCS_DIR}/guide/ecosystem.md', 'api-names', docs_blocks_api_names),
+    (f'{CLACOTO_DOCS_DIR}/reference/api_names.md', 'api-names', docs_blocks_api_names),
     # The About page — its fact lists render from the code, its layout is hand-written.
     (f'{CLACOTO_DOCS_DIR}/reference/clacoto_about.html', 'about-glance', docs_about_glance),
     (f'{CLACOTO_DOCS_DIR}/reference/clacoto_about.html', 'about-namespaces', docs_about_namespaces),

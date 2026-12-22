@@ -97,6 +97,7 @@ floor imports go inside the run, the module top is stdlib only — `project_setu
 
 Search: one dispatcher process per event, checks table events matcher, hook answer merge one JSON,
 extension own tables public entry
+Documentation: clacoto_hook
 
     PYTHONPATH=src:. python3 -m clacoto.clacoto.clacoto_hook                    # the tables
 """

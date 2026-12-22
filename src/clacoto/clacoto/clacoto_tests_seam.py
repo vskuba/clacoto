@@ -2,6 +2,7 @@
 
 Search: core subscription to the tests seam, suite event journal recorder, core cache table for tests,
 tests.run tests.memory written by the core, clacoto.tests_seam entry point.
+Documentation: clacoto_tests_seam
 
 The shared test isolation (`tests_.tests_isolation`) is a universal tool and must not import the core
 (rule 8). It emits its suite events and resets the process-lifetime caches through the universal seam

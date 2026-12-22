@@ -2,6 +2,7 @@
 The pip `cct`: the console_scripts twin of the plugin's `bin/cct`.
 
 Search: pip console entry cct, run clacoto tools from command line, cct command dispatcher
+Documentation: cct
 
 `bin/cct` walks cwd for the project, puts the project's tools and the layer on
 `PYTHONPATH` and runs `clacoto.project.project_tools --root <project>`. A console script has

@@ -119,7 +119,7 @@ An **extension plugin** declares its own variables without touching the base:
   `[{"name": "MY_TOOL_MODE", "purpose": "what it switches", "default": "0",
   "secret": false, "owner": "pkg/tool.py"}]`; the same two kinds of names (exact, `*`
   family). The lint consults it for files inside that repository, failure-soft and cached per
-  root ([ecosystem](../guide/ecosystem.md) §3.4).
+  root ([extension declarations](../guide/extension_declarations.md) §1).
 
 The declaration must be committed, unlike the machine files it lives next to: repos whose
 `.gitignore` closes off `.clacoto/` whole put the file at the tree root under the fallback

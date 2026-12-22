@@ -35,8 +35,8 @@ every deploy, and it is needed exactly every time.
 | `api`         | `clacoto_api` declarations | the frozen public names list changed without an API level bump — an extension's compatibility contract moved silently |
 | `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/guide/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
 | `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/guide/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
-| `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/guide/ecosystem.md` §1.1 rule 9, §3.6); `look` is existing debt, `stop` is a new line |
-| `surface`     | `code_surface`      | an import of the base off its public face — a private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` (`docs/guide/ecosystem.md` §8, guard iii); `look` is existing debt, `stop` is a new line |
+| `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/guide/ecosystem.md` §1.1 rule 9, `docs/guide/extension_declarations.md` §2); `look` is existing debt, `stop` is a new line |
+| `surface`     | `code_surface`      | an import of the base off its public face — a private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` (`docs/reference/api_names.md`, guard iii); `look` is existing debt, `stop` is a new line |
 | `tools_face`  | installed `clacoto_tools.api` | a production core import of a universal name/module absent from the frozen tools face, or a face removal without a major bump |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
@@ -1336,7 +1336,7 @@ def _check_tools_face(base: Path, going) -> list[dict]:
 
 
 def _check_api(base: Path, going) -> list[dict]:
-    """The frozen public names and the API level move together (`docs/guide/ecosystem.md` §4).
+    """The frozen public names and the API level move together (`docs/guide/ecosystem_versioning.md` §1).
 
     ⚠ Like `env`, applicability depends on the **repository**: the check runs where
     `src/clacoto/clacoto/clacoto_api.py` lives and is skipped with a note elsewhere. The
@@ -1473,7 +1473,7 @@ def _check_surface(base: Path, going) -> list[dict]:
 
     ⚡ The base repo itself is the surface — the `api` check there holds the frozen names and
     the level together, and core reading core is not a contract breach; this line runs where a
-    repo CONSUMES the face (`docs/guide/ecosystem.md` §8, guard iii). As in `layers`, `eco` and
+    repo CONSUMES the face (`docs/reference/api_names.md`, guard iii). As in `layers`, `eco` and
     `channels`, a normal run shows the departing files only; `--whole` is the debt survey. A
     private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` is `stop`
     in a production file — shipped code crosses the base only on its face, committed debt

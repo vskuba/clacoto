@@ -2,6 +2,7 @@
 
 Search: core path alias rows, base package rename table, project_ short name, old model guard address,
 clacoto_path core compatible alias rows.
+Documentation: clacoto_alias
 
 The tools bootstrap owns the universal rows in `clacoto_tools.path.CLACOTO_PATH_RENAMED`. Core-owned
 addresses (`project_`, the old model-guard module) stay here, in the core. The core entry points

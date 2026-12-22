@@ -124,7 +124,7 @@ TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stat
                                #     fields and effective one-outcome-per-search counting;
                                # 39: the origin split reads the declared console names — a dotless
                                #     run name owned through the extension point (`console_scripts`,
-                               #     docs/guide/ecosystem.md §3.1) classifies as an extension tool; the
+                               #     docs/guide/extension_contract.md` §2) classifies as an extension tool; the
                                #     Bash detector journals such calls as the plugin's runs too
                                #     (the plugin-CLI stats gap of 20.12)
                                # 38: the dashboard-review base batch: only registry current projects are
@@ -196,7 +196,7 @@ TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stat
                               # 17: every section spec carries `description` — the one-line page summary
                               #    the dashboard shows next to the title in place of the dropped
                               #    `Reset layout` button (owner 19.12); an extension section ships it
-                              #    through the same seam (docs/guide/ecosystem.md §3.5), and `meta` carries
+                              #    through the same seam (docs/guide/extension_sections.md` §3), and `meta` carries
                               #    `about_description` — the About page is a document, not a section
                               # 18: honest memory tiles (recon 19.12): a ratio KPI with a zero
                               #    denominator reads as no data (the `na` glyph), never a bare 0.0 %

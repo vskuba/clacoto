@@ -2,6 +2,7 @@
 
 Search: settings guard, refuse real settings file under pytest, CLACOTO_TEST settings guard,
 protect real home settings from tests.
+Documentation: clacoto_settings
 
 The settings store lives outside the repository, so a test or an ad-hoc probe can reach the
 owner's `~/.config/clacoto/settings.json` by accident. This guard wraps the store's single

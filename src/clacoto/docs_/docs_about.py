@@ -726,7 +726,7 @@ def _about_installed_extensions() -> list:
     Search: installed extensions for the about page, discover extension names, entry point
     and enabled plugin extension list.
 
-    Two sources mirror the two installation modes (`docs/guide/ecosystem.md` §3.5): the
+    Two sources mirror the two installation modes (`docs/guide/extension_sections.md` §3): the
     `clacoto.extensions` entry-point group (`clacoto_extensions`) and the enabled Claude Code
     plugins that depend on clacoto (the core plugin-registry helpers — the same ones the
     stats-renderer discovery uses). Failure-soft: a missing registry, a broken entry point or

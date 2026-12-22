@@ -173,7 +173,7 @@ def test_page_notes_the_plugin_registry_boundary():
     or in the installed clacoto-tools distribution (moved universal rows), so a folded plugin
     row — the one shape rule 6 forbids here — could not pass unnoticed."""
     page = clacoto_alias_page()
-    assert 'docs/guide/ecosystem.md' in page and '§3.7' in page
+    assert 'docs/guide/extension_declarations.md' in page and '§3' in page
     root = Path(__file__).resolve().parents[3]
     tools_root = Path(clacoto_tools.path.__file__).resolve().parent
     for row in clacoto_alias_rows():

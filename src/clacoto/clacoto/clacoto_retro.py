@@ -1,6 +1,7 @@
 """The one retro contract of the tool loop: the instruction, the block shape and its parser.
 
 Search: retro contract, subagent retro block, fenced retro instruction, retro parser, retro content hash.
+Documentation: clacoto_retro
 
 A subagent answer may end with a fenced ```retro block carrying the evidence the main agent needs
 to spot missing tools and friction. Three things are ONE module so the sender and the receiver never

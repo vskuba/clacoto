@@ -524,8 +524,7 @@ The default machine-wide `cct stats` answers from a stable cache, not a fresh co
   The child recollects, rewrites the stable outputs atomically (tmp + rename) and releases the lock.
   That child runs under the **hook interpreter** (`/usr/bin/python3` with the plugin floors on
   `PYTHONPATH`), where extensions are Claude Code plugins, not pip dists — so extension sections are
-  discovered through the committed `.clacoto/stats_sections.json` **sidecar** (`docs/guide/ecosystem.md`
-  §3.5), not entry points; without it the Subagents/Retro/Sessions sections would vanish from the
+  discovered through the committed `.clacoto/stats_sections.json` **sidecar** (`docs/guide/extension_sections.md` §3), not entry points; without it the Subagents/Retro/Sessions sections would vanish from the
   hourly refresh while still showing in a pip-installed `cct stats`.
 * **The lock.** `~/.cache/clacoto/report/stats.lock` is taken atomically (`O_CREAT|O_EXCL`) and
   carries the refresher's pid; a second tick sees a fresh lock and does not spawn again. A lock

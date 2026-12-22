@@ -2,6 +2,7 @@
 
 Search: cct settings command, change a setting with journal, settings facade public api,
 setting.set journal event, settings page save endpoint, who changed a setting.
+Documentation: clacoto_settings
 
 The store itself is universal (`config_/config_setting.py` — the registry, the precedence, the
 sparse file, the locks); this facade is the entrance allowed to reach the journal (rule 8):

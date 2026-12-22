@@ -38,7 +38,7 @@ looks at the deed, not at the files:
 - `cct` — callable from PATH (the plugin places it; outside the plugin — a symlink `~/.local/bin/cct`
   to the plugin's entry; gone or missing — `--force-bin` sets it up anew, it will not touch someone else's file);
   in non-migrated projects the old entry is marked ➖ and waits for `migrate`;
-  under a pip install (`guide/clacoto.md`, §2) the same entry is the console script `<venv>/bin/cct` —
+  under a pip install (`guide/clacoto.md`, §3) the same entry is the console script `<venv>/bin/cct` —
   it finds the project by cwd the same way and puts the project root first on `sys.path`;
   the plugin's `bin/cct` in a pip project simply execs it;
 - `.clacoto/` in the project root — the layout folder: tools in `.clacoto/tools/`, the layer
@@ -794,7 +794,7 @@ dropped), `improve_description` 44→22 (the code-map / fax / git noise and `rel
 ### 13.4. Contributed signals: the `usage_signals` extension seam
 
 A plugin contributes signals by **declaring a provider the base can discover** — the primary
-route is the one extension resolver (`docs/guide/ecosystem.md` §3.3): the `usage_signals = "module:func"`
+route is the one extension resolver (`docs/guide/extension_contract.md` §4): the `usage_signals = "module:func"`
 field of a `clacoto.extensions` registration (pip mode) ∪ the `usage_signals` rows of an installed
 plugin's `.clacoto/stats_sections.json` sidecar (plugin mode). So a consumer venv that only
 `pip install`s the layer and its extensions gets the contributed signals — the old floors-only

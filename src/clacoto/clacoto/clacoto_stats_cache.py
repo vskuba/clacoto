@@ -2,6 +2,7 @@
 
 Search: stats report cache paths, stats refresh due check, stats refresh lock file,
 detached low priority stats refresh spawn, cheap UserPromptSubmit refresh tick.
+Documentation: clacoto_report
 
 The base keeps ONE machine-wide report current without an external timer: `tool_.tool_stats`
 writes `~/.cache/clacoto/report/stats.html` + `stats.json` (the model), and a `record` check of

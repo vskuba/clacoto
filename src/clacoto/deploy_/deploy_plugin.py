@@ -322,7 +322,7 @@ def _deploy_plugin_skills_check(base):
 def _deploy_plugin_version_agree(base, data):
     """One semver per repo: plugin.json and pyproject.toml declare the same version, else stop.
 
-    The owner's decision (`docs/guide/ecosystem.md` §4): each repository carries its own version,
+    The owner's decision (`docs/guide/ecosystem_versioning.md` §1): each repository carries its own version,
     kept equal in the packaging file and the plugin manifest. A difference means one of the
     two was bumped alone — installs and pip metadata would disagree about what is installed.
     A repo that declares the version in only one of the two is not compared (the manifest

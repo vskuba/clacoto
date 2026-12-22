@@ -15,7 +15,7 @@ Three questions per hook:
 * **is this same hook already run from settings.json?** — the hook copy in the plugin is NOT
   deduplicated with the same line in the settings, both are called. Until the project migrates,
   the hook looks for its registration in three settings.json by the script name (a cheap check,
-  item 4 of `docs/guide/plugin.md`); found — stays silent, no double check of the event;
+  §6 of `docs/guide/plugin.md`); found — stays silent, no double check of the event;
 * **with which python?** — the project's `.venv`, else the plugin venv in the data directory, else
   `python3`. For the layer's checkpoints "python3" is not an interpreter: without dotenv and the layer itself they
   fall on import, so they cannot be forced onto the system python — instead the hook

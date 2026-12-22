@@ -35,6 +35,7 @@ import re
 import sys
 import time
 from pathlib import Path
+Documentation: clacoto_hook
 
 CLACOTO_HOOK_WIDGETS_CONTRACT = 2
 CLACOTO_HOOK_WIDGETS_DIR_ENV = 'CLACOTO_HOOK_WIDGETS_DIR'

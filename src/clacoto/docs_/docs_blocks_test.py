@@ -135,9 +135,9 @@ def test_api_names_without_the_module_is_a_note(tmp_path):
     assert db.docs_blocks_api_names(tmp_path) == '_(no clacoto_api.py declarations found)_'
 
 
-def test_api_names_block_is_registered_for_the_ecosystem_page():
-    """The api-names block is wired to docs/guide/ecosystem.md in the registry."""
-    assert ('docs/guide/ecosystem.md', 'api-names', db.docs_blocks_api_names) in db.DOCS_BLOCKS
+def test_api_names_block_is_registered_for_the_api_names_page():
+    """The api-names block is wired to docs/reference/api_names.md in the registry."""
+    assert ('docs/reference/api_names.md', 'api-names', db.docs_blocks_api_names) in db.DOCS_BLOCKS
 
 
 def test_regenerate_then_drift_is_clean(tmp_path):

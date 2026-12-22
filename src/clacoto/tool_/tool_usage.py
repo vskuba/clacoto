@@ -321,7 +321,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
 
     The event is also dual-written to the unified event journal (`clacoto_journal_append`,
     kind `tool.<kind>`) — failure-soft, and the legacy record here stays byte-identical
-    (the frozen plugin surface, `docs/guide/ecosystem.md` §4.1).
+    (the frozen plugin surface, `docs/reference/api_names.md`).
 
     Args:
         kind: `find` (search: `query`, `hits`, `n`, `best` — best coverage of the query words,
@@ -606,8 +606,7 @@ def _tool_usage_unique(keys) -> list:
 def _usage_journal_note(kind: str, project: str, fields: dict, session: str) -> None:
     """The unified-journal half of the dual-write: a `tool.<kind>` event beside the legacy record.
 
-    The legacy line stays byte-identical (the frozen plugin surface, `docs/guide/ecosystem.md`
-    §4.1); this note is failure-soft — the unified journal must not change the legacy
+    The legacy line stays byte-identical (the frozen plugin surface, `docs/reference/api_names.md`); this note is failure-soft — the unified journal must not change the legacy
     writer's answer. The payload keeps the caller's fields (a later reader cutover projects
     them back into the legacy shape); the envelope's session is the effective one — the
     caller's `session` field outranks the environment, exactly as in the legacy record.

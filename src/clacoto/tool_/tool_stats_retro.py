@@ -548,7 +548,7 @@ def _retro_record_signals(records: list) -> list:
 
     Search: retro records to usage signals mapping, stats retro join seams signal schema
 
-    The generic mapping of the shape `docs/guide/ecosystem.md` §3.5 documents — gap entries may carry
+    The generic mapping of the shape `docs/guide/extension_sections.md` §3 documents — gap entries may carry
     the card's `proposed` name, which rides through to the report. Records from a store the
     `usage_signals` providers also read arrive twice by nature; `_join_signals` folds them.
     """

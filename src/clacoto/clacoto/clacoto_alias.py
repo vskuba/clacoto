@@ -3,6 +3,7 @@
 Search: deprecated alias registry, old name to new name, when was this renamed, alias removal date,
 which aliases are still supported, deprecated import path, the alias docs table, a plugin's own
 alias rows, extension deprecated names registry.
+Documentation: clacoto_alias
 
 The layer renames things often (the branding move, the core/tools split, the trailing-underscore
 drop, the src-layout move) and keeps the old names working for consumers — but the knowledge of
@@ -33,7 +34,7 @@ from it, a generated docs page (`docs/reference/alias_registry.md`), and gates t
   readers, page and wall here answer for base rows only — the precheck resolves every row's
   `where` against its own tree, so a folded foreign path would stop the base over another
   repository's debt. This is the documented way a plugin-side bridge stops being invisible
-  **without a plugin name in the base** (rules 5/6, `docs/guide/ecosystem.md` §3.7).
+  **without a plugin name in the base** (rules 5/6, `docs/guide/extension_declarations.md` §3).
 
 ## Every row carries a date
 
@@ -45,7 +46,7 @@ wall that fires when the date passes (`clacoto_alias_expired`, the precheck `ali
 `code_lint` `alias_use` stop) says what to check, not merely that time went by. A row whose date
 passes is either removed or pushed with a reason written into its note; the date is never emptied
 to make a finding go away. A plugin's own rows are held to the same by that plugin's suite
-(`docs/guide/ecosystem.md` §3.7).
+(`docs/guide/extension_declarations.md` §3).
 
 ## The readers
 
@@ -155,7 +156,7 @@ class DeprecatedAlias(NamedTuple):
     date stands for, so a wall that fires names what to check, not merely that time passed.
 
     A date is expected of every row: `clacoto_alias_test` holds the base rows to one, and a plugin
-    row is held to the same by its own suite (rules 5/6, `docs/guide/ecosystem.md` §3.7). `''` survives in
+    row is held to the same by its own suite (rules 5/6, `docs/guide/extension_declarations.md` §3). `''` survives in
     the shape only as the allowance for a row whose deadline is genuinely not settled yet; a row of
     this file never uses it.
     """
@@ -534,8 +535,8 @@ def clacoto_alias_page() -> str:
         'Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames',
         'derive from the installed `clacoto_tools.path` by reference (a wheel without it gives no',
         'path rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names',
-        'in the plugin\'s repo through the same `DeprecatedAlias` shape (`docs/guide/ecosystem.md`',
-        '§3.7); they are not listed here — this page is the base registry alone, identical with',
+        'in the plugin\'s repo through the same `DeprecatedAlias` shape (`docs/guide/extension_declarations.md`',
+        '§3); they are not listed here — this page is the base registry alone, identical with',
         'or without an extension installed, as the env page is. The registry never migrates a',
         'caller nor removes an alias by itself — it records, warns at the reader seams, annotates',
         'the search, and gates the tree (`code_lint` kinds `alias_use` / `alias_registration`,',

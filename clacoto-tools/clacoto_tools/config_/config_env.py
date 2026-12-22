@@ -123,7 +123,7 @@ TESTS_SANDBOX_MARKER_BWRAP = 'bwrap'
 # `local=True` entries are the machine-file keys: their purpose is the comment the template
 # writes, their default is the generic fallback, so `config_local` reproduces the file as before.
 # Variables only a graduated extension reads are declared by the extension itself (the
-# `clacoto_env` entry point or its repo file, `docs/guide/ecosystem.md` §3.4) — not listed here.
+# `clacoto_env` entry point or its repo file, `docs/guide/extension_declarations.md` §1) — not listed here.
 CONFIG_ENV_VARS = (
     # --- the per-project machine file (.clacoto/.env), owned by config_.config_local ---
     ConfigEnvVar('CLACOTO_NAME',
@@ -622,7 +622,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
 CONFIG_ENV_EXTENSION_GROUP = 'clacoto_env'
 
 # The repo-local declaration file for an extension that plugs in by path and so has no
-# entry points to register (docs/guide/ecosystem.md §3.4). The lint passes the root it lints;
+# entry points to register (docs/guide/extension_declarations.md` §1). The lint passes the root it lints;
 # the lookup starts there and walks up to the repository boundary. `.clacoto/env.json` is
 # the documented home; `clacoto.env.json` at the tree root is the fallback for a repo
 # whose `.gitignore` closes off `.clacoto/` whole — the setup guards ignore exactly
@@ -653,7 +653,7 @@ def config_env_known(name: str, root: str = '') -> bool:
         name: the variable name; case does not matter.
         root: the tree the lint is checking (file or directory). Given, a repo declaration
             file found at or above it (`CONFIG_ENV_DECL_FILES`) joins the known set — the
-            route of a path-plugged extension without entry points (docs/guide/ecosystem.md §3.4).
+            route of a path-plugged extension without entry points (docs/guide/extension_declarations.md` §1).
             Empty — the base registry and the installed entry points only.
     """
     name = name.upper()

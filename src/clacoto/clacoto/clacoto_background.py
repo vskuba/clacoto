@@ -2,6 +2,7 @@
 
 Search: background refresh lock, detached low priority worker spawn, stale lock takeover,
 stale worker pid recovery, atomic lock claim.
+Documentation: clacoto_report
 
 The stats report tick and the loop verdict worker are two callers of one mechanism. Both write
 a lock (owner pid and timestamp), spawn a low-priority detached process once, leave the lock

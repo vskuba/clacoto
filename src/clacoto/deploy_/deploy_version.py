@@ -4,7 +4,7 @@ Per-package semver: read the declared versions, bump the patch on land, tag loca
 Search: version bump on land, pyproject plugin.json version sync, local release tag,
 semver patch bump, read repo version declarations, per-package tag monorepo.
 
-Each repository carries its own version (`docs/guide/ecosystem.md` §4); compatibility across the
+Each repository carries its own version (`docs/guide/ecosystem_versioning.md` §1); compatibility across the
 ecosystem is the base's API level, not these numbers. The version lives in `pyproject.toml`
 and — for a plugin repo — `.claude-plugin/plugin.json`, kept equal (the precheck `plugin`
 check stops a difference); a layer checkout also mirrors it into the `CLACOTO_BASE_VERSION`

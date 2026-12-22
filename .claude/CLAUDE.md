@@ -33,7 +33,7 @@ bottom), `docs/rule/code_structure.md` (file splitting), `docs/guide/clacoto.md`
 | `apk_`, `google_drive_/`, `comfyui_/` | `clacoto-tools/docs/tool/apk_inspect.md`, `clacoto-tools/docs/tool/google_drive.md`, `clacoto-tools/docs/tool/comfyui_gen.md`, `clacoto-tools/docs/tool/comfyui_trainer.md` |
 | `whatsapp/`, `text_*` | `clacoto-tools/docs/tool/whatsapp.md`, `clacoto-tools/docs/tool/text_humanize.md`, `clacoto-tools/docs/tool/translate.md`, `clacoto-tools/docs/tool/text_cyrillic.md`, `clacoto-tools/docs/tool/text_emoji.md` |
 | `http_/`, `ssh_/`, `net_/` | `clacoto-tools/docs/tool/http_card.md`, `clacoto-tools/docs/tool/http_graphql_drift.md`, `clacoto-tools/docs/tool/ssh_fleet.md`, `clacoto-tools/docs/tool/net_serve.md`, `clacoto-tools/docs/tool/net_sockets.md`, `clacoto-tools/docs/tool/net_sub.md`, `clacoto-tools/docs/tool/net_who.md`, `clacoto-tools/docs/tool/net_wireguard.md` |
-| `page_/`, `panel`, `tests_panel` | `clacoto-tools/docs/tool/page_slice.md`, `docs/guide/panel.md`, `clacoto-tools/docs/tool/tests_panel.md` |
+| `page_/`, `panel`, `tests_panel` | `clacoto-tools/docs/tool/page_slice.md`, `dashboard/README.md`, `clacoto-tools/docs/tool/tests_panel.md` |
 | `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `clacoto-tools/docs/tool/git_conflict.md`, `clacoto-tools/docs/tool/journal.md`, `clacoto-tools/docs/tool/round.md`, `clacoto-tools/docs/tool/cli_argparse.md`, `docker.md`, `docs/guide/plugin.md` |
 | `deploy_/` | `docs/rule/deploy_blue_green.md`, `docs/tool/deploy_integrate.md`, `docs/tool/deploy_sha.md` |
 | `sql_/`, `mysql_`, `qdrant/` | `docs/rule/database.md`, `docs/rule/api.md`, `docs/rule/auth.md`, `docs/guide/new_project.md` |
@@ -75,7 +75,7 @@ python -m clacoto.docs_.docs_blocks --docs           # regenerate the docs table
 `src/clacoto/<namespace>/` — one flat folder per namespace; most end with `_` (`async_`, `file_`,
 `code_` — keyword or common-word collisions), a smaller group does not (`browser`, `project`,
 `qdrant`, `video`, …). A namespace folder is a PEP 420 package — no `__init__.py` needed; where
-one exists it re-exports the public names. Purposes — `docs/guide/clacoto.md`, §3.
+one exists it re-exports the public names. Purposes — `docs/guide/clacoto.md` §4.
 
 - Imports are short: `from mysql_ import mysql_query`, never `from clacoto.mysql_ import …`.
 - Foundations (`config_`, `logging_`) sit below every namespace. `project_root()` comes from the

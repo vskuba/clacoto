@@ -3,6 +3,7 @@ The stats renderer seam: the base discovers the installed page renderer, it neve
 
 Search: stats renderer entry point, discover installed page renderer, stats html delegate seam,
 renderer registration contract, console script render fallback.
+Documentation: clacoto_report
 
 The base owns the report model; the HTML page belongs to a renderer extension. The dependency
 rule is base ← extensions (`docs/guide/ecosystem.md`): the base does not name, import or depend on any

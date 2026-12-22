@@ -15,8 +15,8 @@ sweep, one quiet window of the usage journal — never a calendar alone.
 Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames
 derive from the installed `clacoto_tools.path` by reference (a wheel without it gives no
 path rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names
-in the plugin's repo through the same `DeprecatedAlias` shape (`docs/guide/ecosystem.md`
-§3.7); they are not listed here — this page is the base registry alone, identical with
+in the plugin's repo through the same `DeprecatedAlias` shape (`docs/guide/extension_declarations.md`
+§3); they are not listed here — this page is the base registry alone, identical with
 or without an extension installed, as the env page is. The registry never migrates a
 caller nor removes an alias by itself — it records, warns at the reader seams, annotates
 the search, and gates the tree (`code_lint` kinds `alias_use` / `alias_registration`,
