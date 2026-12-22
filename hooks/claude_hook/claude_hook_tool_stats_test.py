@@ -5,6 +5,9 @@ the plumbing's business — `claude_hook_test.py`. The report core stands in: re
 report builders are not touched.
 """
 import json
+import os
+import subprocess
+import sys
 
 import claude_hook.claude_hook_tool_stats as hook
 from claude_hook.claude_hook import claude_hook_cli
@@ -39,6 +42,16 @@ def test_non_trigger_reads_nothing(monkeypatch):
     calls = []
     _stub(monkeypatch, collect=lambda **kw: calls.append(kw) or {})
     assert _say('hello') == {}                                    # journals are not read at all
+
+
+def test_an_ordinary_message_does_not_load_the_report_code():
+    """The hook runs on every message: the statistics module is imported only for its own command."""
+    code = ("import sys; import claude_hook.claude_hook_tool_stats as hook; "
+            "assert hook.claude_hook_tool_stats({'prompt': 'hello', 'cwd': '/nowhere'}) == {}; "
+            "print('clacoto.tool_.tool_stats' in sys.modules)")
+    done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=False,
+                          env=dict(os.environ, PYTHONPATH=os.pathsep.join(one for one in sys.path if one)))
+    assert (done.returncode, done.stdout.strip()) == (0, 'False'), done.stderr
 
 
 def test_broken_event_answers_silently(capsys):

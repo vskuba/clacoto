@@ -67,13 +67,12 @@ def claude_hook_tool_stats(event: dict) -> dict:
 
     Search: tool stats report to the human, prompt consumed without tokens, report saved file path
     """
-    from clacoto.tool_.tool_stats import tool_stats_collect, tool_stats_report    # the layer: at call time
-
     command = claude_hook_tool_stats_command(str((event or {}).get('prompt') or ''))
     if not command:
         return {}                                                 # not our command: nothing is read
 
     cwd = str((event or {}).get('cwd') or os.getcwd())
+    from clacoto.tool_.tool_stats import tool_stats_collect    # the layer: only for our command
     stats = tool_stats_collect(days=command['days'], root=cwd)
     suffix = ''
     if command['fmt']:
