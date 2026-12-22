@@ -34,3 +34,8 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_file latest /sdcard/D
 - **A pull destination is a directory.** The file keeps its remote name inside it.
 - **Permissions follow the device.** Files under `/sdcard/` are shared storage; `/data/local/tmp/` is visible to the shell user but not to every application.
 - **A large file can outlast the command ceiling.** The helper waits for `adb`; a transfer cut by the caller leaves a partial file behind, so remove it before retrying.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          eaa7d084
+adb_file      7796f7c2  unverified
+-->

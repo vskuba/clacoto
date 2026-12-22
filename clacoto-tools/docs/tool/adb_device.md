@@ -53,3 +53,8 @@ The screen changes while a model thinks: for a reproducible dissection, save the
 - **`400 Failed to tokenize prompt` can come from a poisoned history.** A raw server dump, chat template or token-shaped text left in the conversation breaks the next turn; keep dumps out of the dialogue or remove the exchange.
 - **A black frame can be the app's security flag.** Payment and some banking screens set `FLAG_SECURE`; there is no adb workaround and no model for it. Check the link on the home screen.
 - **A long description can be cut by the answer ceiling.** Raise `max_tokens` for the call; the server context is much larger than the default 2500.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          341442b7
+adb           6b156063  unverified
+-->

@@ -38,3 +38,8 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_crop point 60 40 --bo
 - **The UI tree can be empty on Flutter release.** That is not an adb failure; use vision on the screen or a crop instead of digging into the dump.
 - **The system dialog steals focus.** `adb_app_current` names the owner; believe it, not the screenshot.
 - **A reader still sees a crop at reduced size.** A 1080×2400 screen can arrive as 922×2048, about a 1.17 multiplier; pass the size the reader actually saw to `adb_crop_point`, because without it the back-conversion is wrong.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          dde10ae4
+adb_crop      ef002851  unverified
+-->

@@ -36,3 +36,8 @@ The pid is useful for two things: filtering the log by process and checking that
 - **A release build can be silent.** Applications may suppress their own logging; the absence of a line is not proof that the code did not run.
 - **The pid changes on restart.** A cached pid is stale after a force-stop or a crash; ask again.
 - **The crash buffer is small.** Old traces fall out; pull the crash buffer right after the failure.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a8ed411c
+adb_log       9ea249b7  unverified
+-->

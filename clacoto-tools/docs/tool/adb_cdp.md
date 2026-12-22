@@ -49,3 +49,9 @@ A target is chosen by address, not by order. A second, offscreen WebView can liv
 - **A dimmed emulator screen hides the failure.** Without stay-awake the display goes dark within a minute, the WebView sinks into `chrome-error`, and later checks lie; `svc power stayon true` once on the emulator prevents it.
 - **A missing asset page opens a system error dialog.** The wrapper shows “Application Error” over a page that exists on the site but not in the app's assets; the dialog intercepts touches while navigation behind it appears to work.
 - **`install -r` keeps the WebView HTTP cache.** A reinstalled APK can still serve the old image; clear the app (`adb_app_clear`, emulator only) and restart CDP. On a user's phone, never erase the data.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ec8fd608
+adb_cdp       e34aa896  unverified
+adb_ws        f48b769a  unverified
+-->

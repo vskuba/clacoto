@@ -45,3 +45,9 @@ The generator varies only what varies among people: browser major version, OS ve
 - **A batch can run out.** `useragent_make_many` skips a collision after its tries; fewer rows than asked is expected at large counts.
 - **The family must exist.** `useragent_make('unknown')` returns an empty dict.
 - **A seed is for reproducibility, not security.** Use a fresh seed for real guests; a fixed seed repeats the same sets.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          89ab7875
+useragent     bf75592c  unverified
+useragent_make d1d54d7d  unverified
+-->

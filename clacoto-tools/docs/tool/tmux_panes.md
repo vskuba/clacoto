@@ -37,3 +37,8 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.tmux.tmux enter /tmp /tmp 'bas
 - **A pane title is set by the program inside.** A shell with a default title does not identify the task.
 - **There is no option parser.** An unknown word falls through to the usage text and status 2.
 - **`enter` execs the program.** It replaces the current process, so it is for a launcher, not a library call.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d3278db3
+tmux          abdc28ed  unverified
+-->

@@ -33,3 +33,8 @@ A route with no template literal gets no row: it may be an API route, not a page
 - **A template can exist under a different name.** The check tests the literal, not a human alias.
 - **A route directory must contain the router files.** Pass a file, a directory or a comma-separated list; a wrong path yields no rows.
 - **The check is static.** It does not render the page or click the menu; use `web_drive` for a live check.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f6565a6c
+page_wire     db5fb669  unverified
+-->

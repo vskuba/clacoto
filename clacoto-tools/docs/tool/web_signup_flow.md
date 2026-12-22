@@ -56,3 +56,11 @@ The whole round uses one client and one exit: a CSRF token and a letter link are
 - **A letter link may be burned by a scanner.** A refusal on the first move needs a re-issued letter, not a retry.
 - **A CSRF token from a foreign visit is a refusal.** A form GET and a POST through different exits fail even with a valid token; use one `http_pool_client(proxy=...)` for the round.
 - **An account needs age and reputation.** An empty post after a 200 is moderation, not a wall; check the publication before pounding.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a776024d
+web_ledger    d3dfa2ce  unverified
+web_login     477de7f0  unverified
+web_signup    cb3b60ab  unverified
+web_wall      da58dec4  unverified
+-->

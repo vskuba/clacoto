@@ -39,3 +39,9 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_drive_page https://pa
 - **The baseline is the point.** `wait(fn, ms, base)` waits for a change from the current DOM; without a baseline it can accept the previous render.
 - **A page error is not thrown at you.** Read the console list and the returned error; a failed script may still return `undefined`.
 - **The browser is temporary.** A login or a live tab from `browser_control` is not visible here.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          47f53f13
+web_drive     f26d939e  unverified
+web_drive_page 19243e6c  unverified
+-->

@@ -32,3 +32,8 @@ Each address is requested with a browser user agent. The response body is checke
 - **A JSON API may paginate.** `--path` expands one answer; a next-page token is the caller's job.
 - **A login-only file will not download.** A cookie or a session belongs to another client; use the browser tools.
 - **A batch can be rate-limited.** The module reports each address; a 429 is a refusal, not a retry loop.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          667072ad
+web_grab      f246dc0b  unverified
+-->

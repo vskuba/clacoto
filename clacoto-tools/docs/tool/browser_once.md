@@ -36,3 +36,8 @@ Because the browser is temporary, no login survives and no session is visible to
 - **`run` is not the stored runner.** It executes a local JSON file without the project database or journal; use `browser_scenario` for a stored scenario.
 - **A selector crop waits for the element.** A wrong selector is a timeout, not an empty image.
 - **A page that keeps drawing may delay `snapshot`.** The accessibility tree is taken after load; a later modal needs `browser_probe` with preparation steps.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2b33e6ea
+browser       5a280eab  unverified
+-->

@@ -37,3 +37,8 @@ A page module that imports a shared static path such as `/static/js/notification
 - **A dynamic import string is not resolved.** Only a literal import is a graph edge; a computed URL is not.
 - **Node's parser version can differ from the browser.** A new syntax may pass on node and fail in an older browser, or the reverse.
 - **The tool parses, it does not run.** A runtime error or a missing export needs a test or `js_static_run`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          57b6ccce
+js_check      d1d63ae0  unverified
+-->

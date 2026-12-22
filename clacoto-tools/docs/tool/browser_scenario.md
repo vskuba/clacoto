@@ -65,3 +65,15 @@ Waits are by sign, not by clock: `wait_for` waits for a selector, `wait_stable` 
 - **A run is not a session keeper.** `keep_session=False` closes the temporary session; an open session must be closed by the caller.
 - **The container does not store scenarios.** The database and the journal live in the project; the container only executes and returns the trace.
 - **A click at a point reaches what is under the cursor.** A cookie banner or overlay placed over the widget takes the hit, not the widget; check the trace coordinates.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          29264ccf
+browser_scenario 7fb18f27  unverified
+browser_scenario_edit b813c8c5  unverified
+browser_scenario_mask aaafb7bf  unverified
+browser_scenario_rows 817912bd  unverified
+browser_scenario_run fbfdfaa3  unverified
+browser_scenario_step 79d5fc28  unverified
+browser_scenario_store 0fd61f61  unverified
+browser_scenario_trace 99c767c0  unverified
+-->

@@ -40,3 +40,9 @@ The accessibility tree sees `<div contenteditable>` as a textbox and an `<a>` wi
 - **An error is a field, not an exception.** Check `error` before iterating the result; a missing page otherwise looks like an empty list.
 - **A failed probe still opened a session.** The function closes it in a `finally`; do not call the lower-level session helpers and forget the close.
 - **A role name is not a tag.** A link that acts as a button is a button; use the role from the answer, not the HTML name.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          9b6b6342
+browser_probe 6efd58ce  unverified
+browser_selector fde63fa5  unverified
+-->

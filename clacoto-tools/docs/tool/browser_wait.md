@@ -37,3 +37,8 @@ The same pattern is used on the phone (`adb_state_settle`): wait for a window of
 - **A text wait is a substring.** Waiting for `total` also matches `subtotal`; use a full phrase or a number that appears once.
 - **A timeout does not raise.** Check `calm` or the bool before assuming the page is ready.
 - **The DOM wait counts every mutation.** A page with hover effects or a live clock may never be stable; narrow the scope in the caller.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          b54514a7
+browser_wait  57a69cae  unverified
+-->

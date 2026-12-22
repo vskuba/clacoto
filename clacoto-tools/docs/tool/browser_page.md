@@ -55,3 +55,12 @@ The HTTP handles live in `browser_api_page`; their request codes are about the r
 - **A run journal and a session journal must not share records.** A shared registry would let the run carry away the records the person was watching.
 - **An expired cookie gives “you are not logged in”.** Check `browser_cookie_expiry` and the earliest cookie before blaming the page.
 - **A still page does not stream frames.** The live window (`browser_view`) sends one frame and waits for a change; do not wait for a fixed frame count.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e02af970
+browser_capture c553230a  unverified
+browser_console db126338  unverified
+browser_read  0d0eeca1  unverified
+browser_snapshot 13f11b48  unverified
+browser_watch d0fa2fb1  unverified
+-->

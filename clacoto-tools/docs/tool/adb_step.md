@@ -40,3 +40,9 @@ A state is the foreground application, the map of targets and a fingerprint of t
 - **The remembered state is per serial and per process-independent file.** A fresh process sees the last measurement of an earlier run; call `adb_state read` when the baseline is unknown.
 - **A label that is absent is a refusal.** `adb_step_tap` by label waits and fails rather than tapping a guessed coordinate; use `adb_ui_find` to see what is actually on the screen.
 - **A screenshot after the step is not the measurement.** `--shot` is evidence for a human; the diff comes from the UI dump.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7ae4f6d8
+adb_state     b408066f  unverified
+adb_step      6ef186d1  unverified
+-->

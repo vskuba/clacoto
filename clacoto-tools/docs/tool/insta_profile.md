@@ -33,3 +33,8 @@ The fetch uses `WEB_INSTA_UA`, a search-engine user agent, because a normal brow
 - **Signed media URLs expire.** Download immediately; reusing a URL later gives a 403.
 - **The route may hit a rate limit.** Use `--proxy` for another exit and do not pound a profile. A 429 is cured by a pause or a proxy; the 401 `require_login` wall is not cured anonymously by anything, and confusing the two wastes the proxy rotation.
 - **The card is a snapshot, not an audit.** Counters move; record the time with the row.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fa3842fd
+insta         33de5686  unverified
+-->

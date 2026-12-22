@@ -40,3 +40,8 @@ A file appears in `Download` with zero length before the write is finished: `Med
 - **The directory may be outside `/sdcard/`.** `--dir` is relative to the shared storage root; a private application directory is not visible this way.
 - **A file with the same name may exist.** The result is the newest file that appeared in the snapshot difference, not “the file called report.pdf”.
 - **A picker left after a cancelled save holds the screen.** It covers the WebView, breaks the page's loading and stops `adb_app_start`; stop `com.google.android.documentsui` before the scenario.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a446adef
+adb_doc       0512f00d  unverified
+-->

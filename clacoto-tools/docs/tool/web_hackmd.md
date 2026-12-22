@@ -33,3 +33,8 @@ A 404 is final; a network error, 429 or 5xx is retried with a growing pause. Eac
 - **The contents order is the book order.** Notes are numbered by that order, not by title; a reorder changes the prefixes.
 - **An anchor is not a separate note.** It is kept as a spot inside the note; do not expect a file per heading.
 - **The output is markdown, not the rendered page.** A HackMD plugin or a diagram rendered on the site may not survive the export.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f18db44a
+web_hackmd    4659c8f2  unverified
+-->

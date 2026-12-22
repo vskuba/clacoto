@@ -40,3 +40,8 @@ The environment carries the roots and prefix to the node process. The returned p
 - **A timeout is an exception from the process runner.** Give a cold start enough margin; a long import chain can approach the limit.
 - **A computed import is not resolved.** Only a specifier starting with the prefix is mapped; a relative import behaves as normal node resolution.
 - **The helper does not install dependencies.** It runs an existing module; a missing package is a node error in `stderr`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7a1a1c1e
+js_static     5a74488f  unverified
+-->

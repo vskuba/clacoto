@@ -40,3 +40,8 @@ The handler opens a session if `session_id` is empty, installs a listener for `w
 - **A login may be needed.** Pass `storage_state` from a saved login (`browser_cookie_state_save`); a temporary session without it sees the logged-out page.
 - **A caller-supplied session is not closed.** The caller owns it; close it when the work is done.
 - **The result is a list, not one address.** Analytics and chat can both open sockets; choose by URL and purpose.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          96824b74
+browser_ws    dc1fd8b6  unverified
+-->

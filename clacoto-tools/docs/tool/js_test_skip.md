@@ -35,3 +35,8 @@ A justification is a comment on the line above or in the tail of the same line, 
 - **The report includes source lines.** Do not keep secrets in test titles; a finding prints the line.
 - **A dynamic skip from a config is invisible.** The body of a loop or a config value is not in the source.
 - **The scan is static.** It does not know whether the test actually ran; a runtime `.skip` outside the source is not found.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2d56cc74
+js_test_skip  8893491f  unverified
+-->

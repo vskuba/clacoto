@@ -42,3 +42,8 @@ The user agent is `research-script/1.0 (contact: …)`, not a browser string: Wi
 - **A host without a dot is not a URL.** Prose examples and relative paths are ignored.
 - **A redirect chain is not shown.** The final status is the verdict; a redirect to a login page may still be `ok`.
 - **A file can contain a dead link inside a code block.** The extractor reads text; review a `dead` row's `where` before editing.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ac79f9f9
+web_links     4eabad1e  unverified
+-->

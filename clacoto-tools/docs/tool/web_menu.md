@@ -33,3 +33,8 @@ The module works on ready HTML; downloading is `web_peek`'s job, and `web_menu_f
 - **An icon link is skipped.** A basket or a search icon is not a section; a section with only an icon needs a different source.
 - **Duplicate captions keep the first.** If the first occurrence is a hidden mobile copy, the address may differ from the visible desktop one.
 - **The page may redirect or require a login.** `web_menu_fetch` takes headers and a proxy, but a session-only menu is not a public navigation.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e97eea23
+web_menu      c30067c2  unverified
+-->

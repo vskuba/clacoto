@@ -36,3 +36,8 @@ Firefox stores the Slack `xoxc` token in `storage/default/https+++app.slack.com/
 - **The `extract` command prints only prefixes.** To use the token, load the file in code or call through the module.
 - **A Cloudflare 403 can be the exit, not the token.** A valid session from another IP may still be refused.
 - **The browser `fetch()` is not the path.** CSP blocks it; use the Python call.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e9dc8179
+slack         186d4599  unverified
+-->

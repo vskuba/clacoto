@@ -39,3 +39,8 @@ For `record` the mp4 path is positional. `frames` takes `--times` or `--fps`; `s
 - **`ffmpeg` is a system dependency.** Its absence is reported as an error, not silently replaced; frames, sheets and comparisons all need it.
 - **The device ceiling is 180 seconds.** Longer work needs several recordings or another tool.
 - **A recording of a sleeping screen is not evidence.** Call `adb_emu_ready` or wake the device before recording.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          38b72188
+adb_rec       5c80a990  unverified
+-->

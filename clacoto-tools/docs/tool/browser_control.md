@@ -68,3 +68,15 @@ The synchronous `browser_http` client takes an optional `base` address when `.en
 - **A listener left on a reusable session passes records to the next owner.** The journal grows without bound; stop the observer or journal when the work is done.
 - **An init script reaches only pages that exist at install time.** An already-open page is armed by a separate evaluate; a later child window needs the subscription to page creation. `sessionStorage` does not carry a flag to a foreign-origin window.
 - **`element.click()` and pixel coordinates are not human input.** Use the live window's real mouse and keyboard and its 0..1 fractions; a foreign Chromium's clipboard is empty, so text travels over the socket.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2d00f62f
+browser_api   0bbd475e  unverified
+browser_api_page 74c28f36  unverified
+browser_http  8d4343cd  unverified
+browser_memory 7aeffb8f  unverified
+browser_pool  6df1c75f  unverified
+browser_router 9ab829ac  unverified
+browser_session fc26a991  unverified
+browser_upstream ac68acbf  unverified
+-->

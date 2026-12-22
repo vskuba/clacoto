@@ -50,3 +50,8 @@ The target must be the exact URL of the first scenario step, not the site's main
 - **A mismatched user agent and headers is worse than an honest default.** Take the whole profile from `useragent_headers`.
 - **The proxy URL must include the scheme.** Use `http://host:port` or `socks5://host:port`; a bare host is not parsed.
 - **The target may be blocked by the site, not the proxy.** A 403 from the target does not mean the exit is dead; compare with a direct request.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fbbf5249
+browser_proxy b56be665  unverified
+-->

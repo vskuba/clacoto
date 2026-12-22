@@ -33,3 +33,8 @@ The page is requested with a search-engine user agent, because an ordinary brows
 - **Carousel deduplication depends on the `pk` association.** A changed dump format may duplicate or miss items; inspect the list before downloading.
 - **The list can be long.** Pass a concurrency and check the manifest for errors; the module does not retry a failed CDN fetch forever.
 - **The page is not rendered by a browser.** A post whose media is created only by JavaScript after login is not in the dump.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          be0194a7
+web_insta     50730b19  unverified
+-->

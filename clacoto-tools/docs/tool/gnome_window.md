@@ -35,3 +35,8 @@ An extension installed on Wayland is seen by the shell only after logging out of
 - **A re-login is needed after installing the extension.** A running shell does not pick it up immediately.
 - **The title is the window's current title.** A document title change changes the match.
 - **`--help` is treated as a title word.** The tool prints its usage and exits with status 2 instead of parsing a flag.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e55b3efa
+gnome_window  c67ac567  unverified
+-->

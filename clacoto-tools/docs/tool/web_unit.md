@@ -34,3 +34,8 @@ The test file uses `t(name, fn)` for a test, `fire(node, event)` to dispatch, `t
 - **Callbacks must be awaited.** A test that checks a `FileReader` result without `await tick()` sees the synchronous stub state, not the browser behavior.
 - **A test file is trusted code.** It runs on node with the page script; do not pass a file from an untrusted source.
 - **A green unit run says nothing about rendering.** Check the frame or geometry separately with `web_shot` and `web_probe`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          84526ea1
+web_unit      e2fe5f52  unverified
+-->

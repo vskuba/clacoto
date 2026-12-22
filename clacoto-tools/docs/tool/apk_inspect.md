@@ -35,3 +35,8 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ extract /tmp/app/bas
 - **Long `pathData` values wrap across lines.** The module uses a state machine; a line-by-line `key=value` parser tears the path.
 - **Resource variants are not duplicates.** The device picks `xxhdpi`, `night` or `ua`, not the base value; use `--config ''` when comparing a store build with a local one. `config='default'` keeps the base.
 - **Webp icons are not readable everywhere.** Pass `--png` when the extracted icon has to be viewed or measured.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          209ac59e
+apk           90c9a9ea  unverified
+-->

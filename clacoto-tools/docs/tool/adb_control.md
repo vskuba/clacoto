@@ -51,3 +51,10 @@ A whole run is a loop: clear the log, start the app and wait, read the map, tap 
 - **`force-stop` of a foreign app dims the screen a person is looking at.** Stop what you started yourself.
 - **The wrapper opens a system error dialog for a missing page.** An address that exists on the site but was not packed into the app's assets shows “Application Error” over the WebView; the dialog intercepts touches while navigation behind it appears to work.
 - **A system `input tap` waits for a drawn frame.** On a cold or loaded WebView the touch can sit in the SurfaceFlinger queue for 3–5 seconds; use CDP `adb_cdp_tap` for a WebView tap, and keep the system tap for screens without debugging.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          506d918e
+adb_app       0f0c7201  unverified
+adb_input     ac67479e  unverified
+adb_ui        9b8b8b9a  unverified
+-->

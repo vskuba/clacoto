@@ -45,3 +45,12 @@ Frames come from a CDP screencast (`Page.startScreencast`): Chromium sends a JPE
 - **A recorded step is a draft.** The selector matches the snapshot algorithm, but the person's click may be a mistake; review the steps before saving.
 - **An open session must be closed.** The live window does not make an abandoned session safe; close it after use.
 - **The inspector queue is per session.** It dies with the session and is not persisted.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ecd93f60
+browser_inspect ee4d7f57  unverified
+browser_record cf779282  unverified
+browser_thumb 63d35b04  unverified
+browser_view  73210dac  unverified
+browser_view_input 5a803429  unverified
+-->

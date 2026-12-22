@@ -42,3 +42,9 @@ verdict = await mail_wait_follow(letter['links'][0], proxy=proxy)
 - **The box is disposable and public.** Do not use it for a long-lived account or a secret.
 - **The service can rate-limit or change its API.** One backend (mail.tm) is supported; a failure is the service's answer.
 - **There is no CLI for creating the box.** Use the Python API; the CLI covers waiting and following.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          df9d4ab2
+mail_box      ca40ad92  unverified
+mail_wait     31c622ae  unverified
+-->

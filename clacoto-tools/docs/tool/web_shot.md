@@ -41,3 +41,8 @@ A viewport height is not the phone frame height. A `1080×2265` viewport covers 
 - **Chrome under root refuses to start without `--no-sandbox`.** The helper detects the effective user; a manual Chrome command can exit 0 and write nothing.
 - **The injected script runs on a copy of the page.** It opens a popup or sets state for the shot; it does not edit the original file.
 - **The tool answers “how it looks”, not “what the handler does”.** Use `web_drive` for state, `web_probe` for geometry.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d337c95d
+web_shot      fc97c977  unverified
+-->

@@ -34,3 +34,8 @@ The capture loop writes `frame_%03d.png` and a `t` timestamp taken when the byte
 - **Launch timing depends on the device.** A cold launch on a slow emulator is not a hardware measurement; compare like with like.
 - **The device may be locked.** Wake and unlock it first (`adb_input_wake_full`); a lock screen is a valid frame but not the application.
 - **`screenrecord` can fail silently.** On HyperOS after a USB reconnect it writes about 0.3 s and stops; the burst is the fallback, not an error path. A pair of frames at about 0.3–0.45 s per frame catches a 0.3–0.5 s window.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2f0efbd6
+adb_burst     d3c7f616  unverified
+-->

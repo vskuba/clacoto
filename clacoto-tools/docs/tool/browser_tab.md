@@ -38,3 +38,11 @@ The module connects to one tab's websocket instead of Playwright's `connect_over
 - **The form may change.** Labels and control types are parsed at call time; a redesign is a new read, not a cached answer.
 - **A page with a nested iframe may hide the field.** The form reader sees the top document; a cross-domain frame needs its own target.
 - **Opening a new tab is not the same as a person's tab.** `open` uses a temporary tab and closes it; it does not change the person's page.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3041798d
+browser_cdp_unstick 47de5429  unverified
+browser_tab   58c70701  unverified
+browser_tab_cdp c4259196  unverified
+browser_tab_form 3035e934  unverified
+-->

@@ -56,3 +56,13 @@ A login state is `storage_state` — cookies and `localStorage`. The pool can re
 - **Encryption protects a database dump, not the application.** The key lives in the environment; anyone with the code and `.env` can decrypt.
 - **Secret values are masked in lists.** Use the dedicated values call for a run; do not expect a secret in a normal listing.
 - **A password is never printed by the scenario.** Journal records use the variable name, and masking covers error text.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          6a258cb7
+browser_cookie 6bca8997  unverified
+browser_login_check 9d1f2af0  unverified
+browser_login_shots 73b287d9  unverified
+browser_profile 35850387  unverified
+browser_secret 9bda88a2  unverified
+browser_site_variable 93dda236  unverified
+-->

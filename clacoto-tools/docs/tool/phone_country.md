@@ -34,3 +34,8 @@ The parser raises nothing: a string with no digit is an empty canon, not an exce
 - **A generated number is plausible, not real.** Do not use it as a verified contact.
 - **The canon has no formatting.** A display format is a separate concern; the stored value is `+...`.
 - **Only Ukraine has an operator code.** Other countries get a canon without a code.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0013418e
+phone_country da75aa65  unverified
+-->

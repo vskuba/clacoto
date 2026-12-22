@@ -37,3 +37,8 @@ A `/` is judged by the last significant character on the left: after a value it 
 - **Length is preserved, not the text.** Do not use the masked copy as source; slice the original at the same position.
 - **A line comment ends at a newline.** A template literal with `//` inside is protected as a string, not a comment.
 - **The module is a lexer, not a syntax checker.** A broken file is still masked; use `js_check` for parse errors.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          55d24d52
+js_mask       f957f518  unverified
+-->

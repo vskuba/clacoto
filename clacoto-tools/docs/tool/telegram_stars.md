@@ -38,3 +38,8 @@ Credit only on `successful_payment`, never on the pre-checkout answer: a “yes�
 - **Refunds are per charge.** Keep the `charge_id` from the payment row; a refund without it cannot target the charge. A repeated refund answers `CHARGE_ALREADY_REFUNDED` with `ok=False` although the money is already with the user; mark the refund on your side at the first success.
 - **A refusal without text is refused by Telegram.** The module returns `ok=False` before the network call rather than sending an empty `error`.
 - **The token is in the query's address.** The module builds errors from the Bot API `description` or the exception type, not from httpx's `str(exc)`, which contains the full address.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d4ecc8c5
+telegram_stars 7f7010e4  unverified
+-->

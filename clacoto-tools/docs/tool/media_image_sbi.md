@@ -35,3 +35,8 @@ A host must serve the picture directly with an `image/*` content type, not a vie
 - **The browser container must be reachable.** `--browser` points at it; without it the engine pages cannot be read.
 - **A reverse search is a lead, not proof.** A similar face or object is not the same picture; check the links.
 - **A JS dropzone upload is not supported.** The container cannot fill a dropzone without JS evaluation; this direction is not handled here.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          beaee92a
+image_sbi     e211f2c7  unverified
+-->

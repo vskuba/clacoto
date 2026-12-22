@@ -36,3 +36,8 @@ The run checks the page host against the allowed list, installs the init script 
 - **The button can hide in an iframe.** The search walks nested frames; if a site still shows nothing, open the frame as the top window and compare.
 - **Without `--finish` the client “closed the page”.** That is the default path; `--finish` tests whether the store receives the status after returning.
 - **The token is invented.** Do not use it as evidence that a real wallet payment works.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          bccdbafc
+browser_apple_pay 212fee32  unverified
+-->

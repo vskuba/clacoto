@@ -36,3 +36,8 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_fill days --name shop
 - **The marketplace name is the key.** A typo in `--name` starts a separate history and reports `empty`.
 - **HTML and screenshots are not compared.** A live shop with a static-looking page is still judged by goods, not by markup.
 - **A frozen verdict needs a window.** One slice cannot show motion; collect for at least a few days.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2a7400bd
+web_fill      a114ea0d  unverified
+-->

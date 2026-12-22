@@ -50,3 +50,8 @@ The scan is bytewise, not JSON parsing: a token can live in a LevelDB `.log`, in
 - **A secret is a live credential.** Do not print a token, cookie or signed URL in a report; keep it in the environment.
 - **The scan finds candidates, not a verdict.** A pattern may match an old token; call the RPC to verify.
 - **This is a private API.** It can change without notice and may violate the site's terms; use it only where you are authorized.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ad2a98b3
+web_rpc       9ee4cf30  unverified
+-->

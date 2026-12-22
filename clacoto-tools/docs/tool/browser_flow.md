@@ -32,3 +32,8 @@ Steps follow the order of the command arguments, not groups by type. A click sea
 - **A live login would leave a session key in the recording.** The cleaner masks known headers and passwords, but the safest run is a test account; review the output before sharing.
 - **A wait by text matches the first visible element.** If two buttons share the word, narrow the regex or use a different word.
 - **The flow is not a scenario.** It does not save steps or retry; use `browser_scenario` when the run must be repeated or stored.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ae726b30
+browser_flow  fb2244fc  unverified
+-->

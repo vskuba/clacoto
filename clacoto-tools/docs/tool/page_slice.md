@@ -34,3 +34,8 @@ An empty list is one page, not zero. `shown` is the length of the returned rows,
 - **Do not count a filtered list with the whole database size.** The pager would show pages the selection does not have.
 - **`shown` is the real row count.** Do not render it as `per_page`; the last page has fewer rows.
 - **A per-list envelope would need a per-list pager.** Use `page_answer`; extra fields are merged in.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          4f1f0f01
+page_slice    baaca5fc  unverified
+-->

@@ -32,3 +32,8 @@ The checker opens the deck, finds navigation through a global `show(k)` or, if a
 - **A visual verdict is still human.** The frame is evidence; a color, seam or contrast judgment is not made by this tool.
 - **A deck that blocks body clicks cannot be walked.** The checker relies on the deck's navigation contract.
 - **The default viewport may not be the presentation viewport.** Pass `--size` to match the screen.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2b468609
+web_deck      0c3b95b5  unverified
+-->

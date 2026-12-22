@@ -35,3 +35,8 @@ The captions selectors are page-specific constants; `dump` exists so a changed M
 - **The join button and captions may be in a nested frame or a consent dialog.** A page that waits for “Join now” or a mic prompt will not start listening.
 - **No audio is saved.** The tool reads captions, not the call audio; a more accurate transcript needs an audio path.
 - **The tab must be in the person's Chrome.** A fresh headless browser has no Google login and cannot join the meeting.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a3da741e
+browser_meet  0413c5f5  unverified
+-->

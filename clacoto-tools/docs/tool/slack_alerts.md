@@ -39,3 +39,9 @@ All times are UTC and printed under the `UTC time` header without shifting. PII 
 - **A refresh error can hide the token.** Read stderr; an expired token is not an empty channel.
 - **`slack_render` expects Slack's JSON.** A bare list of messages also works; an unrelated JSON is an error.
 - **The alert history may be empty.** The CLI says so in words; that is not a breakage.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f9e8dc1d
+slack_alerts  3f7a1998  unverified
+slack_render  6c7b088a  unverified
+-->

@@ -33,3 +33,8 @@ The downloader tries the guessed original, falls back to the actual variant on a
 - **A gallery may paginate.** The module reads one page; a next-page link or an API is the caller's job.
 - **A protected image may need a referer or cookie.** The module's plain request is not a browser session; use `browser_file` for a login-only gallery.
 - **The manifest grows.** A repeated run skips already downloaded files; check the rows for errors before assuming a complete set.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e52f16f3
+web_gallery   25489fe0  unverified
+-->

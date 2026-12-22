@@ -36,3 +36,8 @@ The probe splices a script into the page, runs it with `--dump-dom`, and lifts a
 - **A probe can await timers only within the virtual-time budget.** A real network callback may not land; raise `--budget` or use CDP.
 - **The probe is serialized through HTML.** The module unescapes, but a huge return value makes the DOM dump heavy; return only what is needed.
 - **A missing selector returns `null`.** Check for `null` before reading a rectangle; an element below the fold is still measured.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          cac83495
+web_probe     af6a17c4  unverified
+-->

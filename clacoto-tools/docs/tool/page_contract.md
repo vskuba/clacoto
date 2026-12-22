@@ -33,3 +33,8 @@ The comparison is textual on purpose: it catches the literals both layers are wr
 - **A JS read in a different router shows as `only_js`.** Point `--js` at the page that calls the checked router.
 - **The check is text, not a type or a shape.** A key with the wrong value type still matches.
 - **The exit code is the gap count capped at 125.** Use it as a gate, but read the lines for the places.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          47e6e56b
+page_contract dbb11ac9  unverified
+-->

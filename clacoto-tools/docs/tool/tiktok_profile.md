@@ -37,3 +37,8 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.tiktok.tiktok profile handle_o
 - **`videos` is not Likes.** A profile without videos writes `0Likes` and “has not published any videos”; a template on `videos` would fire on a tab's heading, so the zero is searched by the publication's text.
 - **The oembed check is cheap but public-only.** It answers existence, not private or suspended status.
 - **Rate limits apply to a batch.** Space the requests; the existence check is one request per handle.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d5b1d295
+tiktok        bfff988d  unverified
+-->

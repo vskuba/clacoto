@@ -48,3 +48,11 @@ The listener is `bridge/listen.mjs`, started by `whatsapp_listen_start`; while i
 - **The report rewrite is AI-made.** Open the before/after page before approval; use `--no-humanize` for a proofread report. A report of about 190 blocks takes 3–6 minutes of model time.
 - **External report assets must sit next to the HTML.** Otherwise fonts and layout fall back to defaults; `a_data/` and `<name>_files/` are copied automatically, other folders are not. An HTML report sent to a client is more reliable as a PDF, because a phone does not always open HTML.
 - **An empty or heavy file fails at draft time.** The limit is 64 MB, and the check happens before any WhatsApp call.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ea4d0ff4
+whatsapp      fd9374d8  unverified
+whatsapp_inbox 4c610043  unverified
+whatsapp_listen 5c9efcc7  unverified
+whatsapp_report 33ac2678  unverified
+-->

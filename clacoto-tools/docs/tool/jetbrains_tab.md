@@ -35,3 +35,8 @@ The IDE must be running with the plugin. Without the plugin the IDE answers 404 
 - **The tab is a terminal tab.** An editor tab or a tool window is not selected by this plugin.
 - **Pass no flags.** An unrecognised first word prints the usage and returns status 2.
 - **A new tab runs Claude Code.** Use `select` for an existing tab; `new` is for a new working folder.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          8e94bdf5
+jetbrains_tab 18f8b596  unverified
+-->

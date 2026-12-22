@@ -22,7 +22,8 @@ A page is checked not once but over combinations — a combination costs one com
   `<head>`, before the page's scripts. The frame of a state the page reads at start is taken
   from a seed page (`pdf_seed_page(name, storage)` — writes the storage and navigates to
   the page) or by a `web_drive` run. The two slots and their order —
-  [web shot](../../clacoto-tools/docs/tool/web_shot.md), §3, §5 and rake 8.
+  [web shot](../../clacoto-tools/docs/tool/web_shot.md) §3 and
+  [web probe](../../clacoto-tools/docs/tool/web_probe.md).
 - **theme**: if there is a dark one — a separate run, not "the same spacings there".
 
 The frames are gathered into one sheet for a human eye:

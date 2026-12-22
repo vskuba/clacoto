@@ -36,3 +36,8 @@ The default download directory is `BROWSER_DOWNLOAD_DIR` (usually `/tmp/browser_
 - **Several files are comma-separated.** A comma in a path is not supported; upload one file or use a path without commas.
 - **An upload button may open a picker, not be an input.** The module tries both paths, but a custom widget that never uses an `input` cannot be driven.
 - **The file chooser may be blocked by a dialog.** Close a cookie or consent dialog before uploading.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          9d9b5c91
+browser_file  cb7e8409  unverified
+-->

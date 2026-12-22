@@ -33,3 +33,8 @@ The module opens one HTTP client, sends the request and returns a dict with stat
 - **A marker can match the login page.** Check the status and the final URL before treating a marker as evidence.
 - **A header or body may contain a secret.** Do not print a live cookie or token in a shared report.
 - **The module does not retry a rate limit.** A 429 is returned as the answer; pace the caller.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          eb0a9578
+web_peek      a5046b47  unverified
+-->

@@ -34,3 +34,8 @@ Secrets are erased before the render. Key names are matched case- and layout-ins
 - **Two marks on neighbouring lines need their own plates.** The arrow layout is right-first to keep both at their line height; a mark must stay on its own line.
 - **The spec body can be text or JSON.** For a text body `$.key` catches the line with `key=`; a structured body needs a real path.
 - **The card is an image, not a redaction proof.** Review the rendered frame before posting it; `--forbid` protects known values only.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          9232c3be
+http_card     69235ea1  unverified
+-->

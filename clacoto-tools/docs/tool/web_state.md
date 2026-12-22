@@ -34,3 +34,8 @@ The module reads the project's panel account from `.env`, opens a client with th
 - **A write handle changes state.** `--method POST` and `--body` are real calls; do not use them for reconnaissance.
 - **A field path is not a query language.** It walks dictionaries and lists by key or index; a filter or a sum belongs in the caller.
 - **The request uses the panel's login.** A cookie or token from another environment will not work; use the project's account.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fea723c6
+web_state     6ac834cc  unverified
+-->

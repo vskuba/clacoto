@@ -34,3 +34,8 @@ The observer is on the watched node itself and catches its attributes; hiding by
 - **The init module may be ambiguous.** Pass `--init` on a page with several modules; autodetect can choose the wrong one.
 - **A step is real JavaScript.** It can navigate, click or write; review it before running against a live account.
 - **The page's login comes from `.env`.** A stale credential yields the logged-out page; check the response before interpreting the journal.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          c6c351f8
+web_watch     c69b24ad  unverified
+-->

@@ -29,9 +29,14 @@ A tail is added sometimes, not always. The intended shares are about 35% without
 
 - **The address is not checked for existence.** Delivery is a separate concern; use `mail_box` for a real inbox.
 - **An empty string is a valid answer.** No domain or no Latin letter in the name returns `''`; the caller counts skips. On a collected list of 503 buyers the skips were about a tenth.
-- **A trailing underscore in the package name is deliberate.** Without it the package would shadow the standard-library `email`, and `import email.mime` would resolve elsewhere for the whole process; the rule is in `docs/rule/code.md` §1.
+- **A trailing underscore in the package name is deliberate.** Without it the package would shadow the standard-library `email`, and `import email.mime` would resolve elsewhere for the whole process; the rule is in `docs/rule/naming.md` §1.
 - **A fixed seed repeats the set.** Use a fresh random source for real guests; pass a seeded one only for a reproducible test.
 - **A collision after ten tries is returned anyway.** `taken` is best-effort, not a uniqueness guarantee.
 - **The domain share is a weight, not a quota.** A small batch can be unbalanced.
 - **A Cyrillic name is transliterated letter for letter.** It is not a spelling dictionary; unusual names may produce odd Latin forms.
 - **Digits in the name are dropped.** A nickname tail does not carry into the address.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          4590fc73
+email_address d5e8c3d9  unverified
+-->

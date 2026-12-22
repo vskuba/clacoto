@@ -37,3 +37,8 @@ No token or login is used; the page is a public preview. The account is not expo
 - **The preview may lag the live channel.** The public page can be a few posts behind.
 - **Be careful with pagination.** Each page is a request to Telegram's server; do not pull a whole channel in a tight loop.
 - **The date is UTC.** Compare with other timestamps in the same zone.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0b764929
+telegram_public f14dbf26  unverified
+-->

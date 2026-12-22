@@ -40,3 +40,8 @@ The request-answer scheme over events differs by site: one answer carries the sa
 - **A frame can be large.** The default `websockets` limit is 1 MB; the module raises it to `SOCKETIO_V2_FRAME_MAX` (16 MB), and a payload above that still raises a websocket error.
 - **`http_mock` does not catch websockets.** The test HTTP watcher stands on the httpx transport; in the suite the socketio client is replaced with a stub entirely.
 - **The dependency is lazy.** A machine without `websockets` fails when the connection opens, not at import.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          434c4095
+socketio_v2   f6b9e6a3  unverified
+-->

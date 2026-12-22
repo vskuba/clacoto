@@ -43,3 +43,10 @@ The confirmation code arrives in the Telegram application of the number. `--code
 - **Telegram can impose a flood wait.** Space the calls and do not retry immediately.
 - **Telethon is a heavy dependency.** It is imported lazily; a missing package fails at the call.
 - **The account's own number is not the subscribers' data.** `telegram_session_me` describes the collector, not the list.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          377f90e0
+telegram_dialogs 04a5d6bd  unverified
+telegram_members 80ffd5f5  unverified
+telegram_session 304d8ac7  unverified
+-->

@@ -40,3 +40,8 @@ The status bar and navigation panel heights belong to the device and the Android
 - **Headless has no window.** Use `--window` when a human needs to see the emulator; the headless mode is for checks.
 - **Kill is forceful.** `adb_emu_kill` ends the emulator and every application in it; unsaved state in the AVD is lost.
 - **Different AVDs have different system panel heights.** Pixel baselines are not comparable across images and Android versions.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          aeb4a41e
+adb_emu       084fa642  unverified
+-->

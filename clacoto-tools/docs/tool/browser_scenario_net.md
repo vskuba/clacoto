@@ -40,3 +40,8 @@ Both requests and responses are written. The answer is appended to the same reco
 - **The filter is a substring, not a regex.** Use a path fragment; an empty filter includes images, fonts and analytics.
 - **A request body can contain secrets.** The run masks known secrets before the trace leaves, but review the output before sharing.
 - **The capture does not replay.** It only records; the HTTP replacement is a separate client with the saved cookie header.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          c90beecc
+browser_scenario_net cabb5371  unverified
+-->

@@ -43,3 +43,8 @@ The session is taken from the user, not from the daemon's environment where `DIS
 - **The temporary profile is a real directory.** It is a browser profile, not a throwaway config; clean it up or reuse a stable one.
 - **A headed browser is not invisible.** It opens a window on the desktop and can be seen by the user.
 - **Wayland is not X11.** A Wayland session may have XWayland; `xdotool` and X11 tools see only X11 windows.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          82229fd4
+x11           ca4e94b4  unverified
+-->
