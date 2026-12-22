@@ -15,7 +15,7 @@ The base keeps **the core** and depends on the **universal tools** distribution
 * **core** — what Clacoto does to itself: `tool_`, `project` and `cct`, `code_`, `deploy_` and
   `commit_`, the hook dispatcher (`hooks/claude_hook`), the plugin plumbing
   (`scripts/claude_plugin`), the session locator (`claude_`), the self-documentation engine
-  (`docs_`), and the nested `clacoto.clacoto.*`. This is the **one** core list:
+  (`docs_`), the pattern checks (`pattern_`), and the nested `clacoto.clacoto.*`. This is the **one** core list:
   `code_deps.CODE_DEPS_CORE` is its mirror; the packages outside the nested namespace are
   **core-in-place** during the transition.
 * **universal** — useful to any project **without domain knowledge**: storage clients,

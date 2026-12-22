@@ -357,10 +357,11 @@ def test_pattern_entities_table_lists_one_word_pages_only(tmp_path):
     (rules / 'pattern_hook.md').write_text(
         '# Hook pattern — one shape\n\n> A hook has a card.\n\n`code_lint` holds it.\n', encoding='utf-8')
     (rules / 'pattern_hook_budget.md').write_text('# Hook budget — a part\n\n> Budget.\n', encoding='utf-8')
-    (rules / 'pattern_skill.md').write_text('# Skill pattern — one shape\n\n> A skill.\n', encoding='utf-8')
+    (rules / 'pattern_skill.md').write_text(
+        '# Skill pattern — one shape\n\n> A skill.\n\n`pattern_lint` holds it.\n', encoding='utf-8')
     rows = db.docs_blocks_pattern_entities(tmp_path).splitlines()[2:]
     assert rows == ['| `hook` | [pattern_hook.md](pattern_hook.md) | A hook has a card. | `code_lint` |',
-                    '| `skill` | [pattern_skill.md](pattern_skill.md) | A skill. | — |']
+                    '| `skill` | [pattern_skill.md](pattern_skill.md) | A skill. | `pattern_lint` |']
 
 
 def _fake_tree(root: Path) -> Path:

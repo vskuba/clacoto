@@ -213,7 +213,7 @@ def docs_blocks_pattern_entities(root) -> str:
         if '_' in entity:
             continue
         parsed = docs_page(page)
-        lints = Counter(re.findall(r'\b(?:code|docs)_lint\b', page.read_text(encoding='utf-8')))
+        lints = Counter(re.findall(r'\b(?:code|docs|pattern)_lint\b', page.read_text(encoding='utf-8')))
         lint = f'`{lints.most_common(1)[0][0]}`' if lints else '—'
         rows.append(f'| `{entity}` | [{page.name}]({page.name}) | '
                     f'{_docs_blocks_escape(_docs_blocks_one_line(parsed.get("summary") or ""))} | {lint} |')

@@ -43,7 +43,7 @@ The page and the check have the same name, so knowing one means knowing the othe
 | the page | `docs/rule/pattern_<entity>.md` |
 | the check | `pattern_/pattern_<entity>.py`, with `pattern_<entity>_test.py` beside it |
 
-`<entity>` is one short word: `tool`, `hook`, `test`, `docs`. This page is the root of the others, so
+`<entity>` is one short word: `tool`, `hook`, `test`, `docs`, `plugin`, `skill`. This page is the root of the others, so
 it differs in two things only: its name has no entity, and its sections are its own, not those of § 4.
 
 ### 3.1 The entities
@@ -56,6 +56,8 @@ Written. The table is generated from the heads of the pages, so a new page bring
 | `docs` | [pattern_docs.md](pattern_docs.md) | A page lives next to the code it describes, in one of four folders, answers one question and is found by its keywords. What breaks this shape fails the tests. | `docs_lint` |
 | `hook` | [pattern_hook.md](pattern_hook.md) | A hook is one function of the event, named as its file, with a `HOOK` card saying where it hangs. One dispatcher process per event imports every hook and… | `code_lint` |
 | `outcome` | [pattern_outcome.md](pattern_outcome.md) | One outcome is one learned answer to a search intent: `Outcome / Kind / Do / Look / Avoid / Guard`. The record is English, values are `<snake_case>`… | `code_lint` |
+| `plugin` | [pattern_plugin.md](pattern_plugin.md) | A plugin is a repository with a `.claude-plugin/plugin.json` manifest, a Python package folder named after the plugin, and matching names and versions in the… | `pattern_lint` |
+| `skill` | [pattern_skill.md](pattern_skill.md) | A skill is one folder under `skills/` with a `SKILL.md` file. Its front matter names it after the folder, describes it, and keeps the combined description… | `pattern_lint` |
 | `test` | [pattern_test.md](pattern_test.md) | A test is not a tool: the catalog does not index it, so the tool naming, Search and CLI rules stand down. The test rules keep a test next to its module, named… | `code_lint` |
 | `tool` | [pattern_tool.md](pattern_tool.md) | Every module tool in the layer and in a project has the same name grammar, order, docstrings and command-line contract. One shape lets a reader find the tool… | `code_lint` |
 <!-- /generated:pattern-entities -->
@@ -64,11 +66,9 @@ Planned, in this order. The row leaves this table when the page appears:
 
 | Entity | What it will describe |
 |--------|-----------------------|
-| `plugin` | the package folder in the root of the repository, named after the plugin |
 | `setting` | one setting: its key, type, default and who reads it |
 | `service` | a process that keeps running: its unit, port and check |
 | `event` | one kind of journal record: its name, its required fields, who writes it and who reads it |
-| `skill` | a skill that a plugin ships |
 | `widget` | a block of the terminal: what it shows and how wide it is |
 
 A kind that belongs to one plugin or library is listed in the `docs/readme.md` of its own repository.
@@ -161,44 +161,42 @@ A check answers "equal" or "not equal". It never answers "probably" or "looks li
 One file belongs to one kind. When two patterns match, the one that names the other as its `base`
 wins; any other double match is an error in the patterns, not in the file.
 
-A pattern outside the core is announced through the package's registration, the same way an
-extension announces its other parts. Its module imports nothing from the core at the top, so the
-package still works where the core is not installed.
+A pattern outside the core is not loaded by this engine yet. The design is to announce it through
+the package's registration, the same way an extension announces its other parts; its module would
+import nothing from the core at the top, so the package still works where the core is not installed.
+The engine currently reads only the cards in this package.
 
 ## 6. What the engine does
 
-`cct pattern_.pattern_lint <file|folder>` finds the kind of every file and runs its rules. These
-parts exist once, for all patterns:
+`python -m clacoto.pattern_.pattern_lint <file|folder> [--json] [--live]` finds the kind of every
+file and runs its rules. These parts exist once, for all patterns:
 
-<!-- pattern_lint: allow command — pattern_.pattern_lint is not built yet -->
+- **Kinds.** Every `PATTERN` card in `src/clacoto/pattern_/pattern_*.py` says whether a file belongs
+  to its kind. A file that matches more than one kind goes to the card that names the other as its
+  `base`; any other double match is an error in the cards.
+- **Rules.** `lint` rules read the file and always run. `live` rules run only with `--live`.
+  `reader` rules have no function and are a person's question.
+- **Levels.** A `stop` rule makes the run exit 1. A `look` rule is printed and fails nothing.
+- **Exceptions.** `pattern_lint: allow <rule> — <why>` in a comment of the file itself silences
+  that rule in that file. Without a reason it is a `stop`. Every text run prints the count. A valid
+  marker whose rule is not a pattern rule is ignored, so `docs_lint`'s `pattern_lint:` markers on
+  pattern pages do not become stale.
+- **Output.** The `docs_lint` text shape, or a JSON array with `--json`. The text run prints the
+  matched file count and the exception count.
+- **Samples.** There is no `--new`; the sample in § 4 of a page is checked by `pattern_sample`.
+- **What is not here.** There is no debt ratchet and no moving of `code_lint` or `docs_lint` under
+  this engine. They stay as commands; they do not call the engine.
 
-- **Levels.** A `stop` rule holds new and changed files. In untouched files it is shown as debt.
-- **Debt.** The count per rule may fall but not grow. When it reaches zero, the rule holds everywhere.
-- **Exceptions.** `pattern_lint: allow <rule> — <why>` in a comment of the file itself. Without a
-  reason it does not work. Every run prints how many there are.
-- **Output.** One format for a person and one for `--json`.
-- **Place it runs.** In the tests, and nowhere else (below).
-- **Samples.** `--new <entity> <name>` creates a file from the sample in § 4 of the page.
+### 6.1 The lint in the tests
 
-`code_lint` and `docs_lint` stay as commands and call the engine.
+Every lint is meant to be checked by the tests, never by a hook. A hook fires on each tool call,
+while the file is still half written, and costs memory and time on every one of them. The tests run
+when the work is ready to be judged.
 
-### 6.1 The lint is a test
-
-Every lint is checked by the tests, never by a hook. A hook fires on each tool call, while the file
-is still half written, and costs memory and time on every one of them. The tests run when the work
-is ready to be judged.
-
-- **One place.** The core adds the lint to the shared test run, so a repository gets it with the
-  package. Nobody copies a test file or configures anything.
-- **It always runs.** A fast run picks only the tests a change affects, but the lint is never left
-  out: a change of one page affects no other test.
-- **What it reads.** A usual run checks the changed files, the full test run checks the whole
-  repository. `live` rules run only in the full test run, because they start the thing.
-- **A finding is a failed test.** It names the file, the line, the rule and the fix. A `look` finding
-  is printed and fails nothing.
-- **Once per test run.** The test run reads the result and does not lint again.
-
-To check a file earlier, run `pattern_lint` on it by hand.
+The engine is registered as the lint name `pattern` in
+`src/clacoto/clacoto/clacoto_tests_seam.py`, beside `docs`. The shared test runner can call it, but
+no `pyproject.toml` switches it on yet, so the tests do not run it automatically. To check a file
+earlier, run `python -m clacoto.pattern_.pattern_lint` on it by hand.
 
 ## 7. The rules of a pattern
 
@@ -227,16 +225,24 @@ included, apart from the two differences named in § 3.
 5. Run the lint over all repositories. A rule that most good files break is a wrong rule.
 6. Commit the page and the check in one commit. Old files become debt and are moved by § 7 of the page.
 
-## 9. Not built yet
+## 9. What is built and what is open
 
-⚠ The engine, the `PATTERN` card and `pattern_lint` do not exist. The rules for tools, tests and
-hooks are held by `code_lint` in one module; their pages now have the seven headings.
+The engine, the `PATTERN` card shape and the cards for `plugin`, `skill` and `pattern` exist. The
+pattern pages for those three kinds are in `docs/rule/` and each rule has a wrong and a right test
+beside its module.
 
 ⚠ Only `docs_lint` runs in the tests, in a repository that switches it on
-([tests_lint.md](../../clacoto-tools/docs/tool/tests_lint.md)). Until `code_lint` does too, it is called by the review gate
-(`claude_hook_gate_code_review`). The change that adds the lint to the tests removes that call. The
-gate keeps only the questions a machine cannot answer.
+([tests_lint.md](../../clacoto-tools/docs/tool/tests_lint.md)). The `pattern` lint is registered in
+the seam but no repository switches it on yet. Until `code_lint` does too, it is called by the
+review gate (`claude_hook_gate_code_review`). The change that adds the lint to the tests removes
+that call. The gate keeps only the questions a machine cannot answer.
 
-⚠ Some rules on the pattern pages are still `look`, which § 5.1 does not allow. With the engine each of them
-gets an exact value and becomes `stop`, or leaves the table and stays a question for a reader. The
-messages of today's lints do not always show both values.
+Open:
+
+- The older pattern pages for docs, hook, outcome, test and tool have no check module yet; they
+  report `pattern_pair` debt.
+- `code_lint` still holds the rules for tools, tests and hooks. Its `look` rules are not moved to
+  `PATTERN` cards.
+- The `pattern` lint is in the tests seam but is not switched on in any `pyproject.toml`.
+- There is no debt ratchet, no `--new`, and no registration of patterns outside the core.
+- `pattern_worth` is a `reader` rule; it has no function and no exact value.
