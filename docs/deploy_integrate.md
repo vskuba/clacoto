@@ -24,6 +24,19 @@ packages) do not belong here: this repository is public.
 
 ## 1. One runtime environment
 
+The five rules; the sections below explain them.
+
+1. **One runtime environment per machine.** It holds the core, every extension, the dashboard and
+   the services, with one version of each package.
+2. **Every release is installed into a new directory.** After its check passes, the `current`
+   pointer switches to it; the previous one stays for the rollback (§ 3, § 7).
+3. **Only the release or update command changes it.** Hooks, services and agent cards only use
+   it (§ 2).
+4. **Hooks and services run from it and from nothing else.** They never look into a project's
+   `.venv` (§ 4).
+5. **Development is separate.** Cards and tests work in their own environments and never touch
+   the runtime one (§ 8).
+
 ```
  branch ──► land ──► release command ──► venvs/<stamp>  (new, checked)
  (own .venv)  § 10         § 6                 │ switch
@@ -51,6 +64,8 @@ switch, the restart of services and the way back (§ 6–7) are part of the rele
 
 * **A worktree or a checkout.** Unlanded code must not install, sync, convert or repair it, not
   even when its hooks are started with the real home directory.
+* **A hook, a service or an agent card.** They use the environment; when it is missing or stale
+  they say so and name the command.
 * **Tests.** They get a temporary home (`testing_rules.md`).
 * **A hand-typed `pip install`.** It changes one package and none of its pins, and no record
   remembers it.
@@ -75,8 +90,8 @@ new, its dependencies are old, and the version number looks right.
 * **One build at a time**, under an operating-system file lock: it disappears together with the
   process that held it. A file with a process number inside does not, and one killed installer
   then blocks everybody.
-* **A hook never waits for a build.** It waits two seconds at most and runs on the present
-  environment while the build goes on in the background.
+* **A hook neither builds nor waits.** It runs on the present environment; a build belongs to the
+  release or update command.
 * **A build becomes `current` only after its check passed.** A failed build changes nothing
   except the log and one line with the command that repairs it.
 * **An older plugin copy never replaces a newer environment.** Sessions opened before an update
@@ -85,7 +100,8 @@ new, its dependencies are old, and the version number looks right.
 
 ## 4. Which interpreter runs what
 
-Everything outside a project runs on `venv/bin/python` of the runtime environment. The user's
+Hooks, services, the board and the status line run on `venv/bin/python` of the runtime
+environment, also when the session is open inside a project with its own `.venv`. The user's
 own answer (`python` in the plugin settings, `CLAUDE_PLUGIN_OPTION_PYTHON`) outranks it; bare
 `python3` is the last resort while there is no environment yet, and only for the launcher, which
 needs the standard library alone.
@@ -187,6 +203,7 @@ commit that closes the gap.
 | one runtime environment (§ 1) | **two**: the plugin's, and a second one that the session extension keeps for its services and the dashboard |
 | a worktree never writes to it (§ 2) | **not enforced**: a worktree's hooks started with the real home can sync the environment |
 | versioned environments and the switch (§ 3) | **not landed**: one `venv` is changed in place, the lock is a file with a process number |
+| only the release or update command builds (§ 2–3) | **not yet**: the session-start hook builds the environment in the background |
 | hooks run on the runtime environment (§ 4) | **partly**: `hooks/hook.sh` tries the `.venv` of the current project first |
 | the release list (§ 5) | **missing**: every repository has its own lock, nothing compares them |
 | real floors (§ 5) | **partly**: some extensions still declare `clacoto>=0.1.0` |

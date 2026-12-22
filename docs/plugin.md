@@ -59,8 +59,8 @@ must not block code writing where nobody called it — there only a hint at the 
 Want the gates in all folders — that is the plugin's `everywhere` userConfig answer (a checkbox
 at installation; a stale equivalent — a string in `~/.claude/settings.json`:
 `"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`). What to run the hooks with — the `python`
-userConfig (a stale equivalent — `CLACOTO_PLUGIN_PYTHON`); without an answer the order is the same:
-`CLACOTO_PYTHON` → the project's `.venv` → the plugin's venv → python3.
+userConfig (a stale equivalent — `CLACOTO_PLUGIN_PYTHON`); without an answer —
+[`deploy_integrate.md`](deploy_integrate.md) § 4.
 
 `hooks/hooks.json` is generated from the same `PROJECT_SETUP_HOOKS` table as the setup's
 writing (`python3 -m claude_plugin.claude_plugin_hooks` after editing the table; a test
