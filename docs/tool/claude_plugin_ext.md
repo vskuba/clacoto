@@ -1,116 +1,112 @@
-# Claude plugin extension points — how a harness is mixed into Clacoto
+# Plugin extensions — find harness modules by name on `sys.path`
 
-> Clacoto knows nothing about any concrete harness: it finds `claude_session_ext_*` and
-> `claude_hook_ext_*` modules by name on `sys.path` and calls their documented functions.
-> No registry, no config and no environment variables — an extension lies a floor on the
-> `sys.path` of the launching process. No module, a failed import or a throwing function
-> falls back to neutral behavior.
+> Clacoto knows no concrete harness. It walks the import floors for modules named
+> `claude_session_ext_*` and `claude_hook_ext_*`, calls their documented functions, and
+> falls back to a neutral default when none answers. There is no registry and no setting.
 
-Search: claude plugin extension points, session and hook extension modules, sys.path extension floors, extension point fallbacks, plugin extension tests
+Search: plugin extension points, session extension modules, hook extension modules, sys.path extension discovery
 
-## 1. What it is built from
+## 1. Purpose
 
-| Module | What it does |
-|--------|-----------|
-| `scripts/claude_plugin/claude_plugin_ext.py` | walking `sys.path` by prefix (a directory floor is listed once and filtered, not a full `pkgutil.iter_modules`), memoized for `CLAUDE_PLUGIN_EXT_TTL` while `sys.path` is unchanged; the calls `claude_plugin_ext_call` / `_first` / `_any` / `_merge` |
-| `hooks/` and `scripts/` of a clacoto-dependent plugin | that plugin's extension floors: this is where `claude_session_ext_*` goes (panels: subagents, calibration, badges, captions) and `claude_hook_ext_*` (hooks: unpinning cards, "is the session asleep"); an example — `clacoto-dsh` in its own repository |
-
-The floors are the responsibility of the launcher: a plugin launcher decides for itself which extensions its processes will see. Bare Clacoto has no extensions — and all the points below answer neutrally.
-
-The found list is memoized for a few seconds (`CLAUDE_PLUGIN_EXT_TTL`) keyed by the `sys.path`
-snapshot: adding a floor is seen at once, a module appearing on a floor already on the path —
-within the TTL. A long-lived panel thus walks the floors once per table build, not once per
-extension call (a big floor like `/tmp` made the per-call walk cost seconds of CPU).
+`scripts/claude_plugin/claude_plugin_ext.py` is the discovery and call plumbing for
+harness extensions. A session extension contributes panels, tables, calibration and
+badges; a hook extension contributes pause, awaiting, journal, scratch and usage-signal
+answers. The module finds extension modules by name prefix on `sys.path`, imports them,
+and provides safe calls (`claude_plugin_ext_call`, `claude_plugin_ext_first`,
+`claude_plugin_ext_any`, `claude_plugin_ext_merge`) whose failures are swallowed.
+A plugin launcher decides which floors its processes see; bare Clacoto has none and every
+point answers neutrally.
 
 ## 2. Commands
 
-
-The first command prints the modules discovered on `sys.path`; the second is where an extension's
-tests live, in the plugin's own repository.
-
-## 3. The `claude_session_ext_*` family — session panels
-
-The session panel that calls these functions graduated into the session extension plugin
-(`docs/rule/ecosystem.md`); the base walker stays as the discovery plumbing, and the plugin
-calls it (or its own `agents` entry-point seam) for the six functions below.
-
-| Function | contract | Without an extension |
-|---------|----------|----------------|
-| `agents_working() -> list` | background work per session: `[{owner, motor, queued, name/session/title/question}]`; `owner` — `card:<id>` or a human's key; `None` in the answer — the host is unavailable, the "background" column is not shown at all | the "background" column is empty |
-| `calibrate(session_id) -> dict` | a `rate_limits` snapshot of this account (window, reset hours) for the window column | `window_pct` — `None`, without exact calibration |
-| `savings_weights() -> dict` | a delta to the basket's base weights (the session plugin's token weights) | only the base weights |
-| `harness_label() -> str` | the caption of your background in the "background" column | "background" |
-| `agent_badge(agent) -> str` | a work badge in the table row | a gray plate with the motor's number/letter, "waiting for an answer" — an orange `?` on top of the plate |
-| `agent_tip(agent) -> str` | a hover tip, HTML | `<html><b>N</b> · …` blindly |
-
-An `agent_tip` implementation shortens its lines with the panel's public helper
-`claude_session_switch_short(text, limit)` (whitespace collapsed, at most `limit` characters,
-the cut tail marked with `…`; the old private name `_claude_session_switch_short` stays as an
-alias). The name is public on purpose: an extension must not reach for a private one (§5).
-The helper travelled with the session machinery into its plugin — the import address changed
-with the move, the name did not (`docs/reference/api_names.md`).
-
-### 3.1 `table_columns` — extra table columns (declared, not implemented yet)
-
-| Function | contract | Without a contribution |
-|---------|----------|----------------|
-| `table_columns() -> list` | extra columns for the session table, in order; each a descriptor `{'key': str, 'title': str, 'width': int, 'align': 'left'\|'right', 'render': callable(row) -> str, 'tip': callable(row) -> str (optional), 'order': float}` | only the built-in columns |
-
-`render` returns one line (ANSI colors and OSC-8 links allowed); `tip` — the HTML hover over
-the column's cells; `order` places the column among the built-ins (the `tools` column included).
-Failure-soft as everywhere: a contributor that throws contributes nothing; the table never breaks.
-
-**Migration.** No base code walks `table_columns` — the seam belongs to the session plugin
-the session machinery graduated into. Column contributions are discovered through the
-plugin's **own entry-point group `clacoto_session_columns`** (the standard entry-point
-mechanism of `docs/rule/extension_contract.md` §2): each entry point resolves to a `table_columns` callable,
-and the plugin's table builder merges the returned descriptors after the built-ins,
-version-checked via the registration `contract` field. This **replaces the base
-`claude_plugin_ext` walker for columns**: the six functions above keep the name-based walker
-(the plugin calls it, with its own `agents` entry-point seam beside it); a column contributor
-registers an entry point in `clacoto_session_columns`, not a `claude_session_ext_*` function.
-The base names no extension — the group belongs to the session plugin, and the base walker
-never learns it.
-
-## 4. The `claude_hook_ext_*` family — hooks
-
-| Function | contract | Without an extension |
-|---------|----------|----------------|
-| `pause(session_id) -> list` | unpin background work that the session waits an answer from (a `g =` pause); return the names of the unpinned — they will land in the model's `additionalContext` | "nothing to unpin", the pause only sets a mark |
-| `awaiting(session_id) -> bool` | a Stop gate: the session waits background under a live waiter — the turn can be released, the waiter will wake it | the turn is held on its own grounds (goal, plan, wakeup) |
-| `journal(session_id) -> str` | the session's journal file, when the hook input did not bring `transcript_path` (the path bridge does not give it); `claude_hook_transcript_rows` knows how to read it, `.jsonl.zstd` included | "no history today": the gates that look at edits stay silent |
-
-## 5. Rules for an extension
-
-* Do not throw outward: the caller catches everything, but falling — is not the contract. A hook is a process for
-  a second; do not slow the panel with an expensive call.
-* Do not pull from the clacoto layer anything except the public constants and functions listed
-  in the contract. The reverse direction is allowed: an extension may import clacoto.
-* The module name — with the family prefix and the harness name: `claude_session_ext_<name>`. There may be several
-  modules of one family: list results are concatenated, badges — the
-  first non-empty is taken, `awaiting` — "at least one true".
-* Panel tests (they live with the session plugin) silence discovery
-  (`monkeypatch.setattr(<mod>.claude_plugin_ext,
-  'claude_plugin_ext_modules', lambda prefix='': [])`): otherwise the plugin floor from `conftest`
-  will mix its answers into bare Clacoto's tests. Your extension tests live with the plugin.
-
 ```bash
-PYTHONPATH=. python3 -m claude_plugin.claude_plugin_ext            # what was found on sys.path
-pytest <plugin-directory> -q                   # extension tests — in the plugin's repository
+PYTHONPATH=src:scripts:. python3 -m claude_plugin.claude_plugin_ext
+PYTHONPATH=src:scripts:. python3 -m pytest scripts/claude_plugin/claude_plugin_ext_test.py
 ```
-## 6. Known problems
 
-1. **A module is not discovered** — no floor with its name is on `sys.path`, or the module name
-   does not start with `claude_session_ext_` or `claude_hook_ext_`. Run the discovery command
-   above and check the launcher's `PYTHONPATH`.
-2. **A function throws or returns the wrong shape** — the caller catches everything and falls
-   back to neutral behavior; fix the extension, not the base. The extension's own tests belong in
-   the plugin repository.
-3. **A new floor is seen late** — the walk is memoized per `sys.path` snapshot: adding a floor is
-   seen at once, while a module appearing on a floor already on the path waits for
-   `CLAUDE_PLUGIN_EXT_TTL`.
+The first command prints every visible extension module and its file; an empty list means
+the neutral default everywhere.
+
+## 3. How it works
+
+### 3.1 Discovery and the memo
+
+`claude_plugin_ext_modules(prefix=CLAUDE_PLUGIN_EXT_SESSION)` returns the importable
+`prefix*` modules in alphabetical name order. `CLAUDE_PLUGIN_EXT_SESSION` is
+`claude_session_ext_`; `CLAUDE_PLUGIN_EXT_HOOK` is `claude_hook_ext_`. A directory floor
+is listed once and filtered by prefix, not walked with `pkgutil.iter_modules`; a package
+is a directory with an `__init__` file of any importable suffix (the package import may
+still fail and be skipped). Names starting with `__` and names ending in `_test` are
+skipped. A module that fails to import is skipped: an extension must not knock down the
+caller.
+
+The result is memoized in `_CLAUDE_PLUGIN_EXT_CACHE` for `CLAUDE_PLUGIN_EXT_TTL` (5.0
+seconds), per prefix and invalidated when the `sys.path` tuple changes. A new floor is
+seen at once; a module appearing on an existing floor is seen within the TTL.
+
+### 3.2 The two families
+
+The `claude_session_ext_*` family has six functions. Module names are the family prefix
+plus the harness name:
+
+| Function | Contract | Without an extension |
+|----------|----------|----------------------|
+| `agents_working()` | background work per owner, `{owner: [card, ...]}`; a card carries `motor`, `question`, `name`, `session`, `title` and `queued`; `None` means the host is unavailable and the panel uses its cache | the background column is empty |
+| `calibrate(session_id)` | the account's subscription-window price calibration (`five_hour`/`seven_day` with `per_pct`, `used_pct`, `units`) | `window_pct` is `None` |
+| `savings_weights()` | extra weights for the token basket | only the base weights |
+| `harness_label()` | caption of the background column | `bg` |
+| `agent_badge(agent)` | colored work badge | a gray plate with the motor's number or first letter, plus an orange `?` for a question |
+| `agent_tip(agent)` | HTML hover tip | a neutral caption with the motor/name and optional question |
+
+The session panel calls these functions through the base walker or its own `agents`
+entry-point seam; the base walker remains the discovery plumbing
+([`ecosystem.md`](../rule/ecosystem.md)).
+
+The session plugin also exports the public helper `claude_session_switch_short(text, limit)`,
+which collapses whitespace, cuts at the limit and marks the tail with `…`. The old private
+name `_claude_session_switch_short` stays as an alias there; the import address changed with
+the move, the name did not ([`api_names.md`](../reference/api_names.md)).
+
+The `claude_hook_ext_*` family has `pause(session_id)` (detach background work the session
+waits for and return the names), `awaiting(session_id)` (whether a live waiter holds the
+turn), `journal(session_id)` (the journal path when `transcript_path` is absent),
+`temp_scratch(session_id)` (the session's own scratch roots for the shared-temp gate), and
+`usage_signals()` (retro signals for the tool-decisions report). Without an extension,
+`pause` has nothing to detach, `awaiting` is false, `journal` is empty, `temp_scratch`
+returns no roots and `usage_signals` contributes nothing.
+
+For several modules of one family, list results are concatenated,
+`claude_plugin_ext_first` takes the first non-empty value, `claude_plugin_ext_any` is true
+when at least one answers truthy, and `claude_plugin_ext_merge` combines dicts with later
+module names overwriting earlier keys. A module missing the function is skipped; a function
+that throws contributes nothing.
+
+### 3.3 Column contributions
+
+No base code calls `table_columns`. The session plugin owns the column seam through the
+`clacoto_session_columns` entry-point group (the standard entry-point mechanism of
+[`extension_contract.md`](../rule/extension_contract.md) §2): an entry point resolves to a
+`table_columns` callable, a list of descriptors or a registration dict with `contract` and
+`columns` (the contract version is checked); the plugin's table builder normalizes and
+merges the descriptors after the built-ins. A
+descriptor carries `key`, `title`, `width`, `align`, `render`, optional `tip` and `order`;
+the first contribution of a key wins. The session plugin also keeps the old
+`claude_session_ext_*` `table_columns()` walker as a fallback, and an entry-point key wins
+over a duplicate from the walker. The base walker does not know the entry-point group.
+
+## 4. Known problems
+
+- Discovery is by module name, not by a declared capability; a typo in the prefix makes an
+  extension invisible.
+- A function that throws is silently skipped; debugging requires the module-level test or
+  a direct call.
+- Tests that need a neutral environment must monkeypatch
+  `claude_plugin_ext_modules` to return an empty list, otherwise the plugin floor on
+  `conftest` can mix answers into bare Clacoto tests.
+- An extension may import Clacoto's public names; do not import private clacoto names. A
+  hook is a short-lived process, so an extension must stay cheap.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4b566a41
+page          d1eb3b36
 claude_plugin_ext 664e8636  unverified
 -->

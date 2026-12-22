@@ -2,6 +2,7 @@
 
 Search: creation hook Stop gate, project tool candidate ask, universal tool candidate ask,
 automatic project tool creation, universal automatic tool creation, tool-new nudge hook.
+Documentation: claude_hook_gate_loop
 
 The work is `tool_loop_creation_nudge` (settings-driven, failure-soft); this module is the thin
 hook floor and the `HOOK` card. It blocks the stop with a short yes / later / never question, or

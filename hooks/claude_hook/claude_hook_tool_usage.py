@@ -15,6 +15,7 @@ here is only the ask, and the fallback the core refuses it to: record here, the 
         | PYTHONPATH=. python3 hooks/claude_hook/claude_hook_tool_usage.py
 
 Search: journal a bash tool run, record a tool from a command line, tool_usage hook event
+Documentation: claude_hook_side_hooks
 """
 
 HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 400}

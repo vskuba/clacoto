@@ -16,6 +16,7 @@ setup; `claude_plugin_launcher` does not count them as a registration, so the pl
 runs the checks in their place.
 
 Search: retired group dispatcher notice, stale settings json group entry, group route moved to core
+Documentation: claude_hook_plumbing
 
     PYTHONPATH=src:. python3 hooks/claude_hook/claude_hook_dispatch.py pre-bash   # the notice
 """

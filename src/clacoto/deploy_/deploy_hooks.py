@@ -127,7 +127,7 @@ DEPLOY_HOOKS_HANG = 2.0
 # slowdown — the ruler is too loose to be a check.
 DEPLOY_HOOKS_LOOSE = 5.0
 
-# The exit codes a hook may answer with, and the one a block answers with (`tool/claude_hook.md`).
+# The exit codes a hook may answer with, and the one a block answers with (`tool/claude_hook_protocol.md`).
 DEPLOY_HOOKS_CODES = (0, 2)
 DEPLOY_HOOKS_BLOCK = 2
 DEPLOY_HOOKS_TRACEBACK = 'Traceback (most recent call last)'

@@ -1,73 +1,92 @@
-# The stray-file gate — temp output belongs in /tmp
+# Stray-file gate — temp output belongs in /tmp, not the project root
 
-> It works as a Claude Code hook, shared across all projects, on three events of one
-> session: `PreToolUse` Bash (cancel a stray write once), `UserPromptSubmit` (take the
-> baseline of untracked files at the first prompt), `Stop` (a one-time reminder about new
-> untracked files). The valve for the whole gate: `CLAUDE_GATE_STRAY_FILE_PASS=1` — in the
-> environment, or prefixed on the Bash command itself (`tool/claude_hook_gate.md`).
+> The gate parses a `Bash` command for output targets and cancels the first write that
+> would leave an untracked file in a git work tree. At the first prompt it takes an
+> untracked-file baseline, and at `Stop` it gives one reminder about new files.
 
-## 1. Why a gate when the rule is written down
+Search: stray file gate, temp output in project, output target parser, untracked file reminder
 
-The owner's rule "temp files always go to /tmp" stood in the instructions, and still a
-session root collected `it.txt` (`python -X importtime … 2> it.txt`), `err`, `err2`,
-`err.txt`, a PNG probe screenshot — and `tool_`: an agent ran `import tool_` in **bash**,
-and ImageMagick's `import` grabbed the screen into a file of that name. A reminder that
-depends on the memory of the one it is addressed to does not work by design. Hence the
-gate: it does not ask to remember, it stands in the path.
+## 1. Purpose
 
-## 2. It cancels once, does not hold
+`hooks/claude_hook/gate/claude_hook_gate_stray_file.py` makes the "temp files always go
+to /tmp" rule stand in the path. The command is parsed for redirects, `tee`, tool output
+flags and the ImageMagick `import` screen grabber. A target that would appear untracked and
+not ignored in a git work tree is cancelled once. A session root can collect `it.txt` from
+`python -X importtime … 2> it.txt`, `err`, `err2`, `err.txt` or a PNG screenshot; a shell
+`import tool_` can let ImageMagick's `import` grab the screen into a file of that name. The
+`Stop` half reminds the agent about new untracked files that appeared during the session.
 
-     first attempt  → cancel + where the output belongs instead
-     second attempt → let through
-
-The memory key is the resolved target path; the memory lives a day outside the projects
-(`~/.cache/claude_hook_gate_stray_file_seen.json`, the place is chosen by `claude_hook_gate_spot`).
-A target that turned exempt (tracked, ignored, moved to /tmp) closes its episode: a later
-stray write of the same name is cancelled again.
-
-## 3. What it parses
-
-The command is tokenized (`shlex` with punctuation characters — quotes honoured), cut into
-simple commands by the shell separators, and `cd`/`pushd` segments move the effective
-directory: `cd sub && cmd > f` writes `sub/f`. A `cd` argument expands `~` and environment
-variables (with the hook's own environment); when the target stays dynamic — `cd $(…)`,
-an unset `$VAR`, a variable set inside the same command — the effective directory cannot
-be known, and relative targets after it are not judged. Output targets:
-
-- redirects `>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file`;
-- `tee [-a] FILE`;
-- the output flags of a small evidence-based list: `curl -o/--output`, `wget -O/--output-document`,
-  `pandoc -o/--output`, `gs -o/-sOutputFile=`, `script FILE`;
-- for `convert`/`magick`/`ffmpeg` — the last argument (their output convention).
-
-Heredoc bodies are skipped whole; a here-string word is data; an input redirect word is not
-an argument. An unclosed quote — the gate stays silent (a silent gate is better than broken work).
-
-Exempt: `/dev/*`, `/tmp/**`, `$TMPDIR/**`, process substitution, fd duplicates (`2>&1`),
-dynamic targets, doc placeholders (`<file>`, `{file}` — before tokenization, so their angle
-brackets never split into redirect operators), anything outside a git work tree, tracked
-files (`git ls-files`), ignored files (`git check-ignore`), and the layer's artifact dirs
-(`CLACOTO_ARTIFACT_DIRS` — `.clacoto/report/` and the legacy twin).
-
-## 4. The `import` rule
-
-A bash command whose first word (after env assignments and `cd … &&`) is `import`, while
-ImageMagick's `import` is on PATH — cancelled once: in bash `import` is the screen grabber,
-for Python use `python -c 'import …'`. The check is evidence-based: `import -version` must
-name ImageMagick; a foreign `import` is not ours to explain.
-
-## 5. The Stop backstop
-
-Only inside git repos, silent when nothing new. The baseline is the untracked set
-(`git status --porcelain -z --untracked-files=normal`) at the first prompt, kept in the gate
-spot dir under the session id. New untracked + not ignored files — a reminder naming them:
-delete, move to /tmp, or add to .gitignore if they are legit. A new untracked *directory* is
-expanded into its files, so the artifact filter sees the real paths. One reminder per
-episode (`stop_hook_active` and the nit budget both release the turn). No baseline (the hook
-arrived mid-session) — take one and stay silent: holding what was not seen is a false stop.
-
-## How to check
+## 2. Commands
 
 ```bash
-python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_stray_file_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_stray_file_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"echo hi > out.txt"},"cwd":"."}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_stray_file.py
 ```
+
+The hook card is `PreToolUse`, matcher `Bash`, budget 100 ms, valve
+`CLAUDE_GATE_STRAY_FILE_PASS`. The dispatcher also runs this function on
+`UserPromptSubmit` and `Stop`.
+
+## 3. How it works
+
+### 3.1 Output targets
+
+The command is cut into simple commands with `shlex` punctuation characters; heredoc
+bodies and here-strings are skipped, and an unclosed quote makes the gate silent. A
+`cd`/`pushd` segment moves the effective directory; an unresolvable `cd` makes relative
+targets after it exempt. `~` and environment variables expand from the hook environment.
+Recognised targets: redirects `>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file`; `tee [-a]
+FILE`; `curl -o/--output`, `wget -O/--output-document`, `pandoc -o/--output`,
+`gs -o/-sOutputFile=`, `script FILE`; and the last argument of `convert`, `magick` and
+`ffmpeg`. A quoted redirect is text, not an operator.
+
+Exempt: `/dev/*`, `/tmp/**`, `$TMPDIR/**`, process substitution, fd duplicates (`2>&1`),
+dynamic targets, placeholders such as `<file>` and `{file}`, anything outside a git work
+tree, tracked files, ignored files (`git check-ignore`), and the artifact dirs
+(`.clacoto/report/` and its legacy twin). `cd sub && cmd > f` writes `sub/f`, because the
+effective directory moves with the `cd`. `import` as the first word of a bash command, when `import -version` names
+ImageMagick, is cancelled with the Python hint; a foreign `import` is not.
+
+### 3.2 Cancel once
+
+The memory key is the resolved target path, stored through `claude_hook_gate_spot` at
+`~/.cache/claude_hook_gate_stray_file_seen.json` for a day. The first attempt records the key and refuses; the second identical attempt passes.
+A target that became exempt (tracked, ignored, moved to `/tmp`) closes its episode, so a
+later stray write of that name is cancelled again. The scratch suggestion uses
+`CLAUDE_SESSION_SCRATCH_DIR` when set, otherwise `/tmp`.
+
+The refusal starts:
+
+`Cancelled by the stray-file gate — one time only: the command writes temp output`
+
+`into a git work tree, where it litters the project root. Temp files belong in /tmp.`
+
+It lists each target as `<target>  →  use <scratch>/<name> instead`, or explains the
+`import` screen grabber. It ends with the retry note and the valve sentence
+`The valve for an extreme case: CLAUDE_GATE_STRAY_FILE_PASS=1 — in the session environment, or prefixed on the command itself.`
+
+### 3.3 The Stop backstop
+
+Only inside a git repo. `UserPromptSubmit` stores the untracked set
+(`git status --porcelain -z --untracked-files=normal`) under the session id. At `Stop`,
+new untracked and not ignored files are compared with that baseline; a new untracked
+directory is expanded into its files, and artifact paths are filtered. The reminder lists
+up to 20 files (`CLAUDE_HOOK_GATE_STRAY_FILE_LIST`), then `… and N more`, and says the
+files belong in `/tmp` or should be committed or ignored. One reminder per episode;
+`stop_hook_active` and the nit budget release the turn. No baseline takes one and stays
+silent.
+
+The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+
+## 4. Known problems
+
+- The parser sees command text; a target written by a script, a program or a dynamic
+  variable is invisible.
+- A `cd` the gate cannot resolve exempts relative targets after it by design.
+- The `import` check depends on the PATH's `import` answering `-version` with ImageMagick.
+- The reminder is a `Stop` block, not a hard hold; the next stop is released.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0e750ef2
+claude_hook_gate_stray_file cb84e401  unverified
+-->

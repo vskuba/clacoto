@@ -29,6 +29,7 @@ stands, a full path included; a gate compares the name with `word.rsplit('/', 1)
 *where* its target lies, not by how the target is spelled.
 
 Search: command argv words segments program, shell separators tokenize quotes, gate parse command text
+Documentation: claude_hook_plumbing
 """
 import re
 

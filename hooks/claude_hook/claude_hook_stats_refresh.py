@@ -12,6 +12,7 @@ the hook. A `record` in the dispatcher's table: it speaks nothing and is never s
       | PYTHONPATH=src:. python3 hooks/claude_hook/claude_hook_stats_refresh.py
 
 Search: stats report self refresh on prompt, cheap record check detached refresh spawn
+Documentation: claude_hook_side_hooks
 """
 
 HOOK = {'event': 'UserPromptSubmit', 'matcher': '', 'kind': 'show', 'budget_ms': 100}

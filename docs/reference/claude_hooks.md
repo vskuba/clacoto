@@ -5,14 +5,18 @@
 > in full; the checks they call (`tool_instead`, `deploy_precheck`,
 > `frontend_check`) are described at their own modules.
 
+Search: list of hook gates, which gates hold a write or a deploy, where hooks are wired, gates under another harness
+
+## 1. The gates
+
 Two contract pages stand above the gates themselves: [`rule/pattern_hook.md`](../rule/pattern_hook.md) —
 the shape of the hook **module**, one function `<stem>(event) -> dict` plus the `HOOK` card, checked
 by `code_lint` (profile `hook`) and run live by the `hooks` line of `deploy_precheck`; read it before
-moving a hook to that shape — and [`tool/claude_hook.md`](../tool/claude_hook.md) — the hook contract: stdin JSON,
+moving a hook to that shape — and [`tool/claude_hook_protocol.md`](../tool/claude_hook_protocol.md) — the hook contract: stdin JSON,
 the decision by return code, input parsing and the transcript tail.
 
 The gate table below is generated from `hooks/claude_hook/gate/` and the hook registry —
-regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`../../docs_blocks.md`](../tool/docs_blocks.md)):
+regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`docs_blocks.md`](../tool/docs_blocks.md)):
 
 <!-- generated:hook-gates -->
 | Gate | Answers for | About |
@@ -22,8 +26,8 @@ regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`../../doc
 | [`claude_hook_gate_deploy.py`](../tool/claude_hook_gate_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let it through with failed checks. |
 | [`claude_hook_gate_find_first.py`](../tool/claude_hook_gate_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" gate: code is not written and prod is not visited until the session asked the search. |
 | [`claude_hook_gate_loop.py`](../tool/claude_hook_gate_loop.md) | — | Stop hook: offer matured tool candidates at a turn end, at most hourly. |
-| `claude_hook_gate_outcome.py` | — | The search-memory confirmation gate on Stop: an unconfirmed outcome draft holds the turn once, |
-| `claude_hook_gate_retro_out.py` | — | PreToolUse OUT hook: append the one retro contract to a configured subagent channel. |
+| [`claude_hook_gate_outcome.py`](../tool/claude_hook_gate_outcome.md) | — | The search-memory confirmation gate on Stop: an unconfirmed outcome draft holds the turn once, |
+| [`claude_hook_gate_retro_out.py`](../tool/claude_hook_gate_retro_out.md) | — | PreToolUse OUT hook: append the one retro contract to a configured subagent channel. |
 | [`claude_hook_gate_shared_tmp.py`](../tool/claude_hook_gate_shared_tmp.md) | `Bash` | The gate before deleting from the shared temp roots: `rm -rf /tmp/...` that sweeps other sessions' live roots is refused, and the session's own scratch is shown. |
 | [`claude_hook_gate_stray_file.py`](../tool/claude_hook_gate_stray_file.md) | `Bash` | The stray-file gate: temp output belongs in /tmp, not in the project root. |
 | [`claude_hook_gate_test_sandbox.py`](../tool/claude_hook_gate_test_sandbox.md) | `Bash` | The gate before a test run: a pytest command that does not go through the sandbox is held, and the right command is shown. |
@@ -35,26 +39,29 @@ Separately from the core live optional gates — one for accepting markup by fra
 with background subagents; their code and pages live in add-on plugins depending on clacoto
 (an example is `clacoto-dsh` in its own repository; the mechanism — `docs/tool/claude_plugin_ext.md`).
 
-## How they are hung
+## 2. Where they are wired
 
-The gates are written into `~/.claude/settings.json` — it is global, so they work in all
-projects at once. In `command` the path is written in full, and `python` — **system
-one**: the hook launches outside the project, and the specific project's `.venv` is unavailable to it.
+The plugin wires them itself: `hooks/hooks.json` names one launcher, `hooks/hook.sh`, once per event
+and matcher, with the event as its argument. Claude Code reads that file from the installed plugin
+copy, so nothing is written into `~/.claude/settings.json`. The launcher picks the interpreter and
+starts one dispatcher process, which runs every gate of the event and merges their answers
+([`guide/hook_dispatcher.md`](../guide/hook_dispatcher.md)).
 
-## Gates under another harness
+A session keeps the hooks of the plugin copy it was opened with. After an update run
+`/reload-plugins`, otherwise the old gates keep answering.
+
+## 3. Gates under another harness
 
 Gates are written once and do not know which harness they ended up in: tool names
 are compared case-insensitively, and the turn journal is found by `session_id` — the module closes
-the difference, `tool/claude_hook.md`, §5. If your harness does not read `~/.claude/settings.json`, its
-bridge must call the same commands at its own interception seams: without a bridge not a single
-gate works, and the silence looks like "nothing to nitpick". The matchers in `settings.json` therefore
-list the tool names in both cases.
+the difference, `tool/claude_hook_protocol.md`, §3.5. A harness that does not read `hooks/hooks.json` needs a
+bridge that calls the same launcher at its own interception seams: without a bridge not a single
+gate works, and the silence looks like "nothing to nitpick".
 
-## ⚠⚠ A gate executes from the checkout whose path is written into settings.json
+## 4. ⚠ Editing a gate does not change live sessions
 
-…and the project's suite checks the submodule's copy at the pinned commit. Editing a gate
-without moving the pointer means live sessions already work the new way while the tests check
-the old: move the pointer together with the edit.
+The tests check the gate in the checkout; a live session runs the installed plugin copy. An edited
+gate reaches the machine only with a release.
 
 Which interpreter a hook runs on and how a new version reaches the machine —
 [`rule/deploy_env.md`](../rule/deploy_env.md) § 3 and [`guide/deploy_ship.md`](../guide/deploy_ship.md) § 3.

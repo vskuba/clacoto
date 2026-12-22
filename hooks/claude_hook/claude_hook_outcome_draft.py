@@ -1,6 +1,7 @@
 """Stop / UserPromptSubmit record hook — the cheap outcome-draft capture after a search.
 
 Search: outcome draft record hook, capture the search outcome on stop, the memory record check.
+Documentation: claude_hook_side_hooks
 
 The record half of the search memory (design §7, `docs/guide/search_memory.md`): on Stop (and on a new
 user prompt, which closes the open windows) it calls `outcome_draft_refresh` — incremental from a

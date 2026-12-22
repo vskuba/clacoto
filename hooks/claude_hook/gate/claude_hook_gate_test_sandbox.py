@@ -65,6 +65,7 @@ choose the sandbox shape. It is obliged to answer in seconds — otherwise it wi
 together with its use.
 
 Search: test sandbox gate pytest command, hold a pytest run outside the sandbox, show the wrapper command
+Documentation: claude_hook_gate_test_sandbox
 """
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 100,

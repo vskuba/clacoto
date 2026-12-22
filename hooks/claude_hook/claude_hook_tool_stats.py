@@ -18,6 +18,7 @@ Any failure inside — a silent exit 0: the hook has no right to drop the human'
 after the report the orchestrator appends the line "Original prompt: …" with the message text —
 that is its part, not the hook's. The prompt itself stays in the session history files.
 Search: tool stats by prompt, counts per tool report
+Documentation: claude_hook_side_hooks
 """
 import os
 import re

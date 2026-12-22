@@ -1,121 +1,102 @@
-# Creation hook — offer matured tools and create them directly
+# Creation hook — offer matured tools at a turn end
 
-> The Stop gate that offers matured CREATE and IMPROVE decisions at a turn end, at most hourly.
-> `loop.create_mode` chooses whether a project candidate asks the user or tells the agent to
-> create/improve it directly (the default is `auto`); `loop.universal_create_mode` does the same
-> for a universal (layer) candidate in maintainer mode (default `ask`).
+> A `Stop` gate that offers matured CREATE and IMPROVE candidates at a turn end, never
+> mid-task. It asks the human or tells the agent to create the tool directly, depending on
+> the project and universal mode settings.
 
-Search: creation hook, offer matured tools, ask or auto create, loop gate settings, loop throttling
+Search: creation hook, matured tool candidate, Stop gate tool offer, universal create mode, loop throttle
 
-## 1. What the gate offers
+## 1. Purpose
 
-The gate offers matured CREATE and IMPROVE decisions at a turn end, never mid-task. It reads
-them from the per-project background verdict, not from the full tool-decisions report: a detached
-worker computes the report outside the hook (see §4). The worker keeps only evidence that belongs
-to this project: journal events whose label
-is one of the project's labels or whose cwd is under the root, contributed signals whose project
-label is one of those labels, and decisions whose marks name this project (memory rows without a
-project mark stay). For a public user only project-scope candidates are offered. In maintainer
-mode (`loop.universal_checkout` names a valid checkout) a matured universal candidate is offered
-too, and its prompt names that checkout and asks the agent to work there on a new branch.
+`hooks/claude_hook/gate/claude_hook_gate_loop.py` is the thin Stop hook. The work is
+`tool_loop_creation_nudge` in `src/clacoto/tool_/tool_loop_creation.py`. It reads a
+per-project background verdict, picks the best matured candidate, and blocks the turn with
+a question or a direct create/improve instruction. It only offers: the agent follows the
+tool-new rules, and the human answers `yes`, `later` or `never`.
 
-The ready task comes from `tool_usage_decisions_task`; the hook only offers it, the agent follows
-its own tool-new rules. The Stop answer carries a short coloured `systemMessage` for the human:
-one header line (`Tool loop: improve <tool> ← "<need>"`), one line per distinct search text
-behind the signal (newest first; at most ten, then a dim `+N more`), each quoted like the search
-line with its best tool and percent (`  "base branch flag"  → deploy_precheck 82%`), then the
-answer line. It carries no dates, session counts or bare signal counts, and keeps every line
-within 120 columns. The agent-facing `reason` keeps the full task, nearest tools, evidence
-(including dates and sessions) and layer rules.
-The human lines reuse the search-show roles: label/query/number blue, action/tool/yes green,
-arrow orange, later yellow, never red, separators and field labels dim; a best-hit score is
-shown as a percent.
-A missing event, a broken report or a failed state write releases the turn rather than blocking it.
-
-## 2. Ask versus auto
-
-| Setting | Scope | Default | `ask` | `auto` |
-|---------|-------|---------|--------|--------|
-| `loop.create_mode` | Project candidate | `auto` | asks `yes / later / never`, prints the plugin-root `cct-loop-answer <id> yes\|later\|never` runner, and hands the task | tells the agent to create/improve the project tool directly (tool + test + lint + probe, commit in the project checkout), then report after |
-| `loop.universal_create_mode` | Universal (layer) candidate | `ask` | asks `yes / later / never`, prints the answer command, and names the checkout | tells the agent to create/improve the universal tool directly in the universal-tools checkout with the tool-new skill (tool + test + lint + probe, commit in that checkout), then report after |
-
-A CREATE decision that names its nearest existing tool and clears the found threshold is
-converted to IMPROVE of that tool, keeping its id; the prompt names the existing module and says
-not to create a separate tool. A generic query that merely matches some tool by tokens stays
-CREATE. The human answer CLI records `yes` (accept and print the task), `later` (snooze
-`loop.answer_later_days`, default 7) or `never` (suppress for good) and journals `loop.answer`.
-
-The two settings are independent: project auto never turns universal candidates into auto
-creation, and universal auto never changes project candidates. Both switches live in **Settings →
-Tools**; the universal switch is visible only in maintainer mode (`loop.universal_checkout` set).
-
-Universal auto never pushes or publishes. It commits to the maintainer checkout; publishing the
-public repository stays a manual step. Project creation follows the same tool pattern, test, lint
-and probe checks. The hook only offers, and the agent follows the tool-new rules.
-
-## 3. Throttle and maturity
-
-The gate is silent unless `loop.enabled` is true, the session is not synthetic, the current local
-time is outside `loop.quiet_hours`, `loop.ask_every` minutes have passed since the last prompt,
-and fewer than `loop.daily_max` prompts have been used that local day. Project candidates also
-need `loop.min_weight` and the create maturity thresholds (`loop.create_min_occurrences`,
-`loop.create_min_sessions`, `loop.create_min_days`); universal candidates use their own thresholds
-when set, otherwise they follow the create thresholds.
-
-The creation threshold is a whole number with a minimum of 3 and a default of 3. The dashboard
-rejects values below 3 and renders a number input with `min=3`. A value below 3 found in
-`settings.json` (for example after a manual edit) is clamped to 3 by the base when read, with a
-warning shown in the hook reason and in the settings row state.
-
-The state lives at `~/.cache/clacoto/usage/loop-asks.json` under a lock, keyed by session; it
-keeps the last prompt time, recent prompt stamps and the decision ids already offered.
-
-## 4. Background verdict and cache
-
-The Stop hook never builds the tool-decisions report. It answers from a small per-project JSON
-verdict under `~/.cache/clacoto/usage/loop-verdicts/`, so the hook stays inside its 200 ms budget
-even when the catalog and the report are cold. When the current verdict is missing, failed, or
-older than six hours, the hook starts a detached low-priority worker at most once per
-`loop.ask_every` minutes per project and releases the turn with the `verdict-being-computed`
-reason. A per-project lock lets only one worker run at a time; a lock older than 30 minutes, or
-one naming a dead pid, is taken over. The start stamp is written before the spawn, so an empty
-result or a crashed worker still waits out the interval before the next attempt.
-
-The worker stores matured candidates atomically with their computation timestamp, project,
-thresholds and mode metadata in `verdict-<root hash>.json`. The next Stop filters that list
-before offering: a candidate settled in `loop-asks.json` at or after the computation timestamp is
-dropped, and a CREATE candidate whose target file already exists is dropped. The stored verdict is
-not offered after six hours. The explicit synchronous path (`compute=True`) remains for the loop
-drill, so `tool_loop_drill_verdict` still computes and journals its line directly. The worker entry
-`python -m clacoto.tool_.tool_loop_worker` is self-contained; a common hook background worker
-can call the same verdict computation.
-
-## 5. Rakes
-
-1. **A hook that cannot compute must not hold the turn** — every failure path answers `{}`
-2. **The two modes are independent** — project auto does not auto-create/improve universal tools,
-   and universal auto does not auto-create/improve project tools
-3. **Universal auto never pushes or publishes** — it commits in the maintainer checkout; the
-   public repository is published by a human
-4. **The throttle state is per project session and outside the repository** — a temporary HOME
-   redirects it, and no project file changes on a prompt
-5. **A failed state write releases the turn** — a shout without memory would repeat forever
-6. **The hook only offers** — the agent follows the tool-new rules
-7. **The threshold floor is 3** — the dashboard refuses lower values; a lower stored value is
-   clamped to 3 with a warning
-8. **The Stop hook never computes the report** — it reads the ready verdict or starts one worker
-   per project interval and answers immediately
-9. **A stored verdict is re-checked before offering** — candidates decided or created since the
-   computation, and verdicts older than six hours, are never offered
-
-## 6. How to check
+## 2. Commands
 
 ```bash
-python -m pytest src/clacoto/tool_/tool_loop_creation_test.py tests/tool_loop_e2e_test.py -q
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_loop_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/tool_/tool_loop_creation_test.py tests/tool_loop_e2e_test.py -q
 ```
 
-Expect a direct project create instruction by default (`loop.create_mode=auto`); set
-`loop.create_mode=ask` to get the `yes / later / never` question. At a universal candidate expect
-the question unless `loop.universal_create_mode=auto`, which produces the direct universal
-instruction naming the checkout and saying it never pushes or publishes. Set
-`loop.create_min_occurrences=7` and verify six misses produce no hook while the seventh does.
+The hook card is `Stop`, empty matcher, budget 200 ms, valve `CLAUDE_GATE_LOOP_PASS`.
+The Stop row runs this check first, before its slower siblings.
+
+## 3. How it works
+
+### 3.1 What is offered
+
+The gate offers matured CREATE and IMPROVE decisions, never mid-task. It reads a small
+per-project JSON verdict from `~/.cache/clacoto/usage/loop-verdicts/`; the report is built
+by a detached low-priority worker, not in the hook. The worker keeps evidence belonging to
+this project: journal events by project label or cwd under the root, contributed signals
+with this project label, and decisions whose marks name the project or carry no project
+mark. A public user gets
+project-scope candidates only. In maintainer mode (`loop.universal_checkout` names a valid
+checkout) a matured universal candidate is also offered, naming that checkout and asking
+for work on a new branch. A CREATE that names its nearest tool and clears the found
+threshold is converted to IMPROVE of that tool, keeping its id.
+
+### 3.2 Ask or auto
+
+`loop.create_mode` controls a project candidate; default `auto`. `loop.universal_create_mode`
+controls a universal candidate; default `ask`. In `auto`, the gate tells the agent to
+create or improve directly with the tool-new skill (tool, test, lint, probe, commit) and
+report. In `ask`, it asks `yes / later / never` and prints the
+`cct-loop-answer <id> yes|later|never` runner. The two settings are independent. For universal tools, `auto` commits inside the maintainer checkout only; it does not push
+or publish, and publishing remains a manual step. The human answer CLI journals `loop.answer`, and `later` snoozes for
+`loop.answer_later_days` (default 7).
+
+### 3.3 Throttle and maturity
+
+The gate is silent when `stop_hook_active` is true, `loop.enabled` is false, there is no
+cwd, the session origin is synthetic, the configured quiet hours are active
+(`loop.quiet_hours`, checked by `config_retro_quiet_now`), fewer than `loop.ask_every`
+minutes (default 60) have passed,
+or `loop.daily_max` prompts (default 3) have been used today. Project candidates need
+`loop.min_weight` (default 1.0) and the create maturity thresholds:
+`loop.create_min_occurrences` (default 3, floor 3), `loop.create_min_sessions` (default 2)
+and `loop.create_min_days` (default 2). Universal candidates use their own thresholds when
+set, otherwise the create thresholds. A stored threshold below 3 is clamped to 3 with a
+warning in the hook reason and the settings row.
+
+The state lives at `~/.cache/clacoto/usage/loop-asks.json`, keyed by session, with a lock,
+the last prompt time, recent prompt stamps (50) and the offered decision ids. A failed
+state write releases the turn instead of repeating the prompt.
+
+### 3.4 The verdict worker and the human message
+
+When the stored verdict is missing, failed, or older than six hours, the gate asks the
+worker start guard, which spawns at most once per `loop.ask_every` minutes per project. A
+missing or stale verdict releases with the `verdict-being-computed` reason; a fresh failed
+verdict releases with `error`. A per-project lock allows one worker; a lock older than 30
+minutes or naming a dead pid is taken over. The start stamp is written before the spawn.
+The next Stop drops candidates settled or created since the computation and verdicts older
+than six hours. Every evaluation journals one `loop.verdict` line with the counts,
+thresholds, mode and suppression reason. The explicit synchronous path (`compute=True`)
+serves the loop drill, so `tool_loop_drill_verdict` computes and journals its line directly;
+the worker entry is `python -m clacoto.tool_.tool_loop_worker`. A hook background worker can
+call `tool_loop_verdict_compute` directly.
+
+The Stop answer has a coloured `systemMessage` for the human: one header
+`Tool loop: create|improve <tool> ← "<need>"`, one line per distinct search text (newest
+first when stamped, at most 10, then `+N more`), each with the best tool and percent when
+known, then the answer line. Lines stay within 120 columns and carry no dates or bare
+signal counts. The agent-facing `reason` keeps the full task, nearest tools, evidence and
+layer rules.
+
+## 4. Known problems
+
+- The hook never computes the report itself. A cold verdict means a released turn and a
+  background worker, not an immediate answer.
+- A failed verdict or state write releases the turn; silence is the failure mode.
+- The threshold floor is 3; the dashboard refuses lower values and the base clamps a
+  hand-edited value.
+- The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3320a1b0
+claude_hook_gate_loop 48c15176  unverified
+-->

@@ -8,7 +8,7 @@ Search: hook module shape, HOOK card keys, Claude Code hook rules, hook function
 
 The hook profile of `src/clacoto/code_/code_lint.py` judges this shape; the live `hooks` line of
 `deploy_precheck` checks the wiring. The protocol itself — stdin JSON, exit codes, the transcript
-tail — is `docs/tool/claude_hook.md`; the dispatcher and how to register a hook are on
+tail — is `docs/tool/claude_hook_protocol.md`; the dispatcher and how to register a hook are on
 [`docs/guide/hook_dispatcher.md`](../guide/hook_dispatcher.md); choosing `budget_ms` is on
 [`docs/rule/pattern_hook_budget.md`](pattern_hook_budget.md).
 

@@ -5,6 +5,7 @@ A pytest run in a checkout does not install the base distribution, so importlib 
 declarations from `pyproject.toml` and registers their rows for each test, matching production.
 
 Search: source checkout settings entry point plugin, register core settings rows in tests.
+Documentation: docs_blocks
 """
 import importlib
 import tomllib

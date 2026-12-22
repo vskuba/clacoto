@@ -32,6 +32,7 @@ an extension table; the extension's file stays the extension's own.
 
 Search: generate hooks.json, plugin hook commands of the table, one table two layouts,
 extension hooks.json from own table
+Documentation: claude_plugin_runtime
 """
 import json
 import sys

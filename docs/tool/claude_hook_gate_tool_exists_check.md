@@ -1,55 +1,80 @@
-# The code-writing gate — first look whether this is already in the common layer
+# Tool-exists gate — look in the common layer before writing a new tool
 
-> It works as a Claude Code hook on `Write`/`Edit`, shared across all projects. It sees the text
-> that is about to be written, looks for craft signs in it (`tool_instead`) and, if it
-> found any, **cancels the write once**, showing what already does this.
+> Before a code write, the gate runs the duplication search over the text about to be
+> written. When candidates exist it cancels the write once, shows them, and lets the
+> second attempt pass.
 
-Search: code writing gate, duplicate check before writing, tool instead checkpoint, layer already has a tool
+Search: tool exists gate, layer candidates before write, one-time write cancel, duplication checkpoint
 
-## 1. Why a gate when there is search
+## 1. Purpose
 
-Search by intention has existed long, stands as the first rule in `CLAUDE.md` and works
-for a second and a half. Still, in one session five own wrappers were written over ready
-ones — each was found by search as the first line. The rule did not work not because
-it is unclear, but because **calling the search must be remembered**, and the one writing code is busy
-with something else at that moment. Hence the gate: it does not ask to remember, it stands in the path.
+`hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py` makes the agent look at
+the common layer before adding a tool or wrapper. It sees the code about to be written,
+asks `tool_instead` for candidates, and if there are any, cancels the write once with the
+candidate list. It does not decide whether the code is duplication; the human or the agent
+decides. The second write to the same file passes.
 
-## 2. It cancels once, does not hold
-
-     first attempt  → cancel + the list of candidates
-     second attempt → let through
-
-A gate that always cancels is a gate that will be removed: one does have to write. Its task is
-not to forbid one's own, but not to let it be written **without looking**. Looked and decided it is not
-the one (half of the "not the ones" turn out to be the ones — but not all) — write.
-The memory of what was shown lives a day and lies outside the projects (`~/.cache/claude_hook_gate_tool_exists_check_seen.json`);
-forgetting to write a nitpick inside the check itself — means standing to the death.
-
-## 3. What the gate does not do
-
-- **does not look at the common layer or at its own home** — there the signs are listed as a sign
-  list, and the gate would cancel its own repair (verified at a dear price: the very
-  first write of this file in the new place was cancelled by itself). Blindness to home is taken
-  from `__file__`, not as a string: wherever the gate is put, it must be blind to itself;
-- **does not look at prose** — `.md`, `.txt`, `.json`, `.html`: a sign in a documentation
-  text means nothing, and gives as much noise;
-- **does not decide whether it is duplication** — `tool_instead` gives **candidates**;
-  a person or an agent looks, the gate only ensures that they do look;
-- **at `Edit` it looks at the new piece**, not the whole file: a sign from existing code
-  would cancel an edit of any line in a file written long ago.
-
-## 4. Rakes
-
-1. **The memory's path is taken at call time, not declaration**: a file bound as an argument
-   cannot be substituted in a test, and the check would run into the owner's live memory
-2. **An episode closed — the memory is cleaned out** (`forget` at "no signs"): if the signs
-   return tomorrow — the gate will cancel once again, not stay silent by yesterday's memory
-3. **Under a foreign harness cancellation also works**: `PreToolUse` with code `2` quells the call
-   there and there; only the tool name differs — `write`/`edit` lowercase, caught by
-   `claude_hook_is_tool`, the search over the repository stays the same
-
-## 5. How to check
+## 2. Commands
 
 ```bash
-python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_exists_check_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_exists_check_test.py
+echo '{"tool_name":"Write","tool_input":{"file_path":"/project/a.py","content":"def x(): pass"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py
 ```
+
+The gate is wired for `PreToolUse` on
+`Write|Edit|MultiEdit|NotebookEdit`; its 100 ms budget and valve
+`CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` sit in the card.
+
+## 3. How it works
+
+### 3.1 What is looked at
+
+Only `.py`, `.sh`, `.sql` and `.js` files. Blind paths are those containing `scratchpad/`,
+`/.venv/`, `node_modules/` or `migrations/`, the layer's own `hooks/claude_hook/gate/`
+directory, and paths whose components include the layer submodule directories. For `Edit`
+the gate looks at `new_string` (or the new pieces of a `MultiEdit`), not the whole file;
+a mark from existing code would cancel any later edit. The text is passed to `tool_instead`,
+which returns candidates; the gate does not judge whether they are the right ones.
+
+### 3.2 Cancel once
+
+Per target path, the shown set sits in
+`~/.cache/claude_hook_gate_tool_exists_check_seen.json` (located through
+`claude_hook_gate_spot`) and expires after a day. One ask per file
+(`CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_ASKS`). If the text has no marks, the episode is
+forgotten, so a mark returning later cancels again. A blind path, a non-code suffix, an
+already shown file and a valve all pass silently. Tool names are compared
+case-insensitively, so a lowercase `write`/`edit` from a foreign harness still reaches the
+gate.
+
+The refusal starts:
+
+`The write is cancelled by the checkpoint of the common layer — one time only.`
+
+It then prints the candidates in the `tool_instead` format, followed by:
+
+`What to do: read the docstring of a fitting candidate in full (half of the`
+
+`"wrong ones" turn out to be the right ones) and either take it or repeat the write — the second`
+
+`attempt passes. Nothing fitting — ask in words:`
+
+and two commands, the project find command and the project exec of
+`clacoto.tool_.tool_find_steps`. The answer is
+`{'permissionDecision': 'deny', 'permissionDecisionReason': ...}`. Valve and memory
+policy: [`claude_hook_gate.md`](claude_hook_gate.md).
+
+## 4. Known problems
+
+- The suffix check is case-sensitive; `.PY` or `.SQL` is not looked at.
+- The blind list is substring-based except for the layer submodule components; a project
+  path containing `scratchpad/` is skipped even when it is real code.
+- The gate shows candidates, not a verdict; a wrong candidate can still be dismissed by
+  repeating the write.
+- If the memory file cannot be written, every attempt can look like the first; the spot
+  directory selection is the fallback.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2e05e28d
+claude_hook_gate_tool_exists_check 06db02be  unverified
+-->

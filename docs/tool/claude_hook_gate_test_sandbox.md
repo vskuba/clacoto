@@ -1,72 +1,71 @@
-# The test-sandbox gate — a pytest run that does not go through the sandbox is held
+# Test-sandbox gate — hold a pytest run outside the sandbox
 
-> There is no `pre-test` event in Claude Code: for hooks a test run is an ordinary `Bash` launch,
-> indistinguishable from `ls`. The gate stands at every `Bash`, looks at **the command's text** and
-> wakes only on the pytest marks. A pytest run that does not go through the sandbox is held, and the
-> right command is shown.
+> There is no `pre-test` event. This `PreToolUse` gate stands on every `Bash`, reads the
+> command as argv, and holds a pytest run that neither names the sandbox wrapper nor opts
+> out. The wrapper gives the run a fresh HOME; the real home stays read-only.
 
-## 1. The order, not a list of functions
+Search: test sandbox gate, pytest outside sandbox, sandbox wrapper command, pytest run detection
 
-The gate answers in milliseconds — otherwise it will be removed together with the benefit: it does not
-run the suite, does not look at the test code.
+## 1. Purpose
 
-     a command without a pytest mark  → instant exit, silently
-     a run through the wrapper        → code 0, the agent noticed nothing
-     a run, opted out                 → code 0, the agent noticed nothing
-     a run, released by the valve     → code 0, an `allow` answer naming the valve
-     a run, not through the wrapper   → code 2, the command does not run, the right command in stderr
+`hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` makes a plain pytest run go
+through `python -m clacoto_tools.tests_.tests_sandbox`. The gate does not run the suite, does
+not inspect results and does not choose the sandbox shape. It only recognises a run and
+shows the wrapper command. A mention of pytest in a package name, a grep pattern, a comment
+or a heredoc body is not a run.
 
-## 2. A "pytest run" is not a mention of pytest
-
-The gate must tell a run apart from a mention, and it does it on the **argv words**, not on
-substrings: the command is cut into segments on the shell separators (`;`, `&&`, `||`, `|`, `&`,
-newlines), each segment is tokenized with quotes honoured, and the first word that is neither an
-option, an assignment, a redirection, nor a launcher is the program
-(`claude_hook_gate_test_sandbox_runs`).
-
-pytest is a run when it is that program word — `pytest src/`, `FOO=1 pytest`, `cd repo && pytest -q`
-— or when an interpreter (`python`, `python3.12`, …) carries `-m pytest`, or a shell's `-c` text
-does; launchers are translucent (`systemd-run -q -p MemoryMax=3G python -m pytest` has `python` as
-its program). Everything else is a mention: `pip install pytest`, `which pytest`,
-`pip freeze | grep pytest`, `mypytest src/` (a longer word, not pytest), a heredoc body
-(`cat <<'EOF'` with `pytest -q` inside), a grep pattern (`git log --grep=pytest`), a comment
-(`# pytest runs tests`).
-
-⚠ A command that both mentions and runs pytest (`pip install pytest && pytest src/`) is a run — the
-segments judge for themselves. The misses are cheap: a false negative is harmless, because the auto
-re-exec in `clacoto_tools.tests_.tests_sandbox` still sandboxes the plain run; a false hold is the
-expensive side.
-
-## 3. The valve, in either of its two forms
-
-Only the valve releases a held run (see `tool/claude_hook_gate.md`):
-
-    CLAUDE_GATE_TEST_SANDBOX_PASS=1 in the session environment        # the human's own setting
-    CLAUDE_GATE_TEST_SANDBOX_PASS=1 pytest src/                       # the agent's one-pass prefix
-
-⚠⚠ The prefix form is the one an agent can actually reach: the hook process inherits the Claude Code
-process environment, not the command's, so the prefix never arrives through `os.environ` — the gate
-reads it from the command text. A release by the valve is reported in the hook's `allow` output, so
-the transcript shows the bypass; the environment form keeps its silent pass.
-
-## Rakes
-
-1. **Code `2`, not `1`**: for a hook one means "the hook itself broke", and the call passes with it —
-   the remark will not reach the agent.
-2. **A mark wider than needed** climbs into every second command; **narrower than needed** lets a test
-   run leave unwarned. The marks are kept short and checkable.
-
-## How to check
+## 2. Commands
 
 ```bash
-echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' \
-  | python3 hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py        # exit 2, the right command in stderr
-echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' \
-  | python3 hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py        # exit 0, silent
-python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test_sandbox_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test_sandbox_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py
 ```
 
-## See also
+Card: `PreToolUse` on `Bash`, budget 100 ms, valve
+`CLAUDE_GATE_TEST_SANDBOX_PASS`.
 
-* [`tool/tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md) — the sandbox itself.
-* `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate module.
+## 3. How it works
+
+### 3.1 A run, not a mention
+
+The command is split by `claude_hook_argv_split` into segments, each tokenized with quotes
+honoured. `claude_hook_gate_test_sandbox_runs` is the predicate. pytest is a run when `pytest` or
+`py.test` is the program word, when an interpreter (`python`, `python3.12`, `pypy3`, …)
+carries `-m pytest`, or when a shell's
+`-c` text does. A launcher (`systemd-run`, `sudo`, `env`, …) is translucent, so the
+program after it is judged. If a segment contains `--`, both halves are checked as their
+own commands. A command with several segments is a run if any segment runs pytest. A longer
+word such as `mypytest` is not a run.
+
+### 3.2 What passes
+
+The gate checks in this order: not a pytest run; the valve
+`CLAUDE_GATE_TEST_SANDBOX_PASS` in the environment or as a leading assignment on a segment;
+the wrapper substring `tests_sandbox` anywhere in the command; the opt-out substring
+`CLACOTO_TESTS_SANDBOX_OFF` anywhere in the command. The first matching case passes. A
+valve release and the wrapper/opt-out cases return `{}` and print nothing.
+
+The refusal is:
+
+`a pytest run outside the sandbox. Run the suite through the sandbox wrapper — it gives the run a fresh HOME (the real home stays read-only) and re-executes the same arguments:`
+
+then a code block with
+`python -m clacoto_tools.tests_.tests_sandbox -- <your pytest command>`, then
+`To opt out for one run, prefix the command with CLACOTO_TESTS_SANDBOX_OFF=1.`
+A held run returns `{'permissionDecision': 'deny', 'permissionDecisionReason': ...}`.
+The shared valve rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+
+## 4. Known problems
+
+- The wrapper and opt-out checks are substring searches over the whole command, not argv
+  checks; a mention in a comment or string can pass a real run.
+- A false negative is harmless because the sandbox re-executes a plain pytest; a false hold
+  is the expensive side, so the parser stays narrow.
+- The gate does not see a pytest started by a script file or a dynamically built command.
+- See the sandbox itself in
+  [`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          19943482
+claude_hook_gate_test_sandbox 3297e769  unverified
+-->

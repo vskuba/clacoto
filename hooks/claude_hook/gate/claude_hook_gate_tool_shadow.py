@@ -34,6 +34,7 @@ one line into a twin's package already hides the twin. `Edit` of an existing twi
 about either: only the moment of creation matters.
 
 Search: tool shadow checkpoint write gate, same-named package floors hidden twin
+Documentation: claude_hook_gate_tool_shadow
 """
 from functools import lru_cache
 from pathlib import Path

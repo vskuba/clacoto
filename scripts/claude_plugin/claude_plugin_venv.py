@@ -3,6 +3,7 @@ The plugin data-directory venv: version-aware sync from the pinned export, impor
 
 Search: plugin venv sync on plugin update, refresh plugin venv pinned requirements, plugin venv import check,
 plugin venv behind one line hint.
+Documentation: claude_plugin_venv
 
 The plugin cache is replaced by an update, but the data directory
 (`~/.claude/plugins/data/{id}`) survives it. A new plugin version can add a runtime dependency

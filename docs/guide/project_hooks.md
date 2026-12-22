@@ -13,7 +13,7 @@ The hooks enforce two habits that are easy to skip: search before writing, and d
 red check. They are optional; setup writes them only with `--claude-hooks`. The gate table, the
 return-code contract, and the stdin JSON shape are in
 [`../reference/claude_hooks.md`](../reference/claude_hooks.md) and
-[`../tool/claude_hook.md`](../tool/claude_hook.md). This page is only how a project turns them on
+[`../tool/claude_hook_protocol.md`](../tool/claude_hook_protocol.md). This page is only how a project turns them on
 and checks them.
 
 ## 2. Steps

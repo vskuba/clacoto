@@ -1,0 +1,68 @@
+# Outcome gate — ask the agent to confirm an outcome draft before Stop
+
+> A `Stop` hook's `systemMessage` reaches only the human. To close the search-memory loop,
+> this gate blocks the turn with a `decision: block` reason that hands the agent the exact
+> `cct find --note` commands for unconfirmed outcome drafts.
+
+Search: outcome confirmation gate, Stop block unconfirmed draft, search memory note gate
+
+## 1. Purpose
+
+`hooks/claude_hook/gate/claude_hook_gate_outcome.py` is the confirmation half of the
+search memory. After a search that ended without a settled outcome, an outcome draft waits
+in the project's local store. This gate returns the draft lines to the agent and asks it to
+confirm or correct them, or to answer `skip`. A draft is marked shown before the reason is
+returned, so each draft blocks once only.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_outcome_test.py
+echo '{"hook_event_name":"Stop","cwd":".","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_outcome.py
+```
+
+Card: event `Stop` with empty matcher, budget 100 ms, valve
+`CLAUDE_GATE_OUTCOME_PASS`.
+
+## 3. How it works
+
+### 3.1 When it speaks
+
+The gate is silent when `stop_hook_active` is true, when `CLAUDE_GATE_OUTCOME_PASS` is set,
+when the session is a DSH subagent or card session, when the store has no unconfirmed
+draft, or when `outcome_draft_block_with_lines` returns an empty reason. The DSH check uses
+the synthetic-origin marking of `tool_usage`: a `dsh` origin or the environment marker
+`dsh-subagent`; a probe or smoke origin still answers. Outside a `.clacoto/` project, or
+with `TOOL_USAGE_OFF=1`, the draft reader returns no lines. Any error in the store read
+returns `{}`: a gate that cannot read never holds the turn.
+
+### 3.2 What the refusal prints
+
+The reason starts:
+
+`Search memory: unconfirmed outcome draft(s) — the search did not settle what solved it.`
+
+It then prints at most three draft lines (`OUTCOME_DRAFT_SHOW_MAX`). Each line carries the
+exact command shape `cct find --note "<query>" "<Field>: ..."`. The reason ends:
+
+`Confirm or correct each in one line with its command above, or answer \`skip\` — then stop.`
+
+`To dismiss a draft without trusting it: cct find --note "<query>" skip`
+
+A trusted intent, a `tool` draft, a draft already shown, and a session-less legacy retro
+draft are not offered. The gate stages the `draft` widget state for the recorded input and
+returns `{'decision': 'block', 'reason': reason}`.
+
+## 4. Known problems
+
+- The gate blocks once per draft; a draft dismissed with `skip` is marked seen and is never
+  shown again.
+- The draft reader is failure-soft, so a broken store looks like "nothing to confirm".
+- A retro statement belongs to the card that stated it and is shown only under that card's
+  own session.
+- The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2004365b
+claude_hook_gate_outcome 1d55f601  unverified
+-->

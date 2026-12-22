@@ -38,7 +38,7 @@ The session number — the `CLAUDE_CODE_SESSION_ID` variable; the `Bash` hook wr
 | Whether a search edit did not break the search | `python3 -m clacoto.tool_.tool_find_bench` | the search's regression measurement, exit code 1 on a miss |
 
 The log — `~/.cache/tool_usage/usage.jsonl`, the events `find`, `run`, `recipe`. The log's and the
-search's arrangement — `tool/tool_find.md`, the summary report — `tool/tool_report.md`, the hooks' — `tool/claude_hook.md`.
+search's arrangement — `tool/tool_find.md`, the summary report — `tool/tool_report.md`, the hooks' — `tool/claude_hook_protocol.md`.
 
 ## 3. The review questions
 

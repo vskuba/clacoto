@@ -21,6 +21,7 @@ The hook receiver will not see its own stdin — we read it whole and pass it to
 process as is; the JSON parsing in the hook itself is unchanged by it.
 
 Search: plugin hook entry point, whether to call the checkpoint, the plugin runs the core dispatcher
+Documentation: claude_plugin_runtime
 """
 import json
 import os

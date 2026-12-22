@@ -74,6 +74,7 @@ Rotting, cleanup, and the swallowed write error are common to both — that is t
 
 ⚠ The timestamp is set by the memory, not by the checkpoint: the field `at` is taken, the rest of the fields are its.
 Search: gate memory plumbing valve day, where the gate remembers
+Documentation: claude_hook_gate
 """
 import json
 import os

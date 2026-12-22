@@ -60,6 +60,10 @@ testpaths = ["src", "tests", "hooks", "scripts"]
 # Standard src layout: the core is the regular `clacoto` package under src/clacoto; the
 # universal tools live in the separate `clacoto_tools` distribution.
 
+# The repository lints a test run carries (clacoto-tools/docs/tool/tests_lint.md).
+[tool.clacoto.tests]
+lints = ["docs"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 namespaces = true

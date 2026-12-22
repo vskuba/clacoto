@@ -2,6 +2,7 @@
 handing the agent the exact `cct find --note` commands so the confirmation loop closes.
 
 Search: outcome confirmation gate, stop block unconfirmed draft, the memory note gate.
+Documentation: claude_hook_gate_outcome
 
 A Stop hook's `systemMessage` reaches the HUMAN only — the agent never sees it, so a show cannot
 close the confirmation loop (design §8.3, "asked to the agent"). This is a GATE: with new

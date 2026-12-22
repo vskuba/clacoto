@@ -2,6 +2,7 @@
 The plugin's SessionStart: one hint into the session context, without a single extra second.
 
 Search: session start hook hint, quick context message at session start, session start without slowing the session
+Documentation: claude_plugin_runtime
 
 The hook must fit into a second — it stands at the beginning of every session on any machine.
 Parsing stdin and finding the project marks is the cheap part. A working plugin venv serves the

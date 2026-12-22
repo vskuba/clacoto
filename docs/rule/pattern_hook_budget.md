@@ -27,7 +27,7 @@ the **median** as the everyday number. A budget over 1 s additionally needs a no
 The number is in the `HOOK` card of the hook module. The measurement and its verdicts are in
 `src/clacoto/deploy_/deploy_hooks.py` (`DEPLOY_HOOKS_LOAD_PER_CPU = 0.75`); the declaration is read
 statically from the card by `code_lint` and by the live check. The surrounding pattern is
-[`pattern_hook.md`](pattern_hook.md); the protocol is `docs/tool/claude_hook.md`.
+[`pattern_hook.md`](pattern_hook.md); the protocol is `docs/tool/claude_hook_protocol.md`.
 
 ## 4. The shape
 

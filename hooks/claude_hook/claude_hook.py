@@ -87,6 +87,7 @@ sent to it. Transcripts on live machines have grown to **154 MB**, so the
 helper reads only the tail — see ⚠⚠ in its docstring.
 
 Search: claude hook stdin exit code, hook answer object, hook gate block, hook shim print answer
+Documentation: claude_hook_protocol
 """
 import json
 import os

@@ -46,6 +46,7 @@ text means nothing, and the noise it gives is just as much.
 is the human or the agent. The checkpoint only ensures that someone looks.
 
 Search: tool exists checkpoint write gate, layer candidates before writing code, one time cancel write
+Documentation: claude_hook_gate_tool_exists_check
 """
 from functools import lru_cache
 from pathlib import Path

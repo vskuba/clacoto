@@ -29,7 +29,7 @@ The data directory — `~/.claude/plugins/data/{id}/`, in hooks available as
 the directory is searched by the name pattern `clacoto*`; for tests and exotics — `CLAUDE_PLUGIN_DATA`.
 
 Search: plugin launcher which python, is this a clacoto project, plugin hook stays silent
-Documentation: claude_hook
+Documentation: claude_plugin_runtime
 """
 import fnmatch
 import json

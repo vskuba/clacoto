@@ -42,6 +42,7 @@ environment or prefixed on the Bash command itself (`claude_hook_gate_off`).
 work (`claude_hook_run`).
 
 Search: search first gate hook, transcript search window, foreign machine command gate
+Documentation: claude_hook_gate_find_first
 """
 import os
 import re

@@ -1,6 +1,7 @@
 """PreToolUse OUT hook: append the one retro contract to a configured subagent channel.
 
 Search: retro OUT hook, append retro instruction, updatedInput contract, configured subagent channel.
+Documentation: claude_hook_gate_retro_out
 
 When the main agent sends a task over a channel from `retro.channels`, the contract instruction
 is appended to the tool input: for a prompt-carrying tool it joins the channel's `out_field`

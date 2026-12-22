@@ -5,7 +5,7 @@
 > OUTCOME record in the project's memory store; legacy `.recipe/` files are read for migration
 > only. The format contract is in [pattern_outcome.md](../rule/pattern_outcome.md).
 
-Search: save a tool chain, recipe store, recipe search, recipe candidates, recipe liveness, recipe block
+Search: save a tool chain, recipe store, recipe candidates, recipe liveness, recipe block
 
 ## 1. Purpose — when to save one
 
@@ -99,7 +99,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/recipe/tool_recipe_block_test.p
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3bbdeb7c
+page          a0844d58
 tool_recipe_block 455d2b51  unverified
 tool_recipe_candidates 1d2ec5d0  unverified
 tool_recipe_files ece941d2  unverified

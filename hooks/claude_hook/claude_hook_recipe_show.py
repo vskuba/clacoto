@@ -2,6 +2,7 @@
 The `PostToolUse` hook on Bash: new search recipes — shown to the human in the terminal.
 
 Search: search show hook, human search hint, tool search labels, confidence bars.
+Documentation: claude_hook_side_hooks
 
 The human does not always see the agent's intent: `cct find` and `tool_find_steps` run in Bash,
 and their output does not reach the terminal. The hook does not guess by the output — the search itself writes the journal

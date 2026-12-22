@@ -14,6 +14,8 @@ import re
 from pathlib import Path
 from urllib.parse import unquote
 
+from clacoto_tools.config_.config_root import config_root_layer_up
+
 _PATTERN_SKILL_NAME = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
 _PATTERN_SKILL_PYTHON_MODULE = re.compile(r'\bpython[0-9.]*\s+-m\s+([A-Za-z_][\w.]*)')
 _PATTERN_SKILL_CCT_MODULE = re.compile(r'(?:^|[\s;&|(])cct\s+([A-Za-z_][\w.]*)')
@@ -283,7 +285,7 @@ def _pattern_skill_link_target(target: str) -> str:
 
 def _pattern_skill_modules(root) -> set:
     from clacoto.pattern_.pattern_lint import _pattern_lint_files
-    roots = [Path(root), Path(__file__).resolve().parents[3]]
+    roots = [Path(root), Path(__file__).resolve().parents[config_root_layer_up(__file__)]]
     extra = Path(root) / '.clacoto' / 'core'
     if extra.is_dir():
         roots.append(extra)

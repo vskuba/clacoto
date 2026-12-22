@@ -5,6 +5,7 @@ when a state has no sample and can check that each sample reaches its declared s
 resolvers read the decision fields (`block`, `why`, the payload keys), never the rendered text.
 
 Search: core hook widget states, renderer state resolvers, completeness of hook samples
+Documentation: claude_hook_plumbing
 """
 
 CORE_WIDGET_STATES = {

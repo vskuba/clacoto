@@ -1,8 +1,6 @@
 """
 The gate before a deploy: recognize the deploy command and not let it through with failed checks.
 
-Documentation: claude_hook_gate_deploy
-
 Runs as a Claude Code hook, common to all projects, and by the same command — by hand:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"./deploy.sh"},"cwd":"."}' \\
@@ -102,6 +100,7 @@ cannot name the tree — not a repo, a stubbed `git` — there is no cache, and 
 exactly as before: recheck on every push.
 
 Search: deploy gate before push precheck stop findings, bash command deploy marks, deploy verdict cache
+Documentation: claude_hook_gate_deploy
 """
 import hashlib
 import json

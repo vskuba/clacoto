@@ -100,4 +100,4 @@ journal) and `show` (speaks, last and skippable). The first deny wins; records s
 | every check seems silent | the dispatcher's own breakage is silence and exit 0 by contract; run `deploy_hooks` and the next-door test |
 
 The `clacoto_hook` docstring gives the merged-JSON contract and the journal events; the gates'
-protocol and the exit codes are on `docs/tool/claude_hook.md`.
+protocol and the exit codes are on `docs/tool/claude_hook_protocol.md`.

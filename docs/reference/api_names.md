@@ -167,4 +167,4 @@ API level: **20**.
   extension.
 * **Moved helper.** `claude_session_switch_short(text, limit)` moved with the session plugin;
   `agent_tip` imports it from there. The old private `_claude_session_switch_short` stays as an alias there, not in the base
-  ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §2).
+  ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).

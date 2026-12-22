@@ -1,90 +1,78 @@
-# Claude Gate — the interruption policy: valve, budget, memory
+# Claude Gate — the shared valve, budget and memory policy
 
-> "What to check" is each gate's own, but "whether to nitpick at all right now" is shared,
-> and it adds up from three things: whether it is removed by the valve, whether the nitpick budget is
-> exhausted, whether the episode is closed. It is written once here, not in every gate.
+> Each checkpoint decides what to say; this module decides whether a checkpoint may speak
+> at all. A release valve, a per-episode budget and a day-long memory are shared by every
+> gate, so they live here once.
 
-## 1. How one uses it
+Search: hook gate interruption policy, gate release valve, gate nitpick budget, gate memory file, gate spot directory
 
-    if claude_hook_gate_off(CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS):
-        return ''                                          # removed by the valve → be silent
+## 1. Purpose
 
-    if claude_hook_gate_asked(key, memory) >= budget:
-        return ''                                          # budget exhausted → be silent
+`hooks/claude_hook/gate/claude_hook_gate.py` is the common policy of the gate family.
+It answers whether a checkpoint is released by its valve, how many times the checkpoint
+already spoke about one episode today, and where the memory can actually be written.
+Every gate calls these helpers instead of keeping its own counter or its own file.
 
-    said = <one's own check>
-
-    if not said:
-        claude_hook_gate_forget(key, memory)               # nothing to nitpick
-
-    else:
-        claude_hook_gate_remember(key, memory)             # we nitpicked
-
-**The key** is what a gate counts as one episode: one has a file path, another has a session
-id. **The budget** the gate chooses itself: once per file, twice per episode.
-
-### The valve has two forms
-
-    claude_hook_gate_off(name)                    # the environment of the hook process
-    claude_hook_gate_off(name, command=segment)   # …or a leading `NAME=value` on the command itself
-
-⚠⚠ The command form is not a convenience but the only one an agent can reach: the hook process
-inherits the environment of the Claude Code process, not of the command about to run, so a
-`CLAUDE_GATE_DEPLOY_PASS=1 git push` prefix never arrives through `os.environ`. A gate on `Bash`
-hands the command text — or the one segment it woke on — to `claude_hook_gate_off`, and
-`claude_hook_gate_command_valve` reads the assignment from the text: at the head of a segment,
-before the command word, possibly after other leading assignments. An assignment in an argument
-position (`echo NAME=1`) is data, not a valve; any non-empty value releases, exactly as the
-environment form does. A gate on `Write`/`Edit` has no command — for it only the environment
-form exists. The deploy gate reads the valve on the **deploy segment only** and reports a
-command-valve release in its `allow` output, so the transcript shows the bypass.
-
-## 2. Memory: a record, not a number
-
-The format is `{episode: {gate fields, 'at': epoch}}`, it lives a day (`CLAUDE_HOOK_GATE_SEEN_FOR`).
-The timestamp is put by the memory, not by the gate: if it forgot by itself — the record would never
-rot, and the episode would stay forgiven forever.
-
-This was already written twice, and the copies diverged: one gate remembered `{path: epoch}` —
-a bare number — because of which the nitpick counter did not fit at all, and one cleaned
-rotted ones on writing, the other on reading. A record is taken; the clock is a parameter (`now=`), without
-this "tomorrow the nitpick returned" is checkable by nothing except waiting a day.
-
-The address in the gate's constant is an intention, not a fact: the memory is taken through
-`claude_hook_gate_spot`, and it chooses the first writable place — a directory from
-`CLAUDE_GATE_SPOT_DIR`, then `~/.cache`, then the `claude_gate` directory inside the current
-repository's `.git` (not visible in `git status`, survives a reboot). The check is by a trial
-write, not `os.access`: under a foreign harness's sandbox the home directory may be
-mounted read-only, and `os.access` decides nothing here.
-
-## 3. One can remember not only the counter
-
-Under the counter lies the shared pair `claude_hook_gate_note` / `claude_hook_gate_noted`, and a gate
-may call it directly: that is how the design gate remembers the verdict "is this a
-web project" — a tree walk at every turn end costs more than the check itself, and the project's
-composition does not change within a day. Rotting, cleaning and a swallowed writing error are shared
-between both memory kinds — that is the meaning.
-
-## Rakes
-
-1. **`claude_hook_gate_forget` is called when the check found nothing**, not when the gate
-   was silent by budget: otherwise an exhausted budget would reset itself, and the gate
-   would nitpick endlessly
-2. **Growing the counter must not erase the record's other fields** — the nitpick counter and
-   the walk verdict live under one key (in `remember` this is `noted` + merge)
-3. **The valve's name is own and long**: a short one will one day turn out set in the shared
-   environment for someone else's business, and the gate will fall silent forever, and a silent gate looks
-   like an absent one
-4. **No file, broken file, foreign form — empty memory, not an exception**: a writing error
-   is swallowed too — failing to remember means nitpicking one extra time, and that is
-   an inconvenience; falling means cancelling someone else's work without explanation, and that is a breakage
-5. **Unwritten silent memory is not "an extra nitpick" but an eternal one**: the budget is counted by
-   what the memory gives, and if there was nowhere to write, the counter does not grow — the gate
-   holds at every edit. Therefore the address is looked for by `claude_hook_gate_spot`, and `Path.home()`
-   in the gate's constant stays only as an intention
-
-## How to check
+## 2. Commands
 
 ```bash
-python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test.py    # the clock is substituted via now= — "tomorrow" without days
+PYTHONPATH=src:hooks:. python3 -c "from claude_hook.gate.claude_hook_gate import claude_hook_gate_off; print(claude_hook_gate_off('CLAUDE_GATE_DEPLOY_PASS', command='CLAUDE_GATE_DEPLOY_PASS=1 ./deploy.sh'))"
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test.py
 ```
+
+The first command prints `True`: the valve is read from the command segment.
+
+## 3. How it works
+
+### 3.1 The valve has two forms
+
+`claude_hook_gate_off(name)` reads the hook process environment. On `Bash` a gate also
+passes the command text (or the segment it woke on):
+`claude_hook_gate_off(name, command=segment)`. The command form is read by
+`claude_hook_gate_command_valve`: the assignment must lead a segment, before the command
+word, possibly after other leading assignments. An assignment in an argument position is
+data. Any non-empty value releases, including `NAME=0`; an empty value does not. The
+command form exists because the hook inherits the Claude Code environment, not the
+environment of the command about to run.
+
+### 3.2 Memory is a record, not a number
+
+The memory file maps an episode key to a record with an `at` timestamp. It lives for a day
+(`CLAUDE_HOOK_GATE_SEEN_FOR`, 86400 seconds). `claude_hook_gate_asked(key, seen_path)` reads
+the `asks` counter; `claude_hook_gate_remember` raises it while keeping the record's other
+fields; `claude_hook_gate_forget` removes the episode when the check finds nothing. The
+timestamp is written by the memory, not by the gate, so a record cannot stay forgiven
+forever. The clock is a parameter (`now=`), which makes "tomorrow" testable without waiting.
+
+### 3.3 Where the memory lives
+
+`claude_hook_gate_spot(spot)` returns the first writable of three places: a directory named
+by `CLAUDE_GATE_SPOT_DIR`, the author's intended path (usually under `~/.cache`), and
+`.git/claude_gate` in the current repository. Writability is checked by a trial open, not
+`os.access`, because under a sandbox the home directory may be read-only while `os.access`
+still says yes. A write failure is swallowed: remembering one extra time is an
+inconvenience, while failing the hook cancels someone's work.
+
+### 3.4 Remembering more than a counter
+
+`claude_hook_gate_note(key, seen_path, value)` and `claude_hook_gate_noted` store and read
+an arbitrary dict. A gate can cache a verdict, such as whether a project is a web project,
+for the same day. `claude_hook_gate_remember` merges its counter with those fields, so
+raising the counter never erases the cached verdict. A missing, broken or foreign memory
+file reads as an empty record.
+
+## 4. Known problems
+
+- A gate that stays quiet by budget must not call `claude_hook_gate_forget`; that would reset
+  the budget and let it speak forever.
+- A valve name that is short or generic may already be set in the shared environment; a
+  silent gate then looks like a missing one.
+- A failed memory write means the counter cannot grow, so the gate may speak on every call.
+  `claude_hook_gate_spot` chooses a writable place to avoid this.
+- The command valve reads text, not a shell parser: unusual quoting can hide an assignment.
+- The module keeps the older `claude_gate_*` spelling as a read fallback for memory files.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0b2ba320
+claude_hook_gate cef95495  unverified
+-->

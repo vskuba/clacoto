@@ -1,149 +1,120 @@
-# The deploy gate — do not let a deploy command through with unpassed checks
+# Deploy gate — hold a deploy command until its precheck is clean
 
-> There is no `pre_deploy` event in Claude Code: to the hook layer a deploy is just another
-> line a `Bash` call carries. The gate wakes on every `Bash`, reads the text of the command
-> and acts only on deploy signs; the checks are the `deploy_precheck` set (see
-> `docs/tool/deploy_precheck.md`, the table in `docs/reference/deploy_checks.md`), run by the repo's own code when it has any (§ 4). How gates answer
-> in general — the valve, the budget, the memory — is `docs/tool/claude_hook_gate.md`, said once there.
+> There is no `pre_deploy` event. The gate stands on every `Bash`, looks at the command in
+> command position, and wakes only for a deploy sign. It runs the repository's own
+> `deploy_precheck` (see [`deploy_precheck.md`](deploy_precheck.md), the table in
+> [`deploy_checks.md`](../reference/deploy_checks.md)), or the installed one when the
+> repository has none. How gates answer in general — the valve, the budget, the memory — is
+> in [`claude_hook_gate.md`](claude_hook_gate.md), said once there.
 
-Search: deploy gate holds a git push, deploy signs in the command text, CLAUDE_GATE_DEPLOY_PASS valve, gate checks the repo where the push runs, stale gate cache holds a valid push
+Search: deploy gate, precheck before push, deploy command marks, deploy verdict cache, deploy release valve
 
-## 1. What the gate is for — the order, not a list of functions
+## 1. Purpose
 
-The gate answers in seconds — a slow gate gets switched off by lunchtime, so it never runs the suite,
-never looks at prod, never goes to the database.
+`hooks/claude_hook/gate/claude_hook_gate_deploy.py` stops a `Bash` command that is about to
+deploy or push when the precheck still reports `stop` findings. It does not run the test
+suite, does not inspect production and does not touch the database. It answers in seconds
+for a non-deploy and only then pays for the precheck. A deploy is repeated until success,
+so this gate has no nitpick budget or memory: only the release valve works.
 
-     a command without a deploy sign → instant exit, silently
-     a deploy, checks clean           → code 0, the agent noticed nothing
-     a deploy, the command valve on   → code 0, an `allow` answer naming the valve — the bypass is visible
-     a deploy, there is a "stop" find → code 2, the command does not launch, a report in stderr
-
-## 2. Signs are searched only in the command's position
-
-The list of signs is short (`--marks` prints them), but a mistake in it either mutes the gate
-or hinders every second command. A sign wider than needed — the gate climbs into every
-second command; narrower than needed — a deploy leaves unchecked.
-
-⚠ Without binding to position (`CLAUDE_HOOK_GATE_DEPLOY_HEAD`: the line's start or after
-a command separator) the gate caught itself: `echo "…git push…"` is an `echo`, not
-a deploy, and the gate's very first check turned out blocked by its own sign.
-
-⚠ Only that gets in here, after which code ends up **on prod**. There is no commit here:
-it deploys nothing, and a gate at every commit is a gate that will be removed
-by lunchtime. A push to a remote repository — yes: in these projects `clacoto`
-is a submodule, and the push order matters (first the common layer, then the project).
-
-⚠⚠ Every sign lets the command's own options stand between the name and the act:
-`git -c push.default=current push` slipped past the former `git push` sign. The git mark
-recognizes any number of the global options git(1) documents (`-c`, `-C`, `--git-dir`,
-`--work-tree`, `--namespace`, `--no-pager`/`-P`, `--bare`, …) — and only those: a permissive
-"any dash token" would take `git checkout -b push` for a deploy. The make, docker and ssh
-signs read their commands' options the same way (`make -C sub deploy`,
-`docker --context prod compose up -d`, `ssh -p 2222 prod docker compose …`).
-
-## 3. The checked repository is the one where the command will truly execute
-
-The hook receives the session's `cwd`; a `cd`/`pushd`/`-C` move into a submodule before the push is read from
-the command itself (the **last** directory change **before the push** is taken; changes after the push,
-as in `git push && cd other`, no longer influence the choice), and the git root is searched with `rev-parse`,
-not by looking for `.git` up the tree: a submodule's `.git` is a file with a reference, and a naive
-search would have given the parent. Otherwise the very first push of the common layer would have stalled because of
-a foreign repository's debt. A relative directory is resolved against the hook's `cwd`.
-
-The push's own global options name the repository too, among any other options: several `-C`
-compose left to right as git chdirs through them; `--work-tree` names the tree the checks read;
-`--git-dir` without a work tree points at the repository itself — a `.git` directory means its
-parent is the tree, a bare `repo.git` is taken as it stands. A relative option value resolves
-against the directory the preceding `-C` established.
-
-## 4. Who judges: the repo's own code first, the plugin cache last
-
-The precheck used to be imported from the **installed** clacoto — the plugin cache
-`~/.claude/plugins/cache/clacoto/clacoto/<ver>`. When a push changes the checks themselves
-(the lint rules, the env registry drift check, the precheck checks), the old cached code
-judged the new code: a valid push was held by findings the new code no longer reports, the
-plugin only updates **after** the push, and the only way out was a bypass — a stale-gate
-loop. The order now:
-
-1. **The profile command.** The checked repo's machine-local profile `<root>/.clacoto/dsh.json`,
-   key `precheck` — the same profile `deploy_integrate` and the board's task kinds read
-   (the reader `deploy_integrate_profile` is reused, not rewritten). The command runs with
-   cwd = the repo root, under a timeout (`CLAUDE_HOOK_GATE_DEPLOY_TIMEOUT`, 120 s — a hang
-   guard, not the budget), output captured. The exit code and the stop count in the output
-   (`N stop findings`) decide; a failed exit holds even without a count, a timeout holds
-   with its partial output.
-2. **The repo's own code.** No profile, but the checked repo IS the clacoto layer itself
-   (the structural markers of `deploy_smoke`): the gate runs
-   `python -m clacoto.deploy_.deploy_precheck` with `PYTHONPATH=<root>/src:<root>` — the
-   new code judges itself, the cache stays out.
-3. **The fallback.** Neither — the former in-process path: the precheck of the installed
-   clacoto, as before.
-
-The held note names **which code judged** (profile command / repo's own code / plugin cache
-`<ver>`) and the seconds the check took: the gate already spends seconds on a deploy, and
-the price is visible in the report, not guessed. A held deploy whose judge is the stale
-cache is a different problem than a real finding — the note tells them apart.
-
-⚠ Security: the profile is gitignored and machine-local, so it is trusted like the user's
-own shell. A precheck command is **never** read from a tracked file — a `dsh.json` lying in
-the tracked tree is not a profile.
-
-The verdict on a committed clean tree is remembered (`CLACOTO_DEPLOY_GATE_CACHE_DIR`, keyed
-by repo, HEAD tree and the judge's version): a push that moved no code should not pay for
-the check again — 792 s of hook time over 36 h, journal recon 2026-12-18. Two exceptions,
-both from the same recon: a **held** verdict lives only `CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S`
-(a momentary failure must not hold the tree for a day), and a verdict held by a **hook-timing**
-finding is never cached at all — timing is a fact of the machine of the moment, not of the
-tree, so the retry of a false hold re-measures instead of re-reading the line that held it
-(`docs/rule/pattern_hook_budget.md`). Where git cannot name the tree, there is
-no cache and every push is checked.
-
-### 4.1 ⚠ A repository that is not of the ecosystem is judged on its own merits
-
-Whichever of the three judges answers, the set itself is scoped by
-`project_.project.project_is_clacoto(root)`: on a standalone repository — its own dependencies,
-the layer named nowhere — the layer's house rules drop out, and the note says so in one line,
-`conventions: not a Clacoto project — conventions skipped`. What stays is what the repository
-owes itself: `private`, `commits`, `conflict`, `js`, `migrations`, `collate`, `lock`, `plugin`,
-`pages`, `smoke`, and the advisory `dead`/`keys`.
-
-This is the fix for a real hold: a standalone repository was once blocked on a push because its
-conftest did not adopt the base isolation plugin — a rule of a system the project never joined.
-The gate's job is to stop a broken deploy, not to enrol a repository into the ecosystem. The
-repository's own `.clacoto/dsh.json` may state the scope either way
-(`"clacoto_conventions": true|false`), and a profile `precheck` command of its own remains the
-first judge, as in § 4.
-
-## 5. There is no nitpick memory — deliberately
-
-A deploy is repeated until success, and "the second time we let through" would mean "deploy
-unchecked from the second attempt". Only the valve releases a held deploy, in either of its
-forms — `CLAUDE_GATE_DEPLOY_PASS=1` in the session environment, or the same as a leading
-assignment on the command; `tool/claude_hook_gate.md` has the mechanics once.
-
-⚠⚠ This gate adds one rule of its own: the prefix must stand on the **same segment as the
-matched deploy** — `CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` does not release the push. The
-release is reported in the hook's `allow` output (`permissionDecision: allow`, the valve
-named in the reason), so the bypass is visible in the transcript; the environment form stays silent.
-
-## 6. How to check it by hand
+## 2. Commands
 
 ```bash
-python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_deploy.py --marks   # the sign list
-echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' \
-  | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_deploy.py       # exit 0 or 2
-python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_deploy_test.py
+PYTHONPATH=src:hooks:. python3 -c "from claude_hook.gate.claude_hook_gate_deploy import claude_hook_gate_deploy_marks as m; print(m('git push'))"
+echo '{"tool_name":"Bash","tool_input":{"command":"git push"},"cwd":"."}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_deploy.py
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_deploy_test.py
 ```
 
-## 7. Known problems and rakes
+The first command prints the matching mark pattern, or nothing. Declared as
+`PreToolUse` on `Bash`, 100 ms, released by `CLAUDE_GATE_DEPLOY_PASS`.
 
-1. **`--marks` is not decoration but part of the device**: the list is checked by hand in the same
-   way it is built, because both mistakes in it are invisible
-2. **Under a foreign harness the same gate catches lowercase `bash`**: the name is filtered through
-   `claude_hook_is_tool`, and the bridge passes the command's text as is — the sign list
-   needs no changing (`docs/reference/claude_hooks.md`)
+## 3. How it works
+
+### 3.1 Recognising the deploy
+
+A sign must stand in command position: at the start of a line or after `;`, `&&`, `||` or
+`|`, possibly after leading uppercase assignments. The marks are `./deploy.sh`, `make … deploy`,
+`git … push`, `docker … compose … up … -d`, and `ssh … prod … docker compose`. Git, make,
+docker and ssh options may stand between the program and the act; only documented option
+sets are accepted. The position regex is `CLAUDE_HOOK_GATE_DEPLOY_HEAD`. The accepted
+examples include `git -c push.default=current push`, `git --no-pager push`, `make -C sub
+deploy`, `docker --context prod compose up -d` and `ssh -p 2222 prod docker compose …`.
+`echo "git push"` is an `echo`, not a deploy. A push is included because the layer is a
+submodule and push order matters.
+
+### 3.2 The repository that is checked
+
+The checked repository is where the command actually runs. The gate walks the command
+segments left to right, follows `cd`/`pushd`, and reads `git -C`, `--git-dir` and
+`--work-tree` on the push. The last directory change before the push wins; a change after
+the push does not affect it. The root is resolved with `git rev-parse --show-toplevel`, so
+a submodule's `.git` file is handled. A `--git-dir` without a work tree points at the
+repository itself: a `.git` directory means its parent is the tree, a bare `repo.git` is
+taken as it stands. A relative directory resolves against the session `cwd`. When the command is not a deploy, the gate returns immediately and silently.
+
+### 3.3 Who judges
+
+The order is: the machine-local profile `<root>/.clacoto/dsh.json`, key `precheck`, run
+with the repository root as cwd; then, when the checked repository is the clacoto layer
+itself (the structural markers of `deploy_smoke`), its own `src/` via
+`python -m clacoto.deploy_.deploy_precheck`; finally the installed clacoto precheck in
+process. The profile reader is `deploy_integrate_profile`, reused from `deploy_integrate`.
+The profile is gitignored and trusted like the user's shell; a precheck command is never
+read from a tracked file. The installed fallback lives in the plugin cache
+`~/.claude/plugins/cache/clacoto/clacoto/<ver>`; the repository's own code runs first so a
+push cannot be judged by an older cached precheck. A profile command runs under a 120-second
+hang guard
+(`CLAUDE_HOOK_GATE_DEPLOY_TIMEOUT`); a timeout holds with the partial output. Its report
+tail is 60 lines (`CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES`).
+
+The stop count is the last `N stop findings` in the output; a non-zero exit holds even
+without a count, and a count holds even beside a zero exit. On a non-Clacoto repository
+`deploy_precheck` drops the layer's house rules and says
+`not a Clacoto project — conventions skipped`; the repository's profile may set
+`clacoto_conventions`.
+
+### 3.4 The verdict cache
+
+A clean verdict on a committed tree is cached under `~/.cache/clacoto/deploy-gate` (or
+`CLACOTO_DEPLOY_GATE_CACHE_DIR`) by repository, HEAD tree, judge and judge version. A dirty
+tracked tree is never cached; untracked files do not make it dirty. A held verdict lives
+only 600 seconds (`CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S`). A verdict held by a hook-timing
+stop is never cached, so a retry re-measures. Without a git tree there is no cache.
+
+### 3.5 The answer and the valve
+
+A held deploy returns a denial. The text starts:
+
+`Deploy held by the gate: stop findings — N.`
+
+`(<why>)`
+
+`Judged by: <judge>. The check took <s> s.`
+
+A cached verdict replaces the third line with `The check took no time: the verdict of this
+committed tree is cached, the findings are from its last run.` It then prints the precheck
+body, the fix instruction, and the valve sentence. The command
+valve is read on the deploy segment only: `CLAUDE_GATE_DEPLOY_PASS=1 git push` releases
+the push, while `CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` does not. A command-valve
+release returns an `allow` answer with
+`Deploy gate released by the command valve CLAUDE_GATE_DEPLOY_PASS=1 on the deploy segment — the checks were skipped. Tell the human.`
+The environment form is silent. A clean deploy returns `{}`.
+
+## 4. Known problems
+
+- There is no `--marks` command-line option. `claude_hook_gate_deploy_marks(command)` is a
+  Python function that returns the matched mark for one command.
+- The marks are regexes in command position, not a shell parser; an unusual command
+  construction can hide a deploy or look like one. The list is part of the device: a
+  mistake in it either mutes the gate or hinders every second command.
+- Under a foreign harness the gate still catches lowercase `bash`: `claude_hook_is_tool`
+  filters the name, and the bridge passes the command's text as is; the sign list needs no
+  change.
+- The profile command is trusted machine-local configuration. A command that needs
+  `PYTHONPATH` must set it itself because the gate sanitizes the inherited value.
+- The shared valve and memory policy are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3c6890c0
-claude_hook_gate_deploy 290c5b3c  unverified
+page          3f4f9072
+claude_hook_gate_deploy 50dd116e  unverified
 -->

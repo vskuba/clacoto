@@ -1,147 +1,97 @@
-# The code-review gate after an edit — the code is cut across three files, compare with the rules
+# Code-review gate — review a batch of three edited code files
 
-> The rules it guards are `docs/rule/code.md`: the same functionality does not live in
-> two files, DDD / SOLID / GRASP and names by the prefix rule, Latin in identifiers,
-> private below public, dead code removed, no wrapper that outlived its cause
-> (overengineering, `code_structure.md` §6), documentation current. While an edit lies
-> in one file, it is visible by eye together with the edit; at three files the change stops
-> reading as a whole — and exactly at this size "I will glance later" never comes.
+> The edit already happened. This `PostToolUse` checkpoint counts distinct code files in the
+> session, and when three unseen files gather it asks the agent to review them against the
+> code rules. It cannot cancel the edit, and it says so.
 
-## 1. The `PostToolUse` point: an edit cannot be cancelled
+Search: code review gate, three code files checkpoint, PostToolUse review batch, review items mechanical checks
 
-`PreToolUse` on `Write`/`Edit`/`NotebookEdit` is taken by the
-`claude_hook_gate_tool_exists_check` gate, therefore this one stands **after** the write. Hence two rules
-that cancellation gates do not have:
+## 1. Purpose
 
-* the remark comes to the agent as an answer to a **successful** call — the text says
-  straight: "do not undo the edit, it succeeded, it must be looked at";
-* the gate is called at **every** edit, dozens of times per session; the threshold and the memory are
-  built so that out of dozens of calls the voice sounds once per batch of edits.
+`hooks/claude_hook/gate/claude_hook_gate_code_review.py` guards the code rules of
+`docs/rule/code.md`: one functionality in one place, DDD/SOLID/GRASP and prefix names, Latin
+in names, privates below publics, dead code removed, overengineering removed, documentation
+current. One file is visible together with the edit; three files are more than one edit shows.
+The gate speaks once per batch of three unseen code files, at most three times per session
+per day. It stands after the write, so its answer is a remark, not a cancellation.
 
-A torn edit does not come here at all: an `Edit` that did not find its line goes into
-`PostToolUseFailure`. So the batch is counted by writes that took place, not by attempts.
-
-```json
-"PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
-  "hooks": [{"type": "command",
-    "command": "/usr/bin/python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_code_review.py",
-    "timeout": 60}]}]
-```
-
-⚠ The neighborhood with `claude_hook_gate_tool_exists_check` is not a duplicate but two different questions: that one
-cancels the **first** touch of a file, before it is shown what already does this; this one
-looks at the **result** of the batch, when the files are already written. On one turn both work.
-
-## 2. A batch = three files not yet talked about
-
-The count goes by **files, not by keypresses**: ten edits in one file are one edit
-by eye, three files are already a change. The gate collects code files from the transcript's
-start (`claude_hook_tool_calls` over the `.jsonl` tail), plus the current call's file — it has not
-reached the transcript lines yet — and subtracts the files it already talked about. Not
-three gathered — silent; gathered — it asks and appends the batch to memory under the session
-id, so the next call asks about new files, not chews over this one.
-
-    CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN → ~/.cache/claude_hook_gate_code_review_seen.json
-    {session: {'asks': N, 'seen': [batch files], 'at': epoch}}        # lives a day
-
-Three asks per day (`CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS`), further — silence. Without subtraction
-the gate would shout at every edit after the third; with only a nitpick counter
-it would be silent until the end of the day after the first ask.
-
-⚠ The transcript is read by tail (`…_ROWS = 800` records), therefore **the batch's composition is held
-in memory, not derived from the window**: in a long session the first files fall out of the tail,
-and without `seen` the gate would recount them at every call.
-
-⚠ Files that are not code (`.md`, `.json`, `.html`) deliberately do not enter the batch:
-a text edit and a page edit are not a functionality edit, they have their own gates
-(`claude_hook_gate_tool_exists_check`, `claude_hook_gate_design_review_live`). `.ipynb` is code:
-a notebook is edited with `NotebookEdit`, and it drifts across files no better than a module.
-
-## 3. What the gate counts itself
-
-Three of eight items have a machine formulation — the gate counts them **before**
-opening its mouth, and puts the finds into the text: `tool_typo_cyrillic` (`code_latin.md` §1, Cyrillic in names and
-keys), `code_lint` (`code_layout.md` §1, definition order) and `code_overengineering` (`code_structure.md` §6,
-a wrapper that outlived its cause) over the batch's `.py` files. The price is one `ast` per file;
-without them the agent spends a round on what is already counted.
-
-### ⚠⚠ Item 8 (overengineering) looks at the whole file, not the edit
-
-Code is made overcomplicated by **edits**, not the first version: an abstraction outlived two of
-three implementations, an option nobody passes anymore, an old name stayed as a wrapper. Therefore
-`code_overengineering` parses the **whole** batch file — an agent who came into legacy for
-one line sees the wrapper of past edits around it. The mechanic catches only exact
-signs (`passthrough`, `fixed_param` at privates, `single_impl`, `class_as_function`);
-"an extra layer", "a flag that never changes", a fallback for a removed mode — the judging
-part of the item, in words.
-
-The tool looks for the abstraction's heirs by text over **each file's git repository root**:
-a batch can be in two projects at once (a PHP service and `clacoto`), and a common
-root of two files would turn out to be the home directory. The measurement on layer files — 0.7 s for three
-files.
-
-The batch's PHP files are parsed by the same tool (nikic/php-parser from the project's vendor) —
-only item 8: for PHP the mechanic does not count Cyrillic and order. JS — "by eye".
-
-⚠ Cyrillic is judged by `tool_typo_cyrillic`, not `code_cyrillic`: the first sees **the name
-itself** of a function or a dictionary key, the second looks at names inside the body — a file with
-`def ai_лицо()` and a Latin body would have passed by.
-
-Finds in `.js`, `.php` and other non-`.py` are not visible to the tree — there stay the grep templates
-of `code_latin.md` §1, the gate names them in words.
-
-## 4. What the gate does not decide
-
-Whether functionality is smeared, whether the domain is in place, whether code left by an edit is alive,
-whether the doc does not promise something removed — the gate **does not judge**: it has no edit
-context, and a false
-verdict "smeared" costs more than silence. It lists the files and the checks
-(`code_.code_impact`, `tool_.tool_find`, `code_.code_import`, `code_.code_dead`,
-`commit_.commit_scope`); the one who edited looks.
-
-### ⚠⚠ Spelling (item 7) is named as a command although it is mechanical
-
-`dictionary_spell_check_ru` catches typos exactly in the layer these same
-calls edit — in docstrings and comments. Counting it here is still impossible, and there are
-two reasons:
-
-1. **It works over a corpus, not over a file.** A typo is told from a term by a substitution
-   that is frequent in the repository; on one file there are no frequencies, and the check does not err, it
-   **is silent**. Calling it "over the batch's files", like `tool_typo_cyrillic`, is senseless by
-   its build.
-2. **The full run is 5.7 s** against fractions of a second for the `ast` checks, and the gate
-   fires at every batch of edits.
-
-Therefore the item stands in one row with the judging ones: the command is named, the one who edited looks.
-One's own craft word that is not in the dictionary is put into the root's `.spell-allow` — otherwise it
-will pop up as a find for everyone.
-
-## Rakes
-
-1. **One's own breakage and unparsed input release the call** (the contract is `tool/claude_hook.md`):
-   at `PostToolUse` there is nothing to hold, the tool already ran
-2. **Unwritten memory = a repeated ask.** A writing failure is swallowed (`tool/claude_hook_gate.md`), and
-   in an environment with a write-inaccessible `~/.cache` the gate holds every new batch anew.
-   The place for memory is looked for by `claude_hook_gate_spot`, and after writing the gate compares the counter with
-   the previous one: did not grow — it releases the call, a shout without memory is worse than silence
-3. **The `PostToolUse` point is called at every edit** — the threshold is by files, not by calls,
-   otherwise the voice would sound at every keypress
-4. **The valve is for one call**: `CLAUDE_GATE_CODE_REVIEW_PASS=1`, without a config edit
-5. **An edit in `clacoto` without moving the submodule pointer desynchronizes live sessions with
-   the suite** — the gate executes by the path from `~/.claude/settings.json`
-6. **Under a foreign harness the batch is counted by the harness's journal**, not by
-   `transcript_path`: the bridge gives it empty (`tool/claude_hook.md`, §5). Without a mounted
-   bridge the gate is silent, and it looks like "fewer than three files"
-
-## How to check
+## 2. Commands
 
 ```bash
-# two code files in the transcript + a third in the current call → holds (code 2);
-# remove one of the two → silent (code 0)
-python3 -c "import json, pathlib; pathlib.Path('/tmp/t.jsonl').write_text('\n'.join(
-  json.dumps({'message': {'content': [{'type': 'tool_use', 'name': 'Edit',
-    'input': {'file_path': p}}]}}) for p in ('/project/a.py', '/project/b.py')))"
-printf '{"tool_name":"Edit","tool_input":{"file_path":"/project/c.py"},
-        "session_id":"s","transcript_path":"/tmp/t.jsonl"}' \
-  | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_code_review.py; echo $?
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_code_review_test.py
+CLAUDE_GATE_CODE_REVIEW_PASS=1 python3 hooks/claude_hook/gate/claude_hook_gate_code_review.py < event.json
 ```
+
+Its card declares `PostToolUse` with matcher `Write|Edit|MultiEdit`, a 100 ms budget
+and valve `CLAUDE_GATE_CODE_REVIEW_PASS`.
+
+## 3. How it works
+
+### 3.1 When it speaks
+
+An `Edit` that does not find its line goes to `PostToolUseFailure`, so the batch counts
+writes that took place, not attempts. The gate reads the session transcript tail (800
+rows), extracts code files touched by the edit tools in order, adds the current call's
+file, and subtracts the files already in the session's memory. Fewer than three unseen files: silent. Three or more: it raises the
+`asks` counter, records the batch in `seen`, and returns a block with the review text. The
+memory is the module constant `CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN`
+(`~/.cache/claude_hook_gate_code_review_seen.json`), found through
+`claude_hook_gate_spot`, keyed by session id, with `{asks, seen, at}` living one day.
+Three questions per day
+(`CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS`); after that it is silent.
+
+Code suffixes are `.py`, `.pyi`, `.ipynb`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.tsx`, `.ts`,
+`.vue`, `.svelte`, `.php`, `.sql` and `.sh`. Prose and markup (`.md`, `.json`, `.html`) are
+not code for this gate. A path with a directory component named `node_modules`, `.git`,
+`dist`, `build`, `.next`, `vendor`, `.venv`, `venv`, `__pycache__` or `.mypy_cache` is
+skipped. A missing transcript,
+session id or file path makes it silent. If the memory write does not raise the counter,
+the gate releases itself rather than repeat on every edit.
+
+### 3.2 What the remark says
+
+The text starts:
+
+`CHECKPOINT (code review): the edit touched N code files — one file`
+
+`is seen together with the edit, three no longer read as a whole`
+
+It names the rules file, then says `Do not cancel the edit — it succeeded,` and
+`it must be looked at:`, lists up to six files (`CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN`, then
+`… and N more`), and asks what to check for the touched functionality. Items 1–9 cover:
+1. smeared functionality; 2. DDD/SOLID/GRASP and names; 3. Cyrillic in names; 4. tool
+pattern and order; 5. the core/tools boundary; 6. dead code left by the edit; 7. current
+documentation; 8. spelling; 9. overengineering. The remark ends with the instruction to give
+a verdict on every item and the line `release: CLAUDE_GATE_CODE_REVIEW_PASS=1.`
+
+Four items have mechanical checks, counted by the gate before speaking: item 3
+`tool_typo_cyrillic`, item 4 `code_lint(cyrillic=False)`, item 5 `code_deps_layers`, and
+item 9 `code_overengineering`. The first three run on `.py` files; overengineering also
+parses `.php` through the project's PHP parser. `tool_typo_cyrillic` looks at the function
+or key name itself; `code_cyrillic` looks inside the body, so a Cyrillic name over a Latin
+body passes the latter. Findings are shown up to five per check
+(`CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND`). Spelling is not counted: it needs a corpus and costs
+seconds per run, so the remark names the command and leaves the judgment to the editor.
+Overengineering is judged on the whole batch file, not only the edit, because wrapping grows
+through edits. The gate does not judge whether functionality is smeared or dead; it lists
+files and commands, and the editor decides. JavaScript is judged by eye. The remark names
+commands such as `code_.code_impact`, `code_.code_import`, `code_.code_dead`,
+`commit_.commit_scope`, `dictionary_spell_check_ru`, `tool_typo --cyrillic` and
+`code_overengineering`.
+
+## 4. Known problems
+
+- The `HOOK` matcher and the dispatcher row cover `Write|Edit|MultiEdit`; the gate's tool
+  tuple also contains `NotebookEdit`, but a notebook edit does not wake it through that row.
+- The gate is called after every edit; the threshold is by distinct files, not by calls.
+- If the memory cannot be written, the gate releases itself; a silent environment with a
+  read-only home therefore shows no review questions.
+- The transcript tail holds 800 records. The `seen` list preserves earlier batches when the
+  first files fall out of the window.
+- The valve is `CLAUDE_GATE_CODE_REVIEW_PASS`; the shared valve and memory rules are in
+  [`claude_hook_gate.md`](claude_hook_gate.md).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          8fbeb9d7
+claude_hook_gate_code_review dd76dd1b  unverified
+-->

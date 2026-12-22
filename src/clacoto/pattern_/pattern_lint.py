@@ -243,8 +243,6 @@ def _pattern_lint_repo_root(path) -> Path:
             return ancestor.parent
         if ancestor.name == 'skills':
             return ancestor.parent
-        if ancestor.name == 'pattern_' and ancestor.parent.name == 'clacoto':
-            return ancestor.parents[2]
     return spot.parent
 
 

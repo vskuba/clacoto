@@ -1,6 +1,7 @@
 """The two documentation folders of the layer and the one lookup over them.
 
 Search: docs folders, where layer documentation lives, core and tools docs path.
+Documentation: docs_blocks
 
 The universal tools were split out of the core, and their pages moved with the code to
 `clacoto-tools/docs/`; the core pages stay in `docs/`. Programs that read layer documentation

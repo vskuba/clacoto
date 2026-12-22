@@ -67,6 +67,7 @@ The valve for the whole gate: `CLAUDE_GATE_STRAY_FILE_PASS=1` — in the environ
 on the Bash command itself (`claude_hook_gate_off`).
 
 Search: stray files temp output bash redirects gate, untracked files stop reminder
+Documentation: claude_hook_gate_stray_file
 """
 import os
 import re

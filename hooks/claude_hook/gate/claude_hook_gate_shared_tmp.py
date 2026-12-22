@@ -82,6 +82,7 @@ variable the session exported points (`$WORK_DIR` is expanded from the hook envi
 The misses are known and cheap next to the incident; the valve covers the legitimate sweep.
 
 Search: shared tmp delete gate, refuse rm -rf /tmp glob, delete other sessions test sandbox roots
+Documentation: claude_hook_gate_shared_tmp
 """
 import os
 import re

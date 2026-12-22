@@ -1,67 +1,82 @@
-# The shared-temp gate — a delete that sweeps another session's live roots out of `/tmp` is refused
+# Shared-temp gate — refuse a delete that sweeps other sessions' test roots
 
-> A card that "cleans before the run" sees `/tmp` as its own; on a machine with concurrent sessions
-> it is the one directory everyone shares. The gate stands at every `Bash`, reads the command as
-> argv, and wakes only when a **delete** targets the shared temp family. The incident of 19.12:
-> `rm -rf /tmp/clacoto-tests-sandbox-*` killed the live test roots of three concurrent cards.
+> `/tmp` is one directory for every session on the machine, and its top level holds live
+> test roots. This `PreToolUse` gate reads a `Bash` command as argv and refuses a delete of
+> the shared temp family; it never deletes anything itself.
 
-## 1. The order, not a list of functions
+Search: shared temp gate, delete test roots, /tmp family delete, temp scratch gate
 
-The gate answers in milliseconds; it deletes nothing itself and never looks inside the targets.
+## 1. Purpose
 
-     a command without a delete            → instant exit, silently
-     a delete inside the session's scratch → code 0, the agent noticed nothing
-     a delete, released by the valve       → code 0, the transcript shows the bypass
-     a delete of the shared temp family    → code 2, the command does not run, the scratch is shown
+`hooks/claude_hook/gate/claude_hook_gate_shared_tmp.py` protects the shared temp roots
+from a cleanup that reaches another session's live runs. The families are
+`clacoto-tests-sandbox-*` and `pytest-of-*`; the roots are `/tmp`, `/var/tmp` and the
+machine's `tempfile.gettempdir()`. The gate shows the session's own scratch instead of
+sweeping the shared one.
 
-## 2. A delete is an argv fact, not a substring
+## 2. Commands
 
-The command is read exactly as the test-sandbox gate reads it — the shared machinery of
-`claude_hook/claude_hook_argv.py`: heredoc bodies cut, segments on the shell separators honoring
-quotes, words with quotes honored, the program word the first word that is neither an option, an
-assignment, a redirection, nor a launcher.
+```bash
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_shared_tmp_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/clacoto-tests-sandbox-*"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_shared_tmp.py
+```
 
-A delete happens when the program word is `rm`, `rmdir` or `unlink` (`sudo rm` — translucent
-launcher — included), when `find` carries `-delete` over roots or `-exec rm`, or when a shell's
-or an interpreter's `-c` text does (`bash -c "rm -rf /tmp/*"` is read like the command itself;
-python code is scanned for `shutil.rmtree`/`os.remove`/`os.unlink`/`os.rmdir` calls). `echo rm -rf
-/tmp/*`, a comment, a grep pattern and a heredoc body are mentions, not deletes.
+On the hook card: event `PreToolUse`, matcher `Bash`, 100 ms, valve
+`CLAUDE_GATE_SHARED_TMP_PASS`.
 
-## 3. When a target is "shared"
+## 3. How it works
 
-Each target is expanded (`$TMPDIR`, `${TMPDIR}`, `~`), normalized, and judged against:
+### 3.1 A delete is an argv fact
 
-    the session's own scratch — TMPDIR/TEMP/TMP of the environment plus the `temp_scratch`
-                                extension point (below): under it, any name at any depth is free
-    the shared roots          — `/tmp`, `/var/tmp`, the machine's temp root of `gettempdir()`
+The command is read through `claude_hook_argv_split` from
+`hooks/claude_hook/claude_hook_argv.py`: heredoc bodies are cut, segments are
+split on shell separators with quotes honoured, and the program word skips options,
+assignments, redirections and launchers. A delete is `rm`, `rmdir` or `unlink`; `find`
+with `-delete` or `-exec`; a shell's `-c` text; or interpreter `-c` code containing
+`shutil.rmtree`, `os.remove`, `os.unlink` or `os.rmdir`. A mention in `echo`, a comment, a
+grep pattern or a heredoc body is not a delete.
 
-| Target under a shared root | Verdict |
-|----------------------------|---------|
-| the root itself — `/tmp`, `/var/tmp` | refused: a sweep of everything |
-| a family name at any depth — `clacoto-tests-sandbox-*`, `pytest-of-*` | refused: live run roots of other sessions |
-| a glob one level down — `/tmp/*`, `/var/tmp/build*` | refused: a top-level pattern reaches other sessions by design |
-| the scratchpad root — `/tmp/claude-1000` | refused: it holds every session's scratchpads |
-| a file under the scratchpad — `/tmp/claude-1000/x` | allowed: it belongs to the sessions of that uid |
-| a literal path, not family — `/tmp/my-build` | allowed: the gate does not climb into ordinary work |
+### 3.2 What counts as shared
 
-## 4. Whose scratch is "own"
+A target is expanded from `$TMPDIR`, `${TMPDIR}` and `~`, then judged against the session's
+own scratch and the shared roots. The own scratch is `TMPDIR`, `TEMP` or `TMP` of the hook
+environment plus the `temp_scratch` hook extension answer for this `session_id`; any name
+at any depth under an own root is free. The shared roots are `/tmp`, `/var/tmp` and the
+machine temp root.
 
-`TMPDIR`, `TEMP`, `TMP` of the hook environment, plus the `temp_scratch` extension point: the
-`claude_hook_ext_*` modules are asked, with the `session_id` of the hook payload, what scratch
-directories belong to this session. A harness that gives every card a private temp directory names
-it through that seam (`clacoto-dsh` does: `~/.dsh/tmp/<card>/tmp`); the gate itself stays
-universal and knows no harness paths. No extension, no seam answer — the environment roots alone,
-the check keeps working.
+Refused under a shared root: the root itself; any path component starting a family name;
+a glob in the first component (`/tmp/*`, `/var/tmp/build*`); the scratchpad root
+`claude-<uid>` itself. A file under `claude-<uid>/` such as `claude-<uid>/x` is allowed
+unless a path component is a family name. A literal ordinary path such as `/tmp/my-build`
+is allowed. `find /tmp -name 'clacoto-tests-sandbox-*' -delete` is refused as a family
+sweep.
 
-## 5. The valve
+### 3.3 What the refusal says
 
-`CLAUDE_GATE_SHARED_TMP_PASS` lifts the check for one command, in either form the plumbing gives:
-set in the environment, or carried by the command itself as a leading
-`CLAUDE_GATE_SHARED_TMP_PASS=1 rm -rf /tmp/*`. The bypass is visible in the journal, like every
-other gate's.
+The reason starts `a delete of shared temp dirs of other sessions: <paths>.` and explains
+that the shared temp roots hold live run roots (`clacoto-tests-sandbox-*`, `pytest-of-*`),
+names the incident, and says `Instead, <where>.` The where line is either
+`clean only inside your own scratch — <scratch[0]>` or
+`give the run its own scratch first (\`TMPDIR=$(mktemp -d)\`), write temp files there, and clean only there`.
+It ends with the valve instruction
+`To run the command once anyway, prefix it with CLAUDE_GATE_SHARED_TMP_PASS=1.`
 
-## 6. What the gate does not do
+The valve is read in both forms: the environment or a leading assignment on the command.
+The gate returns `{'permissionDecision': 'deny', 'permissionDecisionReason': ...}` on a
+block. The shared valve and memory policy are in
+[`claude_hook_gate.md`](claude_hook_gate.md).
 
-It does not see targets arriving by stdin (`xargs rm < list`), does not read script files (`bash
-cleanup.sh` is opaque), and cannot know where a session-exported variable points beyond the hook's
-own environment. The misses are cheap next to the incident; the valve covers the legitimate sweep.
+## 4. Known problems
+
+- Targets arriving through stdin (`xargs rm < list`), a script file (`bash cleanup.sh`) or
+  a variable whose value is not in the hook environment are invisible.
+- A family name under the scratchpad is refused even when the path also looks like a
+  personal scratch file, because the family check runs first.
+- A literal path outside a family is allowed; the gate does not look inside ordinary work.
+- The environment roots are read from the hook process, not from the command's future
+  environment.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3c27271a
+claude_hook_gate_shared_tmp 7776422c  unverified
+-->

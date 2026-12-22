@@ -1,7 +1,7 @@
 # Deploy Precheck — what holds a deploy
 
 > Fast static checks over the code that **leaves** with the edit, not over the whole project.
-> Called from the gate `claude_hook_gate_deploy` (how gates work — `tool/claude_hook.md`), and the
+> Called from the gate `claude_hook_gate_deploy` (how gates work — `tool/claude_hook_protocol.md`), and the
 > same module is used by hand. Half of the checks are the layer's house rules, asked of a Clacoto
 > repository only (§ 2). The table of every check is `docs/reference/deploy_checks.md`.
 
@@ -194,7 +194,7 @@ Exit code 0 with no stops means the deploy is not held; the deploy gate runs the
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          de9cd8fc
+page          7adeeb13
 deploy_conflict ef51b863  unverified
 deploy_hooks  cdfe317e  unverified
 deploy_lock   68ddc0d1  unverified

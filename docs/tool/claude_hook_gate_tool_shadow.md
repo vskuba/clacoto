@@ -1,44 +1,76 @@
-# claude_hook_gate_tool_shadow — the hidden twin of a same-named file
+# Tool-shadow gate — show the hidden twin of a same-named Python file
 
-> Checkpoint on the same-named files: what a merge of packages cannot decide. A `PreToolUse` hook on
-> `Write`/`Edit`/`MultiEdit`/`NotebookEdit`, standing in front of the write of exactly such a file.
+> Same-named packages from the project and the common layer merge into one namespace, but
+> the earlier floor wins and the later copy is never imported. This gate shows that hidden
+> twin and cancels the write once.
 
-Search: hidden twin file, same-named package merge, tool shadow checkpoint, shadowed module never imported
+Search: tool shadow gate, hidden twin package, same-named python file, layer merge checkpoint
 
-Same-named packages of the project and the common layer merge into one — the modules of both floors
-become visible. But the merge never decides **which copy of the same-named file wins**: the earlier
-floor simply wins, and the second copy is never imported. The checkpoint shows the hidden twin and
-**cancels the write once** — like its siblings, `claude_hook_gate_tool_exists_check` above all.
+## 1. Purpose
 
-## 1. The two facts it reports, and only these
+`hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py` checks a `.py` write against the
+package directories the import machinery will see. It asks
+`clacoto_tools.path.clacoto_path_shadowing` for rows where the written file is the hidden
+copy or the winner of a same-named module, or where a new `__init__.py` would hide a living
+`__init__.py` with code. On the first finding it cancels the write once with the twins
+listed. It reports the file tree, not the file's text.
 
-1. The same-named `.py` already lives in a same-named package of another floor — one of the two
-   copies will never run;
-2. The package's `__init__.py` is being created where another floor has a **living** `__init__.py`
-   with code — after this write that code never runs again.
-
-## 2. ⚠ It cancels once, it does not hold
-
-Same law as everywhere: the first attempt is cancelled with the twins shown, the second passes. The
-check often has a right answer (rename, fold the code into the visible copy, move the package into
-its own namespace), but the one writing sees more than the file tree — and a checkpoint that stops a
-deliberate person forever gets switched off by the deliberate person. The valve —
-`CLAUDE_GATE_TOOL_SHADOW_PASS`.
-
-## 3. What the checkpoint does not do
-
-⚠ It does not look at prose (`.md`, `.json`): a same-named file there shadows nothing.
-
-⚠⚠ It is blind to the common layer's own directories — same as the siblings: there the merge is by
-design, and a gate on every layer edit is noise. The project floors and the project's own tools are
-not blind — this is exactly where the checkpoint is meant to stand.
-
-⚠ It does not look at the file's content — the fact is the file tree, not the text: a write of one
-line into a twin's package already hides the twin. `Edit` of an existing twin is not asked about
-either: only the moment of creation matters.
-
-## 4. How to check
+## 2. Commands
 
 ```bash
-python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_shadow_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_shadow_test.py
+echo '{"tool_name":"Write","tool_input":{"file_path":"/project/pkg/mod.py"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py
 ```
+
+Card values: event `PreToolUse`, matcher `Write|Edit|MultiEdit|NotebookEdit`, budget
+100 ms, valve `CLAUDE_GATE_TOOL_SHADOW_PASS`.
+
+## 3. How it works
+
+### 3.1 Roots and blindness
+
+The roots are the project's tool directories from `clacoto_tool_dirs(Path.cwd())`, then the
+layer root from `clacoto_path_layer_root()`, then the topic directories and the extension
+floor directories when available. Only `.py` files are checked. Blind paths are those
+containing `scratchpad/`, `/.venv/` or `node_modules/`, the `CLACOTO_SUBMODULE_HOME` prefix,
+the layer's `hooks/claude_hook/gate/` directory, and path components equal to the layer
+submodule directories (`CLACOTO_SUBMODULE_DIR`, `PROJECT_LEGACY_SUBMODULE_DIR`). The
+project floors and the project's own tools are not blind.
+
+### 3.2 What is reported and how it cancels
+
+The two row kinds are `module` (a same-named module in a same-named package on another
+floor) and `init` (a `__init__.py` with code that a new `__init__.py` would hide). A per-path record in
+`~/.cache/claude_hook_gate_tool_shadow_seen.json` (found via `claude_hook_gate_spot`) keeps
+the shown state for a day. One ask per file (`CLAUDE_HOOK_GATE_TOOL_SHADOW_ASKS`). No rows forgets the episode,
+so a twin that moves away and returns is shown again. A non-`.py` path, a blind path, an
+already shown file and a valve pass silently.
+
+The refusal starts:
+
+`The write is cancelled by the checkpoint of the common layer — one time only.`
+
+`A same-named package lives on several floors; the same-named file inside it is`
+
+`imported from the earlier floor only. The twin here:`
+
+It lists each row as
+`* <kind> \`<package>\`: \`<hidden>\` — never imported, \`<winner>\` wins`, then says to
+open the hidden copy, rename the new one, or move the package into its own namespace, and
+that a repeat write passes. The answer is
+`{'permissionDecision': 'deny', 'permissionDecisionReason': ...}`. See
+[`claude_hook_gate.md`](claude_hook_gate.md) for the shared valve and memory policy.
+
+## 4. Known problems
+
+- Edits are checked too, not only creation: editing an existing hidden twin also triggers
+  the row while it remains hidden.
+- The suffix check is case-sensitive; `.PY` is not looked at.
+- The blind list uses substring checks for three paths and path components for the layer
+  directories.
+- A memory write that fails can leave every attempt looking like the first.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          6d4005b3
+claude_hook_gate_tool_shadow 8163a423  unverified
+-->

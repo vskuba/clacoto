@@ -8,6 +8,7 @@ it is seen by the eyes together with the edit; at three files the change stops r
 that size "I'll look later" never arrives.
 
 Search: code review checkpoint, three files batch, rules after an edit.
+Documentation: claude_hook_gate_code_review
 
 Usage: run by Claude Code as a `PostToolUse` hook; the call's JSON arrives on stdin.
 
@@ -299,7 +300,7 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
 
     ⚠ A break on one file does not cancel the findings from the others: that file is silently
     skipped. The checkpoint is obliged to release the call on its own breakage
-    anyway (`tool/claude_hook.md`), but better not to let it reach the wrapping: there the whole list goes silent.
+    anyway (`tool/claude_hook_protocol.md`), but better not to let it reach the wrapping: there the whole list goes silent.
     """
     cyr, lint_findings, over, layers = [], [], [], []
 

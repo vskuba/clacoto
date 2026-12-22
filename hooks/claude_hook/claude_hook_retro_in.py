@@ -1,6 +1,7 @@
 """PostToolUse IN hook: parse retro blocks that reach the main agent and store them as signals.
 
 Search: retro IN hook, ingest retro block, content hash dedupe, retro signals to decisions.
+Documentation: claude_hook_side_hooks
 
 For every configured channel whose IN pattern matches the call, the tool response is scanned for a
 fenced ```retro block. The block is parsed by the one core contract module and stored once by its
