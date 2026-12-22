@@ -68,7 +68,7 @@
 знання
 
 # ── Typo examples in the check's own documentation ─────────────────────────────
-# They stand in `docs/dictionary_spell_check_ru.md` as samples of what the tool
+# They stand in `clacoto-tools/docs/tool/dictionary_spell_check_ru.md` as samples of what the tool
 # catches: showing them to itself as a finding — a closed circle.
 страснице
 обьект

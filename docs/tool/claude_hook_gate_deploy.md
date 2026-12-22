@@ -3,7 +3,7 @@
 > There is no `pre_deploy` event in Claude Code: for hooks a deploy is an ordinary `Bash`
 > launch, indistinguishable from `ls`. The gate stands at every `Bash`, looks at **the command's text**
 > and wakes up only on deploy signs; the checks are the `deploy_precheck` set (see
-> `docs/deploy_integrate.md` § 14), run by the repo's own code when it has any (§ 4).
+> `docs/tool/deploy_integrate.md` § 14), run by the repo's own code when it has any (§ 4).
 
 ## 1. The order, not a list of functions
 
@@ -92,7 +92,7 @@ both from the same recon: a **held** verdict lives only `CLAUDE_HOOK_GATE_DEPLOY
 (a momentary failure must not hold the tree for a day), and a verdict held by a **hook-timing**
 finding is never cached at all — timing is a fact of the machine of the moment, not of the
 tree, so the retry of a false hold re-measures instead of re-reading the line that held it
-(`docs/hook_pattern.md`, "How to pick `budget_ms`"). Where git cannot name the tree, there is
+(`docs/rule/hook_pattern.md`, "How to pick `budget_ms`"). Where git cannot name the tree, there is
 no cache and every push is checked.
 
 ### 4.1 ⚠ A repository that is not of the ecosystem is judged on its own merits
@@ -115,7 +115,7 @@ first judge, as in § 4.
 
 A deploy is repeated until success, and "the second time we let through" would mean "deploy
 unchecked from the second attempt". Only the valve works here, in either of its two forms
-(see `claude_hook_gate.md`):
+(see `tool/claude_hook_gate.md`):
 
     CLAUDE_GATE_DEPLOY_PASS=1 in the session environment        # the human's own setting
     CLAUDE_GATE_DEPLOY_PASS=1 git push                          # the agent's one-pass prefix
@@ -136,7 +136,7 @@ bypass; the environment form keeps its former silent pass.
    way it is built, because both mistakes in it are invisible
 3. **Under a foreign harness the same gate catches lowercase `bash`**: the name is filtered through
    `claude_hook_is_tool`, and the bridge passes the command's text as is — the sign list
-   needs no changing (`docs/claude/hook/readme.md`)
+   needs no changing (`docs/reference/claude_hooks.md`)
 
 ## How to check
 

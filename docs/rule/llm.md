@@ -81,7 +81,7 @@ the provider switched.
 - a metric must have **a default value** for the case of an empty journal: a fresh
   installation must not divide by zero
 - **writing to the journal must not drop the call** — a `try/except` wrapper
-  (the same principle as in `observability_rules.md`)
+  (the same principle as in `rule/observability.md`)
 
 ## 6. Prompts and data
 
@@ -94,7 +94,7 @@ the provider switched.
    not a guarantee.
 4. **Secrets and personal data do not go into a prompt** without an explicit need: they
    land in the provider's journals and logs.
-5. Provider keys — in the environment (see `env_config_rules.md`), never in the DB in the clear
+5. Provider keys — in the environment (see `rule/env_config.md`), never in the DB in the clear
    form, and never in a trace.
 
 ## Rakes

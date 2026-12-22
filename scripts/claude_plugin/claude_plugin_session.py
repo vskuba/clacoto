@@ -64,7 +64,7 @@ CLAUDE_PLUGIN_SESSION_LOCK_STALE = 4 * 3600
 CLAUDE_PLUGIN_SESSION_HASH_FILE = 'venv-requirements.sha256'
 
 # The pinned requirements the plugin venv is built from: the committed `uv export` of the lock
-# (docs/ecosystem.md, pinned dependencies). Every rebuild installs the SAME versions — the lock
+# (docs/guide/ecosystem.md, pinned dependencies). Every rebuild installs the SAME versions — the lock
 # is the source, this export is what pip/uv reads. The unpinned floors remain only as a fallback
 # for an older plugin cache that carries no export yet.
 CLAUDE_PLUGIN_SESSION_PINNED = 'requirements-pinned.txt'

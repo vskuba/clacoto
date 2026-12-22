@@ -124,7 +124,7 @@ TOOL_USAGE_DECISIONS_JACCARD = 0.6
 # proves nothing (a tool shown once and not yet run is not a decision, it is a snapshot). The gate
 # guards both absence claims: shown-not-run (improve) and never-shown-never-run (remove).
 TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS = 3
-# ── Noise filters (derived from the live journal, see docs/project_tools.md §13.3.1) ──
+# ── Noise filters (derived from the live journal, see docs/guide/project_tools.md §13.3.1) ──
 # A create/improve query must fold to at least this many concept tokens to be a real intent.
 # The journal's weak-query token histogram (189 weak searches, 2026-12-02…13) puts every junk
 # probe at 0–1 tokens ('...', 'db', a CJK-only probe, a lone Russian verb, 'a', 'b') and real
@@ -154,7 +154,7 @@ TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN = 2
 # candidate (and never a shown-but-never-run improve). Matched on the underscore words of the
 # module's short name (so `latest_news` is not mistaken for a `test_` module).
 TOOL_USAGE_DECISIONS_NON_TOOL_WORDS = frozenset({'bench', 'test', 'tests', 'fixture', 'fixtures'})
-# Action verbs (docs/code_rules.md §1): a file name carries only objects, so a suggested name
+# Action verbs (docs/rule/code.md §1): a file name carries only objects, so a suggested name
 # drops these and keeps the object chain. Grounded in the code_rules action examples.
 TOOL_USAGE_DECISIONS_ACTION_WORDS = frozenset(
     {'get', 'set', 'copy', 'save', 'write', 'open', 'run', 'check', 'apply', 'up', 'create',
@@ -177,7 +177,7 @@ def tool_usage_decisions_signals() -> list:
     no registration answers at all still gets the harness contribution: the name-based walk of
     `claude_hook_ext_*` modules (`claude_plugin_ext`) — the floors' route, kept only as the
     fallback it is. No extension — an empty list, nothing contributed. Each record is normalized
-    to the versioned schema (see `docs/project_tools.md` §13.4); a malformed record is dropped,
+    to the versioned schema (see `docs/guide/project_tools.md` §13.4); a malformed record is dropped,
     a provider that throws is skipped — an extension never knocks the report down. Two providers
     naming the same records (a plugin both pip-installed and floored) are counted once: rows
     deduplicate by their content.
@@ -223,7 +223,7 @@ def tool_usage_decisions_signals_text() -> str:
     if not check['providers']:
         lines.append('  no provider discovered — neither an extension registration with a '
                      '`usage_signals` field, nor a plugin sidecar row, nor a `claude_hook_ext_*` '
-                     'module on the floors: the loop cannot close here (docs/ecosystem.md §3.3)')
+                     'module on the floors: the loop cannot close here (docs/guide/ecosystem.md §3.3)')
     if check['deduped']:
         lines.append(f"  {check['deduped']} row(s) arrived through two addresses and counted once")
     return '\n'.join(lines)
@@ -619,7 +619,7 @@ def tool_usage_decisions_task(decision: dict) -> str:
     improve = decision['kind'] == TOOL_USAGE_DECISION_IMPROVE
     target = (decision.get('improve_tool') or decision['key']) if improve else ''
     name = suggest.get('name') or decision['key']
-    place = suggest.get('place') or 'the project tools or the shared layer (see docs/naming_rules.md)'
+    place = suggest.get('place') or 'the project tools or the shared layer (see docs/rule/naming.md)'
     if improve:
         lines = [f"Task: improve — {decision.get('title') or target}",
                  f"Decision id: {decision['id']}  (weight {decision['weight']})",
@@ -632,7 +632,7 @@ def tool_usage_decisions_task(decision: dict) -> str:
         lines = [f"Task: {decision['kind']} — {decision.get('title') or decision['key']}",
                  f"Decision id: {decision['id']}  (weight {decision['weight']})",
                  f"Suggested name: {name}", f"Suggested place: {place}",
-                 f"Scope: {suggest.get('scope', 'project')} — naming rules: docs/naming_rules.md "
+                 f"Scope: {suggest.get('scope', 'project')} — naming rules: docs/rule/naming.md "
                  "(project packages keep the trailing underscore; the layer keeps it when in doubt)."]
     nearest = decision.get('nearest') or []
     if nearest:
@@ -657,7 +657,7 @@ def tool_usage_decisions_task(decision: dict) -> str:
         lines += ['', 'Draft task from the learned outcome (Do/Look):']
         lines += [f'  Do: {step}' for step in item.get('do') or []]
         lines += [f'  Look: {ref}' for ref in item.get('look') or []]
-    lines += ['', 'Layer rules (docs/code_rules.md):',
+    lines += ['', 'Layer rules (docs/rule/code.md):',
               '  - encapsulate the logic in one module; no smeared duplicates;',
               '  - a test next to the code (NAME_test.py) on synthetic data;',
               '  - a "Search:" line in the docstring so the intent is findable;',
@@ -812,7 +812,7 @@ def tool_usage_decisions_sections() -> dict:
     `probe` carries the layer's own finder: `tool_usage.tool_usage_catalog_probe` asks which catalog
     tools the search cannot surface, and the search is this tile's business too (`_nearest_tools`
     resolves it the same way) — the hub, which sits below the search floor, must not name it.
-    Contributing here is the contract of `usage_signals` (`docs/ecosystem.md` §3.3) turned one
+    Contributing here is the contract of `usage_signals` (`docs/guide/ecosystem.md` §3.3) turned one
     floor inward: the hub reads the table `tool_usage_sections` collects, it imports no tile.
     """
     def _finder(query: str, limit: int, root=None, roots=()):
@@ -1679,7 +1679,7 @@ def _nearest_tools(query: str, search) -> list:
 def _suggest_name_place(query: str, projects: int) -> dict:
     """A suggested name and place for a new tool, or {} when no valid name can be formed.
 
-    The name follows docs/code_rules.md §1 / docs/naming_rules.md: a file carries only
+    The name follows docs/rule/code.md §1 / docs/rule/naming.md: a file carries only
     objects (`object[_object…]`), starts with its folder (namespace) word, and never an
     action verb — actions live in function names. Action words are dropped from the concept
     tokens; the surviving object chain (up to three words) is the name, its first word the
@@ -1701,7 +1701,7 @@ def _suggest_name_place(query: str, projects: int) -> dict:
     place = (f'src/clacoto/{namespace}_/{name}.py' if universal
              else f'.clacoto/tools/{namespace}_/{name}.py')
     return {'name': name, 'place': place, 'scope': 'universal' if universal else 'project',
-            'rule': 'docs/naming_rules.md'}
+            'rule': 'docs/rule/naming.md'}
 
 
 def _inventory_tool(inventory: list | None, key: str) -> dict | None:
@@ -2073,7 +2073,7 @@ def _signal_normalize(record) -> dict | None:
     if kind == 'hand_written':
         out['reusable'] = bool(record.get('reusable'))
     # An optional name the contributing card chose for the missing tool (`{name, namespace,
-    # scope}`) rides through — the base validates it before use (`docs/project_tools.md` §13.4).
+    # scope}`) rides through — the base validates it before use (`docs/guide/project_tools.md` §13.4).
     proposed = record.get('proposed')
     if isinstance(proposed, dict) and str(proposed.get('name') or '').strip():
         out['proposed'] = {'name': str(proposed.get('name') or '').strip().lower(),

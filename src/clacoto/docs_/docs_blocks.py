@@ -50,7 +50,7 @@ DOCS_BLOCKS_LAYER_MARK = 'src/clacoto/docs_/docs_blocks.py'
 
 # The prose docs that state a hand-typed number the tree can answer: the package count.
 # A typed figure drifts the moment a package is added; `docs_blocks_prose_numbers` checks it.
-DOCS_BLOCKS_NUMBER_FILES = ('README.md', 'docs/clacoto.md')
+DOCS_BLOCKS_NUMBER_FILES = ('README.md', 'docs/guide/clacoto.md')
 DOCS_BLOCKS_PROSE_NUMBER = re.compile(r'the (\d+) packages\b')
 
 
@@ -146,8 +146,8 @@ def docs_blocks_gate_table(root) -> str:
 
     The row's About is the first line of the module docstring; the Tools column comes from the
     `CLACOTO_HOOK_CHECKS` registry of `src/clacoto/clacoto/clacoto_hook.py`, read by parsing —
-    the registry is data, never imported. The gate name links to its doc page in `docs/claude/
-    hook/` when that page exists. A missing gate directory renders a single note row.
+    the registry is data, never imported. The gate name links to its doc page in `docs/tool/`
+    when that page exists. A missing gate directory renders a single note row.
     """
     root = Path(root)
     gate_dir = root / 'hooks' / 'claude_hook' / 'gate'
@@ -160,8 +160,8 @@ def docs_blocks_gate_table(root) -> str:
         for gate in gates:
             row = checks.get(f'hooks/claude_hook/gate/{gate.name}', {})
             tools = ', '.join(f'`{t}`' for t in row.get('tools', ()))
-            page = (root / CLACOTO_DOCS_DIR / 'claude' / 'hook' / f'{gate.stem}.md').is_file()
-            label = f'[`{gate.name}`]({gate.stem}.md)' if page else f'`{gate.name}`'
+            page = (root / CLACOTO_DOCS_DIR / 'tool' / f'{gate.stem}.md').is_file()
+            label = f'[`{gate.name}`](../tool/{gate.stem}.md)' if page else f'`{gate.name}`'
             rows.append(f'| {label} | {_docs_blocks_escape(tools)} | {_docs_blocks_escape(_docs_blocks_summary(gate))} |')
     if not rows:
         return '_(no gate modules found)_'
@@ -200,7 +200,7 @@ def docs_blocks_api_names(root) -> str:
 
     Read by parsing `src/clacoto/clacoto/clacoto_api.py` — the declarations are data, never
     imported. The names list and the level move together (the precheck `api` gate); this
-    block keeps `docs/ecosystem.md` §4.1 honest about both. A missing module renders a note.
+    block keeps `docs/guide/ecosystem.md` §4.1 honest about both. A missing module renders a note.
     """
     spot = Path(root) / 'src' / 'clacoto' / 'clacoto' / 'clacoto_api.py'
     decl = _docs_blocks_api_decl(spot)
@@ -217,16 +217,16 @@ def docs_blocks_api_names(root) -> str:
 # The clacoto layer's blocks: the hook gate table and the docs contents table. A project adds
 # its own rows here or passes its own list to `docs_blocks_regenerate`/`docs_blocks_drift`.
 DOCS_BLOCKS = [
-    (f'{CLACOTO_DOCS_DIR}/claude/hook/readme.md', 'hook-gates', docs_blocks_gate_table),
+    (f'{CLACOTO_DOCS_DIR}/reference/claude_hooks.md', 'hook-gates', docs_blocks_gate_table),
     (f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc),
     (f'{CLACOTO_TOOLS_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_tools_docs_toc),
-    (f'{CLACOTO_DOCS_DIR}/ecosystem.md', 'api-names', docs_blocks_api_names),
+    (f'{CLACOTO_DOCS_DIR}/guide/ecosystem.md', 'api-names', docs_blocks_api_names),
     # The About page — its fact lists render from the code, its layout is hand-written.
-    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-glance', docs_about_glance),
-    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-namespaces', docs_about_namespaces),
-    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-hooks', docs_about_hooks),
-    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-entry-points', docs_about_entry_points),
-    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-extensions', docs_about_extensions),
+    (f'{CLACOTO_DOCS_DIR}/reference/clacoto_about.html', 'about-glance', docs_about_glance),
+    (f'{CLACOTO_DOCS_DIR}/reference/clacoto_about.html', 'about-namespaces', docs_about_namespaces),
+    (f'{CLACOTO_DOCS_DIR}/reference/clacoto_about.html', 'about-hooks', docs_about_hooks),
+    (f'{CLACOTO_DOCS_DIR}/reference/clacoto_about.html', 'about-entry-points', docs_about_entry_points),
+    (f'{CLACOTO_DOCS_DIR}/reference/clacoto_about.html', 'about-extensions', docs_about_extensions),
 ]
 
 
@@ -365,7 +365,7 @@ def docs_blocks_prose_numbers(root) -> list:
 
     Search: check stated package count, prose number drift, docs claim the number of packages
 
-    README.md and docs/clacoto.md state the package count in prose; a typed number drifts the
+    README.md and docs/guide/clacoto.md state the package count in prose; a typed number drifts the
     moment a package is added or removed. The count is taken from the tree itself
     (`docs_about_package_count` — the same one the About page shows), so prose and page cannot
     drift apart. Every `the N packages` mention in the registered files is compared against it —

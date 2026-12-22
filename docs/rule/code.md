@@ -35,7 +35,7 @@ nothing to go stale. The answer comes in two kinds: 🔧 a function says "what d
 The search is **lexical**, and this dictates how to ask: one short intent with a word from the
 inventory ("commit-message", not "check the commit message") — two noisy words already
 smear the ranking. Words gave nothing — `--map` shows a map of namespaces and
-topics, then follow the map. Details — `tool_find.md`.
+topics, then follow the map. Details — `tool/tool_find.md`.
 
 The second variant of an already existing function is written usually not out of laziness, but because the first one
 was **not found**: the layer has no registry and no entry point.
@@ -232,7 +232,7 @@ second appears — the prefix is mandatory for both, the first included.
 anyway (§1.1, "What it costs"), not in a separate pass: renaming a module
 breaks imports in every project. The validator keeps that promise literally: the name rules stop
 only a file the change makes new, and list the old names as debt with `--full`
-(`code_lint`, `docs/tool_pattern.md`).
+(`code_lint`, `docs/rule/tool_pattern.md`).
 
 Separately about tools (`<root>/tool/**`): there a function's name is also a key in the tools
 registry, and workflow steps call them by it. Renaming such a function changes
@@ -413,7 +413,7 @@ A prefix on a private function is not a mistake, but not a requirement either.
 
 **The place is strictly fixed: all privates — below all publics, at the end of the file.**
 The `__main__` guard, when the module is runnable, is the very last line — and the whole
-layout is what `code_lint --fix` moves for you (`docs/tool_pattern.md`).
+layout is what `code_lint --fix` moves for you (`docs/rule/tool_pattern.md`).
 
 ```python
 # ── public API of the module ──
@@ -503,11 +503,11 @@ already lie (GRASP).** What this means in edits here:
 |---------|--------------------------|
 | DDD: a module is named by its subject | the folder is named by what it is about, not by who calls it (§0.1) |
 | DDD: one language | a word in a function's name — the same one by which the subject is named in the docstring and in conversation |
-| DDD: a context boundary | project knowledge (tables, roles, states) does not move into the common layer — `tool_rules.md`, §1 |
+| DDD: a context boundary | project knowledge (tables, roles, states) does not move into the common layer — `rule/llm_tool.md`, §1 |
 | GRASP: Information Expert | the one who has the data decides; dragging in others' innards to decide is the feature that responsibility lies in the wrong place |
 | GRASP: High Cohesion | the file does one thing — §4 above |
 | GRASP: Low Coupling | outward sticks the action, not the device — §4.3 |
-| GRASP: Polymorphism / Indirection | a family of cases — a "name → class" registry, not an `if` branch (`llm_rules.md`, §1) |
+| GRASP: Polymorphism / Indirection | a family of cases — a "name → class" registry, not an `if` branch (`rule/llm.md`, §1) |
 | GRASP: Protected Variations | someone else's format, protocol, driver is closed by its own function: when they change — one place is edited |
 
 The principle names are needed not for beauty but as a shared vocabulary in an argument about an edit:
@@ -538,7 +538,7 @@ to the author it looks similar at the fifth copy, to the reader at the second, a
 The rake we already stepped on: the ban on LLM reasoning lived as an `if` branch in a shared
 function. The branch knew two services of three, and for models behind OpenRouter the setting
 never arrived. The cure is not a fourth branch but a "prefix → class" registry, where a new
-service = a file + a registry line (`llm_rules.md`, §1).
+service = a file + a registry line (`rule/llm.md`, §1).
 
 ⚠ **Similar in shape is not always one in meaning.** The feature of a false merge: inside a common function an
 `if mode == ...` appears, and the branches share not a single line. That means two
@@ -549,7 +549,7 @@ than a duplicate: a duplicate is visible to the eye, while a glue pretends to be
 "tidy it up" and get coupling where there was none. This is how it was done at `_image_stats`
 in the font tools: the copy of statistics from `pdf_` was left deliberately so the two modules do
 not know about each other, and the reason was recorded next to the code; the copy travelled out
-with the package when it graduated into an extension plugin (`ecosystem.md`).
+with the package when it graduated into an extension plugin (`guide/ecosystem.md`).
 
 ⚠ The cost of merging **here** — an edit to all projects at once: deleting one of three public
 functions means breaking whoever called exactly that one. The order is the same as in §1.1 — new
@@ -644,7 +644,7 @@ error**: the tools branch and the scheduler branch have special behavior.
 | `<root>/cronjob/**` | scheduler entry points | run as a process, need `__main__` |
 
 - **Do not put ordinary business logic into the tools branch** — it will automatically
-  become a tool. Details — `tool_rules.md`.
+  become a tool. Details — `rule/llm_tool.md`.
 - **A file in the scheduler branch is thin:** argument parsing, a call to a domain function,
   printing the result, closing the pool in `finally`. The feature of a violation — a file without `__main__`.
 - **Asyncio runners living in the application process** (launched from lifespan) are not
@@ -673,8 +673,8 @@ was not found by its description.
 
 **A public function must have a docstring**; a private gets by with a comment when non-obvious.
 And the docstring carries a `Search:` line — in every public function **and** in the module
-docstring, both trees alike; the form is `english_style.md` §3, the rule and its check —
-`docs/tool_pattern.md`.
+docstring, both trees alike; the form is `rule/english_style.md` §3, the rule and its check —
+`docs/rule/tool_pattern.md`.
 
 ### 7.1 The first line — why to call it, not what is inside
 
@@ -695,7 +695,7 @@ describes the CLI: `"""CLI: python3 -m clacoto_tools.image_.image_tone rows|band
 
 A CLI with subcommands is built on `ToolArgumentParser` (`from clacoto_tools.cli_.cli_argparse import
 ToolArgumentParser`) — instead of argparse's dry refusals it says `did you mean:
-<closest>` and itself accepts a name variant with `_` instead of `-`; details — `clacoto-tools/docs/cli_argparse.md`.
+<closest>` and itself accepts a name variant with `_` instead of `-`; details — `clacoto-tools/docs/tool/cli_argparse.md`.
 
 ### 7.2 Volume — by complexity, not by a single template
 
@@ -733,12 +733,12 @@ async def mysql_pool_get() -> Pool:
     """
 ```
 
-A module as a whole is described not by a docstring but by a page in `docs/` — `docs_rules.md`, §7.
+A module as a whole is described not by a docstring but by a page in `docs/` — `rule/docs_pattern.md`, §7.
 
 ## Automatic checks
 
 One machine check covers everything in this section — `code_lint`, `cct code_.code_lint <dir>`
-(`docs/tool_pattern.md`); the shell recipes below stay for a tree without the layer at hand.
+(`docs/rule/tool_pattern.md`); the shell recipes below stay for a tree without the layer at hand.
 
 Functions violating the prefix rule, in a specific directory:
 
@@ -864,14 +864,14 @@ done
 ```
 
 Traces of a failed edit in prose — a letter substituted from another alphabet, glued-together words,
-a repetition. Goes before a commit together with the other checks (`docs_rules.md`, §6.0):
+a repetition. Goes before a commit together with the other checks (`rule/docs_pattern.md`, §6.0):
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo
 ```
 
 ⚠ This does not check spelling and cannot: there is no dictionary. A clean output means "no mechanical
-traces" — the boundaries and proofreading by a model are described in `tool_typo.md`.
+traces" — the boundaries and proofreading by a model are described in `tool/tool_typo.md`.
 
 Public functions without a docstring (§7). A docstring cannot be reliably seen by a text pattern — the check
 parses the syntax tree:

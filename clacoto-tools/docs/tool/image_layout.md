@@ -6,7 +6,7 @@
 > deviation (`image_layout_dots`), a card's glass is cut with SDF alpha into RGBA
 > (`image_layout_alpha`, `image_layout_cutout`).
 > The tool is `clacoto_tools/image_` (module `image_layout`), CLI:
-> `python3 -m clacoto_tools.image_.image_layout`. About tone and seams — the neighboring `image_tooling.md`.
+> `python3 -m clacoto_tools.image_.image_layout`. About tone and seams — the neighboring `tool/image_tooling.md`.
 
 ## 1. The background field: what would be behind the picture if the picture were not there
 
@@ -18,7 +18,7 @@ the status bar, the strip above the tab panel) — without this correction the h
 interpolation diverges from the real background at the frame's edges.
 
 Why: an app's screen is half covered by a card, and the CSS underlay's tone
-must match the picture (`image_tooling.md`, the tone contract) —
+must match the picture (`tool/image_tooling.md`, the tone contract) —
 one has to measure it where it is not visible. On a carousel of ten frames the
 field + the card's mask give a delta that brings all frames' backgrounds to the
 reference's background without touching the glass.

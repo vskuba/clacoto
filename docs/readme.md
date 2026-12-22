@@ -39,7 +39,7 @@ The reverse rule looks the same: **editing a file through the symlink from the p
 the common repository.** The changes will be seen by everyone, which is why project specifics do not get
 here (the portability test above).
 
-⚠️ Copies of this folder must not be set up in projects. It already happened: before the move `code_rules.md`
+⚠️ Copies of this folder must not be set up in projects. It already happened: before the move `rule/code.md`
 diverged between projects by 67 lines — an edit was made in one and not carried over, and in a
 month that was two different documents with one name.
 
@@ -48,74 +48,67 @@ month that was two different documents with one name.
 <!-- generated:docs-toc -->
 | File | Contents |
 |------|----------|
-| `alias_registry.md` | Deprecated alias registry |
-| `api_rules.md` | API Rules — the endpoint contract |
-| `auth_rules.md` | Auth Rules — authentication, roles, permissions |
-| `backup_rules.md` | Backup Rules — seed and backup |
-| `clacoto.md` | clacoto — the common layer of libraries for all projects |
-| `claude/hook/claude_hook.md` | Claude Hook — the Claude Code hook contract in one place for all gates |
-| `claude/hook/claude_hook_gate.md` | Claude Gate — the interruption policy: valve, budget, memory |
-| `claude/hook/claude_hook_gate_code_review.md` | The code-review gate after an edit — the code is cut across three files, compare with the rules |
-| `claude/hook/claude_hook_gate_deploy.md` | The deploy gate — do not let a deploy command through with unpassed checks |
-| `claude/hook/claude_hook_gate_find_first.md` | claude_hook_gate_find_first — search first, or no code |
-| `claude/hook/claude_hook_gate_loop.md` | Creation hook — offer matured tools and create them directly |
-| `claude/hook/claude_hook_gate_shared_tmp.md` | The shared-temp gate — a delete that sweeps another session's live roots out of `/tmp` is refused |
-| `claude/hook/claude_hook_gate_stray_file.md` | The stray-file gate — temp output belongs in /tmp |
-| `claude/hook/claude_hook_gate_test_sandbox.md` | The test-sandbox gate — a pytest run that does not go through the sandbox is held |
-| `claude/hook/claude_hook_gate_tool_exists_check.md` | The code-writing gate — first look whether this is already in the common layer |
-| `claude/hook/claude_hook_gate_tool_shadow.md` | claude_hook_gate_tool_shadow — the hidden twin of a same-named file |
-| `claude/hook/readme.md` | Gates — what stands in the agent's path |
-| `claude_plugin_ext.md` | Extension points: how a harness is mixed into Clacoto |
-| `claude_session_switch.md` | Claude Code sessions panel — graduated to an extension plugin |
-| `code_cyrillic.md` | Cyrillic in code names: find it without confusing it with comments and strings |
-| `code_dead.md` | Tool dead — names that are defined but nobody reads them |
-| `code_import.md` | Tool import — imports that nobody in the file reads |
-| `code_map.md` | Code map — graduated to an extension plugin |
-| `code_overengineering.md` | Tool overengineering — wrapping that outlived its reason |
-| `code_pattern.md` | Code patterns — graduated to an extension plugin |
-| `code_rules.md` | Code Rules — naming, placement, splitting, docstringing |
-| `code_unbound.md` | A variable read before assignment: `UnboundLocalError` before a run |
-| `css_check.md` | CSS check — graduated to an extension plugin |
-| `database_rules.md` | Database Rules — schema, migrations, prod safety |
-| `datetime_rules.md` | Datetime Rules — time and time zones |
-| `deploy_integrate.md` | Deploy Integrate — landing, checks, versions and release in one document |
-| `deploy_rules.md` | Deploy Rules — Blue-Green deploy |
-| `deploy_sha.md` | Static deploy to surge and the hash check |
-| `docs_blocks.md` | Docs Blocks — generated tables inside markdown pages |
-| `docs_rules.md` | Docs Rules — documentation format |
-| `ecosystem.md` | The Clacoto ecosystem: the base layer and its extensions |
-| `english_style.md` | English style: docstrings, messages, and documentation |
-| `env_config_rules.md` | Env & Config Rules — environment, secrets, settings |
-| `font_tooling.md` | Font tooling — graduated to an extension plugin |
-| `frontend_check_rules.md` | Frontend Check Rules — acceptance of an interface written blind |
-| `frontend_rules.md` | Frontend Rules — server-side rendering of the admin panel |
-| `getting_started.md` | Where to start — clacoto in your project |
-| `hook_pattern.md` | Hook pattern: the one shape of a Claude Code hook (`code_lint`, profile `hook`) |
-| `html_translate.md` | html_translate — graduated to an extension plugin |
-| `llm_rules.md` | LLM Rules — routing, fallback, parallelism |
-| `naming_rules.md` | Naming rules: the trailing underscore on layer packages |
-| `new_project.md` | New Project — the skeleton of a new project |
-| `observability_rules.md` | Observability Rules — the execution trace |
-| `outcome_pattern.md` | Outcome Pattern — the record shape of a learned search outcome |
-| `panel.md` | The panel skeleton (`dashboard/src/panel/`) |
-| `plugin.md` | Clacoto as a Claude Code plugin |
-| `project_probe_ssh.md` | Project probe ssh — domain code inside the prod container |
-| `project_runtime.md` | Project runtime — what to run code with in a project and what to ask its database with |
-| `project_submodule.md` | The Clacoto pointer: state and bump without stealing someone else's line |
-| `project_test.md` | The project's suite in one line: the same interpreter as the panel's |
-| `project_tools.md` | Project tools: `cct` on top of clacoto |
+| `guide/clacoto.md` | clacoto — the common layer of libraries for all projects |
+| `guide/ecosystem.md` | The Clacoto ecosystem: the base layer and its extensions |
+| `guide/getting_started.md` | Where to start — clacoto in your project |
+| `guide/new_project.md` | New Project — the skeleton of a new project |
+| `guide/panel.md` | The panel skeleton (`dashboard/src/panel/`) |
+| `guide/plugin.md` | Clacoto as a Claude Code plugin |
+| `guide/project_runtime.md` | Project runtime — what to run code with in a project and what to ask its database with |
+| `guide/project_tools.md` | Project tools: `cct` on top of clacoto |
+| `guide/retrospective.md` | Retrospective — a tools review after a task |
+| `guide/search_memory.md` | Search Memory — how a search learns its outcome |
 | `readme.md` | Docs Common — universal rules for all projects |
-| `retrospective.md` | Retrospective — a tools review after a task |
+| `reference/alias_registry.md` | Deprecated alias registry |
+| `reference/claude_hooks.md` | Gates — what stands in the agent's path |
+| `rule/api.md` | API Rules — the endpoint contract |
+| `rule/auth.md` | Auth Rules — authentication, roles, permissions |
+| `rule/backup.md` | Backup Rules — seed and backup |
+| `rule/code.md` | Code Rules — naming, placement, splitting, docstringing |
+| `rule/database.md` | Database Rules — schema, migrations, prod safety |
+| `rule/datetime.md` | Datetime Rules — time and time zones |
+| `rule/deploy_blue_green.md` | Deploy Rules — Blue-Green deploy |
 | `rule/docs_pattern.md` | Documentation pattern — the one shape of a page |
 | `rule/docs_tie.md` | Tool and page tie — how a page stays true to its tool |
-| `search_memory.md` | Search Memory — how a search learns its outcome |
-| `testing_rules.md` | Testing Rules — a check after implementation |
-| `tool_cost.md` | Tool Cost — how long the agent would have taken to make a tool itself |
-| `tool_find.md` | Tool Find — find a tool by intent, not by memory |
-| `tool_pattern.md` | Tool pattern: the one shape of a module tool (`code_lint`) |
-| `tool_report.md` | Tool Report — the statistics engine in the base; the HTML page in clacoto-dashboard |
-| `tool_rules.md` | Tool Rules — auto-discoverable tools for an LLM |
-| `tool_typo.md` | Tool Typo — traces of a botched edit in prose, before a commit |
+| `rule/english_style.md` | English style: docstrings, messages, and documentation |
+| `rule/env_config.md` | Env & Config Rules — environment, secrets, settings |
+| `rule/frontend.md` | Frontend Rules — server-side rendering of the admin panel |
+| `rule/frontend_check.md` | Frontend Check Rules — acceptance of an interface written blind |
+| `rule/hook_pattern.md` | Hook pattern: the one shape of a Claude Code hook (`code_lint`, profile `hook`) |
+| `rule/llm.md` | LLM Rules — routing, fallback, parallelism |
+| `rule/llm_tool.md` | Tool Rules — auto-discoverable tools for an LLM |
+| `rule/naming.md` | Naming rules: the trailing underscore on layer packages |
+| `rule/observability.md` | Observability Rules — the execution trace |
+| `rule/outcome_pattern.md` | Outcome Pattern — the record shape of a learned search outcome |
+| `rule/testing.md` | Testing Rules — a check after implementation |
+| `rule/tool_pattern.md` | Tool pattern: the one shape of a module tool (`code_lint`) |
+| `tool/claude_hook.md` | Claude Hook — the Claude Code hook contract in one place for all gates |
+| `tool/claude_hook_gate.md` | Claude Gate — the interruption policy: valve, budget, memory |
+| `tool/claude_hook_gate_code_review.md` | The code-review gate after an edit — the code is cut across three files, compare with the rules |
+| `tool/claude_hook_gate_deploy.md` | The deploy gate — do not let a deploy command through with unpassed checks |
+| `tool/claude_hook_gate_find_first.md` | claude_hook_gate_find_first — search first, or no code |
+| `tool/claude_hook_gate_loop.md` | Creation hook — offer matured tools and create them directly |
+| `tool/claude_hook_gate_shared_tmp.md` | The shared-temp gate — a delete that sweeps another session's live roots out of `/tmp` is refused |
+| `tool/claude_hook_gate_stray_file.md` | The stray-file gate — temp output belongs in /tmp |
+| `tool/claude_hook_gate_test_sandbox.md` | The test-sandbox gate — a pytest run that does not go through the sandbox is held |
+| `tool/claude_hook_gate_tool_exists_check.md` | The code-writing gate — first look whether this is already in the common layer |
+| `tool/claude_hook_gate_tool_shadow.md` | claude_hook_gate_tool_shadow — the hidden twin of a same-named file |
+| `tool/claude_plugin_ext.md` | Extension points: how a harness is mixed into Clacoto |
+| `tool/code_cyrillic.md` | Cyrillic in code names: find it without confusing it with comments and strings |
+| `tool/code_dead.md` | Tool dead — names that are defined but nobody reads them |
+| `tool/code_import.md` | Tool import — imports that nobody in the file reads |
+| `tool/code_overengineering.md` | Tool overengineering — wrapping that outlived its reason |
+| `tool/code_unbound.md` | A variable read before assignment: `UnboundLocalError` before a run |
+| `tool/deploy_integrate.md` | Deploy Integrate — landing, checks, versions and release in one document |
+| `tool/deploy_sha.md` | Static deploy to surge and the hash check |
+| `tool/docs_blocks.md` | Docs Blocks — generated tables inside markdown pages |
+| `tool/project_probe_ssh.md` | Project probe ssh — domain code inside the prod container |
+| `tool/project_submodule.md` | The Clacoto pointer: state and bump without stealing someone else's line |
+| `tool/project_test.md` | The project's suite in one line: the same interpreter as the panel's |
+| `tool/tool_cost.md` | Tool Cost — how long the agent would have taken to make a tool itself |
+| `tool/tool_find.md` | Tool Find — find a tool by intent, not by memory |
+| `tool/tool_report.md` | Tool Report — the statistics engine in the base; the HTML page in clacoto-dashboard |
+| `tool/tool_typo.md` | Tool Typo — traces of a botched edit in prose, before a commit |
 <!-- /generated:docs-toc -->
 
 ## Dependencies
@@ -135,7 +128,7 @@ are `clacoto-tools` extras, not separate base packages.
 
 The project must install nothing by hand: `.clacoto/core/src/clacoto/project/bin/cct_setup`
 sets up the project's `.venv` and puts `requirements-tools.txt` into it itself
-(`docs/project_tools.md`, §0). In the project's application requirements — still
+(`docs/guide/project_tools.md`, §0). In the project's application requirements — still
 one line `-r .clacoto/core/requirements.txt`: then the venv installs the tools dependency
 together with the common modules' dependencies, and does not top the packages up in a separate
 session; the needed extra the project tops up with its own line.

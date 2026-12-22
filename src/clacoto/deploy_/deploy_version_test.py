@@ -188,7 +188,7 @@ def _identity(monkeypatch):
 
 def _git(repo, *args):
     """A git call that must succeed — a deliberate duplicate of the deploy_ family's `_git`
-    (each test file stays self-contained, `code_rules.md` §4); the identity rides in the env."""
+    (each test file stays self-contained, `rule/code.md` §4); the identity rides in the env."""
     done = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True,
                           env={**os.environ, **_IDENTITY}, timeout=60)
     assert done.returncode == 0, done.stderr

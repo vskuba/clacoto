@@ -1,6 +1,6 @@
 # Clacoto as a Claude Code plugin
 
-The same repository supports two installations: a **submodule** in a project (`docs/getting_started.md`)
+The same repository supports two installations: a **submodule** in a project (`docs/guide/getting_started.md`)
 and a **Claude Code plugin** — once per machine, working across all projects at once.
 The plugin does not replace the submodule; it closes its "cold start": the `cct find`
 search and the gates work from the first session, before any `git submodule add`.
@@ -35,7 +35,7 @@ project; with `tools/` but no `core` (the pip layout) it execs the project's own
 `<root>/.venv/bin/cct`, same args and cwd; without any project — a search over the layer's
 universal tools from the plugin's directory. A pip project without that console script still
 runs the plugin's layer against the root, but only on an interpreter that imports
-`clacoto_tools`; how it is chosen — [`deploy_integrate.md`](deploy_integrate.md) § 4. When this entry runs from a plugin cache directory, it follows
+`clacoto_tools`; how it is chosen — [`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 4. When this entry runs from a plugin cache directory, it follows
 the `installPath` of its plugin in `~/.claude/plugins/installed_plugins.json` — a stale cache
 directory left on a
 session's PATH does not answer with its old layer; a checkout always answers for itself.
@@ -55,7 +55,7 @@ Want the gates in all folders — that is the plugin's `everywhere` userConfig a
 at installation; a stale equivalent — a string in `~/.claude/settings.json`:
 `"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`). What to run the hooks with — the `python`
 userConfig (a stale equivalent — `CLACOTO_PLUGIN_PYTHON`); without an answer —
-[`deploy_integrate.md`](deploy_integrate.md) § 4.
+[`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 4.
 
 `hooks/hooks.json` is generated from the same `PROJECT_SETUP_HOOKS` table as the setup's
 writing (`python3 -m claude_plugin.claude_plugin_hooks` after editing the table; a test
@@ -65,7 +65,7 @@ compares the file with the table byte for byte).
 
 The plugin installs nothing at install time. Today its environment is built in the data directory
 at the first session, in the background; the rule it moves to is one explicit command (§ 6.4, § 9). What it is made of, who may change it, which interpreter runs a
-hook and how a release reaches it — [`deploy_integrate.md`](deploy_integrate.md) § 1–7.
+hook and how a release reaches it — [`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 1–7.
 
 ## Update and removal
 
@@ -73,7 +73,7 @@ The update — by the means of Claude Code (`/plugin` → marketplaces → auto-
 or `claude plugin update clacoto@clacoto`): the repository is pulled, the cache is repacked,
 **the state from the data directory (venv, logs) is not touched**. For third-party marketplaces
 the auto-update is off by default — the update is on the human's request. What happens to the environment after that —
-[`deploy_integrate.md`](deploy_integrate.md) § 6.5.
+[`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 6.5.
 
 Removal: `/plugin uninstall clacoto@clacoto`; the venv with the whole data directory stays on
 disk (a few dozen MB) — remove by hand: `rm -rf ~/.claude/plugins/data/clacoto*`.
@@ -102,7 +102,7 @@ Any Claude Code plugin extends this layer: if its manifest `.claude-plugin/plugi
 lists a dependency on `clacoto` (a `clacoto` string or `clacoto@<marketplace>`, or
 an object with a `name` field), the `hooks/` and `scripts/` directories of its installation become plugin floors
 (the old `harness/` is accepted for one more release) —
-the session and hook extension points are described in [`docs/claude_plugin_ext.md`](claude_plugin_ext.md). The registry
+the session and hook extension points are described in [`docs/tool/claude_plugin_ext.md`](../tool/claude_plugin_ext.md). The registry
 of installations `~/.claude/plugins/installed_plugins.json` stores the plugin's `installPath`; a floor
 is put on the path only for an enabled plugin (`enabledPlugins` in the settings), and the module address
 from a floor is composed regardless of enabling. A plugin without a dependency on clacoto

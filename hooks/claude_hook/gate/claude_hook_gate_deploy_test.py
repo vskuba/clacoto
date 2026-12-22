@@ -923,7 +923,7 @@ def test_under_pytest_without_the_valve_the_home_cache_is_not_touched(tmp_path, 
     assert 'cached' not in second and len(runs) == 2
 
 
-# --- Private: below all the public ones (code_rules.md, §3) -----------------------
+# --- Private: below all the public ones (rule/code.md, §3) -----------------------
 
 def _git_repo(tmp_path, monkeypatch, profile: dict | None = None):
     """A real git repo with one commit of one file — the cache keys on a real HEAD tree, so

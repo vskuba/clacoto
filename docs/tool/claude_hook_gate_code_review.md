@@ -1,6 +1,6 @@
 # The code-review gate after an edit — the code is cut across three files, compare with the rules
 
-> The rules it guards are `docs/code_rules.md`: the same functionality does not live in
+> The rules it guards are `docs/rule/code.md`: the same functionality does not live in
 > two files, DDD / SOLID / GRASP and names by the prefix rule, Latin in identifiers,
 > private below public, dead code removed, no wrapper that outlived its cause
 > (overengineering, §4.5), documentation current. While an edit lies
@@ -118,9 +118,9 @@ will pop up as a find for everyone.
 
 ## Rakes
 
-1. **One's own breakage and unparsed input release the call** (the contract is `claude_hook.md`):
+1. **One's own breakage and unparsed input release the call** (the contract is `tool/claude_hook.md`):
    at `PostToolUse` there is nothing to hold, the tool already ran
-2. **Unwritten memory = a repeated ask.** A writing failure is swallowed (`claude_hook_gate.md`), and
+2. **Unwritten memory = a repeated ask.** A writing failure is swallowed (`tool/claude_hook_gate.md`), and
    in an environment with a write-inaccessible `~/.cache` the gate holds every new batch anew.
    The place for memory is looked for by `claude_hook_gate_spot`, and after writing the gate compares the counter with
    the previous one: did not grow — it releases the call, a shout without memory is worse than silence
@@ -130,7 +130,7 @@ will pop up as a find for everyone.
 5. **An edit in `clacoto` without moving the submodule pointer desynchronizes live sessions with
    the suite** — the gate executes by the path from `~/.claude/settings.json`
 6. **Under a foreign harness the batch is counted by the harness's journal**, not by
-   `transcript_path`: the bridge gives it empty (`claude_hook.md`, §5). Without a mounted
+   `transcript_path`: the bridge gives it empty (`tool/claude_hook.md`, §5). Without a mounted
    bridge the gate is silent, and it looks like "fewer than three files"
 
 ## How to check

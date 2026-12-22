@@ -5,35 +5,35 @@
 > in full; the checks they call (`tool_instead`, `deploy_precheck`,
 > `frontend_check_rules`) are described at their own modules.
 
-Two contract pages stand above the gates themselves: [`../../hook_pattern.md`](../../hook_pattern.md) —
+Two contract pages stand above the gates themselves: [`../../hook_pattern.md`](../rule/hook_pattern.md) —
 the shape of the hook **module**, one function `<stem>(event) -> dict` plus the `HOOK` card, checked
 by `code_lint` (profile `hook`) and run live by the `hooks` line of `deploy_precheck`; read it before
-moving a hook to that shape — and [`claude_hook.md`](claude_hook.md) — the hook contract: stdin JSON,
+moving a hook to that shape — and [`tool/claude_hook.md`](../tool/claude_hook.md) — the hook contract: stdin JSON,
 the decision by return code, input parsing and the transcript tail.
 
 The gate table below is generated from `hooks/claude_hook/gate/` and the hook registry —
-regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`../../docs_blocks.md`](../../docs_blocks.md)):
+regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`../../docs_blocks.md`](../tool/docs_blocks.md)):
 
 <!-- generated:hook-gates -->
 | Gate | Answers for | About |
 |------|-------------|-------|
-| [`claude_hook_gate.py`](claude_hook_gate.md) | — | When to let the checkpoint stay quiet: the memory of nits and the release valve — one place for all checkpoints. |
-| [`claude_hook_gate_code_review.py`](claude_hook_gate_code_review.md) | `Write`, `Edit`, `MultiEdit` | Checkpoint for review after an edit: the code is cut into three files — compare it with the rules. |
-| [`claude_hook_gate_deploy.py`](claude_hook_gate_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let it through with failed checks. |
-| [`claude_hook_gate_find_first.py`](claude_hook_gate_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" gate: code is not written and prod is not visited until the session asked the search. |
-| [`claude_hook_gate_loop.py`](claude_hook_gate_loop.md) | — | Stop hook: offer matured tool candidates at a turn end, at most hourly. |
+| [`claude_hook_gate.py`](../tool/claude_hook_gate.md) | — | When to let the checkpoint stay quiet: the memory of nits and the release valve — one place for all checkpoints. |
+| [`claude_hook_gate_code_review.py`](../tool/claude_hook_gate_code_review.md) | `Write`, `Edit`, `MultiEdit` | Checkpoint for review after an edit: the code is cut into three files — compare it with the rules. |
+| [`claude_hook_gate_deploy.py`](../tool/claude_hook_gate_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let it through with failed checks. |
+| [`claude_hook_gate_find_first.py`](../tool/claude_hook_gate_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" gate: code is not written and prod is not visited until the session asked the search. |
+| [`claude_hook_gate_loop.py`](../tool/claude_hook_gate_loop.md) | — | Stop hook: offer matured tool candidates at a turn end, at most hourly. |
 | `claude_hook_gate_outcome.py` | — | The search-memory confirmation gate on Stop: an unconfirmed outcome draft holds the turn once, |
 | `claude_hook_gate_retro_out.py` | — | PreToolUse OUT hook: append the one retro contract to a configured subagent channel. |
-| [`claude_hook_gate_shared_tmp.py`](claude_hook_gate_shared_tmp.md) | `Bash` | The gate before deleting from the shared temp roots: `rm -rf /tmp/...` that sweeps other sessions' live roots is refused, and the session's own scratch is shown. |
-| [`claude_hook_gate_stray_file.py`](claude_hook_gate_stray_file.md) | `Bash` | The stray-file gate: temp output belongs in /tmp, not in the project root. |
-| [`claude_hook_gate_test_sandbox.py`](claude_hook_gate_test_sandbox.md) | `Bash` | The gate before a test run: a pytest command that does not go through the sandbox is held, and the right command is shown. |
-| [`claude_hook_gate_tool_exists_check.py`](claude_hook_gate_tool_exists_check.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint before writing code: first look whether this is already in the common layer. |
-| [`claude_hook_gate_tool_shadow.py`](claude_hook_gate_tool_shadow.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint on the same-named files: what a merge of packages cannot decide. |
+| [`claude_hook_gate_shared_tmp.py`](../tool/claude_hook_gate_shared_tmp.md) | `Bash` | The gate before deleting from the shared temp roots: `rm -rf /tmp/...` that sweeps other sessions' live roots is refused, and the session's own scratch is shown. |
+| [`claude_hook_gate_stray_file.py`](../tool/claude_hook_gate_stray_file.md) | `Bash` | The stray-file gate: temp output belongs in /tmp, not in the project root. |
+| [`claude_hook_gate_test_sandbox.py`](../tool/claude_hook_gate_test_sandbox.md) | `Bash` | The gate before a test run: a pytest command that does not go through the sandbox is held, and the right command is shown. |
+| [`claude_hook_gate_tool_exists_check.py`](../tool/claude_hook_gate_tool_exists_check.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint before writing code: first look whether this is already in the common layer. |
+| [`claude_hook_gate_tool_shadow.py`](../tool/claude_hook_gate_tool_shadow.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint on the same-named files: what a merge of packages cannot decide. |
 <!-- /generated:hook-gates -->
 
 Separately from the core live optional gates — one for accepting markup by frame and one for scouting
 with background subagents; their code and pages live in add-on plugins depending on clacoto
-(an example is `clacoto-dsh` in its own repository; the mechanism — `docs/claude_plugin_ext.md`).
+(an example is `clacoto-dsh` in its own repository; the mechanism — `docs/tool/claude_plugin_ext.md`).
 
 ## How they are hung
 
@@ -45,7 +45,7 @@ one**: the hook launches outside the project, and the specific project's `.venv`
 
 Gates are written once and do not know which harness they ended up in: tool names
 are compared case-insensitively, and the turn journal is found by `session_id` — the module closes
-the difference, `claude_hook.md`, §5. If your harness does not read `~/.claude/settings.json`, its
+the difference, `tool/claude_hook.md`, §5. If your harness does not read `~/.claude/settings.json`, its
 bridge must call the same commands at its own interception seams: without a bridge not a single
 gate works, and the silence looks like "nothing to nitpick". The matchers in `settings.json` therefore
 list the tool names in both cases.
@@ -57,4 +57,4 @@ without moving the pointer means live sessions already work the new way while th
 the old: move the pointer together with the edit.
 
 Which interpreter a hook runs on and how a new version reaches the machine —
-[`deploy_integrate.md`](../../deploy_integrate.md) § 4, § 6.
+[`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 4, § 6.

@@ -111,10 +111,10 @@ def test_page_drift_flags_a_missing_or_edited_page(tmp_path):
 
 
 def test_committed_docs_page_matches_the_registry():
-    """clacoto-tools/docs/env_registry.md in the checkout is the generated page — the drift check stays green."""
-    page = Path(__file__).resolve().parents[2] / 'docs' / 'env_registry.md'
+    """clacoto-tools/docs/reference/env_registry.md in the checkout is the generated page — the drift check stays green."""
+    page = Path(__file__).resolve().parents[2] / 'docs' / 'reference' / 'env_registry.md'
     if not page.is_file():
-        pytest.skip('clacoto-tools/docs/env_registry.md is owned by the base checkout')
+        pytest.skip('clacoto-tools/docs/reference/env_registry.md is owned by the base checkout')
     assert config_env_page_drift(str(page)) == []
 
 

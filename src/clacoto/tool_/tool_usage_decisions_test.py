@@ -513,7 +513,7 @@ def test_task_text_carries_the_layer_rules():
     decision = _by_kind(_report(_weak_pair(), light=False), TOOL_USAGE_DECISION_CREATE)[0]
     task = tool_usage_decisions_task(decision)
     assert 'NAME_test.py' in task and 'Search:' in task and 'cct find' in task
-    assert 'docs/naming_rules.md' in task and 'docs/code_rules.md' in task
+    assert 'docs/rule/naming.md' in task and 'docs/rule/code.md' in task
 
 
 def test_signal_normalization_drops_malformed_records():

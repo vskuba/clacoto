@@ -43,7 +43,7 @@ import os
 import yaml
 
 # Default widths if the case is silent: narrow mobile, tablet, wide.
-# The same three as in `frontend_check_rules.md`, § 7 — no reason to diverge.
+# The same three as in `rule/frontend_check.md`, § 7 — no reason to diverge.
 TESTS_E2E_CASE_WIDTHS = (360, 768, 1440)
 
 # Viewport height per width. The frame is taken by viewport, not the whole page:

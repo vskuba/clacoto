@@ -4,7 +4,7 @@ Installed versions and API levels in one read-only report: the base and every ex
 Search: installed versions status, base and extension api levels, version mismatch report,
 cct status, ecosystem compatibility overview.
 
-The owner's decision (`docs/ecosystem.md` §4): each repository carries its own semver, and
+The owner's decision (`docs/guide/ecosystem.md` §4): each repository carries its own semver, and
 compatibility is checked by the base's API level. This module answers "what is installed on
 this machine, and does it fit together" — the base's version and API level, then every
 extension's version, declared `min_api_level` and verdict. It reads only: the pip metadata,

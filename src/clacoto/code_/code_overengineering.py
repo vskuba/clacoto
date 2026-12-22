@@ -39,7 +39,7 @@ candidate.
 PHP is handled by the neighbour `code_overengineering_php` (nikic/php-parser from the
 project's vendor, the same signs except `class_as_function`). If `php` or the parser is not
 found — the report has a `skipped` row, not a quiet "clean". JS and others —
-`code_rules.md` §4.5, looked at by whoever made the edit.
+`rule/code.md` §4.5, looked at by whoever made the edit.
 
 ## What is deliberately absent here
 

@@ -3,12 +3,12 @@
 Search: frozen surface guard, extension import check, off-surface clacoto imports,
 private phantom unfrozen, API names coverage, production import stop.
 
-The base's plugin-facing surface is two-tier (`docs/ecosystem.md` §4.1): the core — the nested
+The base's plugin-facing surface is two-tier (`docs/guide/ecosystem.md` §4.1): the core — the nested
 `clacoto.clacoto.*` and the core-in-place packages of `code_deps.CODE_DEPS_CORE` — may be crossed
 only at the frozen `module:name` pairs of `clacoto_api.CLACOTO_API_NAMES`; every other package
 under `src/clacoto/` is a universal tool, and its public names are surface as they stand. This
 walks a repo's Python files and flags every import of the base's namespaces that leaves
-that face (`docs/ecosystem.md` §8, guard iii): `private` — an underscore-prefixed name or module,
+that face (`docs/guide/ecosystem.md` §8, guard iii): `private` — an underscore-prefixed name or module,
 internals; `phantom` — a module the base does not have; `unfrozen` — a public core name with no
 line in the frozen list, to be frozen with a level bump. A module-level import of an existing
 public module passes in either tier: importing the module is reaching the face, not a name behind

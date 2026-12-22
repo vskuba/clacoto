@@ -12,7 +12,7 @@ references — the `${CLAUDE_PLUGIN_ROOT}`/args resolution of the `plugin` and `
 the dispatcher's targets expanded to their checks — or that carries a module-level `HOOK` card.
 Every other module under
 `hooks/` (the shared `__main__` shim, a helper, the plumbing) is an ordinary tool: the folder
-word, the function prefix, the Search lines, the test file (`docs/tool_pattern.md`). The profile
+word, the function prefix, the Search lines, the test file (`docs/rule/tool_pattern.md`). The profile
 is picked up automatically for a hook file:
 
     cct code_.code_lint hooks [--json] [--full] [--profile layer|project|hook]
@@ -26,7 +26,7 @@ for a reproducible overrun on a quiet machine (see "How to pick `budget_ms`").
 ## Why one shape
 
 A turn of an agent with the hooks switched on costs about **30 interpreter starts** and ~2.4 s
-(measured, `docs/claude/hook/readme.md`). Every registered command is a fresh `python` that
+(measured, `docs/reference/claude_hooks.md`). Every registered command is a fresh `python` that
 imports the layer, parses its own copy of one JSON object, and dies. The answer is **one
 dispatcher process per event**: `src/clacoto/clacoto/clacoto_hook.py` imports every hook of
 its event and calls it. Since M3 that is the whole wiring — the three group arguments
@@ -82,7 +82,7 @@ if __name__ == '__main__':
 
 * **The function is named as the file's stem** and takes the parsed event: `<stem>(event: dict) -> dict`.
   The dispatcher calls it by name, so the name is derived, not invented — the same rule as a tool's
-  public function (`code_rules.md` §1.1), with the file's stem as the whole prefix.
+  public function (`rule/code.md` §1.1), with the file's stem as the whole prefix.
 * **The answer is the hook output object**: `{}` — silent pass; `{'systemMessage': '…'}` — say it,
   let it through; `{'permissionDecision': 'deny', 'permissionDecisionReason': '…'}` or
   `{'decision': 'block', 'reason': '…'}` — stop it. Nothing is printed inside the function, and
@@ -160,7 +160,7 @@ if __name__ == '__main__':
 
 One dispatcher process per event of the extension's own; the extension's `hooks.json` lists
 its own targets (`Event[:matcher]`) and the base never lists an extension hook
-(`docs/ecosystem.md` §3.2). The generator is reusable the same way — the extension's own
+(`docs/guide/ecosystem.md` §3.2). The generator is reusable the same way — the extension's own
 regenerate script calls
 
 ```python
@@ -253,7 +253,7 @@ nothing but a line in `stderr` saying so, and `cct setup --claude-hooks` rewrite
 The general tool rules keep their force over a hook file too — a docstring with `Search:`, the
 file stem as the function prefix, privates below publics. `cli_help` stands down: a hook has no
 flags, its contract is the card. A `*_test.py` under `hooks/` is judged by the test profile, as
-everywhere (`docs/tool_pattern.md`, "The test file"), and a helper module under `hooks/` — one
+everywhere (`docs/rule/tool_pattern.md`, "The test file"), and a helper module under `hooks/` — one
 the wiring does not reference and that carries no card — is judged by the tool profile whole.
 
 **Stop and look** — the same as everywhere: a rule over a definition your change touched **stops**,
@@ -266,5 +266,5 @@ the same rule over the 22 files you did not touch is **look** debt, listed with 
 | `claude/hook/claude_hook.md` | the protocol: stdin JSON, the exit codes, the transcript tail |
 | `claude/hook/claude_hook_gate.md` | the interruption policy a gate's `valve` belongs to |
 | `claude/hook/readme.md` | the gates: what stands in the agent's path |
-| `tool_pattern.md` | the sibling page: the shape of a module **tool**, which a hook is not |
-| `deploy_integrate.md` § 14.5 | the `hooks` line that runs the registration live |
+| `rule/tool_pattern.md` | the sibling page: the shape of a module **tool**, which a hook is not |
+| `tool/deploy_integrate.md` § 14.5 | the `hooks` line that runs the registration live |

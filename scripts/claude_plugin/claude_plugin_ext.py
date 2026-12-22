@@ -5,7 +5,7 @@ Search: plugin extension points by module name prefix, discover session hook ext
 Clacoto knows nothing about any specific harness: instead of importing a specific package
 it walks `sys.path` and looks for importable modules with a name by prefix —
 `claude_session_ext_*` for session panels and tables, `claude_hook_ext_*` for hooks.
-Found — it calls their documented functions (see `docs/claude_plugin_ext.md`); no module,
+Found — it calls their documented functions (see `docs/tool/claude_plugin_ext.md`); no module,
 or it fell on import, or the function threw — the neutral default behavior.
 The one whose floor lies on `sys.path` is responsible for the extension: the plugin launcher itself
 decides which extension points its processes will see.

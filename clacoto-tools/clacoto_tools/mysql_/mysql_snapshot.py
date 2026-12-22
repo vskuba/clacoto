@@ -478,7 +478,7 @@ def _rows_read(table: str, fields: list, where: str, source: str) -> dict:
         except ValueError:
             # ⚠ The body did not parse as JSON — we put it in as is, under a service key.
             # The name is in Latin: Cyrillic in identifiers and keys is forbidden
-            # (`code_rules.md`, §1.2), and the `tool_typo --cyrillic` check saw it.
+            # (`rule/code.md`, §1.2), and the `tool_typo --cyrillic` check saw it.
             body = {'_raw': _unb64(body_b64)}
         rows[key] = body
         ids[int(row_id)] = key

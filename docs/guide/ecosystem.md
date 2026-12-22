@@ -19,7 +19,7 @@ The base plugin `clacoto` keeps **the core** and depends on the **universal tool
   the self-documentation engine (`docs_`:
   the About-page generator and the docs-blocks engine render the layer's own facts), and the
   nested core namespace `clacoto.clacoto.*`. This is the **one** core list:
-  `code_deps.CODE_DEPS_CORE` is its mechanical mirror, and `docs/clacoto.md` points here
+  `code_deps.CODE_DEPS_CORE` is its mechanical mirror, and `docs/guide/clacoto.md` points here
   rather than re-listing it. The packages outside the nested namespace (`tool_`, `project`,
   `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `docs_` and the two floors)
   are **core-in-place** during the transition — core where they stand, not universal tools.
@@ -73,7 +73,7 @@ stable floor; extensions are leaves that may read it but that it never reads.
 Four layers — **core**, **universal tools**, **plugins** (extensions on top of the base)
 and **project tools** (a consumer app's `.clacoto/tools/`). The dependency arrow is
 one-way; the reverse arrow is forbidden. These nine rules are the contract; the About
-page (`docs/about/clacoto.html`, slide "Layers") draws them, and `docs/clacoto.md`
+page (`docs/reference/clacoto_about.html`, slide "Layers") draws them, and `docs/guide/clacoto.md`
 restates them for a reader of the layer alone.
 
 1. **Core** → may use universal tools.
@@ -95,7 +95,7 @@ restates them for a reader of the layer alone.
 9. **Not only imports**: files on disk, env variables, HTTP ports and command calls are
    dependencies too and follow rules 1–8. Each channel has **one owner** that declares its
    name in one place (public API or extension point); consumers ask, never hard-code; an
-   absent owner degrades softly. Env names live in `clacoto-tools/docs/env_registry.md`; the paths and ports
+   absent owner degrades softly. Env names live in `clacoto-tools/docs/reference/env_registry.md`; the paths and ports
    of rule 9 have their own ledger — `clacoto_tools.config_.config_channel` (§3.6).
 
 `code_deps` (`--layers`) enforces rules 1–4/6 on imports today: a universal tool reaching
@@ -245,7 +245,7 @@ path rule could name its owner — the declaration names it; the base itself nam
 **Bridge for the git-cache plugin mode.** A Claude Code plugin is a git repo cached under
 `~/.claude/plugins/cache/…`, *not* pip-installed, so its entry points are not registered
 automatically. The clean bridge: the extension is installed as a normal package into the runtime
-environment by the release or update command (`deploy_integrate.md` § 6; never by a hook and never
+environment by the release or update command (`tool/deploy_integrate.md` § 6; never by a hook and never
 with `-e`), so its `clacoto.extensions` entry point registers and **one** discovery path (`importlib.metadata`) serves both the
 pip/submodule and the plugin mode. A manifest-declared `clacoto` block carrying the same
 fields is the fallback for a plugin that is never pip-installed; the schema is identical, so
@@ -279,7 +279,7 @@ walks when no registration answers. Records are normalized to the versioned sche
 **must** check `TOOL_USAGE_SIGNALS_VERSION` before contributing and feed nothing on a
 mismatch. The base folds all contributions into `cct usage --decisions`; a standalone create
 candidate from a signal needs the intent repeated across records, or to be this project's own
-evidence in a project-scoped report (`docs/project_tools.md` §13.4). An extension never
+evidence in a project-scoped report (`docs/guide/project_tools.md` §13.4). An extension never
 reads or writes the base's decision state directly; `cct usage --signals-check` prints the
 discovered sources, their row counts and their import failures.
 
@@ -306,9 +306,9 @@ is. A broken or malformed file, like a broken entry point, declares nothing — 
 cached per root. `config_env_known` consults the base registry first and the extension
 slices after it, so the env lint (`code_lint`, the precheck `env` gate) knows the
 extension's variables when linting the extension's own repo — with no extension name in
-the base. The committed docs page (`clacoto-tools/docs/env_registry.md`) stays the base registry alone;
+the base. The committed docs page (`clacoto-tools/docs/reference/env_registry.md`) stays the base registry alone;
 `python -m clacoto_tools.config_.config_env --extensions` prints what the installed plugins
-declare, `--repo PATH` what the repo at PATH declares. See `docs/env_config_rules.md`.
+declare, `--repo PATH` what the repo at PATH declares. See `docs/rule/env_config.md`.
 
 ### 3.5 Report sections — entry-point discovery (implemented)
 
@@ -409,7 +409,7 @@ names any plugin.
 * `tool_stats_model` appends these sections after the base ones; their days extend the "all"
   range and their projects join the filter. A section is data + widget specs, so it inherits the
   interval switch, the previous-interval comparison, the project filter and the semantic palette
-  (`docs/tool_report.md`) for free. The Overview also folds in **one key KPI per section** — each
+  (`docs/tool/tool_report.md`) for free. The Overview also folds in **one key KPI per section** — each
   extension section's first `kpi` widget — so the summary page names every section, extension ones
   included, without the base naming an extension.
 
@@ -475,7 +475,7 @@ records to `~/.cache/clacoto/usage/retro-signals.jsonl`; the core exposes them t
 `gate_blocks`, `time_sinks`, `suggestions` — the shape a tool's own retrospective keeps. A gap
 item (`searched_not_found`/`hand_written`) may carry `proposed`: `{name, namespace, scope}` — the
 name the card chose for the missing tool (the canonical `<topic>_<matter>` of
-docs/project_tools.md), the namespace folder of the nearest existing tool its own search saw, and
+docs/guide/project_tools.md), the namespace folder of the nearest existing tool its own search saw, and
 the scope it judged (`layer`/`plugin: x`/`project: y`). The base validates every proposal against
 the naming rules and the live inventories and derives a name itself where one is absent or fails,
 marking which won. The base consumes the core records directly: there is no plugin-side retro
@@ -540,7 +540,7 @@ ways —
 * **the base ledger**: `CONFIG_CHANNELS` names the layer's state folders (journal, report cache,
   config home); an env row whose name ends in `PORT` and whose default is digits declares a
   port, and a `~/…` path default declares a path — one place holds the value, the `owner` column
-  says who answers for it (`clacoto-tools/docs/env_registry.md` stays the same one registry for names).
+  says who answers for it (`clacoto-tools/docs/reference/env_registry.md` stays the same one registry for names).
 * **the repo declaration file** (§3.4): an extension's `.clacoto/env.json` is read by the same
   derivation — declaring `CLACOTO_<DOMAIN>_PORT` with a default *is* declaring the port channel —
   and the file may also be an object `{"vars": [...], "channels": [...]}`, the explicit rows
@@ -573,7 +573,7 @@ shape: `clacoto.clacoto.clacoto_alias.DeprecatedAlias` with its kind vocabulary
 (§1, §5). The row carries the old name, its replacement, a `kind` from `CLACOTO_ALIAS_KINDS`,
 a `where` relative to the **plugin's** root, the date the rename landed (`since`), the date past
 which the bridge may go (`remove_after`) and a `note` naming the removal event — the same
-columns `docs/alias_registry.md` shows for the base's own rows. The registration lives beside
+columns `docs/reference/alias_registry.md` shows for the base's own rows. The registration lives beside
 the code that reads the old name, the way an extension declares its variables next to its tools
 (§3.4):
 
@@ -593,7 +593,7 @@ foreign row would also break the base's own gates: the precheck `alias` check re
 row's `where` against the checked-out tree and walls each passed `remove_after`, so a plugin
 path in the list would stop the base over another repository's debt. The base's readers
 (`clacoto_alias_rows`, `clacoto_alias_expired`) and the generated page therefore stay the base
-registry alone — identical with or without an extension installed, as `clacoto-tools/docs/env_registry.md`
+registry alone — identical with or without an extension installed, as `clacoto-tools/docs/reference/env_registry.md`
 is (§3.4). The **plugin's own suite** holds its registry to the same properties: a valid
 `DeprecatedAlias` shape, a `kind` from the base's vocabulary, a `where` that still names a live
 line in the plugin's tree, and a `remove_after` that has not passed (the wall, judged at test
@@ -620,7 +620,7 @@ the repositories' versions.
   `clacoto_extensions`) equal. The base exposes its version once:
   `importlib.metadata.version("clacoto")` for a pip install, the constant for the
   submodule/checkout mode.
-* The bump cannot be forgotten: the landing does it (`deploy_integrate.md` § 13.1, step `bump`);
+* The bump cannot be forgotten: the landing does it (`tool/deploy_integrate.md` § 13.1, step `bump`);
   which part of the number moves when — § 5.2 there.
 * `cct status` (`clacoto.clacoto.clacoto_versions`) prints the installed version and API
   level of the base and every extension on this machine — read-only — and flags mismatches.
@@ -662,7 +662,7 @@ the repositories' versions.
   (`TOOL_USAGE_SIGNALS_VERSION`) and the decisions-report version
   (`TOOL_USAGE_DECISIONS_VERSION`) remain the compatibility handshake for contributed
   signals (§3.3).
-* Base public-surface stability follows `docs/clacoto.md`: extend with defaulted parameters,
+* Base public-surface stability follows `docs/guide/clacoto.md`: extend with defaulted parameters,
   never rename/reorder/delete a public function an extension may call.
 
 ### 4.1 The frozen plugin-facing surface (session machinery)
@@ -830,12 +830,12 @@ The contracts in detail:
 The session table's truncation helper `claude_session_switch_short(text, limit)` travelled
 **with the session plugin**, not with the base (the old private `_claude_session_switch_short`
 stays as an alias there). A harness extension's `agent_tip` imports it from the plugin
-(`docs/claude_plugin_ext.md` §2).
+(`docs/tool/claude_plugin_ext.md` §2).
 
 ### 4.2 The machine-piece refresh and pinned dependencies (API level 2)
 
 `clacoto_machine_stamp` and `clacoto_machine_refresh`, the pinned export and the installers that
-read it are described once, in [`deploy_integrate.md`](deploy_integrate.md) § 5–6.
+read it are described once, in [`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 5–6.
 
 ### 4.3 The report seam (API level 3)
 
@@ -966,13 +966,13 @@ one in: the base never depends on, imports or names the graduated extension.
 
 | Question | File |
 |---|---|
-| The layer's own rules / public-surface caution | `docs/clacoto.md` |
-| Extension points (session/hook) | `docs/claude_plugin_ext.md` |
-| The plugin installation / floors / venv | `docs/plugin.md` |
+| The layer's own rules / public-surface caution | `docs/guide/clacoto.md` |
+| Extension points (session/hook) | `docs/tool/claude_plugin_ext.md` |
+| The plugin installation / floors / venv | `docs/guide/plugin.md` |
 | The core/tools boundary tool and the domain rule | `src/clacoto/clacoto/code_/code_deps.py` |
 | The domain declaration and thresholds | `src/clacoto/clacoto/code_/code_domain.py` |
 | The graduation report | `src/clacoto/clacoto/code_/code_graduation.py` |
 | Extension discovery (entry points) | `src/clacoto/clacoto/clacoto_extensions.py` |
 | Report-section discovery (entry points) | `src/clacoto/clacoto/clacoto_stats_sections.py` |
-| `usage_signals` / tool decisions | `docs/project_tools.md`, `tool_usage_decisions.py` |
-| The deprecated-alias registry and the plugin-side rows (§3.7) | `src/clacoto/clacoto/clacoto_alias.py`, `docs/alias_registry.md` |
+| `usage_signals` / tool decisions | `docs/guide/project_tools.md`, `tool_usage_decisions.py` |
+| The deprecated-alias registry and the plugin-side rows (§3.7) | `src/clacoto/clacoto/clacoto_alias.py`, `docs/reference/alias_registry.md` |

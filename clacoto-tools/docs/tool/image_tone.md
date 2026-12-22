@@ -54,7 +54,7 @@ way: three zones of `w` pixels before/on/after the border `x`; with `probe`
 the delta is counted against a remote field zone (the rim against its own panel), without
 it — against "after".
 
-The glass contract (`image_glass.md`): a translucent fill `F` with alpha
+The glass contract (`tool/image_glass.md`): a translucent fill `F` with alpha
 `alpha` (0..255, as in webp) over a background `bg` gives
 `delta = (alpha/255)·(F − bg)`. Hence three functions:
 

@@ -205,6 +205,6 @@ def test_the_monorepo_member_is_walked_and_named_by_its_address(tmp_path):
 
 def _file(root, name: str, code: str) -> None:
     """Write a fixture file under a tree. Deliberate duplicate of the family's test
-    helper (docs/code_rules.md §4): every sibling test stands on its own."""
+    helper (docs/rule/code.md §4): every sibling test stands on its own."""
     (root / name).parent.mkdir(parents=True, exist_ok=True)
     (root / name).write_text(textwrap.dedent(code).lstrip('\n'), encoding='utf-8')

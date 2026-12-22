@@ -22,7 +22,7 @@ calls, gates and benches do not multiply the journal. Every record is also dual-
 unified event journal (`find.show`), and `tool_find_journal_load` is cut over to that stream:
 the legacy file stays the compat fallback (the legacy copy wins a dedupe tie while dual-write
 runs; `CLACOTO_JOURNAL_READ=0` reads legacy only), the hook's cursor semantics are unchanged. A step
-with verdict `none` is also appended to the miss registry (`tool_missing`, `docs/tool_find.md`
+with verdict `none` is also appended to the miss registry (`tool_missing`, `docs/tool/tool_find.md`
 §6.7), and a shown search links its later `find.choice` outcome by `search_id`.
 
     from clacoto.tool_.tool_find_journal import tool_find_journal_flat

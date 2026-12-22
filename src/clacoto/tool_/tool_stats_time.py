@@ -96,7 +96,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_
 # spent (a session left open past the cap), and every category takes its column as `hr_<id>`.
 TOOL_STATS_TIME_ORDER = ('model', 'human', 'tests', 'land', 'subagent', 'poll', 'build', 'files',
                          'web', 'vcs', 'tools', 'shell', 'other')
-# The reading label and the palette kind of each category (docs/tool_report.md: a widget names a
+# The reading label and the palette kind of each category (docs/tool/tool_report.md: a widget names a
 # MEANING, the renderer picks the token) — one distinct kind per category for thirteen categories.
 TOOL_STATS_TIME_CATEGORIES = {
     'model': {'label': 'Model: thinking, writing', 'kind': 'neutral'},

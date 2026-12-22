@@ -73,7 +73,7 @@ def _quiet(text: str, marks) -> str:
 
     The twin copy in `ssh_/ssh_x.py` is deliberate: there are exactly two copies, and a common file
     for three lines would tie docker to ssh, which should not know each other. When a third caller like this appears —
-    that is when the pattern comes (`code_rules.md`, §4.2).
+    that is when the pattern comes (`rule/code.md`, §4.2).
     """
     return '\n'.join(line for line in text.splitlines()
                      if not any(m in line for m in marks))

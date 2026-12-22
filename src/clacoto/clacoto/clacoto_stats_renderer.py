@@ -5,7 +5,7 @@ Search: stats renderer entry point, discover installed page renderer, stats html
 renderer registration contract, console script render fallback.
 
 The base owns the report model; the HTML page belongs to a renderer extension. The dependency
-rule is base ← extensions (`docs/ecosystem.md`): the base does not name, import or depend on any
+rule is base ← extensions (`docs/guide/ecosystem.md`): the base does not name, import or depend on any
 extension — it **discovers** whatever renderer is installed through the standard Python
 entry-point group `clacoto.stats_renderer` and, for plugin installs without a pip dist, the
 sidecar `.clacoto/stats_renderer.json` at a plugin root. This mirrors

@@ -59,7 +59,7 @@ find.show trail must outlive it, recon 19.12 fix 7) and drops segments older tha
 `CLACOTO_JOURNAL_DAYS` (default 90). Append itself needs no lock — a single bounded O_APPEND
 write. Readers glob the segments oldest→newest and tolerate a segment disappearing mid-read.
 
-The dependency direction (`code_deps`, `docs/ecosystem.md`): this is core — it builds on the
+The dependency direction (`code_deps`, `docs/guide/ecosystem.md`): this is core — it builds on the
 universal libraries (`logging_`, `config_`) only; it owns the session/synthetic envelope rules
 (`tool_` re-exports them and reads down into the journal, never the reverse); a
 universal package never imports it. Extensions own their kind namespaces and register them
@@ -136,7 +136,7 @@ CLACOTO_JOURNAL_OFF_ENV = 'TOOL_USAGE_OFF'
 CLACOTO_JOURNAL_READ_ENV = 'CLACOTO_JOURNAL_READ'
 # The base-owned kinds and their policy: `text_fields` are prose-bearing fields (redaction
 # and report-quoting rules), `human_fields` are people's words — a report must not quote them
-# outside the project (`docs/project_tools.md` §13.2/13.3). `*` walks a list of dicts.
+# outside the project (`docs/guide/project_tools.md` §13.2/13.3). `*` walks a list of dicts.
 # Extension namespaces (`dsh.*`, `session.*`, …) register through the discovery mechanisms
 # (a later step); the base never names them here.
 CLACOTO_JOURNAL_KINDS = {
@@ -169,7 +169,7 @@ CLACOTO_JOURNAL_KINDS = {
     'deploy.integrate': {'text_fields': ('repo', 'step', 'log', 'summary', 'run',
                                                   'reason', 'error', 'branch', 'branches'),
                        'human_fields': ()},
-    # The search memory lifecycle (docs/search_memory.md): a draft captured, a record trusted,
+    # The search memory lifecycle (docs/guide/search_memory.md): a draft captured, a record trusted,
     # a trusted record demoted on drift. The query is people's words; the outcome phrase and the
     # intent id are machine facts.
     'memory.draft': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
@@ -185,7 +185,7 @@ CLACOTO_JOURNAL_KINDS = {
     # have a co-located *_test.py, over all tool modules. Counts and the repo name only.
     'tests.coverage': {'text_fields': ('repo',), 'human_fields': ()},
     # One deploy precheck run's lint debt: per-rule `--full` counts of one repo (the ratchet's
-    # trail, `docs/tool_pattern.md`). Machine facts only — rule ids and integer counts.
+    # trail, `docs/rule/tool_pattern.md`). Machine facts only — rule ids and integer counts.
     'lint.debt': {'text_fields': ('repo',), 'human_fields': ()},
     # One stored change of a settings knob (the settings store, `config_/config_setting.py`):
     # the key, the effective old/new values, who asked (cli/dashboard), the source the change

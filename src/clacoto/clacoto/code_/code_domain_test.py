@@ -1,6 +1,6 @@
 """Checks for `code_domain`: the declaration and the namespace/path classifiers.
 
-The base declares no domain now (every incubated domain has graduated, `docs/ecosystem.md`),
+The base declares no domain now (every incubated domain has graduated, `docs/guide/ecosystem.md`),
 so the classifier machinery is exercised through a synthetic declaration patched into
 `CODE_DOMAINS`, not against a real in-base domain. The empty real declaration is pinned once
 so a domain left behind by a half-done graduation fails here.

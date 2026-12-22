@@ -3,7 +3,7 @@
 Search: cross layer literal guard, hard-coded port of another layer, hardcoded state path of
 another owner, rule 9 channel check, foreign declared port in code, undeclared env in shell.
 
-Rule 9 (`docs/clacoto.md` §1.1, `docs/ecosystem.md` §1.1): files on disk, env variables, HTTP
+Rule 9 (`docs/guide/clacoto.md` §1.1, `docs/guide/ecosystem.md` §1.1): files on disk, env variables, HTTP
 ports and command calls are dependencies too, each with ONE owner that declares its name — a
 consumer asks, never hard-codes. The import side of the boundary is `code_deps` (`--layers`);
 the extension-NAME side is `code_eco`; this guards the **literal** side, generically: no
@@ -248,7 +248,7 @@ def _code_channel_zone_of(one) -> str:
     A plugin record is plugin by definition. A base record derived from an env row arrives with
     an empty zone — the registry (`config_`, a universal tool) must not name the core list
     (rule 2), so the classification lives here: the owner's first path word against
-    `CODE_DEPS_CORE`, the mechanical mirror of the core statement in `docs/clacoto.md`.
+    `CODE_DEPS_CORE`, the mechanical mirror of the core statement in `docs/guide/clacoto.md`.
     """
     from clacoto_tools.config_.config_channel import CONFIG_ZONE_PLUGIN, config_channel_owner_head
     if one.repo != '<base>':

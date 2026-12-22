@@ -5,7 +5,7 @@ extension name allow-list.
 
 `code_deps` guards the import boundary (a tool reaching into the core, `--layers`) and the
 domain boundary (`--domains`); this guards the NAME side of the reverse rule
-(`docs/ecosystem.md` §1.1, rule 6): the base's code floors (`src/`, `hooks/`, `scripts/`)
+(`docs/guide/ecosystem.md` §1.1, rule 6): the base's code floors (`src/`, `hooks/`, `scripts/`)
 and its ecosystem artifacts must not name a graduated extension — neither the distribution
 `clacoto-<domain>` nor its package form `clacoto_<domain>`.
 
@@ -32,7 +32,7 @@ CODE_ECO_ALLOW_DEFAULT = 'code_eco_allow.txt'
 # The code floors the reverse rule covers, plus the ecosystem artifacts that name
 # extensions by design (the About page in both copies, the marketplace catalog).
 CODE_ECO_SPOTS = ('src', 'hooks', 'scripts')
-CODE_ECO_EXTRA = ('docs/about/clacoto.html', 'src/clacoto/docs_/about/clacoto.html',
+CODE_ECO_EXTRA = ('docs/reference/clacoto_about.html', 'src/clacoto/docs_/about/clacoto.html',
                   '.claude-plugin/marketplace.json')
 CODE_ECO_SUFFIXES = ('.py', '.sh')
 

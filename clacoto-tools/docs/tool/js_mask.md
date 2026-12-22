@@ -7,7 +7,7 @@
 
 ## 1. Why a separate module
 
-`js_test_skip` (`js_test_skip.md`) knows what `it.skip` is but does not know JS lexics;
+`js_test_skip` (`tool/js_test_skip.md`) knows what `it.skip` is but does not know JS lexics;
  lexics is this file's responsibility. GRASP: the one whose rules are text knows how to parse text,
  not the one whose thing is a list of markers.
 

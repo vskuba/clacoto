@@ -48,7 +48,7 @@ context, that is, on every style and script, and Chromium does not send a subque
 `Sec-Fetch-*` at all. The browser pool filters this itself
 (`browser_pool._pool_headers`), and calling it as before is — correct; it is
 worth knowing why the session shows not the whole set. The parse and the measurement —
-`browser_control.md`, §2.1.
+`tool/browser_control.md`, §2.1.
 
 ## 4. ⚠ Shares, not evenly
 

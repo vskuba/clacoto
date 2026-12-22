@@ -12,7 +12,7 @@ shared tool": it fits this task and is unfit for the next ones, while the shared
 being polished meanwhile. So the price of a tool is not its whole volume but **the complexity
 of the part the task actually executed**, multiplied by a coefficient.
 
-The formula (more in `docs/tool_cost.md`):
+The formula (more in `docs/tool/tool_cost.md`):
 
     points(tool)   = lines + 2·branches + 8·integrations + 2·traps
     minutes(tool)  = k · points,  k — minutes per complexity point

@@ -19,7 +19,7 @@ draw.text((x, y), 'Step 7', font=font)
 
 The picker is universal image-rendering groundwork, not font forensics: it
 lived in the `font_` package as `font_pick` and moved here before that package
-graduated into an extension plugin (`docs/ecosystem.md` — the base never reads
+graduated into an extension plugin (`docs/guide/ecosystem.md` — the base never reads
 a domain), so the base reaches no font package from here.
 
 ## ⚠⚠ Coverage is checked BY RASTER, not by the cmap table

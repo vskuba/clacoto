@@ -95,22 +95,22 @@ def test_generated_and_code_conflict_together_refuse(tmp_path):
 def test_env_registry_page_conflict_regenerates(tmp_path):
     """Both sides edited the generated env page: it is rendered over from the registry."""
     repo = _repo(tmp_path)
-    page = repo / 'clacoto-tools' / 'docs' / 'env_registry.md'
+    page = repo / 'clacoto-tools' / 'docs' / 'reference' / 'env_registry.md'
     page.parent.mkdir(parents=True)
     page.write_text(config_env_page(), encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'base: the env page')
-    sha = _plain_branch(repo, 'clacoto-tools/docs/env_registry.md',
+    sha = _plain_branch(repo, 'clacoto-tools/docs/reference/env_registry.md',
                         config_env_page().replace('The layer declares', 'Feature declares', 1),
                         'feature: hand edit')
-    _commit(repo, 'clacoto-tools/docs/env_registry.md',
+    _commit(repo, 'clacoto-tools/docs/reference/env_registry.md',
             config_env_page().replace('The layer declares', 'Master declares', 1),
             'master: hand edit')
     _git(repo, 'cherry-pick', sha, check=False)
 
     got = deploy_regen_conflicts(repo)
 
-    assert got == ['clacoto-tools/docs/env_registry.md']
+    assert got == ['clacoto-tools/docs/reference/env_registry.md']
     assert page.read_text(encoding='utf-8') == config_env_page()
     m.git_pick_abort(repo)
 
@@ -137,8 +137,8 @@ def test_alias_page_conflict_regenerates_from_the_merged_tree(tmp_path):
     got = m.git_pick_apply(repo, sha, regen=lambda where: deploy_regen_conflicts(where))
 
     assert got['status'] == 'picked'
-    assert got['regenerated'] == ['docs/alias_registry.md']
-    page = (repo / 'docs' / 'alias_registry.md').read_text(encoding='utf-8')
+    assert got['regenerated'] == ['docs/reference/alias_registry.md']
+    page = (repo / 'docs' / 'reference' / 'alias_registry.md').read_text(encoding='utf-8')
     for name in ('repro_master_one', 'repro_master_two', 'repro_feature_one'):
         assert f'`{name}`' in page                     # every side's alias survived the merge
     assert page == _alias_page_of(repo)                # in sync with the MERGED registry
@@ -189,9 +189,11 @@ def test_pages_and_blocks_refresh_the_tree_after_a_declaration_moves(tmp_path):
     (repo / 'src' / 'clacoto' / 'docs_').mkdir(parents=True, exist_ok=True)
     (repo / 'src' / 'clacoto' / 'docs_' / 'docs_blocks.py').write_text('# engine mark\n',
                                                                        encoding='utf-8')
+    for folder in ('docs/guide', 'clacoto-tools/docs/reference'):
+        (repo / folder).mkdir(parents=True, exist_ok=True)
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'engine mark')
-    (repo / 'docs' / 'new_page.md').write_text('# A new page\n', encoding='utf-8')
+    (repo / 'docs' / 'guide' / 'new_page.md').write_text('# A new page\n', encoding='utf-8')
 
     changed = deploy_regen_pages_and_blocks(repo)
 
@@ -312,8 +314,8 @@ def _alias_layer_repo(tmp_path) -> Path:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
     (repo / '.gitignore').write_text('__pycache__/\n*.pyc\n', encoding='utf-8')
-    (repo / 'docs').mkdir(parents=True, exist_ok=True)
-    (repo / 'docs' / 'alias_registry.md').write_text(_alias_page_of(repo), encoding='utf-8')
+    (repo / 'docs' / 'reference').mkdir(parents=True, exist_ok=True)
+    (repo / 'docs' / 'reference' / 'alias_registry.md').write_text(_alias_page_of(repo), encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'base: the alias registry and its page')
     return repo
@@ -342,6 +344,6 @@ def _alias_commit(repo: Path, old: str, where: str) -> None:
                      if lines[i].strip() == ')' and i > 133)
     lines.insert(index, row)
     spot.write_text(''.join(lines), encoding='utf-8')
-    (repo / 'docs' / 'alias_registry.md').write_text(_alias_page_of(repo), encoding='utf-8')
+    (repo / 'docs' / 'reference' / 'alias_registry.md').write_text(_alias_page_of(repo), encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', f'add alias {old}')

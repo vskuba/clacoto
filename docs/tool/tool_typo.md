@@ -1,7 +1,7 @@
 # Tool Typo — traces of a botched edit in prose, before a commit
 
 > An error in a docstring lives longer than an error in code: code falls, but text silently lies
-> to the reader and spoils the search corpus (`tool_find.md`). The check costs a second and goes
+> to the reader and spoils the search corpus (`tool/tool_find.md`). The check costs a second and goes
 > **before** a `git commit`, together with the other machine checks. The prose — docstrings
 > and comments of `*.py`, comments of `*.js`/`*.mjs`/`*.cjs`, the text of `*.md`, and the visible
 > text of `*.html` (a page's scripts and styles are cut out, entities are removed; in
@@ -87,7 +87,7 @@ types (`"`, `'`, `` ` ``) are balanced to its left and there is no sign of an ad
 
 Here the tool is already not about prose but about code: a `*.py` is parsed by a syntax
 tree, and function names and dictionary keys on Cyrillic are shown — what the
-`code_rules.md` §1.2 rule does not tolerate. Unlike grep templates, a tree does not
+`rule/code.md` §1.2 rule does not tolerate. Unlike grep templates, a tree does not
 guess by layout and catches even mixed names (`test_metadata_строкой`).
 
 A key counts as a key in four records: a dictionary literal (`{'ключ': 1}`), an index

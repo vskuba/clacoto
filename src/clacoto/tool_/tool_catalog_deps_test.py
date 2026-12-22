@@ -2,7 +2,7 @@
 """
 Dependencies in the inventory: which libraries are absent from the environment — the search marks the hit.
 
-We check the promise from `docs/tool_find.md`: a hit whose module calls a library absent from
+We check the promise from `docs/tool/tool_find.md`: a hit whose module calls a library absent from
 this environment carries ⚠ with the library name in the output; fully assembled hits do not.
 We catch the reverse side too: a fallback import from `try:` and local packages must not scare.
 """

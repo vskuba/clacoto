@@ -162,8 +162,8 @@ def test_warn_is_silent_under_pytest_unless_asked(monkeypatch, capsys):
 
 
 def test_committed_docs_page_matches_the_registry():
-    """docs/alias_registry.md in the checkout is the generated page — the drift check stays green."""
-    page = Path(__file__).resolve().parents[3] / 'docs' / 'alias_registry.md'
+    """docs/reference/alias_registry.md in the checkout is the generated page — the drift check stays green."""
+    page = Path(__file__).resolve().parents[3] / 'docs' / 'reference' / 'alias_registry.md'
     assert clacoto_alias_page_drift(str(page)) == []
 
 
@@ -173,7 +173,7 @@ def test_page_notes_the_plugin_registry_boundary():
     or in the installed clacoto-tools distribution (moved universal rows), so a folded plugin
     row — the one shape rule 6 forbids here — could not pass unnoticed."""
     page = clacoto_alias_page()
-    assert 'docs/ecosystem.md' in page and '§3.7' in page
+    assert 'docs/guide/ecosystem.md' in page and '§3.7' in page
     root = Path(__file__).resolve().parents[3]
     tools_root = Path(clacoto_tools.path.__file__).resolve().parent
     for row in clacoto_alias_rows():

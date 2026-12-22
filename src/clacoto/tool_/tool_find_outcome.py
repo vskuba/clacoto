@@ -35,7 +35,7 @@ this module in the persisted cache. A Bash command is inspected to tell cct/clac
 subagent command from ordinary shell work, but only the resulting category is cached — never a
 command body, a file content or a transcript text. The window-actions reader seeks the cached
 offsets and returns the typed inputs in memory only; its caller masks values to placeholders before
-any storage (design P6, `docs/search_memory.md`).
+any storage (design P6, `docs/guide/search_memory.md`).
 
 Self-contained: the classification, the kinds and the transcript action reader live here so the
 stats search log (and, later, the search itself) import one source of truth.

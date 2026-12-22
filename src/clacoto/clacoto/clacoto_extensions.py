@@ -3,7 +3,7 @@ Extension discovery: the base finds installed extensions and adds their tool roo
 
 Search: discover installed extensions, entry point tool roots, extension registration.
 
-The dependency rule is base ← extensions (`docs/ecosystem.md`): an extension may read the
+The dependency rule is base ← extensions (`docs/guide/ecosystem.md`): an extension may read the
 base, the base never reads an extension. So the base does not name, import or depend on any
 extension — it **discovers** whatever is installed through the standard Python entry-point
 group `clacoto.extensions` and adds the tool roots each registration declares. No registry
@@ -134,7 +134,7 @@ def clacoto_extensions_tool_roots() -> list:
 
     The search and the stats walk the ONE resolver `tool_.tool_find_roots
     .tool_find_roots_extension_rows`, which pairs these roots with the installed plugins'
-    sidecar roots (the plugin mode, `docs/ecosystem.md`); this function serves the entry-point
+    sidecar roots (the plugin mode, `docs/guide/ecosystem.md`); this function serves the entry-point
     registrations only — the shape frozen for extensions (§4.1).
 
     Returns:
@@ -155,7 +155,7 @@ def clacoto_extensions_usage_signal_providers() -> list:
 
     Search: discover usage signal providers, extension signals entry points, signals plugin sidecar.
 
-    The contributed-signal seam of `docs/ecosystem.md` §3.3, discovered the way the search
+    The contributed-signal seam of `docs/guide/ecosystem.md` §3.3, discovered the way the search
     discovers roots: the `usage_signals = "module:func"` field of the `clacoto.extensions`
     registrations (the pip mode, this module) ∪ the `usage_signals` rows of the installed
     plugins' sidecar (the plugin mode, served by `clacoto_stats_plugin_usage_signals`). Every
@@ -199,7 +199,7 @@ def clacoto_extensions_cli_names() -> list:
 
     Search: plugin declared console names, extension CLI name ownership, plugin console scripts discovery.
 
-    The CLI-ownership seam of `docs/ecosystem.md` §3.1: the `console_scripts` field of the
+    The CLI-ownership seam of `docs/guide/ecosystem.md` §3.1: the `console_scripts` field of the
     `clacoto.extensions` registrations (the pip mode, this module) ∪ the `console_scripts` rows
     of the installed plugins' sidecar (the plugin mode, served by
     `clacoto_stats_plugin_console_scripts`). A name discovered on both routes yields one row,

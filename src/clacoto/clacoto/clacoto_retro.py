@@ -55,7 +55,7 @@ CLACOTO_RETRO_ASK = (
     'the LITERAL `cct find` query you ran — the project answer memory keys the entry on it, so '
     'the wording is what makes the intent match. hand_written — helpers '
     'you wrote yourself this round (say whether they are reusable). proposed — optional, for both: '
-    'the name you would give the missing tool (`<topic>_<matter>`, the shape of docs/project_tools.md); '
+    'the name you would give the missing tool (`<topic>_<matter>`, the shape of docs/guide/project_tools.md); '
     'the layer validates it and derives one where it fails. gate_blocks — gates or checks '
     'that blocked you. time_sinks — what cost time, roughly how many minutes. suggestions — ideas '
     'for the next round.')

@@ -25,7 +25,7 @@ outside the pair, so a page keeps its headings, prose and hand-written sections 
 
 | File | Name | Renderer |
 |------|------|----------|
-| `docs/claude/hook/readme.md` | `hook-gates` | `docs_blocks_gate_table` |
+| `docs/reference/claude_hooks.md` | `hook-gates` | `docs_blocks_gate_table` |
 | `docs/readme.md` | `docs-toc` | `docs_blocks_docs_toc` |
 
 A **project registers its own blocks** by passing its own list to `docs_blocks_regenerate(root, registry)`
@@ -44,7 +44,7 @@ Three are shipped, each usable on its own:
   Public on purpose — point it at your own tools dir (a project's `docs/structure.md`, say).
 - `docs_blocks_gate_table(root)` — one row per module of `hooks/claude_hook/gate/`: the tools from
   the parsed `CLACOTO_HOOK_CHECKS` registry (`ast.literal_eval` over the assignment), the About from
-  the module docstring, a link to the gate's doc page when `docs/claude/hook/<stem>.md` exists.
+  the module docstring, a link to the gate's doc page when `docs/tool/<stem>.md` exists.
 - `docs_blocks_docs_toc(root)` — one row per `docs/**/*.md`: the file and its first `# ` heading,
   falling back to the file stem.
 

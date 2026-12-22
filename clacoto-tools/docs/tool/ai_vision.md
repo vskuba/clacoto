@@ -7,7 +7,7 @@
 
 The textual local model and the rules of delegating to it are described in the global rules
 (the `local` command). Here — what concerns vision only. About routing paid
-providers — `docs/llm_rules.md`.
+providers — `docs/rule/llm.md`.
 
 ## 1. What kind of service it is
 
@@ -37,7 +37,7 @@ not in the code and not in the documentation:
 | `LLM_VISION_API_URL_FALLBACK` | a spare machine in case of the main one being switched off |
 | `LLM_API_KEY` | a key, common with the textual model |
 
-The reason is exactly the same as why this rule is in `docs/docs_rules.md` §4: the address of an internal
+The reason is exactly the same as why this rule is in `docs/rule/docs_pattern.md` §4: the address of an internal
 machine in a common repository is both a leak of topology and a dead line for everyone who is not in
 this network.
 

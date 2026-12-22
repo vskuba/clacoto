@@ -12,10 +12,10 @@ the hub. So when the hub imported the halves, the family closed a circle: hub �
 journal reader → hub. This table is how the circle is cut: a tile that owns a report section
 registers it at import, and the hub reads the table instead of importing the tile — the same
 stance the house takes toward extensions, which "contribute `usage_signals`"
-(`docs/ecosystem.md` §1, §3.3) and are discovered, never named.
+(`docs/guide/ecosystem.md` §1, §3.3) and are discovered, never named.
 
 A tile contributes by declaring ONE public function of its own, named after its file (the
-file-prefix rule of `docs/tool_pattern.md` holds, so the hook is `<module>_sections`):
+file-prefix rule of `docs/rule/tool_pattern.md` holds, so the hook is `<module>_sections`):
 
     # tool_usage_weak.py
     def tool_usage_weak_sections() -> dict:

@@ -32,7 +32,7 @@ after a successful healthcheck.
 2. **Build the image** of the new version.
 3. **Bring up the target slot** on its port. The active one keeps serving traffic.
 4. **Healthcheck of the target slot** — polling until success with a timeout.
-5. **Migrations/data preparation** — per `database_rules.md` (targeted, by hand,
+5. **Migrations/data preparation** — per `rule/database.md` (targeted, by hand,
    not with the full DDL file).
 6. **Switch the proxy config** to the target slot and reload the proxy **without breaking
    connections** (graceful reload, not restart).
@@ -65,7 +65,7 @@ a rename; a new field nullable or with a default). Otherwise rolling back the co
 
 ## 6. Deploy checklist
 
-1. New environment variables — in the CI secret (see `env_config_rules.md`), not on the server.
+1. New environment variables — in the CI secret (see `rule/env_config.md`), not on the server.
 2. Schema changes are backwards compatible with the current working version of the code.
 3. The healthcheck checks real readiness, not just the process.
 4. The previous slot is preserved for rollback.
@@ -81,4 +81,4 @@ a rename; a new field nullable or with a default). Otherwise rolling back the co
 6. **The previous slot deleted immediately** — rollback turns into a new deploy
 7. **A prod variable added by hand** — erased by this very deploy
 
-This page is about deploying an application. Releasing Clacoto itself — [`deploy_integrate.md`](deploy_integrate.md).
+This page is about deploying an application. Releasing Clacoto itself — [`tool/deploy_integrate.md`](../tool/deploy_integrate.md).

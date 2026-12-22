@@ -2168,7 +2168,7 @@ def test_alias_rules_exempt_the_registry_and_the_env_registry():
 # are not style: a hook the dispatcher cannot import and call is a hook that does not run.
 
 def test_hook_of_the_new_shape_is_quiet(tmp_path):
-    """The shape of `docs/hook_pattern.md`: the card, the function named as the file, the
+    """The shape of `docs/rule/hook_pattern.md`: the card, the function named as the file, the
     heavy import inside, three lines of shim. Nothing to say — and no `cli_help`, no trailing
     underscore: the CLI and the project-package rules stand down in a hook tree."""
     spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(

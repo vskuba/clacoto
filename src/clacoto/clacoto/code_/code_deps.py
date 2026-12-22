@@ -27,14 +27,14 @@ The second half is the boundary rule of the split: **a tool must not reach into 
 core**. Core is `clacoto.clacoto.*` plus the core-in-place packages that still stand
 outside it (`tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`), the
 hooks/scripts floors, and the root registry/bootstrap `clacoto_tools.path` — all core where
-they stand (the one list `CODE_DEPS_CORE` shares with `docs/clacoto.md` /
-`docs/ecosystem.md`). A reference from anywhere else into the core is a finding: `stop`
+they stand (the one list `CODE_DEPS_CORE` shares with `docs/guide/clacoto.md` /
+`docs/guide/ecosystem.md`). A reference from anywhere else into the core is a finding: `stop`
 when its line is new or changed in the diff, `look` on existing debt — the same
 split `code_lint` uses, and tests carry no exemption. The allowlist `code_deps_allow.txt`
 covers only the extension seams that are allowed to reach in (the `usage_signals` contract).
 
 The outward companion (`code_deps_domains`, `--domains`) guards the ecosystem rule
-(`docs/ecosystem.md`): a base core or universal package must not reference a **domain**
+(`docs/guide/ecosystem.md`): a base core or universal package must not reference a **domain**
 package (`code_domain.CODE_DOMAINS`) — `stop` on a new/changed line, `look` on existing
 debt; domain → base is fine, domain → another domain is `look`. `--domains` also prints the
 graduation report (`code_graduation`): per domain, its modules, public functions, journal

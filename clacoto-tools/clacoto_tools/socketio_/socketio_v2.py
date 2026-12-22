@@ -5,7 +5,7 @@ Search: socket.io 2 client without a browser, engine.io 3 websocket handshake, c
 The chat of many sites runs on socket.io, and the page keeps it for a few events:
 the dialog list, messages, read receipts. A Chromium tab costs hundreds of
 megabytes and tens of seconds for that, while the protocol itself is text frames
-over a websocket. Mechanics and pitfalls — `clacoto-tools/docs/socketio.md`. The dependency is
+over a websocket. Mechanics and pitfalls — `clacoto-tools/docs/tool/socketio.md`. The dependency is
 `websockets` (≥ 13: the `additional_headers` argument), imported lazily.
 
     async with socketio_v2_open(url) as sock:

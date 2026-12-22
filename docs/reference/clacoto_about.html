@@ -363,7 +363,7 @@
           <line class="edge-deny" x1="348" y1="100" x2="252" y2="100" marker-end="url(#arr-deny)"/>
           <text class="deny-t" x="300" y="120" text-anchor="middle">✗ literal</text>
           <text class="sub-s" x="300" y="160" text-anchor="middle">Files on disk, env variables, HTTP ports and command calls are dependencies too:</text>
-          <text class="sub-s" x="300" y="180" text-anchor="middle">rules 1–8 apply to them. Env names live in clacoto-tools/docs/env_registry.md.</text>
+          <text class="sub-s" x="300" y="180" text-anchor="middle">rules 1–8 apply to them. Env names live in clacoto-tools/docs/reference/env_registry.md.</text>
         </svg>
         <figcaption>A path, port or env name of another layer written as a literal is a hidden dependency the
           guard reports; an env variable missing from the registry is a finding too.</figcaption>
@@ -682,7 +682,7 @@
           <text class="lbl-s" x="180" y="249" text-anchor="middle">remove_after passes → removal</text>
           <text class="sub-s" x="180" y="292" text-anchor="middle">readers: clacoto_alias_of / _rows / _warn / _expired</text>
         </svg>
-        <figcaption>The registry generates <code>docs/alias_registry.md</code>; deprecated rows expire on their date.</figcaption>
+        <figcaption>The registry generates <code>docs/reference/alias_registry.md</code>; deprecated rows expire on their date.</figcaption>
       </figure>
     </section>
 

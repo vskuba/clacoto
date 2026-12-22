@@ -118,7 +118,7 @@ def test_bisect_two_groups_never_repeats_the_paid_full_set():
 
 def test_docs_only_accepts_docs_and_assets_alone():
     """Markdown, HTML and images are the fast lane; one code line moves it to the suite."""
-    assert deploy_batch_docs_only(['docs/deploy_integrate.md', 'docs/about/clacoto.html',
+    assert deploy_batch_docs_only(['docs/tool/deploy_integrate.md', 'docs/reference/clacoto_about.html',
                                    'site/img/logo.png', 'LICENSE.md'])
 
 

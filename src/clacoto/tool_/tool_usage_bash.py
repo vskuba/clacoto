@@ -17,7 +17,7 @@ in the command), — the standard
 library and third-party packages (`json`, `pytest`, `PIL`) filter themselves out, without lists.
 A second blind spot closed on 20.12: a plugin's own console command installed outside every venv
 (a resolver copy in `~/.local/bin`) is owned by no path rule — its name the plugin declares at the
-extension point (`console_scripts`, `docs/ecosystem.md` §3.1), and a call of it is journaled as a
+extension point (`console_scripts`, `docs/guide/ecosystem.md` §3.1), and a call of it is journaled as a
 tool run of that plugin.
 
 ⚠ The hook does not see the return code (the bridge does not pass `PostToolUseFailure`), so such
@@ -50,7 +50,7 @@ TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[config_root_layer_up(_
 # How many bytes of a console script to read looking for its module.
 TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
 # `0` — even a detached call records in process; unset or anything else — the journal goes to a
-# child. Owner: this module (`clacoto-tools/docs/env_registry.md`).
+# child. Owner: this module (`clacoto-tools/docs/reference/env_registry.md`).
 TOOL_USAGE_BASH_DETACH_ENV = 'CLACOTO_TOOL_USAGE_DETACH'
 
 _MODULE_CLI = re.compile(r'(?:^|\s)-m\s+([A-Za-z_][\w.]*)')
@@ -372,7 +372,7 @@ def _tool_usage_bash_declared() -> dict:
     `~/.local/bin`), and the hook's PATH is not the human's — the venv path rule can name no
     owner there, and `which` alone lost a plugin CLI called from Bash entirely (the stats gap
     of 20.12: hundreds of board calls a day, zero journal records). What the plugin declares at
-    the extension point (`docs/ecosystem.md` §3.1, the `console_scripts` of the registration or
+    the extension point (`docs/guide/ecosystem.md` §3.1, the `console_scripts` of the registration or
     sidecar) is the authority; the base itself names no CLI.
 
     Returns:

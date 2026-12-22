@@ -16,7 +16,7 @@ two languages.
 | `fixed_param` | a **private** method has a parameter with a default, and the `$this->`/`self::`/`static::` calls do not change it or always pass one literal |
 | `single_impl` | an interface / abstract class with ≤1 implementation under the root |
 
-⚠⚠ Not a finding (the noise of the first run over acme-payment-gateway, 226 → see `docs/code_overengineering.md`):
+⚠⚠ Not a finding (the noise of the first run over acme-payment-gateway, 226 → see `docs/tool/code_overengineering.md`):
 the SPL protocol methods (`current`, `offsetGet`, … — the delegation an interface requires),
 the factory methods `createX(): new X(...)` — the substitution point in the heir, and the frame
 entries (PHP attributes, `@Rest\\Route`/`@Route` in the docblock) — they are called not by name.

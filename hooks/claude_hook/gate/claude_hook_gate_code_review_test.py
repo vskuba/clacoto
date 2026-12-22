@@ -232,7 +232,7 @@ def _hermetic(monkeypatch):
     monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)
 
 
-# --- Private: below all publics (code_rules.md, §3) --------------------------
+# --- Private: below all publics (rule/code.md, §3) --------------------------
 
 def _call(name, path=None, command=None, notebook_path=None):
     """A Claude Code transcript row: a call of the edit tool (or `Bash`)."""

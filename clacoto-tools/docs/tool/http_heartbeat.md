@@ -41,8 +41,8 @@ everyone else's pool — while exiting `async with http_pool_client(...)` closes
 nothing at all.
 
 **Where the session itself comes from.** Logging in without a browser is usually impossible: a form, a captcha,
-a code from an email. The login is done once in `browser_` (`browser_control.md`), `storage_state`
-is taken and saved as a file (`browser_page.md`, the section about login) — afterward
+a code from an email. The login is done once in `browser_` (`tool/browser_control.md`), `storage_state`
+is taken and saved as a file (`tool/browser_page.md`, the section about login) — afterward
 it lives here. ⚠ The cookie selection for a request exists in both places, and it is **different**:
 `http_heartbeat_cookies` is softer (second-level domain, no path and no expiry, a dictionary for
 the client), `browser_cookie_header` is stricter (browser rules, a header string).

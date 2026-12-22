@@ -2,7 +2,7 @@
 
 > After each `cct find` the layer watches what actually solved the task, drafts an outcome, and
 > promotes it to a trusted record by confirmation, by the solver's own statement, or by repetition.
-> The record is the OUTCOME pattern (`outcome_pattern.md`), stored per project. The next search of
+> The record is the OUTCOME pattern (`rule/outcome_pattern.md`), stored per project. The next search of
 > the same intent reads it back and prints the learned Outcome block first; a result cache reuses
 > the ranking while the inventory holds.
 
@@ -31,7 +31,7 @@ tokens connect.
 The outcome of a find is what solved the task NEXT in the same session, from the find until the
 window closes. The window closes at the next find of the session, a new user prompt, or 15 minutes
 (`tool_find_outcome`, the classifier's own gap). The classifier is the one source of truth for the
-kind. The numbered-choice path has its own bounded link window (`docs/tool_find.md` §6.5): a
+kind. The numbered-choice path has its own bounded link window (`docs/tool/tool_find.md` §6.5): a
 `none_fit` choice stays linkable for `search.choice_link_minutes` (default 15) or
 `search.choice_link_calls` (default 5) observed tool calls before the next find, and a later
 offered run links as `used_after_pick` — a `chosen`-provenance outcome that overrides the miss.
@@ -121,7 +121,7 @@ card; this is the function it will call.
 
 ## 6. Storage and safety
 
-Per project (`outcome_pattern.md` §5): trusted records committed in `.clacoto/memory/`, machine-local
+Per project (`rule/outcome_pattern.md` §5): trusted records committed in `.clacoto/memory/`, machine-local
 drafts/counters gitignored in `.clacoto/memory/local/`. The root is the MAIN checkout — a worktree
 writes the main store. No `.clacoto/` — a no-op. Writes are atomic; the local counters ride under an
 exclusive file lock (parallel subagents share one store); every write is failure-soft.

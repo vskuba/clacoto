@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checkpoint for review after an edit: the code is cut into three files — compare it with the rules.
 
-The rules it guards are `clacoto/docs/code_rules.md`: the same functionality does not live in two files,
+The rules it guards are `clacoto/docs/rule/code.md`: the same functionality does not live in two files,
 DDD / SOLID / GRASP and names by the prefix rule, latin in names, privates below publics, dead code removed,
 no wrapping that outlived its reason (overengineering, §4.5), documentation is up to date. While an edit lies in one file,
 it is seen by the eyes together with the edit; at three files the change stops reading as a whole — and exactly at
@@ -44,7 +44,7 @@ question.
 ## What the checkpoint counts itself and what the agent decides
 
 Items with a machine formulation it counts **itself** — the ready `tool_typo_cyrillic` (§1.2), `code_lint` (§3,
-`docs/tool_pattern.md`), `code_deps_layers` (the core/tools boundary, `docs/clacoto.md`), and
+`docs/rule/tool_pattern.md`), `code_deps_layers` (the core/tools boundary, `docs/guide/clacoto.md`), and
 `code_overengineering` (§4.5) over the batch files, and puts the findings in the remark:
 the price is one `ast`
 per file, and without them the agent spends a round on what is already counted.
@@ -87,7 +87,7 @@ HOOK = {'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit',
         'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'}
 
 
-# The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`claude_hook_gate.md`).
+# The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`tool/claude_hook_gate.md`).
 CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_code_review_seen.json'
 CLAUDE_HOOK_GATE_CODE_REVIEW_MIN_FILES = 3                  # code files in the batch from which we speak
 CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS = 3                       # questions per day, then — silence
@@ -300,7 +300,7 @@ def claude_hook_gate_code_review_lint(paths) -> dict:
 
     ⚠ A break on one file does not cancel the findings from the others: that file is silently
     skipped. The checkpoint is obliged to release the call on its own breakage
-    anyway (`claude_hook.md`), but better not to let it reach the wrapping: there the whole list goes silent.
+    anyway (`tool/claude_hook.md`), but better not to let it reach the wrapping: there the whole list goes silent.
     """
     cyr, lint_findings, over, layers = [], [], [], []
 
@@ -429,12 +429,12 @@ def _rules_rel() -> str:
     from clacoto_tools.config_.config_root import config_root_layer_checkout            # the layer: at call time
 
     for folder in _rules_dirs():
-        if (Path(folder) / 'code_rules.md').exists():
-            return f'{folder}/code_rules.md'
+        if (Path(folder) / 'rule' / 'code.md').exists():
+            return f'{folder}/rule/code.md'
 
     root = config_root_layer_checkout()                                            # the layer of this file itself
 
-    return str(Path(root) / 'docs' / 'code_rules.md') if root else 'docs/code_rules.md'   # no layer around
+    return str(Path(root) / 'docs' / 'rule' / 'code.md') if root else 'docs/rule/code.md'   # no layer around
 
 
 def _is_code(where) -> bool:
@@ -526,11 +526,11 @@ def _lint_lines(lint) -> list:
     found = [one for one in (lint.get('lint') or []) if one.get('level', 'stop') == 'stop']
 
     if not found:
-        return ['4. Order and tool pattern in the file (§3, docs/tool_pattern.md):',
+        return ['4. Order and tool pattern in the file (§3, docs/rule/tool_pattern.md):',
                 '   checked per the batch files — privates below publics, `__main__` last,',
                 '   names, docstrings and Search lines of the touched code in order.']
 
-    return ['4. Order and tool pattern in the file (§3, docs/tool_pattern.md) —',
+    return ['4. Order and tool pattern in the file (§3, docs/rule/tool_pattern.md) —',
             '   the checkpoint found itself:',
             # Empty report lines are cut: here they would turn into a line of spaces.
             *[f'   {one.strip()}' for one in code_lint_format(found).splitlines() if one.strip()]]
@@ -546,10 +546,10 @@ def _layers_lines(lint) -> list:
     found = lint.get('layers') or []
 
     if not found:
-        return ['5. The layer boundary (docs/clacoto.md): checked per the batch files —',
+        return ['5. The layer boundary (docs/guide/clacoto.md): checked per the batch files —',
                 '   no new reference from a tool into the core.']
 
-    return ['5. The layer boundary (docs/clacoto.md) — the checkpoint found itself:',
+    return ['5. The layer boundary (docs/guide/clacoto.md) — the checkpoint found itself:',
             *[f"   {one['file']}:{one['line']} {one['level']} → core `{one['to']}` — {one['what']}"
               for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND]],
             *(f'   … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND} more'

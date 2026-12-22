@@ -376,7 +376,7 @@ class TestCli:
         assert called == []
 
     def test_a_broken_hook_passes_the_call_and_says_so(self, monkeypatch, capsys):
-        """Own breakage is never a cancelled call: a line in stderr and code 0 (`docs/hook_pattern.md`)."""
+        """Own breakage is never a cancelled call: a line in stderr and code 0 (`docs/rule/hook_pattern.md`)."""
         def broken(event):
             raise RuntimeError('no journal to write')
 

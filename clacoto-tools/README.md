@@ -28,7 +28,7 @@ pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto@<sha>#subdire
 pip install -e ".[tools]"                  # editable development install
 ```
 
-Landing, versions and releases: [`docs/deploy_integrate.md`](../docs/deploy_integrate.md).
+Landing, versions and releases: [`docs/tool/deploy_integrate.md`](../docs/tool/deploy_integrate.md).
 
 All dependencies are declared inline in `pyproject.toml`; the extras are `tools`, `doc`, `vision`
 and `rerank`.

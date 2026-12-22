@@ -15,7 +15,7 @@ stripe drags the tone of half the card.
 
 The fill is chosen from the original's measured delta by the glass contract
 `delta = a * (F - bg)` — `image_tone_glass_solve`; the clone is verified with a
-live shot — `image_tone_glass_verify` (`clacoto-tools/docs/image_tone.md`).
+live shot — `image_tone_glass_verify` (`clacoto-tools/docs/tool/image_tone.md`).
 
 Rakes baked into the code:
 - lossy WebP at low alpha gives dark fringe along the rounding — we save with

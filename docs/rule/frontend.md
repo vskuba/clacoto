@@ -22,7 +22,7 @@ A practical consequence to always remember:
 
 - **a base template** with blocks (`title`, `content`, `styles`, `scripts`) — a page
   inherits it and does not duplicate the boilerplate
-- **HTML routes** separate from JSON routes (see `api_rules.md`)
+- **HTML routes** separate from JSON routes (see `rule/api.md`)
 - a page contains no business logic: it loads data from the API and draws it
 
 ## 3. Registration in the menu
@@ -65,7 +65,7 @@ initialization call, and a page without it counts as broken.
 1. The template inherits the base one; its own styles and scripts — in the matching blocks.
 2. The HTML route is added to the pages module with a permission check.
 3. **The URL is added to the menu map** (otherwise the page will not be in navigation).
-4. Data comes from existing APIs; new endpoints — per `api_rules.md`.
+4. Data comes from existing APIs; new endpoints — per `rule/api.md`.
 5. The shared modules' initializations were called (timezone, config).
 6. Checked under a limited role: elements requiring permissions are hidden **and** forbidden
    on the server (hiding a button is not protection).

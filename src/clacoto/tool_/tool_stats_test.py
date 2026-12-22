@@ -323,8 +323,8 @@ def test_about_copy_absent_and_present(tmp_path, monkeypatch):
     # The checkout page wins when present (the freshest source in a dev tree).
     (folder / 'about.html').unlink()
     checkout = tmp_path / 'checkout'
-    (checkout / 'docs' / 'about').mkdir(parents=True)
-    (checkout / 'docs' / 'about' / 'clacoto.html').write_text('<h1>About</h1>')
+    (checkout / 'docs' / 'reference').mkdir(parents=True)
+    (checkout / 'docs' / 'reference' / 'clacoto_about.html').write_text('<h1>About</h1>')
     monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout', lambda path=None: checkout)
     assert _tool_stats_about_copy(str(folder)) is True
     assert (folder / 'about.html').read_text() == '<h1>About</h1>'

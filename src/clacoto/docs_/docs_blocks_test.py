@@ -59,10 +59,10 @@ def test_tools_table_missing_dir_is_a_note_row():
 def test_gate_table_rows_from_gates_and_registry(tmp_path):
     """Rows come from the gate modules and the parsed hook registry, with doc-page links."""
     root = _fake_tree(tmp_path)
-    (root / 'docs' / 'claude' / 'hook' / 'claude_hook_gate_demo.md').write_text('# Demo\n', encoding='utf-8')
+    (root / 'docs' / 'tool' / 'claude_hook_gate_demo.md').write_text('# Demo\n', encoding='utf-8')
     table = db.docs_blocks_gate_table(root)
     assert '| Gate | Answers for | About |' in table
-    assert '[`claude_hook_gate_demo.py`](claude_hook_gate_demo.md)' in table
+    assert '[`claude_hook_gate_demo.py`](../tool/claude_hook_gate_demo.md)' in table
     assert '`Write`, `Edit`' in table
     assert 'The demo gate: stands in the path of a write.' in table
     assert '| `claude_hook_gate_other.py` | — | — |' in table
@@ -81,7 +81,7 @@ def test_docs_toc_rows_are_first_headings_of_every_page(tmp_path):
     table = db.docs_blocks_docs_toc(_fake_tree(tmp_path))
     assert '| File | Contents |' in table
     assert '| `readme.md` | Docs |' in table
-    assert '| `claude/hook/readme.md` | Gates |' in table
+    assert '| `reference/claude_hooks.md` | Gates |' in table
 
 
 def test_docs_toc_missing_dir_is_a_note_row():
@@ -136,8 +136,8 @@ def test_api_names_without_the_module_is_a_note(tmp_path):
 
 
 def test_api_names_block_is_registered_for_the_ecosystem_page():
-    """The api-names block is wired to docs/ecosystem.md in the registry."""
-    assert ('docs/ecosystem.md', 'api-names', db.docs_blocks_api_names) in db.DOCS_BLOCKS
+    """The api-names block is wired to docs/guide/ecosystem.md in the registry."""
+    assert ('docs/guide/ecosystem.md', 'api-names', db.docs_blocks_api_names) in db.DOCS_BLOCKS
 
 
 def test_regenerate_then_drift_is_clean(tmp_path):
@@ -151,10 +151,10 @@ def test_drift_reports_missing_file_marker_and_content(tmp_path):
     """A missing file, missing markers and drifted content are each a finding naming the command."""
     root = _fake_tree(tmp_path)
     (root / 'docs' / 'readme.md').unlink()
-    (root / 'docs' / 'claude' / 'hook' / 'readme.md').write_text('# Gates\n\nNo markers here.\n', encoding='utf-8')
+    (root / 'docs' / 'reference' / 'claude_hooks.md').write_text('# Gates\n\nNo markers here.\n', encoding='utf-8')
     levels = {one['where']: one['level'] for one in db.docs_blocks_drift(root)}
     assert levels['docs/readme.md'] == 'look'
-    assert levels['docs/claude/hook/readme.md'] == 'stop'
+    assert levels['docs/reference/claude_hooks.md'] == 'stop'
     assert all('python -m clacoto.docs_.docs_blocks --docs' in one['what'] for one in db.docs_blocks_drift(root))
 
 
@@ -174,7 +174,7 @@ def test_drift_reports_a_renderer_failure_as_a_loud_stop(tmp_path):
     db.docs_blocks_regenerate(root)
     (root / da.DOCS_ABOUT_TOOLS_MANIFEST).unlink()
     findings = db.docs_blocks_drift(root)
-    stops = [one for one in findings if one['where'] == 'docs/about/clacoto.html']
+    stops = [one for one in findings if one['where'] == 'docs/reference/clacoto_about.html']
     assert stops and all(one['level'] == 'stop' for one in stops)
     assert any('clacoto_tools.json' in one['what'] for one in stops)
 
@@ -183,7 +183,7 @@ def test_regenerate_creates_missing_files_and_is_idempotent(tmp_path):
     """Missing files are created and a second pass changes nothing."""
     results = db.docs_blocks_regenerate(tmp_path)
     assert [one['what'] for one in results] == ['created'] * len(db.DOCS_BLOCKS)
-    assert (tmp_path / 'docs' / 'claude' / 'hook' / 'readme.md').is_file()
+    assert (tmp_path / 'docs' / 'reference' / 'claude_hooks.md').is_file()
     expected = [{'where': rel, 'what': 'already current'} for rel, _, _ in db.DOCS_BLOCKS]
     assert db.docs_blocks_regenerate(tmp_path) == expected
 
@@ -203,7 +203,7 @@ def test_cli_only_restricts_to_the_named_files(tmp_path, capsys):
     root = _fake_tree(tmp_path)
     assert db._main(['--root', str(root), '--docs', '--only', 'docs/readme.md']) == 0
     out = capsys.readouterr().out
-    assert 'docs/readme.md' in out and 'docs/claude/hook/readme.md' not in out
+    assert 'docs/readme.md' in out and 'docs/reference/claude_hooks.md' not in out
     assert db._main(['--root', str(root), '--check', '--only', 'docs/readme.md']) == 0
     assert db._main(['--root', str(root), '--check']) == 1
 
@@ -227,8 +227,8 @@ def test_prose_numbers_stop_when_the_stated_count_disagrees(tmp_path):
     assert stops[0]['where'] == 'README.md'
     assert 'line 3' in stops[0]['what'] and 'the 5 packages' in stops[0]['what']
     assert 'the tree holds 1' in stops[0]['what']
-    # the fake tree carries no docs/clacoto.md — that absence is a look, never a crash
-    assert {'where': 'docs/clacoto.md', 'level': 'look'} in [
+    # the fake tree carries no docs/guide/clacoto.md — that absence is a look, never a crash
+    assert {'where': 'docs/guide/clacoto.md', 'level': 'look'} in [
         {'where': one['where'], 'level': one['level']} for one in findings]
 
 
@@ -236,7 +236,7 @@ def test_prose_numbers_clean_when_both_files_state_the_count(tmp_path):
     """Both registered files stating the tree's own count leave no findings."""
     root = _fake_tree(tmp_path)
     (root / 'README.md').write_text('# Clacoto\n\nthe 1 packages flat under src/clacoto/\n', encoding='utf-8')
-    (root / 'docs' / 'clacoto.md').write_text(
+    (root / 'docs' / 'guide' / 'clacoto.md').write_text(
         '| site-packages/clacoto/ | the 1 packages flat under it |\n', encoding='utf-8')
     assert db.docs_blocks_prose_numbers(root) == []
 
@@ -245,7 +245,7 @@ def test_prose_numbers_flags_each_wrong_line_separately(tmp_path):
     """Two mentions in one file: the wrong one is found with its own line number, the right one is left alone."""
     root = _fake_tree(tmp_path)
     (root / 'README.md').write_text('# Clacoto\n\nthe 1 packages here.\n\nthe 99 packages there.\n', encoding='utf-8')
-    (root / 'docs' / 'clacoto.md').write_text('the 1 packages there.\n', encoding='utf-8')
+    (root / 'docs' / 'guide' / 'clacoto.md').write_text('the 1 packages there.\n', encoding='utf-8')
     findings = db.docs_blocks_prose_numbers(root)
     assert len(findings) == 1
     assert findings[0]['where'] == 'README.md'
@@ -270,9 +270,9 @@ def _fake_tree(root: Path) -> Path:
     tools.mkdir(parents=True)
     (tools / 'demo_tool.py').write_text('"""The demo tool: does one thing well."""\n', encoding='utf-8')
     (tools / 'demo_tool_test.py').write_text('"""Test module — not a tool."""\n', encoding='utf-8')
-    docs = root / 'docs' / 'claude' / 'hook'
-    docs.mkdir(parents=True)
-    (docs / 'readme.md').write_text('# Gates\n\nProse around the table.\n', encoding='utf-8')
+    for folder in ('guide', 'reference', 'rule', 'tool'):
+        (root / 'docs' / folder).mkdir(parents=True)
+    (root / 'docs' / 'reference' / 'claude_hooks.md').write_text('# Gates\n\nProse around the table.\n', encoding='utf-8')
     (root / 'docs' / 'readme.md').write_text('# Docs\n\nContents below.\n', encoding='utf-8')
     manifest = root / da.DOCS_ABOUT_TOOLS_MANIFEST
     manifest.parent.mkdir(parents=True, exist_ok=True)

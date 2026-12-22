@@ -112,7 +112,7 @@ was given one step, and at its place it is always the first.
 how many pictures are in the file. Otherwise the frame count of the film and of the run would
 diverge by one.
 
-⚠ The font is picked by `image_font_pick` (`image_font_pick.md`). No Cyrillic-capable one — the splash
+⚠ The font is picked by `image_font_pick` (`tool/image_font_pick.md`). No Cyrillic-capable one — the splash
 is written in Latin, the band is not drawn at all: a row of empty rectangles
 looks like a breakage, not a caption.
 

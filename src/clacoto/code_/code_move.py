@@ -2,7 +2,7 @@
 
 Search: move a function, move a definition, reorder privates, definition move.
 
-The rule — `docs/code_rules.md` §3: privates at the bottom, publics on top; while editing
+The rule — `docs/rule/code.md` §3: privates at the bottom, publics on top; while editing
 a file, the order is fixed at the same time. Before the tool the block moved by hand: a
 heredoc with `assert old in text`, a cut by line index, a seam of four empty lines at the
 cut place. Measured in one session: four refactoring steps, two close misses — the site's

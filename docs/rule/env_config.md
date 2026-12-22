@@ -101,7 +101,7 @@ promise, otherwise ten components will make ten requests at page start.
 Beyond the files, every variable the layer reads is **declared once** in
 `clacoto/config_/config_env.py` — name, purpose, generic default, secret flag, owner. The
 machine-file template, the lint rule that flags an undeclared read (`code_lint`, the
-precheck `env` gate) and the generated `clacoto-tools/docs/env_registry.md` all answer from that one
+precheck `env` gate) and the generated `clacoto-tools/docs/reference/env_registry.md` all answer from that one
 registry, so the three cannot drift. A name carrying `*` is a family: an open set derived
 at run time (`LLM_*_API_KEY`), matched with `fnmatch`.
 
@@ -113,7 +113,7 @@ An **extension plugin** declares its own variables without touching the base:
   `[{"name": "MY_TOOL_MODE", "purpose": "what it switches", "default": "0",
   "secret": false, "owner": "pkg/tool.py"}]`; the same two kinds of names (exact, `*`
   family). The lint consults it for files inside that repository, failure-soft and cached
-  per root (`docs/ecosystem.md` §3.4).
+  per root (`docs/guide/ecosystem.md` §3.4).
 
 The declaration must be committed, unlike the machine files it lives next to: repos whose
 `.gitignore` closes off `.clacoto/` whole put the file at the tree root under the fallback
@@ -121,7 +121,7 @@ name `clacoto.env.json` instead, or allow the plain path with the lines
 `!.clacoto/`, `.clacoto/*`, `!.clacoto/env.json` (in that order — git cannot re-include a
 file under an excluded directory; the setup guards ignore exactly `.clacoto/.env` and
 `.clacoto/dsh.json`, so without a folder-wide line nothing extra is needed). The generated
-`clacoto-tools/docs/env_registry.md` stays the base registry alone — an extension's table is its own file,
+`clacoto-tools/docs/reference/env_registry.md` stays the base registry alone — an extension's table is its own file,
 printed by `python -m clacoto_tools.config_.config_env --extensions` or `--repo PATH`.
 
 ## Rakes

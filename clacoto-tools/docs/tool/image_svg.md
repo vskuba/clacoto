@@ -5,7 +5,7 @@
 > render at hand, and "opened in ImageMagick and saved" gives jagged beveled edges on diagonals. `image_svg_render` renders with threefold
 > oversampling and shrinks with LANCZOS — smoothing is computed on a large raster.
 > The tool is `clacoto_tools/image_` (module `image_svg`), CLI:
-> `python3 -m clacoto_tools.image_.image_svg`. To measure the result — `image_scan.md`.
+> `python3 -m clacoto_tools.image_.image_svg`. To measure the result — `tool/image_scan.md`.
 
 ## 1. Why supersampling, not one pass
 

@@ -1,11 +1,11 @@
 # Mobile control — driving the phone from code
 
-> Looking at the device is `mobile_device.md`. This is the second half:
+> Looking at the device is `tool/adb_device.md`. This is the second half:
 > **acting**. Tapping, typing, scrolling, launching an app, reading the log.
 > The key to everything is the `adb_ui` screen map: it gives exact element
 > coordinates, and without coordinates there is nowhere to tap.
 >
-> The third part is **making sure the action worked**: `mobile_steps.md`. There
+> The third part is **making sure the action worked**: `tool/adb_step.md`. There
 > is a layer on top of this one: a step that waits for calm by itself and
 > compares the screens before and after by itself. A scenario longer than a
 > couple of taps is written on it, not on bare `adb_input`.
@@ -143,7 +143,7 @@ the phone. It accounts for apps having **split packages**
 (`config.arm64_v8a.apk` and the like): resources and code do not lie only in
 `base.apk`, so `pm path` returns the whole list and all files are pulled, while
 a bare `base.apk` from half the apps gives an incomplete picture. Then —
-`apk_inspect.md`: the binary XML and resource tables are read from the machine.
+`tool/apk_inspect.md`: the binary XML and resource tables are read from the machine.
 
 ## 5. The log — `clacoto_tools/adb_/adb_log.py`
 
@@ -206,14 +206,14 @@ python3 -m clacoto_tools.adb_.adb_log crash
 
 ## 7. Checklist for "do something on the phone"
 
-1. `adb devices` — the device is there (`mobile_device.md`, § 2).
+1. `adb devices` — the device is there (`tool/adb_device.md`, § 2).
 2. `adb_ui_text()` — the screen map: is your target on it?
 3. No target → it is lower (`adb_input_scroll`), in another app
    (`adb_app_current`), or the screen is drawn as a canvas (§ 2) — then vision.
 4. The action — `adb_input_tap_on` by label, not by coordinate.
 5. The check — `adb_ui_wait` for the next screen, not "tapped, so it worked".
    The screen is not known in advance — use `adb_step_tap` instead of steps
-   4–5: it will compare by itself (`mobile_steps.md`).
+   4–5: it will compare by itself (`tool/adb_step.md`).
 6. It did not work — `adb_log_crash()`, then `adb_log_read(package=…, level='E')`.
 
 ## 8. WebView — the third channel: CDP — `clacoto_tools/adb_/adb_cdp.py`
@@ -254,7 +254,7 @@ fragmentation of long answers and ping/pong are already accounted for in it.
 
 `element_rect` is needed when you have to measure a picture with an element:
 "where on the screenshot lies this lid/button/field", so the coordinates can be
-fed into `image_seam` or `image_measure` (`image_tooling.md`, §4–5) — without
+fed into `image_seam` or `image_measure` (`tool/image_tooling.md`, §4–5) — without
 manual vw→px arithmetic. The WebView does not start at the top of the
 screenshot but below the status bar, and the DOM does not know its height: the
 function takes it from the list of system windows (`dumpsys`; on Android 16 it
@@ -284,7 +284,7 @@ tests: it either waits too much or not enough.
 `element_shot` saves you from manual cropping: instead of "take the full screen
 and subtract the status bar" it hands a frame exactly on the element — it is
 measured by `image_seam`, `image_rect_seams`, and `image_audit`
-(`image_tooling.md`, §5–6). Chrome takes whole pixels rounding down, so `rect`
+(`tool/image_tooling.md`, §5–6). Chrome takes whole pixels rounding down, so `rect`
 in the answer describes the recorded frame (the png IHDR), not the theoretical
 `css×dpr` — measure by it.
 

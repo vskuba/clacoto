@@ -59,7 +59,7 @@ shift by itself on another device.
 1. `adb_emu_up('name')` — wait for the return (no sooner): boot is not complete.
 2. `adb_emu_ready()` — before the first frame is taken.
 3. Then work like with an ordinary device: `adb_app_start`, `adb_ui`,
-   `adb_step_*`; WebView content — `mobile_control.md`, § 8.
+   `adb_step_*`; WebView content — `tool/adb_control.md`, § 8.
 4. On completion: `adb_emu_sleep()` if the device is not destroyed, and
    `adb_emu_kill(name='name')`.
 

@@ -9,7 +9,7 @@ Variables used to sprawl: `CLACOTO_*`, `LLM_*`, `DSH_*`, `CLAUDE_GATE_*_PASS`, `
 modules with no single place that said what each one is for, what it falls back to, whether it
 is a secret, and who owns it. This module is that place. Every variable the layer reads is
 declared here once; the machine-file template (`config_local`), the lint rule that flags an
-undeclared read (`code_lint`), and the docs table (`clacoto-tools/docs/env_registry.md`) all answer from it,
+undeclared read (`code_lint`), and the docs table (`clacoto-tools/docs/reference/env_registry.md`) all answer from it,
 so the three cannot drift.
 
 Two kinds of entry live in `CONFIG_ENV_VARS`:
@@ -38,7 +38,7 @@ project folder name) is inlined here as `Path(root or cwd).name` — no import b
 `config_local`, so the registry's import edge stays one-way.
 
 **Extensions contribute their own variables.** A graduated domain lives in an extension
-plugin, and its tools read variables the base never names (`docs/ecosystem.md`). An
+plugin, and its tools read variables the base never names (`docs/guide/ecosystem.md`). An
 extension declares them two ways:
 
 * the standard entry-point group `clacoto_env` — one entry point resolving to a sequence
@@ -123,7 +123,7 @@ TESTS_SANDBOX_MARKER_BWRAP = 'bwrap'
 # `local=True` entries are the machine-file keys: their purpose is the comment the template
 # writes, their default is the generic fallback, so `config_local` reproduces the file as before.
 # Variables only a graduated extension reads are declared by the extension itself (the
-# `clacoto_env` entry point or its repo file, `docs/ecosystem.md` §3.4) — not listed here.
+# `clacoto_env` entry point or its repo file, `docs/guide/ecosystem.md` §3.4) — not listed here.
 CONFIG_ENV_VARS = (
     # --- the per-project machine file (.clacoto/.env), owned by config_.config_local ---
     ConfigEnvVar('CLACOTO_NAME',
@@ -146,7 +146,7 @@ CONFIG_ENV_VARS = (
                  default='http://127.0.0.1:8000/v1', owner='ai_/ai_local.py', local=True),
     ConfigEnvVar('LLM_VISION_API_URL',
                  'the vision server address, with the /v1 tail — one card answers all roles '
-                 '(clacoto-tools/docs/vision_llm.md)', default='http://127.0.0.1:8000/v1',
+                 '(clacoto-tools/docs/tool/ai_vision.md)', default='http://127.0.0.1:8000/v1',
                  owner='ai_/vision.py', local=True),
     ConfigEnvVar('LLM_VISION_API_URL_FALLBACK',
                  'the spare vision machine, asked when the first goes silent mid-story; empty — no spare',
@@ -616,13 +616,13 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'TOOL_STATS_REPORTS_DIR')
 
 # The entry-point group through which an extension declares its own environment variables
-# (docs/ecosystem.md): an entry point resolves to a sequence of ConfigEnvVar records, or to
+# (docs/guide/ecosystem.md): an entry point resolves to a sequence of ConfigEnvVar records, or to
 # a callable returning one. Like `clacoto.extensions`, the base names the group, never an
 # extension. A declared name is an exact name or a family, the same two kinds as here.
 CONFIG_ENV_EXTENSION_GROUP = 'clacoto_env'
 
 # The repo-local declaration file for an extension that plugs in by path and so has no
-# entry points to register (docs/ecosystem.md §3.4). The lint passes the root it lints;
+# entry points to register (docs/guide/ecosystem.md §3.4). The lint passes the root it lints;
 # the lookup starts there and walks up to the repository boundary. `.clacoto/env.json` is
 # the documented home; `clacoto.env.json` at the tree root is the fallback for a repo
 # whose `.gitignore` closes off `.clacoto/` whole — the setup guards ignore exactly
@@ -653,7 +653,7 @@ def config_env_known(name: str, root: str = '') -> bool:
         name: the variable name; case does not matter.
         root: the tree the lint is checking (file or directory). Given, a repo declaration
             file found at or above it (`CONFIG_ENV_DECL_FILES`) joins the known set — the
-            route of a path-plugged extension without entry points (docs/ecosystem.md §3.4).
+            route of a path-plugged extension without entry points (docs/guide/ecosystem.md §3.4).
             Empty — the base registry and the installed entry points only.
     """
     name = name.upper()
@@ -778,9 +778,9 @@ def config_env_table() -> str:
 
 
 def config_env_page() -> str:
-    """The whole docs page `clacoto-tools/docs/env_registry.md`: a header, the table, and the family note.
+    """The whole docs page `clacoto-tools/docs/reference/env_registry.md`: a header, the table, and the family note.
 
-    Search: generate the env registry docs, the env var docs page, clacoto-tools/docs/env_registry.md content.
+    Search: generate the env registry docs, the env var docs page, clacoto-tools/docs/reference/env_registry.md content.
     """
     exact = sum(1 for var in CONFIG_ENV_VARS if '*' not in var.name)
     families = len(CONFIG_ENV_FAMILIES)
@@ -795,14 +795,14 @@ def config_env_page() -> str:
         'empty default and are never printed. Defaults are the generic fallbacks, never a real value.\n\n'
         'A `Replaces` entry is a deprecated name kept as a fallback, or a family that answers for an\n'
         'old shape; its dates ride on the same entry (`renamed_on`, `remove_after`) and the dated\n'
-        'view of them is `docs/alias_registry.md`, the page of every deprecated name the layer\n'
+        'view of them is `docs/reference/alias_registry.md`, the page of every deprecated name the layer\n'
         'still answers to. A passed date is a wall: the precheck `alias` stop, the `code_lint`\n'
         '`alias_use` stop.\n\n'
         'An extension declares its own variables through the `clacoto_env` entry-point group\n'
         'or, when it plugs in by path and has no package metadata, through a committed\n'
         '`.clacoto/env.json` at its repo root; the lint knows them at run time, but they are\n'
         'not listed here — this page is the base registry alone, identical with or without an\n'
-        'extension installed (`docs/ecosystem.md`).\n\n'
+        'extension installed (`docs/guide/ecosystem.md`).\n\n'
     )
     return head + config_env_table() + '\n'
 
@@ -810,10 +810,10 @@ def config_env_page() -> str:
 def config_env_page_drift(path: str) -> list:
     """Findings where the committed docs page differs from the registry-generated one.
 
-    Search: env docs drift, is the env registry page in sync, check clacoto-tools/docs/env_registry.md against the registry.
+    Search: env docs drift, is the env registry page in sync, check clacoto-tools/docs/reference/env_registry.md against the registry.
 
     Args:
-        path: the docs page to check (`clacoto-tools/docs/env_registry.md`).
+        path: the docs page to check (`clacoto-tools/docs/reference/env_registry.md`).
 
     Returns:
         A list of one finding dict when the page is missing or differs, else empty.

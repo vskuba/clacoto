@@ -146,11 +146,11 @@ Who holds the slots now: `PYTHONPATH=src:. python -m clacoto_tools.tests_.tests_
 
 ## See also
 
-* [`testing_rules.md`](../../docs/testing_rules.md) § 5.2 — the shared pytest isolation plugin (the second line).
+* [`rule/testing.md`](../../../docs/rule/testing.md) § 5.2 — the shared pytest isolation plugin (the second line).
 * `clacoto_tools/tests_/tests_sandbox.py` — the sandbox module.
 * `clacoto_tools/tests_/tests_budget.py` — the run plan: selection, the full-suite slots, the workers.
 * `src/clacoto/clacoto/code_/code_deps_tests.py` — the selector behind the seam answer.
 * `clacoto_tools/tests_/tests_isolation_adopt.py` — the adoption check behind the `isolation` precheck line.
 * `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.
 
-The test step of a landing — [`deploy_integrate.md`](../../docs/deploy_integrate.md) § 13.
+The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/deploy_integrate.md) § 13.

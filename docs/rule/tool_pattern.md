@@ -2,8 +2,8 @@
 
 The canonical description of the shape every module tool carries in **both** trees — the layer's
 `src/clacoto/**` and a project's `.clacoto/tools/**`. The naming grammar, the underscore policy and
-the docstring style each keep their own page (`code_rules.md`, `naming_rules.md`,
-`english_style.md`) — they describe a piece; this page assembles the whole and is what the
+the docstring style each keep their own page (`rule/code.md`, `rule/naming.md`,
+`rule/english_style.md`) — they describe a piece; this page assembles the whole and is what the
 validator encodes. The validator is `src/clacoto/code_/code_lint.py`:
 
     cct code_.code_lint <file|dir> [--json] [--full] [--fix] [--profile layer|project]
@@ -13,14 +13,14 @@ It also runs by itself in two plug-in points: the edit checkpoint
 (`claude_hook_gate_code_review`) and the `lint` line of `deploy_precheck`. Both pick up the
 test profile automatically — a `*_test.py` in the batch is judged by the test rules below.
 
-> **Not this kind of tool.** `docs/tool_rules.md` describes tools of a different kind — functions
+> **Not this kind of tool.** `docs/rule/llm_tool.md` describes tools of a different kind — functions
 > a DB registry calls from the scenario engine (async, returning a `dict`, errors as values).
 > Their contract stays there, untouched; the module tools below are what `src/clacoto/**` and
 > `.clacoto/tools/**` are actually written by, run through `cct` / `python -m`.
 >
 > **And not a hook.** Under `hooks/**` a module the wiring registers (or that carries a `HOOK`
 > card) answers an event, not a command line — its own shape and its own profile:
-> `docs/hook_pattern.md`. Every other module under `hooks/**` — a shared shim, a helper, the
+> `docs/rule/hook_pattern.md`. Every other module under `hooks/**` — a shared shim, a helper, the
 > plumbing — is an ordinary tool and owes the shape below.
 
 ## The file
@@ -28,9 +28,9 @@ test profile automatically — a `*_test.py` in the batch is judged by the test 
 | Rule | Shape |
 |------|-------|
 | the name carries objects only, never an action | `task_bug.py` → `task_bug_create()`, not `task_bug_create.py` |
-| a verb first is forbidden | `log_save.py` ❌ → `log.py` → `log_save()` (`code_rules.md` §1.1) |
+| a verb first is forbidden | `log_save.py` ❌ → `log.py` → `log_save()` (`rule/code.md` §1.1) |
 | the name continues a word of a folder it lives under | `note_book/page_deep/page_flip.py` ✓ |
-| package folders: a project's always `<name>_`; the layer's bare unless the bare name is a keyword or stdlib | `deploy_/`, `note_books_/`; `code_/`, `tests_/` (`naming_rules.md`) |
+| package folders: a project's always `<name>_`; the layer's bare unless the bare name is a keyword or stdlib | `deploy_/`, `note_books_/`; `code_/`, `tests_/` (`rule/naming.md`) |
 | a runnable module keeps its test next door | `note_take.py` + `note_take_test.py` — in both trees |
 
 ⚠ An old file whose name breaks the rule is **not** a wall: the validator advises about the debt
@@ -77,12 +77,12 @@ if __name__ == '__main__':
 ```
 
 * A public function's name starts with the file's namespace — the stem, its trailing `_` not
-  part of it (`code_rules.md` §1.1). A helper that does not deserve to be found by search
+  part of it (`rule/code.md` §1.1). A helper that does not deserve to be found by search
   becomes **private** `_`; public means "someone will search for it".
 * Privates live **below all publics**, the `__main__` guard is the very last line; order that
   drifted is repaired by `code_lint --fix`.
 * The `Search:` line is required **twice**: in the module docstring and in every public function
-  docstring, in both trees (the form — 3–8 English phrases, `english_style.md` §3). A misspelled
+  docstring, in both trees (the form — 3–8 English phrases, `rule/english_style.md` §3). A misspelled
   marker (`Searh:`) is caught by `tool_catalog --typos`, not missed.
 * The `Documentation:` line is required **once**, in the module docstring, right after `Search:`:
   the name of the page in `docs/tool/` that explains the tool, without folder and extension.
@@ -90,7 +90,7 @@ if __name__ == '__main__':
   names are all errors — `rule/docs_tie.md`.
 * A runnable module parses its arguments with `argparse` (or the layer's `ToolArgumentParser`),
   and `_main(argv) -> int` returns the exit code — `--help` says what the flags do.
-* Names, comments and docstrings are Latin letters and English words (`code_rules.md` §1.2);
+* Names, comments and docstrings are Latin letters and English words (`rule/code.md` §1.2);
   `code_lint` reports Cyrillic the way the old `code_cyrillic` lane did.
 
 ## The test file
@@ -106,7 +106,7 @@ suite dir — its part is `tests_`, and its files carry no `_test` suffix; the t
 | **T2** a public test is named `test_<what>`, in Latin letters and English words; a `@pytest.fixture` is glue and keeps its public name | `test_note_take_returns_the_note`; a helper that is not a test becomes private `_` |
 | **T3** the module docstring says what is covered (no `Search:` line is asked of a test) | `"""Checks for note_take: the note comes back as written."""` |
 | **T4** every `test_` function has a one-line docstring saying what it catches | `"""The note text is returned unchanged."""` |
-| **T5** a network import pairs with a stub/guard in the file (advisory) | `import requests` + `monkeypatch`/`http_mock_guard` (`testing_rules.md` §5.1) |
+| **T5** a network import pairs with a stub/guard in the file (advisory) | `import requests` + `monkeypatch`/`http_mock_guard` (`rule/testing.md` §5.1) |
 | **T7** one helper body copied across ≥3 test files → a shared fixture (advisory) | `_rows` in three files → the family `conftest.py` |
 | **T8** a test asserts, uses `pytest.raises`, delegates to a local asserting helper, or documents itself `no-assert` | `assert …`, `with pytest.raises(…):`, `_refused(…)`, or `"""A no-assert test: …"""` |
 | **order** public tests above, private helpers/fixtures below — the same rule as code | `--fix` moves a helper below the last test |
@@ -125,8 +125,8 @@ def _note_fixture() -> str:
     return 'x'
 ```
 
-* The docstring is in **English**, like every identifier and comment (`code_rules.md` §1.2,
-  `testing_rules.md` §2) — the old "docstring in Russian" line was stale; the measured tree is
+* The docstring is in **English**, like every identifier and comment (`rule/code.md` §1.2,
+  `rule/testing.md` §2) — the old "docstring in Russian" line was stale; the measured tree is
   98.7% English.
 * **T9** (`--coverage`) reports public functions of non-test modules that no test file references
   by name. It is a **hint, never a gate**: a function may be covered indirectly, and a name search
@@ -147,7 +147,7 @@ def _note_fixture() -> str:
 | `function_prefix` | a public function does not start with the file's namespace |
 | `function_grammar` | an action stands before an object inside a name |
 | `file_action` | an action verb in the file name — rename while it is new |
-| `package_dir` | a package folder breaks the underscore policy (`naming_rules.md`) |
+| `package_dir` | a package folder breaks the underscore policy (`rule/naming.md`) |
 | `test_file` | a runnable tool without its next-door `_test.py` |
 | `cli_help` | a runnable module without the argument-parsing contract |
 | `test_shape`, `test_name`, `test_docstring`, `test_assert` | the test profile T1/T2/T4/T8 over a `*_test.py` |
@@ -187,9 +187,9 @@ file, a hole in the changedness reasoning) and the trail that makes the whole-re
 
 | page | piece |
 |------|-------|
-| `code_rules.md` | the grammar and the order — **why** the shape is this (§1, §3, §7) |
-| `naming_rules.md` | the trailing underscore in package names, both directions |
-| `english_style.md` §3 | the `Search:` line form and its typo catching |
-| `project_tools.md` §3 | the same contract seen from the project side |
-| `tool_rules.md` | the other tool kind: DB registry, scenario engine |
-| `hook_pattern.md` | the other module kind: a Claude Code hook under `hooks/**` — the `<stem>(event)` function and the `HOOK` card |
+| `rule/code.md` | the grammar and the order — **why** the shape is this (§1, §3, §7) |
+| `rule/naming.md` | the trailing underscore in package names, both directions |
+| `rule/english_style.md` §3 | the `Search:` line form and its typo catching |
+| `guide/project_tools.md` §3 | the same contract seen from the project side |
+| `rule/llm_tool.md` | the other tool kind: DB registry, scenario engine |
+| `rule/hook_pattern.md` | the other module kind: a Claude Code hook under `hooks/**` — the `<stem>(event)` function and the `HOOK` card |

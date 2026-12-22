@@ -110,11 +110,11 @@ def test_live_proposal_moves_text_humanize_first():
 def test_text_lists_lines_and_hint():
     """Printing: coverage in percents, the new first, the good lines and the reminder about the file."""
     out = tool_find_grow_text([{'query': QUERY,
-                                'before': {'coverage': 1 / 3, 'top': 'clacoto-tools/docs/web_links.md'},
+                                'before': {'coverage': 1 / 3, 'top': 'clacoto-tools/docs/tool/web_links.md'},
                                 'after': {'coverage': 0.71, 'top': 'text_humanize'},
                                 'lines': ['bureaucratic; human; plain']}])
     assert '33% → 71%' in out
-    assert 'first: text_humanize (was clacoto-tools/docs/web_links.md)' in out
+    assert 'first: text_humanize (was clacoto-tools/docs/tool/web_links.md)' in out
     assert '  + bureaucratic; human; plain' in out
     assert 'tool_find_synonyms.txt' in out and 'not edited' in out
 

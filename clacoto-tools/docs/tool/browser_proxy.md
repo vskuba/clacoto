@@ -4,8 +4,8 @@ Module: `clacoto_tools/browser/browser_proxy.py`. Answers one question — **wil
 browser open this page through this exit**, and, if needed, keeps the open
 session for work.
 
-Neighbors on the topic: `http_proxy.md` (cheap HTTP check and anonymity),
-`browser_control.md` (container sessions).
+Neighbors on the topic: `tool/http_proxy.md` (cheap HTTP check and anonymity),
+`tool/browser_control.md` (container sessions).
 
 ## 1. ⚠⚠ A free exit dies faster than a run lasts
 

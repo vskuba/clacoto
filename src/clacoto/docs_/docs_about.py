@@ -1,11 +1,11 @@
 """
-The generated fact blocks of `docs/about/clacoto.html` — the About page's numbers come from code.
+The generated fact blocks of `docs/reference/clacoto_about.html` — the About page's numbers come from code.
 
 Search: about page facts, namespace catalog, hook checks table renderer, entry points roster
 
 The About page itself is hand-written (layout, prose, SVG diagrams); every fact list on it is a
 docs_blocks block, so a changed module updates the page on the next `--docs` run instead of
-leaving the page lying. Five blocks live in `docs/about/clacoto.html`:
+leaving the page lying. Five blocks live in `docs/reference/clacoto_about.html`:
 
     about-glance        the count strip — namespaces, modules, tests, hook checks, events, skills
     about-namespaces    one row per namespace under `src/clacoto`, subject from its docstring
@@ -14,7 +14,7 @@ leaving the page lying. Five blocks live in `docs/about/clacoto.html`:
     about-extensions    the extension seams from the discovery modules' constants, plus the
                         installed extension list rendered from discovery (never a hardcoded name)
 
-`docs_` is core-in-place (`docs/ecosystem.md` §1): the About page renders the layer's own
+`docs_` is core-in-place (`docs/guide/ecosystem.md` §1): the About page renders the layer's own
 facts, so reading the core's registration tables and constants is core reading core. The
 seam tables and constants are still parsed from the tree with `ast` (a docs run describes the
 tree it is pointed at, and is never broken by importing the code it reads); the installed
@@ -34,7 +34,7 @@ from pathlib import Path
 from clacoto.docs_.docs_paths import CLACOTO_DOCS_DIR
 
 # The page these blocks render into — registered in `docs_blocks.DOCS_BLOCKS`.
-DOCS_ABOUT_PAGE = f'{CLACOTO_DOCS_DIR}/about/clacoto.html'
+DOCS_ABOUT_PAGE = f'{CLACOTO_DOCS_DIR}/reference/clacoto_about.html'
 
 # The copy shipped inside the package so a pip/wheel install (which carries no `docs/`) still
 # serves the About page beside the stats report. `docs_about_packaged_sync` mirrors the generated
@@ -377,7 +377,7 @@ def docs_about_packaged() -> bytes | None:
 
     Search: about page package data, importlib.resources about clacoto html, packaged about bytes
 
-    The copy lives at `clacoto/docs_/about/clacoto.html`, mirrored from `docs/about/clacoto.html`
+    The copy lives at `clacoto/docs_/about/clacoto.html`, mirrored from `docs/reference/clacoto_about.html`
     by `docs_about_packaged_sync` so the wheel and the checkout never drift. This is the public
     reader the report renderers use (the base cache and the dashboard) so the About sources live
     in one place. Frozen in `CLACOTO_API_NAMES` for the dashboard's About route.
@@ -396,7 +396,7 @@ def docs_about_html(folder: str = '') -> str:
 
     The About page is a page of its own (model 19): the dashboard's page server answers it at
     `/about.html`, and a report written to disk links to the sibling `about.html` copy the base's
-    cache write lays down. The sources, freshest first: the checkout's `docs/about/clacoto.html`,
+    cache write lays down. The sources, freshest first: the checkout's `docs/reference/clacoto_about.html`,
     the package copy `clacoto/docs_/about/clacoto.html`, then a copy already beside the report
     (`folder`). Empty when none is available — the menu item hides. This is the public seam the
     base and the dashboard share — the About content stays the base's, no renderer re-parses it.
@@ -405,7 +405,7 @@ def docs_about_html(folder: str = '') -> str:
     from clacoto_tools.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
     checkout = config_root_layer_checkout(__file__)
     if checkout:
-        src = checkout / CLACOTO_DOCS_DIR / 'about' / 'clacoto.html'
+        src = checkout / DOCS_ABOUT_PAGE
         try:
             if src.is_file():
                 return src.read_text(encoding='utf-8')
@@ -726,7 +726,7 @@ def _about_installed_extensions() -> list:
     Search: installed extensions for the about page, discover extension names, entry point
     and enabled plugin extension list.
 
-    Two sources mirror the two installation modes (`docs/ecosystem.md` §3.5): the
+    Two sources mirror the two installation modes (`docs/guide/ecosystem.md` §3.5): the
     `clacoto.extensions` entry-point group (`clacoto_extensions`) and the enabled Claude Code
     plugins that depend on clacoto (the core plugin-registry helpers — the same ones the
     stats-renderer discovery uses). Failure-soft: a missing registry, a broken entry point or

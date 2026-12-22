@@ -10,7 +10,7 @@ and all three are the same for any gate:
     a different tool         → exit immediately
 
 The subject of this module is the **Claude Code hook protocol**, not a "tool": hence the
-`claude_/` folder (see `code_rules.md` § 0.1 — the folder is named after its subject).
+`claude_/` folder (see `rule/code.md` § 0.1 — the folder is named after its subject).
 Before this module the plumbing existed twice — in `claude_hook_gate_deploy` and `claude_hook_gate_tool_exists_check` — and
 it drifted already on the second edit: one gate checked the tool name as
 `not in (None, 'Bash')`, the other as `not in ('Write', 'Edit')`, that is they answered an
@@ -68,7 +68,7 @@ harness we also need…":
                         → name comparison — case-insensitive (`claude_hook_is_tool`)
     transcript_path     the bridge does not fill it at all, the journal is compressed
                         → the journal is supplied by the harness extension point (`journal`,
-                          `docs/claude_plugin_ext.md`), and `claude_hook_transcript_rows`
+                          `docs/tool/claude_plugin_ext.md`), and `claude_hook_transcript_rows`
                           can read `.jsonl.zstd`
 
 ## What else the module is for
@@ -134,7 +134,7 @@ def claude_hook_cli(run, hook=None, event=None) -> int:
 
     Written here, and not in each of the hooks, for the reason `claude_hook_run` is here: what
     to read, what to print, which code means "stop" and which one means "the hook itself
-    broke" is one fact about the whole layer (`docs/hook_pattern.md`). A hook file keeps its
+    broke" is one fact about the whole layer (`docs/rule/hook_pattern.md`). A hook file keeps its
     `__main__` shim — the floors, the plumbing, the call — and no other part of the contract.
 
     ⚠ The answers are Claude Code's own: a stop goes to `stderr` with code `2`, everything
@@ -152,7 +152,7 @@ def claude_hook_cli(run, hook=None, event=None) -> int:
     card = hook or {}
 
     if card.get('kind') == 'gate' and os.environ.get(str(card.get('valve') or '')):
-        return CLAUDE_HOOK_PASS            # muted by its own valve, see `docs/claude/hook/claude_hook_gate.md`
+        return CLAUDE_HOOK_PASS            # muted by its own valve, see `docs/tool/claude_hook_gate.md`
 
     try:
         answer = run(data) or {}
@@ -236,7 +236,7 @@ def claude_hook_journal_path(data) -> str:
 
     Claude Code puts the path in `transcript_path`. Another harness's bridge to Claude Code hooks
     **does not fill it at all**, and the journal is compressed too: the file is supplied by
-    `session_id` through the harness extension point (`journal`, `docs/claude_plugin_ext.md`). Without it
+    `session_id` through the harness extension point (`journal`, `docs/tool/claude_plugin_ext.md`). Without it
     the two gates that watch the edits (`claude_hook_gate_design_review_live`,
     `claude_hook_gate_code_review`) would go blind in such a harness.
 
@@ -459,7 +459,7 @@ def claude_hook_tool_calls(rows) -> list:
     return out
 
 
-# --- Private: below all public ones (code_rules.md, §3) -----------------------
+# --- Private: below all public ones (rule/code.md, §3) -----------------------
 
 def claude_hook_claude_pid() -> int:
     """The `claude` process that started the hook: the nearest ancestor with such a name; none — 0.

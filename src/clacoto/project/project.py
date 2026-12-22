@@ -15,7 +15,7 @@ first import line, even though the package is installed.
 application gets them from compose, tests get them from `pyproject.toml`, and a
 one-off script gets them from nowhere, so `from mysql_.mysql_ import …` fails.
 The order matches production — modules load under the same names, not as second
-copies (`clacoto.md`, §2).
+copies (`guide/clacoto.md`, §2).
 
 **About checkouts.** A role works in `<root>/.claude/worktrees/<branch>` — a
 separate working directory of the same repository. For Python it is a standalone

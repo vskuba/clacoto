@@ -27,7 +27,7 @@ recorded runs are not touched: names lie there as a copy, and yesterday's
 report must read in yesterday's words.
 
 ⚠ A dead selector gives `fail` with its own text, not zero. Zero from a dead
-selector is indistinguishable from a broken element (`frontend_check_rules.md`, § 10):
+selector is indistinguishable from a broken element (`rule/frontend_check.md`, § 10):
 a stale `id` otherwise gives "the element does not work" on a working element.
 """
 

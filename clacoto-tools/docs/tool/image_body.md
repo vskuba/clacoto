@@ -46,7 +46,7 @@ values pass through untouched.
 3. **A source dispute is not an average.** Two photos with different silhouettes give "not visible"
    and an entry in conflicts, not an averaged invention: a silent plausible
    invention costs more than an honest "undetermined".
-4. **A frame costs money** (vision_llm.md §4): each candidate frame — a separate
+4. **A frame costs money** (tool/ai_vision.md §4): each candidate frame — a separate
    model turn, therefore `body_find` reads in parallel (semaphore) and caps
    the output with `limit`, rather than an endless sweep of the dump.
 5. **Instagram links are short-lived and signed by IP/UA** — download and write to file

@@ -22,7 +22,7 @@ an inch), fonts, `text_chars`. The order of parsing someone else's PDF:
    from it.
 3. **Fonts**: `subset` (the `ABCDEF+` prefix) — the file holds a subset, re-encodable
    by the printing engine (CFF→glyf, the upem scale). Comparing such with the master
-   font by outlines is useless — see `docs/font_tooling.md`.
+   font by outlines is useless — see the font page of the `clacoto-patterns` extension.
 
 The origin is different, and this is a frequent mistake:
 
@@ -36,7 +36,7 @@ The origin is different, and this is a frequent mistake:
 `pdf_fonts_extract(pdf)` gives the embedded fonts as bytes
 (`{"basefont","format","subset","bytes","file"}`), with `--out-dir` it also writes them
 as files. The bytes are a direct entry into the font tools — they live in the extension
-plugin now (`docs/ecosystem.md`), accept a path, bytes, and a stream, and are found by name
+plugin now (`docs/guide/ecosystem.md`), accept a path, bytes, and a stream, and are found by name
 where the plugin is installed; temporary files are not needed:
 
 ```python
@@ -147,7 +147,7 @@ shift — by reprinting and checking with `pdftotext`. Three functions close the
   of contents, parts and sections; the `@page` CSS is already tuned for Chrome printing
   (headers, part breaks, table-of-contents dots). The numbers in
   `<span class="pg" data-for>` stay empty — the next one will fill them in. The builder
-  graduated with its domain into an extension plugin (`docs/ecosystem.md`); the markup
+  graduated with its domain into an extension plugin (`docs/guide/ecosystem.md`); the markup
   contract above is what `pdf_build_toc` reads, wherever the skeleton is drawn.
 * `pdf_build_toc(html, out_pdf)` — printing → finding the headings by the text layer →
   writing the numbers in → reprinting until the numbers stop changing (converges in two
@@ -248,7 +248,7 @@ save_all=True, append_images=[...])` — this is enough for MediaBox, pages, and
 4. **A web font at printing without `--virtual-time-budget` does not finish loading** —
    the PDF looks "similar, but not it"; check `pdf_info.fonts`.
 5. **A PDF font subset is not the master** — its outlines are re-encoded; the "master vs
-   file" check by glyphs lies, see `docs/font_tooling.md`.
+   file" check by glyphs lies, see the font page of the `clacoto-patterns` extension.
 6. **`FontFile2` is not always a stream** — there is a dictionary without a `stream` (a
    formal embedding): the mark is in place, the bytes are empty; `pdf_fonts_extract` gives
    `b""` on such, does not fall.
@@ -284,5 +284,5 @@ save_all=True, append_images=[...])` — this is enough for MediaBox, pages, and
 
 | Question | File |
 |--------|------|
-| Fonts: the passport, master vs subset | `docs/font_tooling.md` |
-| The phone, screenshots | `mobile_device.md` |
+| Fonts: the passport, master vs subset | the font page of the `clacoto-patterns` extension |
+| The phone, screenshots | `tool/adb_device.md` |

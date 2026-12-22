@@ -830,7 +830,7 @@ def test_meaning_short_query_fallback_answers_below_floor(proj, monkeypatch, fak
 
 
 def _record(do='cct tool_.tool_find "<query>"', outcome='Search the layer by intent', queries=None):
-    return OutcomeRecord(outcome=outcome, kind='tool', do=[do], look=['docs/tool_find.md'],
+    return OutcomeRecord(outcome=outcome, kind='tool', do=[do], look=['docs/tool/tool_find.md'],
                          avoid=['guessing a module name'], guard=['read the docstring first'],
                          queries=queries or ['find a tool by intent in words'])
 

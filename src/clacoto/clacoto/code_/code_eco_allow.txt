@@ -1,4 +1,4 @@
-# Reverse-leak source guard (rule 6, docs/ecosystem.md §1.1): the base never names a
+# Reverse-leak source guard (rule 6, docs/guide/ecosystem.md §1.1): the base never names a
 # graduated extension. This file is the manifest the guard reads — no extension name lives
 # in the guard code itself.
 #

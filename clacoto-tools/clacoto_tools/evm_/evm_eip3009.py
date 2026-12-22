@@ -157,7 +157,7 @@ if __name__ == '__main__':
     except (KeyError, ValueError) as err:
         raise SystemExit(f'error: {err}')
     # The self-check is part of the answer: a signature recovering to a different
-    # address never goes out (see `clacoto-tools/docs/evm_signing.md`).
+    # address never goes out (see `clacoto-tools/docs/tool/evm_signing.md`).
     if out['signer'].lower() != out['recovered'].lower():
         raise SystemExit(f"error: signer {out['signer']} != recovered {out['recovered']}")
     if ns.calldata:

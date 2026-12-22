@@ -116,14 +116,14 @@ def test_domains_exclude_test_file_sources(tmp_path, monkeypatch):
 
 def _file(root, name: str, code: str) -> None:
     """Write a fixture file under a tree. Deliberate duplicate of the family's test
-    helper (docs/code_rules.md §4): every sibling test stands on its own."""
+    helper (docs/rule/code.md §4): every sibling test stands on its own."""
     (root / name).parent.mkdir(parents=True, exist_ok=True)
     (root / name).write_text(textwrap.dedent(code).lstrip('\n'), encoding='utf-8')
 
 
 def _git(root: Path, *args: str) -> None:
     """One git call with signing off. Deliberate duplicate of the family's test
-    helper (docs/code_rules.md §4)."""
+    helper (docs/rule/code.md §4)."""
     subprocess.run(['git', '-c', 'commit.gpgsign=false', '-C', str(root), *args],
                    capture_output=True, text=True, check=True)
 

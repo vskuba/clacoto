@@ -1,6 +1,6 @@
 CHECKPOINT (code review): the edit touched 3 code files — one file
 is seen together with the edit, three no longer read as a whole
-(docs/code_rules.md). Do not cancel the edit — it succeeded,
+(docs/rule/code.md). Do not cancel the edit — it succeeded,
 it must be looked at:
   src/acme/code_.acme_a.py
   src/acme/code_.acme_b.py
@@ -21,10 +21,10 @@ reads it, not the whole repository):
    (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).
 3. Cyrillic in names and keys (§1.2): checked per the batch files — clean;
    in the rest of the repository and in non-`.py`: `python -m acme.tool_.tool_typo --cyrillic`.
-4. Order and tool pattern in the file (§3, docs/tool_pattern.md):
+4. Order and tool pattern in the file (§3, docs/rule/tool_pattern.md):
    checked per the batch files — privates below publics, `__main__` last,
    names, docstrings and Search lines of the touched code in order.
-5. The layer boundary (docs/clacoto.md): checked per the batch files —
+5. The layer boundary (docs/guide/clacoto.md): checked per the batch files —
    no new reference from a tool into the core.
 6. The dead left by this edit is removed: `python -m acme.code_.code_import <file>`
    — imports not read by it, `python -m acme.code_.code_dead <directory> --private`

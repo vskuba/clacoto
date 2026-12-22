@@ -25,7 +25,7 @@ from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy,
                                              clacoto_journal_synthetic_origin,
                                              clacoto_journal_window_text)
 
-# The default journal path — part of the frozen plugin-facing surface (docs/ecosystem.md §4.1):
+# The default journal path — part of the frozen plugin-facing surface (docs/guide/ecosystem.md §4.1):
 # an extension reads the journal through `tool_usage_session_counts`, the format is documented there.
 TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
 

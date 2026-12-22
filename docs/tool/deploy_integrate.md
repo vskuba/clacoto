@@ -113,7 +113,7 @@ switch, the restart of services and the way back (§ 6–7) are part of the rele
   even when its hooks are started with the real home directory.
 * **A hook, a service or an agent card.** They use the environment; when it is missing or stale
   they say so and name the command.
-* **Tests.** They get a temporary home (`testing_rules.md`).
+* **Tests.** They get a temporary home (`rule/testing.md`).
 * **A hand-typed `pip install`.** It changes one package and none of its pins, and no record
   remembers it.
 * **A project.** Its `.venv` is its own; the runtime does not look into it and does not serve it.
@@ -223,12 +223,12 @@ These files are also the journal of releases: failed and rolled-back ones stay i
 | MAJOR | something public is removed or changes its meaning | by hand, only with the owner's approval |
 
 The tag `vX.Y.Z` is made by the landing and pushed with the branch. The API level is a separate
-number with its own rule (`ecosystem.md` § 4).
+number with its own rule (`guide/ecosystem.md` § 4).
 
 ### 5.3 What holds it
 
 Precheck holds the lock and the export together (`lock`, § 14.2), and the frozen public names
-with the API level (`api`; the contract is `ecosystem.md` § 4).
+with the API level (`api`; the contract is `guide/ecosystem.md` § 4).
 
 ## 6. The release: from a branch to a working machine
 
@@ -308,7 +308,7 @@ may land at the same time.
 ### 6.4 The first installation
 
 1. Requirements: Claude Code, `uv`, Python of the version named in `pyproject.toml`.
-2. Install the core plugin, then the extensions (`plugin.md`). This downloads read-only copies
+2. Install the core plugin, then the extensions (`guide/plugin.md`). This downloads read-only copies
    and builds nothing.
 3. The first session prints one line with the update command. Until it is run the hooks let
    everything through, and `cct` answers with the same line.
@@ -324,7 +324,7 @@ keeps working. The release command does the same after a landing; there is one i
 ### 6.6 Adding and removing a package
 
 * **Add:** the package declares its dependency on the core and its entry points
-  (`ecosystem.md` § 3), then enters the release list like any new version. A package outside the
+  (`guide/ecosystem.md` § 3), then enters the release list like any new version. A package outside the
   list is not installed.
 * **Remove:** first the packages that need it, then the package. The next release is built
   without it, so nothing has to be uninstalled from a live environment. Its services, units and
@@ -583,7 +583,7 @@ Python), the selector is retried once on the interpreter running the integration
 
 Whatever the loop runs as the whole suite — a `--full` land, a FULL decision, a command that
 cannot take paths — carries `CLACOTO_TESTS_FULL=1` in the check environment, and the sandbox
-budget plan (`tests_budget`, `clacoto-tools/docs/tests_sandbox.md` § 8) schedules it: a full-suite slot from
+budget plan (`tests_budget`, `clacoto-tools/docs/tool/tests_sandbox.md` § 8) schedules it: a full-suite slot from
 the machine's pool, a wait that names its holders, and `-n` bounded by cores over the active
 runs (the plan cuts the profile's number under contention, it never widens it). A selected run
 takes no slot.
@@ -660,7 +660,7 @@ When the mechanical resolver cannot finish, the shared-counter rules get the con
 (`deploy_.deploy_counters`, § 13.9). What still has markers goes to `deploy_.deploy_regen`: it asks
 whether EVERY conflicted hunk lies in generated content the layer can render again: a docs block of
 the `docs_blocks.DOCS_BLOCKS` registry (the about page's fact blocks included), the whole generated
-pages `clacoto-tools/docs/env_registry.md` and `docs/alias_registry.md`, or the packaged About mirror
+pages `clacoto-tools/docs/reference/env_registry.md` and `docs/reference/alias_registry.md`, or the packaged About mirror
 `src/clacoto/docs_/about/clacoto.html`. If so, it takes either side of each hunk, reruns the
 generators in the integration worktree on its own code (`docs_blocks --docs --only <files>`, the
 page modules' `--docs`, the packaged sync), and the pick is staged and continued the same way — the
@@ -725,7 +725,7 @@ them mid-pick; the `counters` step applies them after it):
 | drift: names differ from the default branch, the level did not move | level: base + 1 (this is exactly the precheck `api` stop, repaired) |
 | drift: names added by two or more branches | level: max(base, tree, every contributing branch) + 1 |
 | drift: the tree's version below the default's | version: max(tree, base) + 1 |
-| anything moved | the generated docs re-render from the merged tree: `clacoto-tools/docs/env_registry.md`, `docs/alias_registry.md`, the About page and its packaged copy, the api-names/env/about blocks (`deploy_.deploy_regen`) |
+| anything moved | the generated docs re-render from the merged tree: `clacoto-tools/docs/reference/env_registry.md`, `docs/reference/alias_registry.md`, the About page and its packaged copy, the api-names/env/about blocks (`deploy_.deploy_regen`) |
 | the profile declares `regen_goldens` | the command runs in the worktree after the picks; the files it rewrote are committed and named in the row |
 
 ⚠ These rules own **declaration lines only**: whole-line integer constants and the named
@@ -822,7 +822,7 @@ end. It writes no git ref and pushes nothing.
 
 > `deploy_precheck` gathers the static checks of the layer and runs them over the code that
 > **leaves** with the edit, not over the whole project. It is called from the gate `claude_hook_gate_deploy`
-> (how gates work — `docs/claude/hook/`), but the same module is also used by hand.
+> (how gates work — `docs/tool/claude_hook.md`), but the same module is also used by hand.
 > Half of the checks are the layer's house rules and are asked of a Clacoto repository only —
 > § 14.2.1 is the split and the knob that switches it.
 
@@ -836,20 +836,20 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 
 | Check | By what | Severity | Why it breaks the deploy |
 |----------|-----|-----------|----------------------------|
-| `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `code_rules.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
-| `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`tool_pattern.md`) |
-| `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool_pattern.md`) |
+| `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `rule/code.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
+| `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`rule/tool_pattern.md`) |
+| `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`rule/tool_pattern.md`) |
 | `env` | `config_env` | stop (no registry page — a note) | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias` | `clacoto_alias` | stop (no registry page — a note) | an alias site without a registry row, a row whose place is gone, the alias page drifted, a row past its `remove_after` |
 | `docs` | `docs_blocks` | stop (no registered blocks — a note) | a generated docs block drifted from its renderer — the block lies about the code it describes |
-| `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `testing_rules.md` §5.2 |
-| `api` | the `clacoto_api.py` declarations vs the base branch | stop (no module / no base copy — a note) | the frozen public names list changed without an API level bump, or the level went down — an extension's compatibility contract must not move silently (`ecosystem.md` §4) |
+| `isolation` | `tests_isolation_adopt` | stop (no pytest suite — a note) | the suite conftest dropped the shared isolation or adopted it inside a `try:`/`if:` branch — exactly on the machine without the base such a suite runs on the real home; the rule — `rule/testing.md` §5.2 |
+| `api` | the `clacoto_api.py` declarations vs the base branch | stop (no module / no base copy — a note) | the frozen public names list changed without an API level bump, or the level went down — an extension's compatibility contract must not move silently (`guide/ecosystem.md` §4) |
 | `lock` | `deploy_lock` | stop (no lock adopted — a note) | a dependency declaration moved while `uv.lock` stayed, or the lock moved while the committed export `requirements-pinned.txt` did not — the installer gets another dependency graph than the developer |
 | `layers` | `code_deps` | stop/look | a tool reaching into the core — the core/tools boundary; a production reach is `stop` always (the universal side stays free of core reaches), a test reach stays `look` |
-| `eco` | `code_eco` | stop/look | the base naming a graduated extension — the reverse rule (`ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
-| `channels` | `code_channel` | stop/look | rule 9 on literals — a path or port of another owner hard-coded in code (the ledger `config_channel`: base rows, env defaults, a repo's `.clacoto/env.json`, installed plugins), an env read no registry declares in the shell/web the lint does not parse; `look` is existing debt, `stop` is a new line (`ecosystem.md` §3.6) |
+| `eco` | `code_eco` | stop/look | the base naming a graduated extension — the reverse rule (`guide/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
+| `channels` | `code_channel` | stop/look | rule 9 on literals — a path or port of another owner hard-coded in code (the ledger `config_channel`: base rows, env defaults, a repo's `.clacoto/env.json`, installed plugins), an env read no registry declares in the shell/web the lint does not parse; `look` is existing debt, `stop` is a new line (`guide/ecosystem.md` §3.6) |
 | `tools_face` | `clacoto_tools.api` | stop/look | a production core import of a universal name/module absent from the frozen tools face, or a face entry removed without a major bump; a test import is `look` |
-| `surface` | `code_surface` | stop/look | an import of the base off its public face: a private name, a module that does not exist, a core name absent from `CLACOTO_API_NAMES`; `look` is existing debt, `stop` is a new line (`ecosystem.md` §8) |
+| `surface` | `code_surface` | stop/look | an import of the base off its public face: a private name, a module that does not exist, a core name absent from `CLACOTO_API_NAMES`; `look` is existing debt, `stop` is a new line (`guide/ecosystem.md` §8) |
 | `js` | `js_check` | stop | a typo in the module = a dead page, the suite is silent |
 | `migrations` | `mysql_migration_check_check` | by find type | `ALTER` before `CREATE`, a taken label, a new `UNIQUE` on a column with a default |
 | `collate` | `mysql_collate_risks` | look | different collations on prod and locally |
@@ -905,7 +905,7 @@ gets switched off, and the real finds go with it.
 one); `unguarded`, `no-stage-markers`, `non-latin-in-query` — `look` (cosmetics).
 
 `merged-statements` means that yoyo cuts the file differently than it is written; why a rehearsal does
-not show it — `clacoto-tools/docs/db_sync.md` § 4.
+not show it — `clacoto-tools/docs/tool/mysql_sync.md` § 4.
 
 ### 14.4 ⚠⚠ What is checked is what leaves, not the whole project
 
@@ -937,7 +937,7 @@ latest count, change vs the previous interval).
 **The severity switch.** The ratchet holds growth; it does not turn old debt into a wall. That is a
 separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the rules that stop in
 **every** file, touched or not. It names `CODE_LINT_SEARCH`: every missing line stops the deploy, not just the ones in changed files
-(`tool_pattern.md`).
+(`rule/tool_pattern.md`).
 
 ### 14.5 The two live checks: `smoke` and `hooks`
 
@@ -972,7 +972,7 @@ the fastest of five cold runs is also past twice the budget on a machine that is
 `look`, and so is a registered file with no card — nothing times those, they are debt. A gate that
 stops the made-up event exited `2` and is not a finding: it worked. Run it standalone:
 `python -m clacoto.deploy_.deploy_hooks <checkout>` — exit 1 on a `stop`; the shape a hook is
-written for is `hook_pattern.md`.
+written for is `rule/hook_pattern.md`.
 
 ### 14.6 `private` — traces of the private machine in a public repo
 
@@ -1020,10 +1020,10 @@ What is judged, per commit:
 
 ## 15. Adjacent
 
-- `ecosystem.md` — layers, extension points, the API level contract
-- `plugin.md` — installing the plugin and what it gives
-- `testing_rules.md`, `clacoto-tools/docs/tests_sandbox.md` — how tests are written and isolated
-- `deploy_rules.md` — blue-green deploy of an application, `deploy_sha.md` — static pages
+- `guide/ecosystem.md` — layers, extension points, the API level contract
+- `guide/plugin.md` — installing the plugin and what it gives
+- `rule/testing.md`, `clacoto-tools/docs/tool/tests_sandbox.md` — how tests are written and isolated
+- `rule/deploy_blue_green.md` — blue-green deploy of an application, `tool/deploy_sha.md` — static pages
 - `claude/hook/` — the hooks' contract, the gates and the interruption policy
-- `tool_find.md` — searching by words; `code_rules.md` — "first look for a ready one"
-- `code_cyrillic.md`, `clacoto-tools/docs/js_check.md` — individual checks in detail
+- `tool/tool_find.md` — searching by words; `rule/code.md` — "first look for a ready one"
+- `tool/code_cyrillic.md`, `clacoto-tools/docs/tool/js_check.md` — individual checks in detail

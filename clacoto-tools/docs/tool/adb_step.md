@@ -1,6 +1,6 @@
 # Mobile steps — a step with a check instead of an action by feel
 
-> Looking is `mobile_device.md`, acting is `mobile_control.md`. Here is the third:
+> Looking is `tool/adb_device.md`, acting is `tool/adb_control.md`. Here is the third:
 > **making sure the action worked**. A miss near a button is outwardly
 > indistinguishable from a hit — the command returns successfully in both cases.
 > Until nobody compares the screens before and after, misses repeat blindly, and
@@ -166,7 +166,7 @@ python3 -m clacoto_tools.adb_.adb_crop part bottom
 4. The screen is drawn as a canvas (a two-line map on a rich screen) — `adb_crop_part`
    or `adb_crop_on`, then `adb_crop_describe`.
 5. A target noticed on the cutout → `adb_crop_point`, and tap the resulting pair.
-6. Nothing helps — the log: `adb_log_crash()` (`mobile_control.md`, § 5).
+6. Nothing helps — the log: `adb_log_crash()` (`tool/adb_control.md`, § 5).
 
 ## Pitfalls
 
@@ -189,7 +189,7 @@ python3 -m clacoto_tools.adb_.adb_crop part bottom
    922×2048, and a coordinate from such a screenshot requires a ×1.17 multiplier.
    A "by eye" multiplier is the source of misses; instead of it `adb_crop_point`,
    and better yet not the screenshot but the dump. The rule itself "do not take
-   coordinates with your eyes" — `mobile_hardware.md`, § 2; `adb_crop_*` is its
+   coordinates with your eyes" — `tool/adb_hardware.md`, § 2; `adb_crop_*` is its
    tool: the measurement goes at the file's original resolution, and the
    conversion — at an exactly known scale.
 6. **`same` is not always a miss.** The tap may have hit a disabled element, and

@@ -438,9 +438,9 @@ def test_generated_docs_conflict_lands_with_regeneration(tmp_path):
 
     assert res['ok'], res['error']
     pick = next(one for one in res['steps'] if one['step'] == 'pick')
-    assert ('regenerated: docs/about/clacoto.html, src/clacoto/docs_/about/clacoto.html'
+    assert ('regenerated: docs/reference/clacoto_about.html, src/clacoto/docs_/about/clacoto.html'
             in pick['detail'])
-    page = _git(repo, 'show', 'master:docs/about/clacoto.html')
+    page = _git(repo, 'show', 'master:docs/reference/clacoto_about.html')
     assert '<b>3</b><span>modules</span>' in page      # both sides' files are in the merged tree
     assert '<b>1</b><span>tests</span>' in page
     assert config_root_git(res['worktree'], 'status', '--porcelain') == ''

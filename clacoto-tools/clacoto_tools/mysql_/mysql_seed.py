@@ -125,7 +125,7 @@ def _dir(seeds_dir: str) -> str:
     """The seed directory: the one passed in, or `data/seeds` from the project root.
 
     The copy of the same `_base` in `cronicle_/cronicle_log.py` is deliberate —
-    the reason is there too (`code_rules.md`, §4.2).
+    the reason is there too (`rule/code.md`, §4.2).
     """
     if seeds_dir:
         return os.path.abspath(seeds_dir)

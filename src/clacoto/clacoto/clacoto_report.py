@@ -8,7 +8,7 @@ report model schema version, page actions named functions, step chain as plain t
 The base owns the data (`clacoto.tool_.tool_stats` collects the versioned model,
 `clacoto.tool_.tool_usage_memory` writes the memory records, `tool_recipe_save` saves a
 candidate); an extension that renders the report page or offers its buttons uses THIS module
-and nothing else from the base's internals. The rule is `docs/ecosystem.md` §4: what an
+and nothing else from the base's internals. The rule is `docs/guide/ecosystem.md` §4: what an
 extension imports is frozen here (`CLACOTO_API_NAMES`), so the internals behind it stay free
 to move. The page itself is discovered through the `clacoto.stats_renderer` group
 (`clacoto_stats_renderer`) — the other half of the seam, in the base's direction.

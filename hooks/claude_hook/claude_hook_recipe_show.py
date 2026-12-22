@@ -268,7 +268,7 @@ def claude_hook_recipe_show_message(shown: list, total: int = 0, width: int | No
     return _message_text(shown, total, width=width, color=color)
 
 
-# ── implementation details: below the public ones (code_rules.md, §3) ──
+# ── implementation details: below the public ones (rule/code.md, §3) ──
 
 def claude_hook_recipe_show_format(payload: dict) -> str:
     """The `systemMessage` of a fixed `{shown, total, color, width}` input — the approved look.

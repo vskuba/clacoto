@@ -90,7 +90,7 @@ from clacoto.tool_.tool_usage_journal import tool_usage_journal_short_map as too
 # The report halves (`tool_usage_weak`, `tool_usage_decisions`, `tool_usage_memory`) sit ABOVE the
 # search floor, and the search floor reads this hub — so the hub importing them closed a circle over
 # the whole usage family. They contribute into a table instead (`tool_usage_sections`, the core twin
-# of the `usage_signals` contract in docs/ecosystem.md §1) and this module reads the table: the
+# of the `usage_signals` contract in docs/guide/ecosystem.md §1) and this module reads the table: the
 # writer, the stats and the CLI stay here, the report sections arrive from the tiles that own them.
 from clacoto.tool_.tool_usage_sections import tool_usage_sections_get
 
@@ -321,7 +321,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
 
     The event is also dual-written to the unified event journal (`clacoto_journal_append`,
     kind `tool.<kind>`) — failure-soft, and the legacy record here stays byte-identical
-    (the frozen plugin surface, `docs/ecosystem.md` §4.1).
+    (the frozen plugin surface, `docs/guide/ecosystem.md` §4.1).
 
     Args:
         kind: `find` (search: `query`, `hits`, `n`, `best` — best coverage of the query words,
@@ -606,7 +606,7 @@ def _tool_usage_unique(keys) -> list:
 def _usage_journal_note(kind: str, project: str, fields: dict, session: str) -> None:
     """The unified-journal half of the dual-write: a `tool.<kind>` event beside the legacy record.
 
-    The legacy line stays byte-identical (the frozen plugin surface, `docs/ecosystem.md`
+    The legacy line stays byte-identical (the frozen plugin surface, `docs/guide/ecosystem.md`
     §4.1); this note is failure-soft — the unified journal must not change the legacy
     writer's answer. The payload keeps the caller's fields (a later reader cutover projects
     them back into the legacy shape); the envelope's session is the effective one — the
@@ -737,7 +737,7 @@ def _main(argv=None) -> int:
     if a.decisions:
         report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)
         print(tool_usage_decisions_format(report))
-        # A ready domain is a graduation candidate (docs/ecosystem.md). The note is shown
+        # A ready domain is a graduation candidate (docs/guide/ecosystem.md). The note is shown
         # only from the layer checkout, where graduation is actionable — the graph walk it
         # needs stays out of the consumer-project report. Failure-soft, names no extension.
         if (Path.cwd() / 'src' / 'clacoto').is_dir():

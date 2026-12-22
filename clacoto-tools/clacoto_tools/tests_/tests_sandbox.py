@@ -341,7 +341,7 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
         int: the command's exit code, or `TESTS_SANDBOX_CRASH` when the sandbox cannot start.
     """
     base = env if env is not None else os.environ
-    # The env opt-out weighs the same as the CLI flag (`clacoto-tools/docs/tests_sandbox.md` § 6), and the
+    # The env opt-out weighs the same as the CLI flag (`clacoto-tools/docs/tool/tests_sandbox.md` § 6), and the
     # check lives here so every entrance — the wrapper CLI and the autorun hook — honours it.
     opt_out = opt_out or base.get(TESTS_SANDBOX_OFF_ENV) == TESTS_SANDBOX_OFF_VALUE
     # Before anything else: the family is swept down to the retention cap (tests_sandbox_sweep).

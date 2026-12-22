@@ -5,7 +5,7 @@
 > run (`image_scan_rows`), and what size the glyphs themselves are (`image_scan_glyph`). And
 > the extent of content of a given tone over the whole frame — `image_scan_bbox`.
 > The tool is `clacoto_tools/image_` (module `image_scan`), CLI:
-> `python3 -m clacoto_tools.image_.image_scan`. Tone and frame shares — `image_tooling.md`.
+> `python3 -m clacoto_tools.image_.image_scan`. Tone and frame shares — `tool/image_tooling.md`.
 
 ## 1. Runs: `image_scan_runs`
 

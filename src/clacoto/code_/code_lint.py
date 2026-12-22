@@ -1,8 +1,8 @@
 """The tool pattern validator: every mechanical rule a module must obey.
 
-The pattern is documented in `docs/tool_pattern.md`; this file checks it. The rules
+The pattern is documented in `docs/rule/tool_pattern.md`; this file checks it. The rules
 live in one place because the checks live in one place: what no tool enforces drifts,
-and `docs/code_rules.md` §"Automatic checks" said so outright — its recipes were always
+and `docs/rule/code.md` §"Automatic checks" said so outright — its recipes were always
 meant to move into a checker. This is that checker: it grew out of `code_def_order`
 (order of definitions, `__main__` last — those rules and the safe `--fix` stayed
 exactly as they were) and added the naming-shape rules that until now were shell
@@ -11,7 +11,7 @@ recipes or prose only.
 ## What is checked
 
 * `public_after_private` / `main_not_last` — privates below publics, the `__main__`
-  hook as the very last line (`docs/code_rules.md` §3);
+  hook as the very last line (`docs/rule/code.md` §3);
 * `module_docstring` — a module docstring with a non-empty first line (§7);
 * `search_line` — a `Search:` line in the module docstring and in every public
   function's docstring (marker spelling is verified through `tool_catalog_search_typos`);
@@ -20,7 +20,7 @@ recipes or prose only.
 * `function_prefix` — a public function starts with its file's prefix;
 * `function_grammar` — `object[_object][_action]`: an action only at the end;
 * `file_action` — a file's name carries objects only, never an action (§1 rule 4);
-* `package_dir` — the trailing underscore by `docs/naming_rules.md`;
+* `package_dir` — the trailing underscore by `docs/rule/naming.md`;
 * `test_file` — a runnable tool has `<module>_test.py` next to it;
 * `cli_help` — a runnable tool has argparse/`--help` or a documented argv contract;
 * `env_registry` — an env read names a variable the one registry (`config_.config_env`)
@@ -30,7 +30,7 @@ recipes or prose only.
 
 A test file (`*_test.py`, `test_*.py`, `conftest.py`, or a file under a `tests/` suite dir)
 is not a tool: the naming/Search/CLI rules above stand down, and the test rules apply
-(`docs/tool_pattern.md`, "The test file"):
+(`docs/rule/tool_pattern.md`, "The test file"):
 
 * `test_shape` (T1) — `<module>_test.py` beside the module it tests, or in a `tests/` dir;
 * `test_name` (T2) — a public test is named `test_<what>`, in Latin letters; a
@@ -53,7 +53,7 @@ A module of a `hooks/` tree is a **hook** when the repo's `hooks/hooks.json` ref
 groups included) or it carries a module-level `HOOK` card. Every other module under `hooks/`
 — a shared shim, a helper, the plumbing — is an ordinary tool: the folder word, the function
 prefix, the Search lines, the test file. A hook answers an **event**, and the naming/CLI rules
-above change into the hook rules of `docs/hook_pattern.md` (the registration/card decides, and
+above change into the hook rules of `docs/rule/hook_pattern.md` (the registration/card decides, and
 `--profile hook` forces the hook folder grammar over a tree):
 
 * `hook_registry` — the module carries the `HOOK` card (`event`, `matcher`, `kind`, `budget_ms`);
@@ -174,7 +174,7 @@ from clacoto.clacoto.clacoto_alias import (clacoto_alias_of, clacoto_alias_rows,
                                            clacoto_alias_sites_tree)
 
 # What counts as a violation. ⚠ The words are short: they go into `--json` and are read
-# by calling code, not only by a human. One `kind` word per rule, as `docs/tool_pattern.md`
+# by calling code, not only by a human. One `kind` word per rule, as `docs/rule/tool_pattern.md`
 # lists them.
 CODE_LINT_PUBLIC_LATE = 'public_after_private'
 CODE_LINT_MAIN_LATE = 'main_not_last'
@@ -207,7 +207,7 @@ CODE_LINT_STOP_ALWAYS: frozenset = frozenset({CODE_LINT_SEARCH})
 
 # The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
 # A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these
-# do (`docs/tool_pattern.md`, "The test file"). The order rules apply to tests too, but
+# do (`docs/rule/tool_pattern.md`, "The test file"). The order rules apply to tests too, but
 # their debt is advisory there (see `_lint_file`).
 CODE_LINT_TEST_SHAPE = 'test_shape'          # T1: <module>_test.py beside the module, or tests/
 CODE_LINT_TEST_NAME = 'test_name'            # T2: a public test is named test_<what>, in Latin
@@ -223,7 +223,7 @@ CODE_LINT_TEST_KINDS = (CODE_LINT_TEST_SHAPE, CODE_LINT_TEST_NAME, CODE_LINT_TES
                         CODE_LINT_TEST_MODEL)
 
 # The hook profile: rules over a hook module of a `hooks/` tree — the layer's `claude_hook/` and
-# a plugin's `claude_dsh/` (`docs/hook_pattern.md`). A hook is not a tool: it answers an event,
+# a plugin's `claude_dsh/` (`docs/rule/hook_pattern.md`). A hook is not a tool: it answers an event,
 # not a command line, so `cli_help` stands down there and these rules take its place. The shape
 # is fixed now because the next step — one dispatcher process per event, importing every hook of
 # that event — can only call a function.
@@ -254,7 +254,7 @@ CODE_LINT_HOOK_WAYS = ('gate', 'show')    # may stop the call / only says someth
 CODE_LINT_HOOK_EVENTS = ('PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Notification',
                          'Stop', 'SubagentStop', 'SessionStart', 'SessionEnd', 'PreCompact')
 
-# The role folders below a hook subject. `naming_rules.md` says nothing about these names on
+# The role folders below a hook subject. `rule/naming.md` says nothing about these names on
 # purpose: a hook folder is not an importable project package. The subject folders themselves
 # come from the name prefixes (`_hook_prefixes`): the base ones and the plugin manifest's own.
 CODE_LINT_HOOK_ROLES = ('gate', 'hook')
@@ -280,7 +280,7 @@ CODE_LINT_HOOK_IO_NAMES = ('print', 'exit', 'quit', 'sys.exit', 'sys.stdin', 'sy
 # The core dispatcher module: its tables are the registration of every event, read through
 # `ast` — a registry argument like `Stop` names the dispatcher. The wiring readers below live
 # here, on the `code_` floor: the hook profile judges by them, and the deploy checks import
-# them (`deploy_` stands above `code_`, the arrow points down — `docs/ecosystem.md` §1.1).
+# them (`deploy_` stands above `code_`, the arrow points down — `docs/guide/ecosystem.md` §1.1).
 CODE_LINT_CORE_DISPATCH = ('src', 'clacoto', 'clacoto', 'clacoto_hook.py')
 # The variable a hooks.json command substitutes with the plugin's own install directory.
 CODE_LINT_PLUGIN_ROOT_VAR = '${CLAUDE_PLUGIN_ROOT}'
@@ -324,11 +324,11 @@ CODE_LINT_WALK_SKIP = CODE_LINT_SKIP + FILE_WALK_SKIP
 CODE_LINT_GLUE = ('conftest.py', 'sitecustomize.py', 'setup.py')
 
 # Action words — verbs a name may carry only at the END of a function name, and never
-# in a file name (`docs/code_rules.md` §1). ⚠ A heuristic list, deliberately narrow:
+# in a file name (`docs/rule/code.md` §1). ⚠ A heuristic list, deliberately narrow:
 # words that read as a subject as often as a verb (`record`, `query`, `watch`, `mask`)
 # are NOT here — the file-name rule would fire on `circleci_watch.py` (the recording of
 # circleci) as loudly as on a real action, and a check that errs is a check that gets
-# switched off. `code_rules.md` §1 rule 4 keeps those words a human decision.
+# switched off. `rule/code.md` §1 rule 4 keeps those words a human decision.
 CODE_LINT_ACTIONS = frozenset({
     'add', 'build', 'check', 'clean', 'close', 'collect', 'compare', 'convert',
     'copy', 'create', 'delete', 'dump', 'export', 'find', 'fix', 'get', 'import',
@@ -353,13 +353,13 @@ CODE_LINT_HINTS = {
                        'at the end',
     CODE_LINT_FILE_ACTION: 'a file name carries objects only — the action belongs to '
                            'the function name (rename it when you edit the file)',
-    CODE_LINT_PACKAGE_DIR: 'package directory naming violates docs/naming_rules.md',
+    CODE_LINT_PACKAGE_DIR: 'package directory naming violates docs/rule/naming.md',
     CODE_LINT_TEST: 'no `<module>_test.py` next to the tool',
     CODE_LINT_CLI: 'a runnable module needs argparse (so `--help` works) or a '
                    'documented argv contract',
     CODE_LINT_ENV: 'the env variable is not declared in the registry — add it to '
                    'config_/config_env.py (name, purpose, default, secret, owner), or, for a '
-                   'path-plugged extension repo, to its .clacoto/env.json (docs/ecosystem.md §3.4)',
+                   'path-plugged extension repo, to its .clacoto/env.json (docs/guide/ecosystem.md §3.4)',
     CODE_LINT_ALIAS_USE: 'this names a deprecated alias — use the live name the registry points '
                          'to (clacoto/clacoto_alias.py, `--of <old>`); a row past its '
                          'remove_after is a wall',
@@ -372,16 +372,16 @@ CODE_LINT_HINTS = {
                          'that is not a test becomes private `_`',
     CODE_LINT_TEST_DOCSTRING: 'a test function needs a one-line docstring saying what it catches',
     CODE_LINT_TEST_NETWORK: 'a network library is imported with no stub/guard in the file — '
-                            'stub the outward call (docs/testing_rules.md §5.1)',
+                            'stub the outward call (docs/rule/testing.md §5.1)',
     CODE_LINT_TEST_MODEL: 'a real-model library is imported in a test — use the fake_encoder '
                           'fixture, or mark the file clacoto_real_encoder for an explicit quality '
-                          'bench (docs/testing_rules.md §5.3)',
+                          'bench (docs/rule/testing.md §5.3)',
     CODE_LINT_TEST_DUPLICATE: 'this helper body is copied across several test files — a shared '
                               'fixture in the family conftest.py would hold it once',
     CODE_LINT_TEST_ASSERT: 'a test asserts something or uses pytest.raises; a documented '
                            'no-raise test carries a `no-assert` note in its docstring',
     CODE_LINT_HOOK_SHAPE: 'the module needs a `HOOK` card — `event`, `matcher`, `kind`, '
-                          '`budget_ms` (docs/hook_pattern.md)',
+                          '`budget_ms` (docs/rule/hook_pattern.md)',
     CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
                           'gate: `CLAUDE_GATE_<WHAT>_PASS`',
     CODE_LINT_HOOK_NAME: 'the name prefix says another kind than the card does: '
@@ -397,7 +397,7 @@ CODE_LINT_HINTS = {
     CODE_LINT_HOOK_ROOT: 'a hook does not look for the layer itself — the launcher lays the '
                          'floors with `PYTHONPATH`, the project root is `clacoto_tools.config_.config_root`',
     CODE_LINT_HOOK_BUDGET: 'a hook runs on every tool call; justify a budget over 1 s in the '
-                           '`HOOK` card with a `budget_why` key (docs/hook_pattern.md)',
+                           '`HOOK` card with a `budget_why` key (docs/rule/hook_pattern.md)',
 }
 
 def code_lint(root: str, profile: str = None, cyrillic: bool = True,
@@ -412,11 +412,11 @@ def code_lint(root: str, profile: str = None, cyrillic: bool = True,
     Args:
         root: a path to a `.py` or to a directory — then the tree is walked.
         profile: `layer` or `project`; empty — picked from the path. The profiles differ
-            in the directory-naming rule only (`docs/naming_rules.md`); every other
+            in the directory-naming rule only (`docs/rule/naming.md`); every other
             rule is the same in both trees. A test file (`*_test.py`, `test_*.py`,
             `conftest.py`, or under a `tests/` dir) is routed to the **test profile**
             regardless of this choice — the tool naming/Search/CLI rules do not apply
-            to it (`docs/tool_pattern.md`, "The test file").
+            to it (`docs/rule/tool_pattern.md`, "The test file").
         cyrillic: run the `tool_typo_cyrillic` lane; wiring points that already run it
             as their own check pass False, so a finding is not reported twice.
         base: git ref the changedness is measured against, in addition to HEAD
@@ -490,7 +490,7 @@ def code_lint_format(found: list, full: bool = False) -> str:
 
     # ⚠ Keep every finding of a file under that file's one header: `blocked + debt` puts
     # a file's look rows after all the stop rows, and without regrouping a look row would
-    # print under whichever file's header was opened last (docs/tool_pattern.md report).
+    # print under whichever file's header was opened last (docs/rule/tool_pattern.md report).
     by_file = {}
 
     for item in real:
@@ -825,7 +825,7 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
 
     if _is_hook_file(path, tree):
         # The hook rules stand in place of the CLI ones: a hook has no flags, its contract is
-        # the `HOOK` card (`docs/hook_pattern.md`).
+        # the `HOOK` card (`docs/rule/hook_pattern.md`).
         out.extend(_hook_checks(tree, path, change))
     else:
         out.extend(_runnable_checks(tree, path, text, change))
@@ -1190,7 +1190,7 @@ def _test_network_check(tree, path: Path, text: str) -> list:
 def _test_model_check(tree, path: Path, text: str) -> list:
     """T6: a top-level real-model library import in a test, without the opt-in marker — a stop.
 
-    A test never runs a real model (docs/testing_rules.md §5.3): it takes the `fake_encoder`
+    A test never runs a real model (docs/rule/testing.md §5.3): it takes the `fake_encoder`
     fixture. The one exception is an explicit quality bench, marked `clacoto_real_encoder` — a file
     carrying that marker may import the model library. The check reads the module top (like T5): a
     lazy import inside a guard test that verifies the refusal is not a module-top model import.
@@ -1242,7 +1242,7 @@ def _test_asserts(node, helpers: frozenset = frozenset()) -> bool:
 def _test_duplicate_checks(spot: Path) -> list:
     """T7: one private helper body copied across >=3 test files — a shared fixture in the
     family's `conftest.py` would hold it once. Advisory; a helper whose docstring explains
-    the deliberate duplicate (`code_rules.md` §4) is left alone.
+    the deliberate duplicate (`rule/code.md` §4) is left alone.
     """
     groups = {}
 
@@ -1383,7 +1383,7 @@ def _name_checks(path: Path, root: Path, change: dict) -> list:
 
     # ⚠ Chain-aware: the file may continue the word of **any** ancestor folder —
     # `mysql_/repository/repository_...py` is named by the nearer one, and the check
-    # must not demand the outer one (`docs/code_rules.md` §1.1). A file at the tree
+    # must not demand the outer one (`docs/rule/code.md` §1.1). A file at the tree
     # root has no folder word to continue — the rule is silent there.
     folders = [one.rstrip('_') for one in _under_root(path, root)[:-1]
                if not one.startswith('.')]
@@ -1427,7 +1427,7 @@ def _env_checks(tree, path: Path, change: dict, root: str = '') -> list:
     named here and is left to the registry's families; a resolved name carrying `*` is a
     family and is skipped. The registry is the single source — `config_env_known` answers,
     with the root being linted passed along: a path-plugged extension declares its own
-    variables in the repo file (`.clacoto/env.json`, docs/ecosystem.md §3.4), and the lint
+    variables in the repo file (`.clacoto/env.json`, docs/guide/ecosystem.md §3.4), and the lint
     of that repo must know them.
 
     The level follows the other rules: `stop` when the definition holding the read was added
@@ -1920,7 +1920,7 @@ def _package_checks(root: Path, profile: str, changes) -> list:
     is taken, the underscore stays; where it is provably free, the bare name is correct
     (the 13 renamed packages), and a PyPI lookup a linter must not run decides the rest.
     The hook profile asks neither: under `hooks/` the folder names belong to the hook
-    grammar (`docs/hook_pattern.md`), not to the import layout.
+    grammar (`docs/rule/hook_pattern.md`), not to the import layout.
     """
     if not root.is_dir():
         return []
@@ -1945,7 +1945,7 @@ def _package_checks(root: Path, profile: str, changes) -> list:
 
         if profile == 'hook':
             # The hook tree's own grammar: a subject folder, and the role folders below it.
-            # `naming_rules.md` keeps silent about these names on purpose — a hook folder is not
+            # `rule/naming.md` keeps silent about these names on purpose — a hook folder is not
             # an importable project package, and a trailing underscore there would only break the
             # path the launcher lays. The subjects are the name prefixes' own words: the base
             # ones and the plugin manifest's (`_hook_prefixes`).
@@ -2509,7 +2509,7 @@ def _main(argv: list) -> int:
     parser = argparse.ArgumentParser(
         description='Check a file or a tree against the tool pattern: order, names, '
                     'docstrings, Search lines, tests, CLI — and the test profile over '
-                    '*_test.py (docs/tool_pattern.md).')
+                    '*_test.py (docs/rule/tool_pattern.md).')
     parser.add_argument('root', help='file or tree')
     parser.add_argument('--full', action='store_true',
                         help='list the whole debt, not only what must be fixed now')

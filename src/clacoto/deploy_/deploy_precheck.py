@@ -24,18 +24,18 @@ every deploy, and it is needed exactly every time.
 
 | Check         | With                | Why it breaks a deploy                     |
 |---------------|---------------------|--------------------------------------------|
-| `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `code_rules.md` §1.2 rule |
-| `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/tool_pattern.md`) |
+| `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `rule/code.md` §1.2 rule |
+| `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/rule/tool_pattern.md`) |
 | `debt`        | `code_lint` (`--full` counts) | a rule whose whole-repo debt **grew** since the base — the ratchet: paying debt is optional, adding it is not |
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias`       | `clacoto_alias`     | an alias site without a registry row, a row whose place is gone, the alias docs page drifted, a row past its `remove_after` |
 | `docs`        | `docs_blocks`       | a generated docs block drifted from its renderer — the table lies about the code it describes |
 | `isolation`   | `tests_isolation_adopt` | the suite conftest dropped the base isolation or made it conditional — exactly where the base is missing, the suite silently runs on the real home |
 | `api`         | `clacoto_api` declarations | the frozen public names list changed without an API level bump — an extension's compatibility contract moved silently |
-| `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
-| `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
-| `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/ecosystem.md` §1.1 rule 9, §3.6); `look` is existing debt, `stop` is a new line |
-| `surface`     | `code_surface`      | an import of the base off its public face — a private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` (`docs/ecosystem.md` §8, guard iii); `look` is existing debt, `stop` is a new line |
+| `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/guide/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
+| `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/guide/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
+| `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/guide/ecosystem.md` §1.1 rule 9, §3.6); `look` is existing debt, `stop` is a new line |
+| `surface`     | `code_surface`      | an import of the base off its public face — a private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` (`docs/guide/ecosystem.md` §8, guard iii); `look` is existing debt, `stop` is a new line |
 | `tools_face`  | installed `clacoto_tools.api` | a production core import of a universal name/module absent from the frozen tools face, or a face removal without a major bump |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
 | `migrations`  | `mysql_migration_check_check` | `ALTER` before `CREATE`, subdirectories out of `yoyo`'s sight |
@@ -215,7 +215,7 @@ DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 # (advisory `look` rows about the change itself).
 #
 # ⚠ `cyrillic` belongs to the conventions, not to the universal set: the rule it holds — names
-# in Latin, prose in the human's language (`docs/code_rules.md` §1.2), with the `# cyrillic-key:`
+# in Latin, prose in the human's language (`docs/rule/code.md` §1.2), with the `# cyrillic-key:`
 # mark for a foreign key — is this ecosystem's, and a repository written in another script is not
 # breaking anything of ours.
 #
@@ -587,7 +587,7 @@ def _check_debt(base: Path, going) -> list[dict]:
     an untracked new file is outside `_changed`, so `lint` hides it and the ratchet does
     not. The ratchet is the backstop for every such hole, and its side product — the
     per-rule counts of every run — is what makes the debt visible in the stats report
-    (`docs/tool_pattern.md`).
+    (`docs/rule/tool_pattern.md`).
 
     ⚠ Shrinking counts never hold the deploy: paying debt down is optional, adding it
     is not. The comparison is against the **base tree** (the selected base ref), not
@@ -802,16 +802,16 @@ def _check_env(base: Path, going) -> list[dict]:
     """The env registry docs page held to the registry: a drifted table misnames a variable.
 
     ⚠ Like `smoke` and `plugin`, applicability depends on the **repository**, not the change:
-    the check runs where the layer's `clacoto-tools/docs/env_registry.md` lives and is skipped
+    the check runs where the layer's `clacoto-tools/docs/reference/env_registry.md` lives and is skipped
     with a note elsewhere. The page is generated from `config_.config_env`; a hand edit or a
     registry change without a regenerate leaves the two out of sync, and the table then lies
     about a variable's default or owner. Deterministic and cheap, so a drift is `stop`.
     The page is compared with the registry of the tree under check, not of the running code:
     an integration checks a branch that may change both.
     """
-    page = docs_paths_page(base, 'env_registry.md')
+    page = docs_paths_page(base, 'reference/env_registry.md')
     if page is None:
-        return [_note('env', 'no clacoto-tools/docs/env_registry.md — skipped')]
+        return [_note('env', 'no clacoto-tools/docs/reference/env_registry.md — skipped')]
 
     return [{'check': 'env', 'level': DEPLOY_PRECHECK_STOP,
              'where': _short(base, one['where']), 'what': one['what']}
@@ -835,7 +835,7 @@ def _check_alias(base: Path, going) -> list[dict]:
     """The deprecated-alias registry held to the tree: a site without a row, a row without a place.
 
     ⚠ Like `env`, applicability depends on the **repository**: the check runs where the layer's
-    `docs/alias_registry.md` lives and is skipped with a note elsewhere. Four properties
+    `docs/reference/alias_registry.md` lives and is skipped with a note elsewhere. Four properties
     (deterministic, cheap, repository-wide — not change-scoped), `stop` except the constant-reuse
     site, which is advisory `look`:
 
@@ -850,9 +850,9 @@ def _check_alias(base: Path, going) -> list[dict]:
     A deprecated env entry (its purpose names a legacy/deprecated name, env or fallback) must
     carry `replaces` — the env rename is registered in `config_env` once, never left implicit.
     """
-    page = docs_paths_page(base, 'alias_registry.md')
+    page = docs_paths_page(base, 'reference/alias_registry.md')
     if page is None:
-        return [_note('alias', 'no docs/alias_registry.md — skipped')]
+        return [_note('alias', 'no docs/reference/alias_registry.md — skipped')]
 
     out = [{'check': 'alias', 'level': DEPLOY_PRECHECK_STOP,
             'where': _short(base, one['where']), 'what': one['what']}
@@ -1335,7 +1335,7 @@ def _check_tools_face(base: Path, going) -> list[dict]:
 
 
 def _check_api(base: Path, going) -> list[dict]:
-    """The frozen public names and the API level move together (`docs/ecosystem.md` §4).
+    """The frozen public names and the API level move together (`docs/guide/ecosystem.md` §4).
 
     ⚠ Like `env`, applicability depends on the **repository**: the check runs where
     `src/clacoto/clacoto/clacoto_api.py` lives and is skipped with a note elsewhere. The
@@ -1433,7 +1433,7 @@ def _check_eco(base: Path, going) -> list[dict]:
     ⚠ As in `layers`, the rows are the departing files' — the deploy answers for what
     leaves. A known site (`code_eco_allow.txt`) is `look`; an extension name on a new or
     changed line that no entry covers is `stop`. The watched names come from the allow-list
-    manifest, never from this check (`docs/ecosystem.md` §1.1).
+    manifest, never from this check (`docs/guide/ecosystem.md` §1.1).
     """
     if not ((base / PROJECT_LEGACY_TOOLS_DIR / 'clacoto').is_dir()
             or (base / CLACOTO_TOOLS_DIR).is_dir()
@@ -1452,7 +1452,7 @@ def _check_channels(base: Path, going) -> list[dict]:
 
     ⚠ As in `layers` and `eco`, the rows are the departing files' in a normal run; `--whole`
     is the debt survey. A hard-coded path/port of another layer, or an env read no registry
-    declares, is `stop` when its line is new or changed, `look` when existing (`docs/ecosystem.md`
+    declares, is `stop` when its line is new or changed, `look` when existing (`docs/guide/ecosystem.md`
     §1.1 rule 9, §3.6). The declarations the guard judges come from `config_channel`: the base
     ledger, this repo's declaration file, installed distributions, and the machine's plugin
     registry — no extension name is known to the check itself.
@@ -1472,7 +1472,7 @@ def _check_surface(base: Path, going) -> list[dict]:
 
     ⚡ The base repo itself is the surface — the `api` check there holds the frozen names and
     the level together, and core reading core is not a contract breach; this line runs where a
-    repo CONSUMES the face (`docs/ecosystem.md` §8, guard iii). As in `layers`, `eco` and
+    repo CONSUMES the face (`docs/guide/ecosystem.md` §8, guard iii). As in `layers`, `eco` and
     `channels`, a normal run shows the departing files only; `--whole` is the debt survey. A
     private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` is `stop`
     in a production file — shipped code crosses the base only on its face, committed debt

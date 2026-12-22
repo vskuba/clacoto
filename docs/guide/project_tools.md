@@ -11,7 +11,7 @@ and the search class are arranged, how to set up a tool from scratch and move sc
 > project works in another. This document is about the second half: how
 > the dispatcher `project.project_tools` is arranged, what `init` sets up, what `setup` complements it
 > with, and by what rules project tools live. Connecting the layer —
-> `docs/getting_started.md`, §1.
+> `docs/guide/getting_started.md`, §1.
 
 ## 0. Unpack with one command
 
@@ -38,7 +38,7 @@ looks at the deed, not at the files:
 - `cct` — callable from PATH (the plugin places it; outside the plugin — a symlink `~/.local/bin/cct`
   to the plugin's entry; gone or missing — `--force-bin` sets it up anew, it will not touch someone else's file);
   in non-migrated projects the old entry is marked ➖ and waits for `migrate`;
-  under a pip install (`clacoto.md`, §2) the same entry is the console script `<venv>/bin/cct` —
+  under a pip install (`guide/clacoto.md`, §2) the same entry is the console script `<venv>/bin/cct` —
   it finds the project by cwd the same way and puts the project root first on `sys.path`;
   the plugin's `bin/cct` in a pip project simply execs it;
 - `.clacoto/` in the project root — the layout folder: tools in `.clacoto/tools/`, the layer
@@ -55,7 +55,7 @@ looks at the deed, not at the files:
   they are compared against the `.env` / `.env.local` layers, only names are printed, `.env.local` rights
   wider than 0600 — a separate note;
 - the Claude Code hooks — in the project's `settings.json` or the user's (§14);
-- the optional universal reranker — ➖ by default; search never calls it (the agent chooses, `tool_find.md` §6.5).
+- the optional universal reranker — ➖ by default; search never calls it (the agent chooses, `tool/tool_find.md` §6.5).
 
 Flags (the same in `python3 -m clacoto.project.project_tools setup [--root .]`):
 
@@ -164,9 +164,9 @@ things are needed.
 **The module docstring: the first line is the search text.** `find` catches it, `list` shows
 it. It should carry the words with which one would ask for the task: "One-off SQL query to the project's
 database with table output", not "A module for working with a database". Further — `Args`/`Returns` on
-the public functions, as `docs/code_rules.md` requires. Below the first line stands the `Search:` line
-of synonyms — required here **and** in every public function (`docs/english_style.md` §3); the whole
-contract, assembled into one shape and checked by `cct code_.code_lint`, is `docs/tool_pattern.md`.
+the public functions, as `docs/rule/code.md` requires. Below the first line stands the `Search:` line
+of synonyms — required here **and** in every public function (`docs/rule/english_style.md` §3); the whole
+contract, assembled into one shape and checked by `cct code_.code_lint`, is `docs/rule/tool_pattern.md`.
 
 **CLI: `argparse` and the `__main__` guard.** The dispatcher executes the module through
 `runpy.run_module`, so the module declares itself runnable itself:
@@ -226,7 +226,7 @@ The dispatcher looks a short name up by file: `.clacoto/tools/*/<name>.py`, then
 modules are called by it too (`cct text_.text_cyrillic "Hello"`).
 A name that was not found is not a traceback but a hint (`difflib` over the live inventory of the tool
 directories and Clacoto) and code 2; before the hint the dispatcher asks the rename hook
-(§6). The same mechanism as in `clacoto-tools/docs/cli_argparse.md`.
+(§6). The same mechanism as in `clacoto-tools/docs/tool/cli_argparse.md`.
 
 If stems match in two packages — the short name refuses to guess and asks for the full one;
 `list` in that case prints the full launch lines right away.
@@ -305,7 +305,7 @@ the project.
 
 ## 7. Keys, environments and services
 
-The layer's rule (`docs/env_config_rules.md`, getting_started §7): `.env` is committed,
+The layer's rule (`docs/rule/env_config.md`, getting_started §7): `.env` is committed,
 `.env.local` — a local overlay, it does not get into git; `config_.config_get` reads it all.
 Your own set of keys is described in `.env.example`. The entry point's own variables:
 
@@ -603,7 +603,7 @@ Each decision carries:
   a hit in the shared layer or another project is never an IMPROVE target of this project's report;
   `improve_tool` also names the target of a `described_with_other_words` weak cluster that passes
   the same same-project + topic-affinity gate;
-- `suggest` (for `create`) — a name and place per `docs/code_rules.md` §1 / `docs/naming_rules.md`:
+- `suggest` (for `create`) — a name and place per `docs/rule/code.md` §1 / `docs/rule/naming.md`:
   a file carries only objects (`object[_object…]`), starts with its folder (namespace) word and
   never an action verb (actions live in function names). The concept tokens minus the action words
   form the object chain (up to three words); no object word remains — the suggestion is **omitted**
@@ -704,7 +704,7 @@ The `--json` whole-report contract (versioned, `version` currently 1):
      "nearest": [{"key": "email_address_from_name", "summary": "…", "weight": 3.45,
                   "confidence": 100.0}],
      "suggest": {"name": "email_fax", "place": ".clacoto/tools/email_/email_fax.py",
-                 "scope": "project", "rule": "docs/naming_rules.md"}}
+                 "scope": "project", "rule": "docs/rule/naming.md"}}
   ],
   "ready_to_close": [],
   "settled": []
@@ -794,7 +794,7 @@ dropped), `improve_description` 44→22 (the code-map / fax / git noise and `rel
 ### 13.4. Contributed signals: the `usage_signals` extension seam
 
 A plugin contributes signals by **declaring a provider the base can discover** — the primary
-route is the one extension resolver (`docs/ecosystem.md` §3.3): the `usage_signals = "module:func"`
+route is the one extension resolver (`docs/guide/ecosystem.md` §3.3): the `usage_signals = "module:func"`
 field of a `clacoto.extensions` registration (pip mode) ∪ the `usage_signals` rows of an installed
 plugin's `.clacoto/stats_sections.json` sidecar (plugin mode). So a consumer venv that only
 `pip install`s the layer and its extensions gets the contributed signals — the old floors-only

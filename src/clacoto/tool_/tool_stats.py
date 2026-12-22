@@ -29,7 +29,7 @@ Either way never prompt text, never command bodies, never the miss `context` (a 
 ⚠ Event-to-project binding goes by `cwd` (an explicit event field or a session→folder map from
 the recipe journal and transcript slugs), not by the `project` label: search events carry a label
 that may be a module name (`tool_find_steps`), not a project. Old records without `cwd` are
-attributed only by label or session — a documented limitation, see `docs/tool_report.md`.
+attributed only by label or session — a documented limitation, see `docs/tool/tool_report.md`.
 
 Search: project statistics; tool usage over days; weak searches and misses report;
 cct stats interval report with deltas; per-day buckets stats model.
@@ -124,7 +124,7 @@ TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stat
                                #     fields and effective one-outcome-per-search counting;
                                # 39: the origin split reads the declared console names — a dotless
                                #     run name owned through the extension point (`console_scripts`,
-                               #     docs/ecosystem.md §3.1) classifies as an extension tool; the
+                               #     docs/guide/ecosystem.md §3.1) classifies as an extension tool; the
                                #     Bash detector journals such calls as the plugin's runs too
                                #     (the plugin-CLI stats gap of 20.12)
                                # 38: the dashboard-review base batch: only registry current projects are
@@ -196,7 +196,7 @@ TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stat
                               # 17: every section spec carries `description` — the one-line page summary
                               #    the dashboard shows next to the title in place of the dropped
                               #    `Reset layout` button (owner 19.12); an extension section ships it
-                              #    through the same seam (docs/ecosystem.md §3.5), and `meta` carries
+                              #    through the same seam (docs/guide/ecosystem.md §3.5), and `meta` carries
                               #    `about_description` — the About page is a document, not a section
                               # 18: honest memory tiles (recon 19.12): a ratio KPI with a zero
                               #    denominator reads as no data (the `na` glyph), never a bare 0.0 %
@@ -809,7 +809,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # at its tool_result (one operation, one category), a gap after a turn ends is a wait, anything
     # else is the model writing. The categories are `tool_stats_time`'s data table, never a branch
     # of code; a background job counts only for the stretch the session waited on it, so no second
-    # is ever credited twice (docs/tool_report.md §2, Time).
+    # is ever credited twice (docs/tool/tool_report.md §2, Time).
     time_sessions = tool_stats_time_collect(since=since_ts, cache_path=time_cache_path,
                                             project=short if project else '', root=root)
     tool_stats_time_buckets(time_sessions, data['time'], items['time'], show_queries=show_queries)
@@ -1733,7 +1733,7 @@ def _tool_stats_about_copy(folder: str) -> bool:
 
     Search: copy the about clacoto page beside the report, about page presence
 
-    Two sources, in order: the checkout's `docs/about/clacoto.html` (the generated source, the
+    Two sources, in order: the checkout's `docs/reference/clacoto_about.html` (the generated source, the
     freshest in a dev tree) and — when there is no checkout (a pip/wheel install, which ships no
     `docs/`) — the copy carried inside the package (`clacoto/docs_/about/clacoto.html`, mirrored
     from the checkout page by `docs_about_packaged_sync` and guarded by its test). Absence of both

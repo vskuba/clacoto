@@ -26,7 +26,7 @@ Real proofreading is a human or language-model job: `--prose` gives the whole re
 as one stream, ready to send (for example, `| the local model "find the typos"`).
 
 The separate `--cyrillic` mode is no longer prose but code: the `*.py` tree, where function
-names and dict keys in Cyrillic are what the rule (`code_rules.md` §1.2) does not tolerate.
+names and dict keys in Cyrillic are what the rule (`rule/code.md` §1.2) does not tolerate.
 """
 import ast
 import re
@@ -146,7 +146,7 @@ def tool_typo_prose(root=None) -> str:
 
 
 def tool_typo_cyrillic(root=None) -> list[dict]:
-    """Names and keys in Cyrillic — code, not prose; the rule of `code_rules.md` §1.2.
+    """Names and keys in Cyrillic — code, not prose; the rule of `rule/code.md` §1.2.
 
     Search: names and keys in cyrillic in code, cyrillic identifiers rule check, find cyrillic in code not prose
 

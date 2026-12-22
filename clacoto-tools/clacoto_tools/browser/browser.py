@@ -21,7 +21,7 @@ It has nothing in common with the container pool — if the container is running
 doesn't touch it and doesn't see its sessions.
 
 ⚠ **What to take if you just need a frame or just numbers from a page:** `web_shot` and
-`web_probe` (`clacoto-tools/docs/web_shot.md`). They are cheaper — headless Chrome flags, no Playwright —
+`web_probe` (`clacoto-tools/docs/tool/web_shot.md`). They are cheaper — headless Chrome flags, no Playwright —
 and do what this one can't: serve a local directory, seed `localStorage` before
 the page scripts. What stays here is what only Playwright gives: the accessibility tree
 with ready selectors (`snapshot`), a crop by selector (`shot --selector`) and running

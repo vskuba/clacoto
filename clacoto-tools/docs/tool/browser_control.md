@@ -5,15 +5,15 @@
 > application is restarted on every code edit. The service has no database and never will.
 
 The module is `browser` (`clacoto_tools/browser`). The project keeps only the entry point: start
-Chromium in lifespan and enable one router (section 4). Scenarios — `browser_scenario.md`,
-questions about an open page — `browser_page.md`.
+Chromium in lifespan and enable one router (section 4). Scenarios — `tool/browser_scenario.md`,
+questions about an open page — `tool/browser_page.md`.
 
 ⚠️ **First check whether you need the service at all.** Two neighbors live nearby, and they are cheaper:
 
 | Task | Who |
 |--------|------|
-| take a frame of a page by URL, ask it for numbers, run its inline script | `web_shot.md` — headless Chrome with flags, no sessions and pool |
-| keep an **already obtained** session alive with timer-driven requests | `http_heartbeat.md` — a shared client, cookie per request, ~5 KB per session |
+| take a frame of a page by URL, ask it for numbers, run its inline script | `tool/web_shot.md` — headless Chrome with flags, no sessions and pool |
+| keep an **already obtained** session alive with timer-driven requests | `tool/http_heartbeat.md` — a shared client, cookie per request, ~5 KB per session |
 | log in, walk a site for weeks, watch a page, run scenarios | this file |
 
 The one sign for "here": **the page must outlive the request**. Everything else goes to the neighbors.
@@ -60,7 +60,7 @@ exhausted" — until manual cleanup.
 
 **The session registry lives in the process memory, not in a database.** The service fell — the sessions are no
 longer there, and a row in the database would lie until the first cleanup. Hence the conclusion about login: to
-survive a restart, it is saved as a file (`browser_page.md`, the section about login).
+survive a restart, it is saved as a file (`tool/browser_page.md`, the section about login).
 
 ⚠ **A session record is a shared notebook.** Besides the page and the context, an
 action record, the inspector, the DOM observer and the console journal put their

@@ -10,7 +10,7 @@ The minimum that is done **always**, before the words "ready":
 1. **Syntax/import** — the module is imported, and not just "looks right".
 2. **Searching old references** — `grep` over the former names after a rename: string
    calls, configs, documentation, templates. Static analysis does not see them.
-3. **Schema changes** — applied and verified with a query (see `database_rules.md`).
+3. **Schema changes** — applied and verified with a query (see `rule/database.md`).
 4. **A working call** — at least one real call of the whole path: an endpoint, a tool,
    a scheduler task. Not "the code looks correct", but "it executed and returned what was expected".
 5. **A knowingly bad input** — empty, absent, too big, of a wrong type.
@@ -34,15 +34,15 @@ Requirements:
 
 ### A test's name
 
-A name is **in Latin letters**, like any identifier (`code_rules.md`, section 1). Cyrillic
+A name is **in Latin letters**, like any identifier (`rule/code.md`, section 1). Cyrillic
 breaks the `-k` selection: you have to type the name by hand, and mid-command you need another
 layout. The test's docstring, meanwhile, is in **English** and explains what exactly is caught
-(the old "in Russian" line was stale — the measured tree is 98.7% English; `code_rules.md` §1.2).
+(the old "in Russian" line was stale — the measured tree is 98.7% English; `rule/code.md` §1.2).
 
 A test lives **next to the module it tests** — `<module>_test.py` beside `<module>.py`, in both
 trees; a `tests/` suite dir is for cross-cutting tests only. The mechanical shape (names,
 docstrings, asserts, order, the no-live-network stub) is the **test profile** of `code_lint`,
-assembled in `docs/tool_pattern.md` ("The test file") and checked by `cct code_.code_lint`.
+assembled in `docs/rule/tool_pattern.md` ("The test file") and checked by `cct code_.code_lint`.
 
 A name is built from the checked module's prefix and an English phrase about the essence — in the same
 namespace as the function itself:
@@ -58,7 +58,7 @@ not readable in any language, a name must be translated in words.
 
 ## 3. The test account
 
-**A separate full-fledged account, not an admin one** (see `auth_rules.md`) — so that in logs and
+**A separate full-fledged account, not an admin one** (see `rule/auth.md`) — so that in logs and
 traces it is visible who exactly acted: a human or the suite.
 
 The chain of getting credentials:
@@ -86,7 +86,7 @@ A login and a password are **never in the tests' code** and not in the repositor
 
 1. Tests are not run against a working installation. Never, "just to look" — either.
 2. The test database is a separate one. A schema file that chooses the database itself **cannot** be
-   applied "to the test database" without removing that line (see `database_rules.md`).
+   applied "to the test database" without removing that line (see `rule/database.md`).
 3. Ad-hoc verification scripts that open a connection pool are obliged to close it in
    `finally` — otherwise a dozen runs exhaust the working application's pool.
 4. Tests that send something outward (mail, messengers, payments) are stubbed by
@@ -220,9 +220,9 @@ The plugin is the second line of defence. The first is an **OS-level sandbox**: 
 `python -m pytest` re-execs itself under `bwrap` before any test code runs, with the real home bound
 read-only and a fresh temporary home in its place — a write into the real `~` fails `EROFS` whatever
 the test does, and the sandbox is inherited by xdist workers and subprocesses. It is a wrapper command
-and a pytest hook, not a test-code convention. See [`tests_sandbox.md`](../clacoto-tools/docs/tests_sandbox.md).
+and a pytest hook, not a test-code convention. See [`tool/tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
 
-The same entrances **plan the run's price** (`tests_budget`, `clacoto-tools/docs/tests_sandbox.md` § 8): a bare
+The same entrances **plan the run's price** (`tests_budget`, `clacoto-tools/docs/tool/tests_sandbox.md` § 8): a bare
 whole-suite `pytest -q -n 8` runs the `code_deps_tests` selection against the default branch
 instead of the suite; a FULL run — forced by the selector or chosen with `--full` /
 `CLACOTO_TESTS_FULL=1` — waits for one of the machine's full-suite slots (default 2) and gets its
@@ -337,4 +337,4 @@ the launch's working directory.
 9. **The outward watcher on the socket and on each test** — catches neither websockets nor background
    tasks a test does not wait for; a green suite meanwhile goes to live systems (§5.1)
 
-Which environment tests run in, and which tests a landing runs — [`deploy_integrate.md`](deploy_integrate.md) § 8, § 13.3.
+Which environment tests run in, and which tests a landing runs — [`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 8, § 13.3.

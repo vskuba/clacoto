@@ -3,11 +3,11 @@
 Search: channel registry, who owns this port, who owns this state path, declared channels list,
 rule 9 owners of files and ports, extension channel declaration, cross layer channel lookup.
 
-Rule 9 (`docs/clacoto.md` §1.1, `docs/ecosystem.md` §1.1): files on disk, env variables, HTTP
+Rule 9 (`docs/guide/clacoto.md` §1.1, `docs/guide/ecosystem.md` §1.1): files on disk, env variables, HTTP
 ports and command calls are dependencies too; each channel has ONE owner that declares its name,
 and a consumer asks — never hard-codes. The env half of that registry is `config_env` (the base's
 own entries plus what an extension declares through the `clacoto_env` entry-point group or a
-committed `.clacoto/env.json`, docs/ecosystem.md §3.4). This module is the same mechanism for the
+committed `.clacoto/env.json`, docs/guide/ecosystem.md §3.4). This module is the same mechanism for the
 two channels that had no declaration of their own: **paths** (a cache/state/config folder one
 layer writes and another reads) and **ports** (an HTTP server one layer runs and another calls).
 It stays a registry of declarations — the guard that reads them is
@@ -28,7 +28,7 @@ Every record carries a `zone` — who answers for it in layer words: `core` (the
 and the core-in-place floors), `tool` (a universal package), or `plugin` (a distribution, named
 in `repo`). Explicit rows state their zone; a record derived from an env row leaves it empty,
 and the guard fills it from the owner's package — the core list is `code_deps.CODE_DEPS_CORE`,
-which a universal tool must not import (`docs/clacoto.md` rule 2). The zone is what makes the
+which a universal tool must not import (`docs/guide/clacoto.md` rule 2). The zone is what makes the
 verdict: a literal in a file of one zone that names a channel owned by another is a cross-layer
 reach; the owning zone writing its own value is the ledger, not a leak.
 

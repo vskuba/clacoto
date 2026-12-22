@@ -25,7 +25,7 @@ animation does the frame return to the first" (`image_frames_cycle`: the first
 repeat of the first frame by per-channel means — wallpaper breathing, a
 webp loop, the screen after a toast).
 
-The series' rakes — `clacoto-tools/docs/image_frames.md`.
+The series' rakes — `clacoto-tools/docs/tool/image_frames.md`.
 """
 import argparse
 

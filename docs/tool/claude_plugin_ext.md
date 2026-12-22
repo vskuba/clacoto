@@ -23,7 +23,7 @@ extension call (a big floor like `/tmp` made the per-call walk cost seconds of C
 ## 2. The `claude_session_ext_*` family — session panels
 
 The session panel that calls these functions graduated into the session extension plugin
-(`docs/ecosystem.md`); the base walker stays as the discovery plumbing, and the plugin
+(`docs/guide/ecosystem.md`); the base walker stays as the discovery plumbing, and the plugin
 calls it (or its own `agents` entry-point seam) for the six functions below.
 
 | Function | contract | Without an extension |
@@ -40,7 +40,7 @@ An `agent_tip` implementation shortens its lines with the panel's public helper
 the cut tail marked with `…`; the old private name `_claude_session_switch_short` stays as an
 alias). The name is public on purpose: an extension must not reach for a private one (§4).
 The helper travelled with the session machinery into its plugin — the import address changed
-with the move, the name did not (`docs/ecosystem.md` §4.1).
+with the move, the name did not (`docs/guide/ecosystem.md` §4.1).
 
 ### 2.1 `table_columns` — extra table columns (declared, not implemented yet)
 
@@ -55,7 +55,7 @@ Failure-soft as everywhere: a contributor that throws contributes nothing; the t
 **Migration.** No base code walks `table_columns` — the seam belongs to the session plugin
 the session machinery graduated into. Column contributions are discovered through the
 plugin's **own entry-point group `clacoto_session_columns`** (the standard entry-point
-mechanism of `docs/ecosystem.md` §3.1): each entry point resolves to a `table_columns` callable,
+mechanism of `docs/guide/ecosystem.md` §3.1): each entry point resolves to a `table_columns` callable,
 and the plugin's table builder merges the returned descriptors after the built-ins,
 version-checked via the registration `contract` field. This **replaces the base
 `claude_plugin_ext` walker for columns**: the six functions above keep the name-based walker

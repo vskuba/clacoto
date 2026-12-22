@@ -9,7 +9,7 @@
 > with alpha (`image_fix_strokes`). The frame's alpha passes through any edit
 > untouched.
 > The tool is `clacoto_tools/image_` (module `image_fix`), CLI:
-> `python3 -m clacoto_tools.image_.image_fix`. Measurements before and after the edit — `image_scan.md`.
+> `python3 -m clacoto_tools.image_.image_fix`. Measurements before and after the edit — `tool/image_scan.md`.
 
 ## 1. Erasing: `image_fix_erase`
 

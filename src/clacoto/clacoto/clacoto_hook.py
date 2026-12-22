@@ -4,7 +4,7 @@ The hook dispatcher: one process per event, the checks of that event inside one 
     echo '<event json>' | PYTHONPATH=src:. python3 -m clacoto.clacoto.clacoto_hook UserPromptSubmit
     echo '<event json>' | PYTHONPATH=src:. python3 -m clacoto.clacoto.clacoto_hook 'PostToolUse:Write|Edit|MultiEdit'
 
-This is the core side of the hook pattern (`docs/hook_pattern.md`): `hooks/hook.sh` and its
+This is the core side of the hook pattern (`docs/rule/hook_pattern.md`): `hooks/hook.sh` and its
 launcher reach this module with the **event target** as the argument — `Event` or
 `Event:matcher`, the same strings that stand in `hooks/hooks.json`. One interpreter start,
 one stdin read, one JSON object on stdout — instead of a list of commands whose processes
@@ -28,7 +28,7 @@ The tables are **parameters**, not constants: `clacoto_hook_run` and the public 
 `clacoto_hook_main(argv, checks=..., events=...)` run the caller's tables through this very
 loop, defaulting to the globals below. An extension's own dispatcher module passes its own
 `CLACOTO_<NAME>_HOOK_CHECKS`/`_EVENTS` and answers with one merged JSON under the same
-contract — the base names no extension (`docs/hook_pattern.md`, "For extensions").
+contract — the base names no extension (`docs/rule/hook_pattern.md`, "For extensions").
 
 ## Three kinds of checks
 
@@ -203,7 +203,7 @@ CLACOTO_HOOK_CHECKS = {
                       'module': 'claude_hook.claude_hook_stats_refresh',
                       'func': 'claude_hook_stats_refresh',
                       'tools': (), 'kind': 'record', 'budget_ms': 100},
-    # The search memory (design §7, docs/search_memory.md): the record check builds the outcome
+    # The search memory (design §7, docs/guide/search_memory.md): the record check builds the outcome
     # drafts of the closed search windows (incremental from a watermark, never holds the turn);
     # the confirmation gate blocks the turn once with the confirm/skip commands, so the agent — not
     # only the human — sees the ask. Both are silent no-ops outside a .clacoto/ project and under
@@ -518,7 +518,7 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None,
     This is the **one public entry an extension calls from its own module**: pass the
     extension's argv and its own `checks`/`events` tables and the same loop answers for the
     extension's table — one dispatcher process per event, the base's behaviour untouched
-    when the tables stay None (`docs/hook_pattern.md`, "For extensions"). An extension whose
+    when the tables stay None (`docs/rule/hook_pattern.md`, "For extensions"). An extension whose
     wiring cannot bake the event into the command line names it through `target_env`, and
     says how long its rows may take through `timeouts`.
 

@@ -63,7 +63,7 @@ COMFYUI_GEN_MEM_MARGIN = 0.3
 COMFYUI_GEN_TRAIN_TIMEOUT = 7200.0
 COMFYUI_GEN_TRAIN_BUDGET = (512, 512)  # the frame area budget: a patch beyond it would squeeze proportionally;
                                      # flux1-dev-fp8 at 768x1024 (0.79 MP/frame) does not fit into memory
-                                     # and dies with torch.OutOfMemoryError — see clacoto-tools/docs/comfyui_gen.md
+                                     # and dies with torch.OutOfMemoryError — see clacoto-tools/docs/tool/comfyui_gen.md
 COMFYUI_GEN_REMOTE = '/opt/ComfyUI/output'  # the finished-files directory inside the farm container
 # Which batch files we count as the persona's frames. Not only png: materials come
 # from a camera and lie as jpg, and a batch of patterns is png. The judge is

@@ -11,7 +11,7 @@
 
 Here **there is no browser at all**: a raw HTTP answer, as a `curl -i` would see it.
 The geometry and the state of a drawn page are counted by numbers by a `web_probe` and
-company (see `web_shot.md`) — there a Chrome is raised, renders, and goes out.
+company (see `tool/web_shot.md`) — there a Chrome is raised, renders, and goes out.
 A page that lives longer than a query (a login by a form, a DOM observer, a scenario by
 steps) — `browser_`. Between them — this module: to check that the server answered,
 before arguing how it drew itself.
@@ -27,6 +27,6 @@ line", in the same language in which a human would do a `grep -n`.
 
 - **without a cookie a page answers what an unauthorized one sees**: the markers of
   an admin panel over a closed door will give an empty search; for an authorized answer
-  there is a `uvicorn_panel_client` (see `uvicorn_panel.md`), not this module.
+  there is a `uvicorn_panel_client` (see `tool/uvicorn_panel.md`), not this module.
 - **a `json` is a `None` when the body is not a JSON**, not an error: the text under the same
   key `'text'` lives whole, the decision about parsing is not here.

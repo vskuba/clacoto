@@ -28,7 +28,7 @@ with a live shot (baked in `image_glass`).
 
 A phone screenshot is darker than the same frame baked into webp — comparisons
 run on the channel difference and its profile, not on absolute RGB
-(the rakes — `clacoto-tools/docs/image_tooling.md`).
+(the rakes — `clacoto-tools/docs/tool/image_tooling.md`).
 """
 import numpy as np
 from PIL import Image

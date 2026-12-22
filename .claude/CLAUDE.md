@@ -16,31 +16,31 @@ the project only the submodule pointer moves.
 
 The digest of universal rules lives in `docs/` — the **single source**; projects get it via
 `.claude/docs-common -> ../.clacoto/core/docs`; contents — `docs/readme.md`.
-Before editing **any** code, read `docs/code_rules.md` (naming, privates at the bottom, file
-splitting), `docs/clacoto.md` (layer boundaries, double import), `docs/tool_rules.md` §1,
-`docs/docs_rules.md` if `docs/` is edited. Then the doc of what you edit, if one exists:
+Before editing **any** code, read `docs/rule/code.md` (naming, privates at the bottom, file
+splitting), `docs/guide/clacoto.md` (layer boundaries, double import), `docs/rule/llm_tool.md` §1,
+`docs/rule/docs_pattern.md` if `docs/` is edited. Then the doc of what you edit, if one exists:
 
 | Editing | Read (`docs/` or `clacoto-tools/docs/`) |
 |---------|------|
-| `adb_` | `clacoto-tools/docs/mobile_hardware.md`, `clacoto-tools/docs/mobile_device.md`, `clacoto-tools/docs/mobile_rec.md`, `clacoto-tools/docs/mobile_control.md`, `clacoto-tools/docs/mobile_steps.md`, `clacoto-tools/docs/mobile_emulator.md` |
-| `pdf_/`, `docx_/` | `clacoto-tools/docs/pdf_tooling.md`, `clacoto-tools/docs/pdf_report.md`, `clacoto-tools/docs/docx.md` |
-| `web_/`, `mail_wait` | `clacoto-tools/docs/web_shot.md`, `clacoto-tools/docs/web_peek.md`, `clacoto-tools/docs/web_signup_flow.md`, `clacoto-tools/docs/web_gallery.md`, `clacoto-tools/docs/web_grab.md` |
-| `image_/`, `insta_`, `tiktok_`, `video` | one `image_*.md` page per module, plus `clacoto-tools/docs/insta.md`, `clacoto-tools/docs/tiktok.md`, `clacoto-tools/docs/video.md` |
-| `js_/` | `clacoto-tools/docs/js_check.md`, `clacoto-tools/docs/js_test_skip.md`, `clacoto-tools/docs/js_mask.md` |
-| `browser/` | `clacoto-tools/docs/browser_control.md`, `clacoto-tools/docs/browser_page.md`, `clacoto-tools/docs/browser_scenario.md` |
-| `cloudflare_`, `font_/` | `clacoto-tools/docs/cloudflare.md`, `docs/font_tooling.md`, `clacoto-tools/docs/image_font_pick.md` |
-| `ai_/`, `ai_thread` | `clacoto-tools/docs/comfyui_gen.md` §3, `clacoto-tools/docs/ai_mask.md`, `docs/llm_rules.md`, `clacoto-tools/docs/vision_llm.md` |
-| `apk_`, `google_drive_/`, `comfyui_/` | `clacoto-tools/docs/apk_inspect.md`, `clacoto-tools/docs/google_drive.md`, `clacoto-tools/docs/comfyui_gen.md`, `clacoto-tools/docs/comfyui_trainer.md` |
-| `whatsapp/`, `text_*` | `clacoto-tools/docs/whatsapp.md`, `clacoto-tools/docs/text_humanize.md`, `clacoto-tools/docs/translate.md`, `clacoto-tools/docs/text_cyrillic.md`, `clacoto-tools/docs/text_emoji.md` |
-| `http_/`, `ssh_/`, `net_/` | `clacoto-tools/docs/http_card.md`, `clacoto-tools/docs/http_graphql_drift.md`, `clacoto-tools/docs/ssh_fleet.md`, `clacoto-tools/docs/net_serve.md`, `clacoto-tools/docs/net_sockets.md`, `clacoto-tools/docs/net_sub.md`, `clacoto-tools/docs/net_who.md`, `clacoto-tools/docs/net_wireguard.md` |
-| `page_/`, `panel`, `tests_panel` | `clacoto-tools/docs/page_slice.md`, `docs/panel.md`, `clacoto-tools/docs/tests_panel.md` |
-| `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `clacoto-tools/docs/git_conflict.md`, `clacoto-tools/docs/journal.md`, `clacoto-tools/docs/round.md`, `clacoto-tools/docs/cli_argparse.md`, `docker.md`, `docs/plugin.md` |
-| `deploy_/` | `docs/deploy_rules.md`, `docs/deploy_integrate.md`, `docs/deploy_sha.md` |
-| `sql_/`, `mysql_`, `qdrant/` | `docs/database_rules.md`, `docs/api_rules.md`, `docs/auth_rules.md`, `docs/new_project.md` |
-| `project_/` | `docs/new_project.md`, `docs/deploy_rules.md`, `docs/project_probe_ssh.md`, `docs/project_runtime.md`, `docs/project_submodule.md`, `docs/project_test.md` |
-| `tool_/` | `docs/tool_rules.md`, `docs/tool_cost.md`, `docs/tool_find.md`, `docs/tool_report.md`, `docs/tool_typo.md` |
+| `adb_` | `clacoto-tools/docs/tool/adb_hardware.md`, `clacoto-tools/docs/tool/adb_device.md`, `clacoto-tools/docs/tool/adb_rec.md`, `clacoto-tools/docs/tool/adb_control.md`, `clacoto-tools/docs/tool/adb_step.md`, `clacoto-tools/docs/tool/adb_emulator.md` |
+| `pdf_/`, `docx_/` | `clacoto-tools/docs/tool/pdf_tooling.md`, `clacoto-tools/docs/tool/pdf_report.md`, `clacoto-tools/docs/tool/docx.md` |
+| `web_/`, `mail_wait` | `clacoto-tools/docs/tool/web_shot.md`, `clacoto-tools/docs/tool/web_peek.md`, `clacoto-tools/docs/tool/web_signup_flow.md`, `clacoto-tools/docs/tool/web_gallery.md`, `clacoto-tools/docs/tool/web_grab.md` |
+| `image_/`, `insta_`, `tiktok_`, `video` | one `image_*.md` page per module, plus `clacoto-tools/docs/tool/insta.md`, `clacoto-tools/docs/tool/tiktok.md`, `clacoto-tools/docs/tool/video.md` |
+| `js_/` | `clacoto-tools/docs/tool/js_check.md`, `clacoto-tools/docs/tool/js_test_skip.md`, `clacoto-tools/docs/tool/js_mask.md` |
+| `browser/` | `clacoto-tools/docs/tool/browser_control.md`, `clacoto-tools/docs/tool/browser_page.md`, `clacoto-tools/docs/tool/browser_scenario.md` |
+| `cloudflare_`, `font_/` | `clacoto-tools/docs/tool/cloudflare.md`, `clacoto-tools/docs/tool/image_font_pick.md` |
+| `ai_/`, `ai_thread` | `clacoto-tools/docs/tool/comfyui_gen.md` §3, `clacoto-tools/docs/tool/ai_mask.md`, `docs/rule/llm.md`, `clacoto-tools/docs/tool/ai_vision.md` |
+| `apk_`, `google_drive_/`, `comfyui_/` | `clacoto-tools/docs/tool/apk_inspect.md`, `clacoto-tools/docs/tool/google_drive.md`, `clacoto-tools/docs/tool/comfyui_gen.md`, `clacoto-tools/docs/tool/comfyui_trainer.md` |
+| `whatsapp/`, `text_*` | `clacoto-tools/docs/tool/whatsapp.md`, `clacoto-tools/docs/tool/text_humanize.md`, `clacoto-tools/docs/tool/translate.md`, `clacoto-tools/docs/tool/text_cyrillic.md`, `clacoto-tools/docs/tool/text_emoji.md` |
+| `http_/`, `ssh_/`, `net_/` | `clacoto-tools/docs/tool/http_card.md`, `clacoto-tools/docs/tool/http_graphql_drift.md`, `clacoto-tools/docs/tool/ssh_fleet.md`, `clacoto-tools/docs/tool/net_serve.md`, `clacoto-tools/docs/tool/net_sockets.md`, `clacoto-tools/docs/tool/net_sub.md`, `clacoto-tools/docs/tool/net_who.md`, `clacoto-tools/docs/tool/net_wireguard.md` |
+| `page_/`, `panel`, `tests_panel` | `clacoto-tools/docs/tool/page_slice.md`, `docs/guide/panel.md`, `clacoto-tools/docs/tool/tests_panel.md` |
+| `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `clacoto-tools/docs/tool/git_conflict.md`, `clacoto-tools/docs/tool/journal.md`, `clacoto-tools/docs/tool/round.md`, `clacoto-tools/docs/tool/cli_argparse.md`, `docker.md`, `docs/guide/plugin.md` |
+| `deploy_/` | `docs/rule/deploy_blue_green.md`, `docs/tool/deploy_integrate.md`, `docs/tool/deploy_sha.md` |
+| `sql_/`, `mysql_`, `qdrant/` | `docs/rule/database.md`, `docs/rule/api.md`, `docs/rule/auth.md`, `docs/guide/new_project.md` |
+| `project_/` | `docs/guide/new_project.md`, `docs/rule/deploy_blue_green.md`, `docs/tool/project_probe_ssh.md`, `docs/guide/project_runtime.md`, `docs/tool/project_submodule.md`, `docs/tool/project_test.md` |
+| `tool_/` | `docs/rule/llm_tool.md`, `docs/tool/tool_cost.md`, `docs/tool/tool_find.md`, `docs/tool/tool_report.md`, `docs/tool/tool_typo.md` |
 
-From `docs/code_rules.md`, most often missed:
+From `docs/rule/code.md`, most often missed:
 
 - A public function's name starts with its file's namespace stem; a `_`-suffixed namespace
   keeps the underscore (`mysql_query`, `file_walk`). A module docstring carries a `Search:`
@@ -75,7 +75,7 @@ python -m clacoto.docs_.docs_blocks --docs           # regenerate the docs table
 `src/clacoto/<namespace>/` — one flat folder per namespace; most end with `_` (`async_`, `file_`,
 `code_` — keyword or common-word collisions), a smaller group does not (`browser`, `project`,
 `qdrant`, `video`, …). A namespace folder is a PEP 420 package — no `__init__.py` needed; where
-one exists it re-exports the public names. Purposes — `docs/clacoto.md`, §3.
+one exists it re-exports the public names. Purposes — `docs/guide/clacoto.md`, §3.
 
 - Imports are short: `from mysql_ import mysql_query`, never `from clacoto.mysql_ import …`.
 - Foundations (`config_`, `logging_`) sit below every namespace. `project_root()` comes from the

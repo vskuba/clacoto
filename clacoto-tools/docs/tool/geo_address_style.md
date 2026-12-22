@@ -1,7 +1,7 @@
 # geo_address_style — an address the way a person writes it
 
 > The task looks like "glue a street, a house and an apartment", and in that form it is solved
-> by one line. The trouble is the same as with mail (`email_address.md`): one line gives
+> by one line. The trouble is the same as with mail (`tool/email_address.md`): one line gives
 > **monotony**, and monotony is visible at once. Five hundred orders of the shape
 > `вул. Теремська, 12, кв. 45` differ only by digits and read like a list
 > made by a script.

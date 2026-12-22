@@ -36,5 +36,5 @@ in the project: connect the layer here. The layer is a git submodule, so step 0 
 
 4. Check: `cct find "page screenshot"` should return candidates.
 
-Details — `docs/getting_started.md` and `docs/plugin.md` of the layer (the link in the plugin cache:
+Details — `docs/guide/getting_started.md` and `docs/guide/plugin.md` of the layer (the link in the plugin cache:
 `${CLAUDE_PLUGIN_ROOT}/docs/`).

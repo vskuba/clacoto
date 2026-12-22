@@ -21,7 +21,7 @@ checks the ru→en fallback needs Russian input.
 ## 2. First line of a docstring
 
 The first line answers "why to call it", not for beauty — it is the search corpus itself
-(`code_rules.md` §7.1). Rules:
+(`rule/code.md` §7.1). Rules:
 
 - what the function does, imperative or third person, ending with a period:
   `Find a tool by intent, not by memory.` / `Finds the closest tool for a query.`
@@ -45,7 +45,7 @@ def tool_find(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
   one line; the marker is matched case-insensitively by `tool_catalog`
   (`TOOL_CATALOG_SEARCH_ROW`);
 - write phrases in the module's own words; common words only if they truly describe it —
-  common words pull foreign queries (`docs/tool_find.md`, §7, pitfall 10);
+  common words pull foreign queries (`docs/tool/tool_find.md`, §7, pitfall 10);
 - a typo silently returns the line to ordinary prose ("Search phrase —", "Search -" are not
   indexed); `tool_catalog_search_typos` (`python3 -m clacoto.tool_.tool_catalog --typos [ROOT]`, exit 1
   = lines the search will not see) catches it — run it over the area after translating;

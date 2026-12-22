@@ -7,9 +7,9 @@
 > description of the current screen.
 >
 > Here — only **looking**. Tapping, typing, and launching are
-> `mobile_control.md`; there is also the screen map `adb_ui`, which for code is
+> `tool/adb_control.md`; there is also the screen map `adb_ui`, which for code is
 > almost always more precise than vision. Fine details do not read on an overall
-> shot — the reader shrinks them; a cutout at actual size is `mobile_steps.md`,
+> shot — the reader shrinks them; a cutout at actual size is `tool/adb_step.md`,
 > § 4.
 
 ## 1. The means and their roles
@@ -43,7 +43,7 @@ left unaccepted on the phone's screen. `unauthorized` in the list — the same
 permission, but declined.
 
 There is no real phone or nothing to connect it with — an emulator is raised:
-`mobile_emulator.md`.
+`tool/adb_emulator.md`.
 
 ## 3. Ways to look — choose by the task
 
@@ -53,7 +53,7 @@ There is no real phone or nothing to connect it with — an emulator is raised:
 | hand a frame to code (diff, saving, a second pass) | `adb_capture()` | JPEG bytes without alpha, ready to send |
 | save proof of the moment | `adb_capture_save(path)` | the file survives a screen change |
 | get a textual "what is on screen" | `adb_screen_describe()` | screenshot + model in one call |
-| find out what is on screen **to tap there** | `adb_ui_text()` (`mobile_control.md`) | labels with exact coordinates; the model does not know coordinates |
+| find out what is on screen **to tap there** | `adb_ui_text()` (`tool/adb_control.md`) | labels with exact coordinates; the model does not know coordinates |
 
 The last line matters more than it seems: vision and the map give different
 answers. The model will describe the button faithfully, but name its place only
@@ -75,12 +75,12 @@ screen.
 | `adb_capture(serial='', max_side=0) -> bytes` | a screen frame straight into JPEG without alpha; `max_side` — shrink the long side |
 | `adb_capture_save(path, serial='') -> str` | the same frame to a file, returns the path |
 | `adb_screen_size(serial='') -> tuple[int, int]` | screen width and height in pixels — the fractions in gestures are counted from it |
-| `adb_device_info(serial='') -> dict` | the passport: model, Android, SDK, resolution, density — shoot it live, do not remember it (`mobile_hardware.md`) |
+| `adb_device_info(serial='') -> dict` | the passport: model, Android, SDK, resolution, density — shoot it live, do not remember it (`tool/adb_hardware.md`) |
 | `adb_screen_describe(prompt='', serial='', model_name='') -> str` | "see the screen": screenshot + `ai_vision_describe_wait` |
 
 The neighboring modules of the package (`adb_ui`, `adb_input`, `adb_app`,
 `adb_log`) differ by the command, not by the way it is called: the shared `adb`
-launch and error parsing live here. What they do — `mobile_control.md`.
+launch and error parsing live here. What they do — `tool/adb_control.md`.
 
 CLI for manual checking without wrappers:
 
@@ -113,11 +113,11 @@ flag. One `screencap` costs up to a second, so the actual spread of the series i
 number" — otherwise it is understated by times. A dark frame (`luma < 20` and
 `std < 2`) — the screen sleeps or the app hides the content: a series "all clean
 but dark" is not the calm of an animation but a miss of the screen state.
-Measuring motion over a series — `image_frames_shift` (`image_frames.md`).
+Measuring motion over a series — `image_frames_shift` (`tool/image_frames.md`).
 
 `launch` + `timeline` is a fallback where screen recording is unavailable:
 HyperOS after a USB reconnect writes `screenrecord` ~0.3 s silently
-(`mobile_rec.md`, pitfall 9). A pair of frames at ~0.3–0.45 s/frame catches
+(`tool/adb_rec.md`, pitfall 9). A pair of frames at ~0.3–0.45 s/frame catches
 windows of 0.3–0.5 s, and `timeline` answers "did the splash hold for 2.4 s or
 1.1" without ffmpeg: rows with the same bbox/color — one scene, `SHIFT` — its
 change. Check absolute timings against the `Displayed com.example.app/...` line
@@ -152,7 +152,7 @@ spaces goes to the end of the line, `total` and junk must not land in the result
 | Function | Contract |
 |---------|----------|
 | `ai_vision_normalize(image, max_side=1600) -> bytes` | any Pillow-readable image — into JPEG without alpha |
-| `ai_vision_describe(image, ...) -> str` (async) | describe a frame with the model; the address and key come from the provider registry (`docs/llm_rules.md`) |
+| `ai_vision_describe(image, ...) -> str` (async) | describe a frame with the model; the address and key come from the provider registry (`docs/rule/llm.md`) |
 | `ai_vision_describe_wait(...) -> str` | a synchronous wrapper |
 
 CLI — for an image from disk, not from a phone (a clipboard screenshot, a scheme,
@@ -170,7 +170,7 @@ format" without spending a model turn.
 
 How the request to the vision model itself is built — the `data:`-URI contract,
 the price of a frame in tokens, and the places where the model confidently lies —
-`vision_llm.md`.
+`tool/ai_vision.md`.
 
 The model comes from the `AI_VISION_MODEL_NAME` setting (or the `model_name=`
 parameter) with the service prefix; the address is taken from the provider

@@ -1,6 +1,6 @@
 # Tool Report — the statistics engine in the base; the HTML page in clacoto-dashboard
 
-> The report is split across two repositories (`docs/ecosystem.md` §1). The **base** owns the
+> The report is split across two repositories (`docs/guide/ecosystem.md` §1). The **base** owns the
 > statistics engine: `src/clacoto/tool_/tool_stats.py` collects the journals into the versioned
 > report model `{version, meta, days, sections}`, prints the terminal summary and keeps the stable
 > cache. The **clacoto-dashboard** extension owns the rendering: the single layout
@@ -24,7 +24,7 @@
 
 When you need the whole picture: what from the inventory is actually launched, which searches are
 weak or empty, what was shown and not launched, what was searched repeatedly, how the projects
-compare. Not for one question — for it there are neighboring CLIs (`tool_usage.md`, `tool_find.md`
+compare. Not for one question — for it there are neighboring CLIs (`tool_usage.md`, `tool/tool_find.md`
 §6.6, `tool_missing` §6.7); `cct stats` is the general overview.
 
 ```bash
@@ -389,7 +389,7 @@ On a file write failure the hook still prints the report: a file is an addition,
 | Place | What it does |
 |-------|------------|
 | `project/project_tools.py` dispatch | the `stats` built-in command runs `clacoto.tool_.tool_stats` and logs the run; the help line lists `stats` |
-| `clacoto/clacoto_alias.py` | one `cct-command` row: `/tool-stats` → `cct stats` (the hook stays live); `docs/alias_registry.md` is generated from the registry |
+| `clacoto/clacoto_alias.py` | one `cct-command` row: `/tool-stats` → `cct stats` (the hook stays live); `docs/reference/alias_registry.md` is generated from the registry |
 | `PROJECT_SETUP_HOOKS` in `src/clacoto/project/project_setup.py` | the `UserPromptSubmit` target of the hook dispatcher `src/clacoto/clacoto/clacoto_hook.py`; optional |
 | `project_.project_setup setup --claude-hooks` | appends the hook to a project's `.claude/settings.local.json` or, with `--claude-hooks=user`, into `~/.claude/settings.json`; a merge without duplicates |
 | `~/.claude/settings.json` | a manual global registration: the command — an absolute path to the hook; ⚠ outside the repository, moved only together with the host |
@@ -524,7 +524,7 @@ The default machine-wide `cct stats` answers from a stable cache, not a fresh co
   The child recollects, rewrites the stable outputs atomically (tmp + rename) and releases the lock.
   That child runs under the **hook interpreter** (`/usr/bin/python3` with the plugin floors on
   `PYTHONPATH`), where extensions are Claude Code plugins, not pip dists — so extension sections are
-  discovered through the committed `.clacoto/stats_sections.json` **sidecar** (`docs/ecosystem.md`
+  discovered through the committed `.clacoto/stats_sections.json` **sidecar** (`docs/guide/ecosystem.md`
   §3.5), not entry points; without it the Subagents/Retro/Sessions sections would vanish from the
   hourly refresh while still showing in a pip-installed `cct stats`.
 * **The lock.** `~/.cache/clacoto/report/stats.lock` is taken atomically (`O_CREAT|O_EXCL`) and
@@ -535,7 +535,7 @@ The default machine-wide `cct stats` answers from a stable cache, not a fresh co
 * **The page keeps itself current.** The header reads "updated HH:MM (date)"; a live page carries a
   15-minute meta refresh, so a background refresh shows on its own. The chosen interval, range,
   comparison and project persist in `localStorage` across that reload.
-* **"About Clacoto" link.** On every refresh `docs/about/clacoto.html` of the installed layer (a
+* **"About Clacoto" link.** On every refresh `docs/reference/clacoto_about.html` of the installed layer (a
   page another card owns) is copied to `~/.cache/clacoto/report/about.html` and linked relatively
   from the menu. The wheel does not ship `docs/`, so the source may be absent — then `meta.about`
   is false and the menu item hides; the refresh never breaks.
@@ -592,6 +592,6 @@ PYTHONPATH=. python3 -c "from clacoto.tool_.tool_stats import tool_stats_model; 
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo       # prose before a commit
 ```
 
-The page itself is accepted in the dashboard repository against `docs/frontend_check_rules.md`:
+The page itself is accepted in the dashboard repository against `docs/rule/frontend_check.md`:
 numbers from the DOM against `--json`, geometry at three widths, frames in both themes, the console
 clean. The dashboard's golden-render guard pins the page byte-for-byte against the pre-split base.

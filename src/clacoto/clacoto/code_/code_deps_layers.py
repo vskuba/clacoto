@@ -5,14 +5,14 @@ Search: layer boundary check, tool to core references, stop or look findings, se
 allowlist reading, diff-aware finding level, which line is new in the diff, findings of
 the core/tools split, the frozen public face a consumer may cross.
 
-The boundary rule of the split (`docs/clacoto.md`, `docs/ecosystem.md`): a tool must not
+The boundary rule of the split (`docs/guide/clacoto.md`, `docs/guide/ecosystem.md`): a tool must not
 reach into the core — `code_deps_layers` walks the graph of `code_deps_graph.py` and
 reports every edge from a non-core namespace into one of `CODE_DEPS_CORE` (re-exported
 from the graph module, one list with the docs). A finding is `stop` when its line is new
 or changed in the diff, `look` when it is existing debt — the same split `code_lint`
 uses. The seam allowlist (`code_deps_allow.txt`, next to these modules) covers only the
 designed extension seams; in a consumer project the adapter `clacoto_` stands on the
-core side too. Rules 3 and 4 of `docs/ecosystem.md` §2 add the exception a namespace
+core side too. Rules 3 and 4 of `docs/guide/ecosystem.md` §2 add the exception a namespace
 alone cannot show: a **consumer** — a plugin or a project tool — may reach the core
 through its public API, so a site naming only frozen `module:name` pairs of
 `clacoto_api.CLACOTO_API_NAMES` stands on the face and is not a finding (the same list
@@ -131,7 +131,7 @@ def _allow_list(path=None) -> list:
 def _on_face(refs: dict, site) -> bool:
     """Whether a consumer site crosses into the core only at its frozen public names.
 
-    Rules 3 and 4 of `docs/ecosystem.md` §2 let a plugin and a project tool use the core
+    Rules 3 and 4 of `docs/guide/ecosystem.md` §2 let a plugin and a project tool use the core
     through its public API, and that API is exactly `CODE_DEPS_FACE` — such a line stands on
     the face of the core, not inside it, so the boundary has nothing to report. Two things
     keep the exception honest: a site under the base's own `src/clacoto/` floor is the layer

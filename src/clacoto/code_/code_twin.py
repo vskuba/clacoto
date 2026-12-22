@@ -2,7 +2,7 @@
 
 Search: identical bodies named differently, twin functions to merge into one pattern, code duplication by ast shape
 
-The rule — `docs/code_rules.md` §4.2: three places doing the same thing — it is not three
+The rule — `docs/rule/code.md` §4.2: three places doing the same thing — it is not three
 functions but one pattern with a point of difference. The threshold is a named number (the
 rule of three) and does not depend on whether the author "feels it looks similar".
 

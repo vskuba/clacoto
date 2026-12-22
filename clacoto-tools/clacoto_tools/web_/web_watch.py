@@ -47,7 +47,7 @@ def web_watch(src, watch, steps=(), *, login=None, init=None, chrome='',
         (display/visibility over the ancestors, height), `why` — the culprit when the fact
         is missing for the attribute: the rule that overrode `hidden` is named right there.
 
-    ⚠ The answer's keys — in Latin (the rule `code_rules.md`, §1.2), including the nested
+    ⚠ The answer's keys — in Latin (the rule `rule/code.md`, §1.2), including the nested
     JS: before the translation they were Russian, and code that read the Russian keys is
     obliged to move to the Latin ones.
     """

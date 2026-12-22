@@ -20,7 +20,7 @@ policy. We took the **rich** variant and split it in two.
 | | Where | Why |
 |---|---|---|
 | permission checking, the rules about people, the `/api/users` points | the layer | they are the same for everyone |
-| **what permissions exist** (`workflow:view`, `profile:edit`) | the project | domain knowledge, `tool_rules.md` §1 |
+| **what permissions exist** (`workflow:view`, `profile:edit`) | the project | domain knowledge, `rule/llm_tool.md` §1 |
 | **what goes into a role** | the project | its business, who gets what |
 | **where the accounts and roles live** | the project | one has a column, another a table |
 
@@ -284,7 +284,7 @@ is not over-caution: without it "no such user" answers noticeably faster than "w
 password", and name enumeration becomes possible without a single password guess.
 
 ⚠ The `/auth` name is fixed: it is looked at by the session liveness probe in the suite
-harness (`clacoto-tools/docs/tests_panel.md`) and by the panel client for one-off checks.
+harness (`clacoto-tools/docs/tool/tests_panel.md`) and by the panel client for one-off checks.
 
 ⚠ A project that writes the sign-in into its own event feed gets the `on_login`
 argument — the skeleton does not know about feeds.

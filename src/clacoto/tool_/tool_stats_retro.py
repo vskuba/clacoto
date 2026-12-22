@@ -32,7 +32,7 @@ full namespaced identity of an existing tool and its `cct` call, or — for a ne
 source card's proposal that passed the naming rules, else a deterministic derivation from the
 same evidence; the row says who chose it. Gate friction (the `gate.decision` denies plus the
 extensions' gate blocks), time sinks and suggestions ride as secondary blocks. Data + widget
-specs only; the page is the renderer's (`docs/ecosystem.md`).
+specs only; the page is the renderer's (`docs/guide/ecosystem.md`).
 
     PYTHONPATH=src:. python -m clacoto.tool_.tool_stats_retro [days] [project]
 """
@@ -72,7 +72,7 @@ TOOL_STATS_RETRO_GENERIC_WORDS = frozenset(
 # scope rule reads them as shared/none evidence, never as a project to name in a chip.
 TOOL_STATS_RETRO_BUCKET_LABELS = frozenset(
     (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_OTHER_BUCKET, '(unknown)'))
-# The canonical tool name (docs/project_tools.md, checked by code_lint): the folder's object
+# The canonical tool name (docs/guide/project_tools.md, checked by code_lint): the folder's object
 # word followed by the matter words — `code_debt_scan` under `code_/`. A proposed name that
 # misses this shape is not a name; the base derives one instead.
 TOOL_STATS_RETRO_NAME_RE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$')
@@ -548,7 +548,7 @@ def _retro_record_signals(records: list) -> list:
 
     Search: retro records to usage signals mapping, stats retro join seams signal schema
 
-    The generic mapping of the shape `docs/ecosystem.md` §3.5 documents — gap entries may carry
+    The generic mapping of the shape `docs/guide/ecosystem.md` §3.5 documents — gap entries may carry
     the card's `proposed` name, which rides through to the report. Records from a store the
     `usage_signals` providers also read arrive twice by nature; `_join_signals` folds them.
     """
@@ -954,7 +954,7 @@ def _retro_call(ns: str, name: str) -> str:
 def _retro_valid_proposal(prop: dict, root: str = '') -> dict | None:
     """The source card's proposed name, validated; None — the base derives one instead.
 
-    The canonical shape `<topic>_<matter>` (code_lint's rule, docs/project_tools.md); the
+    The canonical shape `<topic>_<matter>` (code_lint's rule, docs/guide/project_tools.md); the
     namespace, when the card named one, agrees with the name's topic word; and the name belongs
     to no tool the floors already carry — a proposal that names an existing tool is not a name
     for a NEW one.

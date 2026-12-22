@@ -548,7 +548,7 @@ def test_text_lists_steps_votes_weak_and_move():
     result = {'steps': [
         {'text': 'a report | plain words', 'variants': ['a report', 'plain words'], 'seen': 2,
          'found': [_rec('text_humanize'),
-                   _rec('text_humanize', where='clacoto-tools/docs/text_humanize.md', kind='topic')],
+                   _rec('text_humanize', where='clacoto-tools/docs/tool/text_humanize.md', kind='topic')],
          'weak': False, 'moved': False},
         {'text': 'as a PDF', 'variants': ['as a PDF'], 'seen': 1,
          'found': [_rec('pdf_report_build', coverage=0.2)], 'weak': True, 'moved': True},
@@ -557,7 +557,7 @@ def test_text_lists_steps_votes_weak_and_move():
     text = tool_find_steps_text(result)
 
     assert 'Chain of 3 steps:' in text
-    assert '→ text_humanize' in text and 'more: clacoto-tools/docs/text_humanize.md' in text
+    assert '→ text_humanize' in text and 'more: clacoto-tools/docs/tool/text_humanize.md' in text
     assert 'in 2/2 wordings' in text
     assert '↺ by affinity with neighbouring steps' in text
     assert '? (100%)' in text

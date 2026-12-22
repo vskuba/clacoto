@@ -8,7 +8,7 @@ context a miss is useless: "send a callback again" says nothing about what the h
 Here each such step gets its own line in `~/.cache/tool_usage/missing.jsonl` with the project and
 the last human remark before the search; `tool_missing_report` collapses the lines into a
 repetition table — what is searched again and again is the candidate for a tool
-(`docs/retrospective.md`, §3.2–3.3). The reader also ignores old whole-query rows that glued a
+(`docs/guide/retrospective.md`, §3.2–3.3). The reader also ignores old whole-query rows that glued a
 chain's steps into one string (no chain identity, step equal to query and to a multi-step chain's
 query or joined steps in the same session, when that phrase is not itself a step); the registry
 itself is never rewritten.

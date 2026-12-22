@@ -88,7 +88,7 @@ The module closes the difference between harnesses itself — a gate does not kn
 - **around the hook the file system is tighter than the working one**: under a sandbox the home directory
   is given to the hook's process read-only, and `/tmp` is own per call; only the working directory
   truly writes. The gates' memory is taken from there through `claude_hook_gate_spot` —
-  it looks for a writable place (`claude_hook_gate.md`, §2).
+  it looks for a writable place (`tool/claude_hook_gate.md`, §2).
 - **under a bridge a gate's answer may come instead of the edit's result**: the gate holds
   (`exit 2`) — its stderr becomes the tool's content, and the real error of the editing itself
   under it is not visible. An edit after which only the gate's text came
@@ -96,7 +96,7 @@ The module closes the difference between harnesses itself — a gate does not kn
 
 ⚠ There is no journal, no `zstd` in the machine, `session_id` not found — an empty list, the gate
 is silent. The silence here is deliberate: a broken gate must let through, not hold
-(`docs/claude/hook/claude_hook_gate.md`).
+(`docs/tool/claude_hook_gate.md`).
 
 ## Rakes
 
@@ -105,7 +105,7 @@ is silent. The silence here is deliberate: a broken gate must let through, not h
    launched in it — but the hook inherits the Claude Code process environment, not the
    command's, so an agent's `CLAUDE_GATE_*_PASS=1 cmd` prefix never arrives there. A gate on
    `Bash` therefore also reads the valve from the command text: a leading `NAME=value` on the
-   segment it woke on (`claude_hook_gate_off(name, command=…)`, `claude_hook_gate.md`)
+   segment it woke on (`claude_hook_gate_off(name, command=…)`, `tool/claude_hook_gate.md`)
 2. **`limit` zero or smaller gives an empty list**, not "all": a negative slice in
    Python would have given the whole tail, and the gate would have parsed megabytes instead of nothing
 3. **An empty tool name is not our case**: that is how unparsed input looks, and the

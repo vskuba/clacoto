@@ -39,7 +39,7 @@ expensive side.
 
 ## 3. The valve, in either of its two forms
 
-Only the valve releases a held run (see `claude_hook_gate.md`):
+Only the valve releases a held run (see `tool/claude_hook_gate.md`):
 
     CLAUDE_GATE_TEST_SANDBOX_PASS=1 in the session environment        # the human's own setting
     CLAUDE_GATE_TEST_SANDBOX_PASS=1 pytest src/                       # the agent's one-pass prefix
@@ -68,5 +68,5 @@ python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test_sandbox_test.py
 
 ## See also
 
-* [`tests_sandbox.md`](../../../clacoto-tools/docs/tests_sandbox.md) — the sandbox itself.
+* [`tool/tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md) — the sandbox itself.
 * `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate module.

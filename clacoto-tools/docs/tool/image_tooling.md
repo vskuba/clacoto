@@ -26,7 +26,7 @@ Two rakes from a live run, both silent:
    slid to 186 instead of 212, because the LUT was built from an invented point.
 2. **Compare shots only within one device and Android version:**
    the panels differ, the same page on a phone and an emulator lies on a
-   frame of a different height (`mobile_emulator.md`, §3).
+   frame of a different height (`tool/adb_emulator.md`, §3).
 
 `image_measure` additionally returns `spread` — the p95−p5 spread of brightness in
 the window: on clean background it is units, a large spread means the window captured
@@ -101,7 +101,7 @@ On text the step is inflated, and one unlucky `at` would declare a seam where
 there is none; `--best` removes the manual choice entirely.
 The coordinates are taken from the same screen shot; if the border is
 a DOM element's edge, `adb_cdp_element_rect` gives the screen rectangles
-(`mobile_control.md`, §8).
+(`tool/adb_control.md`, §8).
 
 ## 6. All four sides of a rectangle: `image_rect_seams`
 

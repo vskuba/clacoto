@@ -2,7 +2,7 @@
 
 Search: outcome draft record hook, capture the search outcome on stop, the memory record check.
 
-The record half of the search memory (design §7, `docs/search_memory.md`): on Stop (and on a new
+The record half of the search memory (design §7, `docs/guide/search_memory.md`): on Stop (and on a new
 user prompt, which closes the open windows) it calls `outcome_draft_refresh` — incremental from a
 per-session watermark, heavy transcript parsing only for the finds not yet closed. It writes drafts
 to the project's local store and never blocks: the entry always returns ``{}``, the capture is

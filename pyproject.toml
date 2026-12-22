@@ -85,7 +85,7 @@ clacoto = [
 # The monorepo: the universal tools live in this repository as the `clacoto-tools/` workspace
 # member — its own distribution, its own version, its own pytest config. The dependency range
 # stays in metadata (the tools are not on PyPI yet); uv resolves the range against the member.
-# pip users install the tools from the same checkout first (docs/clacoto.md, "pip install").
+# pip users install the tools from the same checkout first (docs/guide/clacoto.md, "pip install").
 [tool.uv.workspace]
 members = ["clacoto-tools"]
 

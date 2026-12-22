@@ -34,7 +34,7 @@ def docs_paths_page(base, name: str, folder: str = ''):
 
     Args:
         base: the layer tree root.
-        name: the page path inside a docs folder, e.g. `env_registry.md`.
+        name: the page path inside a docs folder, e.g. `reference/env_registry.md`.
         folder: restrict to one folder (`docs` or `clacoto-tools/docs`); empty — both.
 
     Returns:

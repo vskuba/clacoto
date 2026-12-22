@@ -17,7 +17,7 @@ Everything is returned as a `data:` string, not a file: a snapshot usually trave
 onward over HTTP in the very same answer (including through a proxy that carries JSON as is), and often
 straight into a vision model, which only accepts `data:`-URIs anyway.
 
-⚠ **A one-off page frame by address — not here, but in `web_shot`** (`clacoto-tools/docs/web_shot.md`): it
+⚠ **A one-off page frame by address — not here, but in `web_shot`** (`clacoto-tools/docs/tool/web_shot.md`): it
 raises headless Chrome itself, can serve a local directory, and needs neither a pool
 nor a session. Here you shoot **the live page of an open session** — the one you already
 logged into, where a scenario just stalled; `web_shot` can't, because

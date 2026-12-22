@@ -34,7 +34,7 @@ One format for all errors:
 - **the status code carries meaning**: 400 — bad input, 401 — not authenticated,
   403 — no permission, 404 — no such object, 409 — state conflict, 5xx — our fault
 - 200 with `{"success": false}` — **not an API error**, but an operation result; only places where
-  the caller must continue working answer this way (see `tool_rules.md`)
+  the caller must continue working answer this way (see `rule/llm_tool.md`)
 - the error text is for a human; **do not expose tracebacks, SQL or file paths outward**
 - full diagnostics go to the log, a brief formulation goes into the response
 
@@ -50,7 +50,7 @@ One file — one responsibility, as in the rest of the code:
 Routes that serve **HTML pages** live separately from routes that serve **JSON** — they have
 a different audience, different authorization and different error formats.
 
-Handler function names follow the prefix rule from `code_rules.md`.
+Handler function names follow the prefix rule from `rule/code.md`.
 
 ## 4. Input validation
 
@@ -60,7 +60,7 @@ Handler function names follow the prefix rule from `code_rules.md`.
    the expected extension.
 4. **Everything that goes into a shell** — an argument list, not a string.
 5. **Fields the role has no right to write** — cut them off before the `UPDATE`
-   (see `auth_rules.md`).
+   (see `rule/auth.md`).
 6. **Identifiers from the request** — check they belong to the current user, not just
    that they exist.
 

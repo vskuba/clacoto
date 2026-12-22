@@ -32,7 +32,7 @@ That is all. `cct_setup` makes the project ready by itself, from a bare director
   adds only what is missing and refreshes what is stale.
 
 Then — ordinary work: `cct find "<words>"`, the command list is in
-`docs/project_tools.md`.
+`docs/guide/project_tools.md`.
 
 A colleague cloning the project needs only a recursive clone and the same command —
 the hooks live in the uncommitted `.claude/settings.local.json`, setup creates
@@ -76,7 +76,7 @@ All of this at once is created by one command: `.clacoto/core/src/clacoto/projec
 `cct`, the search class, an example tool with a
 test and the configs, then prints a checklist of what else is left (keys, hooks, reranker);
 idempotent, touches what exists. The device of the entry point,
-its commands and the `.clacoto/tools/` rules — `docs/project_tools.md`; here — what is inside and how
+its commands and the `.clacoto/tools/` rules — `docs/guide/project_tools.md`; here — what is inside and how
 to edit by hand.
 
 ### 2.1 The class
@@ -180,14 +180,14 @@ if __name__ == '__main__':
     raise SystemExit(_main(sys.argv[1:]))
 ```
 
-The naming and layout rules — `docs/tool_pattern.md`, the one shape; `cct code_.code_lint`
+The naming and layout rules — `docs/rule/tool_pattern.md`, the one shape; `cct code_.code_lint`
 checks it. A public function's docstring is the only thing search reads at the function level,
 therefore "Say hello to a person by name" matters more than
 `hello_greet(hello: str) -> str`. Search will find it from its own
 root by itself, without registration; the output will carry the root's label and the launch line.
 
 A `Search: …` line is **required**, at both levels — the module docstring and every public
-function (`docs/english_style.md` §3, `docs/tool_find.md` §"Search") — and a runnable tool keeps
+function (`docs/rule/english_style.md` §3, `docs/tool/tool_find.md` §"Search") — and a runnable tool keeps
 its test next door: `hello__test.py` beside `hello_.py`.
 
 ## 4. Recipes: saved chains of steps
@@ -235,7 +235,7 @@ tool loop and the dashboard's Search page — but the search stays open for a bo
 (`search.choice_link_minutes`, default `15`; `search.choice_link_calls`, default `5`; same
 session, until the next find). A later run of an offered candidate writes `used_after_pick` with
 its rank, overriding the earlier `none_fit`, and `cct usage` counts the search as followed. The
-full protocol and the settings sit in `docs/tool_find.md` §6.5; the universal optional
+full protocol and the settings sit in `docs/tool/tool_find.md` §6.5; the universal optional
 `ai_/ai_llm_rerank.py` client remains for other callers, but nothing in search imports or calls it.
 
 ## 6. Semantic search: the synonym extra pass
@@ -285,7 +285,7 @@ the default):
 | `TOOL_FIND_ROOTS` | extra search roots, `os.pathsep` |
 | `TOOL_FIND_SEMANTIC` | `0` — kills the semantic extra pass (§6) |
 | `TOOL_USAGE_OFF` | `1` — kills the statistics journal (§8) |
-| `CLACOTO_NAME` | the project's name for the journal and captions; empty — the root folder's name (§2, docs/project_tools.md §7) |
+| `CLACOTO_NAME` | the project's name for the journal and captions; empty — the root folder's name (§2, docs/guide/project_tools.md §7) |
 
 `CLACOTO_PYTHON` — not from here: `cct` itself reads it before starting Python,
 from the shell environment, not from `.env` (§2.2).
@@ -405,19 +405,19 @@ wired by a row there, not by a hand-written JSON.
   The valve: `CLAUDE_GATE_STRAY_FILE_PASS=1` — in the session environment, or prefixed on the
   command itself.
 - `claude_hook_gate_code_review.py` — a batch of 3+ code files: check what was touched against
-  `code_rules.md` (does not cancel the edit). The valve: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
+  `rule/code.md` (does not cancel the edit). The valve: `CLAUDE_GATE_CODE_REVIEW_PASS=1`.
 - `claude_hook_recipe_show.py` (`post-bash`) — shows the person recipes found by
   search (from the journal §8, a cursor over sessions).
 - `claude_hook_tool_usage.py` (`post-bash`) — tool launches from agent commands —
   into the journal §8.
 - The session hooks (the `t `/`g `/`l ` prefixes in a message: a session name and session
   goals) graduated with the session machinery — the session extension plugin registers
-  its own (`docs/ecosystem.md`); setup writes none of them.
+  its own (`docs/guide/ecosystem.md`); setup writes none of them.
 
 The gates are only those apt without knowing your project; the rest (recon by
 background subagents, layout acceptance by a frame) — optional plugin groups,
 turned on to taste: any plugin depending on clacoto gets a floor in its own
-`hooks/` and `scripts/` (the extension points — `docs/claude_plugin_ext.md`).
+`hooks/` and `scripts/` (the extension points — `docs/tool/claude_plugin_ext.md`).
 
 **Checking a hook without Claude Code** — feed the hook its stdin JSON by hand
 (the expected result is in the comment):
@@ -451,7 +451,7 @@ echo '{"session_id":"s4","cwd":"<your-project>","tool_name":"Bash","tool_input":
 Substitute your own paths and names. The gates remember what was shown (the memory is in
 `~/.cache/claude_hook_gate_*`): a second call on the same file passes.
 More on the hook's agreement (stdin, exit codes, the transcript) —
-`docs/claude/hook/readme.md` and `claude_hook.md`.
+`docs/reference/claude_hooks.md` and `tool/claude_hook.md`.
 
 ## 10. The project's CLAUDE.md: "search first"
 
@@ -487,7 +487,7 @@ tool_.tool_find "<what you need>"` (or `cct find`). Not found — write your own
   venv moved), user hooks — a python with the layer's dependencies.
 - **No numbered choices appear** — the result may be confident and unambiguous; check
   `search.ambiguous_margin` and `search.choices_k` on Settings → "Search & memory", and that the
-  `PostToolUse` Bash hook is installed (`docs/tool_find.md`, §6.5). The link window knobs are
+  `PostToolUse` Bash hook is installed (`docs/tool/tool_find.md`, §6.5). The link window knobs are
   `search.choice_link_minutes` and `search.choice_link_calls` in the same group.
 
-How the installed plugin itself is built, updated and released — [`deploy_integrate.md`](deploy_integrate.md).
+How the installed plugin itself is built, updated and released — [`tool/deploy_integrate.md`](../tool/deploy_integrate.md).

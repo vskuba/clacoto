@@ -2423,7 +2423,7 @@ def _project_tools_short(flat: str, root) -> str:
 def _project_tools_fold_renamed(name: str) -> str:
     """A run name with its renames folded: `project_.project_tools` → `project.project_tools`.
 
-    The packages that lost their trailing underscore (docs/naming_rules.md) keep answering to
+    The packages that lost their trailing underscore (docs/rule/naming.md) keep answering to
     the old short name; the namesake module folds too (`project_.project_` → `project.project`),
     and a module that moved inside its namespace (`ai_.ai_thread` →
     `ai_.framework.ai_framework_dispatch`). The fold is the layout shim's one function; a wheel
@@ -2573,7 +2573,7 @@ _project_files_class_default_register(lambda root: _project_tools_default_find_c
 
 # Deprecated doors of the local scorer: `project_tools_local_find` and its older twin
 # `project_tools_find_local` moved to the tool_ floor as `tool_find_project_local_find` when
-# the core edges were cut (`project` < `tool_`, docs/ecosystem.md §1.1). The names keep answering
+# the core edges were cut (`project` < `tool_`, docs/guide/ecosystem.md §1.1). The names keep answering
 # here for callers outside the layer (a consumer project's clacoto_find imports them); the import
 # stays lazy so `cct list`/run does not pay for the search backend. Both names answer the same
 # object — the alias registry keeps the rows.

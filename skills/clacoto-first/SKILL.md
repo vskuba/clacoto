@@ -66,7 +66,7 @@ topic from `docs/` — read before calling. The import is short, without the lay
 
 ## 4. When there is truly nothing
 
-Only then write your own — per `docs/code_rules.md`: function prefix = the file's namespace,
+Only then write your own — per `docs/rule/code.md`: function prefix = the file's namespace,
 privates at the bottom, docstring is mandatory. A generally useful tool goes into the layer, not
 into the project — the layer-edit rules are in `.clacoto/core/CLAUDE.md`.
 

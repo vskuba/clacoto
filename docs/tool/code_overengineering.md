@@ -9,7 +9,7 @@
     PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_overengineering a.py b.py     # a batch of files
     PYTHONPATH=.clacoto/core python3 -m clacoto.code_.code_overengineering .clacoto --root .  # where to look for descendants
 
-The exit code — the number of finds (0 — clean). The rule it guards — `code_rules.md` §4.5.
+The exit code — the number of finds (0 — clean). The rule it guards — `rule/code.md` §4.5.
 
 ## 1. Why
 

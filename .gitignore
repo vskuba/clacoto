@@ -22,7 +22,7 @@ dist/
 .clacoto/.env
 
 # The search memory's machine-local half: drafts, counters, evidence, timestamps (the trusted
-# records in .clacoto/memory/ ARE committed; design §6b, docs/search_memory.md).
+# records in .clacoto/memory/ ARE committed; design §6b, docs/guide/search_memory.md).
 .clacoto/memory/local/
 
 # machine-local check profile (absolute venv paths), read by deploy_integrate and dsh-board --kind

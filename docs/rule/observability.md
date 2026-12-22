@@ -101,7 +101,7 @@ properties:
 
 ## 9. Access
 
-Rights are separate per action, not in one piece (see `auth_rules.md`): viewing the
+Rights are separate per action, not in one piece (see `rule/auth.md`): viewing the
 list, viewing details, stopping, rerunning. Viewing details is already a sensitive
 operation: **real user data lies in the trace**, including the contents of requests
 to external services.

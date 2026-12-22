@@ -407,7 +407,7 @@ def _journal_to_tmp(tmp_path, monkeypatch):
     return path
 
 
-# ── implementation details: below the public ones (code_rules.md, §3) ──
+# ── implementation details: below the public ones (rule/code.md, §3) ──
 
 def _choice(name: str) -> dict:
     """The choice a bare fake finding becomes: name, label, tool, empty description and run line."""

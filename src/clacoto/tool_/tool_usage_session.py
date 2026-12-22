@@ -14,7 +14,7 @@ The change also cleans old journal records — the tail counts, not a snapshot a
 
     python3 -m tool_.tool_usage_session <sessionId>    # session summary and overall for 7 days
 
-`tool_usage_session_counts` is part of the frozen plugin-facing surface (`docs/ecosystem.md`
+`tool_usage_session_counts` is part of the frozen plugin-facing surface (`docs/guide/ecosystem.md`
 §4.1): the session extension plugin registers it as the live table's counts provider. The
 live table itself and the panel graduated with the session machinery — the base keeps the
 journal tally only. The reader cutover kept the signature and the return shape: the tail now
@@ -60,7 +60,7 @@ def tool_usage_session_counts(path: str = '') -> dict:
     one of them and the next call counts again. The cached dict is shared — the callers only
     read it.
 
-    Part of the frozen plugin-facing surface (`docs/ecosystem.md` §4.1): the session plugin
+    Part of the frozen plugin-facing surface (`docs/guide/ecosystem.md` §4.1): the session plugin
     registers this function as the live table's counts provider instead of counting on its own.
     The signature and the return shape are unchanged by the reader cutover: the tail is the
     unified journal's 4 MiB across segments plus the legacy fallback within the remaining

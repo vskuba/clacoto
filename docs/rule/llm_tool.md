@@ -9,7 +9,7 @@
 >
 > ⚠ This page is the contract of **DB-registry tools** — functions the scenario engine discovers
 > and calls. The module tools of `src/clacoto/**` and `.clacoto/tools/**` — the synchronous modules
-> run by `cct` / `python -m` — follow the one pattern in `docs/tool_pattern.md`, checked by
+> run by `cct` / `python -m` — follow the one pattern in `docs/rule/tool_pattern.md`, checked by
 > `cct code_.code_lint`; nothing here asks those modules to be async or dict-returning.
 
 ## 1. Where to write: two layers of reusable code
@@ -28,7 +28,7 @@ both are called tools — but they are built differently, and a layer mistake is
 
 Below, "a tool" means the first one — what the LLM sees: the other sections are about
 the contract, the docstring, and the registry and apply only to it. What already lies in the common layer and how to
-handle it — `clacoto.md`.
+handle it — `guide/clacoto.md`.
 
 **Before writing into either layer — list what exists.** An `ls` over the common library's packages
 and the candidates' docstrings are cheaper than a self-made analog: half of the code people
@@ -136,7 +136,7 @@ functions, their signatures, and docstrings, synchronizing into the registry (a 
 The practical consequences:
 
 - the registry is **a derivative of the code**, it is not edited by hand (edits get overwritten)
-- the registry does not get into a seed (see `backup_rules.md`)
+- the registry does not get into a seed (see `rule/backup.md`)
 - a function deleted from the code must **disappear or be marked inactive** at synchronization,
   otherwise the LLM keeps calling something nonexistent
 - synchronization starts at boot and/or manually; after an edit of a tool it must be
@@ -150,7 +150,7 @@ The practical consequences:
 > disappears.
 
 The rule: names shorter than the column's limit and differing at the beginning, not at the end.
-The prefix rule from `code_rules.md` works here too — and it is what gives the distinctness.
+The prefix rule from `rule/code.md` works here too — and it is what gives the distinctness.
 
 ## 6. Coercion of types
 
@@ -203,5 +203,5 @@ the old name will stop working.
 
 An edit of code is thereby reversible, an edit of the database is not, and the database is common to all the deployments.
 Therefore: we put SQL as **a migration** and do not apply it in the course of work — it will arrive
-together with the branch and apply itself at start. The details — `database_rules.md`, the section
+together with the branch and apply itself at start. The details — `rule/database.md`, the section
 "Changing data from a task".

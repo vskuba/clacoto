@@ -11,7 +11,7 @@ The module answers exactly the question "what is the name": a first name and sur
 agreed by gender, from a reference of living Ukrainian names. The phone, the address, and
 the rest it does not touch — the neighboring data stays as it was.
 
-`email_address.md` is built the same way: not "glue a string", but "look like the real
+`tool/email_address.md` is built the same way: not "glue a string", but "look like the real
 thing". The difference is in the price of an error — a list that gives itself away is
 useless entirely.
 
@@ -66,7 +66,7 @@ keeping a second reference of names — and diverging from the first.
 The variety is checked by count: "on two hundred names that many distinct ones came out".
 Such a check needs a repeatable source of randomness, otherwise the test passes sometimes and
 fails sometimes. Passed `random.Random(42)` — got the same set; did not pass — an ordinary
-random one. The rule is shared with `email_` (`email_address.md`, §5).
+random one. The rule is shared with `email_` (`tool/email_address.md`, §5).
 
 ## 6. What is not here
 

@@ -618,7 +618,7 @@ def test_record_cap_default_is_declared_and_the_env_is_registered():
     from clacoto_tools.config_.config_env import CONFIG_ENV_VARS
 
     assert ch.CLACOTO_HOOK_RECORD_CAP_ENV in {one.name for one in CONFIG_ENV_VARS}, \
-        'an env the dispatcher reads must be in the registry, and so in clacoto-tools/docs/env_registry.md'
+        'an env the dispatcher reads must be in the registry, and so in clacoto-tools/docs/reference/env_registry.md'
 
 
 def test_checks_table_is_self_consistent():
@@ -765,7 +765,7 @@ def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_p
     from claude_hook.gate.claude_hook_gate_stray_file import CLAUDE_HOOK_GATE_STRAY_FILE_PASS
 
     monkeypatch.delenv(CLAUDE_HOOK_GATE_STRAY_FILE_PASS, raising=False)
-    # ⚠ Under /var/tmp, not /tmp: the gate exempts /tmp/** by design (docs/hook_pattern.md).
+    # ⚠ Under /var/tmp, not /tmp: the gate exempts /tmp/** by design (docs/rule/hook_pattern.md).
     base = Path(tempfile.mkdtemp(prefix='parity_stray_', dir='/var/tmp'))
     repo = base / 'proj'
     repo.mkdir()

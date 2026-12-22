@@ -3,7 +3,7 @@ The domain declaration: which base packages carry application-domain knowledge.
 
 Search: domain packages declaration, incubation graduation mapping, graduated domain.
 
-The base plugin keeps only the core and the universal tools (`docs/ecosystem.md`). A
+The base plugin keeps only the core and the universal tools (`docs/guide/ecosystem.md`). A
 package that needs application-domain knowledge is marked here as a **domain** package:
 it incubates inside the base and graduates into an extension plugin once the domain has
 enough tools. This module is the one place that names the domains and their packages; the

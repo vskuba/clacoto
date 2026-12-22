@@ -126,7 +126,7 @@ DEPLOY_HOOKS_HANG = 2.0
 # slowdown — the ruler is too loose to be a check.
 DEPLOY_HOOKS_LOOSE = 5.0
 
-# The exit codes a hook may answer with, and the one a block answers with (`claude_hook.md`).
+# The exit codes a hook may answer with, and the one a block answers with (`tool/claude_hook.md`).
 DEPLOY_HOOKS_CODES = (0, 2)
 DEPLOY_HOOKS_BLOCK = 2
 DEPLOY_HOOKS_TRACEBACK = 'Traceback (most recent call last)'
@@ -585,7 +585,7 @@ def _timing_of(rel: str, event: str, budget: float, samples: list, again=None) -
         return _marked([_look(where, f'its card budgets {budget:.0f} ms against a measured median of '
                                      f'{number:.0f} ms — {budget / number:.1f} of it: budget too loose '
                                      'to detect regressions, take it to about twice the measurement '
-                                     '(docs/hook_pattern.md)')])
+                                     '(docs/rule/hook_pattern.md)')])
 
     return []
 

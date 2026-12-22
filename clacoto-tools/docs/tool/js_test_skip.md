@@ -50,7 +50,7 @@ climb into `missing_note`, otherwise an on-duty weekend-gate would redden the ru
 | `js_test_skip_lint(roots, …)` | the verdict: numbers by categories + a list of violations |
 | `js_test_skip_format(report)` | a summary in words, per files |
 | `main()` | CLI: `python3 -m clacoto_tools.js_.js_test_skip <path> … [--json] [--tag] [--fail-on] [--limit]` |
-| `js_mask_text` (`js_mask.md`) | extinguishes strings, comments and regexes, positions intact |
+| `js_mask_text` (`tool/js_mask.md`) | extinguishes strings, comments and regexes, positions intact |
 
 Nesting is counted by brackets, without an AST and without node: a stack of curly braces gives the path
 `describe "…" › before`, and the find knows its line, column and line code.

@@ -20,8 +20,8 @@ submodule. Outside git — the current directory. The resolution is cached per p
 the override is `TOOL_RECIPE_DIR` (the absolute path of the recipes folder itself)
 for tests and special cases.
 
-Stored format — a saved recipe IS a trusted OUTCOME record (`docs/outcome_pattern.md`,
-`docs/search_memory.md`): the pattern `Outcome / Kind / Do / Look / Avoid / Guard` plus the query
+Stored format — a saved recipe IS a trusted OUTCOME record (`docs/rule/outcome_pattern.md`,
+`docs/guide/search_memory.md`): the pattern `Outcome / Kind / Do / Look / Avoid / Guard` plus the query
 match keys, with 2+ Do steps (a recipe is a chain of 2+ tools). It lives in the project's outcome
 store, `<project root>/.clacoto/memory/<intent-id>.json`, written ONLY through `outcome_store`
 (`outcome_store_trusted_save`) — there is no second recipe store and no adapter of our own. The
@@ -185,7 +185,7 @@ def _tool_recipe_write_record(recipe: dict) -> Path:
     Search: recipe write format seam, recipe to trusted outcome write, the recipe writer through outcome store
 
     The format switch the owner held is now flipped: a saved recipe IS a trusted OUTCOME record
-    (`docs/outcome_pattern.md`), written ONLY through `outcome_store` — no adapter of our own, no
+    (`docs/rule/outcome_pattern.md`), written ONLY through `outcome_store` — no adapter of our own, no
     second store. The recipe→record translation is `outcome_store_record_from_recipe` (shared with
     the migrate-read); a recipe needs 2+ Do steps (a chain of 2+ tools). The record is linted
     (`outcome_lint`, the chain project's root and catalog) — a STOP raises and writes nothing. The

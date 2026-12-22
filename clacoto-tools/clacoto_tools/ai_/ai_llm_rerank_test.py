@@ -6,7 +6,7 @@ our rules: sorting by score and the `top_n` ceiling, dropping broken indices,
 silent `None` with the service disabled, a down marker on a network error with
 call skipping inside the TTL and its removal after success, a bearer header only
 with a set key, URL joining with and without a slash. The request format to the server itself
-was separately checked by a live call (see docs/clacoto.md).
+was separately checked by a live call (see docs/guide/clacoto.md).
 """
 import asyncio
 import os

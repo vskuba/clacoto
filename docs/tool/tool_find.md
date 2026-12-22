@@ -118,7 +118,7 @@ only module-level functions are visible; class methods do not get into the inven
 
 Hence a direct consequence: **the quality of search equals the quality of the first lines of
 docstrings**. The first line answers "why to call", not for beauty — it is the corpus itself
-(`code_rules.md`, §7.1). A function without a docstring is invisible to search, whatever it is.
+(`rule/code.md`, §7.1). A function without a docstring is invisible to search, whatever it is.
 
 The `[CLI]` mark is set per function, not by the presence of `__main__` in the file: the module's
 command reaches the function if it is called from the `if __name__ == '__main__'` block (directly
@@ -229,7 +229,7 @@ marker «Ищут словами: …» is still indexed too.
 
 The rank is **weight multiplied by coverage**, not a sum. Otherwise one word that hit the function
 name outweighs three words that hit the topic description: on the query "one-off database query"
-it happened just so — the topic `project_runtime.md` with 95% coverage was pushed under the
+it happened just so — the topic `guide/project_runtime.md` with 95% coverage was pushed under the
 functions with 33%. The ordering key is `weight`; the candidate line prints `confidence`, the
 weight as a percent of a perfect hit for the same query, so "67% third after 64%" still reads as
 a broken sort. The raw weight is printed only under `--verbose`.
@@ -292,7 +292,7 @@ keeps most of the word, while a short token merely sitting inside a longer one (
 Separate such rankers per repository is impossible: there would be one per project, and each
 would glue its answer to the shared one its own way. The mechanics is gathered in the base
 `ToolFindProject` (`src/clacoto/tool_/tool_find_project.py`); one word depends on the heir — where
-its tools lie (the file is fixed: `.clacoto/tools/clacoto_/clacoto_find.py`, docs/project_tools.md §6):
+its tools lie (the file is fixed: `.clacoto/tools/clacoto_/clacoto_find.py`, docs/guide/project_tools.md §6):
 
 ```python
 # .clacoto/tools/clacoto_/clacoto_find.py — the whole project search
@@ -353,7 +353,7 @@ rows = tool_find_bench(FLAT, CHAINS, find=FIND.search)   # own lines, own search
 ⚠⚠ The base appeared **before the second heir by the Owner's decision of 2026-12-02**: this is
 the base of the planned family — every project with its own tools will have its own word search,
 inheriting `ToolFindProject`. The first heir is the search of `acme-service-ai` (the example
-above), then the rest. The reason the abstraction outran `code_rules.md` §4.2 (there the third
+above), then the rest. The reason the abstraction outran `rule/code.md` §4.2 (there the third
 repeat) is duplicated in the module docstring — so that the "extra abstract class" edit does not
 eat it before the first project moves; for the same reason `code_overengineering` shows `single_impl`.
 
@@ -640,7 +640,7 @@ recipes:
 added along the way, when the search erred not because of the description.)
 
 The storage is the project's **search memory**: a saved recipe IS a trusted OUTCOME record
-(`docs/outcome_pattern.md`, `docs/search_memory.md`) in `<project root>/.clacoto/memory/<intent>.json`,
+(`docs/rule/outcome_pattern.md`, `docs/guide/search_memory.md`) in `<project root>/.clacoto/memory/<intent>.json`,
 written ONLY through `outcome_store` — one store for the recipe and its forget mark, no second recipe
 store. The intent id is the stable hash of the task (`outcome_intent_id`), one record per task. The
 trusted record holds the **pattern only** — `Outcome` (the English phrase), `Kind` (`tool`), `Do`
@@ -843,7 +843,7 @@ there is no parsing of someone else's output by regularities at all; the hook re
   first and after. The show is one-shot: after the show the cursor at the time of the last shown
   record; the next call is silent; the exit code is always `0`; its own error — a silent skip.
   The color does not get into the journal. The session table that shows the recipes graduated
-  with the session machinery — `docs/ecosystem.md`.
+  with the session machinery — `docs/guide/ecosystem.md`.
 
 ⚠ Records are written only by the points that print the result to the human: the `tool_recipe_block_show`
 library (it is called from the library and from the CLI) and the `--map` branch — the journal does
@@ -891,7 +891,7 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_missing --backfill   # bring old miss
 ```
 
 Grouping by (project, step text); the table `Times | Project | Query | Sessions | Last time | Context`,
-repeats in front: what is searched again and again is a candidate for a tool (`retrospective.md`, §3).
+repeats in front: what is searched again and again is a candidate for a tool (`guide/retrospective.md`, §3).
 `--backfill` is idempotent: the pair (session, time, step) is already in the registry — skipped;
 the context is taken as the last utterance **before** the time of the record.
 
@@ -917,7 +917,7 @@ Search (§6.1–6.6), misses (§6.7), and launches live in different journals; t
 the layer used in a week" requires all at once. `src/clacoto/tool_/tool_stats.py` gathers
 `usage.jsonl`, `recipes.jsonl`, `missing.jsonl`, and the inventory into one report — markdown to
 the terminal, standalone HTML and PDF; the hook command `/tool-stats` prints it to the human
-without tokens. The device, visibility areas, and pitfalls — `tool_report.md`.
+without tokens. The device, visibility areas, and pitfalls — `tool/tool_report.md`.
 
 ## 7. Boundaries
 
@@ -941,10 +941,10 @@ without tokens. The device, visibility areas, and pitfalls — `tool_report.md`.
 ## Pitfalls
 
 1. **A function without a docstring is found by nothing** — neither by this search, nor by `grep`
-   by meaning. An empty docstring of a public function is caught by the auto-check from `code_rules.md`.
+   by meaning. An empty docstring of a public function is caught by the auto-check from `rule/code.md`.
 2. **A first line of the form "Returns X"** — words by which they do not search. The function is
    formally described and practically invisible.
-3. **`tool_` is not a branch of the project's tools.** `<root>/tool/**` from `tool_rules.md` — the
+3. **`tool_` is not a branch of the project's tools.** `<root>/tool/**` from `rule/llm_tool.md` — the
    auto-discoverable tools that the LLM sees and that know the tables of the project. Here it is
    an ordinary namespace of the shared layer, and it knows nothing about the project.
 4. **The words of examples in docstrings — also corpus.** An example query written into a function's

@@ -7,10 +7,10 @@
 >
 > ⚠️ **The key word is "live".** A question to a page that does not exist yet (take a frame by
 > URL, ask a fresh page for its `getBoundingClientRect`) is solved cheaper and without
-> sessions: `web_shot.md`. Come here for a page you have already logged into and keep
+> sessions: `tool/web_shot.md`. Come here for a page you have already logged into and keep
 > open.
 
-The service's layout — `browser_control.md`, scenario steps — `browser_scenario.md`.
+The service's layout — `tool/browser_control.md`, scenario steps — `tool/browser_scenario.md`.
 The modules here **get by without FastAPI**: they are called from a scenario, from a script, and from a
 foreign process. The HTTP handles over them are assembled separately, in one file.
 
@@ -144,7 +144,7 @@ file rights — owner only, the directory — next to the secrets, such a file i
 given outward — neither by an API response nor into a journal. The handle returning the `Cookie` header lives
 behind a token and is meant for its own code.
 
-**After that the login lives without a browser already** — this is `http_heartbeat.md`'s job: a shared
+**After that the login lives without a browser already** — this is `tool/http_heartbeat.md`'s job: a shared
 client, cookie per request, a hit on a timer. The cookie selection there is its own and deliberately softer (by
 second-level domain, without path and expiry): a site sets cookies sometimes on `site.com`, sometimes on
 `www.site.com`, and the browser's strict rules would leave the heartbeat without the needed one. Two

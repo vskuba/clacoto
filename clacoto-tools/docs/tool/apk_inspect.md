@@ -6,7 +6,7 @@
 > the questions "which resource sets what" and "what does this vector draw" with `aapt2`
 > calls from the machine: `apk_entries`, `apk_dump`, `apk_xml`, `apk_pathdata`, `apk_extract`.
 > The tool is `clacoto_tools/apk_` (module `apk_`), CLI: `python3 -m clacoto_tools.apk_.apk_`.
-> Pulling an APK off a device is `adb_app_pull_apk` (`mobile_control.md`, § 4).
+> Pulling an APK off a device is `adb_app_pull_apk` (`tool/adb_control.md`, § 4).
 
 ## 1. Archive entries and the resource table
 
@@ -42,7 +42,7 @@ layout name and a drawable name one cannot choose, and there is no point in gues
 `{'tag', 'attrs'}` for elements with `pathData` (attribute names without the `android:` prefix).
 This is how one compares a cloned icon's shape with the original — numbers
 against numbers, without rasters and eyes: `fillColor` and the contours are visible directly, and
-`image_svg_render` (`image_svg.md`) makes a raster for measurement from the same numbers.
+`image_svg_render` (`tool/image_svg.md`) makes a raster for measurement from the same numbers.
 
 ## 4. Extracting files: `apk_extract`
 

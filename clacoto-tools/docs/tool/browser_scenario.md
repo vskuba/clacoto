@@ -5,8 +5,8 @@
 > element, the wait is set explicitly, every step has its own timeout. A scenario that
 > worked by accident is worse than a fallen one.
 
-The service's layout — `browser_control.md`, questions about a live page —
-`browser_page.md`. The steps schema lives in the common layer and **pulls in neither Playwright nor a database**:
+The service's layout — `tool/browser_control.md`, questions about a live page —
+`tool/browser_page.md`. The steps schema lives in the common layer and **pulls in neither Playwright nor a database**:
 it is read by both sides — the one that performs the steps, and the one that stores them and checks them at
 save time. Two copies of one schema would diverge at the first edit.
 
@@ -139,7 +139,7 @@ slow one it does not wait — and it falls a day after the scenario was checked.
 | network went quiet | network idle wait | rendering is continuous (animation, timer), DOM quiet will never come |
 | text appeared | `wait_text` | it is known what we wait for: "Saved", the logged-in name, a number |
 
-The trick is the same as for measuring a phone screen's quiet (`mobile_steps.md`): they wait not for an event but for
+The trick is the same as for measuring a phone screen's quiet (`tool/adb_step.md`): they wait not for an event but for
 **quiet windows** — so many milliseconds in which nothing happened. The event
 "loading finished" lies, a quiet window does not.
 
@@ -179,7 +179,7 @@ a short quiet after the last resource. The floor after navigation stays
 (`BROWSER_FRAMES_SETTLE_MS`, 700 ms by default) — it covers the gap between the ready state and the first draw.
 
 ⚠ **A still page gives one frame and goes silent.** The stream comes from a CDP screencast
-(§6 of `browser_control.md`), and Chromium sends a JPEG only when the picture changed: a static page — exactly
+(§6 of `tool/browser_control.md`), and Chromium sends a JPEG only when the picture changed: a static page — exactly
 one frame, and then nothing. Therefore "three frames" is not a criterion for a static page: the wait for them
 would go until the timeout. The check is made in both directions — the floor has passed and the document is ready.
 
@@ -187,7 +187,7 @@ would go until the timeout. The check is made in both directions — the floor h
 ✅ waiting for a ready document and quiet after the last resource.
 
 ⚠ The same applies to `browser_capture`: a shot by selector costs a full render, and on a page with
-JS rendering the shot will be taken before the block arrives — `browser_page.md` §2.
+JS rendering the shot will be taken before the block arrives — `tool/browser_page.md` §2.
 
 ## 5. ⚠⚠ `read_text` answers with `value` for a field, not with its `textContent`
 
@@ -374,7 +374,7 @@ Therefore:
 `goto` takes `url`. Without an address the step falls with a clear message: an empty `goto` would open
 a blank page, and the next step would fail with a confusing "element not found".
 
-⚠ The address is taken as it is, without a scheme — the pool adds `https://` itself (§5 of `browser_control.md`).
+⚠ The address is taken as it is, without a scheme — the pool adds `https://` itself (§5 of `tool/browser_control.md`).
 
 ## 22. ⚠ `download` returns a path inside the container
 
@@ -382,7 +382,7 @@ a blank page, and the next step would fail with a confusing "element not found".
 inside the browser process. The answer carries the path — pass it to `upload` or take by `extract`.
 
 ⚠ The file is not accessible from the human's machine: the browser process is a container. If the file is needed
-on the disk — download it separately (`http_heartbeat.md`) or by a `data:`-URI.
+on the disk — download it separately (`tool/http_heartbeat.md`) or by a `data:`-URI.
 
 ## 23. ⚠⚠ The stage split is done by `submit`, not by a number of steps
 

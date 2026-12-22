@@ -122,4 +122,4 @@ python3 -m clacoto_tools.adb_.adb_rec compare /tmp/a.mp4 /tmp/b.mp4 --times 0.3,
    gives a small duration even with a healthy recording, the emulator writes 0.7
    from 2 s — what decides is the pair "how long the process lived + length"). The
    fallback is a series of frames: `python3 -m clacoto_tools.adb_.adb_burst launch PACKAGE` +
-   `timeline` (`mobile_device.md`).
+   `timeline` (`tool/adb_device.md`).

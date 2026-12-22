@@ -10,7 +10,7 @@ rewrites such text with a local model (`ai_local_bin()`) — in the same
 language, in short sentences, without padding, **without changing facts**. It
 is a style edit, not a translation: translating an HTML report is the job of
 `html_translate`, a tool that graduated into an extension plugin
-(`docs/ecosystem.md`).
+(`docs/guide/ecosystem.md`).
 
 The guard is the same as in report translation: the rewrite is not taken on
 word. Text/markdown: code blocks, `inline` code and URLs go into placeholders

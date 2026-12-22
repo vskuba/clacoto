@@ -3,7 +3,7 @@ The graduation report: is a domain ready to leave the base for an extension plug
 
 Search: domain graduation report, ready to extract extension, domain modules functions runs.
 
-A domain incubates inside the base and graduates once it has enough tools (`docs/ecosystem.md`).
+A domain incubates inside the base and graduates once it has enough tools (`docs/guide/ecosystem.md`).
 This report measures each declared domain (`code_domain.CODE_DOMAINS`) against the
 graduation thresholds: its modules and public functions (the inventory), its live runs in
 the usage journal (`cct usage` data), the skills and hooks that travel with it, and its

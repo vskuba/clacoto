@@ -4,14 +4,14 @@ page text → fix the numbers → print again, until the numbers agree.
 
 Search: pdf table of contents page numbers, fill toc numbers automatically, find headings in page text.
 
-QA documents used to print by hand in two passes (clacoto-tools/docs/pdf_tooling.md): a 25-line
+QA documents used to print by hand in two passes (clacoto-tools/docs/tool/pdf_tooling.md): a 25-line
 `build.py` script with an "id → heading text" dictionary that was rewritten every
 time an edit moved the layout — and the dictionary went stale in silence after a
 heading changed. Here the input is only HTML: the search text comes from the
 neighboring `<span class="t">` of the same TOC line, no dictionary at all.
 
 The markup contract (the form a QA document's HTML carries; the report builder that
-used to draw it graduated into an extension plugin, `docs/ecosystem.md`):
+used to draw it graduated into an extension plugin, `docs/guide/ecosystem.md`):
 
     <li class="lvl2"><a href="#s-num"><span class="t">1. Coverage in numbers</span></a>
         <span class="dots"></span><span class="pg" data-for="s-num"></span></li>
@@ -26,7 +26,7 @@ line. Pages where more than half the lines matched are declared the TOC and
 excluded from the search; if the contents spans two pages or repeats in the
 appendices, add `skip_pages` (page numbers from 1).
 ⚠ pypdf pulls Cyrillic text "letter by letter with spaces" («С К У Б А»,
-rake 7 in clacoto-tools/docs/pdf_tooling.md), so comparison goes over text without spaces;
+rake 7 in clacoto-tools/docs/tool/pdf_tooling.md), so comparison goes over text without spaces;
 for the same reason the search is blind to wraps: a heading torn over two lines
 is met only if the PDF gives it as one.
 ⚠ The number is the first page after the search starts: a repeated heading in

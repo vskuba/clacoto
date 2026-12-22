@@ -66,13 +66,13 @@ the UI never appears in the DDL file.
 | User content | the database only |
 | Auto-generated (tools registry, sessions, traces) | not exported at all |
 
-More on seed and backups — `backup_rules.md`.
+More on seed and backups — `rule/backup.md`.
 
 ## 3. Adding a table: checklist
 
 1. `DROP TABLE IF EXISTS` in the demolition block **at the right place by FK**
 2. `CREATE TABLE` after the tables it references
-3. Repository/accessor — per `code_rules.md` (prefix = namespace)
+3. Repository/accessor — per `rule/code.md` (prefix = namespace)
 4. If the table holds manual data — add it to the seed-table list
 5. Reset the local DB and a full run from scratch — the check that the FK order is not broken
 
@@ -117,7 +117,7 @@ Rules for working with the prod database:
 3. **Data got into a migration** — at the next reset they "resurrect" and conflict with
    what the person already fixed in the UI
 4. **`UNIQUE` does not catch duplicates when the column has `NULL`** — SQL counts `NULL` as unequal to
-   `NULL`; scoped records need a manual upsert (see `env_config_rules.md`)
+   `NULL`; scoped records need a manual upsert (see `rule/env_config.md`)
 5. **The default client encoding** — "corrupted" data that is actually intact
 
 ## Changing data from a task: put the SQL in, do not apply it

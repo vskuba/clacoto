@@ -381,7 +381,7 @@ def tool_find_main(argv: list[str] | None = None) -> None:
     ap.add_argument('--note', action='store_true',
                     help='confirm/correct the outcome draft of a query: '
                          '`--note "<query>" "<Field>: ..."` (a bare text is Outcome:, "skip" dismisses); '
-                         'writes the trusted search-memory record (docs/search_memory.md)')
+                         'writes the trusted search-memory record (docs/guide/search_memory.md)')
     from clacoto.tool_.tool_find_steps import (tool_find_steps_cli_prepare,
                                              tool_find_steps_cli_items,
                                              tool_find_steps_agent)

@@ -59,7 +59,7 @@ def test_page_home_reads_ownership_from_both_indexes(tmp_path):
     (core / 'readme.md').write_text('| File | Contents |\n|---|---|\n| `core_rule.md` | Rule |\n', encoding='utf-8')
     (tools / 'readme.md').write_text(
         '| package | purpose | docs |\n|---|---|---|\n'
-        '| [`browser`](../clacoto_tools/browser/) | browser | [`browser_control.md`](browser_control.md) |\n',
+        '| [`browser`](../clacoto_tools/browser/) | browser | [`tool/browser_control.md`](browser_control.md) |\n',
         encoding='utf-8')
     assert dp.docs_paths_page_home(tmp_path, 'browser_control') == 'clacoto-tools/docs'
     assert dp.docs_paths_page_home(tmp_path, 'core_rule') == 'docs'

@@ -1495,11 +1495,11 @@ def _docs_layer(root):
     }), encoding='utf-8')
     # the prose docs state the tree's own package count, so the docs check stays clean
     count = db.docs_about_package_count(root)
-    (root / 'docs').mkdir(parents=True, exist_ok=True)
+    (root / 'docs' / 'guide').mkdir(parents=True, exist_ok=True)
     (root / 'README.md').write_text(
         f'# Layer\n\n├── src/clacoto/  the single importable package: the {count} packages flat under it\n',
         encoding='utf-8')
-    (root / 'docs' / 'clacoto.md').write_text(
+    (root / 'docs' / 'guide' / 'clacoto.md').write_text(
         f'| site-packages/clacoto/ | the single importable package: the {count} packages flat under it |\n',
         encoding='utf-8')
 
@@ -1577,6 +1577,6 @@ def _env_tree(root, page):
     module = root / 'clacoto-tools' / 'clacoto_tools' / 'config_' / 'config_env.py'
     module.parent.mkdir(parents=True)
     module.write_text('', encoding='utf-8')
-    spot = root / 'clacoto-tools' / 'docs' / 'env_registry.md'
+    spot = root / 'clacoto-tools' / 'docs' / 'reference' / 'env_registry.md'
     spot.parent.mkdir(parents=True)
     spot.write_text(page, encoding='utf-8')

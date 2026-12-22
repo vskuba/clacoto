@@ -42,7 +42,7 @@ same place of code is reduced to one kind:
 The question for which the counter is started sounds like "why is this query sometimes
 slow". The answer is the arguments of the run that was the slow one; the arguments of the
 last run have no bearing on it. Secrets are cut out of them (`mysql_log_args`) — the rules
-are shared with the query journal, see `docs/observability_rules.md`, §10.
+are shared with the query journal, see `docs/rule/observability.md`, §10.
 """
 
 import hashlib

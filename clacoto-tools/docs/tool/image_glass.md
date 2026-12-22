@@ -5,7 +5,7 @@
 > the rounding — zero alpha, inside — a fill with alpha, along the contour — a dark
 > rim; `image_glass_bake` lays glyphs from the dump on top and saves a
 > lossless webp. The fill color is taken not by eye but by the glass contract from
-> `image_tone.md`.
+> `tool/image_tone.md`.
 
 ## 1. Interface
 
@@ -39,7 +39,7 @@ surroundings, on the dark one blacker, and the eye sees a square. The right answ
 alpha, and the WebView itself blends the wallpaper in.
 
 The color and alpha are not fitted by eye — they are decided by the glass from the tone contract
-(`image_tone.md`, § "in one line"): measure the original's live delta
+(`tool/image_tone.md`, § "in one line"): measure the original's live delta
 `image_tone_row_delta`, decide with `image_tone_glass_solve(bg, delta,
 alpha)` — it returns the fill; after assembly verify with a live shot of the clone
 `image_tone_glass_verify`. The alpha is taken the one that holds the glyphs' shape: the

@@ -8,7 +8,7 @@
 > crops — by a montage (`image_frames_grid`).
 > The tool is `clacoto_tools/image_` (module `image_frames`), CLI:
 > `python3 -m clacoto_tools.image_.image_frames`. Driving the phone itself —
-> `mobile_control.md`, a frame series with timestamps — `mobile_device.md`
+> `tool/adb_control.md`, a frame series with timestamps — `tool/adb_device.md`
 > (`adb_burst`).
 
 ## 1. Scroll delta: high-pass, because the background is pinned to the screen
@@ -50,7 +50,7 @@ of the next frame are appended.
 
 `image_frames_drift(a, b, bands)` returns per band a **signed**
 mean channel displacement (b − a), the mean |Δ| and the maximum. This is not a verdict
-"the tone matched" (`image_diff_zones` from `image_tooling.md`) — this is direction and
+"the tone matched" (`image_diff_zones` from `tool/image_tooling.md`) — this is direction and
 magnitude: "the background goes blue, the card stands still".
 
 - **Check a live background with two frames without a reload.** A shot through
@@ -101,7 +101,7 @@ with its own multiplier — take the same share of the subject in `box`, and the
 compares the subject, not the resolution. Given together with `scale` — overrides it.
 
 ⚠ Cyrillic captions require a font in the system (`image_font`, see
-`image_tooling.md`). In a thin container it may be absent — there Cyrillic
+`tool/image_tooling.md`). In a thin container it may be absent — there Cyrillic
 turns into squares, while Latin will read.
 
 ## 6. Cycle: within what period the frame returns to the first

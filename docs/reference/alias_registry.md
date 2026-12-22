@@ -15,7 +15,7 @@ sweep, one quiet window of the usage journal — never a calendar alone.
 Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames
 derive from the installed `clacoto_tools.path` by reference (a wheel without it gives no
 path rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names
-in the plugin's repo through the same `DeprecatedAlias` shape (`docs/ecosystem.md`
+in the plugin's repo through the same `DeprecatedAlias` shape (`docs/guide/ecosystem.md`
 §3.7); they are not listed here — this page is the base registry alone, identical with
 or without an extension installed, as the env page is. The registry never migrates a
 caller nor removes an alias by itself — it records, warns at the reader seams, annotates
@@ -53,7 +53,7 @@ precheck `alias`).
 | `mysql_seed_split` | `sql_split_statements` | function | `mysql_/mysql_seed.py:96` | 2026-10-05 | 2027-03-15 | a door: no code caller outside clacoto and no hit for the name in the usage journal (checked 2026-12-19); the removal day re-runs `cct stats` for a quiet window |
 | `project_layer_checkout` | `config_root_layer_checkout` | function | `project/project.py:76` | 2026-12-16 | 2027-01-15 | no reader anywhere (scan of the six repos and the siblings, 2026-12-19) |
 | `project_layer_up` | `config_root_layer_up` | function | `project/project.py:75` | 2026-12-16 | 2027-01-15 | no reader anywhere (scan of the six repos and the siblings, 2026-12-19) |
-| `project_main_root` | `config_root_main_root` | function | `project/project.py:74` | 2026-12-16 | 2027-01-15 | no code reader — only three docs name it (clacoto.md, project_runtime.md, clacoto-tools/docs/uvicorn_dev.md); re-point them with the cut |
+| `project_main_root` | `config_root_main_root` | function | `project/project.py:74` | 2026-12-16 | 2027-01-15 | no code reader — only three docs name it (clacoto.md, project_runtime.md, clacoto-tools/docs/tool/uvicorn_dev.md); re-point them with the cut |
 | `project_root` | `config_root_project_root` | function | `project/project.py:73` | 2026-12-16 | 2027-06-15 | the layer's own primary name today: 13 files import it from project.project, and eight consumer repos name it; the rebind goes with the address folds, once the layer and the pinned copies import config_root_project_root |
 | `project_tools_find_local` | `tool_find_project_local_find` | function | `project/project_tools.py:2422` | 2026-12-15 | 2027-01-15 | no callers in repo; kept for older pinned consumer copies |
 | `project_tools_local_find` | `tool_find_project_local_find` | function | `project/project_tools.py:2422` | 2026-12-18 | 2027-06-15 | the local scorer moved to the tool_ floor (project < tool_); a consumer project's clacoto_find.py imports the old name — the lazy door answers it until that project re-points |
@@ -65,7 +65,7 @@ precheck `alias`).
 | `tool_recipe_dir` | `tool_recipe_store_dir` | function | `tool_/recipe/tool_recipe_store.py:315` | 2026-12-17 | 2027-03-15 | the legacy recipes folder resolver; no code reader is left in the six repos or the siblings (2026-12-19), external code may still import it |
 | `tool_recipe_load` | `tool_recipe_store_load` | function | `tool_/recipe/tool_recipe_store.py:313` | 2026-12-17 | 2027-03-15 | the store reader; the in-tree callers are migrated, external code may still import it — the cut waits for one journal window (90 days) with no hit for the old name |
 | `tool_recipe_save` | `tool_recipe_store_save` | function | `tool_/recipe/tool_recipe_store.py:314` | 2026-12-17 | 2027-03-15 | the store writer; external consumers may still import it — one journal window (90 days) with no hit for the old name is the precondition |
-| `tool_typo_prose` | `text_prose_lines` | function | `tool_/tool_typo.py:117` | 2026-12-16 | 2027-01-15 | a door with root-aiming of its own, not a pure alias; docs/tool_typo.md already re-points to text_prose_lines, so only the test twin is left |
+| `tool_typo_prose` | `text_prose_lines` | function | `tool_/tool_typo.py:117` | 2026-12-16 | 2027-01-15 | a door with root-aiming of its own, not a pure alias; docs/tool/tool_typo.md already re-points to text_prose_lines, so only the test twin is left |
 | `claude_gate_*_seen.json` | `claude_hook_gate_*_seen.json` | hook | `hooks/claude_hook/gate/claude_hook_gate.py:266` | 2026-12-13 | 2027-02-15 | one release read-old-write-new (_seen_legacy). Old-name `*_seen.json` files are still under the hook cache today, so the lift goes once a release has rewritten them — the cost is one re-ask per project |
 | `claude_hook.gate.claude_gate_*` | `claude_hook.gate.claude_hook_gate_*` | hook | `clacoto_tools/path.py:43` | 2026-12-13 | 2027-03-15 | the gates moved once; folded to saturation in statistics — the same journal window retires the fold |
 | `.clacoto/src/` | `.clacoto/tools/` | layout | `config_/config_root.py:130` | 2026-12-12 | 2027-02-15 | CLACOTO_SRC_LEGACY_DIR, the intermediate layout; absent in every checkout on this machine (2026-12-19), the gates keep the read only for an unmigrated tree |

@@ -5,8 +5,8 @@
 > and the notes of the previous session grow stale silently. Before computing
 > coordinates, the passport is taken with commands from section 1; this file is
 > about **how to get the facts and how not to misuse them**. What to look with
-> (`adb_`, `ai_vision`) — `mobile_device.md`; how to press (`adb_ui`,
-> `adb_input`) — `mobile_control.md`.
+> (`adb_`, `ai_vision`) — `tool/adb_device.md`; how to press (`adb_ui`,
+> `adb_input`) — `tool/adb_control.md`.
 
 ## 1. The passport: take it once per session
 
@@ -14,7 +14,7 @@
 python3 -m clacoto_tools.adb_.adb_ info       # model, Android, resolution, density — at once, from the live device
 ```
 
-Or `adb_device_info()` from code (`mobile_device.md`). Without clacoto — bare
+Or `adb_device_info()` from code (`tool/adb_device.md`). Without clacoto — bare
 adb, with the link check there too (`adb devices -l`): `getprop ro.product.model`,
 `getprop ro.build.version.release`, `wm size`, `wm density`.
 
@@ -48,7 +48,7 @@ original frame and the resulting one), not "looks similar by eye". More reliable
 — not to compute at all: `adb_ui_find` gives the tap point by label, and for
 what is not in the tree (an image without a caption) there is a cutout at the
 original pixels — `adb_crop` with the back conversion through `adb_crop_point`
-(`mobile_steps.md`). Pixel measurements (bounds of pills and bars) are made on
+(`tool/adb_step.md`). Pixel measurements (bounds of pills and bars) are made on
 the **file at native resolution** with a library, not on the viewed picture.
 
 ## 3. Input: target, edge, gesture
@@ -81,7 +81,7 @@ the **file at native resolution** with a library, not on the viewed picture.
 `uiautomator`/`adb_ui` sees the tree of WebView apps and native ones — on Flutter
 in a release build the tree is empty, and that is not an adb failure. An empty
 dump with a live screen — a sign to switch to vision (`adb_screen_describe`,
-`vision_llm.md`), not to dig deeper into the dump. The Dart VM Service is not
+`tool/ai_vision.md`), not to dig deeper into the dump. The Dart VM Service is not
 available in release — "enable semantics" from the app's code is not possible.
 
 ## 6. The build toolchain: facts from the machine, habits — into the project
@@ -104,7 +104,7 @@ goes) live in the project documentation; here — only the way to get the facts.
 3. `svc power stayon true` — for the duration of a long job.
 4. Coordinates — only from the dump (`adb_ui`), not from the viewed picture.
 5. After every action — a state comparison (`adb_state_diff`,
-   `mobile_control.md`).
+   `tool/adb_control.md`).
 
 ## Pitfalls
 

@@ -4,7 +4,7 @@ Search: outcome record shape, render the outcome block, lint an outcome record,
 intent id from a normalized query, values to placeholders, outcome fields from a note,
 outcome from a subagent retro block.
 
-A learned outcome and a recipe are ONE format (the OUTCOME pattern, `docs/outcome_pattern.md`):
+A learned outcome and a recipe are ONE format (the OUTCOME pattern, `docs/rule/outcome_pattern.md`):
 `Outcome / Kind / Do / Look / Avoid / Guard`. This module is the record's FACE — the name every
 consumer imports (`outcome.outcome_lint`, `outcome.outcome_from_retro`). The record itself, its
 lint, the per-project store and the draft builder live one floor below in `outcome_base.py`, so

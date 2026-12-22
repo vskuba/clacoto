@@ -35,7 +35,7 @@ From the first session the `cct find` search works from any directory, and the
 "search first" gates are active. The plugin's session-start environment installs both
 distributions of this repository: the core `clacoto` package and the universal
 `clacoto-tools`, built from the workspace member beside it. Details —
-[`docs/plugin.md`](docs/plugin.md).
+[`docs/guide/plugin.md`](docs/guide/plugin.md).
 
 ## Installing the submodule — in every project
 
@@ -50,7 +50,7 @@ Turnkey setup — `.clacoto/core/src/clacoto/project/bin/cct_setup`: it creates
 `.clacoto/` with a `cct` entry point, installs `.clacoto/core/requirements-tools.txt` into the
 project venv (the `clacoto-tools[tools]` extras, resolved from this checkout's member, not from
 an external repository), registers the Claude Code hooks, and shows a checklist of what is left
-(`docs/project_tools.md`, §0). The layer lives in `.clacoto/core/`,
+(`docs/guide/project_tools.md`, §0). The layer lives in `.clacoto/core/`,
 project tools live in `.clacoto/tools/<topic>_/`: nothing else at the project root besides `.clacoto/`.
 
 Check that it is alive (the venv has both distributions installed, built from the checkout):
@@ -64,17 +64,17 @@ descriptions.
 
 ## Where to go next
 
-- [`docs/getting_started.md`](docs/getting_started.md) — the full path: search over your own
+- [`docs/guide/getting_started.md`](docs/guide/getting_started.md) — the full path: search over your own
   modules (`ToolFindProject` + `cct`), your tools side by side, recipes, statistics,
   Claude Code hooks and semantic search.
-- [`docs/plugin.md`](docs/plugin.md) — plugins: `clacoto` (this layer) and the extension
+- [`docs/guide/plugin.md`](docs/guide/plugin.md) — plugins: `clacoto` (this layer) and the extension
    mechanism for plugins that depend on clacoto.
-- [`docs/ecosystem.md`](docs/ecosystem.md) — the base ← extensions architecture: the extension
+- [`docs/guide/ecosystem.md`](docs/guide/ecosystem.md) — the base ← extensions architecture: the extension
    contract (entry-point tool roots, hooks, skills, `usage_signals`), versioning, domain
    incubation/graduation and the mechanical guards (`cct code_deps --domains`).
-- [`docs/project_tools.md`](docs/project_tools.md) — the mechanics of the `cct` entry point:
+- [`docs/guide/project_tools.md`](docs/guide/project_tools.md) — the mechanics of the `cct` entry point:
   the `clacoto.project.project_tools` dispatcher, `init`, the `.clacoto/tools/<ns>_/` layout.
-- [`docs/tool_find.md`](docs/tool_find.md) — how the search itself works: roots, layers, labels.
+- [`docs/tool/tool_find.md`](docs/tool/tool_find.md) — how the search itself works: roots, layers, labels.
 - <https://vskuba.github.io/clacoto-slides/> — slides and a post about the layer (a separate slides repository).
 - [`docs/readme.md`](docs/readme.md) — table of contents of all documentation.
 - [`CLAUDE.md`](CLAUDE.md) — rules for those who edit the layer itself.
@@ -135,7 +135,7 @@ in `[tool.uv.sources]`, so `uv sync --extra tools` builds the universal side fro
 The requirements files stay beside the base so a project's docker can still install them by path.
 
 **Environments, versions, landing and releases** are described in one place:
-[docs/deploy_integrate.md](docs/deploy_integrate.md).
+[docs/tool/deploy_integrate.md](docs/tool/deploy_integrate.md).
 
 ## Layer extension plugins
 
@@ -143,7 +143,7 @@ Any Claude Code plugin extends this layer: if its manifest `.claude-plugin/plugi
 lists a dependency on `clacoto`, the `hooks/` and `scripts/` directories of the installation become
 plugin layers (the former `harness/` is still accepted for one more release) —
 session extension points (`claude_session_ext_*`) and hook extension points (`claude_hook_ext_*`)
-go there; the mechanism is described in [`docs/claude_plugin_ext.md`](docs/claude_plugin_ext.md). A layer is put on the path only
+go there; the mechanism is described in [`docs/tool/claude_plugin_ext.md`](docs/tool/claude_plugin_ext.md). A layer is put on the path only
 by an enabled plugin; the address from a layer is resolved even for a disabled one. An example of such a plugin —
 `clacoto-dsh` (a subagent harness): its own repository, its own marketplace; in this repository
 just a pointer line.
@@ -156,5 +156,5 @@ knowledge of any specific project does not come here. Universal tool changes bel
 the tree — a landing bumps and tags only the packages it touched. Rules — `CLAUDE.md` and
 `docs/`; the suite: `pytest -q -n 8` — a bare suite run lands in the test sandbox and is planned
 by `tests_budget`: the change's own tests by default, the whole suite under a machine-wide slot
-(`CLACOTO_TESTS_FULL=1` forces it; `--full` on the wrapper CLI, see `clacoto-tools/docs/tests_sandbox.md`);
+(`CLACOTO_TESTS_FULL=1` forces it; `--full` on the wrapper CLI, see `clacoto-tools/docs/tool/tests_sandbox.md`);
 in a project — via `clacoto.project.project_worktree test`.

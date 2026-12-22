@@ -32,7 +32,7 @@ the standalone checkout pulled the command there: `state` silently answered `git
 `bump` moved the standalone checkout to a detached HEAD, leaving it without a branch. Now,
 without a project that has the pointer, the command refuses in words, and `bump` does not touch a
 checkout standing on a branch; the answer of both commands names the project and the checkout used
-(details — `docs/project_submodule.md`, §4).
+(details — `docs/tool/project_submodule.md`, §4).
 """
 import argparse
 import json
@@ -142,7 +142,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             where `clone` left it. Such a bump returns the old sha with an honest `merged: true`
             — the target was an ancestor of the tip — and it reads like the tool lying. Aim at
             `origin/<branch>` after `fetch`, or call with `from_repo`. Details and the measure —
-            `docs/project_submodule.md`, §3.
+            `docs/tool/project_submodule.md`, §3.
         from_repo: the path of the second checkout to take the line from (the standalone
             checkout for a project, and the other way round).
         project: the directory of the project whose pointer is moved; by default the project from
@@ -175,7 +175,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
     the standalone checkout of the layer; the bump moved **that one** to a detached HEAD, the
     checkout was left without a branch, and merging into it would have to be done by hand. Now a
     checkout tied to a branch means a refusal; a bump moves only detached submodule checkouts,
-    which have no branch anyway (`docs/project_submodule.md`, §4).
+    which have no branch anyway (`docs/tool/project_submodule.md`, §4).
     """
     root, sub = _target(project)
     branch = config_root_git(sub, 'symbolic-ref', '-q', '--short', 'HEAD')

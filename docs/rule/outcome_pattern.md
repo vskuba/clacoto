@@ -4,7 +4,7 @@
 > The record is English, values are `<snake_case>` placeholders, and a trusted record stores the
 > pattern only — no timestamps, sessions or counters.
 
-The search memory (`search_memory.md`) stores what actually solved a task after a `cct find`.
+The search memory (`guide/search_memory.md`) stores what actually solved a task after a `cct find`.
 A learned outcome and a stored recipe are ONE format — this pattern. The record lives in
 `tool_/outcome/outcome.py` (`OutcomeRecord`), its text block is `outcome_render`, its validator is
 `outcome_lint` (STOP/LOOK levels, the same discipline as `code_lint`).
@@ -87,7 +87,7 @@ The intent id is a stable hash of the query normalized by `tool_find`'s own toke
 (`outcome_intent_id`): "Resend callbacks" and "resend callback" are one intent.
 
 The local half also carries the M5 machine marks: `redundant` (the used tool now ranks confident for the
-record's queries by itself, so the learned entry fades — `search_memory.md` §9) and `relearn` (a Do tool
+record's queries by itself, so the learned entry fades — `guide/search_memory.md` §9) and `relearn` (a Do tool
 went stale). An `Avoid` line that names a tool keys it as `<module> — <why>` (`outcome_avoid_tool` parses
 the token before the dash); that tool earns a small bounded ranking penalty for the intent, never a hide.
 

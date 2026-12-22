@@ -13,7 +13,7 @@
 ⚠️ **The boundary with `browser_`.** Here each call has **its own clean page**: a Chrome
 is raised, shots, goes out. As soon as a task demands that a page live longer
 than a query — a login by a form and work under it, waiting for a message in a chat, a DOM observer,
-a scenario by steps — that is `browser_control.md`: there session-contexts live for weeks. And
+a scenario by steps — that is `tool/browser_control.md`: there session-contexts live for weeks. And
 the reverse: to raise a service's session for one frame is dearer than the frame itself.
 
 ## 1. A serving, not a `file://`
@@ -64,7 +64,7 @@ python3 -m clacoto_tools.web_.web_shot www/documents.html --out /tmp/menu.png --
 
 A typical cycle of checking a laid-out state: a shot → `image_scan runs` along
 a column of the center → to compare the boundaries with a phone (frames are reconciled with a correction for
-a status bar, see `image_tooling.md` / `mobile_hardware.md`).
+a status bar, see `tool/image_tooling.md` / `tool/adb_hardware.md`).
 
 ## 4. A pixel into a pixel
 

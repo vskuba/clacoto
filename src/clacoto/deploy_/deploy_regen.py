@@ -46,8 +46,8 @@ from clacoto_tools.git_.git_command import git_command_ask
 # The whole generated pages and the module whose `--docs` prints them: the page is generated
 # from the RUNNING code's registry, so the generator must run on the worktree's own code.
 DEPLOY_REGEN_PAGES = (
-    (f'{CLACOTO_TOOLS_DOCS_DIR}/env_registry.md', 'clacoto_tools.config_.config_env'),
-    (f'{CLACOTO_DOCS_DIR}/alias_registry.md', 'clacoto.clacoto.clacoto_alias'),
+    (f'{CLACOTO_TOOLS_DOCS_DIR}/reference/env_registry.md', 'clacoto_tools.config_.config_env'),
+    (f'{CLACOTO_DOCS_DIR}/reference/alias_registry.md', 'clacoto.clacoto.clacoto_alias'),
 )
 
 # One generator run's ceiling, seconds: the renderers walk the tree with ast and os only,

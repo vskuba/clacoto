@@ -9,7 +9,7 @@ drop, the src-layout move) and keeps the old names working for consumers — but
 *what was renamed, where the old name still lives, and when it may go* sprawled across comments,
 `TRANSITION` markers and stale docs. This module is the one place that knowledge lives, on the
 `clacoto_hook` / `config_env` precedent: a tuple of `DeprecatedAlias` records, readers that answer
-from it, a generated docs page (`docs/alias_registry.md`), and gates that hold the tree to it.
+from it, a generated docs page (`docs/reference/alias_registry.md`), and gates that hold the tree to it.
 
 ## What is registered here, and what only by reference
 
@@ -33,7 +33,7 @@ from it, a generated docs page (`docs/alias_registry.md`), and gates that hold t
   readers, page and wall here answer for base rows only — the precheck resolves every row's
   `where` against its own tree, so a folded foreign path would stop the base over another
   repository's debt. This is the documented way a plugin-side bridge stops being invisible
-  **without a plugin name in the base** (rules 5/6, `docs/ecosystem.md` §3.7).
+  **without a plugin name in the base** (rules 5/6, `docs/guide/ecosystem.md` §3.7).
 
 ## Every row carries a date
 
@@ -45,7 +45,7 @@ wall that fires when the date passes (`clacoto_alias_expired`, the precheck `ali
 `code_lint` `alias_use` stop) says what to check, not merely that time went by. A row whose date
 passes is either removed or pushed with a reason written into its note; the date is never emptied
 to make a finding go away. A plugin's own rows are held to the same by that plugin's suite
-(`docs/ecosystem.md` §3.7).
+(`docs/guide/ecosystem.md` §3.7).
 
 ## The readers
 
@@ -155,7 +155,7 @@ class DeprecatedAlias(NamedTuple):
     date stands for, so a wall that fires names what to check, not merely that time passed.
 
     A date is expected of every row: `clacoto_alias_test` holds the base rows to one, and a plugin
-    row is held to the same by its own suite (rules 5/6, `docs/ecosystem.md` §3.7). `''` survives in
+    row is held to the same by its own suite (rules 5/6, `docs/guide/ecosystem.md` §3.7). `''` survives in
     the shape only as the allowance for a row whose deadline is genuinely not settled yet; a row of
     this file never uses it.
     """
@@ -181,7 +181,7 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('project_main_root', 'config_root_main_root', 'function',
                     'project/project.py:74', '2026-12-16', '2027-01-15',
                     'no code reader — only three docs name it (clacoto.md, project_runtime.md, '
-                    'clacoto-tools/docs/uvicorn_dev.md); re-point them with the cut'),
+                    'clacoto-tools/docs/tool/uvicorn_dev.md); re-point them with the cut'),
     DeprecatedAlias('project_layer_up', 'config_root_layer_up', 'function',
                     'project/project.py:75', '2026-12-16', '2027-01-15',
                     'no reader anywhere (scan of the six repos and the siblings, 2026-12-19)'),
@@ -203,7 +203,7 @@ CLACOTO_ALIASES = (
                     '(checked 2026-12-19); the removal day re-runs `cct stats` for a quiet window'),
     DeprecatedAlias('tool_typo_prose', 'text_prose_lines', 'function',
                     'tool_/tool_typo.py:117', '2026-12-16', '2027-01-15',
-                    'a door with root-aiming of its own, not a pure alias; docs/tool_typo.md already '
+                    'a door with root-aiming of its own, not a pure alias; docs/tool/tool_typo.md already '
                     're-points to text_prose_lines, so only the test twin is left'),
     # — the recipe store reader/writer (the file-prefix rule: tool_recipe_store_*) —
     DeprecatedAlias('tool_recipe_load', 'tool_recipe_store_load', 'function',
@@ -508,7 +508,7 @@ def clacoto_alias_env_warn(name: str) -> None:
 
 
 def clacoto_alias_page() -> str:
-    """The docs page (`docs/alias_registry.md`), generated from the registry alone.
+    """The docs page (`docs/reference/alias_registry.md`), generated from the registry alone.
 
     Search: generate the alias registry docs page, the deprecated alias markdown table
 
@@ -534,7 +534,7 @@ def clacoto_alias_page() -> str:
         'Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames',
         'derive from the installed `clacoto_tools.path` by reference (a wheel without it gives no',
         'path rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names',
-        'in the plugin\'s repo through the same `DeprecatedAlias` shape (`docs/ecosystem.md`',
+        'in the plugin\'s repo through the same `DeprecatedAlias` shape (`docs/guide/ecosystem.md`',
         '§3.7); they are not listed here — this page is the base registry alone, identical with',
         'or without an extension installed, as the env page is. The registry never migrates a',
         'caller nor removes an alias by itself — it records, warns at the reader seams, annotates',
@@ -558,7 +558,7 @@ def clacoto_alias_page_drift(path) -> list:
     Search: alias registry docs drift check, does the alias docs page match the registry
 
     Args:
-        path: the markdown file to compare (usually `docs/alias_registry.md`).
+        path: the markdown file to compare (usually `docs/reference/alias_registry.md`).
 
     Returns:
         list[dict]: findings (`where`, `what`, `level`); empty — in sync. A missing file is drift.

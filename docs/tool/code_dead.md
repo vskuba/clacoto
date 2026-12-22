@@ -126,6 +126,6 @@ is not a find).
 ## 10. Adjacent
 
 - `code_impact.md` — the reverse question: where does **one** named name occur
-- `tool_find.md` — searching a tool by intention
-- `deploy_integrate.md` § 14 — the gates before a commit and a deploy
-- `code_rules.md` — the rule about searching for a ready one before writing your own
+- `tool/tool_find.md` — searching a tool by intention
+- `tool/deploy_integrate.md` § 14 — the gates before a commit and a deploy
+- `rule/code.md` — the rule about searching for a ready one before writing your own

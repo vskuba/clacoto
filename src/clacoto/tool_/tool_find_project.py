@@ -33,7 +33,7 @@ that picked a shared-layer function the project imports is moved by the base to 
 tool the project actually uses — with the `wraps:` mark (`_wrapped`). The flat list stays with the
 `--flat` flag.
 
-⚠⚠ The class is written ahead of the second heir: `docs/code_rules.md` §4.2 calls for an
+⚠⚠ The class is written ahead of the second heir: `docs/rule/code.md` §4.2 calls for an
 abstraction at the third repeat, and here it is the **base of a planned family** — every project
 with its own tools will have its own word search inheriting this class, and this is the owner
 decision of 2026-12-02. The first heir is the search class of the author's project
@@ -42,7 +42,7 @@ shows `single_impl` on the class: in this repository the base has only a test fa
 does not see the live heirs in other repositories. Deferring the base until the second one arrives
 means leaving every project at its own half of the glue.
 
-Details and a wiring example — `docs/tool_find.md`, the "Project search" section.
+Details and a wiring example — `docs/tool/tool_find.md`, the "Project search" section.
 
 Search: project tool search by words, cct find in a project, search own and layer tools.
 """
@@ -102,7 +102,7 @@ from clacoto.tool_.tool_find_verdict import (tool_find_verdict_choices, tool_fin
 TOOL_FIND_PROJECT_WRAP_PROBE = 15
 
 # The local scorer's knobs (`tool_find_project_local_find`). They lived in `project.project_tools`
-# until the core floors were cut (`project` < `tool_`, docs/ecosystem.md §1.1): the scorer ranks
+# until the core floors were cut (`project` < `tool_`, docs/guide/ecosystem.md §1.1): the scorer ranks
 # the project inventory with the shared layer's query groups, so it stands on this floor, and the
 # project package keeps the old names answering through a lazy door.
 # A word in a module name weighs more than a word in the summary; shorter than three
@@ -161,7 +161,7 @@ class ToolFindProject(ABC):
     projects (`cct find`), so there is nothing for `entry()` to override. Ranking, the header, the
     merge, the fallback, the map and the argument parsing live here — the heir must not have them.
 
-    Method names without the module prefix: rule §1 of `code_rules.md` keeps top-level names, and
+    Method names without the module prefix: rule §1 of `rule/code.md` keeps top-level names, and
     here the context is already named by the class — `ClacotoFind.roots()` from a foreign module
     reads better than `ClacotoFind.clacoto_find_roots()`.
 
@@ -411,7 +411,7 @@ class ToolFindProject(ABC):
         ap.add_argument('--note', action='store_true',
                         help='confirm/correct the outcome draft of a query: '
                              '`--note "<query>" "<Field>: ..."` (a bare text is Outcome:, "skip" dismisses); '
-                             'writes the trusted search-memory record (docs/search_memory.md)')
+                             'writes the trusted search-memory record (docs/guide/search_memory.md)')
         raw = list(argv) if argv is not None else sys.argv[1:]
         ns = ap.parse_args(tool_find_steps_cli_prepare(raw))
 
@@ -799,7 +799,7 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
     Search: search project tools, local index find, module docstring search, find a project tool by intent
 
     ⚠ The scorer used to stand in `project.project_tools` as `project_tools_local_find`; it moved
-    to this floor when the core edges were cut (`project` < `tool_`, docs/ecosystem.md §1.1) —
+    to this floor when the core edges were cut (`project` < `tool_`, docs/guide/ecosystem.md §1.1) —
     it ranks with the shared layer's query groups, so it belongs beside them. The old names keep
     answering from the project package through a lazy door (the alias registry).
 
@@ -842,7 +842,7 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
     if records is None:
         # The project inventory, at call time: the file leaf keeps its top free of the search
         # floor and this floor reads the inventory only when asked to build it (the hub of the
-        # dispatcher is never touched — `project` < `tool_`, docs/ecosystem.md §1.1).
+        # dispatcher is never touched — `project` < `tool_`, docs/guide/ecosystem.md §1.1).
         records = project_files_index(root)
     # The generic concepts of this query: a hit resting on these alone carries no signal and
     # does not surface (the content gate below). Judged once per query, not per record.

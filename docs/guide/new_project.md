@@ -13,7 +13,7 @@
 
 | Layer | Where it comes from |
 |------|----------------|
-| Shared libraries | the `clacoto` submodule — connected, not copied (`clacoto.md`) |
+| Shared libraries | the `clacoto` submodule — connected, not copied (`guide/clacoto.md`) |
 | **The whole panel pages** | **the `dashboard` submodule — connected, not copied** (§1.1) |
 | Universal rules | a symlink to `.clacoto/core/docs` — not copied (§7) |
 | The application skeleton | `main_uvicorn.py` of a neighboring project — edited for your own routers |
@@ -136,7 +136,7 @@ app.include_router(panel_backup_api_router())
 called by name.** Static serving and its version stamp must look at the same
 directories in the same order: if they diverge — the stamp is computed over one
 file and another one is served, and the ES module from `dashboard` gets stuck in
-the tab's cache forever (`panel.md`, §11). Two identical `os.path.join` in two
+the tab's cache forever (`guide/panel.md`, §11). Two identical `os.path.join` in two
 calls keep this on the editor's attention, and such pairs diverge silently.
 
 ⚠ The skeleton routers are handed over **as a function**, not a module variable:
@@ -179,9 +179,9 @@ The mandatory minimum:
 3. **Migrations at startup** — `mysql_migration_up()` in `lifespan`, before the
    routers come up.
 4. **A unified error format** — the `RequestValidationError` handler, so the client
-   gets the same contract (`api_rules.md`).
+   gets the same contract (`rule/api.md`).
 5. **Static and templates** — `StaticFiles` + `Jinja2Templates`, pages are rendered
-   on the server (`frontend_rules.md`).
+   on the server (`rule/frontend.md`).
 
 ⚠️ **We do not serve bare JSON to the browser.** The answer to an unauthorized
 request of a page is a redirect to sign-in, not `{"detail": "Not authenticated"}`:
@@ -217,7 +217,7 @@ go through its reverse proxy: two Caddies on one host would fight over 80/443.
 
 ## 5. Settings
 
-Three layers, the order matters (`env_config_rules.md`):
+Three layers, the order matters (`rule/env_config.md`):
 
 | File | What is in it | In git |
 |------|-----------|-------|
@@ -228,7 +228,7 @@ Three layers, the order matters (`env_config_rules.md`):
 Verified in all three projects: `.gitignore` has `.env`, `.env.local`, `.env.prod`,
 and only `.env.dist` is under version control. Hence the rule: **created a new
 variable — write it into `.env.dist`**, otherwise only whoever digs into the code
-will learn about it. Prod gets its `.env` not from the repository (`deploy_rules.md`).
+will learn about it. Prod gets its `.env` not from the repository (`rule/deploy_blue_green.md`).
 
 The variables every project has:
 
@@ -256,11 +256,11 @@ HUB_TOKEN=          # the token of a service account with narrow rights
 ```
 
 **The service account is narrow.** Not an admin: the neighbor gets a role exactly
-for what it calls (`auth_rules.md`).
+for what it calls (`rule/auth.md`).
 
 ## 6. The database and migrations
 
-- Schema and data — **only by migrations** yoyo (`database_rules.md`), applied at
+- Schema and data — **only by migrations** yoyo (`rule/database.md`), applied at
   application startup.
 - The file name — a timestamp with seconds: `date +%Y%m%d%H%M%S`, then a short
   description. Two files with one stamp yoyo applies in an undefined order.
@@ -273,7 +273,7 @@ for what it calls (`auth_rules.md`).
   so via `information_schema` + `PREPARE`, and `UPDATE` guards itself with an "already
   applied" marker.
 - Data for development — `data/seeds/`, a snapshot separate from the schema
-  (`backup_rules.md`).
+  (`rule/backup.md`).
 
 ## 7. Documentation
 
@@ -294,7 +294,7 @@ index of `docs/` and `docs-common/`. The agent reads it first, so the index is n
 ornament: without it the agent greps around and finds the wrong thing.
 
 It was not always so, and the reason for the move is exactly this: while the folder
-was copied, the copies diverged. Live, `code_rules.md` had drifted between projects
+was copied, the copies diverged. Live, `rule/code.md` had drifted between projects
 by 67 lines — an edit was made in one and not carried over. Now the source is one,
 and an edit arrives with a submodule update.
 
@@ -306,7 +306,7 @@ have no place here.
 ## 8. Deploy
 
 One scheme for all projects: **archive → ssh → image build → raise → check**
-(`deploy_rules.md`). In `deploy.sh` of a neighboring project it is already written —
+(`rule/deploy_blue_green.md`). In `deploy.sh` of a neighboring project it is already written —
 take it from there, the names and addresses change.
 
 What is important not to lose when copying:
@@ -350,7 +350,7 @@ with pages for people, settings, seed, and backups — about an hour.
    a thin `auth.py` (§1.1, §3.1). Storage — only if the schema diverged from the default.
 6. The first migration `<stamp>_initial_schema.sql`: `user`, `user_access_token`,
    `setting`. ⚠⚠ `token` — `VARCHAR(64)`: the value is 43 characters, a narrower
-   column cuts it **silently** (`panel.md`, §3).
+   column cuts it **silently** (`guide/panel.md`, §3).
 7. Connect the panel skeleton and your own page routes (§3.1), not forgetting §3.2.
 8. Raise it and **sign in with your eyes**: `docker compose up -d`, the sign-in
    page, the account from the seed, every skeleton page.
@@ -363,7 +363,7 @@ with pages for people, settings, seed, and backups — about an hour.
    ⚠ The system python is closed for installation (PEP 668), and the project's
    packages are not needed by it.
 10. The suite: `pyproject.toml` with `pythonpath = [".", ".clacoto", ".clacoto/core"]`,
-    `tests/conftest.py` on the shared harness (`clacoto-tools/docs/tests_panel.md`). ⚠⚠ The line order
+    `tests/conftest.py` on the shared harness (`clacoto-tools/docs/tool/tests_panel.md`). ⚠⚠ The line order
     in it is critical — §10.
 11. `CLAUDE.md` and `.claude/docs/`: overview, run, key files, the docs index.
 12. If the project visits a neighbor — create a service account there with a narrow
@@ -471,19 +471,19 @@ network, and seizing its addresses will leave the host without internet.
 
 | Question | File |
 |--------|------|
-| What is already in the shared layer | `clacoto.md` |
-| **The panel skeleton's internals: agreements, seed, restrictions** | **`panel.md`** |
+| What is already in the shared layer | `guide/clacoto.md` |
+| **The panel skeleton's internals: agreements, seed, restrictions** | **`guide/panel.md`** |
 | **What lives in the pages skeleton and under which permissions** | **`dashboard/README.md`** (in the submodule itself) |
-| **The suite harness: clients, guards, cleanup** | **`clacoto-tools/docs/tests_panel.md`** |
-| Where to write: a library or a tool | `tool_rules.md`, §1 |
-| Naming, splitting files | `code_rules.md` |
-| The answer and error contract | `api_rules.md` |
-| Sessions, roles, permissions | `auth_rules.md` |
-| Migrations, DDL, idempotency | `database_rules.md` |
-| Seed versus backup | `backup_rules.md` |
-| The `.env` layers, secrets | `env_config_rules.md` |
-| SSR pages, dependencies locally | `frontend_rules.md` |
-| The deploy order, rollback | `deploy_rules.md` |
-| Clacoto itself: its environment, versions, releases | `deploy_integrate.md` |
-| The test suite and the account | `testing_rules.md` |
-| The format of the documentation itself | `docs_rules.md` |
+| **The suite harness: clients, guards, cleanup** | **`clacoto-tools/docs/tool/tests_panel.md`** |
+| Where to write: a library or a tool | `rule/llm_tool.md`, §1 |
+| Naming, splitting files | `rule/code.md` |
+| The answer and error contract | `rule/api.md` |
+| Sessions, roles, permissions | `rule/auth.md` |
+| Migrations, DDL, idempotency | `rule/database.md` |
+| Seed versus backup | `rule/backup.md` |
+| The `.env` layers, secrets | `rule/env_config.md` |
+| SSR pages, dependencies locally | `rule/frontend.md` |
+| The deploy order, rollback | `rule/deploy_blue_green.md` |
+| Clacoto itself: its environment, versions, releases | `tool/deploy_integrate.md` |
+| The test suite and the account | `rule/testing.md` |
+| The format of the documentation itself | `rule/docs_pattern.md` |

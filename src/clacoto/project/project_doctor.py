@@ -154,7 +154,7 @@ def project_doctor_key(env_reg, env: str, field: str, root: str = '') -> DoctorC
         return True, 'the value is there'
     return DoctorCheck(name=key, run=run, group=env,
                        hint='write the value into the .env.local of the main checkout '
-                            '(docs/env_config_rules.md)')
+                            '(docs/rule/env_config.md)')
 
 
 def project_doctor_host(env_reg, env: str, role: str, port: int = 0,

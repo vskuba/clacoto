@@ -4,7 +4,7 @@ Search: lint debt stats, per rule debt counts over time, lint debt table data,
 debt trend per repo, ratchet trail in the report, lint debt total per day.
 
 One source is the `lint.debt` journal event the deploy precheck writes per run (the ratchet's
-trail, `docs/tool_pattern.md`): a repo name and a `{rule: count}` map of the whole-tree debt.
+trail, `docs/rule/tool_pattern.md`): a repo name and a `{rule: count}` map of the whole-tree debt.
 The counts are a **snapshot**, not a flow — a rule's debt is the latest run's count, never a
 sum over runs. So each day×repo bucket keeps, per rule, the latest count and its timestamp
 (`[count, t]`, overwritten as later runs of the day arrive); the report's table reads the
