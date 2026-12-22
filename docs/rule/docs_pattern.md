@@ -69,22 +69,9 @@ Documentation: pdf_tooling
 """
 ```
 
-- The value is one page name without folder and extension: `docs/tool/pdf_tooling.md` in the
-  `docs/` of the same package.
-- Several tools may name one page. A small tool names the page of its group; a page of its own
-  that only repeats the docstring is not written.
-- The line stands once, in the module docstring. Functions do not repeat it; tests have none.
-
-The tie holds in both directions, and each break is an error:
-
-| Break | What it means |
-|-------|---------------|
-| a tool without `Documentation:` | nobody can tell where it is explained |
-| `Documentation:` names a page that does not exist | the page was renamed, deleted or never written |
-| a page in `tool/` that no tool names | the tool is gone, or its docstring forgot the page |
-
-The field carries the tie, not the file name: one page can serve a group, and renaming a module does
-not force renaming its page.
+A tool without the line, a line naming a missing page and a `tool/` page no tool names are errors.
+How the pair is kept true — fingerprints, syncing, the independent reader — is in
+[docs_tie.md](docs_tie.md).
 
 ## 5. File name
 
@@ -182,17 +169,22 @@ blocks and generated pages are not compared.
 | a missing required section (§ 7) | traces of history: "previously", "no longer" |
 | a broken link, or a `§` that does not exist | a page about code of another repository |
 | a broken tie between a tool and its page (§ 4) | |
-| a command or a tool named in the text that does not exist | |
+| a command in the text whose tool or option does not exist | |
+| the page is not among the first three results for its own `Search:` phrases | |
 | over 300 lines; a duplicate (§ 10) | |
 
 Old pages get no allowance: the check is switched on for a repository once every page there passes,
 and from then on any violation holds the landing. The contents table in `docs/readme.md` is rendered from the page heads and is not edited by hand.
 
+**Exceptions.** A false alarm is silenced in the page itself, with a reason:
+`<!-- docs_lint: allow <rule> — <why> -->`. A sample with invented names is marked the same way,
+`allow command`. Every run prints how many exceptions there are.
+
 A machine cannot see whether a page is clear, true and about one thing. Someone other than the
 author reads every new page for that.
 
 ⚠ **Not built yet:** `docs_lint`, `cct find --docs`, the contents table made from page heads, and
-`docs/` inside the pip package. Until then this page is checked by eye.
+`docs/` inside the pip package.
 
 ## 12. Keeping it true
 

@@ -87,7 +87,7 @@ if __name__ == '__main__':
 * The `Documentation:` line is required **once**, in the module docstring, right after `Search:`:
   the name of the page in `docs/tool/` that explains the tool, without folder and extension.
   Several tools may name one page. A missing line, a page that does not exist and a page no tool
-  names are all errors — `rule/docs_pattern.md` § 4.
+  names are all errors — `rule/docs_tie.md`.
 * A runnable module parses its arguments with `argparse` (or the layer's `ToolArgumentParser`),
   and `_main(argv) -> int` returns the exit code — `--help` says what the flags do.
 * Names, comments and docstrings are Latin letters and English words (`code_rules.md` §1.2);
