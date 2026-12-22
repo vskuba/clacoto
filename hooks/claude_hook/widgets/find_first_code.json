@@ -1,0 +1,7 @@
+{
+  "block": true,
+  "why": "code",
+  "instead": "",
+  "find_cmd": "cct find",
+  "variant": "code"
+}

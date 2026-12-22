@@ -1,0 +1,10 @@
+{
+  "block": true,
+  "why": "a delete of shared temp dirs of other sessions",
+  "paths": [
+    "/tmp/acme-tests-sandbox-b"
+  ],
+  "scratch": [
+    "/tmp/acme-scratch-a"
+  ]
+}

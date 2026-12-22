@@ -1,0 +1,5 @@
+a pytest run outside the sandbox. Run the suite through the sandbox wrapper — it gives the run a fresh HOME (the real home stays read-only) and re-executes the same arguments:
+
+    python -m clacoto_tools.tests_.tests_sandbox -- <your pytest command>
+
+To opt out for one run, prefix the command with CLACOTO_TESTS_SANDBOX_OFF=1.

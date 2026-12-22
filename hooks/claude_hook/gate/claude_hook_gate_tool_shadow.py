@@ -76,9 +76,13 @@ def claude_hook_gate_tool_shadow(event: dict) -> dict:
     got = (event or {}).get('tool_input') or {}
     verdict = claude_hook_gate_tool_shadow_verdict(got.get('file_path') or got.get('notebook_path') or '')
 
-    return ({} if not verdict['block']
-            else {'permissionDecision': 'deny',
-                  'permissionDecisionReason': claude_hook_gate_tool_shadow_format(verdict)})
+    if not verdict['block']:
+        return {}
+
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    clacoto_hook_widgets_stage(__name__, verdict, '')
+    return {'permissionDecision': 'deny',
+            'permissionDecisionReason': claude_hook_gate_tool_shadow_format(verdict)}
 
 
 def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=None) -> dict:

@@ -1,0 +1,10 @@
+Cancelled by the stray-file gate — one time only: the command writes temp output
+into a git work tree, where it litters the project root. Temp files belong in /tmp.
+
+  `import` in bash (/tmp/acme-work) is ImageMagick's screen grabber: it writes a
+  file named like its argument into the cwd. For Python use: python -c 'import …'
+
+Move the target to the temp dir (or the session scratch dir), or make it a legit
+project file (git add / .gitignore). Retrying the same command passes — the gate
+cancels once, it does not hold.
+The valve for an extreme case: CLAUDE_GATE_STRAY_FILE_PASS=1 — in the session environment, or prefixed on the command itself.

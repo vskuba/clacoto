@@ -1,0 +1,9 @@
+{
+  "stopped": 1,
+  "found": [],
+  "why": "deploy mark: make deploy (checked /tmp/acme)",
+  "judged": "the repo own code",
+  "sec": 0.4,
+  "cached": true,
+  "report": "✗ smoke — 1 findings, of them stop 1\n    stop   tests/test_demo.py: entry point returns None"
+}

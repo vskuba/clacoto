@@ -1,0 +1,25 @@
+{
+  "block": true,
+  "found": [
+    "src/acme/code_.acme_a.py",
+    "src/acme/code_.acme_b.py",
+    "src/acme/code_.acme_c.py"
+  ],
+  "lint": {
+    "cyrillic": [],
+    "lint": [],
+    "over": [],
+    "layers": []
+  },
+  "commands": {
+    "find": "cct find",
+    "impact": "python -m acme.code_.code_impact <name>",
+    "import": "python -m acme.code_.code_import <file>",
+    "dead": "python -m acme.code_.code_dead <directory> --private",
+    "scope": "python -m acme.commit_.commit_scope",
+    "spell": "python -m acme_tools.dictionary_.dictionary_spell_check_ru",
+    "typo": "python -m acme.tool_.tool_typo --cyrillic",
+    "overengineering": "python -m acme.code_.code_overengineering <files>"
+  },
+  "rules": "docs/code_rules.md"
+}

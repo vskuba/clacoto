@@ -1,0 +1,11 @@
+{
+  "block": true,
+  "found": [
+    {
+      "kind": "import",
+      "cwd": "/tmp/acme-work"
+    }
+  ],
+  "scratch": "/tmp/acme-scratch",
+  "variant": "import"
+}

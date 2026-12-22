@@ -1,0 +1,11 @@
+Deploy held by the gate: stop findings — 1.
+(deploy mark: git push (checked /tmp/acme))
+Judged by: the installed clacoto precheck. The check took 1.2 s.
+
+
+✗ cyrillic — 1 findings, of them stop 1
+    stop   src/acme/code_.acme_a.py:12: the name carries a Cyrillic letter
+
+✗ Deploy is held: 1 stop findings.
+
+Fix the findings and retry. If the deploy is urgent and the fix must wait — prefix the deploy command itself with CLAUDE_GATE_DEPLOY_PASS=1 (on the same segment as the deploy) and tell the human: the hook reads the valve from the command text, a prefix never reaches its environment. Set in the session environment, the variable works too.

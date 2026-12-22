@@ -130,9 +130,17 @@ def claude_hook_gate_find_first(event: dict) -> dict:
     Search: find first hook answer, deny until the search happened, valve lets the gate off
     """
     verdict = claude_hook_gate_find_first_check(event)
+    if not verdict['block']:
+        return {}
 
-    return ({} if not verdict['block']
-            else {'permissionDecision': 'deny', 'permissionDecisionReason': claude_hook_gate_find_first_format(verdict)})
+    from clacoto.project.project import project_find_cmd    # the layer: at call time
+
+    verdict = {**verdict, 'find_cmd': str(verdict.get('find_cmd') or project_find_cmd()),
+               'variant': 'foreign' if verdict.get('instead') else 'code'}
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    clacoto_hook_widgets_stage(__name__, verdict, verdict['variant'])
+    return {'permissionDecision': 'deny',
+            'permissionDecisionReason': claude_hook_gate_find_first_format(verdict)}
 
 
 def claude_hook_gate_find_first_check(data: dict, now: float | None = None) -> dict:
@@ -237,6 +245,7 @@ def claude_hook_gate_find_first_format(verdict: dict) -> str:
     from clacoto.project.project import project_find_cmd    # the layer: at call time
     from clacoto.tool_.tool_find_steps import TOOL_FIND_STEPS_INSTRUCTION    # the layer: at call time
 
+    find_cmd = str(verdict.get('find_cmd') or project_find_cmd())
     lines = [
         f'Cancelled by the "search first" gate: the move touches {verdict["why"]}, and in the last hour',
         'the session did not ask the tool search (the CLAUDE.md rule, "0 searches").',
@@ -249,8 +258,8 @@ def claude_hook_gate_find_first_format(verdict: dict) -> str:
     lines += [
         '',
         'Ask in words what you do, — and repeat the call:',
-        f'    {project_find_cmd()} "…"                     # the project and the common layer at once',
-        f'    {project_find_cmd()} "first action" "agent: edit the report generator" "second action"',
+        f'    {find_cmd} "…"                     # the project and the common layer at once',
+        f'    {find_cmd} "first action" "agent: edit the report generator" "second action"',
         '',
         TOOL_FIND_STEPS_INSTRUCTION,
         '',

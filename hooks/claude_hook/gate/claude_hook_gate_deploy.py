@@ -297,6 +297,9 @@ def claude_hook_gate_deploy(event: dict) -> dict:
         (data.get('tool_input') or {}).get('command', ''), data.get('cwd') or '.')
 
     if verdict['stopped']:
+        variant = 'report' if verdict.get('report') else 'findings'
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+        clacoto_hook_widgets_stage(__name__, verdict, variant)
         return {'permissionDecision': 'deny',
                 'permissionDecisionReason': claude_hook_gate_deploy_format(verdict)}
 

@@ -1,0 +1,5 @@
+Search memory: unconfirmed outcome draft(s) — the search did not settle what solved it.
+lines
+
+Confirm or correct each in one line with its command above, or answer `skip` — then stop.
+To dismiss a draft without trusting it: cct find --note "<query>" skip

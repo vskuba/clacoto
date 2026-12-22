@@ -132,7 +132,11 @@ def claude_hook_recipe_show(event: dict) -> dict:
 
     _cursor_advance(session, shown)
     contexts = _pending_and_context(session, shown)
-    answer = {'systemMessage': '\n' + _paint(_message_text(shown, total))}
+    color = _color_enabled()
+    payload = {'shown': shown, 'total': total, 'color': color, 'width': _terminal_width()}
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    clacoto_hook_widgets_stage(__name__, payload, '')
+    answer = {'systemMessage': claude_hook_recipe_show_format(payload)}
     if contexts:
         answer['hookSpecificOutput'] = {'hookEventName': 'PostToolUse',
                                         'additionalContext': '\n\n'.join(contexts)}
@@ -208,7 +212,7 @@ RECIPE_SHOW_PART_COLORS = {
 }
 
 
-def claude_hook_recipe_show_paint_parts(parts: list) -> str:
+def claude_hook_recipe_show_paint_parts(parts: list, color: bool | None = None) -> str:
     """Paint one human line from `(view, text)` parts with the search-show palette.
 
     Search: paint parts one human line, colour step parts, show palette for hook lines
@@ -220,7 +224,9 @@ def claude_hook_recipe_show_paint_parts(parts: list) -> str:
     line by contract; callers fold line breaks before passing text.
     """
     pairs = [(str(view), str(text)) for view, text in (parts or [])]
-    if os.environ.get(RECIPE_SHOW_COLOR_ENV, '1') == '0':
+    if color is None:
+        color = _color_enabled()
+    if not color:
         return ''.join(text for _view, text in pairs)
     out = []
     active = None
@@ -262,6 +268,21 @@ def claude_hook_recipe_show_message(shown: list, total: int = 0, width: int | No
 
 
 # ── implementation details: below the public ones (code_rules.md, §3) ──
+
+def claude_hook_recipe_show_format(payload: dict) -> str:
+    """The `systemMessage` of a fixed `{shown, total, color, width}` input — the approved look.
+
+    Search: render recipe show message, approved search hint look
+    """
+    payload = payload or {}
+    shown = list(payload.get('shown') or [])
+    total = int(payload.get('total') or len(shown))
+    width = payload.get('width')
+    width = int(width) if width else None
+    color = payload.get('color')
+    color = True if color is None else bool(color)
+    return '\n' + _paint(_message_text(shown, total, width=width, color=color), color)
+
 
 def _session_of(data) -> str:
     """The session of the show: from the hook input, otherwise from the environment — the same law as for the records journal."""
@@ -679,9 +700,11 @@ def _cut(lines: list) -> list:
     return lines[:MESSAGE_MAX_LINES - 1] + ['…']
 
 
-def _paint(message: str) -> str:
-    """Finish the message: the new renderer already painted each segment; legacy marks still work."""
-    if not _color_enabled():
+def _paint(message: str, color: bool | None = None) -> str:
+    """Finish the message: painted segments stay; legacy marks still work; `color` explicit or host."""
+    if color is None:
+        color = _color_enabled()
+    if not color:
         return _plain(message)
     if '\x1b[' in message:
         return message

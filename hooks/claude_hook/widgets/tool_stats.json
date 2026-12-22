@@ -1,0 +1,75 @@
+{
+  "stats": {
+    "project": "acme",
+    "days": 7,
+    "root": "/tmp/acme",
+    "totals": {
+      "catalog": 12,
+      "catalog_used": 5,
+      "catalog_used_pct": 42,
+      "searches": 8,
+      "searches_zero": 1,
+      "searches_weak": 2,
+      "searches_followed": 4,
+      "followed_pct": 50,
+      "runs": 15,
+      "sessions": 3,
+      "recipes_shown": 5,
+      "recipes_run": 2,
+      "miss_events": 1,
+      "miss_groups": 1
+    },
+    "tools": [
+      {
+        "name": "tool_a",
+        "runs": 7,
+        "shown": 4,
+        "shown_not_run": false,
+        "last": "2026-12-20"
+      }
+    ],
+    "weak": [
+      {
+        "count": 2,
+        "query": "take a page screenshot",
+        "offered": "browser_shot"
+      }
+    ],
+    "recipes": [
+      {
+        "query": "take a page screenshot",
+        "shown": 2,
+        "saved": 0,
+        "runs": 1,
+        "last": "2026-12-20",
+        "why": "weak",
+        "chain": [
+          {
+            "text": "take a page screenshot",
+            "lexical": "browser_capture_shot",
+            "verdict": "confident"
+          }
+        ]
+      }
+    ],
+    "misses": [
+      {
+        "count": 1,
+        "project": "acme",
+        "step": "render a chart",
+        "sessions": 1,
+        "last": "2026-12-20",
+        "context": "the agent asked for a chart"
+      }
+    ],
+    "daily": [
+      {
+        "date": "2026-12-20",
+        "searches": 3,
+        "runs": 5,
+        "misses": 1
+      }
+    ]
+  },
+  "suffix": ""
+}

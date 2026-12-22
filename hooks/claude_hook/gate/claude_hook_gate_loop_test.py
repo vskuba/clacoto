@@ -15,7 +15,7 @@ def test_hook_card_shape():
 
 def test_event_is_delegated(monkeypatch):
     """The hook returns exactly the nudge verdict."""
-    monkeypatch.setattr(L, 'tool_loop_creation_nudge', lambda event: {'decision': 'block',
+    monkeypatch.setattr(L, 'tool_loop_creation_nudge', lambda event, **kwargs: {'decision': 'block',
                                                                      'reason': 'ask'})
     assert gate.claude_hook_gate_loop({'session_id': 's'}) == {'decision': 'block',
                                                                'reason': 'ask'}

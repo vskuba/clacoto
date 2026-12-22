@@ -292,6 +292,7 @@ CLACOTO_HOOK_RECORD_CAP_ENV = 'CLACOTO_HOOK_RECORD_CAP_MS'
 CLACOTO_HOOK_RECORD_CAP_MS = 500
 
 
+
 def clacoto_hook_parse_target(arg: str):
     """The event target `Event[:matcher]` as `(event, matcher)`; a foreign argument — None.
 
@@ -473,6 +474,7 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
             continue
         answers.append(answer)
         ran.append(name)
+        _clacoto_hook_widget_record(name, entry, event, answer, allowed=not denied)
         if not denied and (answer.get('permissionDecision') == 'deny'
                            or answer.get('decision') == 'block'):
             denied = 'the event is already stopped'
@@ -497,6 +499,7 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
             continue
         answers.append(answer)
         ran.append(name)
+        _clacoto_hook_widget_record(name, entry, event, answer, allowed=True)
 
     return {'answer': clacoto_hook_answer_merge(event, answers), 'ran': ran,
             'timings': timings, 'skipped': skipped, 'budget_ms': budget_ms,
@@ -838,6 +841,26 @@ def _clacoto_hook_ceiling(cap_ms: int):
         if armed:
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, previous)
+
+
+def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allowed: bool) -> None:
+    """Record the human text this check really emitted (one bounded local entry); never raises.
+
+    `allowed` False — a later answer whose deny reason the merge drops: only its
+    `systemMessage` (which the merge always carries) is recorded. `additionalContext` never
+    lands here — it is the agent's, not a terminal line.
+    """
+    try:
+        from clacoto.clacoto.clacoto_hook_widgets import (clacoto_hook_widgets_human_texts,
+                                                          clacoto_hook_widgets_record)
+        texts = clacoto_hook_widgets_human_texts(answer)
+        if not allowed:
+            texts = [one for one in texts if one.get('field') == 'systemMessage']
+        if texts:
+            clacoto_hook_widgets_record(str(entry.get('module') or ''), texts,
+                                        event=event, check=str(name))
+    except Exception:                                       # noqa: BLE001 — the widget never breaks the event
+        pass
 
 
 if __package__ in (None, ''):

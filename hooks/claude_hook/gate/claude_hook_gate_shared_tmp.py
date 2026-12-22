@@ -151,6 +151,9 @@ def claude_hook_gate_shared_tmp(event: dict) -> dict:
     verdict = claude_hook_gate_shared_tmp_check(command, session_id=str(data.get('session_id') or ''))
 
     if verdict['block']:
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+        clacoto_hook_widgets_stage(__name__, verdict,
+                                   'scratch' if verdict.get('scratch') else 'default')
         return {'permissionDecision': 'deny',
                 'permissionDecisionReason': claude_hook_gate_shared_tmp_format(verdict)}
 

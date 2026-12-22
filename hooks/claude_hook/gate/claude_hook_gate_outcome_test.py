@@ -120,7 +120,7 @@ def test_failure_soft(monkeypatch, project):
     """A block builder that raises never holds the turn."""
     def boom(**kw):
         raise RuntimeError('store on fire')
-    monkeypatch.setattr('clacoto.tool_.outcome.outcome_draft.outcome_draft_block', boom)
+    monkeypatch.setattr('clacoto.tool_.outcome.outcome_draft.outcome_draft_block_with_lines', boom)
     assert gate.claude_hook_gate_outcome(_event(project)) == {}
 
 

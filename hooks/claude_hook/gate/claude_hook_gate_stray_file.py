@@ -166,10 +166,17 @@ def claude_hook_gate_stray_file(event: dict) -> dict:
 
     got = data.get('tool_input') or {}
     verdict = claude_hook_gate_stray_file_verdict(got.get('command') or '', data.get('cwd') or '.')
+    if not verdict['block']:
+        return {}
 
-    return ({} if not verdict['block']
-            else {'permissionDecision': 'deny',
-                  'permissionDecisionReason': claude_hook_gate_stray_file_format(verdict)})
+    scratch = os.environ.get(CLAUDE_HOOK_GATE_STRAY_FILE_SCRATCH_ENV) or '/tmp'
+    found = verdict.get('found') or []
+    variant = 'import' if any(item.get('kind') == 'import' for item in found) else 'target'
+    staged = {**verdict, 'scratch': scratch, 'variant': variant}
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    clacoto_hook_widgets_stage(__name__, staged, variant)
+    return {'permissionDecision': 'deny',
+            'permissionDecisionReason': claude_hook_gate_stray_file_format(staged)}
 
 
 def claude_hook_gate_stray_file_verdict(command, cwd='.', seen_path=None, now=None) -> dict:
@@ -275,7 +282,8 @@ def claude_hook_gate_stray_file_format(verdict) -> str:
     if not verdict.get('block'):
         return ''
 
-    scratch = os.environ.get(CLAUDE_HOOK_GATE_STRAY_FILE_SCRATCH_ENV) or '/tmp'
+    scratch = str(verdict.get('scratch') or os.environ.get(
+        CLAUDE_HOOK_GATE_STRAY_FILE_SCRATCH_ENV) or '/tmp')
     lines = ['Cancelled by the stray-file gate — one time only: the command writes temp output',
              'into a git work tree, where it litters the project root. Temp files belong in /tmp.', '']
 
@@ -395,8 +403,18 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
 
     claude_hook_gate_remember(key, seen, now=now)
     _journal('reminder', key, fresh, root=root)
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    clacoto_hook_widgets_stage(__name__, {'root': root, 'fresh': fresh}, 'stop')
 
-    return _reminder(root, fresh)
+    return claude_hook_gate_stray_file_stop_format({'root': root, 'fresh': fresh})
+
+
+def claude_hook_gate_stray_file_stop_format(payload) -> str:
+    """The Stop reminder text for a fixed `{root, fresh}` input (the approved look).
+
+    Search: render stray file stop reminder, approved stray file look
+    """
+    return _reminder(str(payload.get('root') or ''), list(payload.get('fresh') or []))
 
 
 def _fresh_files(root: str, entries) -> set:

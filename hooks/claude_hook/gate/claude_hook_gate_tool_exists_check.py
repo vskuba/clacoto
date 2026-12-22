@@ -94,10 +94,17 @@ def claude_hook_gate_tool_exists_check(event: dict) -> dict:
     """
     where, code = _written(event or {})
     verdict = claude_hook_gate_tool_exists_check_verdict(where, code)
+    if not verdict['block']:
+        return {}
 
-    return ({} if not verdict['block']
-            else {'permissionDecision': 'deny',
-                  'permissionDecisionReason': claude_hook_gate_tool_exists_check_format(verdict)})
+    from clacoto.project.project import project_exec, project_find_cmd    # the layer: at call time
+
+    verdict = {**verdict, 'find_cmd': project_find_cmd(),
+               'exec_cmd': project_exec('clacoto.tool_.tool_find_steps')}
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    clacoto_hook_widgets_stage(__name__, verdict, '')
+    return {'permissionDecision': 'deny',
+            'permissionDecisionReason': claude_hook_gate_tool_exists_check_format(verdict)}
 
 
 def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=None) -> dict:
@@ -168,16 +175,18 @@ def claude_hook_gate_tool_exists_check_format(verdict) -> str:
     from clacoto.tool_.tool_instead import tool_instead_format                    # the layer: at call time
     from clacoto.project.project import project_exec, project_find_cmd            # the layer: at call time
 
+    find_cmd = str(verdict.get('find_cmd') or project_find_cmd())
+    exec_cmd = str(verdict.get('exec_cmd') or project_exec('clacoto.tool_.tool_find_steps'))
     return '\n'.join((
         'The write is cancelled by the checkpoint of the common layer — one time only.',
         '',
-        tool_instead_format(verdict['found']),
+        tool_instead_format(verdict['found'], find_cmd=find_cmd),
         '',
         'What to do: read the docstring of a fitting candidate in full (half of the',
         '"wrong ones" turn out to be the right ones) and either take it or repeat the write — the second',
         'attempt passes. Nothing fitting — ask in words:',
-        f'    {project_find_cmd()} "<what you are doing>"',
-        f'    {project_exec("clacoto.tool_.tool_find_steps")} "<step>, then <step>; otherwise <step>"',
+        f'    {find_cmd} "<what you are doing>"',
+        f'    {exec_cmd} "<step>, then <step>; otherwise <step>"',
     ))
 
 

@@ -1,0 +1,34 @@
+# Tools — acme — over 7 d.
+Root: `/tmp/acme`
+
+## Statistics
+- Catalog: 12 functions, launched 5 (42%)
+- Searches: 8; empty 1, weak 2, ended in a launch 4 (50%)
+- Runs: 15; sessions: 3
+- Search cards shown: 5; recipe runs: 2
+- Miss registry: 1 events, 1 distinct queries
+
+## Tools (top by runs)
+| Tool | Runs | Shown in search | Shown but not run | Last run |
+|---|---|---|---|---|
+| tool_a | 7 | 4 | — | 2026-12-20 |
+
+## Weak and empty searches
+| Times | Query | What the lexicon offered |
+|---|---|---|
+| 2 | «take a page screenshot» | browser_shot |
+
+## Recipes
+| Query | Shown | Saved | Run | Last | Why | Tool chain |
+|---|---|---|---|---|---|---|
+| take a page screenshot | 2 | 0 | 1 | 2026-12-20 | weak | «take a page screenshot» → browser_capture_shot ✓ |
+
+## Not found / requested
+| Times | Project | Query | Sessions | Last | Context |
+|---|---|---|---|---|---|
+| 1 | acme | «render a chart» | 1 | 2026-12-20 | the agent asked for a chart |
+
+## By day
+| Date | Searches | Runs | Misses |
+|---|---|---|---|
+| 2026-12-20 | 3 | 5 | 1 |

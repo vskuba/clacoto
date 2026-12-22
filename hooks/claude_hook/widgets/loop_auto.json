@@ -1,0 +1,13 @@
+{
+  "decision": {
+    "id": "dec-0002",
+    "key": "browser_capture_shot",
+    "title": "browser_capture_shot: capture a page screenshot",
+    "missing": "capture a page screenshot"
+  },
+  "improve": true,
+  "name": "browser_capture_shot",
+  "ask": false,
+  "warnings": [],
+  "color": true
+}

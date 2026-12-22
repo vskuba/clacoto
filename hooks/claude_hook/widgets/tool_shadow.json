@@ -1,0 +1,11 @@
+{
+  "block": true,
+  "rows": [
+    {
+      "kind": "package",
+      "package": "acme",
+      "hidden": "src/acme/code_.acme_a.py",
+      "winner": ".clacoto/core/src/acme/code_.acme_a.py"
+    }
+  ]
+}

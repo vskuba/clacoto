@@ -140,10 +140,14 @@ def claude_hook_gate_code_review(event: dict) -> dict:
         return {}
 
     verdict = claude_hook_gate_code_review_verdict(where, transcript, session)
+    if not verdict['block']:
+        return {}
 
-    return ({} if not verdict['block']
-            else {'decision': 'block',
-                  'reason': claude_hook_gate_code_review_format(verdict)})
+    verdict = {**verdict, 'commands': _commands(), 'rules': _rules_rel()}
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    clacoto_hook_widgets_stage(__name__, verdict, '')
+    return {'decision': 'block',
+            'reason': claude_hook_gate_code_review_format(verdict)}
 
 
 def claude_hook_gate_code_review_journal(data: dict) -> str:
@@ -343,6 +347,23 @@ def claude_hook_gate_code_review_format(verdict) -> str:
 
     from clacoto.project.project import project_exec, project_find_cmd         # the layer: at call time
 
+    commands = verdict.get('commands') if isinstance(verdict.get('commands'), dict) else {}
+    find_cmd = str(commands.get('find') or project_find_cmd())
+    impact = str(commands.get('impact')
+                 or project_exec('clacoto.code_.code_impact', '<name>'))
+    import_cmd = str(commands.get('import')
+                     or project_exec('clacoto.code_.code_import', '<file>'))
+    dead_cmd = str(commands.get('dead')
+                   or project_exec('clacoto.code_.code_dead', '<directory>', '--private'))
+    scope_cmd = str(commands.get('scope') or project_exec('clacoto.commit_.commit_scope'))
+    spell_cmd = str(commands.get('spell')
+                    or project_exec('clacoto_tools.dictionary_.dictionary_spell_check_ru'))
+    typo_cmd = str(commands.get('typo')
+                   or project_exec('clacoto.tool_.tool_typo', '--cyrillic'))
+    over_cmd = str(commands.get('overengineering')
+                   or project_exec('clacoto.code_.code_overengineering', '<files>'))
+    rules = str(verdict.get('rules') or _rules_rel())
+
     found = verdict['found']
     files = [f'  {one}' for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN]]
 
@@ -354,7 +375,7 @@ def claude_hook_gate_code_review_format(verdict) -> str:
     return '\n'.join((
         f'CHECKPOINT (code review): the edit touched {len(found)} code files — one file',
         'is seen together with the edit, three no longer read as a whole',
-        f'({_rules_rel()}). Do not cancel the edit — it succeeded,',
+        f'({rules}). Do not cancel the edit — it succeeded,',
         'it must be looked at:',
         *files,
         '',
@@ -362,8 +383,8 @@ def claude_hook_gate_code_review_format(verdict) -> str:
         'reads it, not the whole repository):',
         '1. Whether the same functionality is smeared across files: one logic is answered by',
         '   one pattern, a second similar place is already a point of difference in it, not a second',
-        f'   function (§4.2, §4.4). `{project_exec("clacoto.code_.code_impact", "<name>")}` — who else',
-        f'   does this; `{project_find_cmd()} "<what you are doing>"` — whether this is not in the common layer.',
+        f'   function (§4.2, §4.4). `{impact}` — who else',
+        f'   does this; `{find_cmd} "<what you are doing>"` — whether this is not in the common layer.',
         '2. DDD / SOLID / GRASP: the name — a chain of objects from general to specific, the action',
         '   only at the end, a verb first is forbidden (`log_save`, not `save_log`); the name of a',
         '   FILE has no actions ever (`mysql_seed.py` → `mysql_seed_up()`); a public',
@@ -371,16 +392,16 @@ def claude_hook_gate_code_review_format(verdict) -> str:
         '   objects in the chain and more than two final neighbours, the file name in it holds the whole',
         '   chain (`http/log/http_log_json.py`, §1.1); a file stands in its domain',
         '   (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).',
-        *_cyrillic_lines(lint),
+        *_cyrillic_lines(lint, commands),
         *_lint_lines(lint),
         *_layers_lines(lint),
-        f'6. The dead left by this edit is removed: `{project_exec("clacoto.code_.code_import", "<file>")}`',
-        f'   — imports not read by it, `{project_exec("clacoto.code_.code_dead", "<directory>", "--private")}`',
+        f'6. The dead left by this edit is removed: `{import_cmd}`',
+        f'   — imports not read by it, `{dead_cmd}`',
         '   — names nobody calls.',
         '7. The documentation is up to date: the new functionality is described in detail, the removed',
         '   is no longer mentioned — a line per touched module in `docs/` or in',
-        f'   the project\'s `.claude/docs/` (`{project_exec("clacoto.commit_.commit_scope")}` will show the holes).',
-        f'8. No typos in the written prose: `{project_exec("clacoto_tools.dictionary_.dictionary_spell_check_ru")}` —',
+        f'   the project\'s `.claude/docs/` (`{scope_cmd}` will show the holes).',
+        f'8. No typos in the written prose: `{spell_cmd}` —',
         '   a word unfamiliar to the dictionary whose one-letter substitution is frequent in the repository.',
         '   ⚠ The corpus needs the whole root, per a single file the check goes blind; your own craft word —',
         '   into `.spell-allow`.',
@@ -440,13 +461,14 @@ def _repo_root(spot) -> Path:
     return here
 
 
-def _over_lines(lint) -> list:
+def _over_lines(lint, commands: dict = None) -> list:
     """Item 9 of the remark: the wrapping that outlived its reason (§4.5) — the findings and the judge part.
 
     Search: overengineering item nine remark judge part
     """
-    from clacoto.project.project import project_exec, project_find_cmd          # the layer: at call time
+    from clacoto.project.project import project_exec                          # the layer: at call time
 
+    commands = commands if isinstance(commands, dict) else {}
     found = lint.get('over') or []
     head = ['9. Overengineering (§4.5) — look at the batch files WHOLE, not only your edit:',
             '   an abstraction with one implementation, an option nobody passes, a wrapper-',
@@ -463,20 +485,21 @@ def _over_lines(lint) -> list:
 
     if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND:
         lines.append(f'   … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND} more'
-                     f' — `{project_exec("clacoto.code_.code_overengineering", "<files>")}`')
+                     f' — `{commands.get("overengineering") or project_exec("clacoto.code_.code_overengineering", "<files>")}`')
 
     return lines
 
 
-def _cyrillic_lines(lint) -> list:
+def _cyrillic_lines(lint, commands: dict = None) -> list:
     """Item 3 of the remark: the Cyrillic findings in names or "checked, clean"."""
     from clacoto.project.project import project_exec                        # the layer: at call time
 
+    commands = commands if isinstance(commands, dict) else {}
     found = lint.get('cyrillic') or []
 
     if not found:
         return ['3. Cyrillic in names and keys (§1.2): checked per the batch files — clean;',
-                f'   in the rest of the repository and in non-`.py`: `{project_exec("clacoto.tool_.tool_typo", "--cyrillic")}`.']
+                f'   in the rest of the repository and in non-`.py`: `{commands.get("typo") or project_exec("clacoto.tool_.tool_typo", "--cyrillic")}`.']
 
     lines = ['3. Cyrillic in names and keys (§1.2) — the checkpoint found itself:',
              *[f"   {one.get('file', '')}:{one.get('line', 0)} {one.get('word', '')}"
@@ -530,6 +553,22 @@ def _layers_lines(lint) -> list:
               for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND]],
             *(f'   … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND} more'
               if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND else [])]
+
+
+def _commands() -> dict:
+    """The runnable layer commands the review names — captured once for the recorded input."""
+    from clacoto.project.project import project_exec, project_find_cmd    # the layer: at call time
+
+    return {
+        'find': project_find_cmd(),
+        'impact': project_exec('clacoto.code_.code_impact', '<name>'),
+        'import': project_exec('clacoto.code_.code_import', '<file>'),
+        'dead': project_exec('clacoto.code_.code_dead', '<directory>', '--private'),
+        'scope': project_exec('clacoto.commit_.commit_scope'),
+        'spell': project_exec('clacoto_tools.dictionary_.dictionary_spell_check_ru'),
+        'typo': project_exec('clacoto.tool_.tool_typo', '--cyrillic'),
+        'overengineering': project_exec('clacoto.code_.code_overengineering', '<files>'),
+    }
 
 
 if __name__ == '__main__':

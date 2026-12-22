@@ -1,0 +1,11 @@
+{
+  "block": true,
+  "found": [
+    {
+      "kind": "output",
+      "target": "/tmp/acme-work/shot.png"
+    }
+  ],
+  "scratch": "/tmp/acme-scratch",
+  "variant": "target"
+}

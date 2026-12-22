@@ -1,0 +1,21 @@
+{
+  "decision": {
+    "id": "dec-0001",
+    "key": "browser_shot",
+    "title": "capture a page screenshot",
+    "evidence": {
+      "search_journal": [
+        {
+          "query": "take a page screenshot",
+          "hit": "browser_capture_shot",
+          "score": 0.82
+        }
+      ]
+    }
+  },
+  "improve": false,
+  "name": "browser_shot",
+  "ask": true,
+  "warnings": [],
+  "color": true
+}

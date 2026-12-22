@@ -1,0 +1,4 @@
+{
+  "block": true,
+  "why": "a pytest run outside the sandbox"
+}

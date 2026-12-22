@@ -252,7 +252,25 @@ def outcome_draft_block(root=None, session='') -> str:
     Returns:
         str: the block reason; '' — nothing new to confirm.
     """
+    reason, _lines = outcome_draft_block_with_lines(root=root, session=session)
+    return reason
+
+
+def outcome_draft_block_with_lines(root=None, session='') -> tuple:
+    """The Stop gate's reason and its draft lines — the lines are the recorded renderer input.
+
+    Search: outcome draft block reason and lines, recorded outcome renderer input
+    """
     lines = outcome_draft_show(root=root, session=session)
+    return outcome_draft_block_format(lines), lines
+
+
+def outcome_draft_block_format(lines) -> str:
+    """The Stop gate's block reason from fixed draft lines (the approved look).
+
+    Search: render outcome draft block, approved outcome draft look
+    """
+    lines = [str(one) for one in (lines or [])]
     if not lines:
         return ''
     return '\n'.join([

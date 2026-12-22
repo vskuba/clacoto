@@ -103,6 +103,8 @@ def claude_hook_gate_test_sandbox(event: dict) -> dict:
     verdict = claude_hook_gate_test_sandbox_check(command)
 
     if verdict['block']:
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+        clacoto_hook_widgets_stage(__name__, verdict, '')
         return {'permissionDecision': 'deny',
                 'permissionDecisionReason': claude_hook_gate_test_sandbox_format(verdict)}
 

@@ -191,7 +191,8 @@ def tool_loop_creation_threshold(value=None) -> dict:
     return {'value': number, 'warning': ''}
 
 
-def tool_loop_creation_nudge(event: dict, *, compute: bool = False) -> dict:
+def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
+                             stage_module: str = '') -> dict:
     """The creation hook's Stop verdict: offer a cached matured candidate, or release.
 
     By default the hook only reads the stored per-project verdict and the throttle state, so it
@@ -378,8 +379,17 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False) -> dict:
                                                 + _tool_loop_candidate_task(top)])
         ask = not ((top_scope == 'universal' and universal_mode == 'auto')
                    or (top_scope != 'universal' and create_mode == 'auto'))
-        system_message = _tool_loop_human_message(top, improve=improve, name=name, ask=ask,
-                                                  warnings=warning_parts)
+        color = (os.environ.get('CLAUDE_RECIPE_SHOW_COLOR', '1') != '0'
+                 and not os.environ.get('NO_COLOR'))
+        payload = {'decision': top, 'improve': improve, 'name': name, 'ask': ask,
+                   'warnings': warning_parts, 'color': color}
+        try:
+            from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+            clacoto_hook_widgets_stage(stage_module or __name__, payload,
+                                       'ask' if ask else 'auto')
+        except Exception:                                           # noqa: BLE001 — recording never breaks
+            pass
+        system_message = tool_loop_creation_human_format(payload)
         asks.append(now)
         state[session] = {'last_t': now, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
                           'decisions': [d.get('id') for d in candidates[:5]]}
@@ -388,6 +398,18 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False) -> dict:
         return {'decision': 'block', 'reason': reason, 'systemMessage': system_message}
     except Exception as bad:  # noqa: BLE001 — a hook that cannot compute never holds the turn
         return silent('error', detail=f'{type(bad).__name__}: {bad}')
+
+
+def tool_loop_creation_human_format(payload: dict) -> str:
+    """The coloured human `systemMessage` of a fixed nudge payload (the approved look).
+
+    Search: render tool loop nudge message, approved tool loop human look
+    """
+    payload = payload or {}
+    return _tool_loop_human_message(payload.get('decision') or {},
+                                    bool(payload.get('improve')), str(payload.get('name') or ''),
+                                    bool(payload.get('ask')), list(payload.get('warnings') or []),
+                                    color=bool(payload.get('color', True)))
 
 
 def _tool_loop_verdict_spawn_allowed() -> bool:
@@ -526,13 +548,13 @@ def _tool_loop_answer_short(decision_id) -> str:
     return f'{TOOL_LOOP_ANSWER_RUNNER_NAME} {decision_id} yes|later|never'
 
 
-def _tool_loop_paint(parts: list) -> str:
+def _tool_loop_paint(parts: list, color: bool | None = None) -> str:
     """Paint `(view, text)` parts with the search-show palette; plain when the hooks floor is absent."""
     try:
         from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_paint_parts
     except ImportError:
         return ''.join(str(text) for _view, text in parts)
-    return claude_hook_recipe_show_paint_parts(parts)
+    return claude_hook_recipe_show_paint_parts(parts, color)
 
 
 def _tool_loop_human_query(decision: dict, improve: bool, tool: str) -> str:
@@ -689,12 +711,12 @@ def _tool_loop_human_lines(decision: dict, improve: bool, name: str, ask: bool,
 
 
 def _tool_loop_human_message(decision: dict, improve: bool, name: str, ask: bool,
-                             warnings: list) -> str:
+                             warnings: list, color: bool | None = None) -> str:
     """The short coloured human message: header, query column, answer, never the agent's wall.
 
     Search: short coloured tool loop nudge, human system message, answer line
     """
-    return '\n'.join(_tool_loop_paint(parts)
+    return '\n'.join(_tool_loop_paint(parts, color)
                      for parts in _tool_loop_human_lines(decision, improve, name, ask, warnings))
 
 

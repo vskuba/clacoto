@@ -1,0 +1,473 @@
+{
+  "contract": 1,
+  "plugin": "clacoto",
+  "hooks": [
+    {
+      "id": "find_first",
+      "module": "claude_hook.gate.claude_hook_gate_find_first",
+      "renderer": "claude_hook.gate.claude_hook_gate_find_first:claude_hook_gate_find_first_format",
+      "field": "permissionDecisionReason",
+      "title": {
+        "en": "Search first",
+        "ru": "Сначала поиск"
+      },
+      "what": {
+        "en": "Stops a write or a command until the session has asked the tool search in the last hour — the terminal shows the deny note with the search command.",
+        "ru": "Останавливает запись или команду, пока сессия не выполнит поиск инструментов за последний час — в терминале показывается отказ с командой поиска."
+      },
+      "events": [
+        "PreToolUse"
+      ],
+      "samples": [
+        {
+          "id": "code",
+          "label": {
+            "en": "Code write",
+            "ru": "Запись кода"
+          },
+          "input": "widgets/find_first_code.json",
+          "golden": "widgets/find_first_code.ans"
+        },
+        {
+          "id": "foreign",
+          "label": {
+            "en": "Foreign machine",
+            "ru": "Чужая машина"
+          },
+          "input": "widgets/find_first_foreign.json",
+          "golden": "widgets/find_first_foreign.ans"
+        }
+      ]
+    },
+    {
+      "id": "tool_exists",
+      "module": "claude_hook.gate.claude_hook_gate_tool_exists_check",
+      "renderer": "claude_hook.gate.claude_hook_gate_tool_exists_check:claude_hook_gate_tool_exists_check_format",
+      "field": "permissionDecisionReason",
+      "title": {
+        "en": "Tool exists checkpoint",
+        "ru": "Проверка существующего инструмента"
+      },
+      "what": {
+        "en": "Stops the first write of code that repeats a ready tool and names the candidates; the second attempt passes.",
+        "ru": "Останавливает первую запись кода, который повторяет готовый инструмент, и называет кандидатов; вторая попытка проходит."
+      },
+      "events": [
+        "PreToolUse"
+      ],
+      "samples": [
+        {
+          "id": "candidates",
+          "label": {
+            "en": "Candidates",
+            "ru": "Кандидаты"
+          },
+          "input": "widgets/tool_exists.json",
+          "golden": "widgets/tool_exists.ans"
+        }
+      ]
+    },
+    {
+      "id": "tool_shadow",
+      "module": "claude_hook.gate.claude_hook_gate_tool_shadow",
+      "renderer": "claude_hook.gate.claude_hook_gate_tool_shadow:claude_hook_gate_tool_shadow_format",
+      "field": "permissionDecisionReason",
+      "title": {
+        "en": "Shadowed package",
+        "ru": "Затенённый пакет"
+      },
+      "what": {
+        "en": "Stops the first write of a same-named file hidden by an earlier floor and shows the twin that wins.",
+        "ru": "Останавливает первую запись одноимённого файла, скрытого более ранним уровнем, и показывает побеждающего двойника."
+      },
+      "events": [
+        "PreToolUse"
+      ],
+      "samples": [
+        {
+          "id": "twins",
+          "label": {
+            "en": "Hidden twin",
+            "ru": "Скрытый двойник"
+          },
+          "input": "widgets/tool_shadow.json",
+          "golden": "widgets/tool_shadow.ans"
+        }
+      ]
+    },
+    {
+      "id": "code_review",
+      "module": "claude_hook.gate.claude_hook_gate_code_review",
+      "renderer": "claude_hook.gate.claude_hook_gate_code_review:claude_hook_gate_code_review_format",
+      "field": "reason",
+      "title": {
+        "en": "Code review checkpoint",
+        "ru": "Проверка код-ревью"
+      },
+      "what": {
+        "en": "After a batch of three edited code files, shows the review checklist for the human and the agent.",
+        "ru": "После пакета из трёх изменённых файлов кода показывает чек-лист ревью для человека и агента."
+      },
+      "events": [
+        "PostToolUse"
+      ],
+      "samples": [
+        {
+          "id": "batch",
+          "label": {
+            "en": "Three files",
+            "ru": "Три файла"
+          },
+          "input": "widgets/code_review.json",
+          "golden": "widgets/code_review.ans"
+        }
+      ]
+    },
+    {
+      "id": "shared_tmp",
+      "module": "claude_hook.gate.claude_hook_gate_shared_tmp",
+      "renderer": "claude_hook.gate.claude_hook_gate_shared_tmp:claude_hook_gate_shared_tmp_format",
+      "field": "permissionDecisionReason",
+      "title": {
+        "en": "Shared temp guard",
+        "ru": "Защита общего временного каталога"
+      },
+      "what": {
+        "en": "Stops a command that deletes test sandboxes or other sessions' temp roots and points at the session's own scratch.",
+        "ru": "Останавливает команду, удаляющую тестовые песочницы или временные корни других сессий, и указывает на собственный scratch сессии."
+      },
+      "events": [
+        "PreToolUse"
+      ],
+      "samples": [
+        {
+          "id": "default",
+          "label": {
+            "en": "No scratch",
+            "ru": "Без scratch"
+          },
+          "input": "widgets/shared_tmp_default.json",
+          "golden": "widgets/shared_tmp_default.ans"
+        },
+        {
+          "id": "scratch",
+          "label": {
+            "en": "Own scratch",
+            "ru": "Свой scratch"
+          },
+          "input": "widgets/shared_tmp_scratch.json",
+          "golden": "widgets/shared_tmp_scratch.ans"
+        }
+      ]
+    },
+    {
+      "id": "test_sandbox",
+      "module": "claude_hook.gate.claude_hook_gate_test_sandbox",
+      "renderer": "claude_hook.gate.claude_hook_gate_test_sandbox:claude_hook_gate_test_sandbox_format",
+      "field": "permissionDecisionReason",
+      "title": {
+        "en": "Test sandbox",
+        "ru": "Песочница тестов"
+      },
+      "what": {
+        "en": "Stops a pytest run outside the sandbox wrapper and shows the wrapper command.",
+        "ru": "Останавливает запуск pytest вне обёртки песочницы и показывает команду обёртки."
+      },
+      "events": [
+        "PreToolUse"
+      ],
+      "samples": [
+        {
+          "id": "plain",
+          "label": {
+            "en": "Plain pytest",
+            "ru": "Обычный pytest"
+          },
+          "input": "widgets/test_sandbox.json",
+          "golden": "widgets/test_sandbox.ans"
+        }
+      ]
+    },
+    {
+      "id": "deploy",
+      "module": "claude_hook.gate.claude_hook_gate_deploy",
+      "renderer": "claude_hook.gate.claude_hook_gate_deploy:claude_hook_gate_deploy_format",
+      "field": "permissionDecisionReason",
+      "title": {
+        "en": "Deploy gate",
+        "ru": "Ворота деплоя"
+      },
+      "what": {
+        "en": "Holds a deploy command when the precheck has stop findings and shows the findings report.",
+        "ru": "Задерживает команду деплоя, когда предпроверка нашла блокирующие замечания, и показывает отчёт."
+      },
+      "events": [
+        "PreToolUse"
+      ],
+      "samples": [
+        {
+          "id": "findings",
+          "label": {
+            "en": "Precheck findings",
+            "ru": "Замечания предпроверки"
+          },
+          "input": "widgets/deploy_findings.json",
+          "golden": "widgets/deploy_findings.ans"
+        },
+        {
+          "id": "report",
+          "label": {
+            "en": "Captured report",
+            "ru": "Сохранённый отчёт"
+          },
+          "input": "widgets/deploy_report.json",
+          "golden": "widgets/deploy_report.ans"
+        }
+      ]
+    },
+    {
+      "id": "stray_file",
+      "module": "claude_hook.gate.claude_hook_gate_stray_file",
+      "renderer": "claude_hook.gate.claude_hook_gate_stray_file:claude_hook_gate_stray_file_format",
+      "field": "permissionDecisionReason",
+      "title": {
+        "en": "Stray file",
+        "ru": "Лишний файл"
+      },
+      "what": {
+        "en": "Stops a command that writes temp output into a git work tree; at Stop it reminds about new untracked files.",
+        "ru": "Останавливает команду, пишущую временный вывод в рабочее дерево git; на Stop напоминает о новых неотслеживаемых файлах."
+      },
+      "events": [
+        "PreToolUse",
+        "Stop"
+      ],
+      "samples": [
+        {
+          "id": "target",
+          "label": {
+            "en": "Output target",
+            "ru": "Цель вывода"
+          },
+          "input": "widgets/stray_file_target.json",
+          "golden": "widgets/stray_file_target.ans"
+        },
+        {
+          "id": "import",
+          "label": {
+            "en": "ImageMagick import",
+            "ru": "ImageMagick import"
+          },
+          "input": "widgets/stray_file_import.json",
+          "golden": "widgets/stray_file_import.ans"
+        },
+        {
+          "id": "stop",
+          "label": {
+            "en": "Stop reminder",
+            "ru": "Напоминание на Stop"
+          },
+          "renderer": "claude_hook.gate.claude_hook_gate_stray_file:claude_hook_gate_stray_file_stop_format",
+          "field": "reason",
+          "input": "widgets/stray_file_stop.json",
+          "golden": "widgets/stray_file_stop.ans"
+        }
+      ]
+    },
+    {
+      "id": "recipe_show",
+      "module": "claude_hook.claude_hook_recipe_show",
+      "renderer": "claude_hook.claude_hook_recipe_show:claude_hook_recipe_show_format",
+      "field": "systemMessage",
+      "title": {
+        "en": "Search recipe",
+        "ru": "Рецепт поиска"
+      },
+      "what": {
+        "en": "After a tool search, shows the recipe steps and numbered choices in colour in the terminal.",
+        "ru": "После поиска инструментов показывает в терминале шаги рецепта и нумерованные варианты в цвете."
+      },
+      "events": [
+        "PostToolUse"
+      ],
+      "samples": [
+        {
+          "id": "chain",
+          "label": {
+            "en": "Recipe chain",
+            "ru": "Цепочка рецепта"
+          },
+          "input": "widgets/recipe_show_chain.json",
+          "golden": "widgets/recipe_show_chain.ans"
+        },
+        {
+          "id": "flat",
+          "label": {
+            "en": "Flat search",
+            "ru": "Плоский поиск"
+          },
+          "input": "widgets/recipe_show_flat.json",
+          "golden": "widgets/recipe_show_flat.ans"
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "module": "claude_hook.gate.claude_hook_gate_loop",
+      "renderer": "clacoto.tool_.tool_loop_creation:tool_loop_creation_human_format",
+      "field": "systemMessage",
+      "title": {
+        "en": "Tool loop nudge",
+        "ru": "Подсказка Tool loop"
+      },
+      "what": {
+        "en": "At Stop, offers a matured project or universal tool candidate, in colour, with the answer line.",
+        "ru": "На Stop предлагает созревшего кандидата в проектные или общие инструменты, в цвете, со строкой ответа."
+      },
+      "events": [
+        "Stop"
+      ],
+      "samples": [
+        {
+          "id": "ask",
+          "label": {
+            "en": "Ask the human",
+            "ru": "Спросить человека"
+          },
+          "input": "widgets/loop_ask.json",
+          "golden": "widgets/loop_ask.ans"
+        },
+        {
+          "id": "auto",
+          "label": {
+            "en": "Automatic create",
+            "ru": "Автосоздание"
+          },
+          "input": "widgets/loop_auto.json",
+          "golden": "widgets/loop_auto.ans"
+        }
+      ]
+    },
+    {
+      "id": "outcome",
+      "module": "claude_hook.gate.claude_hook_gate_outcome",
+      "renderer": "clacoto.tool_.outcome.outcome_draft:outcome_draft_block_format",
+      "field": "reason",
+      "title": {
+        "en": "Outcome drafts",
+        "ru": "Черновики результата"
+      },
+      "what": {
+        "en": "At Stop, blocks once with the unconfirmed search-outcome drafts and their confirm commands.",
+        "ru": "На Stop один раз блокирует ход с неподтверждёнными черновиками результата поиска и командами подтверждения."
+      },
+      "events": [
+        "Stop"
+      ],
+      "samples": [
+        {
+          "id": "draft",
+          "label": {
+            "en": "One draft",
+            "ru": "Один черновик"
+          },
+          "input": "widgets/outcome.json",
+          "golden": "widgets/outcome.ans"
+        }
+      ]
+    },
+    {
+      "id": "tool_stats",
+      "module": "claude_hook.claude_hook_tool_stats",
+      "renderer": "claude_hook.claude_hook_tool_stats:claude_hook_tool_stats_format",
+      "field": "reason",
+      "title": {
+        "en": "Tool statistics",
+        "ru": "Статистика инструментов"
+      },
+      "what": {
+        "en": "On /tool-stats, prints the statistics report to the terminal and consumes the prompt without a model call.",
+        "ru": "По /tool-stats печатает отчёт статистики в терминал и поглощает запрос без вызова модели."
+      },
+      "events": [
+        "UserPromptSubmit"
+      ],
+      "samples": [
+        {
+          "id": "text",
+          "label": {
+            "en": "Text report",
+            "ru": "Текстовый отчёт"
+          },
+          "input": "widgets/tool_stats.json",
+          "golden": "widgets/tool_stats.ans"
+        }
+      ]
+    }
+  ],
+  "agent_only": [
+    {
+      "hook": "recipe_show",
+      "events": [
+        "PostToolUse"
+      ],
+      "what": {
+        "en": "Numbered search choices in additionalContext when the search showed choices — the agent only, never a terminal line.",
+        "ru": "Нумерованные варианты поиска в additionalContext, когда поиск показал варианты — только агенту, не строка терминала."
+      }
+    }
+  ],
+  "silent": [
+    {
+      "hook": "tool_usage",
+      "events": [
+        "PostToolUse"
+      ],
+      "what": {
+        "en": "Records tool launches from the Bash command; always a silent answer.",
+        "ru": "Записывает запуски инструментов из команды Bash; ответ всегда пустой."
+      }
+    },
+    {
+      "hook": "stats_refresh",
+      "events": [
+        "UserPromptSubmit"
+      ],
+      "what": {
+        "en": "Refreshes the cached statistics report; always a silent answer.",
+        "ru": "Обновляет кеш отчёта статистики; ответ всегда пустой."
+      }
+    },
+    {
+      "hook": "outcome_draft",
+      "events": [
+        "Stop",
+        "UserPromptSubmit"
+      ],
+      "what": {
+        "en": "Builds the outcome drafts; always a silent answer.",
+        "ru": "Строит черновики результата; ответ всегда пустой."
+      }
+    },
+    {
+      "hook": "retro_out",
+      "events": [
+        "PreToolUse"
+      ],
+      "what": {
+        "en": "Appends the retro contract to a configured subagent input through updatedInput; no terminal text.",
+        "ru": "Добавляет контракт ретро во вход настроенного субагента через updatedInput; текста в терминале нет."
+      }
+    },
+    {
+      "hook": "retro_in",
+      "events": [
+        "PostToolUse"
+      ],
+      "what": {
+        "en": "Ingests a retro block from a configured channel response; always a silent answer.",
+        "ru": "Принимает блок ретро из ответа настроенного канала; ответ всегда пустой."
+      }
+    }
+  ]
+}

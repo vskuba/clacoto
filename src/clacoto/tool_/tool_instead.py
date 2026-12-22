@@ -190,7 +190,7 @@ def tool_instead(code, root=None) -> list[dict]:
     return found
 
 
-def tool_instead_format(found) -> str:
+def tool_instead_format(found, find_cmd: str = '') -> str:
     """The report in words. Empty — the mark is not described, not "there is nothing ready".
 
     Search: duplication report in words, render the instead report, what ready code covers this mark
@@ -198,7 +198,7 @@ def tool_instead_format(found) -> str:
     if not found:
         return ('No marks found. ⚠ This does not mean "there is nothing ready" — it means the\n'
                 'mark is not in the list. Ask in words: '
-                f'{project_find_cmd()} "<what you do>"')
+                f'{find_cmd or project_find_cmd()} "<what you do>"')
 
     out = ['Looks like this is already done:']
 

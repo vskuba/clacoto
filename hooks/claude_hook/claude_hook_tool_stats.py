@@ -74,7 +74,7 @@ def claude_hook_tool_stats(event: dict) -> dict:
 
     cwd = str((event or {}).get('cwd') or os.getcwd())
     stats = tool_stats_collect(days=command['days'], root=cwd)
-    report = tool_stats_report(stats)
+    suffix = ''
     if command['fmt']:
         from clacoto.tool_.tool_stats import (TOOL_STATS_RENDERER_HINT,     # the layer: at call time
                                               tool_stats_render_legacy_html)
@@ -82,11 +82,24 @@ def claude_hook_tool_stats(event: dict) -> dict:
         if page:
             path = _claude_hook_tool_stats_save(page, command['fmt'])
             if path:
-                report += f'\nReport saved: {path}'
+                suffix = f'\nReport saved: {path}'
         else:
-            report += '\n' + TOOL_STATS_RENDERER_HINT   # a renderer extension renders the page; say how to get one
+            suffix = '\n' + TOOL_STATS_RENDERER_HINT   # a renderer extension renders the page; say how to get one
 
-    return {'decision': 'block', 'reason': report}
+    payload = {'stats': stats, 'suffix': suffix}
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    clacoto_hook_widgets_stage(__name__, payload, 'file' if suffix else 'text')
+    return {'decision': 'block', 'reason': claude_hook_tool_stats_format(payload)}
+
+
+def claude_hook_tool_stats_format(payload) -> str:
+    """The report text for a fixed `{stats, suffix}` input (the approved look).
+
+    Search: render tool stats report text, approved tool stats look
+    """
+    from clacoto.tool_.tool_stats import tool_stats_report    # the layer: at call time
+    payload = payload or {}
+    return tool_stats_report(payload.get('stats') or {}) + str(payload.get('suffix') or '')
 
 
 def _claude_hook_tool_stats_save(page: str, fmt: str) -> str:

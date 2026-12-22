@@ -1,0 +1,7 @@
+{
+  "block": true,
+  "why": "a foreign machine",
+  "instead": "cct project_db \"SELECT …\" --env <env>",
+  "find_cmd": "cct find",
+  "variant": "foreign"
+}

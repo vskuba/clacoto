@@ -26,7 +26,7 @@ def claude_hook_gate_loop(event: dict) -> dict:
     end, automatic project and universal tool creation.
     """
     from clacoto.tool_.tool_loop_creation import tool_loop_creation_nudge
-    return tool_loop_creation_nudge(event)
+    return tool_loop_creation_nudge(event, stage_module=__name__)
 
 
 if __name__ == '__main__':
