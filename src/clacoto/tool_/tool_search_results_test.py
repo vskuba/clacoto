@@ -12,9 +12,9 @@ def test_cases_cover_every_search_display_and_the_agent_rerank():
     assert list(cases) == ['found', 'weak', 'not-found', 'memory', 'chain', 'source-tags',
                            'more', 'by-meaning', 'hook-points', 'gate', 'rerank', 'none-fits']
     assert _rows(cases['found']) == ['TOOL SEARCH  [FOUND]  "demo query"',
-                                     '  ██████████  100%  demo_tool']
+                                     '  ◼◼◼◼◼◼◼◼◼◼  100%  demo_tool']
     assert _rows(cases['weak']) == ['TOOL SEARCH  [NOT SURE]  "legacy query"',
-                                    '  ██████▌░░░  67%  legacy_tool']
+                                    '  ◼◼◼◼◼◼◼◻◻◻  67%  legacy_tool']
     assert _rows(cases['not-found']) == [
         'TOOL SEARCH  [NOT FOUND]  "headless chrome screenshot of a page with console errors"']
     assert _rows(cases['chain'])[-1] == 'TOOL SEARCH  step 2/2  [NOT FOUND]  "do b"'
