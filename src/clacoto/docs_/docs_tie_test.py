@@ -1,0 +1,366 @@
+"""Tests for docs_tie: Documentation lines, page links and fingerprint sync checks."""
+import ast
+import json
+import subprocess
+from pathlib import Path
+
+from clacoto.docs_.docs_tie import (docs_tie_findings, docs_tie_page_hash,
+                                    docs_tie_sync, docs_tie_tools,
+                                    _docs_tie_fingerprint)
+
+
+def test_tools_walk_finds_python_skips_tests_and_js_sources(tmp_path):
+    """The tool list is the catalog walk minus tests/glue, plus hand-written JS/CSS."""
+    root, _tool, _page_path = _write_repo(tmp_path)
+    (root / 'tests').mkdir()
+    (root / 'tests' / 'test_pdf_extract.py').write_text('"""Tests."""\n', encoding='utf-8')
+    (root / 'src' / 'clacoto' / 'pdf_' / '__init__.py').write_text('', encoding='utf-8')
+    web = root / 'web' / 'src'
+    web.mkdir(parents=True)
+    (web / 'panel.js').write_text('/* Panel — the widget.\n\nSearch: panel widget.\nDocumentation: panel\n*/\n', encoding='utf-8')
+
+    tools = docs_tie_tools(root)
+    names = {one['name'] for one in tools}
+
+    assert 'pdf_extract' in names and 'panel' in names
+    assert 'test_pdf_extract' not in names and '__init__' not in names
+    assert next(one for one in tools if one['name'] == 'pdf_extract')['namespace'] == 'pdf_'
+
+
+def test_floor_folder_is_not_a_namespace(tmp_path):
+    """`scripts/` and `hooks/` are layout in any repository: the package under them names the pages."""
+    root, _tool, _page_path = _write_repo(tmp_path)
+    for rel in ('scripts/demo_/demo_run.py', 'hooks/claude_demo/gate/demo_gate.py', 'scripts/demo_flat.py'):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text('"""Tool."""\n', encoding='utf-8')
+
+    found = {one['name']: one['namespace'] for one in docs_tie_tools(root)}
+
+    assert (found['demo_run'], found['demo_gate'], found['demo_flat']) == ('demo_', 'claude_demo', '')
+
+
+def test_missing_documentation_line_is_a_stop(tmp_path):
+    """A tool module without the Documentation line in its docstring."""
+    source = '''"""A tool: does the thing.
+
+Search: no line tool.
+"""
+
+def no_line_run() -> int:
+    """Run it.
+
+    Search: no line run.
+    """
+    return 0
+'''
+    root, _tool, _page_path = _write_repo(tmp_path, name='no_line', page='no_line',
+                                          source=source, page_text='no_line text')
+
+    found = _kinds(root, 'documentation_line')
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+
+
+def test_documentation_line_names_a_missing_page(tmp_path):
+    """A line naming a page that does not exist stops the tie."""
+    root, _tool, page_path = _write_repo(tmp_path, name='pdf_extract', page='absent')
+    page_path.unlink()
+
+    found = _kinds(root, 'documentation_page')
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert 'absent' in found[0]['what']
+
+
+def test_documentation_line_with_folder_or_extension_is_not_a_page_name(tmp_path):
+    """The value is a bare page name in tool/, not a path."""
+    root, _tool, _page_path = _write_repo(
+        tmp_path, name='pdf_extract', page='pdf_tooling',
+        source=_tool_source('pdf_extract', 'rule/docs_pattern'))
+
+    found = _kinds(root, 'documentation_page')
+
+    assert len(found) == 1 and 'without folder or extension' in found[0]['what']
+
+
+def test_page_no_tool_names_it_is_a_stop(tmp_path):
+    """A page in tool/ that no tool names with Documentation:."""
+    root, _tool, _other_page = _write_repo(tmp_path, name='pdf_extract', page='other')
+    page_path = root / 'docs' / 'tool' / 'pdf_tooling.md'
+    page_path.write_text(_page('pdf_tooling'), encoding='utf-8')
+
+    found = _kinds(root, 'tool_page')
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert found[0]['file'].endswith('docs/tool/pdf_tooling.md')
+
+
+def test_page_never_mentioning_a_tool_is_a_stop(tmp_path):
+    """The line was filled in only to pass: the page never names the tool."""
+    root, _tool, page_path = _write_repo(
+        tmp_path, name='pdf_extract', page='pdf_tooling',
+        page_text='# Pdf tooling — a page\n\n> Point.\n\n## 1. Purpose\n\nSome words without the tool name.\n')
+
+    found = _kinds(root, 'page_mentions')
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+
+
+def test_page_mentioning_its_only_tool_passes(tmp_path):
+    """A page with one tool is mentioned when the text names it."""
+    root, _tool, page_path = _write_repo(
+        tmp_path, name='pdf_extract', page='pdf_tooling',
+        page_text='# Pdf tooling — a page\n\n> Point.\n\n## 1. Purpose\n\npdf_extract reads files.\n')
+
+    assert not _kinds(root, 'page_mentions')
+
+
+def test_page_must_mention_every_tool_and_ignores_the_synced_block(tmp_path):
+    """Every tool naming the page is required; the synced block never counts as a mention."""
+    root, _tool, page_path = _write_repo(
+        tmp_path, name='pdf_extract', page='pdf_tooling',
+        page_text='# Pdf tooling — a page\n\n> Point.\n\n## 1. Purpose\n\npdf_extract reads files.\n')
+    merge = root / 'src' / 'clacoto' / 'pdf_' / 'pdf_merge.py'
+    merge.write_text(_tool_source('pdf_merge', 'pdf_tooling'), encoding='utf-8')
+
+    found = _kinds(root, 'page_mentions')
+
+    assert len(found) == 1 and found[0]['level'] == 'stop'
+    assert 'pdf_merge' in found[0]['what'] and 'pdf_extract' not in found[0]['what']
+
+    _sync(page_path)
+    found = _kinds(root, 'page_mentions')
+
+    assert len(found) == 1 and 'pdf_merge' in found[0]['what']
+    assert 'pdf_extract' in page_path.read_text(encoding='utf-8')
+
+
+def test_colliding_tool_stems_use_dotted_module_paths_in_fingerprint_rows(tmp_path):
+    """Two tools with the same stem on one page keep distinct fingerprint rows."""
+    root = tmp_path
+    for package in ('a_', 'b_'):
+        tool = root / 'src' / 'clacoto' / package / 'same.py'
+        tool.parent.mkdir(parents=True)
+        tool.write_text(_tool_source('same', 'shared'), encoding='utf-8')
+    page_path = root / 'docs' / 'tool' / 'shared.md'
+    page_path.parent.mkdir(parents=True)
+    page_path.write_text(
+        '# Shared — a tool page\n\n> Point.\n\nSearch: shared tool, run shared.\n\n'
+        '## 1. Purpose\n\nsame does the thing.\n', encoding='utf-8')
+
+    result = _sync(page_path)
+    text = page_path.read_text(encoding='utf-8')
+
+    assert result['ok'] is True
+    assert 'clacoto.a_.same' in text and 'clacoto.b_.same' in text
+    assert not _kinds(root, 'fingerprint')
+
+
+def test_syntax_error_tool_is_a_stop_and_cannot_be_synced(tmp_path):
+    """A Python tool that cannot be parsed is reported and gets no fingerprint block."""
+    root, _tool, page_path = _write_repo(
+        tmp_path, name='pdf_extract', page='pdf_tooling',
+        source='"""A tool: does the thing.\n\nSearch: pdf extract tool.\n'
+               'Documentation: pdf_tooling\n"""\n\ndef broken(:\n    return 0\n')
+
+    found = _kinds(root)
+
+    assert any(one['level'] == 'stop' and 'syntax' in one['what'] for one in found)
+    result = _sync(page_path)
+    assert result['ok'] is False
+    assert 'docs_lint:synced' not in page_path.read_text(encoding='utf-8')
+
+
+def test_unreadable_tool_fingerprint_is_not_a_valid_hash(tmp_path):
+    """A tool whose file disappeared must not hash like an empty module."""
+    root, _tool, _page_path = _write_repo(tmp_path)
+    tool = next(one for one in docs_tie_tools(root) if one['name'] == 'pdf_extract')
+    tool['path'].unlink()
+
+    assert _docs_tie_fingerprint(tool) is None
+
+
+def test_more_than_fifteen_tools_on_one_page_is_a_look(tmp_path):
+    """A page with too many tools is split; the warning is not a stop."""
+    root, _tool, _page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling',
+                                          page_text='# Pdf tooling — x\n\n> Point.\n\npdf_extract does.\n')
+    for index in range(15):
+        name = f'pdf_tool_{index:02d}'
+        path = root / 'src' / 'clacoto' / 'pdf_' / f'{name}.py'
+        path.write_text(_tool_source(name, 'pdf_tooling'), encoding='utf-8')
+
+    found = _kinds(root, 'many_tools')
+
+    assert len(found) == 1 and found[0]['level'] == 'look'
+
+
+def test_missing_synced_block_is_a_stop(tmp_path):
+    """A tool page without the fingerprint block asks for --sync."""
+    root, _tool, _page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling')
+
+    found = _kinds(root, 'fingerprint')
+
+    assert len(found) == 1 and 'no docs_lint:synced' in found[0]['what']
+
+
+def test_sync_writes_sorted_stable_block_and_new_pairs_unverified(tmp_path):
+    """The block has a page row and sorted tool rows; a new pair starts unverified."""
+    root, _tool, page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling',
+                                          page_text='# Pdf tooling — x\n\n> Point.\n\npdf_extract does.\n')
+    before_body = docs_tie_page_hash(page_path.read_text(encoding='utf-8'))
+
+    result = _sync(page_path)
+    text = page_path.read_text(encoding='utf-8')
+    again = _sync(page_path)
+
+    assert result['ok'] and result['written']
+    assert '<!-- docs_lint:synced — written by docs_lint, do not edit' in text
+    assert f'page          {before_body}' in text
+    assert 'pdf_extract   ' in text and 'unverified' in text
+    assert docs_tie_page_hash(text) == before_body
+    assert again['written'] is False and again['block'] == result['block']
+    assert not _kinds(root, 'fingerprint')
+
+
+def test_verified_clears_the_unverified_mark(tmp_path):
+    """--verified records that a reader compared the pair."""
+    root, _tool, page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling',
+                                          page_text='# Pdf tooling — x\n\n> Point.\n\npdf_extract does.\n')
+    _sync(page_path)
+
+    result = _sync(page_path, verified=True)
+
+    assert result['ok'] and result['unverified'] == 0
+    assert 'unverified' not in page_path.read_text(encoding='utf-8')
+    assert not _kinds(root, 'fingerprint')
+
+
+def test_page_change_without_tool_change_is_a_page_side_mismatch(tmp_path):
+    """The block names the side that changed: page text differs from its recorded hash."""
+    root, _tool, page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling',
+                                          page_text='# Pdf tooling — x\n\n> Point.\n\npdf_extract does.\n')
+    _sync(page_path)
+    text = page_path.read_text(encoding='utf-8').replace('Point.', 'Changed point.')
+    page_path.write_text(text, encoding='utf-8')
+
+    found = _kinds(root, 'fingerprint')
+
+    assert len(found) == 1 and 'page side changed' in found[0]['what']
+
+
+def test_tool_change_requires_unchanged_reason_and_is_journaled(tmp_path, monkeypatch):
+    """A changed tool with unchanged page text cannot be synced silently; the reason is logged."""
+    root, tool, page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling',
+                                         page_text='# Pdf tooling — x\n\n> Point.\n\npdf_extract does.\n')
+    _sync(page_path)
+    tool.write_text(_tool_source('pdf_extract', 'pdf_tooling',
+                                 extra='\ndef pdf_extract_extra(value: str) -> str:\n'
+                                       '    """Extra public helper.\n\n    Search: pdf extra helper.\n    """\n'
+                                       '    return value\n'), encoding='utf-8')
+    old_text = page_path.read_text(encoding='utf-8')
+
+    refused = _sync(page_path)
+    assert refused['ok'] is False and '--unchanged' in refused['error']
+    assert page_path.read_text(encoding='utf-8') == old_text
+    journal = tmp_path / 'journal.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    accepted = _sync(page_path, unchanged='the helper is internal to the same behaviour')
+
+    assert accepted['ok'] is True and accepted['journaled'] is True
+    lines = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()]
+    assert lines[-1]['kind'] == 'docs.unchanged'
+    assert lines[-1]['payload']['reason'] == 'the helper is internal to the same behaviour'
+    assert 'pdf_extract' in lines[-1]['payload']['tools']
+
+
+def test_tool_change_with_changed_page_needs_no_reason(tmp_path):
+    """When the page text changed too, the comparison is visible in the page itself."""
+    root, tool, page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling',
+                                         page_text='# Pdf tooling — x\n\n> Point.\n\npdf_extract does.\n')
+    _sync(page_path)
+    tool.write_text(tool.read_text(encoding='utf-8') + '\n# changed body only\n', encoding='utf-8')
+    page_path.write_text(page_path.read_text(encoding='utf-8').replace('Point.', 'New point.'), encoding='utf-8')
+
+    result = _sync(page_path)
+
+    assert result['ok'] is True
+    assert result['page_changed'] is True
+    assert not _kinds(root, 'fingerprint')
+
+
+def test_tool_change_detail_names_function_and_option(tmp_path):
+    """A cheap diff from the last commit says what moved on the tool side."""
+    root, tool, page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling',
+                                         page_text='# Pdf tooling — x\n\n> Point.\n\npdf_extract does.\n')
+    _sync(page_path)
+    for command in (['git', 'init', '-q'], ['git', 'add', '.'],
+                    ['git', '-c', 'user.name=test', '-c', 'user.email=test@example.com',
+                     'commit', '-qm', 'fixture']):
+        subprocess.run(command, cwd=root, check=True)
+    # The tool changed in the working tree after the block was committed: its function moved.
+    source = tool.read_text(encoding='utf-8')
+    source = source.replace('def pdf_extract_run(text: str) -> int:', 'def pdf_extract_run(text: str, twice: bool = False) -> int:')
+    tool.write_text(source, encoding='utf-8')
+
+    found = _kinds(root, 'fingerprint')
+
+    assert len(found) == 1
+    assert 'pdf_extract_run' in found[0]['what']
+
+
+def test_javascript_tool_missing_line_is_a_look_not_a_stop(tmp_path):
+    """JS/CSS has no stable signature: its documentation problems are best-effort looks."""
+    root = tmp_path / 'docs' / 'tool'
+    root.mkdir(parents=True)
+    (root / 'panel.md').write_text(_page('panel'), encoding='utf-8')
+    web = tmp_path / 'web'
+    web.mkdir()
+    (web / 'panel.js').write_text('const x = 1;\n', encoding='utf-8')
+
+    found = _kinds(tmp_path, 'documentation_line')
+
+    assert len(found) == 1 and found[0]['level'] == 'look'
+
+
+def _tool_source(name: str, page: str, extra: str = '') -> str:
+    return f'''"""A tool called {name}: does the thing.
+
+Search: {name} tool, run {name}.
+Documentation: {page}
+"""
+{extra}
+def {name}_run(text: str) -> int:
+    """Run {name} on text.
+
+    Search: {name} run tool.
+    """
+    return 0
+'''
+
+
+def _page(name: str, text: str = '', synced: str = '') -> str:
+    body = text or f'# {name} — a tool page\n\n> The main point.\n\nSearch: {name} tool, run {name}.\n\n## 1. Purpose\n\n{name} does the thing.\n'
+    return body + synced
+
+
+def _write_repo(tmp_path: Path, name: str = 'pdf_extract', page: str = 'pdf_tooling',
+                source: str = None, page_text: str = '', synced: str = '') -> tuple:
+    tool = tmp_path / 'src' / 'clacoto' / 'pdf_' / f'{name}.py'
+    tool.parent.mkdir(parents=True)
+    tool.write_text(source if source is not None else _tool_source(name, page), encoding='utf-8')
+    docs = tmp_path / 'docs' / 'tool'
+    docs.mkdir(parents=True)
+    page_path = docs / f'{page}.md'
+    page_path.write_text(_page(page, page_text, synced), encoding='utf-8')
+    return tmp_path, tool, page_path
+
+
+def _sync(page_path: Path, **kwargs) -> dict:
+    return docs_tie_sync(page_path, **kwargs)
+
+
+def _kinds(root: Path, kind: str = None) -> list:
+    rows = docs_tie_findings(root)
+    if kind is None:
+        return rows
+    return [one for one in rows if one['kind'] == kind]

@@ -7,6 +7,11 @@ graft src
 include pyproject.toml setup.py MANIFEST.in
 include requirements.txt requirements-tools.txt requirements-doc.txt requirements-vision.txt requirements-rerank.txt
 include LICENSE README.md
+include docs/readme.md
+recursive-include docs/guide *.md
+recursive-include docs/rule *.md
+recursive-include docs/tool *.md
+recursive-include docs/reference *.md
 global-exclude *_test.py conftest.py *.pyc
 prune src/clacoto/whatsapp/bridge/node_modules
 

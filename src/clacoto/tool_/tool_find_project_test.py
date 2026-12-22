@@ -847,6 +847,59 @@ def test_group_generic_judges_by_first_english_form():
     assert not _local_group_generic(('circleci',))
 
 
+def test_project_docs_search_and_closing_hint(tmp_path, capsys):
+    """The base CLI searches the project docs with --docs and closes a tool search with the hint."""
+    from clacoto.tool_.tool_find_project import ToolFindProject
+    project = tmp_path / 'acme'
+    src = project / 'src'
+    src.mkdir(parents=True)
+    page = project / 'docs' / 'rule' / 'acme_page.md'
+    page.parent.mkdir(parents=True)
+    page.write_text('# Acme rule — acme cache hint\n\n'
+                    '> The acme main point.\n\n'
+                    'Search: acme cache hint.\n\n'
+                    '## 1 Acme cache hint\n', encoding='utf-8')
+
+    class Find(ToolFindProject):
+        def roots(self):
+            return [src]
+
+        def project_base(self):
+            return project
+
+    Find().main(['--docs', 'rule', 'acme cache hint'])
+    out = capsys.readouterr().out
+    assert 'acme  rule/acme_page.md § 1 Acme cache hint' in out
+    assert 'The acme main point.' in out
+    Find().main(['acme cache hint', '--flat'])
+    out = capsys.readouterr().out
+    assert out.rstrip().splitlines()[-1] == '📄 Docs: 1 page - cct find --docs "acme cache hint"'
+
+
+def test_project_tool_documentation_line_is_shown(tmp_path, capsys):
+    """A project tool's Documentation: line is printed by the project search output."""
+    from clacoto.tool_.tool_find_project import ToolFindProject, tool_find_project_local_find
+    project = tmp_path / 'acme'
+    module = project / './ns_/ns_cache.py'
+    module.parent.mkdir(parents=True)
+    module.write_text('"""Cache answer.\n\nDocumentation: acme_cache\nSearch: cache answer\n"""\n\n'
+                      'if __name__ == "__main__":\n    pass\n', encoding='utf-8')
+
+    class Find(ToolFindProject):
+        def roots(self):
+            return [project]
+
+        def local(self, query, limit):
+            return tool_find_project_local_find(query, root=project, limit=limit)
+
+        def project_base(self):
+            return project
+
+    Find().main(['cache answer', '--flat'])
+    out = capsys.readouterr().out
+    assert '📄 docs/tool/acme_cache.md' in out
+
+
 # ————— private helpers —————
 
 @pytest.fixture(autouse=True)

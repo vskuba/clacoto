@@ -31,6 +31,10 @@ class ClacotoFind(ToolFindProject):
         """
         return clacoto_tool_dirs(ROOT)
 
+    def project_root(self):
+        """The repository root — its docs/ is the project documentation search root."""
+        return ROOT
+
     def local(self, query: str, limit: int) -> list[dict]:
         """Hits by the first line of a module docstring — what the shared layer does not index.
 

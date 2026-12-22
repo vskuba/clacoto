@@ -97,3 +97,8 @@ previous interval.
 - The generated documentation block and the generated `hooks/hooks.json` are not guessed from the
   source; regenerate them with their own commands (`docs/tool/docs_blocks.md`,
   `docs/guide/hook_dispatcher.md`).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          891a7c96
+code_lint     d64940c8  unverified
+-->

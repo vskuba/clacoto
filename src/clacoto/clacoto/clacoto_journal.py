@@ -142,6 +142,7 @@ CLACOTO_JOURNAL_READ_ENV = 'CLACOTO_JOURNAL_READ'
 CLACOTO_JOURNAL_KINDS = {
     'tool.run': {'text_fields': ('name',), 'human_fields': ()},
     'tool.find': {'text_fields': ('query',), 'human_fields': ('query',)},
+    'tool.find_docs': {'text_fields': ('query',), 'human_fields': ('query',)},
     'tool.recipe': {'text_fields': ('recipe', 'root'), 'human_fields': ()},
     'find.show': {'text_fields': ('query', 'steps.*.text', 'saved_recipe.title',
                                   'choices.*.label', 'choices.*.summary', 'choices.*.run',

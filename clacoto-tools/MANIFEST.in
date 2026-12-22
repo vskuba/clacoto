@@ -1,0 +1,6 @@
+include README.md LICENSE
+include docs/readme.md
+recursive-include docs/guide *.md
+recursive-include docs/rule *.md
+recursive-include docs/tool *.md
+recursive-include docs/reference *.md

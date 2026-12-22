@@ -76,3 +76,44 @@ def test_requirements_constant_is_checkout_only():
         assert tr.TOOL_RUN_REQUIREMENTS is None
     else:
         assert tr.TOOL_RUN_REQUIREMENTS == checkout / 'requirements.txt'
+
+
+def test_help_prints_the_docs_page_line_after_output(tmp_path, monkeypatch, capsys):
+    """`--help`/`-h` ends with the docs/tool line on stdout; the exit code stays the tool's."""
+    name = module(tmp_path, monkeypatch, '''"""A documented demo.
+
+Documentation: acme_page
+"""
+import sys
+if '--help' in sys.argv:
+    print('usage: demo')
+    raise SystemExit(0)
+''')
+    assert tool_run(name, ['--help']) == 0
+    out = capsys.readouterr()
+    assert out.out.rstrip().splitlines()[-1] == '📄 docs/tool/acme_page.md'
+    assert 'usage: demo' in out.out
+    assert tool_run(name, ['-h']) == 0
+    assert capsys.readouterr().out.rstrip().splitlines()[-1] == '📄 docs/tool/acme_page.md'
+
+
+def test_error_prints_the_docs_page_line_on_stderr_only(tmp_path, monkeypatch, capsys):
+    """A tool error keeps stdout untouched and appends the page line to stderr."""
+    name = module(tmp_path, monkeypatch, '''"""A documented demo.
+
+Documentation: acme_page
+"""
+import sys
+print('worked on stdout')
+if '--bad' in sys.argv:
+    print('bad argument', file=sys.stderr)
+    raise SystemExit(2)
+''')
+    assert tool_run(name, ['--bad']) == 2
+    out = capsys.readouterr()
+    assert out.out == 'worked on stdout\n'
+    assert out.err.rstrip().splitlines()[-1] == '📄 docs/tool/acme_page.md'
+    assert 'bad argument' in out.err
+    assert tool_run(name, []) == 0
+    out = capsys.readouterr()
+    assert '📄 docs/tool/acme_page.md' not in out.out + out.err

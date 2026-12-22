@@ -76,9 +76,9 @@ it. The rules table stays on the pattern page.
 | `hook_message_clear` | look | reader | the message says what to do next | a refusal without a way out is bypassed |
 
 - **Rule** — `<entity>_<what>`. The same word appears in the lint output, in `allow` and in the code.
-- **Level** — `stop` holds the landing, `look` only tells.
+- **Level** — `stop` fails the tests, `look` only tells.
 - **Checked** — `lint` reads the file, `live` runs the thing, `reader` is a person. A `reader` rule is
-  always `look`: nothing can stop a landing on it.
+  always `look`: nothing can fail the tests on it.
 - **Why** — required. A rule whose reason nobody can name is deleted.
 
 ## 5. The check
@@ -122,6 +122,8 @@ package still works where the core is not installed.
 `cct pattern_.pattern_lint <file|folder>` finds the kind of every file and runs its rules. These
 parts exist once, for all patterns:
 
+<!-- pattern_lint: allow command — pattern_.pattern_lint is not built yet -->
+
 - **Levels.** A `stop` rule holds new and changed files. In untouched files it is shown as debt.
 - **Debt.** The count per rule may fall but not grow. When it reaches zero, the rule holds everywhere.
 - **Exceptions.** `pattern_lint: allow <rule> — <why>` in a comment of the file itself. Without a
@@ -132,7 +134,7 @@ parts exist once, for all patterns:
 
 `code_lint` and `docs_lint` stay as commands and call the engine.
 
-### The lint is a test
+### 6.1 The lint is a test
 
 Every lint is checked by the tests, never by a hook. A hook fires on each tool call, while the file
 is still half written, and costs memory and time on every one of them. The tests run when the work
@@ -142,11 +144,11 @@ is ready to be judged.
   package. Nobody copies a test file or configures anything.
 - **It always runs.** A fast run picks only the tests a change affects, but the lint is never left
   out: a change of one page affects no other test.
-- **What it reads.** A usual run checks the changed files, the run before landing checks the whole
-  repository. `live` rules run only before landing, because they start the thing.
+- **What it reads.** A usual run checks the changed files, the full test run checks the whole
+  repository. `live` rules run only in the full test run, because they start the thing.
 - **A finding is a failed test.** It names the file, the line, the rule and the fix. A `look` finding
   is printed and fails nothing.
-- **Once per landing.** The landing reads the result of the test run and does not lint again.
+- **Once per test run.** The test run reads the result and does not lint again.
 
 To check a file earlier, run `pattern_lint` on it by hand.
 
@@ -175,14 +177,13 @@ included, apart from the two differences named in § 3.
    of what is there; it does not invent a new shape.
 4. Write the page, sample included, then the card and the rules, each with a test.
 5. Run the lint over all repositories. A rule that most good files break is a wrong rule.
-6. Land the page and the check in one commit. Old files become debt and are moved by § 7 of the page.
+6. Commit the page and the check in one commit. Old files become debt and are moved by § 7 of the page.
 
 ## 9. Not built yet
 
 ⚠ The engine, the `PATTERN` card and `pattern_lint` do not exist. The rules for tools, tests and
-hooks are held by `code_lint` in one module; their pages now have the seven headings. The
-documentation linter `docs_lint` is on the branch that builds it, not on master.
+hooks are held by `code_lint` in one module; their pages now have the seven headings.
 
 ⚠ The lint does not run in the tests yet. Until it does, `code_lint` is called by the review gate
-(`claude_hook_gate_code_review`) and by a separate step of the landing. The change that adds the lint
-to the tests removes both calls. The gate keeps only the questions a machine cannot answer.
+(`claude_hook_gate_code_review`). The change that adds the lint to the tests removes that call. The
+gate keeps only the questions a machine cannot answer.

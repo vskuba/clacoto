@@ -277,7 +277,8 @@ def test_tail_walks_segments_newest_first(tmp_path, monkeypatch):
 def test_kinds_returns_a_fresh_copy():
     """The base-owned kinds come back with their text policy; mutating the copy leaves the source."""
     kinds = clacoto_journal_kinds()
-    assert set(kinds) == {'tool.run', 'tool.find', 'tool.recipe', 'find.show', 'find.miss',
+    assert set(kinds) == {'tool.run', 'tool.find', 'tool.find_docs', 'tool.recipe',
+                          'find.show', 'find.miss',
                           'find.choice',
                           'hook.timing', 'gate.decision', 'gate.stray_file', 'loop.verdict',
                           'loop.answer', 'deploy.integrate',

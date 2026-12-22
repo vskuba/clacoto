@@ -89,14 +89,14 @@ def _note_sample() -> str:
 |------|-------|---------|---------------|-----|
 | `public_after_private` | stop | lint | public tests stand above private helpers and fixtures; `--fix` moves the block | tests read from the top down: checks first, helpers last (`rule/code.md` §3) |
 | `main_not_last` | stop | lint | a `__main__` guard in a test file is the very last block | a guard above a helper raises `NameError` when the file runs (`rule/code.md` §3) |
-| `module_docstring` | stop | lint | the module docstring opens with a one-line summary of what the file covers | ? |
-| `test_shape` | stop | lint | a test is `<module>_test.py` beside its module, or lives under `tests/` | ? |
+| `module_docstring` | stop | lint | the module docstring opens with a one-line summary of what the file covers | the reader learns what is covered without reading every test |
+| `test_shape` | stop | lint | a test is `<module>_test.py` beside its module, or lives under `tests/` | the test of a module is found by its name, and a module without one is visible |
 | `test_name` | stop | lint | a public test is named `test_<what>` in Latin letters and English words | Cyrillic breaks `-k`; the prefix shows which module broke (`rule/testing.md` §2) |
 | `test_docstring` | stop | lint | every `test_` function has a one-line docstring saying what it catches | the docstring explains what exactly is caught (`rule/testing.md` §2) |
 | `test_network` | look | lint | a network import at module top pairs with a stub or guard in the file | a live external call checks a foreign system, not us (`rule/testing.md` §5.1) |
 | `test_model_import` | stop | lint | a real-model import at module top carries the `clacoto_real_encoder` marker | a real model load OOM-kills a worker and checks the model, not meaning (`rule/testing.md` §5.3) |
 | `test_duplicate` | look | lint | one private helper body is not copied across three or more test files | the family `conftest.py` would hold the shared helper once (`rule/code.md` §4) |
-| `test_assert` | stop | lint | a test asserts, raises, delegates to a local asserting helper, or says `no-assert` | ? |
+| `test_assert` | stop | lint | a test asserts, raises, delegates to a local asserting helper, or says `no-assert` | a test that checks nothing is green for any code |
 | `cyrillic` | stop | lint | test names and identifiers use Latin letters and English words | Cyrillic test names break `pytest -k` and force a layout change (`rule/code.md` §1.2) |
 
 ## 6. Exceptions

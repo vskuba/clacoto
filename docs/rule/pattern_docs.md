@@ -1,7 +1,7 @@
 # Documentation pattern — the one shape of a page
 
 > A page lives next to the code it describes, in one of four folders, answers one question and is
-> found by its keywords. What breaks this shape does not land.
+> found by its keywords. What breaks this shape fails the tests.
 
 Search: write documentation, where to put a page, documentation template, page structure, split a long page
 
@@ -39,8 +39,11 @@ stand together, and the folder is not repeated (`rule/testing.md`, not `rule/tes
 `tool/` page starts with the namespace of one of its tools. A page has a title, a main point, a
 `Search:` line, and numbered sections; the exact head is in § 4.
 
-Nothing else is documentation: `README.md`, `CLAUDE.md`, skill files, plans, drafts and reports do
-not live in `docs/`.
+**Not documentation**, and not kept in `docs/`: `CLAUDE.md`, `README.md`, `SKILL.md`, `CHANGELOG.md`,
+licences, vendored packages (`node_modules`, vendor folders, `VENDORED.md`) and `plans/`. Any other
+tracked `.md` outside `docs/` is an error: move it into `docs/<folder>/`. A `docs/` folder below the
+repository root (`plugins/<name>/docs/`) counts as outside; the one exception is a package with its own
+`pyproject.toml` (`clacoto-tools/docs/`).
 
 ## 3. Where it lives
 
@@ -56,15 +59,13 @@ change in one commit; in different repositories they drift apart.
 
 One pattern, no exceptions: a project's own tools and pages follow this page to the letter — the
 same folders, names, head, `Documentation:` line, lint and search. Other repositories link to a page
-and never copy it. The pip build does not put `docs/` into the package today, so search finds pages
-only where a checkout exists.
+and never copy it. The pip build ships `docs/` inside the package, so `cct find --docs "<question>"`
+finds the pages of the project, the core, the universal tools and every installed plugin.
 
 The contents table in `docs/readme.md` is generated from the page heads by
 `python -m clacoto.docs_.docs_blocks --docs`; never edit the generated block by hand. The rule rows
 are split by topic: page shape here, body and text on `pattern_docs_text.md` § 5, tie on
-`pattern_docs_tie.md` § 5. The linter,
-the tie checker, `cct find --docs` and the page/template commands (`cct docs_.docs_lint`) are on the
-branch that builds them and are not on master yet; the contents table itself exists now.
+`pattern_docs_tie.md` § 5. `cct docs_.docs_lint` checks all three.
 
 ## 4. The shape
 
@@ -129,11 +130,12 @@ The body, the required parts for each folder, the text rules and the length tabl
 | `search` | stop | lint | `Search:` lists 3 to 8 phrases | the reader who does not know the page asks with these words |
 | `search_duplicate` | stop | lint | one `Search:` phrase belongs to one page only | both pages claim to answer one question |
 | `sections` | stop | lint | sections are numbered 1, 2, 3 and subsections 1.1, 1.2 | search returns a heading as `file § number` and the reader must recognize it |
-| `link` | stop | lint | relative links point to existing files | ? |
-| `anchor` | stop | lint | an anchor names a heading that exists | ? |
-| `section_ref` | stop | lint | a `§` reference names a section that exists | ? |
+| `link` | stop | lint | relative links point to existing files | a reader follows a link instead of searching; a dead one ends the way |
+| `anchor` | stop | lint | an anchor names a heading that exists | the browser opens the top of the page and the reader does not see the miss |
+| `section_ref` | stop | lint | a `§` reference names a section that exists | numbers move when a page is edited, and an old number sends the reader to another rule |
 | `allow` | stop | lint | an exception names a rule and a non-empty reason, and silences a finding | a false alarm is silenced in the page with a reason; a marker that silences nothing is a hole |
-| `command` | stop | lint | a command names an existing module and a known long option | ? |
+| `command` | stop | lint | a command names an existing module and a known long option | readers and agents copy commands as they stand |
+| `outside_docs` | stop | lint | a tracked `.md` stands in `docs/`, except the files listed in § 2 | a page outside `docs/` is found by no search and checked by nobody |
 
 ## 6. Exceptions
 
@@ -148,12 +150,10 @@ on its page, is itself a stop. The rule may be a family alias: `search`, `duplic
 `duplication`, `links`, `commands`, `sections` or `length`. Every run prints how many exceptions
 there are; an invented sample uses the same marker (`allow command`).
 
-The documentation linter is switched on per repository: `docs_lint_switch` is true only when every
-docs root holds nothing but `readme.md` and the four folders. While the switch is off the deploy
-precheck prints one line with the counts and never stops; when it is on it lints the merged whole
-tree and stops on a `stop` finding. The linter itself, the tie checker, `cct find --docs`, the
-template/sync commands and the pip `docs/` package are not built on master yet; the generated
-contents table is built.
+The linter is a test, not a landing step or a hook ([`pattern.md`](pattern.md) § 6). It is switched on
+per repository: `docs_lint_switch` is true only when every docs root holds nothing but `readme.md` and
+the four folders. While the switch is off the run prints the counts and never fails; when it is on, any
+`stop` finding in the whole tree fails the tests.
 
 The old page claimed a page about code of another repository warns and a page that is not among the
 first three search results stops. The linter has no such checks; search ranking is not a docs rule.
@@ -162,7 +162,7 @@ A page must still be read by someone other than its author for clarity and truth
 ## 7. Moving old ones
 
 1. Search the question first; extend the page that already answers it, or choose the folder and start
-   from the template (`cct docs_.docs_lint --new <folder> <name>`, on the branch that builds it).
+   from the template (`cct docs_.docs_lint --new <folder> <name>`).
 2. Move the page to the right folder and name, give it the head from § 4 and number its sections; replace
    history with present tense.
 3. Fix broken links and `§` references; keep a copied rule in one page and link to it from the other.

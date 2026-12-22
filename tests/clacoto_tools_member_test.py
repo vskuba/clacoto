@@ -67,6 +67,18 @@ def test_member_wheel_builds_and_imports_without_core(tmp_path):
                           env=env, capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stderr
     assert 'member-alone-ok' in done.stdout
+    import zipfile
+    with zipfile.ZipFile(wheel) as zf:
+        names = set(zf.namelist())
+    assert 'clacoto_tools/docs/readme.md' in names
+    docs = [n for n in names if n.startswith('clacoto_tools/docs/')]
+    for one in docs:
+        parts = one.split('/')
+        assert len(parts) in (3, 4), one
+        if len(parts) == 3:
+            assert parts[2] == 'readme.md', one
+        else:
+            assert parts[2] in ('guide', 'rule', 'tool', 'reference'), one
 
 
 def _run(cmd, cwd):

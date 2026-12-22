@@ -1,13 +1,12 @@
 # Tool and page tie — how a page stays true to its tool
 
 > A tool names its page, the page keeps a fingerprint of both sides, and a change of either one
-> stops the landing until somebody has compared them.
+> fails the tests until somebody has compared them.
 
 Search: documentation is out of date, page does not match the code, Documentation line, sync a page with its tool, unverified page, docs fingerprint
 
 The shape of a page is on [`pattern_docs.md`](pattern_docs.md); the body and its text rules are on
-[`pattern_docs_text.md`](pattern_docs_text.md). The tie checker is `src/clacoto/docs_/docs_tie.py`,
-on the branch that builds the documentation linter; it is not on master yet.
+[`pattern_docs_text.md`](pattern_docs_text.md). The tie checker is `src/clacoto/docs_/docs_tie.py`.
 
 ## 1. What it is for
 
@@ -53,10 +52,10 @@ pdf_merge     b21e077c  unverified
 ```
 
 `docs_lint` writes the block; the checker reads the line and the block. The command is
-`cct docs_.docs_lint --sync <page>` on the branch that builds it. General pages (`guide/`, `rule/`,
-`reference/`) have no tie; only their links, commands and search phrases are checked. Showing the
-page link in `cct find` results, `--help` and command errors (the reader tie) belongs to the same
-branch and is not built on master yet.
+`cct docs_.docs_lint --sync <page>`. General pages (`guide/`, `rule/`,
+`reference/`) have no tie; only their links, commands and search phrases are checked. The
+reader sees the tie as a line `📄 docs/tool/<page>.md` in `cct find` results, at the end of `--help`
+and next to a command error.
 
 ## 4. The shape
 
@@ -87,7 +86,7 @@ Documentation: pdf_tooling
 | `documentation_page` | stop | lint | the line names a `tool/<page>.md` that exists; JS/CSS is best-effort `look` | a line to a missing page ties to nothing |
 | `tool_page` | stop | lint | a page in `tool/` is named by at least one tool | the tie is two-way: an orphan page has no code to stay true to |
 | `many_tools` | look | lint | more than 15 tools naming one page is flagged | the page is about to outgrow its limit |
-| `page_mentions` | stop | lint | the page mentions at least one of its tools; JS/CSS-only pages are `look` | the line was filled in only to pass |
+| `page_mentions` | stop | lint | the page mentions every tool that names it; JS/CSS-only pages are `look` | the line was filled in only to pass |
 | `fingerprint` | stop | lint | the synced block matches both sides; JS/CSS is best-effort `look` | a change of either side stops the landing until somebody compared them |
 
 ## 6. Exceptions
@@ -103,13 +102,12 @@ Documentation: pdf_tooling
 - A fingerprint cannot see an internal behaviour change with the same signature and docstring; that
   remains a reader's job. The checker reads the merged result before a push, because two branches
   can each be in sync and still break the pair when they meet.
-- Not built on master: the tie checker, its sync command and the reader-visible page link.
 
 ## 7. Moving old ones
 
 1. Add `Documentation: <page>` once, right after `Search:`, to the tool's module docstring; make the
-   page exist in the same package's `docs/tool/` and mention at least one of its tools.
-2. Run `cct docs_.docs_lint --sync <page>` on the branch that builds the linter; it writes the
+   page exist in the same package's `docs/tool/` and mention every tool that names it.
+2. Run `cct docs_.docs_lint --sync <page>`; it writes the
    fingerprint block from the current page and tools.
 3. If the tool changed and the page is right as it stands, run
    `cct docs_.docs_lint --sync <page> --unchanged "<why>"` so the comparison is recorded.

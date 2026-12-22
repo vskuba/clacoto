@@ -534,6 +534,45 @@ def test_exit_contract_is_a_catalog_record_field(tmp_path):
     assert func['exit'] == {'crash': (42, 70), 'usage': (2,)}
 
 
+def test_documentation_line_is_a_catalog_field(tmp_path):
+    """The module docstring names its docs page; the page stem lands on every function record."""
+    from clacoto.tool_.tool_catalog import (tool_catalog_doc_line, tool_catalog_documentation,
+                                            tool_catalog_file_documentation,
+                                            tool_catalog_module_documentation)
+    base = tmp_path / 'layer'
+    _write(base / 'demo_/demo_tool.py', '''"""Demo tool.
+
+Search: demo tool.
+
+Documentation: docs_lint
+"""
+
+def demo_tool_run():
+    """Run the demo."""
+''')
+    func = next(r for r in tool_catalog(base) if r['name'] == 'demo_tool_run')
+    assert func['documentation'] == 'docs_lint'
+    doc = tool_catalog_documentation('Demo.\n\nDocumentation: `docs/tool/demo_page.md`\n')
+    assert doc == 'demo_page'
+    assert tool_catalog_documentation('A tool without a page.') == ''
+    assert tool_catalog_doc_line('docs_lint') == '📄 docs/tool/docs_lint.md'
+    assert tool_catalog_doc_line('docs/tool/acme_page.md') == '📄 docs/tool/acme_page.md'
+    assert tool_catalog_doc_line('') == ''
+    path = base / 'demo_' / 'demo_tool.py'
+    assert tool_catalog_file_documentation(path) == 'docs_lint'
+    assert tool_catalog_module_documentation('no_such_module_acme') == ''
+
+
+def test_search_does_not_build_topics_from_readme(tmp_path):
+    """The readme table is still parsed by the old reader, but the inventory no longer takes it."""
+    core = tmp_path / 'docs'
+    core.mkdir()
+    (core / 'readme.md').write_text(
+        '| File | Contents |\n|---|---|\n| `core_page.md` | Core page |\n', encoding='utf-8')
+    assert _topics(tmp_path)
+    assert tool_catalog(tmp_path) == []
+
+
 def test_topics_read_both_docs_indexes(tmp_path):
     """The catalog takes topics from the core index and the tools index alike."""
     core = tmp_path / 'docs'

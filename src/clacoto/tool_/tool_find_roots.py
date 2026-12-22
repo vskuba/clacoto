@@ -38,6 +38,10 @@ from clacoto.tool_.tool_collections import (TOOL_COLLECTIONS_DEFAULT_NAME, tool_
 TOOL_FIND_ROOTS_ENV = 'TOOL_FIND_ROOTS'
 # A root's inventory once per process — see `tool_find_roots_scan`.
 TOOL_FIND_ROOTS_SCAN: dict[str, list[dict]] = {}
+# The extension rows behind the cached root tuple: the docs search reuses them without a
+# second entry-point discovery in the same run.
+_EXTENSION_ROWS_CACHE: tuple = ()
+_EXTENSION_ROWS_SOURCE = None
 
 
 def tool_find_roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
@@ -241,6 +245,23 @@ Search: extension tool root rows, entry points union plugin sidecars, which exte
     return out
 
 
+def tool_find_roots_extension_rows_cached() -> list:
+    """The extension rows already discovered for the root tuple; discover once when absent.
+
+    Search: cached extension rows, reuse extension discovery, docs roots extension rows.
+
+    The root discovery and a later docs hint in the same run share one entry-point walk; a
+    changed resolver, a cleared root cache or a fresh process discovers again.
+    """
+    global _EXTENSION_ROWS_SOURCE
+    current = tool_find_roots_extension_rows
+    if _EXTENSION_ROWS_SOURCE is not current:
+        tool_find_roots_extensions.cache_clear()
+    if tool_find_roots_extensions.cache_info().currsize == 0:
+        tool_find_roots_extensions()
+    return list(_EXTENSION_ROWS_CACHE)
+
+
 @lru_cache(maxsize=1)
 def tool_find_roots_extensions() -> tuple:
     """Tool roots of installed extensions, once per process — discovery is failure-soft.
@@ -250,9 +271,15 @@ Search: extension tool roots, installed plugin floors to search, discover extens
     (`docs/guide/ecosystem.md`) — one resolver, `tool_find_roots_extension_rows`. A broken or
     absent discovery is an empty tuple, never a crash of the search.
     """
+    global _EXTENSION_ROWS_CACHE, _EXTENSION_ROWS_SOURCE
     try:
-        return tuple(root for root, _name in tool_find_roots_extension_rows())
+        rows = tuple(tool_find_roots_extension_rows())
+        _EXTENSION_ROWS_CACHE = rows
+        _EXTENSION_ROWS_SOURCE = tool_find_roots_extension_rows
+        return tuple(root for root, _name in rows)
     except Exception:  # noqa: BLE001 — an extension must never knock the search down
+        _EXTENSION_ROWS_CACHE = ()
+        _EXTENSION_ROWS_SOURCE = tool_find_roots_extension_rows
         return ()
 
 

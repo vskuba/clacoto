@@ -39,6 +39,7 @@ from clacoto.docs_.docs_about import (DOCS_ABOUT_PAGE, docs_about_entry_points,
                                       docs_about_package_count, docs_about_packaged_sync)
 from clacoto.docs_.docs_paths import (CLACOTO_DOCS_DIR, CLACOTO_TOOLS_DOCS_DIR,
                                       docs_paths_page_home)
+from clacoto.docs_.docs_page import DOCS_PAGE_FOLDERS, docs_page
 
 # ⚠ The command the findings name: a doc that drifted is fixed by running it, not by hand.
 DOCS_BLOCKS_REGENERATE = 'python -m clacoto.docs_.docs_blocks --docs'
@@ -48,6 +49,7 @@ DOCS_BLOCKS_LEVEL_STOP = 'stop'
 DOCS_BLOCKS_LEVEL_LOOK = 'look'
 # The file that marks a tree as the layer itself: only there do the registered blocks apply.
 DOCS_BLOCKS_LAYER_MARK = 'src/clacoto/docs_/docs_blocks.py'
+DOCS_BLOCKS_INDEX_NAME = 'docs-index'
 
 # The prose docs that state a hand-typed number the tree can answer: the package count.
 # A typed figure drifts the moment a package is added; `docs_blocks_prose_numbers` checks it.
@@ -215,11 +217,52 @@ def docs_blocks_api_names(root) -> str:
 
 # --- The registry and its driver ---
 
+def docs_blocks_docs_index(root) -> str:
+    """Per-folder docs tables built from page heads: page, title and explanation.
+
+    Search: docs index from page heads, folder tables of documentation pages, generated docs table.
+
+    The four folders (`guide`, `rule`, `tool`, `reference`) each get a table; the page row links
+    the file and shows the title and explanation read by `docs_page` — never the body. A folder
+    without pages still gets its heading and a note row. This is the block of a repository's
+    `docs/readme.md`; old-location pages outside the folders are not in the index.
+    """
+    docs = Path(root) / CLACOTO_DOCS_DIR
+    blocks = []
+    for folder in DOCS_PAGE_FOLDERS:
+        blocks.append(f'### {folder}')
+        rows = []
+        folder_dir = docs / folder
+        if folder_dir.is_dir():
+            pages = sorted(folder_dir.rglob('*.md'),
+                           key=lambda one: one.relative_to(docs).as_posix())
+            for page in pages:
+                rel = page.relative_to(docs).as_posix()
+                try:
+                    parsed = docs_page(page)
+                except (OSError, UnicodeDecodeError):
+                    parsed = {}
+                title = str(parsed.get('title') or '').strip()
+                if not title:
+                    title = _docs_blocks_first_heading(page) or page.stem
+                about = str(parsed.get('about') or '').strip()
+                explanation = f'{title} — {about}' if about else title
+                rows.append(f'| [`{rel}`]({rel}) | {_docs_blocks_escape(explanation)} |')
+        if rows:
+            blocks.append('| Page | What it is about |\n|------|------------------|\n'
+                          + '\n'.join(rows))
+        else:
+            blocks.append('_(no pages)_')
+        blocks.append('')
+    return '\n'.join(blocks).rstrip()
+
+
 # The clacoto layer's blocks: the hook gate table and the docs contents table. A project adds
 # its own rows here or passes its own list to `docs_blocks_regenerate`/`docs_blocks_drift`.
 DOCS_BLOCKS = [
     (f'{CLACOTO_DOCS_DIR}/reference/claude_hooks.md', 'hook-gates', docs_blocks_gate_table),
     (f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc),
+    (f'{CLACOTO_DOCS_DIR}/readme.md', DOCS_BLOCKS_INDEX_NAME, docs_blocks_docs_index),
     (f'{CLACOTO_TOOLS_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_tools_docs_toc),
     (f'{CLACOTO_DOCS_DIR}/guide/ecosystem.md', 'api-names', docs_blocks_api_names),
     # The About page — its fact lists render from the code, its layout is hand-written.
@@ -260,8 +303,8 @@ def docs_blocks_drift(root, registry=None) -> list:
     regenerate command). A file whose block matches its renderer is not reported; the function
     never raises on a missing file or a failed renderer.
     """
-    registry = DOCS_BLOCKS if registry is None else registry
     root = Path(root)
+    registry = _docs_blocks_registry(root) if registry is None else registry
     findings = []
     for rel, name, render in registry:
         path = root / rel
@@ -274,6 +317,9 @@ def docs_blocks_drift(root, registry=None) -> list:
         begin = docs_blocks_begin(name)
         end = docs_blocks_end(name)
         if begin not in text or end not in text:
+            if (name == DOCS_BLOCKS_INDEX_NAME and _docs_blocks_is_layer(root)
+                    and docs_blocks_begin('docs-toc') in text):
+                continue                      # the layer's old readme migrates on the next regenerate
             findings.append({'where': where, 'level': DOCS_BLOCKS_LEVEL_STOP,
                              'what': f'no `{name}` block in {rel} — insert it with `{DOCS_BLOCKS_REGENERATE}`'})
             continue
@@ -302,8 +348,8 @@ def docs_blocks_regenerate(root, registry=None) -> list:
     keeps its prose. The result list says what happened to each file (`created`, `updated`,
     `already current`), so a caller can assert on it; the write is the only side effect.
     """
-    registry = DOCS_BLOCKS if registry is None else registry
     root = Path(root)
+    registry = _docs_blocks_registry(root) if registry is None else registry
     results = []
     created = set()
     for rel, _, _ in registry:
@@ -391,6 +437,35 @@ def docs_blocks_prose_numbers(root) -> list:
     return findings
 
 
+def _docs_blocks_is_layer(root) -> bool:
+    """Whether the tree is the layer itself (its marker or its generated hook table is present)."""
+    root = Path(root)
+    if ((root / DOCS_BLOCKS_LAYER_MARK).is_file()
+            or (root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_hook.py').is_file()
+            or (root / CLACOTO_DOCS_DIR / 'claude' / 'hook' / 'readme.md').is_file()):
+        return True
+    hooks = root / CLACOTO_DOCS_DIR / 'reference' / 'claude_hooks.md'
+    try:
+        return hooks.is_file() and docs_blocks_begin('hook-gates') in hooks.read_text(encoding='utf-8')
+    except OSError:
+        return False
+
+
+def _docs_blocks_registry(root):
+    """The registry a tree gets: the layer's blocks, or one page-head index for its docs/readme."""
+    root = Path(root)
+    if _docs_blocks_is_layer(root):
+        return DOCS_BLOCKS
+    if (root / 'src' / 'clacoto').is_dir():
+        return DOCS_BLOCKS                  # a layer-shaped tree before its docs exist
+    if (root / CLACOTO_DOCS_DIR).is_dir():
+        return [(f'{CLACOTO_DOCS_DIR}/readme.md', DOCS_BLOCKS_INDEX_NAME,
+                 docs_blocks_docs_index)]
+    if not any(root.iterdir()) if root.is_dir() else True:
+        return DOCS_BLOCKS                    # an empty tree still accepts the layer registry
+    return []
+
+
 # --- The privates ---
 
 def _docs_blocks_api_decl(spot: Path):
@@ -418,6 +493,7 @@ def _docs_blocks_number_lines(text: str) -> list:
     """(count, line number) of every `the N packages` mention in a text, the lines 1-based."""
     return [(int(match.group(1)), text.count('\n', 0, match.start()) + 1)
             for match in DOCS_BLOCKS_PROSE_NUMBER.finditer(text)]
+
 
 def _docs_blocks_folder_toc(root, folder: str) -> str:
     """The contents table of one docs folder: every markdown page with its first heading."""
@@ -504,10 +580,10 @@ def _main(argv) -> int:
     mode.add_argument('--check', action='store_true', help='report drift findings; exit 1 when any')
     args = ap.parse_args(argv)
     root = Path(args.root)
-    registry = DOCS_BLOCKS
+    registry = _docs_blocks_registry(root)
     if args.only:
         wanted = {one.replace(os.sep, '/') for one in args.only}
-        registry = [row for row in DOCS_BLOCKS if row[0] in wanted]
+        registry = [row for row in registry if row[0] in wanted]
     if args.check:
         findings = docs_blocks_drift(root, registry)
         for one in findings:
@@ -519,7 +595,7 @@ def _main(argv) -> int:
             print(f"{one['where']}: {one['what']}")
         return 0
     print('Registered docs blocks:')
-    for rel, name, render in DOCS_BLOCKS:
+    for rel, name, render in registry:
         print(f'  {rel}: {docs_blocks_begin(name)} … {docs_blocks_end(name)} ({render.__name__})')
     return 0
 

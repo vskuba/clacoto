@@ -209,11 +209,29 @@ class ToolFindProject(ABC):
     def docs(self) -> list:
         """The project documentation directories beyond `roots()`; by default there are none.
 
-        Topics are read from `<directory>/docs/readme.md` by the same `tool_catalog` as the code,
-        so keep the directory light: the walk looks under it too. Usually this is a repository with
-        its own topic table that is in neither `.clacoto` nor `clacoto`.
+        The documentation pages are read from `<directory>/docs/` by the docs search, so keep the
+        directory light: the walk looks under it too. Usually this is a repository with its own
+        pages that is in neither `.clacoto` nor `clacoto`.
         """
         return []
+
+    def project_base(self):
+        """The project root whose `docs/` the docs search reads; by default the attached project."""
+        from clacoto_tools.config_.config_root import config_root_project_root
+        root = config_root_project_root()
+        if (root / 'docs').is_dir():
+            return root
+        try:
+            roots = self.roots()
+        except Exception:                       # noqa: BLE001 — a broken heir keeps the default root
+            roots = []
+        for item in roots:
+            base = Path(item).resolve()
+            for spot in (base, *base.parents):
+                if (spot / 'docs').is_dir() and (
+                        (spot / 'pyproject.toml').is_file() or (spot / '.git').exists()):
+                    return spot
+        return root
 
     def local(self, query: str, limit: int) -> list[dict]:
         """Findings missing from the shared layer; by default there are none — the search is shared only.
@@ -404,6 +422,8 @@ class ToolFindProject(ABC):
         ap.add_argument('--sem', action='store_true',
                         help='call the semantic top-up even when the lexicon answered confidently '
                              '(by default it is called only on a weak output)')
+        ap.add_argument('--docs', action='store_true',
+                        help='search the documentation pages instead of tools: `--docs [guide|rule|tool|reference] "question"`')
         ap.add_argument('--probe', action='store_true',
                         help='a verification probe, not a person\'s search: the journal marks it '
                              'synthetic at the source (`origin: probe`); `CLACOTO_USAGE_PROBE=1` '
@@ -413,7 +433,7 @@ class ToolFindProject(ABC):
                              '`--note "<query>" "<Field>: ..."` (a bare text is Outcome:, "skip" dismisses); '
                              'writes the trusted search-memory record (docs/guide/search_memory.md)')
         raw = list(argv) if argv is not None else sys.argv[1:]
-        ns = ap.parse_args(tool_find_steps_cli_prepare(raw))
+        ns = ap.parse_intermixed_args(tool_find_steps_cli_prepare(raw))
 
         if ns.note:
             # The confirmation route: no search — the query names the intent, the rest is the note.
@@ -501,6 +521,23 @@ class ToolFindProject(ABC):
     def _search_print(self, ns) -> None:
         """The search body of `main`, the flag namespace already parsed — the probe scope, when
         the run is one, is set by `main` around this call."""
+        if getattr(ns, 'docs', False):
+            from clacoto.docs_.docs_page import DOCS_PAGE_FOLDERS
+            from clacoto.tool_.tool_find_docs import tool_find_docs_main
+            parts = list(ns.query)
+            folder = ''
+            if parts and parts[0] in DOCS_PAGE_FOLDERS:
+                folder = parts.pop(0)
+            query = ' '.join(parts).strip()
+            if not query:
+                print(f'usage: {self.entry()} --docs [guide|rule|tool|reference] "<question>"',
+                      file=sys.stderr)
+                raise SystemExit(2)
+            root = self.project_base()
+            label = clacoto_env_value('CLACOTO_NAME') or Path(root).resolve().name
+            tool_find_docs_main(query, folder=folder, limit=ns.limit, verbose=ns.verbose,
+                                as_json=ns.json, project_base=root, project=label)
+            return
         if ns.map:
             print(tool_find_map_text(tool_find_map(roots=self._roots_all())))
             return
@@ -534,6 +571,8 @@ class ToolFindProject(ABC):
                     if not step.get('agent'):
                         self._log(step['text'], step['found'], chain=chain, step=step)
                 tool_find_journal_chain(query, chain)  # printing completed the chain with data for the journal
+                from clacoto.tool_.tool_find import _print_docs_hint
+                _print_docs_hint(query, project_base=self.project_base())
                 return
 
         found = self.search(query, limit=ns.limit)
@@ -560,6 +599,8 @@ class ToolFindProject(ABC):
         tool_find_journal_flat(query, found, saved_recipe=self._saved_recipe,
                                weak=tool_find_weak(found, words=len(tool_find_query_groups(query))),
                                cache=tool_find_memory_cache_status(), memory=self._memory)
+        from clacoto.tool_.tool_find import _print_docs_hint
+        _print_docs_hint(query, project_base=self.project_base())
 
     def _wrapped(self, result: dict, probe) -> dict:
         """The step pick — the project wrapper: the tool the project actually uses.

@@ -128,8 +128,8 @@ def test_claude_hook_tool_usage_answers_silent(monkeypatch):
 | `file_action` | stop | lint | a hook file names its subject; the action is the function | a file names its subject and its functions add their actions (`rule/code.md` §1) |
 | `package_dir` | stop | lint | a hook folder is a subject (`claude_hook`, `claude_dsh`, or the manifest's own) or a role (`gate`, `hook`) | the underscore would break the path the launcher lays |
 | `env_registry` | stop | lint | a hook env read names a variable declared in `config_.config_env` or the extension registry | a file, the linter and its generated page all read the same registry (`rule/env_config.md` §6) |
-| `alias_use` | stop | lint | code names the live name, not a registered deprecated alias; a past `remove_after` is a wall | the registry records old names so removal is planned; a call keeps the alias alive (`reference/alias_registry.md`) |
-| `alias_registration` | stop | lint | an alias site in the layer has a registry row; a `constant_reuse` row is always `look` | ? |
+| `alias_use` | stop | lint | the same as for a tool | [`pattern_tool.md`](pattern_tool.md) § 5 |
+| `alias_registration` | stop | lint | the same as for a tool | [`pattern_tool.md`](pattern_tool.md) § 5 |
 | `test_file` | stop | lint | a `<stem>_test.py` stands next to the hook, with a minimal and a broken event | the hook's test travels beside it, proving the event contract |
 | `hook_registry` | stop | lint | the module has a literal `HOOK` card with the required keys, known event and kind, valid matcher and positive `budget_ms` | the card is what the dispatcher and the live check read; a missing key makes registration lie |
 | `hook_budget` | stop | lint | a `budget_ms` over 1 s carries a non-empty `budget_why` string | a hook runs on every tool call; over a second needs a reason in the card |

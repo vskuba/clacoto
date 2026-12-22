@@ -107,20 +107,20 @@ blocks a trusted write, LOOK is advice. A trusted record is written only after t
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
 | `outcome_missing` | stop | lint | the `Outcome` phrase is present | the phrase is the learned answer; no phrase, nothing to match |
-| `outcome_long` | stop | lint | the phrase is one imperative line of at most 80 chars | ? |
-| `kind_unknown` | stop | lint | `Kind` is one of the seven kinds | ? |
-| `do_answer` | look | lint | an `answer-only` record has no Do steps | ? |
-| `do_missing` | stop | lint | every kind except `answer-only` has at least one Do step | ? |
-| `do_count` | stop | lint | a record has at most three ordered Do steps | ? |
-| `do_tool` | stop | lint | a `tool`/`other-tool` step names `cct pkg.module` or `python -m pkg.module` | ? |
+| `outcome_long` | stop | lint | the phrase is one imperative line of at most 80 chars | the record is read in one glance inside a search answer |
+| `kind_unknown` | stop | lint | `Kind` is one of the seven kinds | the kind decides what the reader does next; an unknown one decides nothing |
+| `do_answer` | look | lint | an `answer-only` record has no Do steps | an answer with steps is another kind of record |
+| `do_missing` | stop | lint | every kind except `answer-only` has at least one Do step | a record without a step does not tell the next session what to run |
+| `do_count` | stop | lint | a record has at most three ordered Do steps | a longer chain is a tool that nobody has written yet |
+| `do_tool` | stop | lint | a `tool`/`other-tool` step names `cct pkg.module` or `python -m pkg.module` | the step is copied and run as it stands |
 | `do_unknown` | stop | lint | the named module resolves to a catalog tool of the project's roots or the layer | a Do step naming a tool that does not exist teaches a command that fails |
 | `do_value` | stop | lint | a tool step's values are `<snake_case>` placeholders | a raw value committed in a Do step puts a token, card number or customer id in git history |
 | `do_body` | stop | lint | a words-only kind has no command body in a Do step | a words-only kind describes the action as knowledge, not a script |
-| `look_count` | stop | lint | at most three Look references | ? |
-| `look_path` | stop | lint | a Look reference that contains `/` or `.` exists under the project root | ? |
-| `look_name` | look | lint | a Look reference is a path, not a bare name | ? |
-| `english` | stop | lint | the Outcome, Avoid, Guard, Do and Look lines are English (queries may be Russian) | ? |
-| `line_long` | stop | lint | every rendered line is at most 200 chars | ? |
+| `look_count` | stop | lint | at most three Look references | a long list of references is a search again, not an answer |
+| `look_path` | stop | lint | a Look reference that contains `/` or `.` exists under the project root | a reference to a missing file sends the reader nowhere |
+| `look_name` | look | lint | a Look reference is a path, not a bare name | a bare name has to be searched for; a path is opened |
+| `english` | stop | lint | the Outcome, Avoid, Guard, Do and Look lines are English (queries may be Russian) | one language keeps the records searchable by one set of words |
+| `line_long` | stop | lint | every rendered line is at most 200 chars | the record is printed in a terminal and a wrapped line hides its end |
 | `placeholder` | stop | lint | every placeholder token is `<snake_case>` | a placeholder keeps the record shareable without exposing the value |
 | `secret` | stop | lint | the masker sees no sensitive value in the rendered record | a secret committed in the record is in git history |
 

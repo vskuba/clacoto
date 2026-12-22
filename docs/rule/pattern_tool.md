@@ -45,7 +45,7 @@ package folders always keep it (`rule/naming.md`). A runnable module keeps its t
 | Rule | Shape |
 |------|-------|
 | the name carries objects only, never an action | `task_bug.py` → `task_bug_create()`, not `task_bug_create.py` |
-| a verb first is forbidden | `log_save.py` ❌ → `log.py` → `log_save()` (`rule/code.md` §1.1) |
+| a verb first is forbidden | `log_save.py` ❌ → `log.py` → `log_save()` ✅ (`rule/code.md` §1.1) |
 | the name continues a word of a folder it lives under | `note_book/page_deep/page_flip.py` ✓ |
 | package folders: a project's always `<name>_`; the layer's bare unless the bare name is a keyword or stdlib | `deploy_/`, `note_books_/`; `code_/`, `tests_/` (`rule/naming.md`) |
 | a runnable module keeps its test next door | `note_take.py` + `note_take_test.py` — in both trees |
@@ -132,8 +132,7 @@ def test_note_take_returns_the_note():
   `code_lint` as `search_line`.
 - The `Documentation:` line is required once, in the module docstring right after `Search:`: the
   page name in `docs/tool/` without folder and extension. The tie and its check are on
-  [`pattern_docs.md`](pattern_docs.md) and [`pattern_docs_tie.md`](pattern_docs_tie.md); the check is
-  being built on another branch and is not on master yet.
+  [`pattern_docs.md`](pattern_docs.md) and [`pattern_docs_tie.md`](pattern_docs_tie.md).
 - A runnable module parses arguments with `argparse` or the layer's `ToolArgumentParser`, and
   `_main(argv) -> int` returns the exit code; `--help` says what the flags do.
 - Names, comments and docstrings are Latin letters and English words (`rule/code.md` §1.2).
@@ -148,21 +147,21 @@ def test_note_take_returns_the_note():
 | `search_line` | stop | lint | a `Search:` line sits in the module docstring and in every public function | a missing line makes a tool unfindable |
 | `cyrillic` | stop | lint | names, keys and identifiers use Latin letters and English words | Cyrillic names need a layout change to type or select (`rule/code.md` §1.2) |
 | `folder_word` | stop | lint | the file name continues a word of a folder above it | the folder chain is part of the name's namespace (`rule/code.md` §1.1) |
-| `function_prefix` | stop | lint | every public function starts with the file's namespace | ? |
+| `function_prefix` | stop | lint | every public function starts with the file's namespace | the name says which file it lives in, and two packages never collide |
 | `function_grammar` | stop | lint | objects come first and the action last | a verb before an object breaks the namespace and scatters neighbors (`rule/code.md` §1) |
 | `file_action` | stop | lint | a file name carries objects; the action lives in its functions | the file names the subject and its functions add their actions (`rule/code.md` §1) |
 | `package_dir` | stop | lint | a package folder follows the trailing-underscore policy | a bare name can shadow a stdlib or installed library (`rule/naming.md`) |
-| `test_file` | stop | lint | a runnable tool keeps `<stem>_test.py` next to it | ? |
-| `cli_help` | stop | lint | a runnable module parses arguments with argparse or `ToolArgumentParser`, and `--help` explains the flags | ? |
+| `test_file` | stop | lint | a runnable tool keeps `<stem>_test.py` next to it | a missing test is seen in the folder listing |
+| `cli_help` | stop | lint | a runnable module parses arguments with argparse or `ToolArgumentParser`, and `--help` explains the flags | an agent learns the arguments from `--help` instead of reading the source |
 | `env_registry` | stop | lint | an env read names a variable declared in `config_.config_env` or the extension registry | one registry feeds the files, the lint and the generated page, so they cannot drift (`rule/env_config.md` §6) |
 | `alias_use` | stop | lint | code names the live name, not a registered deprecated alias; a past `remove_after` is a wall | the registry records old names so removal is planned; a call keeps the alias alive (`reference/alias_registry.md`) |
-| `alias_registration` | stop | lint | an alias site in the layer has a registry row; a `constant_reuse` row is always `look` | ? |
+| `alias_registration` | stop | lint | an alias site in the layer has a registry row; a `constant_reuse` row is always `look` | a name kept for old callers is removed only if someone can see it exists |
 
 ## 6. Exceptions
 
 `code_lint` has no per-file `allow` marker: an untouched file's finding is debt at `look`, and a
 changed definition's finding is `stop`. The `pattern_lint: allow` marker belongs to the documentation
-linter's page check (`pattern_docs.md` §6), on the branch that builds it; `code_lint` has none.
+linter's page check (`pattern_docs.md` §6).
 
 A kind's exception is its profile: a test file is routed to the test profile, a wired or card-carrying
 hook to the hook profile, and `cli_help` stands down for a hook because a hook has no flags.

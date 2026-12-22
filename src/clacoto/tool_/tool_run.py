@@ -46,12 +46,14 @@ def tool_run(module: str, argv: list) -> int:
     except SystemExit as stop:
         code = stop.code
         if code is None:
-            return 0
-        if isinstance(code, int):
-            return code
-        print(code, file=sys.stderr)  # `SystemExit('error: …')` — the same way Python prints it
-        return 1
+            code = 0
+        elif isinstance(code, int):
+            pass
+        else:
+            print(code, file=sys.stderr)  # `SystemExit('error: …')` — the same way Python prints it
+            code = 1
     except KeyboardInterrupt:
+        _print_doc_line(module, sys.stderr)
         return TOOL_RUN_INTERRUPT
     except ModuleNotFoundError as miss:  # an environment without the dependency: one line instead of a traceback
         if TOOL_RUN_REQUIREMENTS is not None:
@@ -60,11 +62,33 @@ def tool_run(module: str, argv: list) -> int:
             fix = f'{sys.executable} -m pip install clacoto  (a wheel install ships no requirements.txt)'
         print(f'{module}: module "{miss.name}" not found — install the dependencies: {fix}',
               file=sys.stderr)
+        _print_doc_line(module, sys.stderr)
         return TOOL_RUN_CRASH
     except Exception:  # noqa: BLE001 — the module's purpose: any unhandled exception = a crash
         traceback.print_exc()
+        _print_doc_line(module, sys.stderr)
         return TOOL_RUN_CRASH
-    return 0
+    else:
+        code = 0
+
+    if code == 0:
+        if any(str(arg) in ('-h', '--help') for arg in argv):
+            _print_doc_line(module, sys.stdout)
+    else:
+        _print_doc_line(module, sys.stderr)
+    return code
+
+
+def _print_doc_line(module: str, stream) -> None:
+    """Print the module's docs/tool page line after its output; silently nothing when it has none."""
+    try:
+        from clacoto.tool_.tool_catalog import (tool_catalog_doc_line,
+                                                tool_catalog_module_documentation)
+        line = tool_catalog_doc_line(tool_catalog_module_documentation(module))
+    except Exception:                 # noqa: BLE001 — the page line never changes the run answer
+        line = ''
+    if line:
+        print(line, file=stream)
 
 
 if __name__ == '__main__':

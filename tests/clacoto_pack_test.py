@@ -56,6 +56,7 @@ PACK_DATA_FILES = (
     'clacoto/tool_/tool_find_ru_en.txt',
     'clacoto/tool_/tool_find_cyrillic_allow.txt',
     'clacoto/code_/code_overengineering_php_dump.php',
+    'clacoto/docs/readme.md',
 )
 # The core package directories the base wheel ships; the universal ones come from clacoto-tools.
 PACK_CORE_PACKAGES = {'clacoto', 'claude_', 'code_', 'commit_', 'deploy_', 'docs_',
@@ -149,9 +150,16 @@ def test_wheel_ships_the_package_without_tests_or_floors(pack):
     assert 'clacoto/__init__.py' in names, 'the core package is regular and ships its initializer'
     tops = {n.split('/')[0] for n in names}
     assert tops == {'clacoto', dist_info}, f'foreign top-level entries: {tops}'
-    for floor in ('hooks', 'scripts', 'docs', 'config', 'tools'):
+    for floor in ('hooks', 'scripts', 'config', 'tools'):
         assert f'clacoto/{floor}/' not in names, f'the {floor} floor must not ship'
+    docs = [n for n in names if n.startswith('clacoto/docs/')]
+    for one in docs:
+        parts = one.split('/')
+        assert len(parts) >= 3, one
+        if parts[2] != 'readme.md':
+            assert parts[2] in ('guide', 'rule', 'tool', 'reference'), one
     pkgs = {n.split('/')[1] for n in names if n.startswith('clacoto/') and len(n.split('/')) > 2}
+    pkgs.discard('docs')
     assert pkgs == PACK_CORE_PACKAGES, f'the wheel packages are not the core set: {sorted(pkgs)}'
 
 

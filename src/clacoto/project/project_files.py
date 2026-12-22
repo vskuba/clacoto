@@ -566,7 +566,7 @@ def _project_files_stems(rel: str) -> list:
 @lru_cache(maxsize=None)
 def _project_files_scan(src: str, skip_artifacts: bool) -> tuple:
     """Walk one tools directory once per process; outward a list, so the cache is not dirty from edits."""
-    from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW
+    from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW, tool_catalog_documentation
 
     records = []
     for file in sorted(f for pkg in _project_files_pkg_dirs(src) for f in pkg.glob('*.py')):
@@ -576,7 +576,8 @@ def _project_files_scan(src: str, skip_artifacts: bool) -> tuple:
             continue
         record = {'package': file.parent.name, 'name': file.stem,
                   'module': f'{file.parent.name}.{file.stem}', 'path': str(file),
-                  'summary': '', 'search': '', 'runnable': False, 'broken': False}
+                  'summary': '', 'search': '', 'documentation': '',
+                  'runnable': False, 'broken': False}
         try:
             tree = ast.parse(file.read_text(encoding='utf-8'))
         except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
@@ -597,6 +598,7 @@ def _project_files_scan(src: str, skip_artifacts: bool) -> tuple:
                 if (m := TOOL_CATALOG_SEARCH_ROW.match(line) or PROJECT_TOOLS_SEARCH_LINE.match(line))]
         if rows:
             record['search'] = '; '.join(rows)
+        record['documentation'] = tool_catalog_documentation(doc)
         record['runnable'] = _project_files_main_guard(tree)
         records.append(record)
     return tuple(records)

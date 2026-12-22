@@ -2557,6 +2557,10 @@ def _project_tools_default_find_cls() -> type:
                 """The project's tools — `.clacoto/` and the inherited `src/`; their subdirectories are the inventory's namespaces."""
                 return clacoto_tool_dirs(self._root)
 
+            def project_root(self):
+                """The root this search was built for — its docs/ is the project page root."""
+                return Path(self._root).resolve()
+
             def local(self, query: str, limit: int) -> list[dict]:
                 """Hits over module docstrings — what the shared layer does not index."""
                 return tool_find_project_local_find(query, root=self._root, limit=limit)

@@ -26,8 +26,7 @@ reason are the natural forms.
 
 ## 3. Where it lives
 
-These are the rules of the body that `docs_lint` will enforce; the linter is on the branch that
-builds it and is not on master yet. The rule rows are in § 5 of this page; page shape is on
+These are the rules of the body that `docs_lint` enforces. The rule rows are in § 5 of this page; page shape is on
 `pattern_docs.md` § 5 and the tie on `pattern_docs_tie.md` § 5. Generated
 pages and generated blocks are exempt from the length and duplicate checks; code blocks and
 generated pages are not compared for duplicated text.
@@ -86,7 +85,7 @@ One fact, one place:
 
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
-| `required` | stop | lint | the page carries every part its folder requires, in order | ? |
+| `required` | stop | lint | the page carries every part its folder requires, in order | a reader of one folder meets the same parts in the same order and knows what is missing |
 | `length` | stop | lint | the body stays within 200 lines; 201–300 is a `look`; over 300 stops; generated pages are exempt | a page over 200 lines holds a second topic, and over 300 does not land |
 | `cyrillic` | stop | lint | Clacoto pages are written in English | Clacoto packages are written in English |
 | `history` | look | lint | history lives in git, not in the page | history is in git |
@@ -99,8 +98,7 @@ One fact, one place:
   a generated block by hand.
 - Code blocks and generated pages are not compared for duplicated text; a 12-word run in prose is.
 - A rare-word warning is for a person to decide, not a stop; a copied 12-word run is a stop.
-- The linter, the tie checker and the page/template commands are not on master yet; the body rules
-  describe what the branch will check. A human reader still judges clarity and truth.
+- Clarity and truth are not checked by the linter: a human reader judges them.
 - A false alarm is silenced in the page with a reasoned marker, as described on `pattern_docs.md` § 6.
 
 ## 7. Moving old ones

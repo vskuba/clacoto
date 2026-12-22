@@ -1,0 +1,1646 @@
+"""Documentation linter: page pattern, exceptions, uniqueness and tool tie checks.
+
+Search: docs lint, check documentation pages, documentation pattern linter,
+docs duplicate Search phrases, docs lint new page template, docs lint sync.
+Documentation: docs_lint
+
+The linter checks a page or a whole repository against `docs/rule/pattern_docs.md`
+sections 3-11 and `docs/rule/pattern_docs_tie.md`: folder and name shape, the head (title with
+an em-dash explanation, main point, 3-8 Search phrases), numbered sections in order,
+required parts per folder, length limits, links, anchors, section references, English
+text in Clacoto packages, history traces, exceptions, runnable commands and uniqueness
+across every page of the repository. The tie with tool modules lives in `docs_tie` and
+is called from here.
+
+The repository switch is not a setting: `docs_lint_switch(repo)` is true only when every
+docs root (`docs/` and, when present, `clacoto-tools/docs/`) holds nothing but `readme.md`
+and the four folders `guide`, `rule`, `tool`, `reference`. The lint is checked by the tests,
+not by a deploy precheck or hook: while the switch is off it reports the counts and never
+stops; when the switch is on the test run checks the whole tree and stops on `stop` findings.
+
+Page exceptions are `<!-- pattern_lint: allow <rule> — <why> -->` markers (the older
+`docs_lint:` spelling is accepted too). A marker with no
+reason, or one that silences no finding on its page, is itself a stop.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import os
+import re
+import shlex
+import sys
+from pathlib import Path
+from urllib.parse import unquote
+
+from clacoto.code_.code_cyrillic import CODE_CYRILLIC_RE
+from clacoto.docs_.docs_page import docs_page_parse
+from clacoto.docs_.docs_tie import (docs_tie_findings, docs_tie_sync, docs_tie_tools)
+from clacoto.tool_.tool_catalog import (_prune_branch, TOOL_CATALOG_ROOT,
+                                        tool_catalog_namespace)
+from clacoto_tools.file_.file_walk import file_walk
+from clacoto_tools.git_.git_command import git_command_run
+
+DOCS_LINT_FOLDERS = ('guide', 'rule', 'tool', 'reference')
+DOCS_LINT_ROOT_ENTRIES = frozenset(('readme.md',) + DOCS_LINT_FOLDERS)
+DOCS_LINT_STOP = 'stop'
+DOCS_LINT_LOOK = 'look'
+DOCS_LINT_NAME_RE = re.compile(r'^[a-z][a-z0-9]*(?:_[a-z0-9]+)*\.md$')
+DOCS_LINT_FENCE_RE = re.compile(r'^\s*(`{3,}|~{3,})\s*(\S*)')
+DOCS_LINT_HEADING_RE = re.compile(r'^(#{1,6})\s+(.+?)\s*#*\s*$')
+DOCS_LINT_NUMBERED_RE = re.compile(r'^\s*\d+[.)]\s+')
+DOCS_LINT_INLINE_RE = re.compile(r'`([^`]*)`')
+DOCS_LINT_ALLOW_ANY_RE = re.compile(r'<!--\s*(?:docs_lint|pattern_lint):\s*allow\b(.*?)-->')
+DOCS_LINT_ALLOW_CONTENT_RE = re.compile(r'^\s*(\w+)\s*(?:—|--|-)\s*(.*?)\s*$')
+DOCS_LINT_HISTORY_RE = re.compile(
+    r'\b(previously|formerly|no longer|used to|was moved|were moved|old name|will be renamed)\b',
+    re.I)
+DOCS_LINT_SEARCH_NORMAL_RE = re.compile(r'\s+')
+DOCS_LINT_WORD_RE = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
+DOCS_LINT_RARE_RE = re.compile(r'[A-Za-z][A-Za-z0-9_]{3,}')
+DOCS_LINT_LONG_OPTION_RE = re.compile(r'^--[A-Za-z][A-Za-z0-9_-]*$')
+DOCS_LINT_FILE_SECTION_RE = re.compile(
+    r'([A-Za-z0-9_./-]+\.md)(?:`|\)|\]|,|;|:)*\s*§\s*(\d+(?:\.\d+)*)'
+    r'((?:\s*,\s*§\s*\d+(?:\.\d+)*)*)')
+DOCS_LINT_BARE_SECTION_RE = re.compile(r'§\s*(\d+(?:\.\d+)*)')
+DOCS_LINT_CCT_BUILTINS = frozenset(('find', 'list', 'usage', 'stats', 'status', 'settings',
+                                   'init', 'setup', 'migrate', 'help'))
+DOCS_LINT_GENERATED_BLOCK_RE = re.compile(
+    r'<!--\s*generated:[^>]*-->.*?<!--\s*/generated:[^>]*-->', re.S)
+DOCS_LINT_TABLE_SEP_RE = re.compile(
+    r'^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$')
+DOCS_LINT_JS_KINDS = frozenset(('js', 'css'))
+DOCS_LINT_OUTSIDE_SKIP_PARTS = frozenset(('node_modules', 'vendor', 'vendors',
+                                           'third_party', 'third-party', 'bower_components'))
+DOCS_LINT_OUTSIDE_NAMES = frozenset(('CLAUDE.MD', 'README.MD', 'SKILL.MD',
+                                      'CHANGELOG.MD', 'VENDORED.MD'))
+DOCS_LINT_LICENCE_RE = re.compile(
+    r'^(?:(?:UN)?LICEN[CS]E|COPYING|COPYRIGHT|NOTICE)(?:\.[A-Z0-9]+)?$', re.I)
+DOCS_LINT_HINTS = {
+    'folder': 'a page lives only in guide/, rule/, tool/ or reference/',
+    'name': 'page names are lowercase Latin snake_case and do not repeat the folder word',
+    'nesting': 'no subfolders below the four folders',
+    'root_page': 'the docs root holds only readme.md',
+    'title': 'title is `# Name — explanation` on one line',
+    'main_point': 'a blockquote before the first section states the main point',
+    'search': 'Search: lists 3 to 8 phrases',
+    'search_duplicate': 'one Search phrase belongs to one page only',
+    'sections': 'sections are numbered 1, 2, 3 and subsections 1.1, 1.2',
+    'required': 'the page carries every part its folder requires, in order',
+    'length': 'a page body stays within 200 lines (300 is the hard stop)',
+    'link': 'relative links point to existing files',
+    'anchor': 'an anchor names a heading that exists',
+    'section_ref': 'a § reference names a section that exists',
+    'cyrillic': 'Clacoto pages are English only',
+    'history': 'history lives in git, not in the page',
+    'allow': 'an exception names a rule and a non-empty reason, and silences a finding',
+    'command': 'a command names an existing module and a known long option',
+    'duplicate_text': 'a 12-word run belongs to one page; link from the other',
+    'rare_words': 'two pages sharing many rare words are probably copies',
+    'outside_docs': 'tracked markdown lives only in docs/; move it into a docs folder',
+}
+
+# Page-allow rule aliases: an author may name a family rather than a micro-kind.
+DOCS_LINT_ALLOW_ALIASES = {
+    'search': ('search', 'search_duplicate'),
+    'duplicates': ('duplicate_text', 'rare_words'),
+    'duplication': ('duplicate_text', 'rare_words'),
+    'links': ('link', 'anchor', 'section_ref'),
+    'commands': ('command',),
+    'sections': ('sections', 'required'),
+    'length': ('length',),
+}
+
+
+def docs_lint(path) -> list:
+    """Every finding of one page, folder or repository (stops and looks together).
+
+    Search: run documentation linter, lint documentation page, check docs folder.
+    """
+    return docs_lint_report(path)['findings']
+
+
+def docs_lint_report(path) -> dict:
+    """Lint a page, folder or repository and return findings plus run counts.
+
+    Search: documentation lint report, docs lint counts, how many exceptions docs.
+    """
+    spot = Path(path)
+    if not spot.exists():
+        raise RuntimeError(f'no such path: {path}')
+    resolved = spot.resolve()
+    repo_root = _docs_lint_find_repo_root(resolved)
+    docs_roots = _docs_lint_docs_roots(repo_root)
+    if not docs_roots:
+        if resolved.is_file():
+            docs_roots = [resolved.parent]
+            repo_root = _docs_lint_find_repo_root(resolved.parent)
+        elif any(resolved.rglob('*.md')):
+            docs_roots = [resolved]
+            repo_root = resolved.parent if resolved.name == 'docs' else resolved
+    all_records = []
+    for docs_root in docs_roots:
+        for page_path in sorted(docs_root.rglob('*.md')):
+            if not page_path.is_file():
+                continue
+            try:
+                text = page_path.read_text(encoding='utf-8')
+            except OSError:
+                continue
+            page_path = page_path.resolve()
+            docs_root = docs_root.resolve()
+            try:
+                rel = page_path.relative_to(docs_root).as_posix()
+            except ValueError:
+                rel = page_path.name
+            all_records.append({
+                'path': page_path, 'docs_root': docs_root, 'rel': rel,
+                'text': text, 'page': docs_page_parse(text),
+            })
+    if not all_records:
+        outside = _docs_lint_outside_for_target(repo_root, resolved)
+        return {'findings': outside, 'pages': 0, 'exceptions': 0, 'unverified': 0}
+    all_paths = {record['path'] for record in all_records}
+    if resolved.is_file():
+        target_paths = {resolved} if resolved in all_paths else set()
+    else:
+        target_paths = {record['path'] for record in all_records
+                        if resolved == record['path'] or resolved in record['path'].parents}
+    if not target_paths and resolved.is_dir():
+        target_paths = set(all_paths)
+    target_records = [record for record in all_records if record['path'] in target_paths]
+    target_files = {str(record['path']) for record in target_records}
+
+    has_tool_target = any(record['rel'].split('/', 1)[0] == 'tool'
+                          for record in target_records)
+    if has_tool_target:
+        tools = docs_tie_tools(repo_root)
+        tie_target = None if target_paths == all_paths else target_paths
+        tie_rows = docs_tie_findings(repo_root, target_pages=tie_target, tools=tools)
+    elif target_paths == all_paths:
+        tools = docs_tie_tools(repo_root)
+        tie_rows = docs_tie_findings(repo_root, target_pages=None, tools=tools)
+    else:
+        tools = []
+        tie_rows = []
+
+    command_index = None
+    if any(_docs_lint_command_candidates(record) for record in target_records):
+        command_index = _docs_lint_module_index(repo_root)
+
+    all_section_numbers = set()
+    for record in all_records:
+        all_section_numbers.update(one['number'] for one in record['page']['sections']
+                                   if one['number'])
+    page_rows = []
+    anchors_cache = {}
+    for record in target_records:
+        page_rows.extend(_docs_lint_page_findings(record, repo_root, tools, command_index,
+                                                  all_section_numbers, anchors_cache))
+
+    global_rows = []
+    global_rows.extend(_docs_lint_duplicate_search_rows(all_records))
+    tokenized = _docs_lint_prose_tokens(all_records)
+    global_rows.extend(_docs_lint_duplicate_text_rows(all_records, tokenized))
+    global_rows.extend(_docs_lint_rare_word_rows(all_records, tokenized))
+    global_rows = [row for row in global_rows if row['file'] in target_files]
+
+    outside_rows = _docs_lint_outside_for_target(repo_root, resolved)
+    rows = page_rows + global_rows + tie_rows + outside_rows
+    rows, exceptions = _docs_lint_apply_allows(rows, target_records)
+
+    unverified = 0
+    for record in target_records:
+        for row in record['page'].get('synced', []):
+            if 'unverified' in str(row).split()[2:]:
+                unverified += 1
+
+    for row in rows:
+        row.pop('_related_page', None)
+    rows.sort(key=lambda one: (one['file'], one['line'], one['kind'], one['what']))
+    return {'findings': rows, 'pages': len(target_records),
+            'exceptions': exceptions, 'unverified': unverified}
+
+
+def docs_lint_format(found: list, full: bool = False, meta: dict = None) -> str:
+    """Render findings as text, with the exception and unverified counts.
+
+    Search: format documentation lint output, docs lint text report.
+    """
+    shown = found if full else [one for one in found if one['level'] == DOCS_LINT_STOP]
+    lines = []
+    for one in shown:
+        lines.append(f"{one['file']}:{one['line']}: {one['level']} {one['kind']}: {one['what']}")
+        if one.get('hint'):
+            lines.append(f"    {one['hint']}")
+    if meta is not None:
+        lines.append(f"pages: {meta['pages']}, exceptions: {meta['exceptions']}, "
+                     f"unverified: {meta['unverified']}")
+    stops = sum(1 for one in found if one['level'] == DOCS_LINT_STOP)
+    looks = sum(1 for one in found if one['level'] == DOCS_LINT_LOOK)
+    if not shown:
+        if looks:
+            lines.append(f'{looks} look findings (use --full to show them)')
+        else:
+            lines.append('documentation pattern is correct')
+    elif stops:
+        lines.append(f'{stops} stop findings, {looks} look findings')
+    else:
+        lines.append(f'{looks} look findings, no stops')
+    return '\n'.join(lines)
+
+
+def docs_lint_switch(root) -> bool:
+    """True when every docs root has only readme.md and the four folders (the repo moved).
+
+    Search: docs lint switch, is documentation moved, docs repository on.
+    """
+    root = Path(root)
+    roots = _docs_lint_docs_roots(root)
+    if not roots:
+        return False
+    for docs_root in roots:
+        try:
+            entries = {entry.name for entry in docs_root.iterdir()}
+        except OSError:
+            return False
+        if not entries <= DOCS_LINT_ROOT_ENTRIES:
+            return False
+        if 'readme.md' not in entries or not (docs_root / 'readme.md').is_file():
+            return False
+        if any(name in entries and not (docs_root / name).is_dir()
+               for name in DOCS_LINT_FOLDERS):
+            return False
+    return True
+
+
+def docs_lint_new(folder: str, name: str, root='.') -> str:
+    """Create a new page from the folder template and return its path.
+
+    Search: new documentation page, docs lint new template, create docs page.
+    """
+    if folder not in DOCS_LINT_FOLDERS:
+        raise ValueError(f'unknown docs folder: {folder!r}; use one of {", ".join(DOCS_LINT_FOLDERS)}')
+    name = str(name)
+    if name.endswith('.md'):
+        name = name[:-3]
+    if not re.match(r'^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$', name):
+        raise ValueError(f'page name must be lowercase Latin snake_case: {name!r}')
+    base = Path(root).resolve()
+    if not base.exists():
+        raise ValueError(f'no such folder: {root}')
+    docs_root = None
+    for ancestor in (base, *base.parents):
+        if ancestor.name == 'docs' and ancestor.is_dir():
+            docs_root = ancestor
+            break
+    if docs_root is None:
+        docs_root = base / 'docs'
+    spot = docs_root / folder / f'{name}.md'
+    if spot.exists():
+        raise ValueError(f'page already exists: {spot}')
+    spot.parent.mkdir(parents=True, exist_ok=True)
+    spot.write_text(_docs_lint_template(folder, name), encoding='utf-8')
+    return str(spot)
+
+
+def docs_lint_sync(page, unchanged: str = '', verified: bool = False) -> dict:
+    """Resolve a page path or name, then let docs_tie write its synced block.
+
+    Search: sync documentation fingerprints, docs lint sync page, mark docs verified.
+    """
+    spot = Path(page)
+    if not spot.is_file():
+        base = Path.cwd()
+        candidates = []
+        if spot.suffix == '.md':
+            candidates.append(base / spot)
+        candidates.extend([
+            base / 'docs' / 'tool' / f'{page}.md',
+            base / 'clacoto-tools' / 'docs' / 'tool' / f'{page}.md',
+        ])
+        found = next((one for one in candidates if one.is_file()), None)
+        if found is None:
+            return {'ok': False, 'error': f'no such page: {page}'}
+        spot = found
+    return docs_tie_sync(spot, unchanged=unchanged, verified=verified)
+
+
+def _docs_lint_template(folder: str, name: str) -> str:
+    head = (f'# <Title for {name}> — <what {name} is about>\n\n'
+            f'> <The main point of {name} in one or two sentences.>\n\n'
+            f'Search: <task phrase for {name}>, <symptom phrase for {name}>, '
+            f'<another phrase for {name}>\n\n')
+    if folder == 'guide':
+        body = f'''## 1. Before you start
+
+<What must be true before the first step.>
+
+## 2. Steps
+
+1. <First step; replace this command with the real one.>
+
+    ```bash
+    <the command>
+    ```
+
+2. <Second step.>
+
+## 3. Check the result
+
+<How to see that the job is done.>
+
+## 4. If it fails
+
+<What to do when a step fails.>
+'''
+    elif folder == 'rule':
+        body = f'''## 1. The rule
+
+<The rule in one paragraph.>
+
+## 2. Why
+
+<The reason for the rule.>
+
+## 3. Example
+
+❌ <A wrong example.>
+
+✅ <The right example.>
+'''
+    elif folder == 'tool':
+        body = f'''## 1. Purpose
+
+<What {name} is for.>
+
+## 2. Commands
+
+<How to run it.>
+
+```bash
+<the command>
+```
+
+## 3. How it works
+
+<The order of calls and what it returns.>
+
+## 4. Known problems
+
+<Limits and traps.>
+'''
+    else:
+        body = f'''## 1. How to read the table
+
+<One line on how to read the table.>
+
+## 2. The table
+
+| Name | Meaning |
+|------|---------|
+| <name> | <meaning> |
+'''
+    return head + body
+
+
+def _docs_lint_find_repo_root(path: Path) -> Path:
+    start = path if path.is_dir() else path.parent
+    for ancestor in (start, *start.parents):
+        if ancestor.name == 'docs' and ancestor.is_dir():
+            parent = ancestor.parent
+            return parent.parent if parent.name == 'clacoto-tools' else parent
+        if (ancestor / '.git').exists():
+            return ancestor
+    for ancestor in (start, *start.parents):
+        if (ancestor / 'docs').is_dir():
+            return ancestor
+    return start if start.is_dir() else start.parent
+
+
+def _docs_lint_docs_roots(root: Path) -> list:
+    root = Path(root)
+    roots = []
+    for spot in (root / 'docs', root / 'clacoto-tools' / 'docs'):
+        if spot.is_dir():
+            roots.append(spot)
+    return roots
+
+
+def _docs_lint_outside_exempt(root: Path, rel: str) -> bool:
+    parts = rel.split('/')
+    if not parts:
+        return True
+    name = parts[-1].upper()
+    if name in DOCS_LINT_OUTSIDE_NAMES or DOCS_LINT_LICENCE_RE.match(name):
+        return True
+    if any(part in DOCS_LINT_OUTSIDE_SKIP_PARTS for part in parts[:-1]):
+        return True
+    if 'plans' in parts[:-1]:
+        return True
+    if parts[0] == 'docs':
+        return True
+    for index, part in enumerate(parts[:-1]):
+        if part == 'docs':
+            package = root.joinpath(*parts[:index])
+            return (package / 'pyproject.toml').is_file()
+    return False
+
+
+def _docs_lint_outside_findings(root: Path) -> list:
+    root = Path(root).resolve()
+    try:
+        code, output, _error = git_command_run(root, 'ls-files', '-z', timeout=10)
+    except RuntimeError:
+        return []
+    if code != 0:
+        return []
+    out = []
+    for rel in output.split('\0'):
+        if not rel or not rel.lower().endswith('.md'):
+            continue
+        if _docs_lint_outside_exempt(root, rel):
+            continue
+        out.append(_docs_lint_row(
+            root / rel, 1, 'outside_docs', DOCS_LINT_STOP,
+            f'tracked markdown outside docs/: {rel} — move it into docs/<folder>/',
+            'move it into docs/<folder>/'))
+    out.sort(key=lambda one: one['file'])
+    return out
+
+
+def _docs_lint_outside_for_target(root: Path, resolved: Path) -> list:
+    root = Path(root).resolve()
+    rows = _docs_lint_outside_findings(root)
+    if resolved == root:
+        return rows
+    if resolved.is_file():
+        return [row for row in rows if Path(row['file']).resolve() == resolved]
+    if resolved.is_dir():
+        return [row for row in rows if resolved in Path(row['file']).resolve().parents]
+    return []
+
+
+def _docs_lint_generated_page(page: dict) -> bool:
+    """A generated page: the current marker or the older generated-page preamble."""
+    if page.get('generated'):
+        return True
+    head = '\n'.join(page.get('body', '').splitlines()[:8])
+    return bool(re.search(r'^\s*>\s*Generated from .*do not edit by hand', head, re.M))
+
+
+def _docs_lint_row(file, line, kind, level, what, hint=None) -> dict:
+    return {'file': str(file), 'line': int(line or 1), 'kind': kind, 'level': level,
+            'what': what, 'hint': hint if hint is not None else DOCS_LINT_HINTS.get(kind, '')}
+
+
+def _docs_lint_prose_lines(text: str) -> list:
+    out = []
+    fence = ''
+    for number, line in enumerate(text.splitlines(), 1):
+        mark = DOCS_LINT_FENCE_RE.match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence):
+                fence = ''
+            continue
+        if mark:
+            fence = mark.group(1)
+            continue
+        out.append((number, line))
+    return out
+
+
+def _docs_lint_no_code(line: str) -> str:
+    return DOCS_LINT_INLINE_RE.sub('', line)
+
+
+def _docs_lint_search_line(record: dict) -> int:
+    for number, line in _docs_lint_prose_lines(record['page']['body']):
+        if line.startswith('Search:'):
+            return number
+    return 1
+
+
+def _docs_lint_page_findings(record: dict, repo_root: Path, tools: list,
+                             command_index, all_section_numbers=None,
+                             anchors_cache=None) -> list:
+    out = []
+    page = record['page']
+    path = record['path']
+    rel = record['rel']
+    parts = rel.split('/')
+    folder = ''
+    if rel == 'readme.md':
+        pass
+    elif len(parts) == 1:
+        out.append(_docs_lint_row(path, 1, 'root_page', DOCS_LINT_STOP,
+                                  'only readme.md may live in the docs root',
+                                  'move the page into guide/, rule/, tool/ or reference/'))
+    else:
+        folder = parts[0]
+        if len(parts) > 2:
+            out.append(_docs_lint_row(path, 1, 'nesting', DOCS_LINT_STOP,
+                                      'the page is nested below a subfolder',
+                                      'keep pages directly in one of the four folders'))
+        elif folder not in DOCS_LINT_FOLDERS:
+            out.append(_docs_lint_row(path, 1, 'folder', DOCS_LINT_STOP,
+                                      f'page folder {folder!r} is not one of the four docs folders',
+                                      'use guide/, rule/, tool/ or reference/'))
+        elif not DOCS_LINT_NAME_RE.match(parts[1]):
+            out.append(_docs_lint_row(path, 1, 'name', DOCS_LINT_STOP,
+                                      f'page name {parts[1]!r} is not lowercase Latin snake_case',
+                                      'rename the page to lowercase words joined by underscores'))
+        if len(parts) == 2 and folder in DOCS_LINT_FOLDERS:
+            stem = path.stem
+            linked = [one for one in tools
+                      if one.get('page_path') is not None
+                      and Path(one['page_path']).resolve() == path]
+            from_tool = False
+            if folder == 'tool':
+                for one in linked:
+                    names = {one.get('name'), one.get('stem'), one.get('module')}
+                    namespace = str(one.get('namespace') or '')
+                    if stem in names or (namespace and (
+                            stem == namespace or stem.startswith(
+                                namespace if namespace.endswith('_') else namespace + '_'))):
+                        from_tool = True
+                        break
+                if not from_tool:
+                    for one in tools:
+                        names = {one.get('name'), one.get('stem'), one.get('module')}
+                        namespace = str(one.get('namespace') or '')
+                        if stem in names or (namespace and (
+                                stem == namespace or stem.startswith(
+                                    namespace if namespace.endswith('_') else namespace + '_'))):
+                            from_tool = True
+                            break
+            tokens = stem.split('_')
+            if (folder in tokens or f'{folder}s' in tokens) and not from_tool:
+                out.append(_docs_lint_row(path, 1, 'name', DOCS_LINT_STOP,
+                                          f'page name repeats the folder word {folder!r}',
+                                          'drop the folder word from the file name'))
+            if folder == 'tool' and linked:
+                prefixes = []
+                for one in linked:
+                    namespace = str(one.get('namespace') or '')
+                    if not namespace:
+                        continue
+                    prefixes.append(namespace if namespace.endswith('_') else namespace + '_')
+                if prefixes and not any(stem.startswith(one) for one in prefixes):
+                    out.append(_docs_lint_row(
+                        path, 1, 'name', DOCS_LINT_STOP,
+                        f'tool page name {stem!r} does not start with its namespace '
+                        f'({", ".join(sorted(set(prefixes)))})',
+                        'start the page name with one of its tool namespaces'))
+    out.extend(_docs_lint_head_findings(record))
+    out.extend(_docs_lint_section_findings(record))
+    if folder in DOCS_LINT_FOLDERS and len(parts) == 2:
+        out.extend(_docs_lint_required_findings(record, folder))
+    page_lines = page['lines']
+    if not _docs_lint_generated_page(page):
+        if page_lines > 300:
+            out.append(_docs_lint_row(path, 1, 'length', DOCS_LINT_STOP,
+                                      f'page is {page_lines} lines; the hard limit is 300',
+                                      'split the page or move detail into a linked page'))
+        elif page_lines > 200:
+            out.append(_docs_lint_row(path, 1, 'length', DOCS_LINT_LOOK,
+                                      f'page is {page_lines} lines; the soft limit is 200',
+                                      'consider splitting the page'))
+    out.extend(_docs_lint_link_findings(record, all_section_numbers, anchors_cache))
+    if _docs_lint_is_clacoto_package(repo_root):
+        out.extend(_docs_lint_cyrillic_findings(record))
+    out.extend(_docs_lint_history_findings(record))
+    if command_index is not None:
+        out.extend(_docs_lint_command_findings(record, repo_root, command_index))
+    return out
+
+
+def _docs_lint_head_findings(record: dict) -> list:
+    page = record['page']
+    path = record['path']
+    out = []
+    if not page['title']:
+        out.append(_docs_lint_row(path, 1, 'title', DOCS_LINT_STOP,
+                                  'page has no H1 title', 'write `# Name — what the page is about`'))
+    elif not page['about']:
+        out.append(_docs_lint_row(path, 1, 'title', DOCS_LINT_STOP,
+                                  'the title has no em-dash explanation',
+                                  'write `# Name — what the page is about` on one line'))
+    for section in page['sections']:
+        if section['level'] == 1:
+            out.append(_docs_lint_row(path, section['line'], 'title', DOCS_LINT_STOP,
+                                      'page has more than one H1 heading',
+                                      'use one title; sections start at H2'))
+    summary = page['summary']
+    if not summary:
+        out.append(_docs_lint_row(path, 1, 'main_point', DOCS_LINT_STOP,
+                                  'page has no main point blockquote before the first section',
+                                  'add `> the main point` before the first section'))
+    elif re.match(r'^this page (describes|explains|covers|says)\b', summary, re.I):
+        out.append(_docs_lint_row(path, 1, 'main_point', DOCS_LINT_STOP,
+                                  'the main point says "this page describes" instead of the point',
+                                  'state the reader-facing point itself'))
+    count = len(page['search'])
+    if count < 3 or count > 8:
+        out.append(_docs_lint_row(path, _docs_lint_search_line(record), 'search', DOCS_LINT_STOP,
+                                  f'Search: lists {count} phrases; the limit is 3 to 8',
+                                  'write 3 to 8 task and symptom phrases separated by commas'))
+    return out
+
+
+def _docs_lint_section_findings(record: dict) -> list:
+    page = record['page']
+    path = record['path']
+    sections = [one for one in page['sections'] if one['level'] >= 2]
+    out = []
+    if not sections:
+        out.append(_docs_lint_row(path, 1, 'sections', DOCS_LINT_STOP,
+                                  'page has no numbered sections',
+                                  'start sections at `## 1. Name`'))
+        return out
+    last_top = 0
+    stack = []
+    child_last = {}
+    for section in sections:
+        number = section['number']
+        line = section['line']
+        if not number:
+            out.append(_docs_lint_row(path, line, 'sections', DOCS_LINT_STOP,
+                                      f"section {section['title']!r} is not numbered",
+                                      'number sections 1, 2, 3 and subsections 1.1, 1.2'))
+            continue
+        if section['level'] == 2:
+            if not re.fullmatch(r'\d+', number):
+                out.append(_docs_lint_row(path, line, 'sections', DOCS_LINT_STOP,
+                                          f'top-level section number {number!r} is not an integer',
+                                          'number top-level sections 1, 2, 3 in order'))
+                continue
+            value = int(number)
+            expected = last_top + 1
+            if value != expected:
+                out.append(_docs_lint_row(
+                    path, line, 'sections', DOCS_LINT_STOP,
+                    f'section is numbered {number}, expected {expected}',
+                    'number top-level sections 1, 2, 3 in order'))
+            last_top = value
+            stack = [(2, number)]
+            continue
+        parent = None
+        for level, parent_number in reversed(stack):
+            if level < section['level']:
+                parent = parent_number
+                break
+        if parent is None:
+            out.append(_docs_lint_row(path, line, 'sections', DOCS_LINT_STOP,
+                                      f'subsection {number!r} has no parent section',
+                                      'put the subsection under a numbered parent section'))
+            continue
+        prefix = parent + '.'
+        if not number.startswith(prefix):
+            out.append(_docs_lint_row(
+                path, line, 'sections', DOCS_LINT_STOP,
+                f'subsection {number!r} must start with {prefix!r}',
+                'number subsections under their parent, for example 1.1, 1.2'))
+            continue
+        rest = number[len(prefix):]
+        if not re.fullmatch(r'\d+', rest):
+            out.append(_docs_lint_row(
+                path, line, 'sections', DOCS_LINT_STOP,
+                f'subsection {number!r} is not a dotted sequence',
+                'number subsections under their parent, for example 1.1, 1.2'))
+            continue
+        key = (parent, section['level'])
+        expected = child_last.get(key, 0) + 1
+        if int(rest) != expected:
+            out.append(_docs_lint_row(
+                path, line, 'sections', DOCS_LINT_STOP,
+                f'subsection is numbered {number}, expected {prefix}{expected}',
+                'number subsections in order within their parent'))
+        child_last[key] = int(rest)
+        stack = [(level, num) for level, num in stack if level < section['level']]
+        stack.append((section['level'], number))
+    return out
+
+
+def _docs_lint_first_match(sections: list, pattern: str, exclude=()) -> int:
+    regex = re.compile(pattern, re.I)
+    for index, section in enumerate(sections):
+        if index in exclude:
+            continue
+        if regex.search(section['title']):
+            return index
+    return -1
+
+
+def _docs_lint_required_findings(record: dict, folder: str) -> list:
+    page = record['page']
+    path = record['path']
+    sections = [one for one in page['sections'] if one['level'] >= 2]
+    out = []
+    if folder == 'guide':
+        before = _docs_lint_first_match(sections, r'\b(before|prereq|requirement|prepare)\b')
+        steps = _docs_lint_first_match(
+            sections, r'\b(step|steps|run|install|usage|how to|procedure|walkthrough|command|commands|do|create|build|setup|set up)\b',
+            exclude=(before,))
+        check = _docs_lint_first_match(
+            sections, r'\b(check|verify|result|confirm|validate|test|done)\b')
+        fail = _docs_lint_first_match(
+            sections, r'\b(fail|fails|failure|problem|trouble|error|trap|recover|diagnos|known issue|when it)\b')
+        has_code = any(str(one.get('text', '')).strip() for one in page['code'])
+        numbered = any(DOCS_LINT_NUMBERED_RE.match(line)
+                       for _number, line in _docs_lint_prose_lines(page['body']))
+        if steps < 0 or not has_code or not numbered:
+            out.append(_docs_lint_row(
+                path, sections[0]['line'] if sections else 1, 'required', DOCS_LINT_STOP,
+                'guide needs numbered steps with commands',
+                'add numbered steps and a code block with the command'))
+        if check < 0:
+            out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                      'guide needs a section on how to check the result',
+                                      'add a check section with the expected outcome'))
+        if fail < 0:
+            out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                      'guide needs what to do when a step fails',
+                                      'add a failure section with the recovery step'))
+        if before >= 0 and steps >= 0 and before > steps:
+            out.append(_docs_lint_row(path, sections[before]['line'], 'required', DOCS_LINT_STOP,
+                                      'the before-you-start section comes after the steps',
+                                      'put before-you-start before the first step'))
+        if steps >= 0 and check >= 0 and steps > check:
+            out.append(_docs_lint_row(path, sections[check]['line'], 'required', DOCS_LINT_STOP,
+                                      'the check section comes before the steps',
+                                      'order the page: before, steps, check, failure'))
+        if check >= 0 and fail >= 0 and check > fail:
+            out.append(_docs_lint_row(path, sections[fail]['line'], 'required', DOCS_LINT_STOP,
+                                      'the failure section comes before the check',
+                                      'order the page: before, steps, check, failure'))
+    elif folder == 'rule':
+        pattern_page = path.stem.startswith('pattern')
+        reason = _docs_lint_first_match(sections, r'\b(reason|why|rationale)\b')
+        example = _docs_lint_first_match(sections, r'\b(example|sample|pattern|illustration)\b')
+        rule = _docs_lint_first_match(sections, r'\b(rule|policy|contract|what to do|do this)\b')
+        if not sections:
+            out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                      'rule page needs the rule',
+                                      'state the rule in the first section'))
+        if not pattern_page:
+            if reason < 0:
+                out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                          'rule page needs a reason for the rule',
+                                          'add a Why section'))
+            if example < 0:
+                out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                          'rule page needs an example',
+                                          'add an Example section'))
+            if rule >= 0 and reason >= 0 and rule > reason:
+                out.append(_docs_lint_row(path, sections[rule]['line'], 'required', DOCS_LINT_STOP,
+                                          'the rule comes after its reason',
+                                          'order the page: rule, reason, example'))
+            if reason >= 0 and example >= 0 and reason > example:
+                out.append(_docs_lint_row(path, sections[example]['line'], 'required', DOCS_LINT_STOP,
+                                          'the example comes before the reason',
+                                          'order the page: rule, reason, example'))
+        text = page['body']
+        if ('❌' in text) != ('✅' in text):
+            out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                      'rule example needs both a wrong and a right example',
+                                      'put ❌ and ✅ side by side'))
+    elif folder == 'tool':
+        purpose = _docs_lint_first_match(
+            sections, r'\b(purpose|why|what|overview|about|goal|description|the tool|what it does)\b')
+        commands = _docs_lint_first_match(
+            sections, r'\b(command|commands|run|usage|install|cli|invoke|how to)\b')
+        how = _docs_lint_first_match(
+            sections, r'\b(how it works|works|design|mechanism|internals|behavio|details)\b',
+            exclude=(commands,))
+        known = _docs_lint_first_match(
+            sections, r'\b(known problems?|known issues?|problems?|traps?|limits?|caveats?|troubles?|gotchas?|pitfalls?|issues?)\b')
+        has_code = any(str(one.get('text', '')).strip() for one in page['code'])
+        if purpose < 0:
+            out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                      'tool page needs its purpose',
+                                      'add a Purpose section'))
+        if commands < 0 or not has_code:
+            out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                      'tool page needs how to run it in a code block',
+                                      'add a Commands section with a command'))
+        if known < 0:
+            out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                      'tool page needs its known problems',
+                                      'add a Known problems section'))
+        if purpose >= 0 and commands >= 0 and purpose > commands:
+            out.append(_docs_lint_row(path, sections[commands]['line'], 'required', DOCS_LINT_STOP,
+                                      'commands come before the purpose',
+                                      'order the page: purpose, commands, how it works, known problems'))
+        if commands >= 0 and how >= 0 and commands > how:
+            out.append(_docs_lint_row(path, sections[how]['line'], 'required', DOCS_LINT_STOP,
+                                      'how-it-works comes before commands',
+                                      'order the page: purpose, commands, how it works, known problems'))
+        if how >= 0 and known >= 0 and how > known:
+            out.append(_docs_lint_row(path, sections[known]['line'], 'required', DOCS_LINT_STOP,
+                                      'known problems come before how it works',
+                                      'order the page: purpose, commands, how it works, known problems'))
+        if commands >= 0 and known >= 0 and commands > known:
+            out.append(_docs_lint_row(path, sections[known]['line'], 'required', DOCS_LINT_STOP,
+                                      'known problems come before commands',
+                                      'order the page: purpose, commands, how it works, known problems'))
+    elif folder == 'reference':
+        table_line = None
+        for number, line in _docs_lint_prose_lines(page['body']):
+            if DOCS_LINT_TABLE_SEP_RE.match(line):
+                table_line = number
+                break
+        if table_line is None:
+            out.append(_docs_lint_row(path, 1, 'required', DOCS_LINT_STOP,
+                                      'reference page needs a table',
+                                      'add a Markdown table'))
+        else:
+            note_line = None
+            for number, line in _docs_lint_prose_lines(page['body']):
+                if number >= table_line:
+                    break
+                if number <= 1 or not line.strip():
+                    continue
+                if line.lstrip().startswith(('#', '>', 'Search:', '|')):
+                    continue
+                if len(line.strip()) >= 3:
+                    note_line = number
+            if note_line is None:
+                out.append(_docs_lint_row(path, table_line, 'required', DOCS_LINT_STOP,
+                                          'reference page needs one line on how to read the table',
+                                          'add a short note before the table'))
+    return out
+
+
+def _docs_lint_is_clacoto_package(repo_root: Path) -> bool:
+    checks = (
+        repo_root / 'src' / 'clacoto',
+        repo_root / 'clacoto-tools' / 'clacoto_tools',
+        repo_root / '.clacoto' / 'core' / 'src' / 'clacoto',
+    )
+    return any(spot.is_dir() for spot in checks)
+
+
+def _docs_lint_cyrillic_findings(record: dict) -> list:
+    out = []
+    for number, line in _docs_lint_prose_lines(record['page']['body']):
+        if CODE_CYRILLIC_RE.search(_docs_lint_no_code(line)):
+            out.append(_docs_lint_row(record['path'], number, 'cyrillic', DOCS_LINT_STOP,
+                                      'Cyrillic text in a Clacoto page — English only',
+                                      'write the page in English'))
+    return out
+
+
+def _docs_lint_history_findings(record: dict) -> list:
+    out = []
+    for number, line in _docs_lint_prose_lines(record['page']['body']):
+        match = DOCS_LINT_HISTORY_RE.search(_docs_lint_no_code(line))
+        if match:
+            out.append(_docs_lint_row(
+                record['path'], number, 'history', DOCS_LINT_LOOK,
+                f"history trace {match.group(1)!r}: history belongs in git, not in the page",
+                'say the current rule; a reader who needs history can read git'))
+    return out
+
+
+def _docs_lint_slug(text: str) -> str:
+    text = re.sub(r'`([^`]*)`', r'\1', text)
+    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', text)
+    text = text.strip().lower()
+    text = re.sub(r'[^\w\s-]', '', text)
+    return re.sub(r'\s', '-', text)
+
+
+def _docs_lint_anchors(text: str) -> set:
+    anchors = set()
+    for _number, line in _docs_lint_prose_lines(text):
+        match = DOCS_LINT_HEADING_RE.match(line)
+        if not match:
+            continue
+        raw = match.group(2)
+        slug = _docs_lint_slug(raw)
+        anchors.add(slug)
+        anchors.add(re.sub(r'-+', '-', slug))
+    return anchors
+
+
+def _docs_lint_link_findings(record: dict, all_section_numbers=None, anchors_cache=None) -> list:
+    out = []
+    page = record['page']
+    if anchors_cache is None:
+        anchors_cache = {}
+    self_anchors = anchors_cache.get(record['path'])
+    if self_anchors is None:
+        self_anchors = _docs_lint_anchors(record['text'])
+        anchors_cache[record['path']] = self_anchors
+    for link in page['links']:
+        target = str(link['target']).strip()
+        line = link['line']
+        if not target:
+            continue
+        if target.startswith('#'):
+            anchor = unquote(target[1:])
+            if anchor and anchor not in self_anchors:
+                out.append(_docs_lint_row(
+                    record['path'], line, 'anchor', DOCS_LINT_STOP,
+                    f'anchor `#{anchor}` is not a heading on this page',
+                    'link an existing heading or fix the anchor'))
+            continue
+        if (re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', target)
+                or target.startswith(('//', '/', '~'))):
+            continue
+        path_part, _, anchor = target.partition('#')
+        path_part = path_part.split('?', 1)[0]
+        if not path_part:
+            anchor = unquote(anchor)
+            if anchor and anchor not in self_anchors:
+                out.append(_docs_lint_row(
+                    record['path'], line, 'anchor', DOCS_LINT_STOP,
+                    f'anchor `#{anchor}` is not a heading on this page',
+                    'link an existing heading or fix the anchor'))
+            continue
+        spot = (record['path'].parent / unquote(path_part)).resolve()
+        if not spot.exists():
+            out.append(_docs_lint_row(
+                record['path'], line, 'link', DOCS_LINT_STOP,
+                f'broken relative link `{target}` — no such file',
+                'fix the path or remove the link'))
+            continue
+        if anchor and spot.is_file() and spot.suffix.lower() == '.md':
+            anchor = unquote(anchor)
+            target_anchors = anchors_cache.get(spot)
+            if target_anchors is None:
+                try:
+                    target_text = spot.read_text(encoding='utf-8')
+                except OSError:
+                    target_text = ''
+                target_anchors = _docs_lint_anchors(target_text)
+                anchors_cache[spot] = target_anchors
+            if anchor and anchor not in target_anchors:
+                out.append(_docs_lint_row(
+                    record['path'], line, 'anchor', DOCS_LINT_STOP,
+                    f'anchor `#{anchor}` is not a heading in {path_part}',
+                    'link an existing heading or fix the anchor'))
+    out.extend(_docs_lint_section_ref_findings(record, all_section_numbers))
+    return out
+
+
+def _docs_lint_section_ref_findings(record: dict, all_section_numbers=None) -> list:
+    out = []
+    page = record['page']
+    if '§' not in page['body']:
+        return out
+    current_numbers = {one['number'] for one in page['sections'] if one['number']}
+    lines = _docs_lint_prose_lines(page['body'])
+    paragraphs = []
+    block = []
+    for number, line in lines:
+        if line.strip():
+            block.append((number, re.sub(r'^\s*>\s?', '', line)))
+        elif block:
+            paragraphs.append(block)
+            block = []
+    if block:
+        paragraphs.append(block)
+    for block in paragraphs:
+        starts = []
+        chunks = []
+        total = 0
+        for number, text in block:
+            starts.append((total, number))
+            chunks.append(text)
+            total += len(text) + 1
+        combined = ' '.join(chunks)
+
+        def line_at(offset: int) -> int:
+            found = block[0][0]
+            for start, number in starts:
+                if start > offset:
+                    break
+                found = number
+            return found
+
+        unresolved_file_ref = False
+        for match in DOCS_LINT_FILE_SECTION_RE.finditer(combined):
+            file_part, section = match.group(1), match.group(2)
+            spots = [(record['path'].parent / file_part).resolve()]
+            docs_root = record['docs_root']
+            repo_root = docs_root.parent.parent if docs_root.name == 'clacoto-tools' else docs_root.parent
+            spots.append((repo_root / file_part).resolve())
+            spot = next((one for one in spots if one.is_file()), None)
+            if spot is None:
+                unresolved_file_ref = True
+                continue
+            try:
+                target = docs_page_parse(spot.read_text(encoding='utf-8'))
+            except OSError:
+                continue
+            numbers = {one['number'] for one in target['sections'] if one['number']}
+            wanted = [section] + [one for one in re.findall(
+                r'§\s*(\d+(?:\.\d+)*)', match.group(3)) if one]
+            for one_section in wanted:
+                if one_section not in numbers:
+                    out.append(_docs_lint_row(
+                        record['path'], line_at(match.start()), 'section_ref', DOCS_LINT_STOP,
+                        f'section § {one_section} does not exist in {file_part}',
+                        'point at a section number that exists in the target page'))
+        remaining = DOCS_LINT_FILE_SECTION_RE.sub(lambda one: ' ' * len(one.group(0)), combined)
+        for match in DOCS_LINT_BARE_SECTION_RE.finditer(remaining):
+            section = match.group(1)
+            before = remaining[:match.start()]
+            if unresolved_file_ref or 'http://' in combined or 'https://' in combined:
+                continue
+            if re.search(r'\b\d{1,2}\.\d{1,2}\s*$', before) \
+                    or re.search(r'\b(?:design|ecosystem)\s*$', before, re.I):
+                continue
+            if section not in current_numbers and section not in (all_section_numbers or set()):
+                out.append(_docs_lint_row(
+                    record['path'], line_at(match.start()), 'section_ref', DOCS_LINT_STOP,
+                    f'section § {section} does not exist on this page',
+                    'point at a section number on this page or name the target file'))
+    return out
+
+
+def _docs_lint_command_candidates(record: dict) -> list:
+    out = []
+    for code in record['page']['code']:
+        out.append((code['line'], str(code['text'])))
+    for number, line in _docs_lint_prose_lines(record['page']['body']):
+        for span in DOCS_LINT_INLINE_RE.findall(line):
+            out.append((number, span))
+    return out
+
+
+def _docs_lint_commands_in_text(text: str) -> list:
+    out = []
+    for raw in re.split(r'\s*(?:&&|\|\||;|\|)\s*', str(text)):
+        part = raw.strip()
+        if part.startswith('#') or not part:
+            continue
+        if ' #' in part:
+            part = part.split(' #', 1)[0].strip()
+        if part.startswith('$ '):
+            part = part[2:].strip()
+        try:
+            tokens = shlex.split(part, posix=True)
+        except ValueError:
+            tokens = part.split()
+        index = 0
+        while index < len(tokens) and re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', tokens[index]):
+            index += 1
+        if index < len(tokens) and tokens[index] == 'env':
+            index += 1
+            while index < len(tokens) and re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', tokens[index]):
+                index += 1
+        if index >= len(tokens):
+            continue
+        head = tokens[index]
+        base = os.path.basename(head)
+        if base == 'cct':
+            if index + 1 >= len(tokens):
+                continue
+            module = tokens[index + 1]
+            if module.startswith('-') or module in DOCS_LINT_CCT_BUILTINS:
+                continue
+            out.append(('cct', module, tokens[index + 2:]))
+        elif base.startswith('python') or base in ('$P', '$PY', '$PYTHON'):
+            try:
+                dash_m = tokens.index('-m', index + 1)
+            except ValueError:
+                continue
+            if dash_m + 1 >= len(tokens):
+                continue
+            out.append(('python', tokens[dash_m + 1], tokens[dash_m + 2:]))
+    return out
+
+
+def _docs_lint_command_findings(record: dict, repo_root: Path, index: dict) -> list:
+    out = []
+    for number, text in _docs_lint_command_candidates(record):
+        for kind, module, options in _docs_lint_commands_in_text(text):
+            if not _docs_lint_command_module_ok(module):
+                continue
+            found = _docs_lint_module_lookup(module, kind, index)
+            if kind == 'python' and not found and not _docs_lint_python_must_exist(module, index):
+                continue
+            if not found:
+                out.append(_docs_lint_row(
+                    record['path'], number, 'command', DOCS_LINT_STOP,
+                    f'module `{module}` does not exist in the project, layer, clacoto_tools '
+                    'or installed extensions',
+                    'fix the command or add the module'))
+                continue
+            wanted = []
+            for token in options:
+                if token == '--':
+                    break
+                if not token.startswith('--'):
+                    continue
+                option = token.split('=', 1)[0]
+                if DOCS_LINT_LONG_OPTION_RE.match(option):
+                    wanted.append(option)
+            if not wanted:
+                continue
+            known = []
+            readable = True
+            for path in found:
+                got = _docs_lint_module_options(path, index['options'])
+                if got is None:
+                    readable = False
+                    break
+                known.extend(got)
+            if not readable:
+                continue
+            known_set = set(known)
+            for option in wanted:
+                if option not in known_set:
+                    out.append(_docs_lint_row(
+                        record['path'], number, 'command', DOCS_LINT_STOP,
+                        f'option `{option}` is not known to module `{module}`',
+                        'use an option declared by the module argparse'))
+    return out
+
+
+def _docs_lint_module_names(rel: str) -> list:
+    rel = rel.replace('\\', '/')
+    if rel.endswith('.py'):
+        rel = rel[:-3]
+    if rel.startswith('src/'):
+        rel = rel[4:]
+    if rel.startswith('clacoto-tools/'):
+        rel = rel[len('clacoto-tools/'):]
+    if rel.endswith('/__init__'):
+        rel = rel[:-len('/__init__')]
+    if not rel or rel == '__init__':
+        return []
+    return [rel.replace('/', '.')]
+
+
+def _docs_lint_project_tool_aliases(repo_root: Path) -> dict:
+    """The project's static old-name table: `.clacoto/.../clacoto_resolve.py`."""
+    aliases = {}
+    try:
+        from clacoto.project.project_files import (PROJECT_TOOLS_RESOLVE_FILE,
+                                                   project_files_declaration)
+        path = project_files_declaration(repo_root, PROJECT_TOOLS_RESOLVE_FILE)
+        source = path.read_text(encoding='utf-8')
+    except Exception:  # noqa: BLE001 — no project resolver means no project aliases
+        return aliases
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return aliases
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
+            continue
+        names = [one.id for one in node.targets if isinstance(one, ast.Name)]
+        if not any('RENAMED' in name or 'ALIAS' in name for name in names):
+            continue
+        for key, value in zip(node.value.keys, node.value.values):
+            if isinstance(key, ast.Constant) and isinstance(key.value, str) \
+                    and isinstance(value, ast.Constant) and isinstance(value.value, str):
+                aliases[key.value.replace('-', '_')] = value.value.replace('-', '_')
+    return aliases
+
+
+def _docs_lint_module_index(repo_root: Path) -> dict:
+    exact = {}
+    cct_names = {}
+    short = {}
+    tops = set()
+    roots = []
+    try:
+        from clacoto.project.project import clacoto_tool_dirs
+        roots.extend((Path(one), Path(one)) for one in clacoto_tool_dirs(repo_root))
+    except Exception:  # noqa: BLE001 — project tool discovery is an enhancement
+        pass
+    roots.append((repo_root, repo_root))
+    layer_root = Path(TOOL_CATALOG_ROOT).resolve()
+    if layer_root.is_dir():
+        roots.append((layer_root, layer_root))
+    try:
+        from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows
+        for base, _name in tool_find_roots_extension_rows():
+            spot = Path(base)
+            if spot.is_dir():
+                roots.append((spot, spot))
+    except Exception:  # noqa: BLE001 — extension discovery is failure-soft
+        pass
+    seen = set()
+    for _base, walk_root in roots:
+        if not walk_root or not walk_root.is_dir():
+            continue
+        try:
+            files = file_walk(walk_root, ('.py',), prune=_prune_branch)
+        except Exception:  # noqa: BLE001 — unreadable root is skipped, not a crash
+            continue
+        for path in files:
+            if not path.is_file():
+                continue
+            real = path.resolve()
+            try:
+                rel = path.relative_to(walk_root).as_posix()
+            except ValueError:
+                continue
+            for module in _docs_lint_module_names(rel):
+                key = (module, str(real), str(walk_root))
+                if key in seen:
+                    continue
+                seen.add(key)
+                exact.setdefault(module, set()).add(real)
+                cct_names.setdefault(module, set()).add(real)
+                if module.startswith('clacoto.'):
+                    cct_names.setdefault(module[len('clacoto.'):], set()).add(real)
+                if module.startswith('clacoto_tools.'):
+                    cct_names.setdefault(module[len('clacoto_tools.'):], set()).add(real)
+                last = module.rsplit('.', 1)[-1]
+                short.setdefault(last, set()).add(real)
+                if last.endswith('_'):
+                    short.setdefault(last.rstrip('_'), set()).add(real)
+                tops.add(module.split('.', 1)[0])
+    return {'exact': exact, 'cct': cct_names, 'short': short, 'tops': tops, 'options': {},
+            'aliases': _docs_lint_project_tool_aliases(repo_root)}
+
+
+def _docs_lint_command_module_ok(module: str) -> bool:
+    text = str(module)
+    if not text or any(char in text for char in '<>{}[]\u2026'):
+        return False
+    if text.startswith('.') or text.endswith('.'):
+        return False
+    return bool(re.match(r'^[A-Za-z_][A-Za-z0-9_.-]*$', text))
+
+
+def _docs_lint_module_alias(module: str) -> str:
+    try:
+        from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_target
+        return clacoto_alias_path_target(module) or ''
+    except Exception:  # noqa: BLE001 — alias resolution is an enhancement, not a wall
+        return ''
+
+
+def _docs_lint_module_lookup(module: str, kind: str, index: dict) -> list:
+    module = str(module)
+    found = []
+    if kind == 'python':
+        found = sorted(index['exact'].get(module, set()))
+    else:
+        flat = module.replace('-', '_')
+        found = sorted(index['cct'].get(module, set()))
+        if not found:
+            found = sorted(index['short'].get(flat, set()))
+        if not found:
+            alias = index.get('aliases', {}).get(flat, '')
+            if alias:
+                found = sorted(index['cct'].get(alias, set()))
+                if not found:
+                    found = sorted(index['short'].get(alias.replace('-', '_'), set()))
+    if found:
+        return found
+    target = _docs_lint_module_alias(module)
+    if target:
+        if kind == 'python':
+            return sorted(index['exact'].get(target, set()))
+        found = sorted(index['cct'].get(target, set()))
+        if found:
+            return found
+        return sorted(index['short'].get(target.rsplit('.', 1)[-1], set()))
+    return []
+
+
+def _docs_lint_python_must_exist(module: str, index: dict) -> bool:
+    if module in index['exact']:
+        return True
+    if module.startswith(('clacoto.', 'clacoto_tools.')):
+        return True
+    top = module.split('.', 1)[0]
+    return top in index['tops']
+
+
+def _docs_lint_module_options(path: Path, cache: dict = None):
+    key = str(path)
+    if cache is not None and key in cache:
+        return cache[key]
+    try:
+        source = Path(path).read_text(encoding='utf-8')
+    except OSError:
+        if cache is not None:
+            cache[key] = None
+        return None
+    if not any(marker in source for marker in ('ArgumentParser', 'add_argument', 'add_parser')):
+        if cache is not None:
+            cache[key] = None
+        return None
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        if cache is not None:
+            cache[key] = None
+        return None
+    options = set()
+    parser_seen = False
+    add_help = True
+    add_argument_seen = False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        attr = func.attr if isinstance(func, ast.Attribute) else (
+            func.id if isinstance(func, ast.Name) else '')
+        if attr == 'ArgumentParser' or attr.endswith('ArgumentParser'):
+            parser_seen = True
+            for keyword in node.keywords:
+                if keyword.arg == 'add_help' and isinstance(keyword.value, ast.Constant) \
+                        and keyword.value.value is False:
+                    add_help = False
+        elif attr == 'add_argument':
+            add_argument_seen = True
+            for arg in node.args:
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str) \
+                        and arg.value.startswith('-'):
+                    options.add(arg.value)
+    if not parser_seen and not add_argument_seen:
+        if cache is not None:
+            cache[key] = None
+        return None
+    if parser_seen and add_help:
+        options.add('--help')
+    if cache is not None:
+        cache[key] = options
+    return options
+
+
+def _docs_lint_normal_search(phrase: str) -> str:
+    text = DOCS_LINT_SEARCH_NORMAL_RE.sub(' ', str(phrase).strip().lower())
+    return text.strip('.,;:')
+
+
+def _docs_lint_duplicate_search_rows(records: list) -> list:
+    owners = {}
+    for record in records:
+        for phrase in record['page']['search']:
+            key = _docs_lint_normal_search(phrase)
+            if key:
+                owners.setdefault(key, []).append((record, phrase))
+    out = []
+    for key, rows in sorted(owners.items()):
+        pages = []
+        for record, phrase in rows:
+            if record['path'] not in pages:
+                pages.append(record['path'])
+        if len(pages) < 2:
+            continue
+        for record, phrase in rows:
+            others = [one for one in pages if one != record['path']]
+            if not others:
+                continue
+            other_names = ', '.join(one.relative_to(record['docs_root']).as_posix()
+                                    if one.is_relative_to(record['docs_root']) else one.name
+                                    for one in others)
+            out.append(_docs_lint_row(
+                record['path'], _docs_lint_search_line(record), 'search_duplicate',
+                DOCS_LINT_STOP,
+                f"Search phrase {phrase!r} is also on {other_names}",
+                'keep a Search phrase on one page; link from the other'))
+    return out
+
+
+def _docs_lint_prose_tokens(records: list) -> dict:
+    result = {}
+    for record in records:
+        if _docs_lint_generated_page(record['page']):
+            continue
+        words = []
+        lines = []
+        body = DOCS_LINT_GENERATED_BLOCK_RE.sub(
+            lambda one: '\n' * one.group(0).count('\n'), record['page']['body'])
+        for number, line in _docs_lint_prose_lines(body):
+            text = _docs_lint_no_code(line)
+            text = re.sub(r'\]\([^)]*\)', ']', text)
+            stripped = text.strip()
+            apart = stripped.startswith(('|', '#'))
+            pieces = stripped.strip('|').split('|') if stripped.startswith('|') else [text]
+            for piece in pieces:
+                for match in DOCS_LINT_WORD_RE.finditer(piece):
+                    words.append(match.group(0).lower())
+                    lines.append(number)
+                if apart:           # a heading or a table cell ends here: a copied run never crosses it
+                    words.append(f'|{record["rel"]}:{len(words)}')
+                    lines.append(number)
+        result[record['path']] = (record, words, lines)
+    return result
+
+
+def _docs_lint_duplicate_text_rows(records: list, tokenized: dict = None) -> list:
+    if tokenized is None:
+        tokenized = _docs_lint_prose_tokens(records)
+    seen = {}
+    pair_matches = {}
+    for path in sorted(tokenized, key=str):
+        record, words, lines = tokenized[path]
+        for start in range(len(words) - 11):
+            window = tuple(words[start:start + 12])
+            previous = seen.get(window)
+            if previous:
+                for other_path, (other_start, other_line) in previous.items():
+                    if other_path == path:
+                        continue
+                    key = (path, other_path)
+                    pair_matches.setdefault(key, []).append(
+                        (start, other_start, lines[start], other_line, window))
+            previous = seen.setdefault(window, {})
+            previous.setdefault(path, (start, lines[start]))
+    by_path = {record['path']: record for record, _w, _l in tokenized.values()}
+    out = []
+    for (current_path, other_path), matches in sorted(pair_matches.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
+        current = by_path[current_path]
+        other = by_path[other_path]
+        matches.sort(key=lambda one: one[0])
+        runs = []
+        run = None
+        for match in matches:
+            start, other_start, line, other_line, window = match
+            if run is not None and start == run['end'] + 1 and other_start == run['other_end'] + 1:
+                run['end'] = start
+                run['other_end'] = other_start
+            else:
+                run = {'start': start, 'end': start, 'other_start': other_start,
+                       'other_end': other_start, 'line': line, 'other_line': other_line,
+                       'window': window}
+                runs.append(run)
+        for run in runs:
+            snippet = ' '.join(run['window'])
+            current_rel = current['rel']
+            other_rel = other['rel']
+            out.append(_docs_lint_row(
+                current_path, run['line'], 'duplicate_text', DOCS_LINT_STOP,
+                f'12-word run copied from {other_rel}:{run["other_line"]}: "{snippet}"',
+                'keep the text on one page and link from the other'))
+            out.append(_docs_lint_row(
+                other_path, run['other_line'], 'duplicate_text', DOCS_LINT_STOP,
+                f'12-word run copied on {current_rel}:{run["line"]}: "{snippet}"',
+                'keep the text on one page and link from the other'))
+    return out
+
+
+def _docs_lint_rare_word_rows(records: list, tokenized: dict = None) -> list:
+    if tokenized is None:
+        tokenized = _docs_lint_prose_tokens(records)
+    pages = []
+    for path in sorted(tokenized, key=str):
+        record, words, _lines = tokenized[path]
+        pages.append((record, set(one for one in words if DOCS_LINT_RARE_RE.fullmatch(one))))
+    count = len(pages)
+    if count < 2:
+        return []
+    frequency = {}
+    for _record, words in pages:
+        for word in words:
+            frequency[word] = frequency.get(word, 0) + 1
+    limit = max(2, min(5, count // 20))
+    rare = {word for word, df in frequency.items() if df <= limit}
+    inverted = {}
+    for index, (_record, words) in enumerate(pages):
+        for word in words & rare:
+            inverted.setdefault(word, []).append(index)
+    pairs = {}
+    for word, indexes in inverted.items():
+        if len(indexes) < 2:
+            continue
+        weight = 1.0 / len(indexes)
+        for left in range(len(indexes)):
+            for right in range(left + 1, len(indexes)):
+                key = (indexes[left], indexes[right])
+                entry = pairs.setdefault(key, {'count': 0, 'weight': 0.0, 'words': []})
+                entry['count'] += 1
+                entry['weight'] += weight
+                entry['words'].append((word, weight))
+    out = []
+    for (left, right), entry in sorted(pairs.items()):
+        if entry['count'] < 8 or entry['weight'] < 3.0:
+            continue
+        left_record = pages[left][0]
+        right_record = pages[right][0]
+        words = ', '.join(word for word, _weight in sorted(
+            entry['words'], key=lambda one: (-one[1], one[0]))[:6])
+        out.append(_docs_lint_row(
+            left_record['path'], 1, 'rare_words', DOCS_LINT_LOOK,
+            f'many shared rare words with {right_record["rel"]}: {words}',
+            'two pages with the same rare vocabulary are probably copies; link one from the other'))
+        out.append(_docs_lint_row(
+            right_record['path'], 1, 'rare_words', DOCS_LINT_LOOK,
+            f'many shared rare words with {left_record["rel"]}: {words}',
+            'two pages with the same rare vocabulary are probably copies; link one from the other'))
+    return out
+
+
+def _docs_lint_raw_allows(record: dict) -> list:
+    out = []
+    for number, line in _docs_lint_prose_lines(record['page']['body']):
+        text = _docs_lint_no_code(line)
+        for match in DOCS_LINT_ALLOW_ANY_RE.finditer(text):
+            content = match.group(1).strip()
+            parsed = DOCS_LINT_ALLOW_CONTENT_RE.match(content)
+            if parsed and parsed.group(2).strip():
+                out.append((number, parsed.group(1), parsed.group(2).strip(), True))
+            else:
+                out.append((number, '', '', False))
+    return out
+
+
+def _docs_lint_rule_matches(rule: str, kind: str) -> bool:
+    return kind in DOCS_LINT_ALLOW_ALIASES.get(rule, (rule,))
+
+
+def _docs_lint_apply_allows(rows: list, target_records: list) -> tuple:
+    exceptions = 0
+    keep = []
+    by_file = {}
+    for row in rows:
+        by_file.setdefault(row['file'], []).append(row)
+    handled = set()
+    for record in target_records:
+        path_text = str(record['path'])
+        if path_text in handled:
+            continue
+        handled.add(path_text)
+        page_rows = by_file.get(path_text, [])
+        out_page = []
+        markers = _docs_lint_raw_allows(record)
+        for number, rule, why, valid in markers:
+            if not valid:
+                out_page.append(_docs_lint_row(
+                    record['path'], number, 'allow', DOCS_LINT_STOP,
+                    'exception has no rule or no reason',
+                    'write `<!-- docs_lint: allow <rule> - <why> -->`'))
+                continue
+            exceptions += 1
+            matching = [row for row in page_rows
+                        if _docs_lint_rule_matches(rule, row['kind'])]
+            if matching:
+                page_rows = [row for row in page_rows if row not in matching]
+            else:
+                out_page.append(_docs_lint_row(
+                    record['path'], number, 'allow', DOCS_LINT_STOP,
+                    f'exception for rule `{rule}` silences nothing on this page',
+                    'remove the stale exception or fix the finding it was meant for'))
+        keep.extend(page_rows)
+        keep.extend(out_page)
+    keep.extend([row for row in rows if row['file'] not in handled])
+    return keep, exceptions
+
+
+def _docs_lint_main(argv: list) -> int:
+    parser = argparse.ArgumentParser(
+        description='Check documentation pages against docs/rule/pattern_docs.md and '
+                    'docs/rule/pattern_docs_tie.md.')
+    parser.add_argument('root', nargs='?', help='file, folder or repository root')
+    parser.add_argument('--new', nargs=2, metavar=('FOLDER', 'NAME'),
+                        help='create a page template with every required part of the folder')
+    parser.add_argument('--sync', metavar='PAGE', help='write the fingerprint block of a tool page')
+    parser.add_argument('--unchanged', default='', metavar='WHY',
+                        help='reason a tool changed while its page did not')
+    parser.add_argument('--verified', action='store_true',
+                        help='clear the unverified mark from the page tool rows')
+    parser.add_argument('--full', action='store_true',
+                        help='list look findings too, not only stops')
+    parser.add_argument('--json', action='store_true')
+    args = parser.parse_args(argv)
+    if args.new:
+        try:
+            spot = docs_lint_new(args.new[0], args.new[1], args.root or '.')
+        except ValueError as err:
+            print(f'error: {err}', file=sys.stderr)
+            return 2
+        print(spot)
+        return 0
+    if args.sync:
+        result = docs_lint_sync(args.sync, unchanged=args.unchanged, verified=args.verified)
+        if not result.get('ok'):
+            print(f"error: {result.get('error', 'sync failed')}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print(f"synced {result['rel']}: {result['unverified']} unverified pairs"
+                  + (' (journaled)' if result.get('journaled') else ''))
+        return 0
+    if not args.root:
+        parser.error('root is required unless --new or --sync is used')
+    try:
+        report = docs_lint_report(args.root)
+    except RuntimeError as err:
+        print(f'error: {err}', file=sys.stderr)
+        return 2
+    found = report['findings']
+    got = [one for one in found if args.full or one['level'] == DOCS_LINT_STOP]
+    if args.json:
+        print(json.dumps(got, ensure_ascii=False, indent=2))
+    else:
+        print(docs_lint_format(found, args.full, report))
+    return 1 if any(one['level'] == DOCS_LINT_STOP for one in found) else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(_docs_lint_main(sys.argv[1:]))

@@ -374,6 +374,8 @@ def tool_find_main(argv: list[str] | None = None) -> None:
     ap.add_argument('--sem', action='store_true',
                     help='call the semantic top-up even when the lexis answered '
                          'confidently (by default the top-up is called only on weak output)')
+    ap.add_argument('--docs', action='store_true',
+                    help='search the documentation pages instead of tools: `--docs [guide|rule|tool|reference] "question"`')
     ap.add_argument('--probe', action='store_true',
                     help='a verification probe, not a person\'s search: the journal marks it '
                          'synthetic at the source (`origin: probe`); `CLACOTO_USAGE_PROBE=1` '
@@ -386,7 +388,7 @@ def tool_find_main(argv: list[str] | None = None) -> None:
                                              tool_find_steps_cli_items,
                                              tool_find_steps_agent)
     raw = list(argv) if argv is not None else sys.argv[1:]
-    ns = ap.parse_args(tool_find_steps_cli_prepare(raw))
+    ns = ap.parse_intermixed_args(tool_find_steps_cli_prepare(raw))
 
     if ns.note:
         # The confirmation route: no search — the query names the intent, the rest is the note.
@@ -432,6 +434,11 @@ def tool_find_text(found: list[dict], verbose: bool = False) -> str:
             lines.append(f"      run: {item['run']}")
         if item['summary']:
             lines.append(f"      {item['summary']}")
+        if item.get('documentation'):
+            from clacoto.tool_.tool_catalog import tool_catalog_doc_line
+            doc_line = tool_catalog_doc_line(item['documentation'])
+            if doc_line:
+                lines.append(f'      {doc_line}')
         if item.get('deprecated'):
             removal = f", removal {item['remove_after']}" if item.get('remove_after') else ''
             lines.append(f"      deprecated alias — use {item['deprecated']}{removal}")
@@ -467,6 +474,11 @@ def tool_find_card(found: list[dict], top: int = TOOL_FIND_CARD_TOP,
         if item.get('run'):                      # a foreign root without a run line — not a hint
             line += f"  ({item['run']})"
         line += f" — {item['summary']}" if item['summary'] else ''
+        if item.get('documentation'):
+            from clacoto.tool_.tool_catalog import tool_catalog_doc_line
+            doc_line = tool_catalog_doc_line(item['documentation'])
+            if doc_line:
+                line += f'  {doc_line}'
         if item.get('deprecated'):
             line += f"  [deprecated -> {item['deprecated']}]"
             clacoto_alias_warn(item['name'], item['deprecated'])
@@ -638,6 +650,8 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
             # move the word frequencies — and the weights — in every inventory, like the path floors
             continue
         for field, weight in TOOL_FIND_WEIGHT.items():
+            if field == 'where' and record.get('docs_page'):
+                continue                            # the page path is not a word of the prose
             text = str(record.get(field, ''))
             if field == 'where':
                 text = _where_text(text)
@@ -775,6 +789,21 @@ def _tool_find_avoid_boost(records, score, penalties) -> dict:
 def _tool_find_search(ns) -> None:
     """The search body of `tool_find_main`, the flag namespace already parsed — the probe
     scope, when the run is one, is set by `tool_find_main` around this call."""
+    if getattr(ns, 'docs', False):
+        from clacoto.docs_.docs_page import DOCS_PAGE_FOLDERS
+        from clacoto.tool_.tool_find_docs import tool_find_docs_main
+        parts = list(ns.query)
+        folder = ''
+        if parts and parts[0] in DOCS_PAGE_FOLDERS:
+            folder = parts.pop(0)
+        query = ' '.join(parts).strip()
+        if not query:
+            print('usage: cct find --docs [guide|rule|tool|reference] "<question>"',
+                  file=sys.stderr)
+            raise SystemExit(2)
+        tool_find_docs_main(query, folder=folder, limit=ns.limit, verbose=ns.verbose,
+                            as_json=ns.json)
+        return
     if ns.map or not ns.query:
         print(tool_find_map_text(tool_find_map(roots=ns.root)))
         return
@@ -805,6 +834,7 @@ def _tool_find_search(ns) -> None:
         if chain is not None:
             print()
             print(chain)
+            _print_docs_hint(query)
             return
 
     # The learned memory — FIRST, above the recipes and the ranking (search memory M3): a trusted
@@ -877,6 +907,16 @@ def _tool_find_search(ns) -> None:
     if weak:
         print()
         print(tool_find_map_text(tool_find_map(roots=ns.root, warn=False)))
+    _print_docs_hint(query)
+
+
+def _print_docs_hint(query: str, project_base=None) -> None:
+    """Print the closing docs line when pages answer the query strongly; never break the search."""
+    from clacoto.tool_.tool_find_docs import tool_find_docs_hint
+    hint = tool_find_docs_hint(query, project_base=project_base)
+    if hint:
+        print()
+        print(hint)
 
 
 def _log(query: str, found: list[dict], verdict: str = '', confidence=None,

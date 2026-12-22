@@ -1,5 +1,5 @@
 """
-The shared-layer inventory: what is here at all — public functions and documentation topics.
+The shared-layer inventory: what is here at all — public functions and their documentation pages.
 
 Search: layer inventory, what tools exist, public functions list, catalog cache.
 
@@ -30,10 +30,9 @@ layer) keeps being walked fresh on every call, exactly as before; the isolation 
 entries keyed under the run's temp tree after every test and keeps the checkout's. `TOOL_CATALOG_MEMO=0`
 switches the memo off; the command line declares nothing and changes not at all.
 
-The two halves of the inventory answer different questions. A function says "what does it do"
-(`uvicorn_panel_request`), a topic from the core or tools docs index (`docs/readme.md`,
-`clacoto-tools/docs/readme.md`) — "how it is built and what already tripped people up". People
-usually look for the second and call the first, so both live in the inventory.
+The inventory is the public functions of the tree. A function says "what does it do"
+(`uvicorn_panel_request`); a module names its documentation page with `Documentation:` instead of a
+topic row in `docs/readme.md`, and docs search reads the page heads directly.
 
 The `[CLI]` mark is computed per function, not per module: the function is reachable from the
 module's CLI — called (directly or through helpers) from the `__main__` block, or named like
@@ -95,6 +94,10 @@ TOOL_CATALOG_TOPIC_ROW = re.compile(r'^\|\s*`([\w./-]+\.md)`\s*\|\s*(.+?)\s*\|\s
 TOOL_CATALOG_SEARCH_ROW = re.compile(
     r'^\s*(?:Ищут словами|Search):\s*(.+?)\s*\.?\s*$', re.IGNORECASE)
 
+# A docstring line «Documentation: page» — the docs page kept in sync with the module.
+TOOL_CATALOG_DOCUMENTATION_ROW = re.compile(
+    r'^\s*Documentation:\s*(\S+?)\s*$', re.IGNORECASE)
+
 # A line **resembling** the search one, but the search will not see it: «Search words —»,
 # «Searching a page:», «Ищут словам:», «Ищут словами -». The strict pattern above catches
 # only the correct line; this one is "around it": `tool_catalog_search_typos` counts its findings.
@@ -120,10 +123,11 @@ TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # path to the file; '' 
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # directory for the default name (tests)
 TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
 TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
-TOOL_CATALOG_CACHE_VERSION = 8    # cache format; editing record fields — +1
-                                  # (8: topics from both docs folders; 7: the module rare-by-design
-                                  #  flag; 4: the module exit contract field; 3: the src/clacoto
-                                  #  layout; 2: the hooks/scripts floors)
+TOOL_CATALOG_CACHE_VERSION = 9    # cache format; editing record fields — +1
+                                  # (9: the module documentation page; 8: topics from both docs
+                                  #  folders; 7: the module rare-by-design flag; 4: the module exit
+                                  #  contract field; 3: the src/clacoto layout; 2: the hooks/scripts
+                                  #  floors)
 # The exit-code contract a module declares in its docstring, the ONE parser the decisions, the
 # catalog and the usage stats share. A module writes one line per kind of non-zero answer:
 #   Crash codes: 70            — a traceback or an unhandled defect (also 70 and signals by default)
@@ -295,7 +299,7 @@ _NAMESPACE_FLOORS = {'hooks': ('claude_hook',), 'scripts': ('claude_plugin',)}
 
 
 def tool_catalog(root=None, package: str = '') -> list[dict]:
-    """The library inventory as one list — public functions and documentation topics.
+    """The library inventory as one list — public functions and their documentation pages.
 
     Search: library inventory of public functions and topics, list all tools and documentation, the catalog of the layer
 
@@ -366,9 +370,8 @@ def tool_catalog_covers(outer, inner) -> bool:
     only by the path prefix, and the search pays for it with a full second walk of the tree.
     The inner root is covered when the outer walk really reaches it — no step of the path is
     a service directory or a dot (except `.clacoto`), no branch on the way is cut by
-    `_prune_branch` — and when the inner inventory has nothing outside that walk: the core or
-    tools docs index (`docs/readme.md`, `clacoto-tools/docs/readme.md`) is read from a root
-    itself, not from a nested tree.
+    `_prune_branch` — and when the inner inventory has nothing outside that walk: the documentation pages are read
+    from a root itself, not from a nested tree.
 
     Symlinks answer through the resolved paths: both roots are walked resolved in the search
     (`tool_find._roots`), and a resolved path has no symlink steps left in it.
@@ -516,6 +519,69 @@ def tool_catalog_search_typos(root=None) -> list[dict]:
                                         '(the legacy "Ищут словами: фразы; через точку с запятой" also works)'})
 
     return out
+
+
+def tool_catalog_documentation(doc: str) -> str:
+    """The page stem a module docstring names on its «Documentation:» line.
+
+    Search: documentation page of a module, docs page line, module documentation pointer.
+
+    Empty when the module names no page. The value is a page stem (``docs_lint``); a path
+    through ``docs/tool`` and a trailing ``.md`` are accepted and normalized to the stem.
+    """
+    for line in str(doc or '').splitlines():
+        found = TOOL_CATALOG_DOCUMENTATION_ROW.match(line)
+        if not found:
+            continue
+        value = found.group(1).strip().strip('`').replace('\\', '/')
+        if value.startswith('docs/tool/'):
+            value = value[len('docs/tool/'):]
+        if value.endswith('.md'):
+            value = value[:-3]
+        return value
+    return ''
+
+
+def tool_catalog_doc_line(documentation: str) -> str:
+    """The «📄 docs/tool/<page>.md» line of a found tool; empty without a page.
+
+    Search: documentation line of a tool, where the tool docs page lives, page link.
+    """
+    stem = str(documentation or '').strip().strip('`').replace('\\', '/')
+    if stem.startswith('docs/tool/'):
+        stem = stem[len('docs/tool/'):]
+    if stem.endswith('.md'):
+        stem = stem[:-3]
+    return f'📄 docs/tool/{stem}.md' if stem else ''
+
+
+def tool_catalog_file_documentation(path: str | Path) -> str:
+    """The documentation page stem of the module in a Python file, without importing it.
+
+    Search: documentation page of a tool file, read the module docs line from source.
+    """
+    try:
+        source = Path(path).read_text(encoding='utf-8')
+        tree = ast.parse(source)
+    except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
+        return ''
+    return tool_catalog_documentation(ast.get_docstring(tree) or '')
+
+
+def tool_catalog_module_documentation(module: str) -> str:
+    """The documentation page stem of an importable module, without executing it.
+
+    Search: documentation page of a module, tool help page, module docs pointer.
+    """
+    try:
+        spec = importlib.util.find_spec(str(module))
+    except (ImportError, ModuleNotFoundError, AttributeError, TypeError, ValueError):
+        spec = None
+    origin = getattr(spec, 'origin', '') or ''
+    if not origin or not origin.endswith('.py'):
+        loaded = sys.modules.get(str(module))
+        origin = getattr(loaded, '__file__', '') or ''
+    return tool_catalog_file_documentation(origin) if origin else ''
 
 
 @lru_cache(maxsize=1)
@@ -703,8 +769,11 @@ def _import_present(name: str, base: Path) -> bool:
 
 
 def _build(base: Path, package: str = '') -> list[dict]:
-    """The full tree walk: functions + topics, without any cache."""
-    return _functions(base, package) + _topics(base)
+    """The full tree walk: functions, without any cache.
+
+    Search: layer inventory, tool catalog build without cache, functions of one root.
+    """
+    return _functions(base, package)
 
 
 def _cache_path(base: Path, package: str = '') -> Path | None:
@@ -935,6 +1004,7 @@ def _functions(base: Path, package: str = '') -> list[dict]:
         module_doc = ast.get_docstring(tree) or ''
         exit_contract = tool_catalog_exit_contract(module_doc)
         module_rare = tool_catalog_rare_doc(module_doc)
+        documentation = tool_catalog_documentation(module_doc)
 
         for node in tree.body:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -961,6 +1031,7 @@ def _functions(base: Path, package: str = '') -> list[dict]:
                 'imports': imports,
                 'exit': exit_contract,
                 'rare': module_rare,
+                'documentation': documentation,
                 'line': node.lineno,
             })
 
@@ -1013,7 +1084,7 @@ def _main() -> int:
     import json
 
     ap = argparse.ArgumentParser(
-        description='The shared-layer inventory: public functions and documentation topics. '
+        description='The shared-layer inventory: public functions and their documentation pages. '
                     'Built by a tree walk; a repeat — from the cache by file fingerprints.')
     ap.add_argument('--kind', default='', choices=['', 'func', 'topic'],
                     help='only functions or only topics')

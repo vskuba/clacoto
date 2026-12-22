@@ -302,7 +302,9 @@ def test_fingerprint_survives_bodies_touches_and_prose(fp_roots):
 
 
 def test_fingerprint_moves_on_ranking_relevant_edits(fp_roots):
-    """Every edit that can move the ranking moves the digest: name, path, first line, Search, add, drop."""
+    """Every edit that can move the ranking moves the digest: name, path, first line, Search, add, drop.
+
+    A `docs/readme.md` topic row moves nothing: search reads page heads, not the readme."""
     layer, project = fp_roots
     widget = layer / 'acme_' / 'acme_widget.py'
 
@@ -322,8 +324,6 @@ def test_fingerprint_moves_on_ranking_relevant_edits(fp_roots):
                           'def extra_run():\n    """Run the extra step.\n\n    Search: run extra."""\n',
                           encoding='utf-8')]),
         ('dropped tool', lambda: widget.unlink()),
-        ('topic row', lambda: (layer / 'docs' / 'readme.md').write_text(
-            _README_SRC + '| `tool_ledger.md` | How the ledger closes. |\n', encoding='utf-8')),
     ]
     for case, steps in moves:
         seen = fp()

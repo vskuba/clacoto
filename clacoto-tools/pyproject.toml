@@ -79,11 +79,6 @@ clacoto-tools = "clacoto_tools"
 [tool.setuptools]
 include-package-data = true
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["clacoto_tools*"]
-namespaces = true
-
 [tool.setuptools.package-data]
 clacoto_tools = [
     "**/*.json",
@@ -92,6 +87,18 @@ clacoto_tools = [
     "**/*.html",
     "**/*.tmpl",
     "**/*.php",
+]
+# The tools documentation ships as `clacoto_tools/docs/`: only four page folders and readme.
+"clacoto_tools.docs" = [
+    "readme.md",
+    "guide/*.md",
+    "guide/**/*.md",
+    "rule/*.md",
+    "rule/**/*.md",
+    "tool/*.md",
+    "tool/**/*.md",
+    "reference/*.md",
+    "reference/**/*.md",
 ]
 
 [tool.pytest.ini_options]

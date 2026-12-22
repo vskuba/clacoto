@@ -252,6 +252,52 @@ def test_prose_numbers_flags_each_wrong_line_separately(tmp_path):
     assert 'line 5' in findings[0]['what'] and 'the 99 packages' in findings[0]['what']
 
 
+def test_repo_docs_readme_gets_one_page_head_index(tmp_path):
+    """Any repository's docs/readme gets one generated per-folder index from the page heads."""
+    root = tmp_path / 'acme'
+    (root / 'docs' / 'guide').mkdir(parents=True)
+    (root / 'docs' / 'rule').mkdir()
+    (root / 'docs' / 'readme.md').write_text('# Acme docs\n\nHand-written intro.\n', encoding='utf-8')
+    (root / 'docs' / 'guide' / 'start.md').write_text(
+        '# Start here — the first steps\n\n> The main point.\n\n## 1 Begin\n', encoding='utf-8')
+    (root / 'docs' / 'rule' / 'keep.md').write_text(
+        '# Keep the rule — what stays\n\n## 1 Stay\n', encoding='utf-8')
+    (root / 'docs' / 'old.md').write_text('# Old page — outside the folders\n', encoding='utf-8')
+    results = db.docs_blocks_regenerate(root)
+    assert [row['where'] for row in results] == ['docs/readme.md']
+    text = (root / 'docs' / 'readme.md').read_text(encoding='utf-8')
+    assert 'Hand-written intro.' in text
+    assert '<!-- generated:docs-index -->' in text
+    assert '### guide' in text and '### rule' in text and '### tool' in text and '### reference' in text
+    assert '[`guide/start.md`](guide/start.md)' in text
+    assert 'Start here — the first steps' in text
+    assert 'Keep the rule — what stays' in text
+    assert 'Old page' not in text
+    assert '_(no pages)_' in text
+    assert db.docs_blocks_drift(root) == []
+
+    (root / 'docs' / 'guide' / 'start.md').write_text(
+        '# Start here — a changed explanation\n\n## 1 Begin\n', encoding='utf-8')
+    findings = db.docs_blocks_drift(root)
+    assert [one['where'] for one in findings] == ['docs/readme.md']
+    assert findings[0]['level'] == 'stop'
+    db.docs_blocks_regenerate(root)
+    assert db.docs_blocks_drift(root) == []
+    assert 'a changed explanation' in (root / 'docs' / 'readme.md').read_text(encoding='utf-8')
+
+
+def test_repo_docs_index_is_created_when_docs_folder_exists(tmp_path):
+    """A repository with docs/ but no readme gets the page-head index file with its prose empty."""
+    root = tmp_path / 'acme'
+    (root / 'docs' / 'rule').mkdir(parents=True)
+    (root / 'docs' / 'rule' / 'a.md').write_text('# A rule — explained\n', encoding='utf-8')
+    assert [row['where'] for row in db.docs_blocks_regenerate(root)] == ['docs/readme.md']
+    text = (root / 'docs' / 'readme.md').read_text(encoding='utf-8')
+    assert text.startswith('<!-- generated:docs-index -->')
+    assert '[`rule/a.md`](rule/a.md)' in text
+    assert db.docs_blocks_drift(root) == []
+
+
 def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
     gates = root / 'hooks' / 'claude_hook' / 'gate'

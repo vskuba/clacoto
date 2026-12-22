@@ -59,10 +59,10 @@ testpaths = ["src", "tests", "hooks", "scripts"]
 
 # Standard src layout: the core is the regular `clacoto` package under src/clacoto; the
 # universal tools live in the separate `clacoto_tools` distribution.
+
 [tool.setuptools.packages.find]
 where = ["src"]
-namespaces = false
-
+namespaces = true
 # The data files the shipped code reads at runtime: templates, word lists, the About page,
 # the bridge scripts. Globs are relative to the `clacoto` package directory.
 [tool.setuptools.package-data]
@@ -74,6 +74,19 @@ clacoto = [
     "**/*.mjs",
     "**/*.php",
     "**/bin/*",
+]
+# The documentation ships inside the package as `clacoto/docs/`: only the four page folders
+# and their readme. The old-location repo docs (claude/, ecosystem.md, …) stay in the checkout.
+"clacoto.docs" = [
+    "readme.md",
+    "guide/*.md",
+    "guide/**/*.md",
+    "rule/*.md",
+    "rule/**/*.md",
+    "tool/*.md",
+    "tool/**/*.md",
+    "reference/*.md",
+    "reference/**/*.md",
 ]
 
 # Tests travel with their packages in the source tree but never ship: the distribution is

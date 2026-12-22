@@ -1199,6 +1199,74 @@ def real_tools():
     yield
 
 
+def test_found_tool_shows_its_documentation_page_line(layer):
+    """A tool whose module names a docs page prints the docs/tool line in text and card."""
+    _write(layer / 'ns_/ns_documented.py', '''
+        """A documented tool.
+
+        Search: documented acme tool.
+
+        Documentation: acme_page
+        """
+
+        def ns_documented_do(x):
+            """Does the documented acme thing."""
+    ''')
+    found = tool_find('documented acme tool', root=layer)
+    hit = next(h for h in found if h['name'] == 'ns_documented_do')
+    assert hit['documentation'] == 'acme_page'
+    text = tool_find_text(found)
+    assert '📄 docs/tool/acme_page.md' in text
+    card = tool_find_card(found)
+    assert '📄 docs/tool/acme_page.md' in card
+    assert '📄 docs/tool/' not in tool_find_text([{'kind': 'func', 'where': 'x.py',
+                                                   'name': 'x', 'summary': '', 'documentation': ''}])
+
+
+def test_cli_docs_search_uses_project_docs_and_folder(tmp_path, monkeypatch, capsys):
+    """`cct find --docs rule "question"` answers from the project's docs without the tool map."""
+    project = tmp_path / 'acme'
+    page = project / 'docs' / 'rule' / 'acme_page.md'
+    page.parent.mkdir(parents=True)
+    page.write_text('# Acme page — one unique explanation\n\n'
+                    '> The unique main point.\n\n'
+                    'Search: acme rule question.\n\n'
+                    '## 1 The acme section\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(project))
+    tf_module.tool_find_main(['--docs', 'rule', 'acme rule question'])
+    out = capsys.readouterr().out
+    assert 'acme  rule/acme_page.md § 1 The acme section' in out
+    assert 'The unique main point.' in out
+    assert out.startswith('Search: "acme rule question"')
+    tf_module.tool_find_main(['--docs', 'rule', 'zzzunmatchedword'])
+    out = capsys.readouterr().out
+    assert 'acme  rule/acme_page.md' not in out
+    with pytest.raises(SystemExit) as error:
+        tf_module.tool_find_main(['--docs'])
+    assert error.value.code == 2
+    assert 'usage:' in capsys.readouterr().err
+
+
+def test_cli_docs_hint_is_the_closing_line(tmp_path, monkeypatch, capsys):
+    """The strong docs answer appends the closing docs line after the tool output."""
+    project = tmp_path / 'acme'
+    page = project / 'docs' / 'rule' / 'acme_hint.md'
+    page.parent.mkdir(parents=True)
+    page.write_text('# Acme cache hint — cache answer\n\n'
+                    '> The cache hint main point.\n\n'
+                    'Search: cache hint acme.\n\n'
+                    '## 1 Cache hint\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(project))
+    layer = tmp_path / 'layer'
+    _write(layer / 'ns_/ns_cache.py', '''
+        def ns_cache_get():
+            """Return the cache answer."""
+    ''')
+    tf_module.tool_find_main(['--root', str(layer), 'cache hint', '--flat'])
+    out = capsys.readouterr().out
+    assert out.rstrip().splitlines()[-1] == '📄 Docs: 1 page - cct find --docs "cache hint"'
+
+
 @pytest.fixture(autouse=True)
 def _synthetic_layer_has_no_installed_tools(request, monkeypatch):
     """A synthetic corpus is the whole world; only the licensed tests see installed tools."""
