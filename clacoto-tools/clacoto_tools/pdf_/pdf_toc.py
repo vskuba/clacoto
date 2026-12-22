@@ -3,6 +3,7 @@ Page numbers in a PDF table of contents fill themselves: print → search headin
 page text → fix the numbers → print again, until the numbers agree.
 
 Search: pdf table of contents page numbers, fill toc numbers automatically, find headings in page text.
+Documentation: pdf_tooling
 
 QA documents used to print by hand in two passes (clacoto-tools/docs/tool/pdf_tooling.md): a 25-line
 `build.py` script with an "id → heading text" dictionary that was rewritten every

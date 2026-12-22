@@ -2,6 +2,7 @@
 A batch passport at birth: every created frame appends where it came from.
 
 Search: image batch manifest, where a file came from seed workflow, find image by hash name time.
+Documentation: image_manifest
 
 "Restore yesterday's formula" once cost an hour of digging git log and /tmp:
 file names stay silent, seed/workflow/box lived only in the writer's head. The

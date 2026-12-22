@@ -2,6 +2,7 @@
 A .docx table: width and centering are set so both Word and LibreOffice see them.
 
 Search: docx table width and centering, table centered in word and libreoffice, why the table center is not drawn
+Documentation: docx
 
 The table center is a `w:jc w:val="center"` inside `w:tblPr`, but it starts being drawn
 only at a known width: while `w:tblW` stays `w:type="auto"`, the table counts as the

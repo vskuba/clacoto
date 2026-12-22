@@ -1,6 +1,7 @@
 """Addresses of a whole country from an OpenStreetMap dump — without the Overpass queue.
 
 Search: addresses of a country from an osm dump, fifty thousand addresses without the overpass queue, geofabrik dump to address list
+Documentation: geo_osm_dump
 
 Overpass answers "what is around this point" and charges seconds for it: a measurement
 showed 35–50 s per query on the only live mirror. Fifty thousand points at that price —

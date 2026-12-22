@@ -29,7 +29,7 @@ splitting), `docs/guide/clacoto.md` (layer boundaries, double import), `docs/rul
 | `js_/` | `clacoto-tools/docs/tool/js_check.md`, `clacoto-tools/docs/tool/js_test_skip.md`, `clacoto-tools/docs/tool/js_mask.md` |
 | `browser/` | `clacoto-tools/docs/tool/browser_control.md`, `clacoto-tools/docs/tool/browser_page.md`, `clacoto-tools/docs/tool/browser_scenario.md` |
 | `cloudflare_`, `font_/` | `clacoto-tools/docs/tool/cloudflare.md`, `clacoto-tools/docs/tool/image_font_pick.md` |
-| `ai_/`, `ai_thread` | `clacoto-tools/docs/tool/comfyui_gen.md` §3, `clacoto-tools/docs/tool/ai_mask.md`, `docs/rule/llm.md`, `clacoto-tools/docs/tool/ai_vision.md` |
+| `ai_/`, `ai_thread` | `clacoto-tools/docs/tool/comfyui_gen.md` §3.3, `clacoto-tools/docs/tool/ai_mask.md`, `docs/rule/llm.md`, `clacoto-tools/docs/tool/ai_vision.md` |
 | `apk_`, `google_drive_/`, `comfyui_/` | `clacoto-tools/docs/tool/apk_inspect.md`, `clacoto-tools/docs/tool/google_drive.md`, `clacoto-tools/docs/tool/comfyui_gen.md`, `clacoto-tools/docs/tool/comfyui_trainer.md` |
 | `whatsapp/`, `text_*` | `clacoto-tools/docs/tool/whatsapp.md`, `clacoto-tools/docs/tool/text_humanize.md`, `clacoto-tools/docs/tool/translate.md`, `clacoto-tools/docs/tool/text_cyrillic.md`, `clacoto-tools/docs/tool/text_emoji.md` |
 | `http_/`, `ssh_/`, `net_/` | `clacoto-tools/docs/tool/http_card.md`, `clacoto-tools/docs/tool/http_graphql_drift.md`, `clacoto-tools/docs/tool/ssh_fleet.md`, `clacoto-tools/docs/tool/net_serve.md`, `clacoto-tools/docs/tool/net_sockets.md`, `clacoto-tools/docs/tool/net_sub.md`, `clacoto-tools/docs/tool/net_who.md`, `clacoto-tools/docs/tool/net_wireguard.md` |

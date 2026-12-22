@@ -5,11 +5,21 @@
 > as a `data:`-URI inside an `image_url`; a file path and a link do not work. Not having attached
 > a picture, do not expect an answer "there is no picture" — the model will describe an invented one.
 
-The textual local model and the rules of delegating to it are described in the global rules
-(the `local` command). Here — what concerns vision only. About routing paid
-providers — `docs/rule/llm.md`.
+Search: ask a vision model about an image, local multimodal model, image to text over http, structured vision answer, vision prompt with data uri
 
-## 1. What kind of service it is
+## 1. Purpose
+
+Read images with local multimodal models over an OpenAI-compatible API.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.ai_.vision.ai_vision_json snapshot.png 'fields: description, tags'
+```
+
+## 3. How it works
+
+### 3.1 What kind of service it is
 
 The server is a `llama.cpp` with an OpenAI-compatible layer: the `/v1/chat/completions` path, a body like
 OpenAI's, an authorization `Authorization: Bearer <key>`. It lives on several machines in
@@ -26,7 +36,7 @@ There are several machines, and this is not a cluster with a balancer: **the cli
 switches to a spare.** The `llama.cpp` builds on them differ, the speed differs by
 times — on the same picture the measurements gave 22 s and 9 s.
 
-## 2. The addresses and the key
+### 3.2 The addresses and the key
 
 The addresses and the key live in the project's machine file (`.clacoto/.env`, rights `600`),
 not in the code and not in the documentation:
@@ -46,55 +56,35 @@ the same machine is often unavailable at all (a router does not turn traffic ont
 local one does not work from outside. Which is why there are two variables, not one "correct" one: a client
 tries in order and moves to the next on a connection error.
 
-## 3. The query's contract
+### 3.3 The query's contract
 
 An image leaves into a user message's `content` as a list of parts: the task's text and a picture. The
 bytes are encoded in base64 and embedded as a `data:`-URI.
 
 ```python
-import base64, json, os, urllib.request
-
-def vision_ask(image_path: str, prompt: str, max_tokens: int = 1000) -> str:
-    """Ask a local model about an image. Returns the answer's text."""
-    mime = "image/jpeg" if image_path.lower().endswith((".jpg", ".jpeg")) else "image/png"
-    data = base64.b64encode(open(image_path, "rb").read()).decode()
-    body = {
-        "model": "vision",  # the server ignores it: one model is loaded
-        "max_tokens": max_tokens,
-        "temperature": 0.2,
-        # The thinking is switched off for the same reason as with the textual model:
-        # with it the budget goes into reasoning, and the `content` arrives empty.
-        "chat_template_kwargs": {"enable_thinking": False},
-        "messages": [{"role": "user", "content": [
-            {"type": "text", "text": prompt},
-            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}},
-        ]}],
-    }
-    request = urllib.request.Request(
-        f"{os.environ['LLM_VISION_API_URL']}/chat/completions",
-        data=json.dumps(body).encode(),
-        headers={"Authorization": f"Bearer {os.environ['LLM_API_KEY']}",
-                 "Content-Type": "application/json"},
-    )
-    answer = json.load(urllib.request.urlopen(request, timeout=240))
-    return answer["choices"][0]["message"]["content"]
+import base64, json, urllib.request
+data = base64.b64encode(open('shot.png', 'rb').read()).decode()
+body = {"messages": [{"role": "user", "content": [
+    {"type": "text", "text": "what is this?"},
+    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}]}]}
+# POST body to $LLM_VISION_API_URL/chat/completions with Bearer $LLM_API_KEY
 ```
 
-### Only a data-URI
+### 3.3.1 Only a data-URI
 
-❌ `{"url": "file:///home/user/shot.png"}` → `400`, `file:// URLs are not allowed`
+❌ `{"url": "file:///tmp/shot.png"}` → `400`, `file:// URLs are not allowed`
 ❌ `{"url": "http://host/shot.png"}` → `500`, the server does not go after pictures itself
 ✅ `{"url": "data:image/png;base64,iVBORw0KG..."}`
 
 The server has no access to your file system and does not act as an HTTP client. The file is always read and
 encoded by the calling side.
 
-### Several images
+### 3.3.2 Several images
 
 Into one message several `image_url` parts are put — the model sees them all and tells them
 apart by order ("on the first… on the second…"). The price adds up from the price of each.
 
-## 4. The price and the speed
+### 3.4 The price and the speed
 
 The tokens are counted by the `usage` field in the answer. Measurements on one machine (the same model):
 
@@ -115,7 +105,7 @@ What follows from this:
 3. A context of 131072 tokens is on the order of half a hundred large screenshots, but the answer's
    time grows together with them.
 
-## 5. What the model does well and where it lies
+### 3.5 What the model does well and where it lies
 
 Well: a description of a scene, the composition of elements, colors, mutual placement, reading large
 text, parsing an interface on a screenshot.
@@ -130,7 +120,7 @@ Unreliable:
   as shifted.
 - **Counting same-type objects** — a classic weakness of multimodal models.
 
-## 6. When to use this
+### 3.6 When to use this
 
 The sign is the same as with the textual local model: **the work is voluminous and mechanical, and
 the whole context fits into the query**. For vision this is:
@@ -141,11 +131,11 @@ the whole context fits into the query**. For vision this is:
 - a draft caption (alt-text) to a set of pictures;
 - matching "what is drawn" with "what was expected" on a mockup.
 
-It does not serve when the decision depends on an accuracy to a symbol (see §5), when the context
+It does not serve when the decision depends on an accuracy to a symbol (see §3.5), when the context
 of a repository that the model does not see matters, and when a picture contains personal data or
 secrets — it leaves to a separate machine, and this is a deliberate transfer.
 
-### 6.1 An answer into columns, not to a human's eye
+### 3.6.1 An answer into columns, not to a human's eye
 
 An `ai_vision_describe` gives out prose. When an answer is put into the database's fields — a description and
 a snapshot's tags, a list of what was found, measurements — an object is needed, and the turning is one and
@@ -170,7 +160,7 @@ would not be revisited again. A second unclear answer in a row — a refusal.
 ⚠ **A re-ask is a second call of the model.** On a local machine — seconds, on
 a paid service — a double price. If it went in a string, the trouble is in the request, not in the model.
 
-## 7. The check
+### 3.7 The check
 
 ```bash
 set -a; . .clacoto/.env; set +a
@@ -191,7 +181,7 @@ A checklist before you believe an answer:
 - [ ] everything copied from a picture character by character is reconciled with a source
 - [ ] the main address did not answer → the spare was tried, not a failure declared
 
-## Pitfalls
+## 4. Known problems
 
 1. **The picture did not attach, but an answer came** — a model does not say "there is no image", it
    describes an invented one. A query without an `image_url` at all gave a confident description of someone else's

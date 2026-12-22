@@ -6,7 +6,22 @@
 > when the top was hand-edited and regeneration is forbidden, and the bottom is being
 > fixed.
 
-## 1. Comparison: where the manual edits lie
+Search: where two frames differ row by row, splice a band between frames, compare two screenshots, patch a frame band
+
+## 1. Purpose
+
+Compare two frames row by row and splice a band from one into the other.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.image_.image_pair diff-rows deployed.webp fresh.webp --thresh 8
+python3 -m clacoto_tools.image_.image_pair splice deployed.webp fixed.webp --out deployed.webp --pos 1558
+```
+
+## 3. How it works
+
+### 3.1 Comparison: where the manual edits lie
 
 Before overwriting an artifact with regeneration, this is how one looks for what was edited
 in it by hand — islets of difference show rows, not "a zone changed":
@@ -22,7 +37,7 @@ columns. The threshold is below encoding noise (webp q90 — units), edits and f
 are visible with a threshold 6–8; deltas below the threshold — "silence", and `pixels`
 confirms it with a number.
 
-## 2. Splicing: fix the bottom without touching the top
+### 3.2 Splicing: fix the bottom without touching the top
 
 ```bash
 python3 -m clacoto_tools.image_.image_pair splice deployed.webp fixed.webp --out deployed.webp --pos 1558
@@ -34,7 +49,7 @@ the format — by `out`'s extension: webp with `quality 90 / method 6` (like the
 jpg with `quality`. The check of a done splice — the same `diff-rows` at the window's
 border: below the seam the differences are exactly the fixed ones, above — zero.
 
-## Rakes
+## 4. Known problems
 
 1. **Regeneration over manual edits** — the pipeline does not know that faces and
    numbers in the laid-out artifacts were edited on top; first `diff-rows`

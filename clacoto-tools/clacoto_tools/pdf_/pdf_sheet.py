@@ -2,6 +2,7 @@
 A contact sheet of a PDF's pages in one command — the document by eye in one frame.
 
 Search: contact sheet of pdf pages, all pages of a document in one frame, page grid of a pdf by eye
+Documentation: pdf_tooling
 
 In the QA documents' print cycle the page grid was drawn by heredoc anew every time
 (19 checks of "what moved" in one session): `pdf_render` of all pages, then a PIL

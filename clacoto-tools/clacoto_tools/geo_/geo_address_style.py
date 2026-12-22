@@ -1,6 +1,7 @@
 """An address in one line — the way a person writes it in an order form.
 
 Search: address in one line like a person writes it, street house flat glued the live way, order form address line
+Documentation: geo_address_style
 
 The task looks like "glue street, house and flat together", and in that form it is
 one line of code. The trouble is the same as with email (`clacoto-tools/docs/tool/email_address.md`): one line

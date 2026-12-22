@@ -2,6 +2,7 @@
 The machine-translation engine of the `translate_` namespace: `translate_text` over Google.
 
 Search: translate text with google translate, machine translation engine, translate a chunk under 5000 chars, translation with network error handling
+Documentation: translate
 
 This is the former `translator_/translator_.py`, consolidated into the one `translate_`
 namespace beside the false-friend, review and fixes tools. The public name `translate_text`

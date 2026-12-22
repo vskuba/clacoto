@@ -2,6 +2,7 @@
 A .docx page: size with margins and a page number in the header — without Word.
 
 Search: docx page size and margins, page number in the header footer, docx numbering from a section.
+Documentation: docx
 
 Margins and page size live in every section's `w:sectPr`, the page number is a separate
 package part (`word/footer1.xml`) the section links to through a relationship. Hence

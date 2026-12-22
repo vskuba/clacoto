@@ -2,6 +2,7 @@
 A body passport: photo sources → vision model → a physique card (JSON).
 
 Search: body passport from photos, vision model builds a physique card, describe a figure from pictures
+Documentation: image_body
 
 We do not measure the figure in pixels: the frame has no scale, and "ratios"
 from a tilted camera drift more than the figure itself. So the passport is

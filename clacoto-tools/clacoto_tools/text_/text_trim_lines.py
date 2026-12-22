@@ -1,6 +1,7 @@
 """Trimming text to a limit — by whole lines, not by character.
 
 Search: trim text to a limit by whole lines, drop the tail not the middle of a line, bounded text for the language model
+Documentation: text_short
 
 Text sent to a language model has to be bounded: not to save tokens but to
 protect its attention — fifteen hundred characters is already a wall of text in

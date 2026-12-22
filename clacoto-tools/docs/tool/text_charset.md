@@ -1,10 +1,25 @@
-# The project's alphabet (text_charset)
+# Project alphabet — Cyrillic only in comments, no foreign letters
 
 > Where foreign letters settled in: Cyrillic — only in comments and docstrings,
 > ideographs — nowhere. One pass over the tree instead of a manual scan for each
 > "added a file — check the language".
 
-## 1. What it judges and how it differs from the neighbors
+Search: check project alphabet, cyrillic only in comments, foreign characters in a file, cjk in code
+
+## 1. Purpose
+
+Check a project tree for Cyrillic only in comments and no foreign letters.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.text_.text_charset [root]            # finds; exit 1 — there are finds
+python3 -m clacoto_tools.text_.text_charset --no-strings      # a project with Russian text as a product
+```
+
+## 3. How it works
+
+### 3.1 What it judges and how it differs from the neighbors
 
 | Tool | What it sees | What it does not see |
 |---|---|---|
@@ -21,13 +36,13 @@ The rules by roles:
   comments — Russian is allowed; an ideograph — a find everywhere.
 - `.md`, `.js`, `.css`, `.json`, `.yml` — ideographs (a trace of an insert).
 
-## 2. The measure is a foreign alphabet, not "any byte above 0x7F"
+### 3.2 The measure is a foreign alphabet, not "any byte above 0x7F"
 
 An em dash, guillemets, `°`, `×` are typography: a filter for any sign above
 ASCII would chase them all out of every English text. What is judged is the Cyrillic block
 `U+0400–U+04FF` (the whole of it, with `ё`) and kana/hangul/hanja with CJK punctuation.
 
-## 3. CLI
+### 3.3 CLI
 
 ```bash
 python3 -m clacoto_tools.text_.text_charset [root]            # finds; exit 1 — there are finds
@@ -35,7 +50,7 @@ python3 -m clacoto_tools.text_.text_charset --no-strings      # a project with R
 python3 -m clacoto_tools.text_.text_charset --json            # for parsing
 ```
 
-## Pitfalls
+## 4. Known problems
 
 1. **A string that is a class of letters is not a violation** — a regex assembled entirely
    from ranges is an alphabet's definition, not a text; strings consisting entirely

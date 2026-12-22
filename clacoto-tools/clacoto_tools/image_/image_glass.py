@@ -2,6 +2,7 @@
 A glass tile: a transparent webp with a translucent plate and a rim.
 
 Search: glass tile as transparent webp, translucent plate with a rim, bake a glass panel image
+Documentation: image_glass
 
 For interface clones where glass lies over a live background: the card is
 translucent and its color follows the wallpaper — an opaque baked image cannot

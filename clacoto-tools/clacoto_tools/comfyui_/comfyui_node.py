@@ -1,6 +1,7 @@
 """The farm's node contracts: what a node requires, returns and which files it sees.
 
 Search: farm node contracts, what a node requires and returns, which files the loader sees
+Documentation: comfyui_gen
 
 A graph made for one base silently rides into the queue with a cond from another:
 for flux an empty cond worked, SDXL demands a pooled tensor — and the run dies

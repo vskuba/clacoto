@@ -2,6 +2,7 @@
 Frame face: embedding and matching, patch pattern and reverse stitching.
 
 Search: face in a frame embedding and matching, compare a face to an anchor, crop and stitch a face patch
+Documentation: ai_face
 
 A person batch is fit only if all frames are about one face. Fifty frames cannot be
 matched by eye, hence the metric: cosine of the frame face embedding against

@@ -1,6 +1,7 @@
 """A font you can write this very text with: find one installed on the system.
 
 Search: pick a system font for a caption, font that covers this text, check font coverage by raster, caption font for Pillow drawing.
+Documentation: image_font_pick
 
 There is nothing to caption a picture with: Pillow draws only with the font it
 is given, and the built-in one (`ImageFont.load_default`) knows Latin and

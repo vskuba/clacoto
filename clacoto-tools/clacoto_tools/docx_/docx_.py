@@ -2,6 +2,7 @@
 .docx is edited with the standard library: zip + minidom, no lxml, no python-docx.
 
 Search: edit docx without Word, unpack pack the Word package, read write document.xml parts, docx passport sections margins.
+Documentation: docx
 
 A Word document is a zip of XML parts, so "fix a finished paper" means unpacking the
 package, touching up `word/document.xml`, and packing it back. Word does the same by

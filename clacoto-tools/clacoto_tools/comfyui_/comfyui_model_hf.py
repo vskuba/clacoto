@@ -1,6 +1,7 @@
 """What a weight file asks from HF: size and sha256 from the repo API — before downloading.
 
 Search: what a weight file expects from hugging face, expected size and sha256 before download, hf repo file metadata without fetching
+Documentation: comfyui_gen
 
 `comfyui_model_get` matches the downloaded against the expectation, but for two
 evenings running the expectation came from curl: the repo tree-API, `lfs.oid`,

@@ -1,8 +1,22 @@
-# Frame uniqueness: perceptual hashes and feature points
+# Frame uniqueness — perceptual hashes and feature points
 
 > Code: `clacoto_tools/image_/image_unique.py`. CLI: `python3 -m clacoto_tools.image_.image_unique <before> [after]`.
 
-## 1. Why
+Search: how distinguishable an edited frame is, perceptual hash and feature points, uniqueness cost, will the original be recognized
+
+## 1. Purpose
+
+Tell frames apart with perceptual hashes and feature points.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.image_.image_unique <before> [after]`.
+```
+
+## 3. How it works
+
+### 3.1 Why
 
 A frame obtained by editing someone else's photo remains, for search, **the same file**:
 a small part of the pixels changes, the rest came from the source. The question "will they
@@ -12,7 +26,7 @@ Two numbers, and both are mandatory, because they pull in different directions: 
 together with the ruining of the frame, and without the second number the first can always be
 pushed to the limit by nothing but noise.
 
-## 2. What is measured
+### 3.2 What is measured
 
 | What | How | Against what |
 |-----|-----|-------------|
@@ -29,7 +43,7 @@ Points are needed separately: a hash looks at the frame as a whole and goes blin
 descriptors hold onto corners and edges — they survive cropping and rotation and find the
 frame where the hash has already given up.
 
-## 3. ⚠ What exactly moves these numbers
+### 3.3 ⚠ What exactly moves these numbers
 
 A measurement on a real frame 2400×3527 (the result of a face swap):
 
@@ -50,7 +64,7 @@ high ones, and an exposure shift goes into the normalization. Geometry works.
 The reverse is also true: scale does not move the hash by a single bit, but drops the share of points
 twofold. The techniques do not replace each other.
 
-## 4. The price: `image_unique_cost`
+### 3.4 The price: `image_unique_cost`
 
 The difference by itself costs nothing. Next to it always go three numbers by which
 you can see what it cost: grain (skin and sensor texture), sharpness and brightness.
@@ -66,7 +80,7 @@ only its region is compared.
 If nothing is found (the frame was redrawn entirely, mirrored, rotated) — the frames are brought to a
 common size: coarser, but better than a refusal.
 
-## 5. ⚠ The honesty boundary
+### 3.5 ⚠ The honesty boundary
 
 All of this is about search **by hashes**: deduplication, TinEye-like indexes. Search
 **by content** (Google Lens, Yandex) computes deep scene features, recognizes the
@@ -76,7 +90,7 @@ nothing about it.
 A large distance means "it will not be found by hash", and nothing more. Promising otherwise is
 selling false confidence.
 
-## 6. Rakes
+## 4. Known problems
 
 * **a frame of pure noise as a fixture.** It has the sigma of a real storm, and
   added noise is invisible against it: the check "noise tears the texture" passes

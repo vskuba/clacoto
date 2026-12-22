@@ -2,6 +2,7 @@
 Face points as data: five reference ones, box, ellipse — in one call.
 
 Search: face points as data, five reference points and contour, face pose and zones in one call
+Documentation: ai_face
 
 The detector's five points (eyes, nose, mouth) were picked out of insightface three times
 in these evenings by one-off scripts and carried as numbers into heredocs.

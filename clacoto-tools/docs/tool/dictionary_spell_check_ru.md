@@ -5,11 +5,30 @@
 > away**. Four conditions at once; alone none works, and each of them is
 > measured, not invented.
 
+Search: russian spell check of repository prose, unknown words against the system dictionary, aspell suggestions for prose, spelling in docs
+
     PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru
     PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --distance 2
     PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --root clacoto
 
-## 1. Why separate from `tool_typo`
+## 1. Purpose
+
+Find Russian typos where the system dictionary rejects a word and a frequent corpus word is one letter away.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru
+PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --distance 2
+```
+
+## 3. How it works
+
+    PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru
+    PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --distance 2
+    PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --root clacoto
+
+### 3.1 Why separate from `tool_typo`
 
 `tool_typo` hunts **edit traces**: letters from two alphabets, glued words, repeats
 in a row. It has no spelling, and that is written in its header as a boundary, not as a
@@ -20,7 +39,7 @@ typo into a real word (`пояснем`/`пояснение` — 0.75).
 The dictionary removes exactly this trouble: the question is no longer "is it similar" but "does such a word exist in
 the language or not".
 
-## 2. Why a dictionary alone is little
+### 3.2 Why a dictionary alone is little
 
 Measurement on a live repository: 578 thousand words, 28,405 distinct, the dictionary declared unknown
 **1758**. Among them the project's whole professional vocabulary — «докстринг», «воркфлоу»,
@@ -38,7 +57,7 @@ What tells a typo from a term is **not the dictionary but its suggestions**:
 A term has no way to resemble a frequent Russian word — it has no correct version in
 the language. A typo does, and that same version sits nearby in our own text.
 
-## 3. Four filters and the price of each
+### 3.3 Four filters and the price of each
 
 | Filter | Was → became | What it removes |
 |-------|--------------|-------------|
@@ -59,7 +78,7 @@ letters: `времям` → `время` has four in common and does not stop be
 The output is sorted by the suggestion's frequency descending: the indisputable on top (`страснице` →
 `странице` ×657), the debatable at the bottom.
 
-## 4. Your own words — `.spell-allow`
+### 3.4 Your own words — `.spell-allow`
 
 A term met once will become a find — and that is the right behavior the one
 time the word is introduced. Acknowledged as ours — a line in `.spell-allow` in the
@@ -69,7 +88,7 @@ project-level, not common: each trade has its own vocabulary.
 ⚠ Only what **was looked at by eye** gets in there. A line silences the word forever and in
 the whole repository: that is a decision about the project's language, not a way to shorten the output.
 
-## 5. What we ask with
+### 3.5 What we ask with
 
 There are two engines, the first live one is taken:
 
@@ -96,13 +115,13 @@ a one-word probe took the English dictionary for a working Russian one.
 whole selection rests on them. The input's first line is `!`, tolerance mode: without it the engine
 parses a long word list as commands the moment a `*` or `+` starts a line.
 
-## 6. No dictionary — the check skips
+### 3.6 No dictionary — the check skips
 
 An empty find list and the line "no Russian dictionary in the system". Not an exception and not a
 nonzero exit code: the check is hung as a gate before a commit, and a gate on its own
 breakage passes, not holds (`claude/hook/claude_hook_gate.md`).
 
-## Rakes
+## 4. Known problems
 
 ⚠⚠ **Agreement and government it does not catch and cannot.** «по непустоте вопроса» instead of
 «по непустому вопросу» — the words are spelled right, the case is wrong; to the dictionary the text is clean.

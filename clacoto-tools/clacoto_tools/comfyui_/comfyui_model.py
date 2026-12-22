@@ -1,6 +1,7 @@
 """Inventory and fetching of weights: what lies under the pattern, whether it is whole, whether HF delivers.
 
 Search: weights inventory and fetching on the farm, which files lie under the pattern, is the checkpoint intact
+Documentation: comfyui_gen
 
 The loader plugin has its own name pattern: the graph calls `ViT.H.14*s32B*b79K`
 while on disk the file lies under the source repository's name — the method

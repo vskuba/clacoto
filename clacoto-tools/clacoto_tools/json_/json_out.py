@@ -1,6 +1,7 @@
 r"""JSON out to a human: Cyrillic strings live, not `\uXXXX`.
 
 Search: json out to a human, cyrillic strings not escapes, print an object as readable json, CLI JSON output single document, print one JSON document to stdout
+Documentation: json_out
 
 The reverse half of `json_from_string`: that one parses text into an object, this
 one hands the object back as a string. Every module CLI ends the same way — a

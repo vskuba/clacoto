@@ -254,7 +254,7 @@ fragmentation of long answers and ping/pong are already accounted for in it.
 
 `element_rect` is needed when you have to measure a picture with an element:
 "where on the screenshot lies this lid/button/field", so the coordinates can be
-fed into `image_seam` or `image_measure` (`tool/image_tooling.md`, §4–5) — without
+fed into `image_seam` or `image_measure` (`tool/image_tooling.md`, §3.1, §3.5) — without
 manual vw→px arithmetic. The WebView does not start at the top of the
 screenshot but below the status bar, and the DOM does not know its height: the
 function takes it from the list of system windows (`dumpsys`; on Android 16 it
@@ -284,7 +284,7 @@ tests: it either waits too much or not enough.
 `element_shot` saves you from manual cropping: instead of "take the full screen
 and subtract the status bar" it hands a frame exactly on the element — it is
 measured by `image_seam`, `image_rect_seams`, and `image_audit`
-(`tool/image_tooling.md`, §5–6). Chrome takes whole pixels rounding down, so `rect`
+(`tool/image_tooling.md`, §3.4–3.5). Chrome takes whole pixels rounding down, so `rect`
 in the answer describes the recorded frame (the png IHDR), not the theoretical
 `css×dpr` — measure by it.
 

@@ -2,6 +2,7 @@
 Stitching mask: which area of the frame is ours, and which must remain the frame.
 
 Search: stitching mask of the frame, which pixels are ours and which stay, occlusions out of the paste mask
+Documentation: ai_mask
 
 The face oval is not yet the answer to "where to put the patch". Across the face
 lie hair strands, fingers approach the chin, a strap falls on the cheek: all

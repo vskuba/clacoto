@@ -1,6 +1,7 @@
 """The graph before the queue: whether the farm takes it as is and whether the persona's copy is fresh.
 
 Search: graph check before the queue, will the farm take this workflow, persona graph copy fresh against template
+Documentation: comfyui_gen
 
 Each of the two questions cost a run-shift: a graph made for flux rode with an
 empty cond to an SDXL base and died after two tries; the persona's graph copy was

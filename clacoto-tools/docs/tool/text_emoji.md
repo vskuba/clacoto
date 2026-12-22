@@ -5,7 +5,21 @@
 > as a letter, and 😉 turns into `ὠ9`. The text meanwhile does not break and is not
 > highlighted as an error — it simply becomes a different one. `text_emoji_same` returns it back.
 
-## 1. What exactly happens
+Search: fix emoji broken by escaping, canonical emoji form, emoji from a mangled surrogate pair, restore a smiley after parsing
+
+## 1. Purpose
+
+Repair emoji that a foreign parser split into an escaped surrogate pair.
+
+## 2. Commands
+
+```python
+from text_.text_emoji import text_emoji_same
+```
+
+## 3. How it works
+
+### 3.1 What exactly happens
 
 | Was | Number | Became | Why |
 |------|-------|-------|--------|
@@ -20,7 +34,7 @@ hex digit right after it — all the more so.
 The find is a live one: our own reply, returned from a third-party site's journal,
 stopped matching the one sent.
 
-## 2. How to call it
+### 3.2 How to call it
 
 ```python
 from text_.text_emoji import text_emoji_same
@@ -42,7 +56,7 @@ no longer needed and harmful: the "just in case" habit hides the place where the
 
 The module has no CLI — it is called from code at the data's entry, not by hand.
 
-## 3. The parse's boundaries
+### 3.3 The parse's boundaries
 
 | What | Value | Why so |
 |-----|----------|------------|
@@ -53,7 +67,7 @@ The module has no CLI — it is called from code at the data's entry, not by han
 Verified on the boundaries: `U+1F00`+`0` → `U+1F000`, `U+1FAF`+`F` → `U+1FAFF`, while
 `U+1FB0` is already untouched.
 
-## 4. What the module deliberately does not do
+### 3.4 What the module deliberately does not do
 
 - **It does not expand `\uXXXX` out of the text.** A message's text is what a person wrote:
   they wanted to pass `ὠ9` literally — we are obliged to keep it. The parse is fixed, not the
@@ -62,7 +76,7 @@ Verified on the boundaries: `U+1F00`+`0` → `U+1F000`, `U+1FAF`+`F` → `U+1FAF
 - **It does not fix surrogate halves** (`U+D800`–`U+DFFF`): from `utf8mb4` and from `json`
   they cannot come — the first does not encode them, the second glues the pair itself.
 
-## Pitfalls
+## 4. Known problems
 
 1. **The distortion does not look like an error** — the text stays valid, just a different one. It is caught
    only by comparing "what was sent against what returned", and therefore the fix belongs at the entry,

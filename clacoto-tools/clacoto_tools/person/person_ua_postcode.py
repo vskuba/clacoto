@@ -1,6 +1,7 @@
 """A Ukrainian city's postcode — a reference, not an invention.
 
 Search: ukrainian city postcode table, postal code by city name, form asks for a postcode and the address has none
+Documentation: person_ua
 
 The question is narrow: the shop form demands a postcode, and the address has none. The
 map has it for not every house (`addr:postcode` is set on one in thirty in OSM), and

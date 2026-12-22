@@ -2,6 +2,7 @@
 Images: background measurement, tone matching against a reference, window audit, seam checking.
 
 Search: image background measurement and tone matching, window audit and seam checking, measure and match frame tone
+Documentation: image_tooling
 
 It answers the questions used to compare a batch of images with each other and an
 image with what is drawn over it (CSS backdrops, baked-text caps): "how bright

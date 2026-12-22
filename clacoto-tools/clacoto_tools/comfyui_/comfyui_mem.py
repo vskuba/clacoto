@@ -2,6 +2,7 @@
 How much memory a graph asks for: a short run with peak polling.
 
 Search: how much memory a graph asks for, measure gpu peak with a short run, set the mem gate by measurement not by eye
+Documentation: comfyui_gen
 
 `_mem` in the workflow header is the gate that decides whether to send the task
 to the farm or refuse. Setting it by eye is forbidden: too low — the task drops

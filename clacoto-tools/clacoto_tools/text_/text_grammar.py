@@ -1,6 +1,7 @@
 """Grammar and spelling checks via LanguageTool — with edits that never touch markup.
 
 Search: grammar spelling check LanguageTool, rusisms in Ukrainian translation, fix text without touching markup.
+Documentation: text_grammar
 
 Why: a Russian-to-Ukrainian translation leaves behind rusisms («вопрос»,
 «без всякій», «кликни по») that the eye misses on a long page, and a model told

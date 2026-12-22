@@ -1,10 +1,24 @@
-# A worker's shift (`clacoto_tools/worker_/`)
+# Worker shift — one recurring job per installation that does not double
 
 > One job for the whole installation, which does not double: a lock with a short
 > term, a renewal from inside the job, a permanent watcher outside. There is nothing in the queue's
 > message — a shift has one job, and it is known beforehand.
 
-## 0. ⚠ Why the namespace is `worker_`, not `shift_`
+Search: one rq job per installation, recurring background job with a redis lock, keep a worker shift alive, revive a worker shift
+
+## 1. Purpose
+
+Run one recurring job per installation without doubling it.
+
+## 2. Commands
+
+```python
+from worker_.worker_shift import (worker_shift_enqueue, worker_shift_keep,
+```
+
+## 3. How it works
+
+### 3.1 ⚠ Why the namespace is `worker_`, not `shift_`
 
 At first it was also called `shift_` — by a word with which both projects call a shift. The name
 turned out bad: a "смена" (the Russian word for "shift") is a **local metaphor**, and a namespace is read by one who
@@ -18,7 +32,7 @@ a namespace is about a subject, not about a device.
 ⚠ The division with a `round_` is by essence: a worker holds a shift, a shift spins rounds.
 The skeleton "once per N seconds, while a shift goes" — is there.
 
-## 1. What a shift is and how it differs from a job
+### 3.2 What a shift is and how it differs from a job
 
 A pipeline's job — is work **over an object**: its number lies in a message, and
 a worker takes as many jobs as there are in a queue. A shift — is different: it is one per
@@ -34,7 +48,7 @@ installation, and there is nothing in a message.
 A shift is raised under background work that has no "subject": to hold sockets,
 to spin rounds, to poll an external system.
 
-## 2. ⚠⚠ Why a shift is finite if the work is infinite
+### 3.3 ⚠⚠ Why a shift is finite if the work is infinite
 
 A restart once in several hours gives three things an infinite
 job does not give:
@@ -47,7 +61,7 @@ The default term — six hours (`WORKER_SHIFT_HOLD_SEC`). Under an hour — and 
 begin to cost dearer than the work itself; over a day — and an edit of code does not reach
 a live shift.
 
-## 3. ⚠⚠ A lock lives minutes, not a whole shift
+### 3.4 ⚠⚠ A lock lives minutes, not a whole shift
 
 A `single-flight` key is set for **150 seconds** and is renewed from inside the job
 each minute (`WORKER_SHIFT_LOCK_TTL`, `WORKER_SHIFT_BEAT`).
@@ -59,7 +73,7 @@ a `finally` in such a case does not execute, and there is nobody to take the key
 From this also comes a **sign of life**: a live shift renews a key, a dead one —
 does not. To poll an `rq`, to parse its states and to guess whose key this is, is not needed.
 
-## 4. ⚠⚠ A watcher is permanent, not one-off at a start
+### 3.5 ⚠⚠ A watcher is permanent, not one-off at a start
 
 A shift sets the next one for itself — but **only if it lives to**
 this line. A restart of a worker's container cuts it mid-word, and to set a new one
@@ -79,7 +93,7 @@ to watch all the time: a `worker_shift_keep` looks in twice a minute.
 ⚠ A look-in costs one Redis command, and a blind setting is safe: it is
 locked by the same key, and with a live shift it is a no-op.
 
-## 5. ⚠⚠ An entry point stays in the project, and it cannot be moved into the layer
+### 3.6 ⚠⚠ An entry point stays in the project, and it cannot be moved into the layer
 
 An `rq` restores a job **by the module's full name**: a worker lives in
 a separate container and receives a reference from a Redis, not code.
@@ -93,7 +107,7 @@ not know which work to spin. Which is why exactly two things remain in a project
 
 Everything else — is in the layer.
 
-## 6. How the project's side looks
+### 3.7 How the project's side looks
 
 ```python
 from worker_.worker_shift import (worker_shift_enqueue, worker_shift_keep,
@@ -102,7 +116,7 @@ from worker_.worker_shift import (worker_shift_enqueue, worker_shift_keep,
 QUEUE, WHAT, KEY = 'myqueue', 'my_worker', 'my_worker:flight'
 HOLD_SEC, KEEP_STEP = 6 * 3600, 30
 
-_keep_task = None                      # ⚠ the reference is held by the project, see §7
+_keep_task = None                      # ⚠ the reference is held by the project, see §4
 
 
 def my_worker_enqueue():
@@ -110,7 +124,7 @@ def my_worker_enqueue():
                          what=WHAT, hold=HOLD_SEC)
 
 
-def my_worker_job_run():               # ⚠ do not move into the layer, see §5
+def my_worker_job_run():               # ⚠ do not move into the layer, see §4
     return asyncio.run(worker_shift_run(_work, key=KEY, what=WHAT,
                                  again=my_worker_enqueue, hold=HOLD_SEC))
 
@@ -129,7 +143,7 @@ async def my_worker_keep_stop():       # on a server's stop
     worker_shift_keep_stop(_keep_task)
 ```
 
-## 7. Pitfalls
+## 4. Known problems
 
 - **⚠⚠ The caller is obliged to hold the watcher's reference.** A task without a reference may
   go into the garbage collector, and the watcher will disappear **silently** — that is exactly the

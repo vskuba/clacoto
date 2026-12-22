@@ -5,7 +5,22 @@
 > `clacoto_tools/docx_`, CLI: `python3 -m clacoto_tools.docx_.docx_ info`, `python3 -m clacoto_tools.docx_.docx_page
 > setup|number`, `python3 -m clacoto_tools.docx_.docx_toc fill`; no dependencies at all.
 
-## 1. The folder's devices
+Search: edit docx without word, docx zip xml package, docx page size and margins, docx table of contents, fill docx toc from printed pages
+
+## 1. Purpose
+
+Edit .docx files as zip and XML without python-docx or lxml, including printed pages.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.docx_.docx_ info`, `python3 -m clacoto_tools.docx_.docx_page
+python3 -m clacoto_tools.docx_.docx_toc fill`; no dependencies at all.
+```
+
+## 3. How it works
+
+### 3.1 The folder's devices
 
 | Module | About | CLI |
 |--------|-------|-----|
@@ -17,7 +32,7 @@
 
 A public name must start with the file's name; all helpers live at the file's end.
 
-## 2. The package: unpack first, then edit the file on disk
+### 3.2 The package: unpack first, then edit the file on disk
 
 `.docx` is an archive, the main part is `word/document.xml`. Always work with an unpacked
 directory: `docx_unpack(path, dir)` → edit via `docx_load(dir)` → `docx_save(dom, dir)` →
@@ -38,7 +53,7 @@ docx_save(dom, '/tmp/pkg')
 and whether a PAGE field exists. `docx_body_blocks` deliberately does not descend into tables: a table of contents and
 heading search over "all paragraphs in a row" give duplicates from cells.
 
-## 3. The schema sets the child order, not convenience
+### 3.3 The schema sets the child order, not convenience
 
 In `w:pPr`, `w:rPr`, `w:sectPr`, `w:tblPr` children go in a fixed order. minidom
 appends a node "anywhere" — Word opens such a file with a corruption message, while
@@ -48,7 +63,7 @@ Therefore any edit ends with `docx_children_sort(node, PPR_ORDER)` (or
 document root are created via `docx_element(dom, xml)`: it appends missing
 `xmlns:prefix` declarations, otherwise `importNode` loses the namespace and the part will not open.
 
-## 4. A page number is a package part, not a section property
+### 3.4 A page number is a package part, not a section property
 
 `docx_page_number(dir, ...)` draws the number where it is visible (the CLI takes a `.docx`
 and writes the result to `--out`): it creates (or reuses)
@@ -58,7 +73,7 @@ and writes the result to `--out`): it creates (or reuses)
 a title page, an introduction and a source list often live in different sections. `--hide-first`
 adds `w:titlePg` and an empty "first" part — no number on the section's first page.
 
-## 5. Table of contents: only over the printed document
+### 3.5 Table of contents: only over the printed document
 
 `docx_toc_fill` prints the document with LibreOffice (`docx_toc_render`), finds headings in the
 PDF's text layer (`pdf_.pdf_toc.pdf_toc_find_pages`) and writes the numbers as lines with a
@@ -77,7 +92,7 @@ The `--toc-after` anchor — the number of the top-level block after which the T
 it is convenient via `info --json`. The module itself does not invent headings: exactly what
 `--headings`/`--subs` found in the document body lands in the TOC.
 
-## 6. Work order
+### 3.6 Work order
 
 1. `docx_info` — page size, margins, sections; always compare with it, not with "it's A4 there".
 2. `docx_page_setup` — margins and size. Do it before numbering: editing margins changes the page count.
@@ -86,14 +101,26 @@ it is convenient via `info --json`. The module itself does not invent headings: 
     search counts by old lines.
 5. `docx_toc_fill` — last, and a final render for the check.
 
-## Rakes
+### 3.7 Checking
+
+```bash
+cd .clacoto/core && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # fixtures — zipfile+minidom
+PYTHONPATH=. python3 -m clacoto_tools.docx_.docx_ info file.docx --json                      # passport
+soffice --headless --convert-to pdf --outdir /tmp/r file.docx && pdfinfo /tmp/r/file.pdf
+PYTHONPATH=. python3 -m clacoto.tool_.tool_typo                                        # prose — before a commit
+```
+
+`pytest` builds `.docx` right in the test (`zipfile` + `minidom`), no binary fixtures in
+the repository; the LibreOffice probe skips when `soffice` is not installed.
+
+## 4. Known problems
 
 1. **The number pushes into the text, the layout shifts by 3 pages** — `w:pgMar`/`w:header` stands
    past half of the margin: the header eats the text's space. `docx_page_setup` and
    `docx_page_number` reduce the distance to half the margin; "fixed one margin —
    everything changed" — this case.
 2. **The file will not open after adding an element** — the child order in `w:pPr` is broken
-   or `xmlns` was lost on an imported node. See §3; check by opening in Word, not
+   or `xmlns` was lost on an imported node. See §3.3; check by opening in Word, not
    in LibreOffice.
 3. **A table "centered" in Word and at the left margin in LibreOffice** — with `w:tblW
    w:type="auto"` centering is expressed by nothing. `docx_table_center` makes the width equal
@@ -122,15 +149,3 @@ it is convenient via `info --json`. The module itself does not invent headings: 
     the first run, clearing the rest; mid-phrase formatting is lost this way.
 12. **`caps` in the wrong place** — Word and LibreOffice draw `w:caps` differently, so
     `docx_paragraph_runs(caps=True)` uppercases the letters in the text instead of adding the attribute.
-
-## Checking
-
-```bash
-cd .clacoto/core && PYTHONPATH=. python3 -m pytest -q -p no:cacheprovider docx_   # fixtures — zipfile+minidom
-PYTHONPATH=. python3 -m clacoto_tools.docx_.docx_ info file.docx --json                      # passport
-soffice --headless --convert-to pdf --outdir /tmp/r file.docx && pdfinfo /tmp/r/file.pdf
-PYTHONPATH=. python3 -m clacoto.tool_.tool_typo                                        # prose — before a commit
-```
-
-`pytest` builds `.docx` right in the test (`zipfile` + `minidom`), no binary fixtures in
-the repository; the LibreOffice probe skips when `soffice` is not installed.

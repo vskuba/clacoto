@@ -1,4 +1,4 @@
-# Editing screenshot frames: erasing baked-in text, two-dimensional clearing with glass, filling a window, blurring PII windows, a stroke into alpha
+# Editing screenshot frames — erase text, glass inpaint, fill, blur, stroke alpha
 
 > A screenshot that becomes the underlay of a clone must be cleanable: dark
 > text is erased as a continuation of the background (`image_fix_erase`), a glass window
@@ -11,7 +11,22 @@
 > The tool is `clacoto_tools/image_` (module `image_fix`), CLI:
 > `python3 -m clacoto_tools.image_.image_fix`. Measurements before and after the edit — `tool/image_scan.md`.
 
-## 1. Erasing: `image_fix_erase`
+Search: erase baked text from a screenshot, inpaint a screenshot window, fill a flat area, blur pii in a frame, turn a stroke into alpha
+
+## 1. Purpose
+
+Erase text, inpaint glass, fill or blur a window, and set stroke alpha on screenshot frames.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.image_.image_fix`. Measurements before and after the edit — `tool/image_scan.md`.
+python3 -m clacoto_tools.image_.image_fix erase card.png --out card_clean.webp \
+```
+
+## 3. How it works
+
+### 3.1 Erasing: `image_fix_erase`
 
 `image_fix_erase(path, out, boxes, edge=6, axis='h', quality=92)` wipes
 rectangles (PIL convention: `x1`, `y1` exclusive) with "continued
@@ -44,7 +59,7 @@ the output the frame becomes RGBA. Earlier the alpha splice knew only RGBA, and 
 frame came out RGB with lost transparency — a darkened frosted underlay
 where there was a gap.
 
-## 2. Two-dimensional clearing with glass: `image_fix_inpaint`
+### 3.2 Two-dimensional clearing with glass: `image_fix_inpaint`
 
 `image_fix_inpaint(path, out, boxes, edge=6, sigma=2.8, quality=92)` wipes a window
 not line by line but by a plane: from each of the four sides — a scalar level
@@ -73,7 +88,7 @@ glass underlays it does not read. The choice rule: one text line on a
 flat or vertically-gradient background — `erase` (simpler, one dimension),
 a window in the middle of a plane, glass, a diagonal gradient — `inpaint`.
 
-## 3. Flat fill: `image_fix_fill`
+### 3.3 Flat fill: `image_fix_fill`
 
 `image_fix_fill(path, out, boxes, color, radius=0, feather=2.0, quality=92)`
 paints windows with a solid measured `color` (`'#rrggbb'` or a 0-255 triple).
@@ -95,7 +110,7 @@ After filling the window is controlled by the same measurement that found it: `i
 windows` ("empty") or `image_scan bbox --tone '#rrggbb'` (the filled extent
 matched the window).
 
-## 4. Frosted glass: `image_fix_blur`
+### 3.4 Frosted glass: `image_fix_blur`
 
 `image_fix_blur(path, out, boxes, radius=9, quality=92)` blurs windows with
 a Gaussian. A screenshot of a back office is evidence, and evidence with
@@ -114,7 +129,7 @@ for frames going outside — `blur`, for removing content — `erase`/`fill`.
   declare the window "empty";
 - the source's alpha passes the same way as in `erase`.
 
-## 5. A stroke into alpha: `image_fix_strokes`
+### 3.5 A stroke into alpha: `image_fix_strokes`
 
 `image_fix_strokes(path, out, box, hi=150, span=120, color=(0,0,0))` — a photo
 of a pen signature/stamp on light paper → RGBA where
@@ -132,7 +147,7 @@ the stroke — to 85–255.
 CSS lays the resulting PNG over a clean underlay: the signature no longer carries
 the gray frame of the cut-out rectangle.
 
-## 6. The pair with `image_scan`: the edit cycle
+### 3.6 The pair with `image_scan`: the edit cycle
 
 An edit is always checked by the same measurement with which the defect was found:
 
@@ -144,22 +159,7 @@ python3 -m clacoto_tools.image_.image_scan windows card_clean.webp \
 # both windows "empty" — the text is erased, the underlay intact
 ```
 
-## CLI
-
-```bash
-python3 -m clacoto_tools.image_.image_fix erase shot.png --out clean.webp \
-    --box 40,60,260,90 [--box ...] [--edge 6] [--axis h|v] [--quality 92]
-python3 -m clacoto_tools.image_.image_fix inpaint card.webp --out clean.webp \
-    --box 128,681,556,811 [--box ...] [--edge 6] [--sigma 2.8] [--quality 92]
-python3 -m clacoto_tools.image_.image_fix fill shot.png --out slot.webp \
-    --box 135,584,520,1104 --color '#f7f7f7' [--radius 36] [--feather 2]
-python3 -m clacoto_tools.image_.image_fix blur shot.png --out shot.png \
-    --box 1180,8,1420,26 [--box ...] [--blur-radius 9]
-python3 -m clacoto_tools.image_.image_fix strokes photo.png --out sign.png \
-    --box 40,60,260,90 [--hi 150] [--span 120]
-```
-
-## Rakes
+## 4. Known problems
 
 1. **They erase on the live source** — edit a copy: `erase` always writes to
    `out`, but a caller with `out == path` loses the original without return.

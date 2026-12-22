@@ -2,6 +2,7 @@
 OpenRouter — a router to foreign models.
 
 Search: openrouter provider to foreign models, one endpoint to many llms, provider for the openrouter aggregator
+Documentation: ai_provider
 
 Its own file appeared not for order but because of a defect. Assembled by the common
 `OpenAIProvider` with a substituted address, OpenRouter for pydantic-ai is "some

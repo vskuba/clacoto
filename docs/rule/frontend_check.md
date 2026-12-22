@@ -355,7 +355,7 @@ some handlers never attached — a frame will not show that.
 broken", "the button does not look like a button", "the blocks do not group" — and the
 "what can be done here and with what" question from § 2.6. And it does not answer
 "how many pixels" — in coordinates and small details a vision model
-confidently lies (`clacoto-tools/docs/tool/ai_vision.md`). The order: first §§ 4–6, then the glance, and
+confidently lies (`clacoto-tools/docs/tool/ai_vision.md`). The order: first §§3.4–3.6, then the glance, and
 every claim of the model about size or position is rechecked with a probe.
 
 ## 10. An element's acceptance — by aspects, not by eyes
@@ -437,7 +437,7 @@ silently skipped.
 11. **Virtual time ate the asynchrony** — an empty widget in a frame means not
     "broken" but "`web_shot` did not wait"; check with `web_drive`.
 12. **Measuring by the mean color** — the background is measured by the mode; the mean is dragged by cards and
-    text (`clacoto-tools/docs/tool/image_tooling.md`, § 1).
+    text (`clacoto-tools/docs/tool/image_tooling.md`, §3.1).
 13. **A vision model as a measuring instrument** — "the button is about centered" comes from it
     confidently and wrongly; numbers are taken by probe.
 14. **The frames stayed in the repository** — proof for an hour turns into

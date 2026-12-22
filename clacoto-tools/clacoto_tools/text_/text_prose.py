@@ -18,6 +18,7 @@ Two doors: `text_prose_rows` — triples `(file, line, text)` for a checker;
 send to a human or a model for proofreading.
 
 Search: repository prose rows, docstring comment extraction, prose for proofreading, file line text triples.
+Documentation: text_prose
 """
 import ast
 import html

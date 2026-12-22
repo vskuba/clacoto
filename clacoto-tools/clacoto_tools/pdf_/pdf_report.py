@@ -2,6 +2,7 @@
 A PDF report from a folder of artifacts: printing, page previews, a contact sheet, layout checks.
 
 Search: a pdf report from a folder of artifacts, print html and markdown to one pdf with previews, document pages and contact sheet of a report
+Documentation: pdf_report
 
 When a report is assembled by hand from stage-run artifacts (HTML or Markdown with
 picture links), the layout breaks in two places, both visible only after printing: a

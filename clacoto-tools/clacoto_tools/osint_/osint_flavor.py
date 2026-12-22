@@ -1,6 +1,7 @@
 """Census of names by response flavor: who is live, who an empty slot, who's whose.
 
 Search: which domains are live and which are empty slots, response flavor of a host, parked domain or a real shop
+Documentation: osint
 
 Hundreds of names from the CT census (`osint_ct`) are a suspect list, not
 evidence: most are empty generator slots that pulled a certificate and fell

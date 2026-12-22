@@ -1,6 +1,7 @@
 """Pass: walk the units in one body — gate, mark before the work, the work itself.
 
 Search: pass over many units in one body, gate mark and work per unit, walk sites accounts devices once each
+Documentation: round
 
 A round is "once every N seconds"; a pass is one of its firings. A round that
 runs not one thing but many (sites, accounts, devices) always has a pass of one

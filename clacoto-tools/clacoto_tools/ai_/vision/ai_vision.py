@@ -2,6 +2,7 @@
 Vision: image -> model -> text, by raw HTTP bypassing pydantic-ai.
 
 Search: vision image to text over raw http, ask a vision model what is in the image, one shot image description
+Documentation: ai_vision
 
 Two practical lessons, both grown on a live llama.cpp server.
 

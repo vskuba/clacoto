@@ -1,6 +1,7 @@
 """Keys outward: what a page hands the world in its scripts — pixels, captchas, maps, payments.
 
 Search: api keys inside a site's scripts, what keys does a page hand the world, third party trackers and payments found in js
+Documentation: osint
 
 Web storefronts are interesting for more than their signboards: their JS holds
 captcha sitekeys, map keys, pixel ids, Tilda forms and payment gateway

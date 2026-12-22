@@ -1,6 +1,7 @@
 """The CT census: which names were ever issued for domain roots.
 
 Search: certificate transparency census, which names were ever issued for a domain, hidden subdomains from ct logs
+Documentation: osint
 
 The CT log lies neither about resilience nor about silence: a name that ever
 had a certificate is either a live name or an empty generator slot — there is no

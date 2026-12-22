@@ -1,25 +1,44 @@
-# x402: a paid 402-challenge onto FastAPI routes (`x402_serve`)
+# x402 — a paid 402-challenge onto FastAPI routes
 
-Why: you sell data to agents — you sell an HTTP, not a promise; an unpaid GET
-is obliged to answer 402 with a payment requirement, a paid one — with a route's body.
+> A FastAPI route can charge for data with an HTTP 402 challenge; an unpaid request gets the
+> requirement, a paid one gets the body.
 
-## The device
+Search: sell data to agents with a 402, x402 challenge on fastapi, payment-required header, paid route demo
 
-- `x402_serve_wrap(app, routes)` — lazily raises an `x402` (server + facilitator
-  + exact/EVM-scheme), hangs a middleware onto an app; routes — "METHOD /path" → accepts.
-- `x402_serve_demo(port)` — a live test of the track: one paid route, unpaid → 402.
+## 1. Purpose
 
-## Pitfalls
+You sell data to agents as an HTTP endpoint, not a promise. An unpaid GET answers 402 with a
+payment requirement; a paid one returns the route's body. `x402_serve` attaches that middleware
+to a FastAPI app.
 
-- a `network` — a canonical id (`eip155:84532`), not a "base": a public x402.org facilitator
-  is a testnet, does not serve a mainnet; a foreign network → "no supported payment
-  kinds loaded".
-- a `price` — a string of money ("$0.01"): a float is parsed differently, a string is exact.
-- `accepts` — camelCase (`payTo`), not a snake_case: the pydantic aliases are someone else's.
-- schemes: without a `register_exact_evm_server(server)` a middleware will rise, but
-  will die on the very first protected query ("No scheme implementation registered").
+## 2. Commands
 
-## Check
+```bash
+python3 -m clacoto_tools.x402_.x402_serve demo
+curl -i http://127.0.0.1:<port>/paid
+```
 
-A single import is little (lazy imports do not check an `x402`): a `python -m
-x402_.x402_serve demo` + a curl without a payment → 402 with a `payment-required`.
+```python
+from clacoto_tools.x402_.x402_serve import x402_serve_wrap, x402_serve_demo
+
+x402_serve_wrap(app, {'GET /paid': accepts})
+x402_serve_demo(port)
+```
+
+## 3. How it works
+
+`x402_serve_wrap(app, routes)` lazily raises an `x402` server with a facilitator and the
+exact/EVM scheme and hangs the middleware onto the app. `routes` maps `"METHOD /path"` to the
+accepted payment requirements. `x402_serve_demo(port)` starts one paid route: an unpaid request
+gets 402, a paid one gets the body.
+
+## 4. Known problems
+
+- **`network` is a canonical id** (`eip155:84532`), not a name like "base": a public x402.org
+  facilitator is a testnet and does not serve mainnet; a foreign network gives "no supported
+  payment kinds loaded".
+- **`price` is a money string** ("$0.01"); a float is parsed differently.
+- **`accepts` is camelCase** (`payTo`), not snake_case; the pydantic aliases belong to the
+  protocol.
+- **Without `register_exact_evm_server(server)`** the middleware rises but dies on the first
+  protected query with "No scheme implementation registered".

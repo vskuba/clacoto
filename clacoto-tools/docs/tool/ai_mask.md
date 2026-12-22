@@ -5,7 +5,21 @@
 > all of these are closer to the viewer than the face, and the patch must
 > go around them.
 
-## 1. Calls
+Search: face mask for a patch, which part of the frame is ours, occlusion mask for stitching, mask around a face contour
+
+## 1. Purpose
+
+Decide which part of the frame belongs to us and which must stay as it is, so a patch goes around hair, fingers and straps.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.ai_.ai_mask frame.jpg --out mask.png --overlay eyes.png
+```
+
+## 3. How it works
+
+### 3.1 Calls
 
 | Call | Returns |
 |-------|--------|
@@ -23,7 +37,7 @@ PYTHONPATH=. python3 -m clacoto_tools.ai_.ai_mask frame.jpg --out mask.png --ove
 `--overlay` paints the future patch over the frame — this is the only way to
 check the mask before a run, and it is cheaper than any run.
 
-## 2. Occlusion vs facial feature is told apart by connectivity, not brightness
+### 3.2 Occlusion vs facial feature is told apart by connectivity, not brightness
 
 Brow, eyelash, nostril and lip line are dark too. Subtracting them from the
 mask would leave FOREIGN features in the patch: the face would change while
@@ -41,7 +55,7 @@ Darkness itself is found by two cues:
   dimness of the frame does not disturb the threshold;
 * everything darker than `AI_MASK_DARK` (0.62) of the oval's skin median — hair mass.
 
-## 3. Guard: occlusions cannot eat the face
+### 3.3 Guard: occlusions cannot eat the face
 
 Occlusions took more than `AI_MASK_OCCLUDE_MAX` (55%) of the oval — the mask
 falls back to the clean oval and says so (`fallback: true`). On a dark frame
@@ -49,7 +63,7 @@ the skin median drifts, and the face itself risks becoming an "occlusion";
 silently returning an almost empty mask is worse than returning the oval and
 telling the truth.
 
-## Pitfalls
+## 4. Known problems
 
 1. **Feather as a fraction of the side.** `feather` here is PIXELS. The old
    fraction 0.2 of the shorter side on a 152 px thumbnail gave a 30 px feather

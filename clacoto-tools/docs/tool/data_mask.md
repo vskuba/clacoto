@@ -4,7 +4,21 @@
 > file) is passed through a mask: card numbers, CVV, tokens and passwords are cut by
 > value, key names stay — that is how the dump is read.
 
-## 1. Calls
+Search: mask secrets in a dump, hide card numbers and tokens, redact a json dump, mask bearer tokens before sharing
+
+## 1. Purpose
+
+Remove secrets from a dump before it leaves for a ticket, chat, model or report.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.data_.data_mask find --path dump.json`, `mask`, and
+```
+
+## 3. How it works
+
+### 3.1 Calls
 
 | Call | For what |
 |-------|----------|
@@ -23,7 +37,7 @@ CLI: `python3 -m clacoto_tools.data_.data_mask find --path dump.json`, `mask`, a
 masked, err = data_mask_json(json.loads(row['answer']))
 ```
 
-## 2. What counts as a secret in JSON
+### 3.2 What counts as a secret in JSON
 
 Keys `DATA_MASK_SECRET_KEYS`, **case-insensitive**: card (`cvv`, `cvc`,
 `cardExpireDate`), headers (`authorization`, `x-api-key`, `x-signature`),
@@ -32,7 +46,7 @@ OAuth (`accessToken`/`access_token`, `refreshToken`/`refresh_token`, `id_token`,
 (`token`, `api_token`, `encryption_key`, `signature`). Numbers and empty strings are
 not touched.
 
-## 3. Masking by names is blind to the value — that is what sweep is for
+### 3.3 Masking by names is blind to the value — that is what sweep is for
 
 The masker fixes a secret by the key NAME; a value from settings (a signature key,
 `encryption_key`) enters the artifact unmarked if the artifact's author inserted
@@ -41,7 +55,7 @@ themselves: `http_card` runs `sweep_text` over the assembled HTML before writing
 — over the HTML, the PDF text and the source tree. Out of the report the values go
 truncated to 10 characters — the report itself yields nothing.
 
-## Rakes
+## 4. Known problems
 
 1. **a camelCase key from the list was not masked** — they compared `key.lower()` with
    the keys as-is, and `cardExpireDate` never matched. The comparison now uses

@@ -1,6 +1,7 @@
 """Collection state: from the manifest journal — a verdict on what is closed and what to finish.
 
 Search: collection state from the manifest journal, which persona frames are closed, what to finish in the batch
+Documentation: comfyui_gen
 
 comfyui_gen writes the manifest as a journal of lines (one line per frame), while
 the question about the collection is a state question: how many scenes are

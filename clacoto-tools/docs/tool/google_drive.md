@@ -1,26 +1,37 @@
-# Reading Google Drive: service account, tree, previews
+# Google Drive — service account, tree, previews
 
 > A personal account does not fit for machine reading of Drive — and that turns out not
 > in theory but on the third hour of work. A service account removes all three tolls at once,
 > costs a single "Share" press and is checked with one command.
 
-## 1. Right now
+Search: read google drive with a service account, list drive files, walk a drive folder, download drive file bytes, drive thumbnail
+
+## 1. Purpose
+
+Read Google Drive with a service account: the tree and previews.
+
+## 2. Commands
 
 ```bash
 PYTHONPATH=. python3 -m clacoto_tools.google_drive_.google_drive_ token        # is there access at all?
 PYTHONPATH=. python3 -m clacoto_tools.google_drive_.google_drive_ shared       # what the account can see
+```
+
+## 3. How it works
+
+### 3.1 Right now
+
+```bash
 PYTHONPATH=. python3 -m clacoto_tools.google_drive_.google_drive_walk App --groups
 PYTHONPATH=. python3 -m clacoto_tools.google_drive_.google_drive_walk 1ExampleDriveIdAAAAAAAAAAAAAAAAAA
 PYTHONPATH=. python3 -m clacoto_tools.google_drive_.google_drive_bytes App anna --width 400 --out t.jpg
 ```
 
-Everywhere the folder is named the same way — by name, number, or a link to it (§4).
-
 There is one setting: `GOOGLE_DRIVE_KEY` — the **path** to the service account's JSON key.
 A path, not a value: a private key in an environment variable is read by anyone who
 sees the process environment, and in the repository it cannot be there either.
 
-## 2. Why a service account, not a personal one
+### 3.2 Why a service account, not a personal one
 
 The choice is not a matter of taste. A personal account needs a person's consent in a browser, and that is
 three separate tolls — all verified live:
@@ -45,7 +56,7 @@ A service account is not a person: it takes a token by signing a JWT with its ow
 a second, without a browser and without an expiry on the consent. And it sees **only
 what was shared** — not the owner's whole Drive, as `drive.readonly` does for a personal one.
 
-## 3. The main rake: "you were not shared with" looks like "empty"
+### 3.3 The main rake: "you were not shared with" looks like "empty"
 
 The account sees only what was given to it. Therefore a forgotten "Share"
 answers not with a refusal but with an **empty list** — indistinguishable from an empty folder. Time
@@ -66,7 +77,7 @@ Next to it stands a second refusal of the same nature: **the Drive API is not en
 project**. It comes as a `403` with the text `has not been used in project` and is recognized
 separately — otherwise it is taken for a permissions problem.
 
-## 4. A folder is set three ways, and a rename survives two
+### 3.4 A folder is set three ways, and a rename survives two
 
 The "this is the shared folder" setting comes from a person in the form they
 copied it in, and there are exactly three kinds — number, address-line link, name:
@@ -106,9 +117,9 @@ the work.
 ⚠ **"No such number" and "the number was not shared with you" are the same `404`.** It
 comes back as an empty dictionary (`google_drive_file`), and it must be shown to a person
 in words about "Share", not about a typo in the number: the second reason
-is met far less often than the first (§3).
+is met far less often than the first (§3.3).
 
-## 5. The layout is invented by a person, not by code
+### 3.5 The layout is invented by a person, not by code
 
 Behind a folder named "the photo folder" there is almost always another level:
 
@@ -132,7 +143,7 @@ leaf carries its own `path`, and groups are taken from it, not from one's own ca
 ⚠ The depth ceiling is a fuse, not the expected layout: a folder shortcut
 pointing to an ancestor turns the walk into an endless one.
 
-## 6. A preview against the original — two orders of traffic
+### 3.6 A preview against the original — two orders of traffic
 
 Measured on a live snapshot:
 
@@ -162,14 +173,14 @@ the next walk.
 will save the login form's HTML under a picture's name and learn about it only by opening
 the "broken" file.
 
-## 7. The same file is recognized without downloading
+### 3.7 The same file is recognized without downloading
 
 `files.list` gives `md5Checksum` together with size and edit time. So the
 question "has this photograph already been processed?" is solved by metadata — no need to download eight
 megabytes for a comparison. For indexes and one-off processing that is the
 key: checksum and size matched — the file is the same.
 
-## 8. What does not belong here
+### 3.8 What does not belong here
 
 - **Writing to Drive.** The scope is read-only, and this is deliberate: the tool
   is meant to show someone else's folder, not to run it.
@@ -178,3 +189,11 @@ key: checksum and size matched — the file is the same.
   channel.
 - **A personal account.** Section 2 explains why; if it is still needed,
   only the way of getting the token changes — everything upstream will not notice.
+
+## 4. Known problems
+
+1. **A service account is not a personal account.** A file must be shared with the service account
+   or with a folder it can see; "you were not shared with" looks like an empty listing.
+2. **A folder is set three ways and a rename survives two.** Use the id when the name can change.
+3. **A preview and the original cost different traffic.** Check the preview before downloading.
+4. **The layout is invented by a person.** The code does not decide where a file belongs.

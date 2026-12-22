@@ -2,6 +2,7 @@
 The page's XObjects with their places: where a picture is truly drawn.
 
 Search: where a picture is truly drawn on a pdf page, pdf images with their real rectangles, xobject places after transforms
+Documentation: pdf_tooling
 
 Naive stream parsing (a `/Im\\d+ Do` regex) knows nothing of `cm`: a picture
 stretched by the `50 0 0 30 100 200 cm` matrix, the regex sees as a 1x1 pt square at

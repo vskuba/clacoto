@@ -1,6 +1,7 @@
 """Archive snapshots: what the site showed before, now that it is dead.
 
 Search: what the site showed before it died, wayback snapshot of a url, old version of a page in the archive
+Documentation: osint
 
 Wayback is the one witness that neither argues nor switches off: a domain whose
 origin died behind a CDN (SSL 525 on every path), a storefront taken down by a

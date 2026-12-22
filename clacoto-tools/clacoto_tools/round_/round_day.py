@@ -1,6 +1,7 @@
 """Daily quota: how much is already done for the local calendar day.
 
 Search: daily quota of the round, how much is done for the calendar day, not more than N times a day
+Documentation: round
 
 The third way to hold a round back, next to the slot and the pace, and it answers
 a different question. The slot says "no more often than once every N seconds", the

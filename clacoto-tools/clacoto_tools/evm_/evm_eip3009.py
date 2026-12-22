@@ -1,6 +1,7 @@
 """EIP-3009 FiatToken (USDC/EURC) authorizations: signature + calldata + self-check.
 
 Search: eip 3009 usdc authorization signing, gasless transfer with authorization, fiat token authorize withdraw and reveal
+Documentation: evm_signing
 
 The gasless escrow path (a funding authorization for a foreign submit,
 reveal-preimage, withdrawing funds to the recipient's wallet) requires signing

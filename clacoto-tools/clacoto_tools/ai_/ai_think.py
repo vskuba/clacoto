@@ -1,6 +1,7 @@
 """Thinking tail in the model answer: cut at the entrance, by one rule.
 
 Search: thinking tail in model answers, cut the think block at the entrance, strip reasoning preamble from the reply
+Documentation: ai_think
 
 ## ⚠⚠ WHY: the closing tag arrives without an opening one
 

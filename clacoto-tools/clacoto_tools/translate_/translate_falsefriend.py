@@ -1,6 +1,7 @@
 """False friends and ru→uk translation calques: a dictionary scan for what LanguageTool does not see.
 
 Search: false friends ru to uk translation, calques dictionary scan, meaning errors LanguageTool does not see.
+Documentation: translate
 
 LanguageTool (`text_/text_grammar.py`) catches words missing from its
 dictionary and agreement errors. But translation from Russian breaks

@@ -1,6 +1,7 @@
 """Byte-for-byte twins: which sites are one hand, even under different signboards.
 
 Search: sites that are one hand under different signboards, byte-for-byte site twins, which shops are owned by the same people
+Documentation: osint
 
 `osint_flavor` answers "what kind of host".
 Here is the second question — "whose": a network hides behind a dozen domains,

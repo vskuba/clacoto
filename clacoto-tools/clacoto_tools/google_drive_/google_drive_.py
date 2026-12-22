@@ -1,6 +1,7 @@
 """Reading Google Drive with a service account: token, request, file list.
 
 Search: google drive service account, drive api token, list drive files, read google drive, drive request.
+Documentation: google_drive
 
 The outward door to Drive API v3 and to it only. Here nothing is known about
 which files are read and why — there is only "ask Drive and bring the answer".

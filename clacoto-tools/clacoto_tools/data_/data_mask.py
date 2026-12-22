@@ -2,6 +2,7 @@
 Mask sensitive data (PAN/CVV/tokens) in log dumps and HTTP dumps.
 
 Search: mask card numbers and tokens in dumps, pan and cvv never in a ticket, bearer tokens out of the llm dump
+Documentation: data_mask
 
 "Tickets and log dumps show PAN and CVV in plain text (`card_cvv2=145`,
 `"cardExpireDate":"3024"`)" and "Bearer tokens leak to the LLM provider" —

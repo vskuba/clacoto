@@ -3,6 +3,7 @@ Frame geometry: where the background is, where the content block's border
 lies, where the indicator dots are, the rounded-rectangle cutout.
 
 Search: frame geometry, background field content border dots and cutout, measure layout of a frame
+Documentation: image_layout
 
 It answers questions that do not reduce to tone and seams: half the screen is
 covered by a card yet it is the background one must know — "what color is the

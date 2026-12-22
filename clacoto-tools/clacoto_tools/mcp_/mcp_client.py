@@ -1,6 +1,7 @@
 """MCP streamable-HTTP client: handshake, tools/list, tools/call in one call.
 
 Search: call an mcp server over http, mcp streamable http client, tools list and tools call without a library
+Documentation: mcp_client
 
 A third of agent APIs today expose their endpoints via MCP (JSON-RPC over HTTP
 with `Mcp-Session-Id` and SSE responses), and every time the same boilerplate

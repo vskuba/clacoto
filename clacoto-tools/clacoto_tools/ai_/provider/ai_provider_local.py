@@ -2,6 +2,7 @@
 `local` — a local OpenAI-compatible server: vLLM (the server used to be llama.cpp).
 
 Search: local openai compatible provider vllm, provider for a local model server, talk to the in house llm
+Documentation: ai_provider
 
 The name says where the model lives, not on which machine: one card for all roles,
 the address from the environment.

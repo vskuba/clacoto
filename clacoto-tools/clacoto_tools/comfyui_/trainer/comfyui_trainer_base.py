@@ -1,6 +1,7 @@
 """The trainer's diffusers base from a monolith: one safetensors → a base folder on the farm.
 
 Search: assembling the base for training, diffusers folder from the monolith, run the trainer inside the container or on host
+Documentation: comfyui_trainer
 
 ai-toolkit reads the base as a diffusers folder (transformer/ text_encoder/
 text_encoder_2/ vae/ tokenizer/ tokenizer_2/ scheduler/), while ComfyUI's

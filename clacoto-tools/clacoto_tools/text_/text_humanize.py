@@ -2,6 +2,7 @@
 Rewrite AI-written text into lively, plain language — for reports and summaries.
 
 Search: rewrite AI text into plain lively language, remove officialese and padding, humanize a report.
+Documentation: text_humanize
 
 Model text is recognizable by officialese and padding: "is an important
 aspect", "carry out interaction", "it is worth noting that", "in conclusion",

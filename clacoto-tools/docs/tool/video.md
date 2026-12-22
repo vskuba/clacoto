@@ -1,10 +1,31 @@
 # video_ — a video as material: frames and faces
 
+> A video is split into frames on a schedule, faces are found in them, and a sheet shows the result at a glance.
+
+Search: video frames on a schedule, faces out of a video, ffmpeg frame strip with timecodes, who is on screen
+
 Watching a video whole is impossible, and the question "who is here and at which second" is
 usual. The module answers it without a model: ffmpeg slices, YuNet searches faces,
 a sheet shows everything at once.
 
-## 1. How it is built
+## 1. Purpose
+
+Split a video into frames on a schedule, find faces and show a sheet.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.video.video duration video.mp4
+python3 -m clacoto_tools.video.video frames video.mp4 --every 2 --width 640
+```
+
+## 3. How it works
+
+Watching a video whole is impossible, and the question "who is here and at which second" is
+usual. The module answers it without a model: ffmpeg slices, YuNet searches faces,
+a sheet shows everything at once.
+
+### 3.1 How it is built
 
 * `video_frames` — `ffmpeg -vf fps=1/every`: frame N lies at second
   `(N-1)·every`, that is the `sec` field; the default directory is `<video>.frames/`
@@ -23,7 +44,7 @@ opencv_zoo at the first call and put into a cache (the path is held by the `YUNE
 matching "whose face is this" it is not a replacement for `ai_face` (there are insightface embeddings
 there) — here it is only "to find and cut out", but without gigabyte weights.
 
-## 2. The API
+### 3.2 The API
 
 | Function | What it does |
 |---------|-----------|
@@ -31,7 +52,7 @@ there) — here it is only "to find and cut out", but without gigabyte weights.
 | `video_frames(video, every_sec, out, width)` | frames `[{path, sec}]` |
 | `video_faces(video, out, every_sec, top, min_side)` | the best faces `[{path, sec, score, box, sheet}]` + `faces_sheet.jpg` |
 
-## 3. The CLI
+### 3.3 The CLI
 
 ```bash
 python3 -m clacoto_tools.video.video duration video.mp4
@@ -39,7 +60,7 @@ python3 -m clacoto_tools.video.video frames video.mp4 --every 2 --width 640
 python3 -m clacoto_tools.video.video faces video.mp4 --top 12 --out faces/
 ```
 
-## 4. Pitfalls
+## 4. Known problems
 
 * an `every_sec` under a second on a long video — tens of thousands of frames drive
   the detector for minutes; for "catch any face" 2 s is a working compromise,

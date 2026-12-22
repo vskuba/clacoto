@@ -1,6 +1,7 @@
 """A worker shift: one job per installation, and it does not double.
 
 Search: a worker shift that does not double, one rq job per installation, recurring background job with a redis lock, keep the shift running and revive it
+Documentation: worker_shift
 
 The namespace is `worker_`, i.e. the domain: the `rq` queue, the job, the lock
 and the keeper over it. The rounds a shift spins **inside** itself are the

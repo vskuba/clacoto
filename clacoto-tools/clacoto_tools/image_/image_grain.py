@@ -2,6 +2,7 @@
 Grain and focus: why a patch looks "drawn" even when the face is right.
 
 Search: grain and focus of a patch, why a patch looks drawn, match texture to real skin
+Documentation: image_grain
 
 The generator hands over a sterile pixel. The tone is fitted, the geometry is
 right, the seam is invisible — yet the eye still says "drawn", because next to

@@ -1,6 +1,7 @@
 """Vision with a structured answer: image -> model -> parsed object.
 
 Search: vision with a structured answer, image to parsed json not prose, tags and fields from a picture
+Documentation: ai_vision
 
 Separate from `ai_vision.py` because it answers a different question. That one gives
 prose — to a human in the log, in a report, by eye. Here the answer is put into columns and

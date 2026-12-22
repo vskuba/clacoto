@@ -1,6 +1,7 @@
 """Emoji to one canonical form: fixing characters mis-parsed by foreign code.
 
 Search: emoji to one canonical form, emoji broken by foreign parsing fixed, smiley back from a mangled pair
+Documentation: text_emoji
 
 ## ⚠⚠ What gets fixed
 

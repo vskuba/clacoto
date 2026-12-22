@@ -1,11 +1,23 @@
-# The figure's passport (clacoto_tools/image_/body_/) — categorical fields instead of pixels
+# The figure's passport — categorical fields instead of pixels
 
 > A figure is matched not by embedding but by passport: a vision model fills a closed
 > field dictionary (`body_passport`), several sources are merged by mode, candidates
 > from sources are ranked by field matching (`body_compare`, `body_find`) — with
 > a "what exactly matched" explanation a person can dispute with their eyes.
 
-## 1. Why a passport, not a vector
+Search: figure passport from photos, compare body passports, rank similar figures, describe a body from pictures
+
+## 1. Purpose
+
+Match a figure by a categorical passport filled by a vision model, not by embedding.
+
+## 2. Commands
+
+Call the functions from Python.
+
+## 3. How it works
+
+### 3.1 Why a passport, not a vector
 
 - **A passport never has height.** From one frame, height is always an invented
   quantity: the frame has no scale. All one can honestly state — categorical
@@ -15,7 +27,7 @@
 - **Explainability matters more than cosine precision.** "The silhouette matched, the
   fullness is adjacent" a person reads and disputes; cos 0.93 — not.
 
-## 2. What lies where
+### 3.2 What lies where
 
 | File | Function | Why |
 |------|---------|-------|
@@ -34,7 +46,7 @@ still load and compare: `body_compare` maps both sides on read
 and keeps the row order, so ordered neighbors keep their half weight; unknown
 values pass through untouched.
 
-## 3. Rakes
+## 4. Known problems
 
 1. **The model answers in prose, not JSON** — the task demands "JSON ONLY", but
    the ```json faceting and the preamble "Sure, here…" must be trimmed (`_body_json` takes
@@ -46,7 +58,7 @@ values pass through untouched.
 3. **A source dispute is not an average.** Two photos with different silhouettes give "not visible"
    and an entry in conflicts, not an averaged invention: a silent plausible
    invention costs more than an honest "undetermined".
-4. **A frame costs money** (tool/ai_vision.md §4): each candidate frame — a separate
+4. **A frame costs money** (tool/ai_vision.md §3.4): each candidate frame — a separate
    model turn, therefore `body_find` reads in parallel (semaphore) and caps
    the output with `limit`, rather than an endless sweep of the dump.
 5. **Instagram links are short-lived and signed by IP/UA** — download and write to file

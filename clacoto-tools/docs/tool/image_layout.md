@@ -1,4 +1,4 @@
-# Frame geometry: where the background is, where the content's border is, where the dots are, the cutout of a rounded rectangle
+# Frame geometry — background field, content border, dots, rounded cutout
 
 > The background "through" the content is built up from the side strips (`image_layout_bgfield`),
 > the content block's border is searched by the steepest drop from this background
@@ -8,7 +8,22 @@
 > The tool is `clacoto_tools/image_` (module `image_layout`), CLI:
 > `python3 -m clacoto_tools.image_.image_layout`. About tone and seams — the neighboring `tool/image_tooling.md`.
 
-## 1. The background field: what would be behind the picture if the picture were not there
+Search: measure frame geometry, background field behind content, content border by gradient, indicator dots, rounded rectangle alpha cutout
+
+## 1. Purpose
+
+Measure the background field, content border, indicator dots and rounded cutout of a frame.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.image_.image_layout`. About tone and seams — the neighboring `tool/image_tooling.md`.
+python3 -m clacoto_tools.image_.image_layout bgfield slide.png --xy 540,900 --xy 80,1700
+```
+
+## 3. How it works
+
+### 3.1 The background field: what would be behind the picture if the picture were not there
 
 `image_layout_bgfield(src)` returns a float32 array of the same shape as the frame:
 "what color the background would be here". It is built from what the content did not cover:
@@ -28,7 +43,7 @@ reference's background without touching the glass.
   with points: the CLI prints the field at arbitrary `--xy`, compare with the frame's clean
   spots (there |frame − field| must be units).
 
-## 2. The content border: gradient maximum, not a threshold
+### 3.2 The content border: gradient maximum, not a threshold
 
 `image_layout_edge(src, band, search)` by the response |frame − field| returns
 `rise_at`/`fall_at` — the rows (or columns) where the content starts and
@@ -52,7 +67,7 @@ therefore 325, not 324.
   for the top, `(1450, 1750)` for the bottom — on three different slides this is stably
   325/1616.
 
-## 3. Indicator dots: deviation peak, not brightness
+### 3.3 Indicator dots: deviation peak, not brightness
 
 `image_layout_dots(src, band)` over a dot-row band returns segments
 `{center, width, peak}` and the active slot. For a column — the **maximum**
@@ -68,7 +83,7 @@ therefore 325, not 324.
   twofold. Verified on ten frames of the original — the slots converged with
   the inspected montage.
 
-## 4. The cutout: rounded alpha over a live background
+### 3.4 The cutout: rounded alpha over a live background
 
 `image_layout_alpha(h, w, rect, radius, feather)` — a rounded
 rectangle's mask (signed distance to it: `d = min(max(qx, qy), 0) +
@@ -88,7 +103,7 @@ background (a CSS gradient with animation), the picture as a layer carries only 
   with a horizontal cut near the corner gave a false "there is no radius"; an SDF with
   a guessed radius is compared visually on a montage (`image_frames_grid`).
 
-## CLI
+### 3.5 CLI
 
 ```bash
 python3 -m clacoto_tools.image_.image_layout bgfield slide.png --xy 540,900 --xy 80,1700
@@ -97,3 +112,9 @@ python3 -m clacoto_tools.image_.image_layout dots shot.png --band 1740,1800
 python3 -m clacoto_tools.image_.image_layout cutout slide.png --rect 86,325,992,1616 \
     --radius 48 --out card.webp
 ```
+
+## 4. Known problems
+
+1. **The content border is a gradient maximum**, not a threshold; a flat frame has no border.
+2. **Indicator dots are deviation peaks**, not brightness maxima.
+3. **A rounded cutout is an alpha operation over a live background**, not a crop.

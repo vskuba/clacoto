@@ -1,6 +1,7 @@
 """Cyrillic in a string: at least one character — True, none — False.
 
 Search: cyrillic in a string, at least one cyrillic character means wrong language, is this text in cyrillic
+Documentation: text_cyrillic
 
 A Cyrillic character in text is a marker that the string ended up in the wrong
 language: an English answer was requested, a Russian one came back, say. There

@@ -2,6 +2,7 @@
 Contact sheets: pick by eye what to take as a base.
 
 Search: contact sheets to pick a base by eye, grid of frames or crops, overview sheet of images
+Documentation: image_sheet
 
 Five times an evening the sheet was drawn by heredoc: a grid, number, time,
 name — and then also "the same face from twenty frames side by side". The

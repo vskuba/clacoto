@@ -1,9 +1,26 @@
-# Text: Cyrillic (text_cyrillic)
+# Text Cyrillic — does a string contain a Cyrillic character
+
+> One boolean question: whether a string has at least one Cyrillic character, without positions or parsing.
+
+Search: cyrillic in a string, is this text cyrillic, at least one cyrillic character, detect russian letters
 
 `clacoto_tools/text_/text_cyrillic.py` — one check: whether there is at least one Cyrillic
 character in a string. The answer is `True`/`False`, without positions or other parsing.
 
-## Why there are two Cyrillic tools here
+## 1. Purpose
+
+Answer whether a string contains at least one Cyrillic character.
+
+## 2. Commands
+
+Call the functions from Python.
+
+## 3. How it works
+
+`clacoto_tools/text_/text_cyrillic.py` — one check: whether there is at least one Cyrillic
+character in a string. The answer is `True`/`False`, without positions or other parsing.
+
+### 3.1 Why there are two Cyrillic tools here
 
 There are two tools with this word, and confusing them is expensive — they look at different things:
 
@@ -12,7 +29,7 @@ There are two tools with this word, and confusing them is expensive — they loo
 | `src/clacoto/code_/code_cyrillic.py` | Cyrillic in code **names** | in code, Russian comments and strings are the norm, a text search over them drowns; only `ast` sees names |
 | `clacoto_tools/text_/text_cyrillic.py` | Cyrillic in an **arbitrary string** | names are not needed at all: the very fact of a foreign alphabet in text matters |
 
-## How it is arranged
+### 3.2 How it is arranged
 
 One precompiled regex over the whole `U+0400`–`U+04FF` block, a `.search()`
 find. This is the single node where you can stub your toe, and people already
@@ -22,7 +39,7 @@ block at once covers Russian, Ukrainian, Belarusian and Serbian, both
 layouts and `ё`; the supplement `U+0500`–`U+052F` (historical Komi and
 Khanty-Mansi) is not taken — they do not happen in output and correspondence.
 
-## An alphabet mark is not a language
+### 3.3 An alphabet mark is not a language
 
 A Cyrillic character answers the question "is this not Latin", not "is this Russian": the block
 is written both Ukrainian and Kazakh, and an English text can happen to hold a quote
@@ -30,8 +47,16 @@ is written both Ukrainian and Kazakh, and an English text can happen to hold a q
 used exactly so, to reject a string that ran away from the required language; the final
 verdict belongs to whoever calls it.
 
-## Where to call it
+### 3.4 Where to call it
 
 At a border where a model's or a foreign service's output is obliged to be in the given language:
 a string arrived — checked — not fit, we send it back. Inside your own
 code, where text is originally written in Russian, a check has nothing to do.
+
+## 4. Known problems
+
+1. **`[а-яА-Я]` misses `ё`/`Ё` and Ukrainian `є`, `і`, `ї`, `ґ`.** The whole `U+0400`–`U+04FF`
+   block covers them.
+2. **An alphabet mark is not a language.** A Cyrillic quote in English text is still Cyrillic;
+   the caller decides what that means.
+3. **The supplement `U+0500`–`U+052F` is not checked**; it does not occur in ordinary output.

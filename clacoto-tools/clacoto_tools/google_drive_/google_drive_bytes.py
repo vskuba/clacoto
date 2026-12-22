@@ -1,6 +1,7 @@
 """Bytes of a Google Drive file: a downscaled thumbnail or the original.
 
 Search: bytes of a google drive file, thumbnail or original of a drive file, downloading content from drive
+Documentation: google_drive
 
 Separate from the door and the walk, because here is the only place where content,
 not metadata, leaves Drive — and the only one where the price matters.

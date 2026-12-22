@@ -1,6 +1,7 @@
 """EIP-712 typed data: domainSeparator, structHash, digest — without eth_account.
 
 Search: eip 712 typed data digest, domain separator and struct hash by hand, what digest does the escrow api expect
+Documentation: evm_signing
 
 Foreign escrow APIs accept a signature over an EIP-712 digest, and the typed
 structures had to be assembled by hand every time. Here is the canon: typeHash =

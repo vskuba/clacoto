@@ -1,6 +1,7 @@
 """The agent's short memory: the latest replies of a dialog, kept in a local sqlite file.
 
 Search: append a reply to short memory, the agent last replies for a prompt, short memory of a user in order
+Documentation: ai_llm
 
 A process-wide sqlite connection (`check_same_thread=False`) opens at import under
 `DATA_DIR`/`SQLITE3_DIR`; writing and reading create the `messages` table on their own.

@@ -1,6 +1,7 @@
 """Substitute model: route tests without a single request to a live machine.
 
 Search: fake model for route tests, llm substitute without live requests, stub the provider in tests
+Documentation: ai_provider
 
 ## ⚠⚠ Why
 

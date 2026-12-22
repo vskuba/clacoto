@@ -1,6 +1,7 @@
 """Client of a separate LLM reranking service (llama.cpp `--reranking`).
 
 Search: llm reranker client over llama cpp, rerank candidates with a cross encoder, separate reranking service
+Documentation: ai_llm
 
 The reranker is a lightweight standalone service (`/v1/rerank` in llama.cpp, a model like
 Qwen3-Reranker-0.6B): it receives a query and a list of candidate texts, answers

@@ -1,6 +1,7 @@
 """x402: a paid 402 challenge on FastAPI routes — selling data to agents.
 
 Search: sell data to agents with a paid 402 challenge, x402 on fastapi routes, payment-required header payload
+Documentation: x402_serve
 
 Put a paid layer over an already assembled app: unpaid — 402 with a
 `payment-required` header and a requirement payload; paid — the handler. The

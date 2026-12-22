@@ -1,6 +1,7 @@
 """Whether the trainer on the farm is intact: patches and base in place — one command.
 
 Search: ai-toolkit patch verdict, is the trainer patched and what dropped off, check the lora toolkit before training
+Documentation: comfyui_trainer
 
 ai-toolkit sits in the container not under git: the image rebuilds and quietly
 loses the encoders patch (transformers 5.5 swallows subfolder in from_pretrained

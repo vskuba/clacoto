@@ -5,7 +5,21 @@
 > per-page PNG previews, and a contact sheet, and between them two layout checks that
 > are not measured by eye: empty pages and figures taller than the page body.
 
-## 1. The work order
+Search: pdf report from a folder of artifacts, print html and markdown to one pdf, pdf page previews and contact sheet, check a report layout
+
+## 1. Purpose
+
+Build a PDF report from a folder of artifacts, with previews and layout checks.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.pdf_.pdf_report check
+```
+
+## 3. How it works
+
+### 3.1 The work order
 
 `pdf_report_build(src, out, landscape=True)` — one line: the source is assembled into
 a printable HTML next to itself (the figure points to `png/…` relative to the source —
@@ -15,7 +29,7 @@ the printing goes over the same `file://`), printed by `pdf_print_html`, laid ou
 and the source tree. Printing is substituted by `print_fn` — the tests live without
 chrome.
 
-## 2. Two pitfalls, named by number
+### 3.2 Two pitfalls, named by number
 
 - **a figure taller than the body**: in A4 landscape with an 11 mm margin the body is
   ~132 mm; the author's `img {max-height:172mm}` from a portrait template does not let
@@ -39,7 +53,7 @@ chrome.
 The check is also called alone, on a finished PDF: `python3 -m clacoto_tools.pdf_.pdf_report check
 report.pdf`.
 
-## 3. Pitfalls
+## 4. Known problems
 
 - ⚠ Printing lives in chrome and does not tolerate silence: `print_fn` in the tests
   draws pages as pypdf streams — but the streams must go as indirect objects

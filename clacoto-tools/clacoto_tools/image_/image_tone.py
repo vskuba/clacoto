@@ -2,6 +2,7 @@
 Per-row hue of a frame: a per-channel profile and the "band" verdict.
 
 Search: per row hue of a frame, channel profile and band verdict, measure tone rows of an image
+Documentation: image_tone
 
 It answers the question no window measure asks: "does the tone drift across
 the frame smoothly or as a step". The eye sees a yellow band on a light

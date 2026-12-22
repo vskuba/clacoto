@@ -3,6 +3,7 @@ Scroll frames and animation: shift, canvas stitching, "does the frame move",
 montage of crops for visual check.
 
 Search: scroll frames and animation, shift stitch drift and montage, work with a series of screenshots
+Documentation: image_frames
 
 Answers the questions one works with when handling series of shots of one
 screen: "by how many rows did the content move between frames"

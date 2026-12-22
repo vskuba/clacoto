@@ -1,6 +1,7 @@
 """How distinguishable a frame is from the original: perceptual hashes and landmark points.
 
 Search: how distinguishable a frame is from the original, perceptual hashes and landmark points, uniqueness of an edited frame
+Documentation: image_unique
 
 Why: after a face swap the frame is a derivative of someone else's photo, and
 "will they recognize the original in it" is not settled by eye. The processing

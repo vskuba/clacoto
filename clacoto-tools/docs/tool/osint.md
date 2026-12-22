@@ -1,4 +1,4 @@
-# OSINT traces: the CT log, the answer's flavor, the archive, keys, storefronts, twins, Wikipedia
+# OSINT traces — CT log, answer flavor, archive, keys, storefronts, twins, Wikipedia
 
 > Recon of someone else's infrastructure without keys: which names ever showed up
 > at the roots (CT), which of them are alive and at what craft (the answer's
@@ -7,7 +7,22 @@
 > list are one template under different signs (twins) and who stands behind a name
 > (Wikipedia). All in a batch, with pauses: the free unlimited APIs ban silently.
 
-## How
+Search: certificate transparency names for a domain, what a dead site showed, api keys in page scripts, shop assortment via sitemap, find twin sites, wikipedia brand witness
+
+## 1. Purpose
+
+Collect OSINT traces: CT names, response flavor, archive, service keys, storefronts, twins and Wikipedia.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_ct roots.txt          # TSV root→name
+PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_flavor names.txt      # TSV name→class
+```
+
+## 3. How it works
+
+### 3.1 How
 
 ```python
 from osint_.osint_ct import osint_ct_names
@@ -38,7 +53,7 @@ PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_twin sites.txt         # laye
 PYTHONPATH=. python3 -m clacoto_tools.osint_.osint_wiki it "Ariete_(azienda)"   # the wiki extract; --full
 ```
 
-## Keys and counters from the page (`osint_keys`)
+### 3.2 Keys and counters from the page (`osint_keys`)
 
 A storefront is almost never self-standing: it has a card key, an analytics pixel, a
 tag container, a payment merchant. This is a registry of foreign identifiers, and by
@@ -59,7 +74,7 @@ wayforpay…); the merchant and card key are the signature of whoever takes the 
 published only by the owner's decision; the tool finds them and puts them into
 `keys`, the human decides what to show outward.
 
-## The storefront map without keys (`osint_shop`)
+### 3.3 The storefront map without keys (`osint_shop`)
 
 `/products.json` at Shopify is closed, but the sitemap is open: from there the
 product count, titles, and collection. The platform — by markers in the markup
@@ -75,7 +90,7 @@ osint_shop_models(m['titles'])              # frequent article numbers: 14960-�
 The homonym guess: "Ariete" at the farm is goggles, not De'Longhi coffee makers; the
 storefront map tells them apart by the titles, not by the domain name.
 
-## Twins: which sites from the list are one hand (`osint_twin`)
+### 3.4 Twins: which sites from the list are one hand (`osint_twin`)
 
 A farm hides behind different domains, but the template is one: robots.txt, favicon,
 the 404 page, and the footer signature match byte for byte, and the hosting is one /24.
@@ -97,7 +112,7 @@ g['clusters']    # [{'members': […], 'via': {'net': '198.51.100.0/24', …}}]
 lives in the bundle and is not in the bare HTML — without `deep` the `footer` layer
 stays silent for such sites, not "clean".
 
-## Wikipedia as a reference about a name (`osint_wiki`)
+### 3.5 Wikipedia as a reference about a name (`osint_wiki`)
 
 "What brand is this Ariete?" — a bare wiki `fetch` gives 403, REST/action API with a
 contact UA — 200.
@@ -113,7 +128,7 @@ osint_wiki_text('ru', 'Ариете', intro=False)   # the full intro (or the wh
 out to be the article about the parent company — read the `title` in the response,
 not the one you asked for.
 
-## Pitfalls
+## 4. Known problems
 
 1. **crt.sh bans silently** — the answer comes as an HTML error or empty JSON after N
    requests; the module presses exponential backoff, but the roots are still worth

@@ -3,6 +3,7 @@ Persona lora via training on the farm: trainer config from parameters → run on
 the farm → lora pulled into the project.
 
 Search: lora training run on the farm, is the trainer alive and what step is it on, lora training progress in steps and time
+Documentation: comfyui_trainer
 
 The driver knows nothing about girls: it gets a frames folder on the farm
 (next to the frames — .txt sidecars with the persona's name), the path to the

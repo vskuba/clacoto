@@ -1,6 +1,7 @@
 """The video memory right now: how much is taken, how much is free, by whom it is taken.
 
 Search: video memory right now, will the model fit into vram, who took the gpu memory, nvidia-smi for an agent
+Documentation: gpu_vram
 
 The question «will the model fit» and the question «who ate all the memory» — are one probe,
 and until now it was written by hand every time: `nvidia-smi`, eyes on the table.

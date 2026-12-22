@@ -2,6 +2,7 @@
 A one-off round of searching for similar figures: sources → Instagram → a candidate rank.
 
 Search: search for similar figures, find frames whose figure resembles the source, one round of body search
+Documentation: image_body
 
 No corpus: the passport of the source is computed once, each source hands out
 posts (web_insta), posts are downloaded into a catalog, each candidate frame

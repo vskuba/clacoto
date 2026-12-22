@@ -1,6 +1,7 @@
 """A Ukrainian first and last name — the way people write them in orders.
 
 Search: plausible ukrainian first and last name, generate a name agreeing in gender, order needs a real looking name
+Documentation: person_ua
 
 Lists gathered from other people's sources (Telegram, dumps, parsing) are half-filled
 with names: there are nicknames (`A.V.PRTT`), initials (`S·Z`), foreign alphabets and

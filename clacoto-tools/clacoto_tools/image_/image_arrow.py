@@ -2,6 +2,7 @@
 Arrows with captions on a screenshot: a border around the important spot and an arrow to it.
 
 Search: arrows with captions on a screenshot, ring the important spot and point at it, annotate a screenshot
+Documentation: image_arrow
 
 Born on the task "show in the ticket where the thing is on the screenshot": a
 cascade row, a transaction status, a payout number. A border without an arrow

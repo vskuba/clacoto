@@ -1,6 +1,7 @@
 """The AI framework base: prepare an agent over a provider's model, run it, handle its result.
 
 Search: ai framework base, abstract ai framework engine run, agent rate limit error,
+Documentation: ai_framework
 framework result text message history
 
 `AbstractAiFramework` is the contract a concrete framework implements (engine_prepare,

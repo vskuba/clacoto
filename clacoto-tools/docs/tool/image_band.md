@@ -1,11 +1,25 @@
-# Band locators: where the needed color is in a long frame
+# Band locators — where the needed color is in a long frame
 
 > A page frame three screens tall is searched by eye blindly; a colored
 > patch (a table header, a divider band) is a ready anchor. A width scan at
 > a step finds all rows of this color and glues them into bands — cropping a
 > band replaces ten minutes of fussing with crop.
 
-## How
+Search: find a color band in a tall frame, locator band in a screenshot, crop a color band, rows of a wanted color
+
+## 1. Purpose
+
+Find the rows of a needed color in a long frame and glue them into bands.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.image_.image_band frame.png f0ead8 --tol 8,8,12 --out /tmp/t8
+```
+
+## 3. How it works
+
+### 3.1 How
 
 ```python
 from image_.image_band import image_band_find, image_band_crop
@@ -23,7 +37,7 @@ break the band), `pad` — the margin above/below so the block's border lands in
 PYTHONPATH=. python3 -m clacoto_tools.image_.image_band frame.png f0ead8 --tol 8,8,12 --out /tmp/t8
 ```
 
-## Rakes
+## 4. Known problems
 
 1. **A band is a color, not a meaning**: the same patch at someone else's block returns
    an extra pair of coordinates; a band's purpose is confirmed by viewing the crop.

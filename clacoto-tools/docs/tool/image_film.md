@@ -1,5 +1,9 @@
 # image_film — a film from frames: what changed and a GIF in order
 
+> A film keeps only the frames that changed: the same test filters idle screenshots, a GIF shows the rest in order.
+
+Search: make a gif from screenshots, compare frames perceptually, filter unchanged frames, film from a browser scenario
+
 A scenario in a browser makes dozens of steps, and half of them change nothing on screen
 — pauses, reads, computations. A shot after each gives a reel where
 identical frames run in batches: watching it is useless, storing is expensive.
@@ -16,7 +20,31 @@ image_film_gif(film, 'run.gif', ms=900)
 A live measurement: a checkout scenario — **39 steps, 12 frames** in the film.
 The other 27 changed nothing.
 
-## ⚠⚠ The comparison is perceptual, not byte-wise
+## 1. Purpose
+
+Keep only changed frames and turn them into an ordered GIF.
+
+## 2. Commands
+
+```python
+from image_.image_film import image_film_same, image_film_gif
+```
+
+## 3. How it works
+
+A scenario in a browser makes dozens of steps, and half of them change nothing on screen
+— pauses, reads, computations. A shot after each gives a reel where
+identical frames run in batches: watching it is useless, storing is expensive.
+```python
+from image_.image_film import image_film_same, image_film_gif
+if not image_film_same(previous, shot):      # something changed
+    film.append(shot)
+image_film_gif(film, 'run.gif', ms=900)
+```
+A live measurement: a checkout scenario — **39 steps, 12 frames** in the film.
+The other 27 changed nothing.
+
+### 3.1 ⚠⚠ The comparison is perceptual, not byte-wise
 
 Two shots of a motionless page are **not equal by bytes**: JPEG is reassembled
 each time, and into the frame get a blinking cursor, a loaded-later font, an
@@ -31,13 +59,13 @@ noise, but catches any repaint — an appeared block, a filled field, an expande
 trembling, a large value would eat real changes like one filled
 line.
 
-## ⚠⚠ Pillow, not OpenCV
+### 3.2 ⚠⚠ Pillow, not OpenCV
 
 `image_unique` counts the same hashes more precisely and in three ways, but drags `cv2` —
 tens of megabytes into the image for one question "are two frames equal". Here
 Pillow suffices, which is in the layer anyway.
 
-## The film's size
+### 3.3 The film's size
 
 | What | Value | Why |
 |-----|----------|--------|
@@ -47,7 +75,7 @@ Pillow suffices, which is in the layer anyway.
 | a frame holds | 900 ms | this is analysis, not cinema: each frame is read |
 | the last frame | 2500 ms | it holds the outcome, and the film must not run off to the start |
 
-### ⚠⚠ The height is not cut — it is leveled
+### 3.3.1 ⚠⚠ The height is not cut — it is leveled
 
 Cropping by height twice seemed reasonable ("a full page in three screens is unreadable")
 and twice turned out wrong: the film is watched **to figure the work
@@ -70,7 +98,7 @@ frames are brought to a common canvas:
 ⚠ The palette is computed AFTER leveling. Otherwise the frames have different color sets, and
 Pillow applies the first frame's palette to the film — the rest drift.
 
-## The splash and the step number
+### 3.4 The splash and the step number
 
 A looped GIF reads wrongly: the frames run in a circle, and a person almost always
 lands in the middle — sees a filled form, takes it for the start of the work, and takes
@@ -116,7 +144,7 @@ diverge by one.
 is written in Latin, the band is not drawn at all: a row of empty rectangles
 looks like a breakage, not a caption.
 
-## Rakes
+## 4. Known problems
 
 1. **Byte comparison** — every frame "changed", the film is useless
 2. **The frames' original size** — the GIF opens neither in a carousel nor in an email

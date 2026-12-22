@@ -5,6 +5,8 @@
 > thousand points at that price — a month of work. The dump answers a different question —
 > "all of a country's addresses at once" — and is paid for once.
 
+Search: addresses from an osm dump, geofabrik country dump to address list, parse osm dump streaming, all addresses of a country
+
 | Step | Price (Ukraine) |
 |-----|----------------|
 | download `europe/ukraine` | 880 MB, **2 minutes** |
@@ -19,7 +21,31 @@ for row in geo_osm_dump_addresses(path, ('live', 'point')):
     ...  # {'street', 'house', 'city', 'postcode', 'lat', 'lon', 'kind'}
 ```
 
-## ⚠⚠ The address kind matters more than it seems
+## 1. Purpose
+
+Answer address queries for a whole country from an OpenStreetMap dump instead of Overpass.
+
+## 2. Commands
+
+```python
+from geo_.geo_osm_dump import geo_osm_dump_fetch, geo_osm_dump_addresses
+```
+
+## 3. How it works
+
+| Step | Price (Ukraine) |
+|-----|----------------|
+| download `europe/ukraine` | 880 MB, **2 minutes** |
+| parse | **34 seconds**, 1,234,950 addresses |
+| of those order-worthy | 749,534 (`live` + `point`) |
+```python
+from geo_.geo_osm_dump import geo_osm_dump_fetch, geo_osm_dump_addresses
+path = await geo_osm_dump_fetch('europe/ukraine')
+for row in geo_osm_dump_addresses(path, ('live', 'point')):
+    ...  # {'street', 'house', 'city', 'postcode', 'lat', 'lon', 'kind'}
+```
+
+### 3.1 ⚠⚠ The address kind matters more than it seems
 
 The dump holds three different things with the same `addr:housenumber`:
 
@@ -32,12 +58,12 @@ The dump holds three different things with the same `addr:housenumber`:
 The split is made here because by tags it is visible, while by a finished line
 "вул. Шкільна, 7" — no longer. Mixing kinds, one day you will send a parcel to a school.
 
-## ⚠ The street — by the same rule as Overpass's
+### 3.2 ⚠ The street — by the same rule as Overpass's
 
 `geo_osm_address_street`: «Теремська вулиця» → «вул. Теремська». Two sources
 must give identical lines, otherwise the same house lands in the database twice.
 
-## ⚠⚠ Parsing is streaming, memory does not grow
+### 3.3 ⚠⚠ Parsing is streaming, memory does not grow
 
 `FileProcessor` reads the file as a stream, and the function is a generator: the whole country
 is never in memory. You can collect it into a list, but that is millions
@@ -49,13 +75,13 @@ and there is nothing to compute the center with. It is paid for with memory for 
 ⚠ The way's center — the **average over nodes**, not the first node: of a long house
 the first corner sits fifty meters off the middle.
 
-## ⚠⚠ `osmium` needs a system expat
+### 3.4 ⚠⚠ `osmium` needs a system expat
 
 The wheel (1.8 MB) is built in advance but links against `libexpat.so.1`. In
 `python:3.11-slim` there is none, and the import falls — **in the container only**, because
 on a development machine expat is always installed. `libexpat1` goes into the image.
 
-## ⚠ Freshness
+### 3.5 ⚠ Freshness
 
 Geofabrik updates the dumps daily. `geo_osm_dump_fetch` re-downloads
 only if the local file is older than `fresh_days` (a week by default):
@@ -65,7 +91,7 @@ re-downloading 880 MB for a daily difference in addresses — someone else's tra
 would otherwise leave a remnant that looks finished and parses with an error
 in the middle of the country.
 
-## Rakes
+## 4. Known problems
 
 1. **No `libexpat1` in the image** — `ImportError` on importing osmium, and only
    in the container

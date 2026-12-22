@@ -1,6 +1,7 @@
 """Round: do the thing once every N seconds while the shift runs.
 
 Search: do the thing once every N seconds, round loop until the shift ends, sleep until the boundary and work
+Documentation: round
 
 A round is "wake up every N seconds and do the work until the shift ends".
 Written by hand, it is always the same four lines: sleep measured down to the end

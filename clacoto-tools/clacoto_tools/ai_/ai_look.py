@@ -2,6 +2,7 @@
 Frame measurements for a self-confident patch: skin, hair, light, sharpness, extras.
 
 Search: frame measurements for a confident patch, skin hair light sharpness of the photo, pull the patch to the original look
+Documentation: ai_face
 
 The face was stretched — complaints about the frame are accepted by numbers, not eyes: skin not
 the same, hair not the colour, shoulder cut, face soapy. To fix it ourselves,

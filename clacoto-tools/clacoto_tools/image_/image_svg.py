@@ -2,6 +2,7 @@
 SVG to a PNG of an exact size: rasterizing with ImageMagick plus supersampling.
 
 Search: svg to png of exact size, rasterize with supersampling, render an svg to a transparent png
+Documentation: image_svg
 
 SVG rasterizers are fussy not about sameness of the result but about details:
 some draw glyph counters — the holes of letters B, R, A — to the wrong side of

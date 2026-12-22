@@ -1,6 +1,7 @@
 """An image as a `data:` string — both ways, in one place for the whole layer.
 
 Search: image as a data string both ways, bytes to data uri and back, embed an image as a data url
+Documentation: image_uri
 
 The browser container hands frames out as `data:image/jpeg;base64,…` strings:
 bytes cannot go over HTTP yet an image must be returned. Everyone working with

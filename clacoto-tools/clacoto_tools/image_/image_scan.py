@@ -3,6 +3,7 @@ Linear measures of a frame: solid-tone runs along a cut, text rows with a pitch,
 glyph bounds in a window, a batch of control points, and a clone-vs-original check.
 
 Search: linear measures of a frame, tone runs text rows glyph bounds, scan a frame for structure
+Documentation: image_scan
 
 "Where is the boundary" tools for comparing markup against a shot. Along a
 single vertical/horizontal of the frame: where the white panel starts and ends

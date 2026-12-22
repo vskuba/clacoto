@@ -4,7 +4,22 @@
 > The reason is not in the face but in the texture: the generator gives a sterile pixel, and next to it
 > lies real skin with sensor noise, JPEG traces and pores.
 
-## 1. What is measured
+Search: grain and focus of a patch, why a patch looks painted, match texture to real skin, measure noise and sharpness
+
+## 1. Purpose
+
+Measure grain and focus so a generated patch stops looking painted.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.image_.image_grain measure frame.jpg --box 347,229,499,435
+PYTHONPATH=. python3 -m clacoto_tools.image_.image_grain match patch.png --out done.png \
+```
+
+## 3. How it works
+
+### 3.1 What is measured
 
 | Call | Returns |
 |-------|--------|
@@ -22,7 +37,7 @@ PYTHONPATH=. python3 -m clacoto_tools.image_.image_grain match patch.png --out d
     --ref frame.jpg --ref-box 270,226,338,277
 ```
 
-## 1.1. ⚠⚠ Comparing measurements from frames of different resolution without `scale_to` is FORBIDDEN
+### 3.2 ⚠⚠ Comparing measurements from frames of different resolution without `scale_to` is FORBIDDEN
 
 Both `sigma` and `sharp` count frequency **in pixels**. The same skin on
 a large frame is stretched over more pixels and lands in another frequency band —
@@ -48,14 +63,14 @@ what scale it measured — otherwise the number cannot be checked by eye. Check 
 `image_hotspot_overlay(path, rects=[], boxes=[got['box']])`. The skin-measurement window
 once stood for half a year not on a cheek but on an eye, and was caught only by drawing.
 
-## 2. Grain is taken from the frame, not synthesized
+### 3.3 Grain is taken from the frame, not synthesized
 
 The residue of real skin after a light blur carries the spectrum of this camera and this
 compression. White noise lays down as even sand and reads just as fake as
 smoothness does — it remains only as a fallback (`added: 'гаусс'`) when no skin nearby
 was found, and the verdict tells about it.
 
-## Rakes (all — measurements of 2026-09-15 on frame 3095684)
+## 4. Known problems
 
 1. **A tile by repetition gives a line.** The reference window is 68 px, the patch 152 px — at
    the joint there is a break, and it lay across the face as an even vertical line exactly at x=68.

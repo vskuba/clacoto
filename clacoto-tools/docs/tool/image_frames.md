@@ -1,4 +1,4 @@
-# Scroll frames and animation: delta, canvas, "is the frame moving", montage
+# Scroll frames and animation — delta, canvas, drift, shift, montage
 
 > The shift between frames of one scroll is searched by high-pass profiles of rows
 > (`image_frames_delta`), the canvas is glued with a crossfade and a choice
@@ -11,7 +11,22 @@
 > `tool/adb_control.md`, a frame series with timestamps — `tool/adb_device.md`
 > (`adb_burst`).
 
-## 1. Scroll delta: high-pass, because the background is pinned to the screen
+Search: stitch scrolling screenshots, compare frames of a scroll, detect animation in frames, shift between frames, montage of crops
+
+## 1. Purpose
+
+Measure frame delta, stitch a canvas, detect drift and shift, and build a montage.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.image_.image_frames`. Driving the phone itself —
+python3 -m clacoto_tools.image_.image_frames delta shot1.png shot2.png
+```
+
+## 3. How it works
+
+### 3.1 Scroll delta: high-pass, because the background is pinned to the screen
 
 `image_frames_delta(a, b)` returns by how many rows frame `b`'s content
 moved relative to `a`. Compared are the brightness profiles of rows minus their
@@ -25,7 +40,7 @@ of profiles slides off onto the gradient.
   on a full-screen frame a full per-pixel sweep adds nothing,
   and costs hundreds of times more.
 
-## 2. Canvas: append the delta, disputed parts — from the later frame
+### 3.2 Canvas: append the delta, disputed parts — from the later frame
 
 `image_frames_stitch(paths, out, crop, start_row, blend, prefer_last)` —
 from a series of shots of one scroll into one canvas; from each frame a
@@ -46,7 +61,7 @@ of the next frame are appended.
   But only below `start_row`: rows above the sticking header in the later
   frame are the header itself, not content that moved away.
 
-## 3. Drift: whether the frame animates and where it drifts
+### 3.3 Drift: whether the frame animates and where it drifts
 
 `image_frames_drift(a, b, bands)` returns per band a **signed**
 mean channel displacement (b − a), the mean |Δ| and the maximum. This is not a verdict
@@ -62,7 +77,7 @@ magnitude: "the background goes blue, the card stands still".
 - **Set bands by the markup's meaning**, do not take the whole frame: the mean over
   the whole frame averages "the top lightens" and "the bottom blues" almost to zero.
 
-## 4. Shift: by how many pixels the band's content moved
+### 3.4 Shift: by how many pixels the band's content moved
 
 `image_frames_shift(a, b, band, search, dt)` — the shift of a band's content
 (a ticker, a carousel) by columns: `dx`/`dy` in pixels, correlation and, with
@@ -83,7 +98,7 @@ the correct 175 px), the profile's peak is sharp and does not lie (0.91–1.00).
   a mean 83.7 px/s; the very first pair "by eye" from a hung series lied threefold.
 - **Correlation < 0.7** — the shift did not fit into `--search` or it is an aliasing peak.
 
-## 5. Montage: ten crops with one glance
+### 3.5 Montage: ten crops with one glance
 
 `image_frames_grid(items, out, cols, scale, pad, labels, tile_width)` — tiles
 (a frame or its box) into one picture with a dark underlay between them: the seam between
@@ -104,7 +119,7 @@ compares the subject, not the resolution. Given together with `scale` — overri
 `tool/image_tooling.md`). In a thin container it may be absent — there Cyrillic
 turns into squares, while Latin will read.
 
-## 6. Cycle: within what period the frame returns to the first
+### 3.6 Cycle: within what period the frame returns to the first
 
 `image_frames_cycle(paths, interval=None, tol=2.0, rect=None)` — a series of frames
 shot at an equal step; the period — the first frame after the zero one whose mean over
@@ -126,7 +141,7 @@ mad from the compression noise of live screenshots. Hence two honest edge cases:
 spinner) — they spoil the mean and hide the background's actual return; the window is taken
 by a motionless zone of the content.
 
-## CLI
+### 3.7 CLI
 
 ```bash
 python3 -m clacoto_tools.image_.image_frames delta shot1.png shot2.png
@@ -141,3 +156,10 @@ python3 -m clacoto_tools.image_.image_frames grid doc.jpg@0,2077,1080,2400 doc2.
 python3 -m clacoto_tools.image_.image_frames cycle f0.png f1.png f2.png f3.png f4.png \
     --interval 3.57 --rect 0,420,1080,1620     # the cycle's period over a series, seconds
 ```
+
+## 4. Known problems
+
+1. **The comparison is perceptual, not byte-wise.** A re-encoded frame still reads as the same.
+2. **A pinned background hides scroll delta.** The high-pass is what separates the moving content.
+3. **A canvas appends the delta**, but disputed parts come from the later frame.
+4. **A cycle needs the first frame as the reference**; a later start gives another period.

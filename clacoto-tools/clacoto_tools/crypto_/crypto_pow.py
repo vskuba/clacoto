@@ -1,6 +1,7 @@
 """Proof-of-work over a string: find a nonce for a count of leading zero bits.
 
 Search: proof of work over a string, find a nonce for leading zero bits, sha256 did challenge nonce, hashcash difficulty check
+Documentation: crypto_primitives
 
 The canonical rule of DID-service challenges: "sha256(seed + nonce) has at
 least N leading zero bits". Counting goes over the hash's big-endian bits,

@@ -2,6 +2,7 @@
 Face finishing to details: crop → upscale → sharpen to the frame → back with a feather.
 
 Search: face finishing to details, upscale and sharpen the face patch, feather the face back into the frame
+Documentation: ai_face
 
 Generator pixels are softer than photo pixels: a face from the gene comes soapy, and the eye
 sees it before the counter does. The module raises details where the farm's boost run

@@ -7,7 +7,22 @@
 > in one line (`image_tone_row_delta`), and the glass's translucency is decided
 > by the contract `delta = a·(F − bg)` (`image_tone_glass_*`).
 
-## 1. Interface
+Search: per row tint of a frame, tone band verdict, measure channel profile rows, glass translucency delta
+
+## 1. Purpose
+
+Measure a frame's per-row tint and decide whether it forms a band.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.image_.image_tone band slide.webp --rect 120,1550,970,1616 --min-luma 90
+python3 -m clacoto_tools.image_.image_tone rows a.webp --rect 120,1620,970,1980   # profile for comparison
+```
+
+## 3. How it works
+
+### 3.1 Interface
 
 ```python
 image_tone_rows(path, rect=None, chan='g-b', min_luma=150, step=7)
@@ -43,7 +58,7 @@ python3 -m clacoto_tools.image_.image_tone glass --bg 190,190,190 --fill 0,0,0,1
 python3 -m clacoto_tools.image_.image_tone glass shot.png --y 942 --bg 60,84 --card 120,160 --fill 190,218,190,69  # verification
 ```
 
-## 3. The delta in one line and the glass contract
+### 3.2 The delta in one line and the glass contract
 
 The mean "card minus background" taken over **different rows** lies by 5–10
 units: the page's background is laid with a vertical gradient, and the windows fall on
@@ -72,7 +87,7 @@ small alpha, the larger the darkening — on the «Дії» pack the rim −29 c
 α=70, −21 at α=40 and −7.2 at α=12 (2 px), and the choice of α is also a compromise
 with the readability of the glyphs under it.
 
-## 2. A band is a step; drift is measured by the profile
+### 3.3 A band is a step; drift is measured by the profile
 
 `band` finds the maximum jump between neighboring rows and is silent on a
 slow drift — that is the intent: the wallpaper's gradient is normal. A yellow patch
@@ -82,7 +97,7 @@ one must measure the profile's **level** and compare the frames with each other:
 on one window at "before" and "after" (or at two slides of one pack) read
 row into row.
 
-## Rakes
+## 4. Known problems
 
 1. **A screenshot from a phone is darker than the same frame baked into webp** —
    comparing absolute RGB is pointless, one compares the channel difference

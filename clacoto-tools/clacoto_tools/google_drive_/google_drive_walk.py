@@ -1,6 +1,7 @@
 """Walking the Google Drive tree: the folder by name and everything under it.
 
 Search: walking the google drive tree, the folder by name and everything under it, list files of a shared drive folder
+Documentation: google_drive
 
 Separate from the door (`google_drive_.py`) because it answers a different question.
 The door knows "ask Drive"; the walk — "go deep and collect leaves with paths".

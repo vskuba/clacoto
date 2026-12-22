@@ -1,6 +1,7 @@
 """The agent-request dispatcher: deals queued framework requests into free LLM slots.
 
 Search: dispatcher loop for agent requests, parse the queue into agent slots, run the ai frameworks dispatcher
+Documentation: ai_framework
 
 Requests (`AiFrameworkModel`) wait in the `ai_framework_model` queue; the loop picks the
 engine by class name and gives each free slot an LLM not busy in neighbouring ones. An

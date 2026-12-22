@@ -1,6 +1,7 @@
 """The qdrant vector store: save documents, search them hybrid, remove them by id.
 
 Search: qdrant vector store save search, qdrant hybrid dense sparse search,
+Documentation: qdrant
 qdrant remove by id client singleton
 
 The qdrant client and the fastembed encoders stay out of module import — they answer as

@@ -1,6 +1,7 @@
 """secp256k1 key and signature without eth libraries: address, digest signing, recovery.
 
 Search: secp256k1 keys without eth libraries, wallet address and digest signing in pure python, eip 55 address from a private key
+Documentation: evm_signing
 
 Project wallets sometimes live in a venv with no crypto stack at all, and an
 EIP-712 digest for a foreign escrow API is needed today. Hence pure secp256k1:

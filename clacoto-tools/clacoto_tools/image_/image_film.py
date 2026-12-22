@@ -1,6 +1,7 @@
 """A film from frames: what changed between them and a GIF in order.
 
 Search: film from screenshots, GIF from frames, did the frame change, perceptual frame comparison.
+Documentation: image_film
 
 A browser scenario takes dozens of steps, and half of them change nothing on
 screen — pauses, reading, computing. A shot after each gives a tape where

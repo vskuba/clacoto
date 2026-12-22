@@ -148,7 +148,12 @@ Every package below is one directory under `clacoto_tools/`; tests live next to 
 | `tool/adb_hardware.md` | Mobile hardware — the iron is read from the device, not memorized |
 | `tool/adb_rec.md` | Phone video screen: `screenrecord` with an action in the middle of the recording and frame dissection |
 | `tool/adb_step.md` | Mobile steps — a step with a check instead of an action by feel |
+| `tool/ai_face.md` | Face in a frame — match, points, pattern, look measurements and local finishing |
+| `tool/ai_framework.md` | AI framework — one contract for engines, one dispatcher for their requests |
+| `tool/ai_llm.md` | LLM helpers — a test substitute, a reranker client and short agent memory |
 | `tool/ai_mask.md` | ai_mask — which part of the frame is ours and which must stay as-is |
+| `tool/ai_provider.md` | LLM providers — model name to a strategy, settings to a local server |
+| `tool/ai_think.md` | Model answer and enum grammar — cut the thinking tail, force one value |
 | `tool/ai_vision.md` | Vision LLM — local models that read images |
 | `tool/apk_inspect.md` | APK on the machine: what is inside, without touching the phone |
 | `tool/browser_apple_pay.md` | Apple Pay emulation — `clacoto_tools/browser/browser_apple_pay.py` |
@@ -161,13 +166,13 @@ Every package below is one directory under `clacoto_tools/`; tests live next to 
 | `tool/cli_argparse.md` | CLI argparse — a "did you mean" hint instead of argparse's dry refusals |
 | `tool/cloudflare.md` | Cloudflare — the Turnstile widget on a live page |
 | `tool/comfyui_gen.md` | comfyui_gen — a batch of a person's frames through the ComfyUI API |
-| `tool/comfyui_trainer.md` | Training and generation on the ComfyUI farm: monolith base, trainer patches, idempotent start |
+| `tool/comfyui_trainer.md` | Training on the ComfyUI farm — monolith base, trainer patches, idempotent start |
 | `tool/crypto_primitives.md` | crypto_ — primitives outside chains: Ed25519, proof-of-work |
 | `tool/data_mask.md` | data_mask — secrets out of the dump before the dump goes outside |
 | `tool/dictionary_spell_check_ru.md` | Dictionary Spell Check RU — typos in prose via the system dictionary |
 | `tool/docx.md` | .docx without libraries — zip, XML and printed pages |
 | `tool/email_address.md` | Email address — a mail address from a name, the way people create them |
-| `tool/evm_signing.md` | EVM signing without eth-libraries (`evm_keys`, `evm_typed`, `evm_eip3009`) |
+| `tool/evm_signing.md` | EVM signing without eth-libraries — keys, typed data, EIP-3009 |
 | `tool/file_check.md` | Is the file intact: stub, stub-length, head swap |
 | `tool/file_snap.md` | A "key→value" table snapshot and a diff against the previous visit |
 | `tool/file_walk.md` | File Walk — walking the tree without service branches |
@@ -176,7 +181,7 @@ Every package below is one directory under `clacoto_tools/`; tests live next to 
 | `tool/geo_osm_dump.md` | geo_osm_dump — a whole country's addresses from an OpenStreetMap dump |
 | `tool/git_conflict.md` | Git Conflict — the mechanical kinds of a merge conflict, resolved; the rest reported |
 | `tool/github_pages.md` | A public HTML page on GitHub Pages |
-| `tool/google_drive.md` | Reading Google Drive: service account, tree, previews |
+| `tool/google_drive.md` | Google Drive — service account, tree, previews |
 | `tool/gpu_vram.md` | GPU — video memory: how much, free or not, held by whom |
 | `tool/http_card.md` | http_card — a "request → response" card as an image, with marks by JSON path |
 | `tool/http_graphql_drift.md` | http_graphql_drift — drift of GraphQL operations from JS against the schema, offline |
@@ -184,22 +189,27 @@ Every package below is one directory under `clacoto_tools/`; tests live next to 
 | `tool/http_hops.md` | Redirect chains in batches: the build's canonical seam is visible as a matrix |
 | `tool/http_probe.md` | Recon of a foreign API (`http_rest`, `http_watch`, `mcp_client`) |
 | `tool/http_proxy.md` | HTTP proxy — going outside and checking that it really hides |
-| `tool/image_band.md` | Band locators: where the needed color is in a long frame |
-| `tool/image_body.md` | The figure's passport (clacoto_tools/image_/body_/) — categorical fields instead of pixels |
+| `tool/i18n.md` | Transliteration and multilingual values — KMU 55 for documents, a stable table for identifiers |
+| `tool/image_arrow.md` | Screenshot annotation — arrows with captions and hotspots with markup |
+| `tool/image_band.md` | Band locators — where the needed color is in a long frame |
+| `tool/image_body.md` | The figure's passport — categorical fields instead of pixels |
 | `tool/image_film.md` | image_film — a film from frames: what changed and a GIF in order |
-| `tool/image_fix.md` | Editing screenshot frames: erasing baked-in text, two-dimensional clearing with glass, filling a window, blurring PII windows, a stroke into alpha |
+| `tool/image_fix.md` | Editing screenshot frames — erase text, glass inpaint, fill, blur, stroke alpha |
 | `tool/image_font_pick.md` | image_font_pick — the font you can write this exact text with |
-| `tool/image_frames.md` | Scroll frames and animation: delta, canvas, "is the frame moving", montage |
+| `tool/image_frames.md` | Scroll frames and animation — delta, canvas, drift, shift, montage |
 | `tool/image_glass.md` | Image Glass — a glass tile: transparent webp with a translucent plate |
 | `tool/image_grain.md` | image_grain — grain and focus: why the patch looks "painted" |
-| `tool/image_layout.md` | Frame geometry: where the background is, where the content's border is, where the dots are, the cutout of a rounded rectangle |
+| `tool/image_layout.md` | Frame geometry — background field, content border, dots, rounded cutout |
+| `tool/image_manifest.md` | Image batch manifest — where a created frame came from |
 | `tool/image_pair.md` | Image Pair — comparing a frame pair row by row and splicing a band in |
+| `tool/image_probe.md` | Frame probe — zone medians, outside diff and patch seam in numbers |
 | `tool/image_sbi.md` | image_sbi — searching by photo without accounts |
-| `tool/image_scan.md` | Scanning a screenshot: background bands, text rows, glyph extent |
-| `tool/image_svg.md` | SVG into raster of an exact size: supersampling instead of "however it turns out" |
+| `tool/image_scan.md` | Scanning a screenshot — background bands, text rows, glyph extent |
+| `tool/image_sheet.md` | Contact sheets — pick a base by eye from many frames or crops |
+| `tool/image_svg.md` | SVG into raster of an exact size — supersampling instead of luck |
 | `tool/image_tone.md` | Image Tone — the frame's per-row tint: profile and the "band" verdict |
-| `tool/image_tooling.md` | Picture tone: what to measure background brightness with and what to level a pack by a reference |
-| `tool/image_unique.md` | Frame uniqueness: perceptual hashes and feature points |
+| `tool/image_tooling.md` | Picture tone — measure background brightness and level a pack by a reference |
+| `tool/image_unique.md` | Frame uniqueness — perceptual hashes and feature points |
 | `tool/image_uri.md` | image_uri — a picture as a `data:` string, there and back |
 | `tool/insta.md` | insta_ — an Instagram profile as an object of travel |
 | `tool/jira_confluence_api.md` | Atlassian Cloud — Jira and Confluence from the terminal |
@@ -208,6 +218,8 @@ Every package below is one directory under `clacoto_tools/`; tests live next to 
 | `tool/js_mask.md` | JS mask — suite text without strings, comments and regexes, positions intact |
 | `tool/js_spec_ids.md` | A map of test-case ids in JS specs: duplicates, Cyrillic, levels |
 | `tool/js_test_skip.md` | Test skip lint — who is hidden in mocha/wdio, who turned it off with a condition, and what justifies it |
+| `tool/json_out.md` | JSON out to a human — Cyrillic as letters, dates by path |
+| `tool/mcp_client.md` | MCP HTTP client — handshake, tools list and tools call without a library |
 | `tool/mysql_remote.md` | Mysql remote — a one-off query to the production database |
 | `tool/mysql_repository.md` | Mysql repository — base class to find one or many table rows by criteria |
 | `tool/mysql_sync.md` | Db sync — database comparison, migration rehearsal, SQL building |
@@ -219,13 +231,14 @@ Every package below is one directory under `clacoto_tools/`; tests live next to 
 | `tool/net_who.md` | net_who — who hosts: DNS records, authoritative answer, IP owner, and dates |
 | `tool/net_wireguard.md` | WireGuard for a single process — `clacoto_tools/net_/net_wireguard.py` |
 | `tool/opensearch.md` | OpenSearch logs — the CLI output contract: an empty agg and the env in watch |
-| `tool/osint.md` | OSINT traces: the CT log, the answer's flavor, the archive, keys, storefronts, twins, Wikipedia |
+| `tool/osint.md` | OSINT traces — CT log, answer flavor, archive, keys, storefronts, twins, Wikipedia |
 | `tool/page_slice.md` | Page slice — a list page in one answer |
 | `tool/pdf_report.md` | pdf_report — a PDF report from a folder with artifacts: printing, previews, checks |
 | `tool/pdf_tooling.md` | PDF — what to look with, what to check by, what to print with |
 | `tool/person_ua.md` | Person UA — a Ukrainian first name and surname, the way they are written in orders |
 | `tool/proc_mem.md` | The machine's memory — from `/proc` without parsing the columns of `free` |
-| `tool/round.md` | Rounds and visits — `clacoto_tools/round_/`: do once in N seconds while the shift runs |
+| `tool/qdrant.md` | Qdrant store — save documents, search hybrid, remove by metadata |
+| `tool/round.md` | Rounds and visits — do once in N seconds while the shift runs |
 | `tool/setting_state.md` | JSON state over `setting_`: defaults poured in, `dynamic=1` remembers |
 | `tool/socketio.md` | socket.io 2 without a browser: the site's chat by text frames |
 | `tool/sql_align.md` | Reconciling column lists in code (sql_align) |
@@ -237,12 +250,15 @@ Every package below is one directory under `clacoto_tools/`; tests live next to 
 | `tool/telegram_stars.md` | Telegram Stars: payment in a bot with stars |
 | `tool/tests_panel.md` | The panel suite's harness (`clacoto_tools/tests_/`) |
 | `tool/tests_sandbox.md` | The test sandbox — a pytest run lands in an OS sandbox, the real home is read-only |
-| `tool/text_charset.md` | The project's alphabet (text_charset) |
-| `tool/text_cyrillic.md` | Text: Cyrillic (text_cyrillic) |
+| `tool/text_charset.md` | Project alphabet — Cyrillic only in comments, no foreign letters |
+| `tool/text_cyrillic.md` | Text Cyrillic — does a string contain a Cyrillic character |
 | `tool/text_emoji.md` | Text Emoji — emoji into one form after a foreign parse |
+| `tool/text_grammar.md` | Grammar and spelling check — LanguageTool findings, fixes only in visible text |
 | `tool/text_humanize.md` | text_humanize — a report's AI text in living language, with a local model |
+| `tool/text_prose.md` | Repository prose — docstrings, comments, markdown and page text as addressed rows |
+| `tool/text_short.md` | Bounded text — one line with an ellipsis, or whole lines up to a limit |
 | `tool/tiktok.md` | tiktok_ — TikTok without a login |
-| `tool/translate.md` | Proofreading a translation: spelling, false friends, meaning |
+| `tool/translate.md` | Translation proofreading — spelling, false friends, meaning |
 | `tool/useragent.md` | User agent — browser profiles, not a list of strings |
 | `tool/uvicorn_dev.md` | The panel's edit cycle: restart, health, query — in this order |
 | `tool/uvicorn_mirror.md` | A copy of the panel's page as a full-fledged origin: the body is its own, everything else is a proxy |
@@ -257,8 +273,8 @@ Every package below is one directory under `clacoto_tools/`; tests live next to 
 | `tool/web_shot.md` | A screenshot and a probe of a web page: a headless Chrome with serving, a time budget, and a state |
 | `tool/web_signup_flow.md` | Someone else's platform: a wall, a registration, a confirmation, a login — the flow and the pitfalls |
 | `tool/whatsapp.md` | whatsapp_ — to write to a client on WhatsApp in the name of the number's owner |
-| `tool/worker_shift.md` | A worker's shift (`clacoto_tools/worker_/`) |
-| `tool/x402_serve.md` | x402: a paid 402-challenge onto FastAPI routes (`x402_serve`) |
+| `tool/worker_shift.md` | Worker shift — one recurring job per installation that does not double |
+| `tool/x402_serve.md` | x402 — a paid 402-challenge onto FastAPI routes |
 <!-- /generated:docs-toc -->
 
 ## Install

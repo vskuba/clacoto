@@ -1,6 +1,7 @@
 """Locator bands: where the wanted color lies in a long frame.
 
 Search: locator bands in a long frame, where the wanted color fills the width, find color bands in a tall image
+Documentation: image_band
 
 A long-page frame — two and a half meters of vertical — is searched by eye:
 "show the block's heading". A color plate (the beige table header, the gray

@@ -7,7 +7,22 @@
 > lossless webp. The fill color is taken not by eye but by the glass contract from
 > `tool/image_tone.md`.
 
-## 1. Interface
+Search: glass tile as transparent webp, translucent plate with rim, bake a glass panel, glass underlay for a card
+
+## 1. Purpose
+
+Bake a translucent glass tile into an RGBA webp with a plate and rim.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.image_.image_glass dump.png tile.webp \
+python3 -m clacoto_tools.image_.image_glass dump.png plain.webp --rects 0,0,100,50 --fill 190,218,190,69 --no-ink
+```
+
+## 3. How it works
+
+### 3.1 Interface
 
 ```python
 image_glass_rounded_mask(size, rects, radius, ss=4)      # -> (h, w) float 0..1, soft edge
@@ -31,7 +46,7 @@ python3 -m clacoto_tools.image_.image_glass dump.png tile.webp \
 python3 -m clacoto_tools.image_.image_glass dump.png plain.webp --rects 0,0,100,50 --fill 190,218,190,69 --no-ink
 ```
 
-## 2. Where this fits in work
+### 3.2 Where this fits in work
 
 A glass card in an interface clone: a pixel picture over a live
 background cannot follow the wallpaper — on the wallpaper's light phase the patch is whiter than the
@@ -39,7 +54,7 @@ surroundings, on the dark one blacker, and the eye sees a square. The right answ
 alpha, and the WebView itself blends the wallpaper in.
 
 The color and alpha are not fitted by eye — they are decided by the glass from the tone contract
-(`tool/image_tone.md`, § "in one line"): measure the original's live delta
+(`tool/image_tone.md`, §3.2): measure the original's live delta
 `image_tone_row_delta`, decide with `image_tone_glass_solve(bg, delta,
 alpha)` — it returns the fill; after assembly verify with a live shot of the clone
 `image_tone_glass_verify`. The alpha is taken the one that holds the glyphs' shape: the
@@ -52,7 +67,7 @@ darkness a glyph starts getting alpha, `ink_slope` — at what it becomes opaque
 The card's background (exactly the median) gives alpha zero and does not spoil the plate; therefore
 the fields' windows for measurements and the glyphs' median look into the same dump.
 
-## Rakes
+## 4. Known problems
 
 1. **Lossy WebP at a small alpha draws a dark fringe along the rounding** —
    we always save `lossless=True, exact=True` (built into `bake`); with q90

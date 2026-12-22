@@ -2,6 +2,7 @@
 PDF: an inspection, render, compare against a reference, whiteout of windows, HTML printing.
 
 Search: PDF inspection render compare, page size and embedded fonts, whiteout of windows, print HTML to PDF.
+Documentation: pdf_tooling
 
 The module is built around the operations that make up the forensics of a generated
 PDF: what page size is actually recorded (not always A4!), which fonts are embedded,
@@ -186,7 +187,7 @@ def pdf_diff(path_a: str, path_b: str, dpi: int = 150, out_dir: str | None = Non
     `side-by-side.png` (A | B | a difference heatmap).
 
     `max_diff` up to ~30 — the copies match within rasterization; single 200+ at
-    glyph edges is engines' antialiasing, not an error (see `clacoto-tools/docs/tool/pdf_tooling.md`, §2).
+    glyph edges is engines' antialiasing, not an error (see `clacoto-tools/docs/tool/pdf_tooling.md`, §3.5).
     """
     import tempfile
 

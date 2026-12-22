@@ -1,11 +1,23 @@
-# EVM signing without eth-libraries (`evm_keys`, `evm_typed`, `evm_eip3009`)
+# EVM signing without eth-libraries — keys, typed data, EIP-3009
 
 > The project's wallet without web3/eth_account: an address from a key, signing an EIP-712 digest,
 > EIP-3009 authorizations for gasless escrow. Clean secp256k1 on cryptography
 > + keccak on pycryptodome; lazy imports — without the packages the import passes,
 > the call — does not.
 
-## How it is arranged
+Search: sign evm typed data, eip 712 digest, eip 3009 usdc authorization, secp256k1 key without web3
+
+## 1. Purpose
+
+Derive an EVM address, sign EIP-712 typed data and build EIP-3009 authorizations without web3 libraries.
+
+## 2. Commands
+
+Call the functions from Python.
+
+## 3. How it works
+
+### 3.1 How it is arranged
 
 - `evm_keys` — point arithmetic (add/double/mul double-and-add), the EIP-55 address
   from pub = priv·G, a signature `ec.ECDSA(Prehashed(SHA256))` over a ready digest,
@@ -18,7 +30,7 @@
   There also `EVM_EIP3009_FUNCS` and `evm_eip3009_calldata` — the contract call
   under the same type string (fields + `v,r,s`), so calldata and digest cannot diverge.
 
-## Rakes
+## 4. Known problems
 
 - `3·x²` in doubling, `u1 = −z·r⁻¹` in recovery, pub from priv·G — three mistakes,
   each of which yields a "valid" signature with probability ~½; the self-check

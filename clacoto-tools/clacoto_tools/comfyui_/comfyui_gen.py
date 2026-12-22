@@ -2,6 +2,7 @@
 A batch of the persona's frames: scene JSON -> ComfyUI-API -> file + manifest line.
 
 Search: batch of persona frames through comfyui, scene json to workflow to file and manifest, generate many pictures on the farm
+Documentation: comfyui_gen
 
 The driver knows nothing about girls and scenes: it executes a workflow in API form
 (it lies at the persona's next to scenes.json), substituting the markers — __PROMPT__

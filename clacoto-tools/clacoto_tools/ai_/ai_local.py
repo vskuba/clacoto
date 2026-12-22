@@ -2,6 +2,7 @@
 Knobs of the local OpenAI-compatible server: env names and the wrapper binary.
 
 Search: knobs of the local llm server, env names of the local openai compatible service, which binary talks to the local model
+Documentation: ai_provider
 
 The repository names no concrete machine — the settings live in the environment under
 the `LLM_*` prefix (the model service word stays `local`: `local/qwen-large`). Configs

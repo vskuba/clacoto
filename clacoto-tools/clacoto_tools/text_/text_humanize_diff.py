@@ -2,6 +2,7 @@
 A "before / after" page for a rewritten report: original on the left, edit on the right, words highlighted.
 
 Search: before and after page for a rewritten report, original on the left edit on the right, what exactly did humanize change
+Documentation: text_humanize
 
 Shows what exactly `text_humanize` did to an HTML report: only the changed
 paragraphs, items and cells, grouped by the source's sections, with word-level

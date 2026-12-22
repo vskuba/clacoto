@@ -4,6 +4,8 @@
 > from here". It arises wherever a person's address must be plausible
 > near a known point — a carrier's branch, an office, a warehouse.
 
+Search: residential addresses near a point, openstreetmap address lookup, addresses within a radius, overpass address query
+
 ```python
 from geo_.geo_osm_address import geo_osm_address_around
 
@@ -16,7 +18,29 @@ rows = await geo_osm_address_around(50.34784, 30.4217112, radius=800)
 The near ones come first. An empty list is not a refusal but an answer: around the point there is
 no mapped housing (a village, an industrial zone, a map blank).
 
-## ⚠⚠ Why a real address, if one could be invented
+## 1. Purpose
+
+Find real residential addresses near a point.
+
+## 2. Commands
+
+```python
+from geo_.geo_osm_address import geo_osm_address_around
+```
+
+## 3. How it works
+
+```python
+from geo_.geo_osm_address import geo_osm_address_around
+rows = await geo_osm_address_around(50.34784, 30.4217112, radius=800)
+# [{'street': 'вул. Карпа Валовня', 'house': '18/1', 'postcode': '',
+#   'city': '', 'lat': …, 'lon': …, 'metre': 101,
+#   'line': 'вул. Карпа Валовня, 18/1'}, …]
+```
+The near ones come first. An empty list is not a refusal but an answer: around the point there is
+no mapped housing (a village, an industrial zone, a map blank).
+
+### 3.1 ⚠⚠ Why a real address, if one could be invented
 
 An invented one gives itself away at once and in different ways: the street does not exist in this city; the street
 exists, but there is no house with such a number; the house exists, but it is a school. This is checked
@@ -26,7 +50,7 @@ The Ukrainian-street generator in `person_` existed and was removed for this rea
 `person_ua_postcode` remained of it — the index of a city the map almost never
 gives (`addr:postcode` is set on one house in thirty).
 
-## ⚠⚠ Residential is a list, not `building=yes`
+### 3.2 ⚠⚠ Residential is a list, not `building=yes`
 
 `building=yes` stands on half of OSM's buildings, including shops, schools and garages, and
 taking it you get "вул. Шкільна, 7" — a school. We take the enumerated residential types
@@ -34,7 +58,7 @@ taking it you get "вул. Шкільна, 7" — a school. We take the enumerat
 `semidetached_house`, `terrace`, `dormitory`, `bungalow`. There are few of them, but each
 — housing.
 
-## ⚠ The street is brought to the form people write in an order
+### 3.3 ⚠ The street is brought to the form people write in an order
 
 OSM stores the map's native word order: «Теремська вулиця», «вулиця Кармелюка».
 In an order they write the abbreviation first: «вул. Теремська», «вул. Кармелюка». This is
@@ -44,7 +68,7 @@ a line a person typed.
 ⚠ «Узвіз», «алея» and «дорога» in Ukrainian stand AFTER the name («Андріївський
 узвіз»), and permuting them spoils them. These three stay as they are.
 
-## ⚠⚠ Overpass is someone else's free service, and it remembers
+### 3.4 ⚠⚠ Overpass is someone else's free service, and it remembers
 
 | What | How it answers |
 |-----|--------------|
@@ -53,7 +77,7 @@ a line a person typed.
 | a heavy query | `timeout` inside Overpass itself |
 | a mirror without a database | **200 and an empty list** — looks like "no housing" |
 
-### ⚠⚠ A mirror can be live and empty at once
+### 3.4.1 ⚠⚠ A mirror can be live and empty at once
 
 Measurement over five mirrors with one query (center of Kyiv, where there are thousands of houses):
 
@@ -71,7 +95,7 @@ has a date there (`2026-10-15T22:09:50Z`), an empty one — a counter (`117758`)
 sits in `_osm_loaded`; without it a mirror silently replaced real addresses
 with emptiness.
 
-### ⚠⚠ The answer is waited for long, the connection — briefly
+### 3.4.2 ⚠⚠ The answer is waited for long, the connection — briefly
 
 The only mirror with a real database gave the answer in **33.7 seconds**: it
 computes in a shared queue. A 30 s timeout cut it exactly at the finish line, and
@@ -99,7 +123,7 @@ A dead mirror must fall off fast so the queue reaches the live one.
 in advance and kept locally: a query takes seconds, and a ban comes silently and not
 for a minute.
 
-## The rectangle and the distance
+### 3.5 The rectangle and the distance
 
 `geo_osm_address_box(lat, lon, radius)` — the `(lat_min, lat_max, lon_min,
 lon_max)` bounds for a selection by index.
@@ -113,7 +137,7 @@ already.
 than a degree of latitude. Without a correction "eight hundred meters" would stretch along the
 longitude into one and a half kilometers.
 
-## Distance
+### 3.6 Distance
 
 `geo_osm_address_metre(lat1, lon1, lat2, lon2)` — haversine, straight-line meters.
 Not "along roads": for the question "is it the next block or the other end of the city"
@@ -123,7 +147,7 @@ It is computed with us, not taken from Overpass: Overpass does not return it at 
 be known — an address nine hundred meters from the branch is plausible, at nine
 kilometers it is not.
 
-## Rakes
+## 4. Known problems
 
 1. **No `User-Agent`** — 406, and not a word about the reason
 2. **`building=yes`** — schools and shops mixed with housing

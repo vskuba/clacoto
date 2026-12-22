@@ -1,6 +1,7 @@
 """Real residential addresses near a point — from OpenStreetMap.
 
 Search: real addresses near a point from openstreetmap, house addresses within five hundred metres, plausible address near coordinates
+Documentation: geo_osm_address
 
 The question this module answers: "give me addresses of houses within five hundred
 metres from here". It comes up wherever a person's address must be **plausible next

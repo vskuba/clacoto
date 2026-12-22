@@ -1,6 +1,7 @@
 """One line of text within a limit — whitespace folded, the tail an ellipsis.
 
 Search: shorten text to one line, truncate text with an ellipsis, fold whitespace into one line, bounded one-line label, cut a long value for a table row
+Documentation: text_short
 
 The same four lines lived in five places: core's `claude_hook_recipe_show._short`,
 the session's public `claude_session_switch_short`, and three dsh files. This is

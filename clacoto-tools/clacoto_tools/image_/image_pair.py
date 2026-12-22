@@ -2,6 +2,7 @@
 A frame pair: where exactly they differ and how to splice a band from the second frame.
 
 Search: frame pair diff and splice, where two frames differ and splice a band, compare and patch two frames
+Documentation: image_pair
 
 Two sides of one job with artifacts edited over by hand:
 

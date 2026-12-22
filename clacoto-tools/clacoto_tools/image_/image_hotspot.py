@@ -2,6 +2,7 @@
 Hotspots by eye: rectangles over the screenshot and ready `<a>` markup.
 
 Search: hotspots by eye over a screenshot, rectangles and ready anchor markup, place hotspots on an image
+Documentation: image_arrow
 
 The fraction arithmetic already lives in `image_.image_` (command `frac`,
 `image_frac`): pixels to fractions and vw minus the crop. What it lacks and

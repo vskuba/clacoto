@@ -3,6 +3,7 @@ Screenshot-frame repair: erasing baked-in text, two-dimensional glass
 clean-up (inpaint), flat window fill, PII-window blur, stroke-to-alpha.
 
 Search: screenshot frame repair, erase baked text inpaint fill blur, clean up a screenshot frame
+Documentation: image_fix
 
 The operations needed every time a screenshot becomes a clone's backing:
 text on the backing must not be edited — it must be erased and live text

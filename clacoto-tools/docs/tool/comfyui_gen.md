@@ -3,7 +3,22 @@
 > The driver executes someone else's graph: a workflow API-JSON with markers, a memory gate before
 > sending, the finished file — into the project, nothing extra stays on the farm.
 
-## 1. Contract
+Search: batch of frames through comfyui, generate pictures on the comfyui farm, workflow json markers, free comfyui memory before a run, comfyui model inventory, collection status manifest
+
+## 1. Purpose
+
+Run a batch of a person's frames through the ComfyUI API, from workflow to finished file.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_gen train --help     # import+CLI, the heavy stack is lazy
+PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_collection <person's directory>   # the collection verdict
+```
+
+## 3. How it works
+
+### 3.1 Contract
 
 * the workflow — API-JSON sitting with the person; the markers `__PROMPT__` / `__ANCHOR__` / `__SEED__` /
   `__DENOISE__` / `__FACE__` / `__DETAIL__` are filled by the driver; `_mem` as a top-level key —
@@ -19,7 +34,7 @@
   result (the train's lora, the run's frames) is downloaded into `--out` and erased on the farm;
   without them it silently stays on the farm.
 
-## 2. Frame size against memory — facts of runs
+### 3.2 Frame size against memory — facts of runs
 
 The training appetite — the frame's area × the number of latents in the batch, not "the model overall"
 (free — after `comfyui_gen_free`, at the neighbors' current load):
@@ -39,7 +54,7 @@ until it failed to reach SaveLoRA). The driver only rounds the dimensions up to 
 `--budget` — inside the budget the frame goes at its native size (extra area — someone else's
 GiB from someone else's neighborhood).
 
-## 3. Swap: the pattern goes into the graph, the assembler reassembles back
+### 3.3 Swap: the pattern goes into the graph, the assembler reassembles back
 
 Into the graph, via the `__ANCHOR__` node, goes **the face pattern**, not the whole frame: a whole photo
 flattened to ~512² leaves the face ~150 px and sharpness 1.6 against 172 of the branch
@@ -91,7 +106,7 @@ and the inlay live inside the node. It is appropriate on a large face; on a hund
 its `guide_size` 1024 asks a lora trained on 512 for details it never
 saw.
 
-## 4. The artifact from the farm: the name cannot be guessed from HTTP
+### 3.4 The artifact from the farm: the name cannot be guessed from HTTP
 
 SaveLoRA writes `{prefix-subfolder}/{stem}_{steps}_steps_{NNNNN}_.safetensors`, where
 NNNNN is the global file counter in the outputs, not the seed; the train graph's history has
@@ -100,7 +115,7 @@ fetch is `ls`/`cat`/`rm` inside the farm's container by the SaveLoRA node's `pre
 http. Into the project the file goes under a clean name `{stem}.safetensors` — the step counter
 in an asset's name is not needed.
 
-## 5. Before every send — `comfyui_gen_free` (also `comfyui_.comfyui_gen free`)
+### 3.5 Before every send — `comfyui_gen_free` (also `comfyui_.comfyui_gen free`)
 
 1. Evict the model cache: `comfyui_gen_free()` sends `POST /free {unload_models,
    free_memory}`; free memory is always ~93 GiB, a lower figure only comes from past runs' cache. There is nothing to
@@ -110,7 +125,7 @@ in an asset's name is not needed.
 3. The handle is useful by itself before `train`/`run` from a foreign environment: a fresh
    lora under the same path will not be reloaded without a cache eviction (LoraLoader keys by path).
 
-## 5. Accepting a collection: the manifest is a journal, the demand is state
+### 3.6 Accepting a collection: the manifest is a journal, the demand is state
 
 `comfyui_collection_status(person's directory)` stitches `scenes.dataset.json` (what should be)
 with `collection/manifest.json` (what was generated) and answers in one line: how many scenes are
@@ -119,7 +134,7 @@ missing entirely. It cannot and must not rescore anything — the verdict is bui
 `score/pass` from the rows; a scene without a face (`face_on=false`) needs no score, there any
 row closes it.
 
-## 3.1. Accepting a patch: what exactly is measured
+### 3.7 Accepting a patch: what exactly is measured
 
 A manifest row is not a journal but an acceptance form: by it a frame is accepted or
 rejected without opening it. Six groups, and they answer different questions.
@@ -139,50 +154,7 @@ What the numbers do not catch and what is looked at by eye: **mimics and pose** 
 along with the face), preservation of strands over the face, absence of a pattern or line on
 the skin (grain-tile traces), the face's silhouette inside the original contour.
 
-## 3.2. Where on the face to measure: zones from points, not shares of the box
-
-`ai_landmark_zones(kps)` returns windows of four zones — `cheek`, `forehead`,
-`nasolabial`, `eye_corner` — in the frame's absolute coordinates. Pure geometry
-over five points: whoever already has `kps` (`ai_face_centroid`, `ai_face_crop`)
-does not pay for a second detector pass.
-
-⚠⚠ **These windows cannot be set as shares of the face's box, tempting as it is.**
-The box does not rotate its axes, and on a tilted head the point "0.25 width, 0.62
-height" leaves the cheek **onto the eye**: eyelashes go into the texture measurement, the
-whites of the eye into the color reference. The error is systematic, not noise: selfies are almost always
-tilted, generations almost always upright, and an eyelash gets compared with a cheek. That is how
-the skin measurement lived for half a year in AnotherAi, and it was caught only by drawing the window
-over the face.
-
-⚠ There is deliberately no chin among the zones: the vertical measure "eyes→mouth" compresses
-when the head is raised (0.96 of the inter-eye against 1.13 of an upright frame), and the zone
-slides onto the jaw. Below the mouth there are no five points — there is nothing to prop the guess with.
-
-**Check a window by drawing it, not by trusting it:**
-
-```python
-from image_.image_hotspot import image_hotspot_overlay
-image_hotspot_overlay(path, rects=[], boxes=list(zones.values()),
-                      labels=list(zones), points=face['kps'], out='check.png')
-```
-
-`boxes` takes the `(x0, y0, x1, y1)` tuple — the same one as in `crop`,
-`image_grain_measure(box=…)` and the zones themselves; `points` draws the landmarks the
-window was built from. One picture answers both "is the window in place" and
-"why it is there".
-
-## 3.3. Looking at a frame by eye: `ai_face_view`
-
-`ai_face_crop` crops **without resizing** — its contract is "exactly these pixels,
-the generator pays only for them". For the human eye the reverse contract is needed: the same size
-on screen whatever the source, otherwise two frames are compared by scale, not by skin. That is
-`ai_face_view(path, out, width=900)` → `{'out','box','face_px','scale','small'}`.
-
-⚠ `face_px` is the face's width IN THE SOURCE, and `small: True` means the crop
-had to be ENLARGED. Texture cannot be judged from such a picture: the enlargement
-draws its own.
-
-## The cost of a run: where the time actually goes
+### 3.8 The cost of a run: where the time actually goes
 
 Measurement 2026-09-15 (swap of one 800×1200 frame, render 560×768): the sampling
 itself — minutes, but standing next to it are two expense items dearer than it.
@@ -193,14 +165,22 @@ itself — minutes, but standing next to it are two expense items dearer than it
 | `FaceAnalysis` raises the whole pack — detection, 2d106, 3d68, gender-age, embedding | ×5 model runs per frame | `_face_app(..., modules=('detection','recognition'))` where only the cosine and the box are needed |
 | evicting the model cache before EVERY send (`comfyui_gen_free`) | a flux reload (17 GB) per run | the deliberate price of the memory gate: the farm is shared. For a series of runs in a row over one graph — a candidate for revision (check `ram_free` before eviction) |
 
-## Rakes
+### 3.9 Checking
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_gen train --help     # import+CLI, the heavy stack is lazy
+PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_collection <person's directory>   # the collection verdict
+curl -s <farm>/system_stats | head -c 200                # the farm is alive and what is free
+```
+
+## 4. Known problems
 
 1. **The counter in the lora's name ≠ seed** — an old artifact differs from a fresh one only by
    names, silently download a blank; ls by stem only.
 2. **The lora was updated, but there was no restart** — LoraLoader returns the cache by path, generation
    runs with the old face, the manifest does not see it.
 3. **`_mem` without a measurement** — 768×1024 training fell OOM at 93.5 free: the gate
-   is not assembled from thin air, the number is taken from actual runs (the table in §2).
+   is not assembled from thin air, the number is taken from actual runs (the table in §3.2).
 4. **The intermediate was forgotten to be erased** — the farm clogs with pngs of past runs; what was
    downloaded into the project does not live on the farm.
 5. **The manifest was read as state** — it is a journal, one row per frame: how many scenes are
@@ -208,11 +188,3 @@ itself — minutes, but standing next to it are two expense items dearer than it
 6. **Subpack/detector not installed** — in v8 FaceDetailer without ComfyUI-Impact-Subpack does not
    know `UltralyticsDetectorProvider`, and without `models/ultralytics/bbox/face_yolov8m.pt`
    the provider is silently empty — the swap graph does not start at all.
-
-## Checking
-
-```bash
-PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_gen train --help     # import+CLI, the heavy stack is lazy
-PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_collection <person's directory>   # the collection verdict
-curl -s <farm>/system_stats | head -c 200                # the farm is alive and what is free
-```

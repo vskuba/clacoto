@@ -2,6 +2,7 @@
 Strategy selection by model name and model assembly by it.
 
 Search: provider chosen by model name, strategy and model object from a model string, registry of llm providers
+Documentation: ai_provider
 
 The only point that knows all services at once. Everything that differs
 between them lies in their files; here only the "name prefix — class" correspondence.

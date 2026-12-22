@@ -1,6 +1,7 @@
 """Project alphabet: Cyrillic only in comments, no CJK characters anywhere.
 
 Search: project alphabet check, cyrillic only in comments, foreign characters where they should not be
+Documentation: text_charset
 
 Everyone in the project knows the language rule, but no single `re` can check
 it: in these repositories comments are Russian, strings are English, HTML must

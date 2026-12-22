@@ -1,4 +1,4 @@
-# Training and generation on the ComfyUI farm: monolith base, trainer patches, idempotent start
+# Training on the ComfyUI farm — monolith base, trainer patches, idempotent start
 
 > The farm makes, the project stores. A person's frames are run by `comfyui_gen` (the workflow in
 > API form sits with the person, `__PROMPT__`/`__ANCHOR__`/`__SEED__` markers, the score/pass verdict
@@ -8,7 +8,22 @@
 > The farm for everyone — a call parameter (`farm_ssh`/`farm_container`), the modules
 > know neither hosts nor persons.
 
-## 1. The trainer's base: monolith → diffusers folder
+Search: lora training on the comfyui farm, diffusers base from a safetensors monolith, trainer patch check, start trainer and read its journal
+
+## 1. Purpose
+
+Assemble a trainer base, patch a monolith and start training on the ComfyUI farm idempotently.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> \
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh … --farm-container …
+```
+
+## 3. How it works
+
+### 3.1 The trainer's base: monolith → diffusers folder
 
 ai-toolkit reads the base as a folder (`transformer/ text_encoder/ vae/ tokenizer*/`),
 while ComfyUI's checkpoints are single files with comfy key names (merged
@@ -19,7 +34,7 @@ the script's text; if it diverges — `SystemExit` with the key name, not silenc
 Configs and tokenizers download from an ungated mirror (a gated repository requires
 a token, and configs are needed before any token).
 
-## 2. Encoders: the model config — always explicit
+### 3.2 Encoders: the model config — always explicit
 
 transformers 5.5 **swallows `subfolder`** in `from_pretrained` and builds
 the model from the default config: CLIP 512 when the checkpoint has 768. The feature — training
@@ -28,14 +43,14 @@ runs an hour and yields a generic face without a single error in the log. The cu
 image rebuild — which is why `comfyui_trainer_toolkit_check` before
 training is mandatory.
 
-## 3. The trainer is a guest in the container
+### 3.3 The trainer is a guest in the container
 
-ai-toolkit lies in the container not under git: the edits (the §2 patch, the
+ai-toolkit lies in the container not under git: the edits (the §3.2 patch, the
 `model.safetensors` symlinks) — also not under git. The start is idempotent: a live trainer is not
 started a second time (two copies of ~35 GiB on the GB10's unified memory — OOM for the whole
 farm), and the trainer writes weights straight into `{name}/` — there is no separate `weights/`.
 
-## 4. The run and the journals
+### 3.4 The run and the journals
 
 The workflow carries a top-level `_mem` key — the appetite in GB; the driver will not send
 /prompt if less than `_mem` + headroom is free. The shots arrive without EXIF and with
@@ -43,7 +58,7 @@ hash names (sha256[:32]); seed+1000 on a failed minute is decided by the caller.
 Farm logs come with `\r` (tqdm) and mixed with binary junk: read with
 `errors='replace'`, progress — after `tr '\r' '\n'`.
 
-## Checklist before training
+### 3.5 Checklist before training
 
 - [ ] `comfyui_trainer_toolkit_check` → "trainer intact" (patch 2/2, symlinks 2/2)
 - [ ] the base assembled by `comfyui_trainer_base`, the catalog matches training's `--base`
@@ -51,9 +66,19 @@ Farm logs come with `\r` (tqdm) and mixed with binary junk: read with
       fits into your estimate)
 - [ ] a trainer is already alive on the farm — do not raise a second one
 
-## Rakes
+### 3.6 Checking
 
-1. **`subfolder` silently does not work** (§2) — the model from the default config,
+```bash
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> \
+       --farm-ssh <host> --farm-container <container>        # verdict "trainer intact"
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh … --farm-container …
+python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # training
+python3 -m clacoto_tools.comfyui_.comfyui_gen <workflow.json> …                  # a person's frame
+```
+
+## 4. Known problems
+
+1. **`subfolder` silently does not work** (§3.2) — the model from the default config,
    training yields a not-a-face, silence in the log; check before, not after a night.
 2. **the trainer has no `weights/`** — the glob `'**/weights/*.safetensors'` silently finds
    nothing; the file lies in `{name}/` directly.
@@ -64,14 +89,4 @@ Farm logs come with `\r` (tqdm) and mixed with binary junk: read with
 5. **Progress with `\r`** — `grep step` over the raw log sees one line;
    `tr '\r' '\n'` first.
 6. **the e4m3 → bf16 cast is exact** — the converter does not spoil the weights; looking for
-   "quality loss" in the conversion is pointless, the matter is the encoders (§2) or the dataset.
-
-## Checking
-
-```bash
-python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_toolkit --toolkit <directory> --base <base> \
-       --farm-ssh <host> --farm-container <container>        # verdict "trainer intact"
-python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_base <monolith> <directory> --farm-ssh … --farm-container …
-python3 -m clacoto_tools.comfyui_.trainer.comfyui_trainer_lora --name … --dataset … --base …  # training
-python3 -m clacoto_tools.comfyui_.comfyui_gen <workflow.json> …                  # a person's frame
-```
+   "quality loss" in the conversion is pointless, the matter is the encoders (§3.2) or the dataset.

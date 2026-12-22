@@ -2,6 +2,7 @@
 Frame zone measurement: what changed and by how much, where the patch edge is — in numbers.
 
 Search: frame zone measurement in numbers, what changed and where the patch edge is, measure zones of a frame
+Documentation: image_probe
 
 Rounds argued blind "the face is yellow / the square shows" until a heredoc
 measurement was invented each time. Now it is one call: zone medians of the

@@ -1,4 +1,4 @@
-# SVG into raster of an exact size: supersampling instead of "however it turns out"
+# SVG into raster of an exact size — supersampling instead of luck
 
 > A vector icon (an Android `drawable/*.xml`, a logo from a mockup) one sometimes
 > needs to get as a picture: a PNG of a given size with a transparent background. There is no browser
@@ -7,7 +7,22 @@
 > The tool is `clacoto_tools/image_` (module `image_svg`), CLI:
 > `python3 -m clacoto_tools.image_.image_svg`. To measure the result — `tool/image_scan.md`.
 
-## 1. Why supersampling, not one pass
+Search: render svg to png exact size, supersample an svg, rasterize a vector icon, transparent png from svg
+
+## 1. Purpose
+
+Render an SVG icon to a transparent PNG of an exact size with supersampling.
+
+## 2. Commands
+
+```bash
+python3 -m clacoto_tools.image_.image_svg`. To measure the result — `tool/image_scan.md`.
+python3 -m clacoto_tools.image_.image_svg icon.svg                    # png next to the source, 512
+```
+
+## 3. How it works
+
+### 3.1 Why supersampling, not one pass
 
 ImageMagick rasterizes SVG itself (its own renderer, without librsvg — it may be
 absent), and at the target size the curves come out as steps: a smoothing filter
@@ -17,7 +32,7 @@ computes the contour on a threefold denser grid — the edge comes out like from
 The price — a temporary raster in a temporary directory; it is deleted in any
 outcome.
 
-## 2. Size and viewBox
+### 3.2 Size and viewBox
 
 The function `image_svg_render(svg, out='', size=512, supersample=3)` takes a path
 to a `.svg` or the markup itself as a string; `size` — a side or a pair `(w, h)`.
@@ -28,7 +43,7 @@ The content's scale is taken from `viewBox`. If there is none but there are nume
 `width`/`height` — `viewBox="0 0 W H"` is synthesized from them. Neither — `ValueError`: there is nothing to scale the content
 by, silently drawing "however it goes" is worse than an honest error.
 
-## 3. `magick` or `convert` — and how not to mix them up
+### 3.3 `magick` or `convert` — and how not to mix them up
 
 One looks for `magick` (v7), then `convert` (v6). The treachery is that `convert` in
 Linux is also a file-system conversion utility from util-linux: it exists
@@ -36,7 +51,7 @@ almost everywhere and does something completely different. Therefore a candidate
 of `-version` by the word `ImageMagick`; if no real one is found — `FileNotFoundError` with
 a text about what to install.
 
-## CLI
+### 3.4 CLI
 
 ```bash
 python3 -m clacoto_tools.image_.image_svg icon.svg                    # png next to the source, 512
@@ -44,7 +59,7 @@ python3 -m clacoto_tools.image_.image_svg logo.svg -o /tmp/logo.png --size 1024
 python3 -m clacoto_tools.image_.image_svg glyph.svg --size 64 --supersample 6
 ```
 
-## Rakes
+## 4. Known problems
 
 1. **A small raster gives "extra" pixels along the figure's edge** — the smoothing
    halo and filter ringing add 1–2 px of almost invisible pixels;

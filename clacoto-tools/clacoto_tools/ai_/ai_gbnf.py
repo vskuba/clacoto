@@ -2,6 +2,7 @@
 GBNF grammar for an enum answer.
 
 Search: gbnf grammar for an enum answer, force yes no answer from a local model, grammar constrained output
+Documentation: ai_think
 
 The grammar obliges the model to output **exactly one** of the listed values:
 llama.cpp does not generate what is outside the grammar — so the step answer needs neither

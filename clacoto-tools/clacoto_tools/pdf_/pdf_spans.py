@@ -2,6 +2,7 @@
 PDF text spans: words with coordinates, no between-letter garbage.
 
 Search: pdf text with coordinates, words of a pdf page with positions, extract_text gives spaced out letters
+Documentation: pdf_tooling
 
 `pypdf.extract_text` inserts a space between every letter — "СКУБА" is
 unsearchable in such output. Here `pypdfium2`'s per-character boxes are glued back

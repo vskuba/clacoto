@@ -2,6 +2,7 @@
 Spelling of the repository's Russian prose — what `tool_typo` does not catch and cannot.
 
 Search: russian spell check, spelling of prose, aspell dictionary, unknown words, spell check repo docs.
+Documentation: dictionary_spell_check_ru
 
 `tool_/tool_typo.py` looks for **mechanical traces of editing**: letters from two
 alphabets in one word, words glued together on paste, a word repeated in a row.

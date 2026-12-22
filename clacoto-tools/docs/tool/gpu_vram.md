@@ -5,7 +5,22 @@
 > query `--query-compute-apps`, which one forgets while debugging.
 > Both halves live in `clacoto_tools/gpu/gpu_vram.py`: numbers as numbers, processes as processes.
 
-## 1. Boards
+Search: video memory right now, will the model fit into vram, who holds gpu memory, nvidia-smi processes and free memory
+
+## 1. Purpose
+
+Report GPU video memory, what is free and which processes hold it.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.gpu.gpu_vram                # JSON per board
+PYTHONPATH=. python3 -m clacoto_tools.gpu.gpu_vram --procs --host node-2
+```
+
+## 3. How it works
+
+### 3.1 Boards
 
 ```python
 from gpu_.gpu_vram import gpu_vram_stat
@@ -20,7 +35,7 @@ g = gpu_vram_stat(0, host='node-2')    # one board, remotely via ssh_x
 there is deliberately no conversion to bytes (the driver has a different unit, and
 inventing it breeds drift).
 
-## 2. Holders
+### 3.2 Holders
 
 ```python
 from gpu_.gpu_vram import gpu_vram_procs
@@ -38,7 +53,7 @@ PYTHONPATH=. python3 -m clacoto_tools.gpu.gpu_vram                # JSON per boa
 PYTHONPATH=. python3 -m clacoto_tools.gpu.gpu_vram --procs --host node-2
 ```
 
-## Rakes
+## 4. Known problems
 
 1. **GB10 (a unified memory pool) gives zeros per board**: `total/used/free` —
    not "empty" but "the driver does not show" (`--query-gpu` is silent about a unified

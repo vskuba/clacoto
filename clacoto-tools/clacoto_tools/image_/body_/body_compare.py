@@ -2,6 +2,7 @@
 A compare of body passports: two passports → a 0..1 score with a per-field explanation.
 
 Search: compare two body passports, similarity score with per field explanation, how alike are two figures
+Documentation: image_body
 
 The compare is not by embedding but field by field: "the silhouette matched,
 the fullness is adjacent" — what a person reads with the eye and disputes; a

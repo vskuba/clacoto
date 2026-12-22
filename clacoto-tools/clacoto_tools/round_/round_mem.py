@@ -1,6 +1,7 @@
 """Pace in process memory: when this key was visited last.
 
 Search: pace in process memory, when this key was visited last, how often we go not how often we wake
+Documentation: round
 
 The cheapest way to separate "how often we wake up" from "how often we go": a
 `{key: time}` dict and a comparison of two numbers. No request, no network, no

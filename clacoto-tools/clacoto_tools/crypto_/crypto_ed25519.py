@@ -1,6 +1,7 @@
 """Ed25519 keys and signatures as raw bytes: DID registrations, Solana, EdDSA.
 
 Search: ed25519 keys and signatures as raw bytes, sign a challenge with a private key, verify a signature by public key, signing key for did registration
+Documentation: crypto_primitives
 
 Keys and signatures are returned as raw bytes — the caller picks the encoding
 (base58 for Solana, base64url for DID services, hex everywhere): each platform has
