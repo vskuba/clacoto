@@ -46,6 +46,33 @@ The page and the check have the same name, so knowing one means knowing the othe
 `<entity>` is one short word: `tool`, `hook`, `test`, `docs`. This page is the root of the others, so
 it differs in two things only: its name has no entity, and its sections are its own, not those of § 4.
 
+### 3.1 The entities
+
+Written. The table is generated from the heads of the pages, so a new page brings its own row:
+
+<!-- generated:pattern-entities -->
+| Entity | Page | Main point | Held by |
+|---|---|---|---|
+| `docs` | [pattern_docs.md](pattern_docs.md) | A page lives next to the code it describes, in one of four folders, answers one question and is found by its keywords. What breaks this shape fails the tests. | `docs_lint` |
+| `hook` | [pattern_hook.md](pattern_hook.md) | A hook is one function of the event, named as its file, with a `HOOK` card saying where it hangs. One dispatcher process per event imports every hook and… | `code_lint` |
+| `outcome` | [pattern_outcome.md](pattern_outcome.md) | One outcome is one learned answer to a search intent: `Outcome / Kind / Do / Look / Avoid / Guard`. The record is English, values are `<snake_case>`… | `code_lint` |
+| `test` | [pattern_test.md](pattern_test.md) | A test is not a tool: the catalog does not index it, so the tool naming, Search and CLI rules stand down. The test rules keep a test next to its module, named… | `code_lint` |
+| `tool` | [pattern_tool.md](pattern_tool.md) | Every module tool in the layer and in a project has the same name grammar, order, docstrings and command-line contract. One shape lets a reader find the tool… | `code_lint` |
+<!-- /generated:pattern-entities -->
+
+Planned, in this order. The row leaves this table when the page appears:
+
+| Entity | What it will describe |
+|--------|-----------------------|
+| `plugin` | the package folder in the root of the repository, named after the plugin |
+| `setting` | one setting: its key, type, default and who reads it |
+| `service` | a process that keeps running: its unit, port and check |
+| `event` | one kind of journal record: its name, its required fields, who writes it and who reads it |
+| `skill` | a skill that a plugin ships |
+| `widget` | a block of the terminal: what it shows and how wide it is |
+
+A kind that belongs to one plugin or library is listed in the `docs/readme.md` of its own repository.
+
 ## 4. The page
 
 The head and the text follow [pattern_docs.md](pattern_docs.md). The sections are always these
@@ -205,7 +232,8 @@ included, apart from the two differences named in § 3.
 ⚠ The engine, the `PATTERN` card and `pattern_lint` do not exist. The rules for tools, tests and
 hooks are held by `code_lint` in one module; their pages now have the seven headings.
 
-⚠ The lint does not run in the tests yet. Until it does, `code_lint` is called by the review gate
+⚠ Only `docs_lint` runs in the tests, in a repository that switches it on
+([tests_lint.md](../../clacoto-tools/docs/tool/tests_lint.md)). Until `code_lint` does too, it is called by the review gate
 (`claude_hook_gate_code_review`). The change that adds the lint to the tests removes that call. The
 gate keeps only the questions a machine cannot answer.
 

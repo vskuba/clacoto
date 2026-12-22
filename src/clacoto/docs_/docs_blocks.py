@@ -31,6 +31,7 @@ import ast
 import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 from clacoto.docs_.docs_about import (DOCS_ABOUT_PAGE, docs_about_entry_points,
@@ -198,6 +199,29 @@ def docs_blocks_tools_docs_toc(root) -> str:
     return _docs_blocks_folder_toc(root, CLACOTO_TOOLS_DOCS_DIR)
 
 
+def docs_blocks_pattern_entities(root) -> str:
+    """The table of the kinds that have a pattern page, built from the pages themselves.
+
+    Search: list of pattern entities, which patterns exist, table of pattern pages
+
+    A page `pattern_<entity>.md` with a one-word entity is a kind; `pattern_<entity>_<topic>.md` is a
+    part of one and gets no row. The last column names the lint the page itself mentions most.
+    """
+    rows = []
+    for page in sorted((Path(root) / CLACOTO_DOCS_DIR / 'rule').glob('pattern_*.md')):
+        entity = page.stem.removeprefix('pattern_')
+        if '_' in entity:
+            continue
+        parsed = docs_page(page)
+        lints = Counter(re.findall(r'\b(?:code|docs)_lint\b', page.read_text(encoding='utf-8')))
+        lint = f'`{lints.most_common(1)[0][0]}`' if lints else '—'
+        rows.append(f'| `{entity}` | [{page.name}]({page.name}) | '
+                    f'{_docs_blocks_escape(_docs_blocks_one_line(parsed.get("summary") or ""))} | {lint} |')
+    if not rows:
+        return '_(no pattern pages found)_'
+    return '| Entity | Page | Main point | Held by |\n|---|---|---|---|\n' + '\n'.join(rows)
+
+
 def docs_blocks_api_names(root) -> str:
     """The frozen plugin-facing surface: the API level and every name an extension may import.
 
@@ -222,6 +246,7 @@ def docs_blocks_api_names(root) -> str:
 # The clacoto layer's blocks: the hook gate table and the docs contents table. A project adds
 # its own rows here or passes its own list to `docs_blocks_regenerate`/`docs_blocks_drift`.
 DOCS_BLOCKS = [
+    (f'{CLACOTO_DOCS_DIR}/rule/pattern.md', 'pattern-entities', docs_blocks_pattern_entities),
     (f'{CLACOTO_DOCS_DIR}/reference/claude_hooks.md', 'hook-gates', docs_blocks_gate_table),
     (f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc),
     (f'{CLACOTO_TOOLS_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_tools_docs_toc),

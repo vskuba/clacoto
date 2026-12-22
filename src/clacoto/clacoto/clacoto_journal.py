@@ -189,6 +189,9 @@ CLACOTO_JOURNAL_KINDS = {
     # One deploy precheck run's lint debt: per-rule `--full` counts of one repo (the ratchet's
     # trail, `docs/tool/code_lint.md`). Machine facts only — rule ids and integer counts.
     'lint.debt': {'text_fields': ('repo',), 'human_fields': ()},
+    # One page kept as it is after its tool changed (`docs_lint --sync --unchanged "<why>"`):
+    # the page, the reason given and the tools behind it.
+    'docs.unchanged': {'text_fields': ('page', 'reason'), 'human_fields': ()},
     # One stored change of a settings knob (the settings store, `config_/config_setting.py`):
     # the key, the effective old/new values, who asked (cli/dashboard), the source the change
     # leaves behind. Machine facts — keys, typed values, the env spelling; no people's words.

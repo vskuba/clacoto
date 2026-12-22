@@ -349,6 +349,20 @@ def test_contents_rows_truncate_main_point_and_keep_folder_numbers_consecutive(t
     assert 'A rule — explained' in cells[1]
 
 
+def test_pattern_entities_table_lists_one_word_pages_only(tmp_path):
+    """A new `pattern_<entity>.md` brings its row; a topic page of a pattern does not."""
+    rules = tmp_path / 'docs' / 'rule'
+    rules.mkdir(parents=True)
+    assert 'no pattern pages' in db.docs_blocks_pattern_entities(tmp_path)
+    (rules / 'pattern_hook.md').write_text(
+        '# Hook pattern — one shape\n\n> A hook has a card.\n\n`code_lint` holds it.\n', encoding='utf-8')
+    (rules / 'pattern_hook_budget.md').write_text('# Hook budget — a part\n\n> Budget.\n', encoding='utf-8')
+    (rules / 'pattern_skill.md').write_text('# Skill pattern — one shape\n\n> A skill.\n', encoding='utf-8')
+    rows = db.docs_blocks_pattern_entities(tmp_path).splitlines()[2:]
+    assert rows == ['| `hook` | [pattern_hook.md](pattern_hook.md) | A hook has a card. | `code_lint` |',
+                    '| `skill` | [pattern_skill.md](pattern_skill.md) | A skill. | — |']
+
+
 def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
     gates = root / 'hooks' / 'claude_hook' / 'gate'
