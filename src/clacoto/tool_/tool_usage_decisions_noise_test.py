@@ -3,7 +3,7 @@
 One group per rule: synthetic-event exclusion, the junk-query filter, the project topic gate,
 the shown-but-never-run sibling ratio / by-design rarity, the bench/test/fixture removal guard,
 the crash-vs-refusal split, and the naming grammar. Generic phrases and a fixed clock keep the
-recency deterministic; the thresholds mirror the live-journal analysis in docs/guide/project_tools.md.
+recency deterministic; the thresholds mirror the live-journal analysis in docs/guide/project_usage.md §6.
 """
 from pathlib import Path
 

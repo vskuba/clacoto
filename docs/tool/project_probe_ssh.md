@@ -1,58 +1,86 @@
-# Project probe ssh — domain code inside the prod container
+# Project probe SSH — domain code inside the production container
 
-> `src/clacoto/project/project_probe_ssh.py`: a piece of code is executed by a container raised
-> on that host — its `PYTHONPATH`, its `.env`, the service names from the internal
-> network. The answer — stdout; a foreign exit code — a `RuntimeError` with the tail of stderr.
+> `project_probe_ssh` runs a piece of domain code inside a container on an SSH host; its twin
+> `project_probe` runs the same code on the development host with the panel's environment and
+> reachable addresses. Both answer stdout; a non-zero exit is a `RuntimeError` with the stderr tail.
 
-    PYTHONPATH=.clacoto/core python3 src/clacoto/project/project_probe_ssh.py \
-        -a "from src.app.site_setting import SITE_KNOWN as S; print(len(S))" \
-        --target example-prod --container uvicorn
+Search: domain code inside the prod container, run on that machine with the panel environment, prod probe from the outside, domain code outside the container
 
-## 1. Why
+## 1. What it is for
 
-To check that the code on prod **is there and is built as intended**, by eyes over a diff
-is not possible: the rollout goes as an archive, there is no repository on the machine, and the question "did the setting
-registry assemble at all with the new key?" — this is a question not to the files, but to the
-**live import**. Exactly this way in battle the lines were born of
+Use these probes to check a live import, a registry, or a function signature, not to run a job or
+change data. Pick the target by the question:
+
+| Tool | Where it runs | Use when |
+|------|---------------|----------|
+| `project_probe` | the development host, outside the container, with address substitution | the local stack's config, database, or import is the question |
+| `project_probe_ssh` | a container on the named SSH host | the production image, registries, or live stack composition is the question |
+
+For the environment of a local raised container, use `docker_compose_python` from the universal
+`docker_` tools instead. The order is: choose the target, pass a coroutine body with `-a`, read
+stdout.
+
+## 2. Commands
 
 ```bash
-ssh host 'cd ~/app && docker exec container python -c "from x import y; print(...)"'
+python -m clacoto.project.project_probe -a '<coroutine body>' [--service uvicorn] [--root DIR]
+python -m clacoto.project.project_probe_ssh -a '<coroutine body>' --target <ssh alias>
+    [--container uvicorn]
 ```
 
-with a doubled eating of quotes (shell → the container's sh) and no way of multi-line
-code. `project_probe` — a twin of the trick, but it executes the code **on the
-developer's host** with address substitution; to a foreign machine it has no road.
+- `-a`/`--async-code` is required and is a coroutine body: `await` works at the top level, and the
+  tool adds the `async def` wrapper and `asyncio.run` itself.
+- `project_probe` takes `--service` (default `uvicorn`) and `--root`; `project_probe_ssh` takes
+  `--target` (an SSH alias) and `--container` (default `uvicorn`).
+- The container is first looked up by exact name with `docker inspect`; if there is no exact match,
+  the first raised container whose name contains the substring is used.
+- The code is sent through stdin, not as a command-line argument, so quotes arrive whole. Inside
+  the container the interpreter is `python`, then `python3`.
 
-## 2. The device
+## 3. How it works
 
-Three ways to run the domain code, and confusing them is expensive:
+`project_probe` builds the environment of the project panel on the development host, substitutes
+the declared host addresses for the ones reachable from the host, and runs the body in the project
+interpreter. `project_probe_ssh` copies the body to the target, chooses the container, and runs it
+inside the container with the live environment. A container exit code that is not zero raises a
+`RuntimeError`; the message carries the tail of stderr. An SSH failure is reported as an error, not
+as empty output.
 
-| With what | Where it runs | When |
-|-----|-----------------|-------|
-| `project_probe` | the development host, addresses outward | logic, DB, the config of the local stack |
-| `docker_compose_python` | the container of the **local** compose | the same, but the environment of a raised service |
-| `project_probe_ssh` | the container **on that host** | registries, imports, the composition of the live stack's functions |
+Both tools wrap the body in the same coroutine shape, which adds four lines before the body. A
+traceback line number is therefore the body line plus four.
 
-The code arrives through stdin (`printf %s "$CLACOTO_CODE" > tmp`), not as an argument:
-quotes of any sort arrive whole. The container is searched in two steps — an exact name
-via `docker inspect`, otherwise a substring among the raised ones (`uvicorn` will find
-`app_uvicorn`). The interpreter is chosen inside the container: `python`, if not —
-`python3`, images on slim-without-`python` do not break this.
+## 4. Worked example
 
-A body with `await` is wrapped into a coroutine by the same rule as `project_probe`'s.
+Local import and configuration check:
 
-## Pitfalls
+```bash
+python -m clacoto.project.project_probe -a \
+  'from app.site_setting import SITE_KNOWN as S; print(len(S))'
+```
 
-⚠ **The line numbering in the traceback shifts by 4** — the size of the `asyncio`
-wrapper's header. The shift is constant: the piece's line + 4.
+The same check against the production container:
 
-⚠ **One must look at the exit code of the container, not ssh**: the script finishes with
-the process's code, so a `Traceback` inside — this is a `RuntimeError` here, not a
-silent empty stdout.
+```bash
+python -m clacoto.project.project_probe_ssh \
+  -a 'from app.site_setting import SITE_KNOWN as S; print(len(S))' \
+  --target example-prod --container uvicorn
+```
 
-⚠ **The container name — a substring**, the **first** match is taken: on a stand with
-two panels `uvicorn` will land on the one raised earlier. An exact name always
-wins (`docker inspect` is asked first).
+A body that awaits a repository call:
 
-⚠ **This is not a check of the work, it is a check of the code.** The handles and the rounds are not called
-from here — the database and the queue are live; only the import, the registry, the signature.
+```bash
+python -m clacoto.project.project_probe_ssh \
+  -a 'from app.orders import load; print(await load(7))' \
+  --target example-prod
+```
+
+## 5. What goes wrong
+
+| Symptom | Cause and fix |
+|---------|---------------|
+| `the code exited with N` | The code raised inside the container; read the stderr tail in the error. |
+| The container is not found | Check the exact name; a substring match can pick another raised container. Pass `--container` with a narrower name. |
+| The line number in a traceback looks shifted | The coroutine wrapper adds four lines. Subtract four to find the body line. |
+| Quotes are mangled | The code must be passed as one `-a` argument; the tool sends it through stdin, so avoid shell interpolation by single-quoting the body. |
+| The probe sees the wrong host addresses | `project_probe` substitutes the host-reachable addresses; for the container's own network use `project_probe_ssh` or `docker_compose_python`. |
+| The probe changes data | These tools run live code. Do not call writers, queue consumers, or migrations from a probe; check the import or the read path. |

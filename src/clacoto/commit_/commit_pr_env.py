@@ -3,6 +3,7 @@ A feature into environments before master — one command: PRs of the branch int
 conflict — a base sync into the environment with lock-file resolution.
 
 Search: ship a feature to dev and staging before master, one command environment deploy by pr, merge feature into environments with lock resolution
+Documentation: commit_pr
 
 The order of checking a change on Acme services: the feature first goes to `dev` and
 `staging` (checked there), and only then — to `master` (`commit_pr_ship`).

@@ -1,6 +1,9 @@
 """
 The project suite in one line: the same interpreter as the panel has, and the whole output.
 
+Search: run project tests, pytest with project interpreter, test scope for changed modules, suite in one line
+Documentation: project_test
+
 Running the suite by hand (`cd`, `pytest -k`, the wrong `.venv`, the wrong interpreter) means
 catching "ran it in the wrong place" failures: pytest without the PYTHONPATH of the shared layer
 breaks on its first import, the system python does not know about the project venv. Meanwhile the
@@ -32,6 +35,8 @@ PROJECT_TEST_NOT_MARK = ('parametrize',)
 def project_test(target: str = 'tests/', k: str = '', marker: str = '',
                  extra: list | None = None, timeout: float = 300) -> int:
     """Run the suite (or a piece of it) and return the return code.
+
+    Search: run the project suite, run tests with the project python, pytest target with filter.
 
     Args:
         target: a path or a pytest node (`tests/test_photo_search.py::test_x`).

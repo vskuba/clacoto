@@ -2,6 +2,7 @@
 The quarrel of the `clacoto` pointer: what a bump brings and how to merge the lines without loss.
 
 Search: what a clacoto pointer bump brings, merge the submodule journal without loss, the quarrel of the layer pointer
+Documentation: project_submodule
 
 `clacoto` lives as two checkouts of one repository: a standalone one (where the shared layer is
 edited) and the submodule `<root>/clacoto` (where the panel reads it). The lines diverge in
@@ -32,7 +33,7 @@ the standalone checkout pulled the command there: `state` silently answered `git
 `bump` moved the standalone checkout to a detached HEAD, leaving it without a branch. Now,
 without a project that has the pointer, the command refuses in words, and `bump` does not touch a
 checkout standing on a branch; the answer of both commands names the project and the checkout used
-(details — `docs/tool/project_submodule.md`, §4).
+(details — `docs/tool/project_submodule.md`, §3).
 """
 import argparse
 import json
@@ -175,7 +176,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
     the standalone checkout of the layer; the bump moved **that one** to a detached HEAD, the
     checkout was left without a branch, and merging into it would have to be done by hand. Now a
     checkout tied to a branch means a refusal; a bump moves only detached submodule checkouts,
-    which have no branch anyway (`docs/tool/project_submodule.md`, §4).
+    which have no branch anyway (`docs/tool/project_submodule.md`, §3).
     """
     root, sub = _target(project)
     branch = config_root_git(sub, 'symbolic-ref', '-q', '--short', 'HEAD')

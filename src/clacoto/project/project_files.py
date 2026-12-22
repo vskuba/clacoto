@@ -1,6 +1,7 @@
 """The project's tool files: their names, the inventory over them, the scaffold that lays them out.
 
 Search: project tool file names, inventory of the project tools, scaffold layout of clacoto files, declaration path of a tool file
+Documentation: project_setup
 
 A leaf of the project package: it imports `project_.project` (and the shared bootstrap or
 config lazily, the same way the hub did) and nothing from the search floor. It exists so the

@@ -4,6 +4,7 @@ The canonical layer-bootstrap kit of a plugin: the resolver, the shell quartet, 
 Search: canonical layer bootstrap template, plugin layer resolver generator, hook launcher
 skeleton, clacoto_root stamp cache renderer, conftest skeleton fail closed floors first,
 bootstrap kit drift check.
+Documentation: project_layer_template
 
 Every plugin that reaches the base carries the same small kit: one module that answers
 "where is clacoto" (the resolver) and the shell that calls it from hooks (`hooks/hook.sh`,

@@ -2,6 +2,7 @@
 A report on a finished task: a JSON spec → a check → markdown + PDF → publication, outward only with --yes.
 
 Search: build a task report; check a report before publishing; render a report to markdown and PDF.
+Documentation: project_report
 
 "Build the task report" used to be one script per project: pictures went into a single folder, the
 text was written to comment.txt, and publication lived in the same file and fired at a live task

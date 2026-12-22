@@ -2,6 +2,7 @@
 The service registry of a project: the repository, database, vhost, service logs — in one place, with one name.
 
 Search: service registry of a project, repository database vhost in one place, which services does this project have
+Documentation: project_env
 
 "Where is the code/the database of this service?" — a service is called in different ways: by the
 folder `shop-service-orders`, by the database `orders_db`, by the domain `api.shop.example`. A tool

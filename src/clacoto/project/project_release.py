@@ -2,6 +2,7 @@
 The release flow of a task: branch → PR → checks → merge → tag → deploy → verify over all services, one step at a time.
 
 Search: release flow of a task step by step, branch pr merge tag deploy verify, the path from worktree to production
+Documentation: project_release
 
 "Ship the task" is the same ladder in every service the task touches, and every step reaches
 outward: create a branch by the task key, open a PR, wait for green checks, merge, set a tag,

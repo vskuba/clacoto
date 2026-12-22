@@ -2,6 +2,7 @@
 The project doctor: whether every access is alive — a key, a host, a database, a command — with one command, before a release.
 
 Search: project doctor before a release, are keys hosts and databases alive, one command health check of the project
+Documentation: project_doctor
 
 "A run stopped on a 401/a tunnel/a broken key" is cheaper to check in advance than to discover on a
 release. The registries (environments, services, keys) already know *what* has to be alive; the doctor

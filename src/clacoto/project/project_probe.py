@@ -2,6 +2,7 @@
 Domain code from outside the container: with the same environment of the task panel, but addresses reachable from the host.
 
 Search: domain code from outside the container, panel environment with host reachable addresses, run project code with panel settings
+Documentation: project_probe_ssh
 
 Running a domain function by a one-off script needs the same environment as the panel has:
 `MYSQL_HOST`, `REDIS_URL`... Only, inside the container they point at service names

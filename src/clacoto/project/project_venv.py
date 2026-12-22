@@ -2,6 +2,7 @@
 The virtual environment of a project: setup creates `.venv` and installs the dependencies itself.
 
 Search: project virtual environment setup, venv with layer dependencies installed, one command to a working venv
+Documentation: project_setup
 
 "Just run pip install -r requirements.txt" is a dead end: the core is thin, while the hooks, the
 doctor and half of the tools live on top of `requirements-tools.txt` (python-dotenv is there too).

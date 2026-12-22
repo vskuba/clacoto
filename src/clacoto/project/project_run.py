@@ -2,6 +2,7 @@
 A one-off Python in the project environment — instead of `cd … && .venv/bin/python - <<'EOF'`.
 
 Search: one-off python in the project environment, run code with the project interpreter, stop hand building venv command lines
+Documentation: project_run
 
 The agent writes the incantation from the title ten times a session and gets it wrong in three
 ways: the wrong directory (the project import is not found), the system interpreter instead of

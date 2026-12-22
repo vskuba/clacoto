@@ -50,7 +50,7 @@ Turnkey setup — `.clacoto/core/src/clacoto/project/bin/cct_setup`: it creates
 `.clacoto/` with a `cct` entry point, installs `.clacoto/core/requirements-tools.txt` into the
 project venv (the `clacoto-tools[tools]` extras, resolved from this checkout's member, not from
 an external repository), registers the Claude Code hooks, and shows a checklist of what is left
-(`docs/guide/project_tools.md`, §0). The layer lives in `.clacoto/core/`,
+(`docs/guide/getting_started.md`). The layer lives in `.clacoto/core/`,
 project tools live in `.clacoto/tools/<topic>_/`: nothing else at the project root besides `.clacoto/`.
 
 Check that it is alive (the venv has both distributions installed, built from the checkout):

@@ -2,6 +2,7 @@
 Where the branch commits went: base, PRs, orphaned commits — at a glance.
 
 Search: did my branch commits land in the base, orphaned commits of a branch, where did the branch commits go, commits missing from a pr, retried gh git command runner
+Documentation: commit_pr
 
 A commit made into a branch lives in anxiety until it lands in the base. Between
 `git push` and `master` stands a PR, and it may merge **before** the next ones

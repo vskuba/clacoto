@@ -2,6 +2,7 @@
 A one-off query to the project database: the host and database come from the registries, the credentials from `.env`, prod is read only.
 
 Search: one-off query to the project database, hosts and db from registries prod read only, sql against the project db with env credentials
+Documentation: project_db
 
 "Throw a select into the stage database (orders)" used to be solved by digging through `docs` and
 `.env`: the host of one environment, the database of another service, the credentials of a third —

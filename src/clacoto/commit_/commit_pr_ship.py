@@ -2,6 +2,7 @@
 Feature into the base and dev/staging syncs — one command instead of "five moves".
 
 Search: feature into the base and environment syncs in one command, the whole ship chain instead of five moves, pr to master then sync dev and staging
+Documentation: commit_pr
 
 The order for every prod repository is the same every time: a PR of the feature branch
 into `master`, merge, and two more sync PRs `master → dev` and `master → staging`,

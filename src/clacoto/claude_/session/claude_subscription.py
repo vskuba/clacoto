@@ -2,6 +2,7 @@
 
 Search: same subscription account sign, weekly reset drift comparison, whose rate limits
 are these, seven day resets_at account match.
+Documentation: claude_session
 
 The subscription windows belong to the account, not to a session: a `rate_limits` snapshot
 on disk may have been left by a former account, and its windows must not be taken from a

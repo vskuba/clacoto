@@ -4,7 +4,7 @@ The scene is a bare origin and two checkouts of one repository, as in life: a st
 (where the line is edited) and the submodule `<project>/clacoto` (where the pointer is). There is
 no network: we do not call fetch, the branches arrive with the clone. Exactly what broke on
 05.12.2026 is checked: a PYTHONPATH at the standalone checkout must not pull `state` or `bump`
-into it (`docs/tool/project_submodule.md`, §4).
+into it (`docs/tool/project_submodule.md`, §3).
 """
 import importlib.util
 import json

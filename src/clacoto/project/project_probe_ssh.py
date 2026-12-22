@@ -2,6 +2,7 @@
 Domain code **inside the container of prod**: with the same environment of the panel, on that machine.
 
 Search: domain code inside the prod container, run on that machine with the panel environment, prod probe from the outside
+Documentation: project_probe_ssh
 
 The question "did the edit reach the live stack" was solved by an incantation: `ssh host 'cd
 ~/app && docker exec container python -c "from x import y; print(...)"'`. Its quotes get eaten

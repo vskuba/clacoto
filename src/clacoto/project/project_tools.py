@@ -56,6 +56,7 @@ such commands so that nothing is counted twice.
     python3 -m project_.project_tools --root <root> <command|module> [args…]
 
 Search: the cct tool dispatcher, run a project tool, the project and layer tools.
+Documentation: project_setup
 """
 import argparse
 import difflib

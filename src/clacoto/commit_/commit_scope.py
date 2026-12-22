@@ -2,6 +2,7 @@
 Staging own paths in a tree where several work: own files, foreign lines.
 
 Search: stage own changes, commit scope by subsystem, separate foreign lines, what to commit, staged modules without doc line.
+Documentation: commit_scope
 
 A parallel shift edits the working tree — foreign changes sit next to
 own ones in one `git status`. Taking everything with a star — drag foreign into own commit;

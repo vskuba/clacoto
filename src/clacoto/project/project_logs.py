@@ -2,6 +2,7 @@
 The project log search: LogSource decides where to look in an environment, the backends are foreign (opensearch_, files).
 
 Search: project log search over declared sources, logsource decides where to look, logs from opensearch or files
+Documentation: project_logs
 
 "Find the order errors in the stage logs" used to have its answer in three places: the OpenSearch
 index in one script, the file path in another, the cookie in a third. `LogSource` describes a log

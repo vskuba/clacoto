@@ -16,7 +16,7 @@ listed) plus a readiness checklist on the `project_.project_doctor` machinery:
 The checklist counts keys by name (`<PREFIX>_<ENV>_<FIELD>` from the environment registry and the
 `LogSource` auth keys) and checks they are present in the `.env`/`.env.local` layers; it never
 prints values. With the `--claude-hooks` flag it appends the Claude Code hooks (the template is
-`docs/guide/getting_started.md`, §9) into `settings.json` itself: a JSON merge without duplicates,
+`docs/guide/project_hooks.md`) into `settings.json` itself: a JSON merge without duplicates,
 foreign keys and hooks stay byte for byte, a backup goes before the edit; commands are written
 with the project's python (`.venv`), not with whatever happened to be at hand. Dependencies are
 setup's business too: on bare python it creates `.venv` and installs `requirements-tools.txt`
@@ -30,6 +30,7 @@ Exit codes: 0 — no ❌ at all, 1 — there is something to fix (the lines them
 a `.venv` never created or half installed — a red line and 1, the files being laid out all the same.
 
 Search: deploy a project over clacoto, set up project readiness, init and check a project.
+Documentation: project_setup
 """
 import argparse
 import importlib
@@ -126,7 +127,7 @@ PROJECT_SETUP_RETIRED_GROUPS = ('pre-write', 'pre-bash', 'post-bash')
 PROJECT_SETUP_READ_ALLOW = tuple(f'Bash({PROJECT_SETUP_CCT_NAME} {verb}:*)'
                                  for verb in ('find', 'list'))
 
-# The hooks a project needs on top of Clacoto: the template is docs/guide/getting_started.md, §9.
+# The hooks a project needs on top of Clacoto: the template is docs/guide/project_hooks.md.
 # Since M3 every one of them is an event of the core dispatcher — the table below is derived
 # from `CLACOTO_HOOK_EVENTS`, one row is one command. The session hooks (name, goal,
 # goal stop) graduated with the session machinery — an extension plugin registers its own.
@@ -924,7 +925,7 @@ def _project_setup_declaration(root: Path, decl):
 def _project_setup_declaration_hint(decl) -> str:
     """The hint of a declaration: required things are fixed at once, optional ones as needed."""
     if decl['required']:
-        return f'setup creates it; the design — docs/guide/project_tools.md'
+        return f'setup creates it; the design — docs/guide/project_tools.md §2'
     return f'uncomment and fill in {decl["file"]} (the example is in the file); ' \
            'not needed — let it stay an example'
 

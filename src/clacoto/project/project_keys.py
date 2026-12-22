@@ -2,6 +2,7 @@
 The project keys from one `.env` of the main checkout: names `<PREFIX>_<ENV>_<FIELD>`.
 
 Search: project keys from one env file, credentials by prefix env field, where the project keys lie
+Documentation: project_env
 
 The tools that reach into foreign systems (a database, OpenSearch, a broker) always stumble on the
 same question — *whose* key file to read. From the agent checkout (`.claude/worktrees/…`) it looks

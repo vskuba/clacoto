@@ -2,6 +2,7 @@
 The environment registry of a project: where everything lives — hosts, databases, keys — in one dict, not in people's heads.
 
 Search: environment registry of a project, where hosts databases and keys live, one dict of the environment truth
+Documentation: project_env
 
 "Where is the stage database?", "what is the dev api host called?" — the answers are scattered over
 scripts, and every new tool either asks them again or, worse, guesses. `EnvRegistry` gathers the

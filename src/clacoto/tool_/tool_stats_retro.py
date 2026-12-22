@@ -72,7 +72,7 @@ TOOL_STATS_RETRO_GENERIC_WORDS = frozenset(
 # scope rule reads them as shared/none evidence, never as a project to name in a chip.
 TOOL_STATS_RETRO_BUCKET_LABELS = frozenset(
     (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_OTHER_BUCKET, '(unknown)'))
-# The canonical tool name (docs/guide/project_tools.md, checked by code_lint): the folder's object
+# The canonical tool name (docs/guide/project_tools.md §2, checked by code_lint): the folder's object
 # word followed by the matter words — `code_debt_scan` under `code_/`. A proposed name that
 # misses this shape is not a name; the base derives one instead.
 TOOL_STATS_RETRO_NAME_RE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$')
@@ -954,7 +954,7 @@ def _retro_call(ns: str, name: str) -> str:
 def _retro_valid_proposal(prop: dict, root: str = '') -> dict | None:
     """The source card's proposed name, validated; None — the base derives one instead.
 
-    The canonical shape `<topic>_<matter>` (code_lint's rule, docs/guide/project_tools.md); the
+    The canonical shape `<topic>_<matter>` (code_lint's rule, docs/guide/project_tools.md §2); the
     namespace, when the card named one, agrees with the name's topic word; and the name belongs
     to no tool the floors already carry — a proposal that names an existing tool is not a name
     for a NEW one.

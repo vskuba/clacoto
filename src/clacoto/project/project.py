@@ -32,6 +32,7 @@ own `.clacoto/dsh.json` may state the answer outright.
 
 Search: which Python runs in the project, the project environment, the entry point to name,
 does this repository belong to clacoto.
+Documentation: project_run
 """
 import argparse
 import json

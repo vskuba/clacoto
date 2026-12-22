@@ -124,7 +124,7 @@ TOOL_USAGE_DECISIONS_JACCARD = 0.6
 # proves nothing (a tool shown once and not yet run is not a decision, it is a snapshot). The gate
 # guards both absence claims: shown-not-run (improve) and never-shown-never-run (remove).
 TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS = 3
-# ── Noise filters (derived from the live journal, see docs/guide/project_tools.md §13.3.1) ──
+# ── Noise filters (derived from the live journal, see docs/guide/project_usage.md §6) ──
 # A create/improve query must fold to at least this many concept tokens to be a real intent.
 # The journal's weak-query token histogram (189 weak searches, 2026-12-02…13) puts every junk
 # probe at 0–1 tokens ('...', 'db', a CJK-only probe, a lone Russian verb, 'a', 'b') and real
@@ -177,7 +177,7 @@ def tool_usage_decisions_signals() -> list:
     no registration answers at all still gets the harness contribution: the name-based walk of
     `claude_hook_ext_*` modules (`claude_plugin_ext`) — the floors' route, kept only as the
     fallback it is. No extension — an empty list, nothing contributed. Each record is normalized
-    to the versioned schema (see `docs/guide/project_tools.md` §13.4); a malformed record is dropped,
+    to the versioned schema (see `docs/guide/project_usage_contract.md` §3); a malformed record is dropped,
     a provider that throws is skipped — an extension never knocks the report down. Two providers
     naming the same records (a plugin both pip-installed and floored) are counted once: rows
     deduplicate by their content.
@@ -2073,7 +2073,7 @@ def _signal_normalize(record) -> dict | None:
     if kind == 'hand_written':
         out['reusable'] = bool(record.get('reusable'))
     # An optional name the contributing card chose for the missing tool (`{name, namespace,
-    # scope}`) rides through — the base validates it before use (`docs/guide/project_tools.md` §13.4).
+    # scope}`) rides through — the base validates it before use (`docs/guide/project_usage_contract.md` §3).
     proposed = record.get('proposed')
     if isinstance(proposed, dict) and str(proposed.get('name') or '').strip():
         out['proposed'] = {'name': str(proposed.get('name') or '').strip().lower(),

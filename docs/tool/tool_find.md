@@ -292,7 +292,7 @@ keeps most of the word, while a short token merely sitting inside a longer one (
 Separate such rankers per repository is impossible: there would be one per project, and each
 would glue its answer to the shared one its own way. The mechanics is gathered in the base
 `ToolFindProject` (`src/clacoto/tool_/tool_find_project.py`); one word depends on the heir — where
-its tools lie (the file is fixed: `.clacoto/tools/clacoto_/clacoto_find.py`, docs/guide/project_tools.md §6):
+its tools lie (the file is fixed: `.clacoto/tools/clacoto_/clacoto_find.py`, docs/guide/project_tools.md §5):
 
 ```python
 # .clacoto/tools/clacoto_/clacoto_find.py — the whole project search

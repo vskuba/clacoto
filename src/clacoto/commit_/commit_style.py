@@ -2,6 +2,7 @@
 Commit against the history style: `<module>: <what and why>`.
 
 Search: commit message against the history style, module colon what and why in a subject, is my commit message in house style
+Documentation: commit_scope
 
 The commit here is read by someone who in half a year asks "why was this". The style
 is one for all the person's repositories: prefix — the module that was edited (such

@@ -15,6 +15,7 @@ it stayed in the base when the rest of `claude_/session/` graduated into the ses
 imports only the standard library — no edge to any module that moved.
 
 Search: where is the session transcript, the transcript of a Claude session, the project folder of a session.
+Documentation: claude_session
 """
 import contextlib
 import contextvars

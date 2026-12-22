@@ -2,6 +2,7 @@
 The task panel over a worktree: raise it, wait for health, take it down — and the links stay intact.
 
 Search: raise task worktree panel, task server over a worktree, php suites on a copy, worktree test run.
+Documentation: project_worktree
 
 The task checkout is temporary: the container mounts its directory instead of the repository, and
 while the directory has no links to host paths (`.env`, `.venv`, the shared layer), the container
