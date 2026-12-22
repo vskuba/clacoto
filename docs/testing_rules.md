@@ -337,4 +337,4 @@ the launch's working directory.
 9. **The outward watcher on the socket and on each test** — catches neither websockets nor background
    tasks a test does not wait for; a green suite meanwhile goes to live systems (§5.1)
 
-Which environment tests run in, and which tests a landing runs — [`deploy_integrate.md`](deploy_integrate.md) § 8, § 10.3.
+Which environment tests run in, and which tests a landing runs — [`deploy_integrate.md`](deploy_integrate.md) § 8, § 13.3.

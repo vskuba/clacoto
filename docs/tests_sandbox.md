@@ -153,4 +153,4 @@ Who holds the slots now: `PYTHONPATH=src:. python -m clacoto_tools.tests_.tests_
 * `clacoto_tools/tests_/tests_isolation_adopt.py` — the adoption check behind the `isolation` precheck line.
 * `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.
 
-The test step of a landing — [`deploy_integrate.md`](deploy_integrate.md) § 10.
+The test step of a landing — [`deploy_integrate.md`](deploy_integrate.md) § 13.

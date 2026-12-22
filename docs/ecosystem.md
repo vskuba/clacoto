@@ -620,7 +620,7 @@ the repositories' versions.
   `clacoto_extensions`) equal. The base exposes its version once:
   `importlib.metadata.version("clacoto")` for a pip install, the constant for the
   submodule/checkout mode.
-* The bump cannot be forgotten: the landing does it (`deploy_integrate.md` § 10.1, step `bump`);
+* The bump cannot be forgotten: the landing does it (`deploy_integrate.md` § 13.1, step `bump`);
   which part of the number moves when — § 5.2 there.
 * `cct status` (`clacoto.clacoto.clacoto_versions`) prints the installed version and API
   level of the base and every extension on this machine — read-only — and flags mismatches.
