@@ -351,9 +351,8 @@ def clacoto_hook_widgets_verify_declaration(path) -> list:
             sid = str(sample.get('id') or '')
             kind = str(sample.get('kind') or 'human')
             for field in ('label', 'note'):
-                text = sample.get(field)
-                if not isinstance(text, dict) or not text.get('en') or not text.get('ru'):
-                    issues.append(f'{hid}.{sid}: {field} needs en and ru')
+                if not _clacoto_hook_widgets_text(sample.get(field)):
+                    issues.append(f'{hid}.{sid}: {field} is empty')
             try:
                 value = json.loads((base / sample['input']).read_text(encoding='utf-8'))
                 golden = (base / sample['golden']).read_text(encoding='utf-8')
@@ -659,13 +658,9 @@ def _clacoto_hook_widgets_plugins() -> list:
     return out
 
 
-def _clacoto_hook_widgets_labels(value) -> dict:
-    """A text value as `{en, ru}`; a plain string is its own English and Russian."""
-    if isinstance(value, dict):
-        en = str(value.get('en') or '')
-        return {'en': en, 'ru': str(value.get('ru') or en)}
-    text = str(value or '')
-    return {'en': text, 'ru': text}
+def _clacoto_hook_widgets_text(value) -> str:
+    """A declared text as one English string; an older `{en, …}` table gives its English half."""
+    return str((value.get('en') if isinstance(value, dict) else value) or '')
 
 
 def _clacoto_hook_widgets_read_declaration(path: Path, plugin: str) -> dict:
@@ -687,8 +682,8 @@ def _clacoto_hook_widgets_read_declaration(path: Path, plugin: str) -> dict:
                 continue
             samples.append({
                 'id': str(sample.get('id') or ''),
-                'label': _clacoto_hook_widgets_labels(sample.get('label')),
-                'note': _clacoto_hook_widgets_labels(sample.get('note')),
+                'label': _clacoto_hook_widgets_text(sample.get('label')),
+                'note': _clacoto_hook_widgets_text(sample.get('note')),
                 'kind': str(sample.get('kind') or 'human'),
                 'renderer': sample.get('renderer') or '',
                 'field': str(sample.get('field') or ''),
@@ -702,8 +697,8 @@ def _clacoto_hook_widgets_read_declaration(path: Path, plugin: str) -> dict:
             'field': str(one.get('field') or ''),
             'states': one.get('states') or '',
             'state_of': one.get('state_of') or '',
-            'title': _clacoto_hook_widgets_labels(one.get('title') or one.get('id') or ''),
-            'what': _clacoto_hook_widgets_labels(one.get('what') or ''),
+            'title': _clacoto_hook_widgets_text(one.get('title') or one.get('id') or ''),
+            'what': _clacoto_hook_widgets_text(one.get('what') or ''),
             'events': [str(x) for x in (one.get('events') or [])],
             'samples': samples,
         })
@@ -716,7 +711,7 @@ def _clacoto_hook_widgets_read_declaration(path: Path, plugin: str) -> dict:
             'plugin': plugin,
             'hook': str(one.get('hook') or one.get('id') or ''),
             'events': [str(x) for x in (one.get('events') or [])],
-            'what': _clacoto_hook_widgets_labels(one.get('what') or ''),
+            'what': _clacoto_hook_widgets_text(one.get('what') or ''),
         })
     for one in data.get('silent') or []:
         if not isinstance(one, dict):
@@ -725,7 +720,7 @@ def _clacoto_hook_widgets_read_declaration(path: Path, plugin: str) -> dict:
             'plugin': plugin,
             'hook': str(one.get('hook') or one.get('id') or ''),
             'events': [str(x) for x in (one.get('events') or [])],
-            'what': _clacoto_hook_widgets_labels(one.get('what') or ''),
+            'what': _clacoto_hook_widgets_text(one.get('what') or ''),
         })
     return {'plugin': plugin, 'path': str(path), 'hooks': hooks, 'agent_only': agent_only,
             'silent': silent}
@@ -837,8 +832,8 @@ def _clacoto_hook_widgets_discovered(root: Path, plugin: str) -> dict:
                     'module': str(entry.get('module') or ''),
                     'renderer': '',
                     'field': '',
-                    'title': _clacoto_hook_widgets_labels(str(name)),
-                    'what': _clacoto_hook_widgets_labels(what_text),
+                    'title': _clacoto_hook_widgets_text(str(name)),
+                    'what': _clacoto_hook_widgets_text(what_text),
                     'events': events_of,
                     'samples': [],
                     'approved': False,
@@ -848,7 +843,7 @@ def _clacoto_hook_widgets_discovered(root: Path, plugin: str) -> dict:
                     'plugin': plugin,
                     'hook': str(name),
                     'events': events_of,
-                    'what': _clacoto_hook_widgets_labels(
+                    'what': _clacoto_hook_widgets_text(
                         'additionalContext — agent only, not a terminal line.'),
                 })
             if quiet:
@@ -856,7 +851,7 @@ def _clacoto_hook_widgets_discovered(root: Path, plugin: str) -> dict:
                     'plugin': plugin,
                     'hook': str(name),
                     'events': events_of,
-                    'what': _clacoto_hook_widgets_labels(
+                    'what': _clacoto_hook_widgets_text(
                         'Nothing reaches the terminal and no agent context is added.'),
                 })
     return {'plugin': plugin, 'path': str(root), 'hooks': hooks, 'agent_only': agent_only,

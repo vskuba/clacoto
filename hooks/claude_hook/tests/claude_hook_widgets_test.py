@@ -74,6 +74,17 @@ def test_every_declared_state_has_a_sample_and_the_sample_reaches_it():
                 hook['id'], sample['id'])
 
 
+def test_every_declared_text_is_plain_english():
+    """The base is English only: titles and notes are plain strings without a second language."""
+    contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
+    for hook in contract['hooks']:
+        texts = [hook['title'], hook['what'],
+                 *(sample[field] for sample in hook.get('samples') or [] for field in ('label', 'note'))]
+        for text in texts:
+            assert isinstance(text, str) and text, hook['id']
+            assert not any('\u0400' <= char <= '\u04ff' for char in text), text
+
+
 def test_the_search_hint_contract_keeps_the_owner_approved_skew_samples():
     """The three-step sample, the no-bar old data and the blue old look are declared by name."""
     contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
