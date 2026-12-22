@@ -1,5 +1,5 @@
 """
-The retired group dispatcher: a notice, not a route. `docs/rule/hook_pattern.md` tells the story.
+The retired group dispatcher: a notice, not a route. `docs/rule/pattern_hook.md` tells the story.
 
     python3 hooks/claude_hook/claude_hook_dispatch.py pre-bash   → a line in stderr, code 0
 

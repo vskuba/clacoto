@@ -15,7 +15,7 @@ stance the house takes toward extensions, which "contribute `usage_signals`"
 (`docs/guide/ecosystem.md` §1, §3.3) and are discovered, never named.
 
 A tile contributes by declaring ONE public function of its own, named after its file (the
-file-prefix rule of `docs/rule/tool_pattern.md` holds, so the hook is `<module>_sections`):
+file-prefix rule of `docs/rule/pattern_tool.md` holds, so the hook is `<module>_sections`):
 
     # tool_usage_weak.py
     def tool_usage_weak_sections() -> dict:

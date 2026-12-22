@@ -18,7 +18,7 @@ The digest of universal rules lives in `docs/` — the **single source**; projec
 `.claude/docs-common -> ../.clacoto/core/docs`; contents — `docs/readme.md`.
 Before editing **any** code, read `docs/rule/code.md` (naming, privates at the bottom, file
 splitting), `docs/guide/clacoto.md` (layer boundaries, double import), `docs/rule/llm_tool.md` §1,
-`docs/rule/docs_pattern.md` if `docs/` is edited. Then the doc of what you edit, if one exists:
+`docs/rule/pattern_docs.md` if `docs/` is edited. Then the doc of what you edit, if one exists:
 
 | Editing | Read (`docs/` or `clacoto-tools/docs/`) |
 |---------|------|

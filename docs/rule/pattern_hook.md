@@ -12,7 +12,7 @@ references — the `${CLAUDE_PLUGIN_ROOT}`/args resolution of the `plugin` and `
 the dispatcher's targets expanded to their checks — or that carries a module-level `HOOK` card.
 Every other module under
 `hooks/` (the shared `__main__` shim, a helper, the plumbing) is an ordinary tool: the folder
-word, the function prefix, the Search lines, the test file (`docs/rule/tool_pattern.md`). The profile
+word, the function prefix, the Search lines, the test file (`docs/rule/pattern_tool.md`). The profile
 is picked up automatically for a hook file:
 
     cct code_.code_lint hooks [--json] [--full] [--profile layer|project|hook]
@@ -253,7 +253,7 @@ nothing but a line in `stderr` saying so, and `cct setup --claude-hooks` rewrite
 The general tool rules keep their force over a hook file too — a docstring with `Search:`, the
 file stem as the function prefix, privates below publics. `cli_help` stands down: a hook has no
 flags, its contract is the card. A `*_test.py` under `hooks/` is judged by the test profile, as
-everywhere (`docs/rule/tool_pattern.md`, "The test file"), and a helper module under `hooks/` — one
+everywhere (`docs/rule/pattern_tool.md`, "The test file"), and a helper module under `hooks/` — one
 the wiring does not reference and that carries no card — is judged by the tool profile whole.
 
 **Stop and look** — the same as everywhere: a rule over a definition your change touched **stops**,
@@ -266,5 +266,5 @@ the same rule over the 22 files you did not touch is **look** debt, listed with 
 | `claude/hook/claude_hook.md` | the protocol: stdin JSON, the exit codes, the transcript tail |
 | `claude/hook/claude_hook_gate.md` | the interruption policy a gate's `valve` belongs to |
 | `claude/hook/readme.md` | the gates: what stands in the agent's path |
-| `rule/tool_pattern.md` | the sibling page: the shape of a module **tool**, which a hook is not |
+| `rule/pattern_tool.md` | the sibling page: the shape of a module **tool**, which a hook is not |
 | `tool/deploy_integrate.md` § 14.5 | the `hooks` line that runs the registration live |

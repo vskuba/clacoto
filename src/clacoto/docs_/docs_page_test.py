@@ -10,7 +10,7 @@ Search: read pdf, pdf text
 
 ## 1. Commands
 
-See [the rule](../rule/docs_pattern.md) and `[not a link](x.md)`.
+See [the rule](../rule/pattern_docs.md) and `[not a link](x.md)`.
 
 ```bash
 # not a heading
@@ -18,7 +18,7 @@ cct pdf_.pdf_extract file.pdf
 ```
 
 ### 1.1 Traps
-<!-- docs_lint: allow command — a sample name -->
+<!-- pattern_lint: allow command — a sample name -->
 
 ## Plain
 
@@ -47,7 +47,7 @@ def test_docs_page_parse_reads_sections_outside_code():
 def test_docs_page_parse_reads_links_code_and_exceptions():
     """Links in inline code are skipped, code lines and exceptions are kept with their place."""
     page = docs_page_parse(_TEXT)
-    assert [one['target'] for one in page['links']] == ['../rule/docs_pattern.md']
+    assert [one['target'] for one in page['links']] == ['../rule/pattern_docs.md']
     assert page['code'][-1]['text'] == 'cct pdf_.pdf_extract file.pdf'
     assert [(one['rule'], one['why']) for one in page['allows']] == [('command', 'a sample name')]
 

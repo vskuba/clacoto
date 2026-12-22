@@ -134,7 +134,7 @@ def claude_hook_cli(run, hook=None, event=None) -> int:
 
     Written here, and not in each of the hooks, for the reason `claude_hook_run` is here: what
     to read, what to print, which code means "stop" and which one means "the hook itself
-    broke" is one fact about the whole layer (`docs/rule/hook_pattern.md`). A hook file keeps its
+    broke" is one fact about the whole layer (`docs/rule/pattern_hook.md`). A hook file keeps its
     `__main__` shim — the floors, the plumbing, the call — and no other part of the contract.
 
     ⚠ The answers are Claude Code's own: a stop goes to `stderr` with code `2`, everything

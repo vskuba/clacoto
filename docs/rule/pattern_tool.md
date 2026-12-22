@@ -20,7 +20,7 @@ test profile automatically — a `*_test.py` in the batch is judged by the test 
 >
 > **And not a hook.** Under `hooks/**` a module the wiring registers (or that carries a `HOOK`
 > card) answers an event, not a command line — its own shape and its own profile:
-> `docs/rule/hook_pattern.md`. Every other module under `hooks/**` — a shared shim, a helper, the
+> `docs/rule/pattern_hook.md`. Every other module under `hooks/**` — a shared shim, a helper, the
 > plumbing — is an ordinary tool and owes the shape below.
 
 ## The file
@@ -87,7 +87,7 @@ if __name__ == '__main__':
 * The `Documentation:` line is required **once**, in the module docstring, right after `Search:`:
   the name of the page in `docs/tool/` that explains the tool, without folder and extension.
   Several tools may name one page. A missing line, a page that does not exist and a page no tool
-  names are all errors — `rule/docs_tie.md`.
+  names are all errors — `rule/pattern_docs_tie.md`.
 * A runnable module parses its arguments with `argparse` (or the layer's `ToolArgumentParser`),
   and `_main(argv) -> int` returns the exit code — `--help` says what the flags do.
 * Names, comments and docstrings are Latin letters and English words (`rule/code.md` §1.2);
@@ -192,4 +192,4 @@ file, a hole in the changedness reasoning) and the trail that makes the whole-re
 | `rule/english_style.md` §3 | the `Search:` line form and its typo catching |
 | `guide/project_tools.md` §3 | the same contract seen from the project side |
 | `rule/llm_tool.md` | the other tool kind: DB registry, scenario engine |
-| `rule/hook_pattern.md` | the other module kind: a Claude Code hook under `hooks/**` — the `<stem>(event)` function and the `HOOK` card |
+| `rule/pattern_hook.md` | the other module kind: a Claude Code hook under `hooks/**` — the `<stem>(event)` function and the `HOOK` card |

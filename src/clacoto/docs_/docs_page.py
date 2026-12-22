@@ -3,7 +3,7 @@
 Search: parse a documentation page, read page head, markdown sections and links of a doc
 Documentation: docs_lint
 
-The shape is described in `docs/rule/docs_pattern.md`. The lint, the search and the contents
+The shape is described in `docs/rule/pattern_docs.md`. The lint, the search and the contents
 table all read a page through this module, so they cannot disagree about what a page says.
 Nothing is judged here: a missing part comes back empty, and the lint decides what that means.
 """
@@ -18,7 +18,7 @@ _HEADING = re.compile(r'^(#{1,6})\s+(.+?)\s*$')
 _NUMBER = re.compile(r'^(\d+(?:\.\d+)*)\.?\s+(.+)$')
 _LINK = re.compile(r'(?<!!)\[[^\]]*\]\(([^)\s]+)\)')
 _CODE = re.compile(r'`[^`]*`')
-_ALLOW = re.compile(r'<!--\s*docs_lint:\s*allow\s+(\w+)\s*(?:—|--|-)\s*(.+?)\s*-->')
+_ALLOW = re.compile(r'<!--\s*pattern_lint:\s*allow\s+(\w+)\s*(?:—|--|-)\s*(.+?)\s*-->')
 _GENERATED = re.compile(r'<!--\s*docs_lint:\s*generated\s*(?:—|--|-)\s*(.+?)\s*-->')
 _SYNCED = re.compile(r'\n*<!--\s*docs_lint:synced\b((?:(?!-->).)*)-->\s*\Z', re.S)
 

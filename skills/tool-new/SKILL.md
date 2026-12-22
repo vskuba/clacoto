@@ -31,7 +31,7 @@ description: Create a new tool in the shared layer — "create a tool", "add a f
    the subject, the file is `<topic>_.py`. The public function = the file's stem (its trailing `_`
    not part of it) plus the deed: `note_book/note_book_page.py` → `note_book_page_take()`. Latin
    letters; the grammar and the order — the layer's `docs/rule/code.md`, the whole assembled
-   shape — `docs/rule/tool_pattern.md`. The first line of the module docstring — what it does; below
+   shape — `docs/rule/pattern_tool.md`. The first line of the module docstring — what it does; below
    it a "Search: …" line with the phrases the tool will be called by (3–8 English phrases,
    comma-separated); the same line in every public function's docstring.
 

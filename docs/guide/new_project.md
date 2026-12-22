@@ -486,4 +486,4 @@ network, and seizing its addresses will leave the host without internet.
 | The deploy order, rollback | `rule/deploy_blue_green.md` |
 | Clacoto itself: its environment, versions, releases | `tool/deploy_integrate.md` |
 | The test suite and the account | `rule/testing.md` |
-| The format of the documentation itself | `rule/docs_pattern.md` |
+| The format of the documentation itself | `rule/pattern_docs.md` |

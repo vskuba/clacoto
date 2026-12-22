@@ -1,6 +1,6 @@
 """The tool pattern validator: every mechanical rule a module must obey.
 
-The pattern is documented in `docs/rule/tool_pattern.md`; this file checks it. The rules
+The pattern is documented in `docs/rule/pattern_tool.md`; this file checks it. The rules
 live in one place because the checks live in one place: what no tool enforces drifts,
 and `docs/rule/code.md` §"Automatic checks" said so outright — its recipes were always
 meant to move into a checker. This is that checker: it grew out of `code_def_order`
@@ -30,7 +30,7 @@ recipes or prose only.
 
 A test file (`*_test.py`, `test_*.py`, `conftest.py`, or a file under a `tests/` suite dir)
 is not a tool: the naming/Search/CLI rules above stand down, and the test rules apply
-(`docs/rule/tool_pattern.md`, "The test file"):
+(`docs/rule/pattern_tool.md`, "The test file"):
 
 * `test_shape` (T1) — `<module>_test.py` beside the module it tests, or in a `tests/` dir;
 * `test_name` (T2) — a public test is named `test_<what>`, in Latin letters; a
@@ -53,7 +53,7 @@ A module of a `hooks/` tree is a **hook** when the repo's `hooks/hooks.json` ref
 groups included) or it carries a module-level `HOOK` card. Every other module under `hooks/`
 — a shared shim, a helper, the plumbing — is an ordinary tool: the folder word, the function
 prefix, the Search lines, the test file. A hook answers an **event**, and the naming/CLI rules
-above change into the hook rules of `docs/rule/hook_pattern.md` (the registration/card decides, and
+above change into the hook rules of `docs/rule/pattern_hook.md` (the registration/card decides, and
 `--profile hook` forces the hook folder grammar over a tree):
 
 * `hook_registry` — the module carries the `HOOK` card (`event`, `matcher`, `kind`, `budget_ms`);
@@ -174,7 +174,7 @@ from clacoto.clacoto.clacoto_alias import (clacoto_alias_of, clacoto_alias_rows,
                                            clacoto_alias_sites_tree)
 
 # What counts as a violation. ⚠ The words are short: they go into `--json` and are read
-# by calling code, not only by a human. One `kind` word per rule, as `docs/rule/tool_pattern.md`
+# by calling code, not only by a human. One `kind` word per rule, as `docs/rule/pattern_tool.md`
 # lists them.
 CODE_LINT_PUBLIC_LATE = 'public_after_private'
 CODE_LINT_MAIN_LATE = 'main_not_last'
@@ -207,7 +207,7 @@ CODE_LINT_STOP_ALWAYS: frozenset = frozenset({CODE_LINT_SEARCH})
 
 # The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
 # A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these
-# do (`docs/rule/tool_pattern.md`, "The test file"). The order rules apply to tests too, but
+# do (`docs/rule/pattern_tool.md`, "The test file"). The order rules apply to tests too, but
 # their debt is advisory there (see `_lint_file`).
 CODE_LINT_TEST_SHAPE = 'test_shape'          # T1: <module>_test.py beside the module, or tests/
 CODE_LINT_TEST_NAME = 'test_name'            # T2: a public test is named test_<what>, in Latin
@@ -223,7 +223,7 @@ CODE_LINT_TEST_KINDS = (CODE_LINT_TEST_SHAPE, CODE_LINT_TEST_NAME, CODE_LINT_TES
                         CODE_LINT_TEST_MODEL)
 
 # The hook profile: rules over a hook module of a `hooks/` tree — the layer's `claude_hook/` and
-# a plugin's `claude_dsh/` (`docs/rule/hook_pattern.md`). A hook is not a tool: it answers an event,
+# a plugin's `claude_dsh/` (`docs/rule/pattern_hook.md`). A hook is not a tool: it answers an event,
 # not a command line, so `cli_help` stands down there and these rules take its place. The shape
 # is fixed now because the next step — one dispatcher process per event, importing every hook of
 # that event — can only call a function.
@@ -381,7 +381,7 @@ CODE_LINT_HINTS = {
     CODE_LINT_TEST_ASSERT: 'a test asserts something or uses pytest.raises; a documented '
                            'no-raise test carries a `no-assert` note in its docstring',
     CODE_LINT_HOOK_SHAPE: 'the module needs a `HOOK` card — `event`, `matcher`, `kind`, '
-                          '`budget_ms` (docs/rule/hook_pattern.md)',
+                          '`budget_ms` (docs/rule/pattern_hook.md)',
     CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
                           'gate: `CLAUDE_GATE_<WHAT>_PASS`',
     CODE_LINT_HOOK_NAME: 'the name prefix says another kind than the card does: '
@@ -397,7 +397,7 @@ CODE_LINT_HINTS = {
     CODE_LINT_HOOK_ROOT: 'a hook does not look for the layer itself — the launcher lays the '
                          'floors with `PYTHONPATH`, the project root is `clacoto_tools.config_.config_root`',
     CODE_LINT_HOOK_BUDGET: 'a hook runs on every tool call; justify a budget over 1 s in the '
-                           '`HOOK` card with a `budget_why` key (docs/rule/hook_pattern.md)',
+                           '`HOOK` card with a `budget_why` key (docs/rule/pattern_hook.md)',
 }
 
 def code_lint(root: str, profile: str = None, cyrillic: bool = True,
@@ -416,7 +416,7 @@ def code_lint(root: str, profile: str = None, cyrillic: bool = True,
             rule is the same in both trees. A test file (`*_test.py`, `test_*.py`,
             `conftest.py`, or under a `tests/` dir) is routed to the **test profile**
             regardless of this choice — the tool naming/Search/CLI rules do not apply
-            to it (`docs/rule/tool_pattern.md`, "The test file").
+            to it (`docs/rule/pattern_tool.md`, "The test file").
         cyrillic: run the `tool_typo_cyrillic` lane; wiring points that already run it
             as their own check pass False, so a finding is not reported twice.
         base: git ref the changedness is measured against, in addition to HEAD
@@ -490,7 +490,7 @@ def code_lint_format(found: list, full: bool = False) -> str:
 
     # ⚠ Keep every finding of a file under that file's one header: `blocked + debt` puts
     # a file's look rows after all the stop rows, and without regrouping a look row would
-    # print under whichever file's header was opened last (docs/rule/tool_pattern.md report).
+    # print under whichever file's header was opened last (docs/rule/pattern_tool.md report).
     by_file = {}
 
     for item in real:
@@ -825,7 +825,7 @@ def _lint_file(path: Path, root: Path, changes, cyrillic: bool,
 
     if _is_hook_file(path, tree):
         # The hook rules stand in place of the CLI ones: a hook has no flags, its contract is
-        # the `HOOK` card (`docs/rule/hook_pattern.md`).
+        # the `HOOK` card (`docs/rule/pattern_hook.md`).
         out.extend(_hook_checks(tree, path, change))
     else:
         out.extend(_runnable_checks(tree, path, text, change))
@@ -1920,7 +1920,7 @@ def _package_checks(root: Path, profile: str, changes) -> list:
     is taken, the underscore stays; where it is provably free, the bare name is correct
     (the 13 renamed packages), and a PyPI lookup a linter must not run decides the rest.
     The hook profile asks neither: under `hooks/` the folder names belong to the hook
-    grammar (`docs/rule/hook_pattern.md`), not to the import layout.
+    grammar (`docs/rule/pattern_hook.md`), not to the import layout.
     """
     if not root.is_dir():
         return []
@@ -2509,7 +2509,7 @@ def _main(argv: list) -> int:
     parser = argparse.ArgumentParser(
         description='Check a file or a tree against the tool pattern: order, names, '
                     'docstrings, Search lines, tests, CLI — and the test profile over '
-                    '*_test.py (docs/rule/tool_pattern.md).')
+                    '*_test.py (docs/rule/pattern_tool.md).')
     parser.add_argument('root', help='file or tree')
     parser.add_argument('--full', action='store_true',
                         help='list the whole debt, not only what must be fixed now')

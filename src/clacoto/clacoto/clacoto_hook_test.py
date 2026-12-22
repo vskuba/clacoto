@@ -765,7 +765,7 @@ def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_p
     from claude_hook.gate.claude_hook_gate_stray_file import CLAUDE_HOOK_GATE_STRAY_FILE_PASS
 
     monkeypatch.delenv(CLAUDE_HOOK_GATE_STRAY_FILE_PASS, raising=False)
-    # ⚠ Under /var/tmp, not /tmp: the gate exempts /tmp/** by design (docs/rule/hook_pattern.md).
+    # ⚠ Under /var/tmp, not /tmp: the gate exempts /tmp/** by design (docs/rule/pattern_hook.md).
     base = Path(tempfile.mkdtemp(prefix='parity_stray_', dir='/var/tmp'))
     repo = base / 'proj'
     repo.mkdir()

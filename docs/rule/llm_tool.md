@@ -9,7 +9,7 @@
 >
 > ⚠ This page is the contract of **DB-registry tools** — functions the scenario engine discovers
 > and calls. The module tools of `src/clacoto/**` and `.clacoto/tools/**` — the synchronous modules
-> run by `cct` / `python -m` — follow the one pattern in `docs/rule/tool_pattern.md`, checked by
+> run by `cct` / `python -m` — follow the one pattern in `docs/rule/pattern_tool.md`, checked by
 > `cct code_.code_lint`; nothing here asks those modules to be async or dict-returning.
 
 ## 1. Where to write: two layers of reusable code

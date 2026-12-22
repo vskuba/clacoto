@@ -42,7 +42,7 @@ layout. The test's docstring, meanwhile, is in **English** and explains what exa
 A test lives **next to the module it tests** — `<module>_test.py` beside `<module>.py`, in both
 trees; a `tests/` suite dir is for cross-cutting tests only. The mechanical shape (names,
 docstrings, asserts, order, the no-live-network stub) is the **test profile** of `code_lint`,
-assembled in `docs/rule/tool_pattern.md` ("The test file") and checked by `cct code_.code_lint`.
+assembled in `docs/rule/pattern_tool.md` ("The test file") and checked by `cct code_.code_lint`.
 
 A name is built from the checked module's prefix and an English phrase about the essence — in the same
 namespace as the function itself:

@@ -44,7 +44,7 @@ question.
 ## What the checkpoint counts itself and what the agent decides
 
 Items with a machine formulation it counts **itself** — the ready `tool_typo_cyrillic` (§1.2), `code_lint` (§3,
-`docs/rule/tool_pattern.md`), `code_deps_layers` (the core/tools boundary, `docs/guide/clacoto.md`), and
+`docs/rule/pattern_tool.md`), `code_deps_layers` (the core/tools boundary, `docs/guide/clacoto.md`), and
 `code_overengineering` (§4.5) over the batch files, and puts the findings in the remark:
 the price is one `ast`
 per file, and without them the agent spends a round on what is already counted.
@@ -526,11 +526,11 @@ def _lint_lines(lint) -> list:
     found = [one for one in (lint.get('lint') or []) if one.get('level', 'stop') == 'stop']
 
     if not found:
-        return ['4. Order and tool pattern in the file (§3, docs/rule/tool_pattern.md):',
+        return ['4. Order and tool pattern in the file (§3, docs/rule/pattern_tool.md):',
                 '   checked per the batch files — privates below publics, `__main__` last,',
                 '   names, docstrings and Search lines of the touched code in order.']
 
-    return ['4. Order and tool pattern in the file (§3, docs/rule/tool_pattern.md) —',
+    return ['4. Order and tool pattern in the file (§3, docs/rule/pattern_tool.md) —',
             '   the checkpoint found itself:',
             # Empty report lines are cut: here they would turn into a line of spaces.
             *[f'   {one.strip()}' for one in code_lint_format(found).splitlines() if one.strip()]]

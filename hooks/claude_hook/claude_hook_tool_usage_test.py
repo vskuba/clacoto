@@ -141,7 +141,7 @@ def _journal(monkeypatch):
     """The journal — a list in the test: visible exactly what and in what order was recorded.
 
     Patched in the core, not in the hook: the hook holds no core name of its own, that is the
-    point of the shape (`docs/rule/hook_pattern.md`).
+    point of the shape (`docs/rule/pattern_hook.md`).
     """
     events = []
 

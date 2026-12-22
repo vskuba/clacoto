@@ -585,7 +585,7 @@ def _timing_of(rel: str, event: str, budget: float, samples: list, again=None) -
         return _marked([_look(where, f'its card budgets {budget:.0f} ms against a measured median of '
                                      f'{number:.0f} ms — {budget / number:.1f} of it: budget too loose '
                                      'to detect regressions, take it to about twice the measurement '
-                                     '(docs/rule/hook_pattern.md)')])
+                                     '(docs/rule/pattern_hook.md)')])
 
     return []
 

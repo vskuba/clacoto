@@ -2,7 +2,7 @@
 
 > After each `cct find` the layer watches what actually solved the task, drafts an outcome, and
 > promotes it to a trusted record by confirmation, by the solver's own statement, or by repetition.
-> The record is the OUTCOME pattern (`rule/outcome_pattern.md`), stored per project. The next search of
+> The record is the OUTCOME pattern (`rule/pattern_outcome.md`), stored per project. The next search of
 > the same intent reads it back and prints the learned Outcome block first; a result cache reuses
 > the ranking while the inventory holds.
 
@@ -121,7 +121,7 @@ card; this is the function it will call.
 
 ## 6. Storage and safety
 
-Per project (`rule/outcome_pattern.md` §5): trusted records committed in `.clacoto/memory/`, machine-local
+Per project (`rule/pattern_outcome.md` §5): trusted records committed in `.clacoto/memory/`, machine-local
 drafts/counters gitignored in `.clacoto/memory/local/`. The root is the MAIN checkout — a worktree
 writes the main store. No `.clacoto/` — a no-op. Writes are atomic; the local counters ride under an
 exclusive file lock (parallel subagents share one store); every write is failure-soft.

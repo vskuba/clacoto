@@ -27,7 +27,7 @@ argv: none. `python3 -m claude_plugin.claude_plugin_hooks` takes no arguments; i
 The same generator serves an **extension**: `claude_plugin_hooks_build_from` (with `_text_from`
 and `_write_from`) takes the extension's own `(event, matcher) → checks` table and its own
 command template, and emits the very entry shape — one entry per row, the target
-`Event[:matcher]` (`docs/rule/hook_pattern.md`, "For extensions"). The base's build never names
+`Event[:matcher]` (`docs/rule/pattern_hook.md`, "For extensions"). The base's build never names
 an extension table; the extension's file stays the extension's own.
 
 Search: generate hooks.json, plugin hook commands of the table, one table two layouts,

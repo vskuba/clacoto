@@ -25,7 +25,7 @@ every deploy, and it is needed exactly every time.
 | Check         | With                | Why it breaks a deploy                     |
 |---------------|---------------------|--------------------------------------------|
 | `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `rule/code.md` §1.2 rule |
-| `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/rule/tool_pattern.md`) |
+| `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/rule/pattern_tool.md`) |
 | `debt`        | `code_lint` (`--full` counts) | a rule whose whole-repo debt **grew** since the base — the ratchet: paying debt is optional, adding it is not |
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias`       | `clacoto_alias`     | an alias site without a registry row, a row whose place is gone, the alias docs page drifted, a row past its `remove_after` |
@@ -587,7 +587,7 @@ def _check_debt(base: Path, going) -> list[dict]:
     an untracked new file is outside `_changed`, so `lint` hides it and the ratchet does
     not. The ratchet is the backstop for every such hole, and its side product — the
     per-rule counts of every run — is what makes the debt visible in the stats report
-    (`docs/rule/tool_pattern.md`).
+    (`docs/rule/pattern_tool.md`).
 
     ⚠ Shrinking counts never hold the deploy: paying debt down is optional, adding it
     is not. The comparison is against the **base tree** (the selected base ref), not

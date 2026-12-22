@@ -31,7 +31,7 @@ def project(tmp_path):
 
 
 def test_hook_card_shape():
-    """A blocking Stop check is a gate with a valve (hook_pattern: a show never stops)."""
+    """A blocking Stop check is a gate with a valve (pattern_hook: a show never stops)."""
     assert gate.HOOK['event'] == 'Stop' and gate.HOOK['kind'] == 'gate'
     assert gate.HOOK['valve'] == 'CLAUDE_GATE_OUTCOME_PASS'
     assert gate.HOOK['budget_ms'] == 100

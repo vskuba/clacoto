@@ -4,7 +4,7 @@ A layer package under `src/clacoto/` carries a trailing underscore (`mysql_`, `r
 when its bare name would collide with a name a consumer already owns. The underscore is
 a collision guard, not decoration: a project's `.clacoto/tools/<pkg>_` and an installed
 library keep their bare names, and the layer steps aside. This page is the underscore half
-of the tool pattern; the whole shape and its machine check (`code_lint`) — `docs/rule/tool_pattern.md`.
+of the tool pattern; the whole shape and its machine check (`code_lint`) — `docs/rule/pattern_tool.md`.
 
 The underscore follows one rule in both directions: **drop it only where the bare name is
 provably free; add it back where a bare name turns out to be taken.** When in doubt, the

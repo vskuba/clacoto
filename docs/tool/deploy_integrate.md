@@ -837,8 +837,8 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | Check | By what | Severity | Why it breaks the deploy |
 |----------|-----|-----------|----------------------------|
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `rule/code.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
-| `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`rule/tool_pattern.md`) |
-| `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`rule/tool_pattern.md`) |
+| `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`rule/pattern_tool.md`) |
+| `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`rule/pattern_tool.md`) |
 | `env` | `config_env` | stop (no registry page — a note) | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias` | `clacoto_alias` | stop (no registry page — a note) | an alias site without a registry row, a row whose place is gone, the alias page drifted, a row past its `remove_after` |
 | `docs` | `docs_blocks` | stop (no registered blocks — a note) | a generated docs block drifted from its renderer — the block lies about the code it describes |
@@ -937,7 +937,7 @@ latest count, change vs the previous interval).
 **The severity switch.** The ratchet holds growth; it does not turn old debt into a wall. That is a
 separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the rules that stop in
 **every** file, touched or not. It names `CODE_LINT_SEARCH`: every missing line stops the deploy, not just the ones in changed files
-(`rule/tool_pattern.md`).
+(`rule/pattern_tool.md`).
 
 ### 14.5 The two live checks: `smoke` and `hooks`
 
@@ -972,7 +972,7 @@ the fastest of five cold runs is also past twice the budget on a machine that is
 `look`, and so is a registered file with no card — nothing times those, they are debt. A gate that
 stops the made-up event exited `2` and is not a finding: it worked. Run it standalone:
 `python -m clacoto.deploy_.deploy_hooks <checkout>` — exit 1 on a `stop`; the shape a hook is
-written for is `rule/hook_pattern.md`.
+written for is `rule/pattern_hook.md`.
 
 ### 14.6 `private` — traces of the private machine in a public repo
 

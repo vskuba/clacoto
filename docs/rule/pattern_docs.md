@@ -41,7 +41,7 @@ The folder is the question the reader came with:
 | Folder | The question | One page is |
 |--------|--------------|-------------|
 | `guide/` | How do I do it? | one job, from the first command to the check |
-| `rule/` | What is right, and why? | one topic; the shape of a file (`<kind>_pattern.md`) belongs here too |
+| `rule/` | What is right, and why? | one topic; the shape of a file (`pattern_<kind>.md`) belongs here too |
 | `tool/` | How does this tool work? | one module, or one group of modules used together |
 | `reference/` | Where do I look up a value? | one table or list |
 
@@ -74,7 +74,7 @@ Documentation: pdf_tooling
 
 A tool without the line, a line naming a missing page and a `tool/` page no tool names are errors.
 How the pair is kept true — fingerprints, syncing, the independent reader — is in
-[docs_tie.md](docs_tie.md).
+[pattern_docs_tie.md](pattern_docs_tie.md).
 
 ## 5. File name
 
@@ -90,7 +90,7 @@ How the pair is kept true — fingerprints, syncing, the independent reader — 
 | a group of tools | the namespace and the topic | `tool/pdf_tooling.md` |
 | a job | what is done | `guide/plugin_release.md` |
 | a rule | what it is about | `rule/testing.md` |
-| the shape of a file | the kind and `_pattern` | `rule/tool_pattern.md` |
+| the shape of a file | `pattern_` and the kind | `rule/pattern_tool.md` |
 | a table | what it lists | `reference/env_registry.md` |
 
 ## 6. The head of a page
@@ -180,7 +180,7 @@ Old pages get no allowance: the check is switched on for a repository once every
 and from then on any violation holds the landing. The contents table in `docs/readme.md` is rendered from the page heads and is not edited by hand.
 
 **Exceptions.** A false alarm is silenced in the page itself, with a reason:
-`<!-- docs_lint: allow <rule> — <why> -->`. A sample with invented names is marked the same way,
+`<!-- pattern_lint: allow <rule> — <why> -->`. A sample with invented names is marked the same way,
 `allow command`. Every run prints how many exceptions there are.
 
 A machine cannot see whether a page is clear, true and about one thing. Someone other than the

@@ -180,7 +180,7 @@ if __name__ == '__main__':
     raise SystemExit(_main(sys.argv[1:]))
 ```
 
-The naming and layout rules — `docs/rule/tool_pattern.md`, the one shape; `cct code_.code_lint`
+The naming and layout rules — `docs/rule/pattern_tool.md`, the one shape; `cct code_.code_lint`
 checks it. A public function's docstring is the only thing search reads at the function level,
 therefore "Say hello to a person by name" matters more than
 `hello_greet(hello: str) -> str`. Search will find it from its own

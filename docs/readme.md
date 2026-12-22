@@ -68,20 +68,21 @@ month that was two different documents with one name.
 | `rule/database.md` | Database Rules — schema, migrations, prod safety |
 | `rule/datetime.md` | Datetime Rules — time and time zones |
 | `rule/deploy_blue_green.md` | Deploy Rules — Blue-Green deploy |
-| `rule/docs_pattern.md` | Documentation pattern — the one shape of a page |
-| `rule/docs_tie.md` | Tool and page tie — how a page stays true to its tool |
 | `rule/english_style.md` | English style: docstrings, messages, and documentation |
 | `rule/env_config.md` | Env & Config Rules — environment, secrets, settings |
 | `rule/frontend.md` | Frontend Rules — server-side rendering of the admin panel |
 | `rule/frontend_check.md` | Frontend Check Rules — acceptance of an interface written blind |
-| `rule/hook_pattern.md` | Hook pattern: the one shape of a Claude Code hook (`code_lint`, profile `hook`) |
 | `rule/llm.md` | LLM Rules — routing, fallback, parallelism |
 | `rule/llm_tool.md` | Tool Rules — auto-discoverable tools for an LLM |
 | `rule/naming.md` | Naming rules: the trailing underscore on layer packages |
 | `rule/observability.md` | Observability Rules — the execution trace |
-| `rule/outcome_pattern.md` | Outcome Pattern — the record shape of a learned search outcome |
+| `rule/pattern.md` | Pattern — the one shape every pattern has |
+| `rule/pattern_docs.md` | Documentation pattern — the one shape of a page |
+| `rule/pattern_docs_tie.md` | Tool and page tie — how a page stays true to its tool |
+| `rule/pattern_hook.md` | Hook pattern: the one shape of a Claude Code hook (`code_lint`, profile `hook`) |
+| `rule/pattern_outcome.md` | Outcome Pattern — the record shape of a learned search outcome |
+| `rule/pattern_tool.md` | Tool pattern: the one shape of a module tool (`code_lint`) |
 | `rule/testing.md` | Testing Rules — a check after implementation |
-| `rule/tool_pattern.md` | Tool pattern: the one shape of a module tool (`code_lint`) |
 | `tool/claude_hook.md` | Claude Hook — the Claude Code hook contract in one place for all gates |
 | `tool/claude_hook_gate.md` | Claude Gate — the interruption policy: valve, budget, memory |
 | `tool/claude_hook_gate_code_review.md` | The code-review gate after an edit — the code is cut across three files, compare with the rules |

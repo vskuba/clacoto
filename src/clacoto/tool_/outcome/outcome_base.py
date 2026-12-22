@@ -5,7 +5,7 @@ Search: outcome record shape and lint, the outcome store access, atomic outcome 
 file lock, the explicit (stated) draft builder, intent id from a normalized query, values to
 placeholders.
 
-One learned answer to a search intent is one OUTCOME record (`docs/rule/outcome_pattern.md`): six pattern
+One learned answer to a search intent is one OUTCOME record (`docs/rule/pattern_outcome.md`): six pattern
 fields plus the query wordings that led to it. This leaf owns everything that defines and keeps such
 a record — the pattern constants and regexes, `OutcomeRecord` and its render, the note parser, the
 placeholder pass, the intent identity, the validator (`outcome_base_lint`, STOP/LOOK in the shape

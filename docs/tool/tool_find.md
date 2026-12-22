@@ -640,7 +640,7 @@ recipes:
 added along the way, when the search erred not because of the description.)
 
 The storage is the project's **search memory**: a saved recipe IS a trusted OUTCOME record
-(`docs/rule/outcome_pattern.md`, `docs/guide/search_memory.md`) in `<project root>/.clacoto/memory/<intent>.json`,
+(`docs/rule/pattern_outcome.md`, `docs/guide/search_memory.md`) in `<project root>/.clacoto/memory/<intent>.json`,
 written ONLY through `outcome_store` — one store for the recipe and its forget mark, no second recipe
 store. The intent id is the stable hash of the task (`outcome_intent_id`), one record per task. The
 trusted record holds the **pattern only** — `Outcome` (the English phrase), `Kind` (`tool`), `Do`
