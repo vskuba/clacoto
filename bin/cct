@@ -138,7 +138,7 @@ cct_plugin_venv_sync() {
     fi
     CLACOTO_PATH_ROOT="$PLUGIN" \
     PYTHONPATH="$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}" \
-    "$1" -c 'import sys; from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure; r = claude_plugin_venv_ensure(create_missing=False); line = r.get("line") if (r.get("action") == "newer" or (not r.get("ok") and r.get("action") not in ("current", "absent"))) else ""; line and sys.stderr.write(line + chr(10))' >&2
+    "$1" -c 'import sys; from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure; line = claude_plugin_venv_ensure().get("line") or ""; line and sys.stderr.write(line + chr(10))' >&2
     return 0
 }
 

@@ -114,13 +114,11 @@ def _route(arg: str, payload: bytes) -> int:
         claude_plugin_launcher_python(root, need_deps=bool(event))
     if not py:                                          # no venv — the checkpoint has no way to work
         return 0
-    # The plugin venv must match this plugin version before any hook uses it; hooks never crash on
-    # a behind venv — one clear line with the fix hint, and the call is skipped.
+    # The plugin venv answer never costs the hook a wait: a working venv is used at once (a
+    # different stamp just says the update command once), a broken one says the fix hint.
     venv = claude_plugin_venv_ensure()
-    if venv.get('action') == 'newer' or (
-            not venv.get('ok') and venv.get('action') not in ('current', 'absent')):
-        if venv.get('line'):
-            print(venv['line'], file=sys.stderr)
+    if venv.get('line'):
+        print(venv['line'], file=sys.stderr)
     if not venv.get('ok') and venv.get('action') not in ('current', 'absent'):
         if claude_plugin_venv_python_is_plugin(py):
             return 0

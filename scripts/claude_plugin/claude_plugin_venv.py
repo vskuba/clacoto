@@ -14,20 +14,24 @@ lock re-syncs too.
 
 Each stamp gets its own real directory under `venvs/<stamp>`; `venvs/current` is the stable,
 atomically switched link. The old shared `data/venv` stays valid for every consumer that addresses
-it directly: its `bin/python` is a small dispatcher that runs the active versioned interpreter for
-normal use and the legacy venv for the old code's `CLACOTO_PLUGIN_VENV_SYNCING` install/probe
-commands. Old sessions therefore keep installing into their own legacy venv and cannot mutate a
-versioned one.
+it directly: every `bin/python*` name there becomes a small dispatcher that runs the active
+versioned interpreter for normal use and the real base interpreter (`bin/python-legacy` — a real
+file or a symlink out of the dispatcher set) for the old code's `CLACOTO_PLUGIN_VENV_SYNCING`
+install/probe commands. No dispatcher name ever links to another dispatcher, so no env flag can
+put an interpreter start into an exec loop.
 
-An automatic interpreter start, hook or CLI never waits long: it waits at most a couple of seconds
-for a concurrent build, then continues on the present venv while the build finishes in the
-background. The explicit sync command may wait for the whole install. Success is recorded only
-after the import probe passes: `import clacoto_tools` and the compatibility alias `import
-clacoto.text_`. A failure never switches the current link: the old venv stays current and stamped as
-old, and the one-line fix hint names the exact command and the log. An older plugin root never
-replaces a newer installed stamp: it keeps the newer venv and says once to reload plugins in that
-session. At equal versions a different digest is the same version's content refresh and replaces
-the previous copy.
+A hook or an interpreter start never builds and never waits: a working venv whose stamp is newer,
+older or merely different is used at once, with at most one quiet line that names the update
+command. Only a first install (no working venv yet) starts a background build, from SessionStart;
+the explicit sync command is the only caller that installs or waits for another build. Success is
+recorded only after the import probe passes: `import clacoto_tools` and the compatibility alias
+`import clacoto.text_`. A failure never switches the current link: the old venv stays active, and
+the one-line fix hint names the exact command and the log — a distribution carried over from the
+previous venv that cannot be imported blocks the switch, so the old working venv stays in charge.
+An older plugin root never replaces a newer installed stamp: it keeps the newer venv and says once
+to reload plugins in that session. A checkout that is neither the installed copy named by the
+plugin registry nor given an explicit `CLAUDE_PLUGIN_DATA` never writes into the data directory at
+all: it reads the working venv and leaves the directory byte-for-byte intact.
 
 The module is stdlib-only: the plugin launcher runs on bare python3, and
 `claude_plugin_session` / `claude_plugin_hook` import it before any layer dependency is available.
@@ -42,7 +46,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -84,6 +87,7 @@ CLAUDE_PLUGIN_VENV_FLOCK_FILE = 'venv-install.flock'        # the new build lock
 CLAUDE_PLUGIN_VENV_SPAWN_LOCK_FILE = 'venv-install.spawn'    # one detached builder at a time
 CLAUDE_PLUGIN_VENV_DEGRADED_FILE = 'venv-degraded.stamp'
 CLAUDE_PLUGIN_VENV_RELOAD_FILE = 'venv-reload.stamp'
+CLAUDE_PLUGIN_VENV_BEHIND_FILE = 'venv-behind.stamp'
 
 # The age of a legacy lock after which a build is considered abandoned (the session died midway).
 CLAUDE_PLUGIN_VENV_LOCK_STALE = 4 * 3600
@@ -92,15 +96,10 @@ CLAUDE_PLUGIN_VENV_LOCK_STALE = 4 * 3600
 # creates the file first and writes its pid a moment later.
 CLAUDE_PLUGIN_VENV_LEGACY_LOCK_GRACE = 5.0
 
-# How long automatic callers wait before continuing on the present venv, and how long the explicit
-# sync command may wait for another session.
-CLAUDE_PLUGIN_VENV_WAIT_SECONDS = 2.0
+# The explicit sync command may wait for the whole install; automatic starts never wait at all.
+# A live legacy (pid-file) lock is given this short bounded wait before the sync backs off.
 CLAUDE_PLUGIN_VENV_SYNC_WAIT_SECONDS = 120.0
-# Automatic callers leave this much of the two-second budget for interpreter startup.
-CLAUDE_PLUGIN_VENV_WAIT_MARGIN = 0.1
-
-# A failed sync is not retried on every hook call; the next attempt waits this long.
-CLAUDE_PLUGIN_VENV_RETRY_SECONDS = 60.0
+CLAUDE_PLUGIN_VENV_LEGACY_LOCK_WAIT = 5.0
 
 # A finished generation is kept for a day after its last write, and is never removed while a
 # live process can still import from it. Abandoned half-built generations are removed only under
@@ -120,8 +119,9 @@ CLAUDE_PLUGIN_VENV_SYNCING_ENV = 'CLACOTO_PLUGIN_VENV_SYNCING'
 # The manifest whose version makes the stamp move on every plugin update.
 CLAUDE_PLUGIN_VENV_MANIFEST = Path('.claude-plugin') / 'plugin.json'
 
-# Keep the real runner so automatic ensure can tell a test-provided runner from production.
-_ORIGINAL_SUBPROCESS_RUN = subprocess.run
+# The registry that names the installed plugin copies: the only roots besides an explicit
+# `CLAUDE_PLUGIN_DATA` that may write into a plugin data directory.
+CLAUDE_PLUGIN_VENV_REGISTRY = Path('.claude') / 'plugins' / 'installed_plugins.json'
 
 # Open file descriptors of flock locks held by this process, keyed by absolute path.
 _VENV_LOCK_FDS = {}
@@ -145,6 +145,93 @@ def claude_plugin_venv_data_dir(data=None) -> Path:
         return Path(data)
     from claude_plugin.claude_plugin_launcher import claude_plugin_launcher_data_dir
     return claude_plugin_launcher_data_dir()
+
+
+def _venv_registry_install_paths():
+    """The install paths the plugin registry names for this home; empty when unreadable."""
+    try:
+        text = (Path(os.path.expanduser('~')) / CLAUDE_PLUGIN_VENV_REGISTRY).read_text(
+            encoding='utf-8')
+        entry = json.loads(text)
+    except (OSError, ValueError):
+        return ()
+    plugins = entry.get('plugins') if isinstance(entry, dict) else None
+    if not isinstance(plugins, dict):
+        return ()
+    found = []
+    for one in plugins.values():
+        for scope in one if isinstance(one, list) else ():
+            place = scope.get('installPath') if isinstance(scope, dict) else None
+            if place:
+                found.append(place)
+    return found
+
+
+def _venv_write_allowed(root=None, data=None) -> bool:
+    """Whether this process may write into the plugin data directory.
+
+    Search: checkout must not touch live plugin data, plugin data write gate, installed plugin
+    registry installPath check.
+
+    A checkout run from the real home resolves the data directory to the LIVE plugin's directory
+    by name pattern — and once migrated it there. Writing is allowed only when the caller pinned
+    the place with `CLAUDE_PLUGIN_DATA` or this root is the installed copy the plugin registry
+    names; any other root reads the venv and changes nothing.
+    """
+    if str(os.environ.get('CLAUDE_PLUGIN_DATA') or '').strip():
+        return True
+    try:
+        here = Path(root if root is not None else CLAUDE_PLUGIN_VENV_ROOT).resolve()
+    except OSError:
+        return False
+    for place in _venv_registry_install_paths():
+        try:
+            if Path(place).resolve() == here:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _venv_read_only_line(data=None, root=None) -> str:
+    """The one line a read-only checkout says instead of touching the shared venv."""
+    command = claude_plugin_venv_install_command(data, root, which=shutil.which)
+    return (f'clacoto layer: this plugin copy does not update the shared plugin venv '
+            f'(a checkout, not the installed plugin) — update it with: {command}')
+
+
+def _venv_fast_report(data: Path, root: Path, stamp: str, installed: str, present_python: Path,
+                      python=None, now=None, locked=False) -> dict:
+    """The `newer`/`current` answer for a stamp read, or None when neither fast path fits.
+
+    An older root never replaces a newer venv; an equal stamp is already current and repairs
+    the legacy dispatcher on the way out. Callers are behind the write gate; `locked=True`
+    is for a caller that already holds the build lock.
+    """
+    if installed and present_python.is_file() and \
+            claude_plugin_venv_stamp_compare(stamp, installed) < 0:
+        return {'action': 'newer', 'ok': True,
+                'line': claude_plugin_venv_newer_line(data, root, stamp, installed, now=now,
+                                                      speak=False)}
+    if _venv_current_python(data).is_file() and installed == stamp:
+        _venv_repair_legacy(data, python, locked=locked)
+        claude_plugin_venv_degraded_clear(data)
+        return {'action': 'current', 'ok': True, 'line': ''}
+    return None
+
+
+def _venv_running_report(data: Path, root: Path, stamp: str, error: str) -> dict:
+    """The `running` answer after a bounded wait: a working venv must keep serving the session.
+
+    Another builder is still at work — a session whose venv works is not broken by that, so the
+    answer is `ok` with one quiet line. Only a machine with no working venv gets the failure line.
+    """
+    if _venv_current_python(data).is_file() or claude_plugin_venv_python_path(data).is_file():
+        return {'action': 'running', 'ok': True, 'stamp': stamp, 'error': None,
+                'line': 'clacoto layer: a plugin venv update is already running — '
+                        'the current venv stays in use.'}
+    return {'action': 'running', 'ok': False, 'stamp': stamp, 'error': error,
+            'line': claude_plugin_venv_failure_line(data, root, error)}
 
 
 def claude_plugin_venv_version(root=None) -> str:
@@ -448,22 +535,6 @@ def claude_plugin_venv_degraded_clear(data=None) -> None:
     (data / CLAUDE_PLUGIN_VENV_DEGRADED_FILE).unlink(missing_ok=True)
 
 
-def _venv_degraded_transient(data: Path, error) -> bool:
-    """Whether a stored degraded marker came from old lock contention rather than a failed build.
-
-    The old code stored "another session is syncing the plugin venv" and then skipped the next
-    sixty seconds of starts. That marker must not suppress a build when the old pid lock is dead
-    (or when the new flock is free): the first start after the upgrade has to build once.
-    """
-    text = str(error or '').lower()
-    if 'another session is syncing' in text or 'already being built' in text:
-        return True
-    try:
-        state, _ = _venv_legacy_lock_state(data)
-    except OSError:
-        return False
-    return state == 'dead'
-
 
 def claude_plugin_venv_failure_line(data=None, root=None, detail='') -> str:
     """One clear line with the exact fix hint — never a traceback."""
@@ -491,6 +562,8 @@ def claude_plugin_venv_newer_line(data=None, root=None, stamp='', installed='', 
     """
     data = claude_plugin_venv_data_dir(data)
     if speak:
+        if not _venv_write_allowed(root, data):
+            return ''                     # a read-only root cannot remember that it spoke
         marker = _venv_marker_read(data / CLAUDE_PLUGIN_VENV_RELOAD_FILE)
         if marker.get('stamp') == str(stamp):
             return ''
@@ -545,19 +618,18 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
             report['line'] = claude_plugin_venv_failure_line(data, root, report['error'])
             return report
         report['stamp'] = stamp
+        if not _venv_write_allowed(root, data):
+            # A checkout that is not the installed plugin never writes into this data directory.
+            report['action'] = 'skipped'
+            report['ok'] = True
+            report['line'] = _venv_read_only_line(data, root)
+            return report
         current_python = _venv_current_python(data)
         installed = claude_plugin_venv_stamp_read(data)
         present_python = claude_plugin_venv_python_path(data)
         present = present_python.is_file() or (data / 'venv').is_dir() or current_python.is_file()
         if not present and not create_missing:
             report['action'] = 'absent'
-            return report
-        if installed and present_python.is_file() and \
-                claude_plugin_venv_stamp_compare(stamp, installed) < 0:
-            report['action'] = 'newer'
-            report['ok'] = True
-            report['line'] = claude_plugin_venv_newer_line(
-                data, root, stamp, installed, now=now, speak=False)
             return report
         stamp_lied = False
         if current_python.is_file() and installed == stamp:
@@ -576,45 +648,43 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
                 return report
             stamp_lied = True
             report['error'] = detail                 # the stamp lied: re-sync below
+        elif installed and present_python.is_file() and \
+                claude_plugin_venv_stamp_compare(stamp, installed) < 0:
+            report['action'] = 'newer'
+            report['ok'] = True
+            report['line'] = claude_plugin_venv_newer_line(
+                data, root, stamp, installed, now=now, speak=False)
+            return report
+        # An old installer with a LIVE pid file may be mid-mutation of the legacy venv: give it a
+        # short bounded moment, then back off and keep the current venv instead of racing it.
+        deadline = time.monotonic() + CLAUDE_PLUGIN_VENV_LEGACY_LOCK_WAIT
+        while _venv_legacy_lock_state(data)[0] == 'live':
+            if time.monotonic() >= deadline:
+                report.update(_venv_running_report(
+                    data, root, stamp, 'an older plugin installer still holds its lock'))
+                return report
+            time.sleep(0.1)
         data.mkdir(parents=True, exist_ok=True)
         lock = _venv_lock_file(data)
         if not _venv_lock_acquire(lock, wait_seconds):
-            installed = claude_plugin_venv_stamp_read(data)
-            if installed and present_python.is_file() and \
-                    claude_plugin_venv_stamp_compare(stamp, installed) < 0:
-                report['action'] = 'newer'
-                report['ok'] = True
-                report['line'] = claude_plugin_venv_newer_line(
-                    data, root, stamp, installed, now=now, speak=False)
+            fast = _venv_fast_report(data, root, stamp, claude_plugin_venv_stamp_read(data),
+                                     claude_plugin_venv_python_path(data), python, now)
+            if fast and not (stamp_lied and fast['action'] == 'current'):
+                report.update(fast)
                 return report
-            if not stamp_lied and _venv_current_python(data).is_file() and installed == stamp:
-                report['action'] = 'current'
-                report['ok'] = True
-                _venv_repair_legacy(data, python)
-                claude_plugin_venv_degraded_clear(data)
-                return report
-            report['action'] = 'running'
-            report['error'] = 'another session is syncing the plugin venv'
-            report['line'] = claude_plugin_venv_failure_line(data, root, report['error'])
+            report.update(_venv_running_report(
+                data, root, stamp, 'another session is syncing the plugin venv'))
             return report
         try:
             # Another session may have finished while we waited; re-read under the lock.
             _venv_legacy_lock_clear_if_dead(data)
-            installed = claude_plugin_venv_stamp_read(data)
+            fast = _venv_fast_report(data, root, stamp, claude_plugin_venv_stamp_read(data),
+                                     claude_plugin_venv_python_path(data), python, now,
+                                     locked=True)
+            if fast and not (stamp_lied and fast['action'] == 'current'):
+                report.update(fast)
+                return report
             present_python = claude_plugin_venv_python_path(data)
-            if installed and present_python.is_file() and \
-                    claude_plugin_venv_stamp_compare(stamp, installed) < 0:
-                report['action'] = 'newer'
-                report['ok'] = True
-                report['line'] = claude_plugin_venv_newer_line(
-                    data, root, stamp, installed, now=now, speak=False)
-                return report
-            if not stamp_lied and _venv_current_python(data).is_file() and installed == stamp:
-                report['action'] = 'current'
-                report['ok'] = True
-                _venv_repair_legacy(data, python, locked=True)
-                claude_plugin_venv_degraded_clear(data)
-                return report
             had_venv = present_python.is_file() or (data / 'venv').is_dir()
             venvs = _venv_venvs_dir(data)
             venvs.mkdir(parents=True, exist_ok=True)
@@ -629,13 +699,25 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
                       log, run, timeout)
             for argv in claude_plugin_venv_install_argvs(data, root, python, venv=target):
                 _venv_run(argv, log, run, timeout)
-            _venv_carry_over(data, root, target, carry_sources)
+            carry_imports, carry_errors = _venv_carry_over(data, root, target, carry_sources)
+            if carry_errors:
+                # The user's own packages could not be carried: keep the old venv in charge.
+                report['action'] = 'failed'
+                report['error'] = 'carry-over failed: ' + '; '.join(carry_errors)
+                report['line'] = claude_plugin_venv_failure_line(data, root, report['error'])
+                return report
             venv_python = target / 'bin' / 'python'
             ok, detail = claude_plugin_venv_probe(venv_python, root, run=run)
             if not ok:
                 report['action'] = 'failed'
                 report['error'] = detail
                 report['line'] = claude_plugin_venv_failure_line(data, root, detail)
+                return report
+            bad = _venv_carry_verify(venv_python, carry_imports, run=run)
+            if bad:
+                report['action'] = 'failed'
+                report['error'] = 'carried packages do not import: ' + ', '.join(bad)
+                report['line'] = claude_plugin_venv_failure_line(data, root, report['error'])
                 return report
             try:
                 previous_target = Path(os.readlink(_venv_current_link(data))).name
@@ -667,24 +749,21 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
         return report
 
 
-def claude_plugin_venv_ensure(root=None, data=None, create_missing=False, probe_current=False,
-                              wait_seconds=CLAUDE_PLUGIN_VENV_WAIT_SECONDS, run=None,
-                              python=None, now=None) -> dict:
-    """Ensure an existing plugin venv is synced; bounded automatic wait; never raises.
+def claude_plugin_venv_ensure(root=None, data=None, python=None, now=None) -> dict:
+    """Ensure the plugin venv for a start: a working venv is used at once; never builds, never waits.
 
     Search: ensure plugin venv before hook, plugin venv freshness guard, degraded venv one line message.
 
-    Hooks, CLIs and interpreter starts call this before using the venv. A stale venv never blocks
-    them for more than `wait_seconds`: the build runs in the background and the present venv stays
-    in use until `venvs/current` switches atomically. A missing venv is left to SessionStart
-    (`absent`). A failure keeps the old venv, speaks its fix hint once per stamp, and is not retried
-    before `CLAUDE_PLUGIN_VENV_RETRY_SECONDS`. An older root keeps a newer installed venv and speaks
-    the reload line once per stamp. Test-provided runners run the explicit sync in-process.
+    Hooks, CLIs and interpreter starts call this before they use the venv; it does nothing but a
+    few stats and, at most, one small file read. A working venv — one whose interpreter file is
+    there — is used at once even when its stamp is newer, older or merely different; the last two
+    answer with at most one quiet line naming the update command. A missing venv is `absent` and
+    is left to SessionStart's background build; a root that may not write the data directory
+    says `skipped` and changes nothing there. The call never builds, never waits, never takes a
+    lock and never spawns; nothing about it raises.
     """
     root = claude_plugin_venv_root(root)
     data = claude_plugin_venv_data_dir(data)
-    deadline = time.monotonic() + max(
-        0.0, float(wait_seconds or 0) - CLAUDE_PLUGIN_VENV_WAIT_MARGIN)
     stamp = claude_plugin_venv_stamp(root)
     report_base = {'action': 'skipped', 'ok': False, 'stamp': stamp, 'line': '',
                    'error': None, 'log': str(data / CLAUDE_PLUGIN_VENV_LOG_FILE)}
@@ -693,71 +772,63 @@ def claude_plugin_venv_ensure(root=None, data=None, create_missing=False, probe_
                 'line': claude_plugin_venv_failure_line(data, root, 'no requirements file')}
     current_python = _venv_current_python(data)
     present_python = claude_plugin_venv_python_path(data)
-    present = (current_python.is_file() or (data / 'venv').is_dir()
-               or present_python.is_file())
-    if not present:
+    if not (current_python.is_file() or present_python.is_file()):
+        if not _venv_write_allowed(root, data):
+            return {**report_base, 'action': 'skipped', 'ok': True,
+                    'line': _venv_read_only_line(data, root)}
         return {**report_base, 'action': 'absent'}
     stored = claude_plugin_venv_stamp_read(data)
     now = float(now if now is not None else time.time())
-    if stored and present_python.is_file() and \
-            claude_plugin_venv_stamp_compare(stamp, stored) < 0:
-        return {**report_base, 'action': 'newer', 'ok': True,
-                'line': claude_plugin_venv_newer_line(data, root, stamp, stored, now=now,
-                                                      speak=True)}
-    degraded = claude_plugin_venv_degraded_read(data)
-    if stored != stamp and degraded.get('stamp') == stamp:
-        age = now - float(degraded.get('ts') or 0)
-        if _venv_degraded_transient(data, degraded.get('error')):
-            claude_plugin_venv_degraded_clear(data)
-        elif 0 <= age < CLAUDE_PLUGIN_VENV_RETRY_SECONDS:
-            return {**report_base, 'action': 'failed', 'error': degraded.get('error')}
-    custom_runner = (run is not None) or (subprocess.run is not _ORIGINAL_SUBPROCESS_RUN)
-    if current_python.is_file() and stored == stamp:
-        if not probe_current:
-            _venv_repair_legacy(data, python)
-            claude_plugin_venv_degraded_clear(data)
-            return {**report_base, 'action': 'current', 'ok': True}
-        if not custom_runner:
-            probe_budget = min(CLAUDE_PLUGIN_VENV_PROBE_TIMEOUT,
-                               max(0.1, deadline - time.monotonic()))
-            ok, _ = claude_plugin_venv_probe(current_python, root, run=run, timeout=probe_budget)
-            if ok:
-                _venv_repair_legacy(data, python)
-                claude_plugin_venv_degraded_clear(data)
-                return {**report_base, 'action': 'current', 'ok': True}
-            # The stamp lied: refresh in the background; the old venv stays current meanwhile.
-            stored = ''
-    if custom_runner:
-        report = claude_plugin_venv_sync(root, data,
-                                         create_missing=create_missing or present,
-                                         probe_current=probe_current, wait_seconds=wait_seconds,
-                                         run=run, python=python, now=now)
-        report = _venv_ensure_postprocess(report, data, root, stamp, now, present_python)
-        return report
-    remaining = max(0.0, deadline - time.monotonic())
-    return _venv_ensure_automatic(root, data, stamp, stored, present_python,
-                                  remaining, python, now, present_python.is_file(),
-                                  probe_current=probe_current,
-                                  lying=(current_python.is_file() and stored == ''))
+    if stored != stamp:
+        if claude_plugin_venv_stamp_compare(stamp, stored) < 0:
+            return {**report_base, 'action': 'newer', 'ok': True,
+                    'line': claude_plugin_venv_newer_line(data, root, stamp, stored, now=now,
+                                                          speak=True)}
+        return {**report_base, 'action': 'stale', 'ok': True,
+                'line': _venv_behind_line(data, root, stamp, stored, now=now)}
+    if _venv_write_allowed(root, data):
+        _venv_repair_legacy(data, python)
+        claude_plugin_venv_degraded_clear(data)
+    return {**report_base, 'action': 'current', 'ok': True}
+
+
+def _venv_behind_line(data: Path, root: Path, stamp: str, stored: str, now=None) -> str:
+    """The one-time update-command line for a working venv that is behind this root.
+
+    The marker in the data directory remembers the stamp the line was spoken for; a root that
+    may not write the marker stays silent — the working venv serves it unchanged.
+    """
+    if not _venv_write_allowed(root, data):
+        return ''
+    marker = _venv_marker_read(data / CLAUDE_PLUGIN_VENV_BEHIND_FILE)
+    if marker.get('stamp') == str(stamp):
+        return ''
+    _venv_marker_write(data / CLAUDE_PLUGIN_VENV_BEHIND_FILE,
+                       {'stamp': str(stamp),
+                        'ts': float(now if now is not None else time.time()),
+                        'installed': str(stored)})
+    command = claude_plugin_venv_install_command(data, root, which=shutil.which)
+    version = claude_plugin_venv_stamp_version(stamp) or 'this plugin copy'
+    return (f'clacoto layer: the plugin venv is behind {version} — it stays in use; '
+            f'update it with: {command}')
 
 
 def claude_plugin_venv_refresh_start(root=None, data=None, python=None) -> bool:
-    """Start one background build for this root's stamp; False when one is already running.
+    """Start one background build for this root's stamp; False when nothing has to or can be built.
 
-    SessionStart uses this for a brand-new machine. The builder is the explicit sync in a detached
-    child; its flock makes concurrent starts collapse to one install and its versioned target is
-    switched in atomically only after the probe passes.
+    SessionStart uses this for a brand-new machine — the only place a background build still
+    starts. The builder is the explicit sync in a detached child; its flock makes concurrent
+    starts collapse to one install and its versioned target is switched in atomically only after
+    the probe and the carry-over verification pass. A working venv needs no build; a root that
+    may not write the data directory starts none.
     """
     root = claude_plugin_venv_root(root)
     data = claude_plugin_venv_data_dir(data)
     stamp = claude_plugin_venv_stamp(root)
-    if not stamp:
+    if not stamp or not _venv_write_allowed(root, data):
         return False
-    if _venv_current_python(data).is_file() and \
-            claude_plugin_venv_stamp_read(data) == stamp:
-        return False
-    lock = _venv_lock_file(data)
-    if not _venv_lock_available(lock):
+    if _venv_current_python(data).is_file() or \
+            claude_plugin_venv_python_path(data).is_file():
         return False
     return _venv_spawn_build(root, data, python)
 
@@ -766,11 +837,15 @@ def claude_plugin_venv_degrade_say(root=None, data=None, detail='', now=None) ->
     """One-time degraded line for a venv that cannot be synced or whose imports failed.
 
     The marker in the data directory remembers the stamp the hint was spoken for; the same stamp
-    stays silent on later calls, a new version (or a successful sync) speaks again.
+    stays silent on later calls, a new version (or a successful sync) speaks again. A root that
+    may not write the marker says the line every time — a rare path, and silence would hide a
+    real breakage.
     """
     root = claude_plugin_venv_root(root)
     data = claude_plugin_venv_data_dir(data)
     stamp = claude_plugin_venv_stamp(root)
+    if not _venv_write_allowed(root, data):
+        return claude_plugin_venv_failure_line(data, root, detail)
     marker = claude_plugin_venv_degraded_read(data)
     if marker.get('stamp') == stamp:
         return ''
@@ -1455,13 +1530,17 @@ def _venv_copy_distribution(dist_dir: Path, source_site: Path, source_venv: Path
                 _venv_copy_file(src, dst, source_venv, target_venv)
 
 
-def _venv_carry_over(data: Path, root: Path, target: Path, sources) -> None:
+def _venv_carry_over(data: Path, root: Path, target: Path, sources):
     """Carry over distributions the new build lacks and the pinned export does not own.
 
-    Runs after the install steps and before the switch. Every carried distribution and every
-    failed carry-over is logged; a failure never blocks the switch. Duplicate dist-info
-    directories of one package resolve to the newest one (mtime, then version).
+    Runs after the install steps and before the switch; returns `(import_names, errors)`.
+    Every carried distribution and every failed carry-over is logged. Distributions that fail
+    to copy are reported as errors, and the switch must not happen without them: the previous
+    venv stays active, because its packages and console scripts are what the user's services
+    run. Duplicate dist-info directories of one package resolve to the newest one (mtime,
+    then version).
     """
+    imports, errors = [], []
     try:
         pinned = _venv_pinned_names(root)
         target_site, _ = _venv_site_packages(target)
@@ -1488,14 +1567,49 @@ def _venv_carry_over(data: Path, root: Path, target: Path, sources) -> None:
             try:
                 _venv_copy_distribution(dist_dir, source_site, source_venv,
                                         target_site, target)
-            except Exception as exc:                     # noqa: BLE001 — carry-over is best effort
+            except Exception as exc:                     # noqa: BLE001 — reported to the caller
+                errors.append(f'{name}: {exc}')
                 _venv_log_append(
                     data, f'clacoto layer: carry-over failed for distribution {name}: {exc}')
             else:
+                imports.extend(_venv_dist_top_levels(dist_dir))
                 _venv_log_append(
                     data, f'clacoto layer: carried over distribution {name} from {source_venv}')
-    except Exception as exc:                             # noqa: BLE001 — never block the switch
+    except Exception as exc:                             # noqa: BLE001 — reported to the caller
+        errors.append(str(exc))
         _venv_log_append(data, f'clacoto layer: carry-over failed: {exc}')
+    return imports, errors
+
+
+def _venv_carry_verify(venv_python: Path, imports, run=None,
+                       timeout=CLAUDE_PLUGIN_VENV_PROBE_TIMEOUT):
+    """The import names from a carry-over that the new venv cannot import; empty means good.
+
+    One subprocess tries them all, so the switch is gated on what the user's own console
+    scripts and services actually import from the carried distributions.
+    """
+    names = sorted({one for one in imports if str(one).isidentifier()})
+    if not names:
+        return []
+    code = ('import importlib, sys\n'
+            'bad = []\n'
+            f'for one in {names!r}:\n'
+            '    try:\n'
+            '        importlib.import_module(one)\n'
+            '    except Exception:\n'
+            '        bad.append(one)\n'
+            'print(",".join(bad))\n'
+            'sys.exit(1 if bad else 0)\n')
+    done = (run if run is not None else subprocess.run)(
+        [str(venv_python), '-c', code], capture_output=True, timeout=timeout)
+    code_out = getattr(done, 'returncode', 0)
+    text = getattr(done, 'stdout', b'') or b''
+    if isinstance(text, bytes):
+        text = text.decode('utf-8', errors='replace')
+    if not code_out:
+        return []
+    bad = [one for one in text.replace('\n', ',').split(',') if one]
+    return bad or ['the carried packages do not import']
 
 
 def _venv_pid_alive(pid: int) -> bool:
@@ -1588,27 +1702,67 @@ def _venv_is_wrapper(path: Path) -> bool:
         return False
 
 
-def _venv_legacy_python_needs_wrapper(data: Path) -> bool:
-    """Whether `<data>/venv/bin/python` is not our dispatcher yet."""
-    legacy_python = data / 'venv' / 'bin' / 'python'
+def _venv_bin_python_names(bin_dir: Path):
+    """The interpreter names a venv bin directory carries: python, python3, python3.X, …"""
     try:
-        if legacy_python.is_symlink():
-            return True
-        info = legacy_python.stat()
+        found = [one for one in os.listdir(bin_dir)
+                 if re.fullmatch(r'python(\d(\.\d+)*)?', one)]
     except OSError:
-        return True
-    # The dispatcher is a shell script comfortably larger than a tiny fake or a moved file.
-    return not legacy_python.is_file() or info.st_size < 100
+        found = []
+    return found or ['python']
+
+
+def _venv_follow_interpreter(start: Path):
+    """The real interpreter behind a bin name: follow links, never land on a dispatcher."""
+    seen = set()
+    current = Path(start)
+    for _ in range(10):
+        key = str(current)
+        if key in seen:
+            return None
+        seen.add(key)
+        try:
+            if current.is_symlink():
+                target = Path(os.readlink(current))
+                current = target if target.is_absolute() else Path(
+                    os.path.normpath(str(current.parent / target)))
+                continue
+            if current.is_file() and not _venv_is_wrapper(current):
+                return current
+        except OSError:
+            return None
+        return None
+    return None
+
+
+def _venv_legacy_python_needs_wrapper(data: Path) -> bool:
+    """Whether `<data>/venv/bin` still has an interpreter name that is not our dispatcher.
+
+    Any name — `python`, `python3`, `python3.X` — that is a link or a non-dispatcher file must
+    become a dispatcher. A `python-legacy` that is a link resolving to another dispatcher is
+    the old rename bug: running it under the sync flag execs forever, so it needs repair too.
+    """
+    bin_dir = data / 'venv' / 'bin'
+    for name in _venv_bin_python_names(bin_dir):
+        if name == CLAUDE_PLUGIN_VENV_LEGACY_PYTHON:
+            continue
+        one = bin_dir / name
+        try:
+            if one.is_symlink() or not one.is_file() or not _venv_is_wrapper(one):
+                return True
+        except OSError:
+            return True
+    legacy = bin_dir / CLAUDE_PLUGIN_VENV_LEGACY_PYTHON
+    return legacy.is_symlink() and _venv_follow_interpreter(legacy) is None
 
 
 def _venv_repair_legacy(data: Path, python=None, locked=False) -> bool:
     """Keep the legacy path valid: clear a dead old lock and install a missing/legacy wrapper.
 
-    Fast paths call this; it only takes the new build lock when there is something to repair, so
-    a current start with an intact dispatcher pays two cheap stat calls and no lock. `locked=True`
-    is for a caller that already holds that build lock.
+    Fast paths call this when they may write; it only takes the new build lock when there is
+    something to repair, so a current start with an intact dispatcher pays a few cheap stats
+    and no lock. `locked=True` is for a caller that already holds that build lock.
     """
-    legacy_python = data / 'venv' / 'bin' / 'python'
     needed = _venv_legacy_python_needs_wrapper(data)
     old_lock = data / CLAUDE_PLUGIN_VENV_LOCK_FILE
     try:
@@ -1634,7 +1788,16 @@ def _venv_repair_legacy(data: Path, python=None, locked=False) -> bool:
 
 
 def _venv_wrapper_install(data: Path, base_python) -> bool:
-    """Install the dispatcher at `<data>/venv/bin/python`; skip while the old lock is live."""
+    """Install the dispatcher over every interpreter name in `<data>/venv/bin`; never loop.
+
+    Before anything is overwritten, the real base interpreter is resolved from the link chain
+    (links only, never a dispatcher) and materialized as `python-legacy`: a real file inside
+    bin is renamed in place, anything else — an outgoing link, a plain binary, a nameless
+    chain — becomes a symlink to it. Then every existing `python*` name gets the dispatcher
+    text. No name is ever renamed to a `-legacy` sibling: renaming the link `python -> python3`
+    would leave `python-legacy` pointing at a dispatcher and put `CLACOTO_PLUGIN_VENV_SYNCING`
+    runs into an exec loop.
+    """
     state = _venv_legacy_lock_clear_if_dead(data)
     if state == 'live':
         return False
@@ -1646,22 +1809,51 @@ def _venv_wrapper_install(data: Path, base_python) -> bool:
         bin_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
         return False
-    text = _venv_wrapper_text(data, base_python)
+    names = [one for one in _venv_bin_python_names(bin_dir)
+             if one != CLAUDE_PLUGIN_VENV_LEGACY_PYTHON]
+    real = None
     for name in ('python', 'python3'):
-        target = bin_dir / name
-        if target.exists() and not _venv_is_wrapper(target):
-            previous = bin_dir / f'{name}-legacy'
+        if name in names:
+            real = _venv_follow_interpreter(bin_dir / name)
+            if real is not None:
+                break
+    if real is None:
+        real = _venv_follow_interpreter(Path(base_python)) or Path(base_python)
+    dispatcher = bin_dir / CLAUDE_PLUGIN_VENV_LEGACY_PYTHON
+    need_legacy = True
+    try:
+        need_legacy = not (dispatcher.is_file() and not dispatcher.is_symlink()
+                           and not _venv_is_wrapper(dispatcher)
+                           and os.access(dispatcher, os.X_OK))
+    except OSError:
+        pass
+    if need_legacy:
+        moved = False
+        if real is not None and real.parent == bin_dir and real.is_file() \
+                and not real.is_symlink():
             try:
-                if target.is_dir() and not target.is_symlink():
-                    continue
-                os.replace(target, previous)
+                os.replace(real, dispatcher)
+                moved = True
             except OSError:
-                continue
+                moved = False
+        if not moved:
+            try:
+                dispatcher.unlink(missing_ok=True)
+                os.symlink(str(real if real is not None else base_python), dispatcher)
+            except OSError:
+                pass
+    text = _venv_wrapper_text(data, base_python)
+    for name in names:
+        target = bin_dir / name
         try:
+            if target.is_dir() and not target.is_symlink():
+                continue
             _venv_write_atomic(target, text)
             target.chmod(0o755)
         except OSError:
             continue
+    if _venv_is_wrapper(dispatcher):
+        return False                       # never leave a dispatcher reachable as `-legacy`
     return (bin_dir / 'python').is_file()
 
 
@@ -1726,32 +1918,6 @@ def _venv_lock_release(lock: Path) -> None:
         pass
 
 
-def _venv_lock_available(lock: Path) -> bool:
-    """Whether the flock is currently free, without keeping it."""
-    lock = Path(lock)
-    try:
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(str(lock), os.O_CREAT | os.O_RDWR, 0o644)
-    except OSError:
-        return False
-    try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return False
-        except OSError:
-            return False
-        try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        except OSError:
-            pass
-        return True
-    finally:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-
 
 def _venv_run(argv, log: Path, run=None, timeout=CLAUDE_PLUGIN_VENV_INSTALL_TIMEOUT) -> None:
     """Run one install step with its output appended to the log; raise on a non-zero exit."""
@@ -1770,15 +1936,8 @@ def _venv_run(argv, log: Path, run=None, timeout=CLAUDE_PLUGIN_VENV_INSTALL_TIME
         raise RuntimeError(f'install failed (exit {code}): {" ".join(str(one) for one in argv)}')
 
 
-def _venv_log_tail(log: Path) -> str:
-    try:
-        lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
-    except OSError:
-        return ''
-    return lines[-1].strip() if lines else ''
 
-
-def _venv_spawn_build(root: Path, data: Path, python=None, probe_current=False):
+def _venv_spawn_build(root: Path, data: Path, python=None):
     """Spawn the detached explicit sync for `root`/`data`; return the Popen or None."""
     scripts = str(Path(__file__).resolve().parents[1])
     code = (
@@ -1786,7 +1945,6 @@ def _venv_spawn_build(root: Path, data: Path, python=None, probe_current=False):
         'sys.path.insert(0, sys.argv[1])\n'
         'from claude_plugin.claude_plugin_venv import claude_plugin_venv_sync\n'
         'r = claude_plugin_venv_sync(sys.argv[2], sys.argv[3], create_missing=True,\n'
-        '                           probe_current=(sys.argv[5] == "1"),\n'
         '                           wait_seconds=0, python=(sys.argv[4] or None))\n'
         'if not r.get("ok"):\n'
         '    print(r.get("error") or r, file=sys.stderr, flush=True)\n'
@@ -1808,7 +1966,7 @@ def _venv_spawn_build(root: Path, data: Path, python=None, probe_current=False):
         with open(log, 'ab') as log_file:
             proc = subprocess.Popen(
                 [sys.executable, '-c', code, scripts, str(root), str(data),
-                 str(python) if python else '', '1' if probe_current else '0'],
+                 str(python) if python else ''],
                 stdout=log_file, stderr=log_file, stdin=subprocess.DEVNULL,
                 start_new_session=True, env=env, pass_fds=(guard_fd,))
     except OSError:
@@ -1818,91 +1976,3 @@ def _venv_spawn_build(root: Path, data: Path, python=None, probe_current=False):
     # detached builder exits, so concurrent callers collapse to one spawn instead of a stampede.
     os.close(guard_fd)
     return proc
-
-
-def _venv_ensure_postprocess(report: dict, data: Path, root: Path, stamp: str,
-                             now: float, present_python: Path) -> dict:
-    """Apply the automatic ensure contract to an explicit sync report."""
-    action = report.get('action')
-    if action in ('current', 'newer', 'absent'):
-        return report
-    if action == 'running' and present_python.is_file():
-        report['ok'] = True
-        report['line'] = ''
-        report['error'] = report.get('error')
-        return report
-    if not report.get('ok'):
-        if _venv_degraded_transient(data, report.get('error')):
-            return report
-        degraded = claude_plugin_venv_degraded_read(data)
-        first = degraded.get('stamp') != stamp
-        claude_plugin_venv_degraded_write(data, stamp, ts=now,
-                                          error=report.get('error') or '')
-        if not first:
-            report['line'] = ''
-    return report
-
-
-def _venv_ensure_automatic(root: Path, data: Path, stamp: str, stored: str,
-                           present_python: Path, wait_seconds: float, python, now: float,
-                           has_present: bool, probe_current=False, lying=False) -> dict:
-    """Bounded automatic path: background build, continue on the present venv."""
-    base = {'action': 'running', 'ok': bool(has_present), 'stamp': stamp, 'line': '',
-            'error': None, 'log': str(data / CLAUDE_PLUGIN_VENV_LOG_FILE)}
-    deadline = time.monotonic() + max(0.0, float(wait_seconds or 0))
-    lock = _venv_lock_file(data)
-    try:
-        initial_target = os.readlink(_venv_current_link(data))
-    except OSError:
-        initial_target = ''
-    spawned = None
-    current_python = _venv_current_python(data)
-    installed = claude_plugin_venv_stamp_read(data)
-    if current_python.is_file() and installed == stamp and not lying:
-        _venv_repair_legacy(data, python)
-        claude_plugin_venv_degraded_clear(data)
-        return {**base, 'action': 'current', 'ok': True}
-    if _venv_lock_available(lock):
-        spawned = _venv_spawn_build(root, data, python, probe_current=probe_current)
-    while True:
-        current_python = _venv_current_python(data)
-        installed = claude_plugin_venv_stamp_read(data)
-        try:
-            now_target = os.readlink(_venv_current_link(data))
-        except OSError:
-            now_target = ''
-        changed = now_target != initial_target
-        if current_python.is_file() and installed == stamp and (not lying or changed):
-            action = 'synced' if spawned is not None and stored != stamp else 'current'
-            _venv_repair_legacy(data, python)
-            claude_plugin_venv_degraded_clear(data)
-            _venv_reload_clear(data)
-            return {**base, 'action': action, 'ok': True,
-                    'line': (f'clacoto layer: the plugin venv was synced for '
-                             f'{claude_plugin_venv_version(root) or "this plugin"} '
-                             f'(clacoto_tools and clacoto.text_ imports pass).')
-                    if action == 'synced' else ''}
-        if installed and present_python.is_file() and \
-                claude_plugin_venv_stamp_compare(stamp, installed) < 0:
-            return {**base, 'action': 'newer', 'ok': True,
-                    'line': claude_plugin_venv_newer_line(data, root, stamp, installed,
-                                                          now=now, speak=True)}
-        if spawned is not None:
-            code = spawned.poll()
-            if code is not None:
-                if _venv_lock_available(lock):
-                    detail = _venv_log_tail(data / CLAUDE_PLUGIN_VENV_LOG_FILE)
-                    report = {**base, 'action': 'failed', 'ok': False,
-                              'error': detail or 'the plugin venv build failed',
-                              'line': claude_plugin_venv_failure_line(
-                                  data, root, detail or 'the plugin venv build failed')}
-                    report = _venv_ensure_postprocess(report, data, root, stamp, now,
-                                                      present_python)
-                    return report
-                spawned = None
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        time.sleep(min(0.05, remaining))
-    # The builder keeps running detached; the caller continues on the present venv.
-    return base

@@ -110,7 +110,10 @@ switch, the restart of services and the way back (§ 6–7) are part of the rele
 ## 2. Who never writes to the runtime environment
 
 * **A worktree or a checkout.** Unlanded code must not install, sync, convert or repair it, not
-  even when its hooks are started with the real home directory.
+  even when its hooks are started with the real home directory. The rule is enforced, not hoped
+  for: only the installed copy named in the plugin registry, or a session that exported
+  `CLAUDE_PLUGIN_DATA`, may write the data directory; any other root opens it read-only and
+  answers with at most one line.
 * **A hook, a service or an agent card.** They use the environment; when it is missing or stale
   they say so and name the command.
 * **Tests.** They get a temporary home (`rule/testing.md`).
@@ -135,22 +138,34 @@ new, its dependencies are old, and the version number looks right.
 * **Stamp** — the core version plus a digest of the release list (§ 5.1), so a change in any
   package gives a new stamp even when the core version stays the same.
 * **One build at a time**, under an operating-system file lock: it disappears together with the
-  process that held it. A file with a process number inside does not, and one killed installer
-  then blocks everybody.
-* **A hook neither builds nor waits.** It runs on the present environment; a build belongs to the
-  release or update command.
-* **While an automatic build runs today** (the session-start path § 9 still lists as not yet
-  replaced by the release command), a hook continues on the present environment and returns within
-  about two seconds; the detached build writes `venv-install.log`. **After it fails** the old
-  environment stays current and stamped old, one line names the exact repair command and the log,
-  and the same plugin version is not retried for sixty seconds.
+  process that held it. The older plugin versions left a lock file with a process number inside;
+  a dead one never blocks or delays anybody and is cleared by the next build, a live one gets a
+  bounded moment, after which the current environment simply keeps serving.
+* **A hook neither builds nor waits, ever.** It runs on the environment in front of it; a build
+  belongs to the release or update command. A working environment whose stamp is behind is used
+  at once — no wait, no probe, no background build — and one line, said once per version, names
+  the command that updates it (§ 6.5). Measured: a stale stamp answers in about a tenth of a
+  second, the same as a current one.
+* **The one background build left is the first installation**: a machine with no working
+  environment starts one detached builder from the session start, and concurrent starts collapse
+  to it. The builder writes `venv-install.log`. **After a build fails** the old environment stays
+  current and stamped old, one line names the exact repair command and the log; a machine whose
+  very first build failed tries again on the next session start, still in the background.
 * **A build becomes `current` only after its check passed.** A failed build changes nothing
   except the log and one line with the command that repairs it.
 * **A build carries over what another plugin installed.** After install and before the switch,
   distributions present in the previous or legacy venv, absent from the new build and not pinned,
   are copied with their console scripts and corrected shebangs; the newest dist-info wins when one
-  package has two, every carry-over and every failure is logged, and a failure never blocks the
-  switch. The first migration reads the legacy `<data>/venv`.
+  package has two, every carry-over and every failure is logged. **A failed carry-over blocks the
+  switch**: the old environment, which the user's services run, stays active, and one line says
+  what to do. When the switch happens, every carried distribution is imported in the new
+  environment first — only then does `current` move. The first migration reads the legacy
+  `<data>/venv`.
+* **A checkout of the same version but another commit never installs and never rewrites the
+  stamp.** Two copies of one plugin version take turns on the machine; rebuilding for each would
+  thrash, so the environment that works keeps working and the hook stays silent. The release or
+  update command is what settles the digest: run explicitly, the same version with a changed
+  release list does build and switch, and the previous generation stays for the way back.
 * **An older plugin copy never replaces a newer environment.** Sessions opened before an update
   keep the old copy in memory; they say once that plugins should be reloaded.
 * **The active and the previous environment are never cleaned**, whatever their age: the previous
@@ -184,6 +199,15 @@ the one deliberate exception to rule 4, for repairs: the release does not manage
 interpreter, so the check after the switch names it when it leads anywhere else. Bare
 `python3` is the last resort while there is no environment yet, and only for the launcher, which
 needs the standard library alone.
+
+* **The stable address is a wrapper, and its own old name is the escape from it.** `python`,
+  `python3` and `python3.X` in `venv/bin` dispatch to whichever generation is `current`; what
+  each one used to be — the real interpreter, whatever link layout it was (`python` → `python3`,
+  `python3` → `python`, `python3.X` → `python3`, absolute links) — moves aside under
+  `python-legacy` / `python3-legacy` and stays a real interpreter there, never a wrapper. During
+  a build, the builder itself sets one environment marker; inside it the names route to the
+  legacy interpreter instead of to the half-built `current`, so a wrapper can never call itself
+  in a circle.
 
 `cct` inside a project runs the project's tools, so there the project's `.venv` is right. Every
 candidate is probed with `import clacoto_tools` before use; none passes — exit code 2 and one
@@ -388,7 +412,7 @@ ln -s <stamp> "$D/venvs/next" && mv -T "$D/venvs/next" "$D/venvs/current"
 systemctl --user restart <unit>
 ```
 
-This works only once versioned environments are landed (§ 9).
+Then run the checks of § 12; the way back costs seconds and installs nothing.
 
 ## 8. Development and tests
 
@@ -409,22 +433,22 @@ commit that closes the gap.
 | Rule | Today |
 |---|---|
 | one runtime environment (§ 1) | **two**: the plugin's, and a second one that the session extension keeps for its services and the dashboard |
-| a worktree never writes to it (§ 2) | **not enforced**: a worktree's hooks started with the real home can sync the environment |
-| versioned environments and the switch (§ 3) | **not landed**: one `venv` is changed in place, the lock is a file with a process number |
-| only the release or update command builds (§ 2–3) | **not yet**: the session-start hook builds the environment in the background |
+| a worktree never writes to it (§ 2) | **works**: the write gate admits only the installed copy named in the registry, or an exported data directory |
+| versioned environments and the switch (§ 3) | **works**: `venvs/<stamp>` generations, the atomic `venvs/current`, the flock; a dead old process lock never blocks |
+| only the release or update command builds (§ 2–3) | **works**: hooks never build; only a machine with no working environment starts one detached builder from the session start |
 | hooks run on the runtime environment (§ 4) | **partly**: `hooks/hook.sh` tries the `.venv` of the current project first |
 | the release list and its journal (§ 5.1) | **missing**: every repository has its own lock, nothing compares them |
 | real floors (§ 5) | **partly**: some extensions still declare `clacoto>=0.1.0` |
 | the lock and the export agree (§ 5) | works — precheck `lock` |
 | land, version, local tag (§ 6, step 1) | works — `deploy_integrate` |
 | one command for steps 2–7 (§ 6) | **missing**: push, install and restart are separate manual steps; `deploy_ship` is in work |
-| the update command (§ 6.4–6.5) | **missing**: today the first session after an update builds by itself |
+| the update command (§ 6.4–6.5) | **missing**: the session after an update builds nothing and prints the command; running it is still a separate step until `deploy_ship` |
 | an extension's refresh installs no packages (§ 6.7) | **not yet**: some extensions reinstall themselves into the environment at session start |
 | check before the restart (§ 6, step 5) | **partly**: only the dashboard's refresh verifies versions and imports |
 | all Python code comes from the environment (§ 3.1) | **not yet**: the launcher puts the plugin copy's `src/`, `hooks/` and `scripts/` first, so the core of the hooks changes with `claude plugin update`, not with the switch |
 | packages declare their services (§ 6) | **missing**: restarts are typed by hand |
 | the previous version can read the data (§ 7) | **not checked**: nothing tests an old version against new files |
-| rollback by switching back (§ 7) | **missing**: going back means installing the old version again |
+| rollback by switching back (§ 7) | **works**: the previous generation stays, `current` is pointed back at it; the restart of services is still typed by hand |
 
 ## 10. Rakes
 
@@ -432,10 +456,12 @@ commit that closes the gap.
    its dependencies stayed. Compare the environment with the pinned list, not one version number.
 2. **"Pushed", and the page has not changed** — the release stopped after step 2, or the service
    was not restarted. A process keeps the code it started with.
-3. **Every hook hangs** — an installer was killed and its lock file stayed. Look whether the
-   process in the file is alive; the file lock of § 3 removes the case.
+3. **Every hook hangs** — used to be: an installer was killed and its lock file stayed. A dead
+   pid file no longer blocks or delays anybody and is cleared by the next build; a live one gets
+   a bounded moment, then the current environment keeps serving (§ 3).
 4. **The environment is rebuilt again and again** — copies of the plugin with different stamps
-   take turns: an old session, a worktree, the installed one. Only the installed copy may write.
+   take turns: an old session, a worktree, the installed one. Only the installed copy may write,
+   and copies of the same version never trigger a build from a session (§ 3).
 5. **The same package twice in `pip list`** — pip and uv took turns in one environment and left
    two metadata folders. One installer per environment; rebuild instead of repairing.
 6. **Works in the checkout, `ModuleNotFoundError` once installed** — a module lies outside the

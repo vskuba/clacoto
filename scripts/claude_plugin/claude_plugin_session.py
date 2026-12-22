@@ -4,10 +4,10 @@ The plugin's SessionStart: one hint into the session context, without a single e
 Search: session start hook hint, quick context message at session start, session start without slowing the session
 
 The hook must fit into a second — it stands at the beginning of every session on any machine.
-Parsing stdin and finding the project marks is the cheap part. Both the first venv build (a
-brand-new machine with no venv yet) and a refresh of an existing venv stay in the background in
-a separate process; the hook waits at most the automatic bound, then continues on the present
-venv while the versioned `venvs/<stamp>` build finishes and switches `venvs/current` atomically.
+Parsing stdin and finding the project marks is the cheap part. A working plugin venv serves the
+session at once, even when its stamp is for another version or digest; the line then names the
+update command. Only a machine without any working venv starts the background build of the
+versioned `venvs/<stamp>` — the first install; the hook never waits and never builds itself.
 
 What goes into `additionalContext`:
 
@@ -20,14 +20,13 @@ What goes into `additionalContext`:
   universal tools live and where to commit them (the plugin copy is a read-only cache).
   If `CLAUDE.md` already has the `clacoto:begin` section (laid out by `cct_setup`),
   there is nothing to repeat — the block is skipped;
-* **the data-directory venv is not fresh for this plugin version** — a background build starts
-  for `venvs/<stamp>` and the hook waits at most the automatic bound before returning on the
-  present venv: the stamp is `<manifest version>@<sha256 of requirements-pinned.txt>`, so every
-  plugin update re-syncs even with an unchanged pinned file. The sync verifies
-  `import clacoto_tools` and the alias `clacoto.text_` before atomically switching `venvs/current`;
-  a failure leaves one line with the exact fix hint. A brand-new machine has no venv yet, so the
-  first build stays in the background too (the log is in the data directory, a flock keeps
-  simultaneous sessions to one build).
+* **the data-directory venv is behind this plugin version** — the working venv stays in use and
+  one quiet line names the update command; the stamp is `<manifest version>@<sha256 of
+  requirements-pinned.txt>`, so every plugin update is named. An explicit update installs
+  `venvs/<stamp>`, carries the user's own distributions over, verifies the imports and switches
+  `venvs/current` atomically; a failure leaves the old venv active with one clear line. A
+  brand-new machine has no venv yet, so the first build starts in the background (the log is in
+  the data directory, a flock keeps simultaneous sessions to one build).
 
 ⚠ The `CLAUDE.md` of the Claude Code plugin is not loaded — this is the channel of short instructions
 together with the skills `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new`.
@@ -143,23 +142,19 @@ def _has_claude_section(root: Path) -> bool:
 
 
 def _ensure_venv() -> str:
-    """Sync the plugin venv before use; automatic waits are bounded, first build stays background.
+    """The SessionStart venv check: a working venv is used at once, the first build stays background.
 
-    The stamp is `<manifest version>@<sha256 of requirements-pinned.txt>`. A stale venv triggers a
-    background build of `venvs/<stamp>`; this hook waits at most the automatic bound, then carries
-    on with the present venv. The first build (no venv yet) also stays in the background so a
-    session start stays fast; the flock keeps simultaneous sessions to one build.
+    The stamp is `<manifest version>@<sha256 of requirements-pinned.txt>`. A working venv serves
+    the session right away even when its stamp is newer, older or different — the line then names
+    the update command. A background build starts only for a first install: no working venv at
+    all. A checkout that is not the installed plugin never writes the data directory; its line
+    names the update command instead.
     """
     data = claude_plugin_launcher_data_dir()
-    try:
-        data.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        return ''
     want = _venv_stamp()
     if not want:
         return ''
-    report = claude_plugin_venv_ensure(CLAUDE_PLUGIN_ROOT, data, create_missing=True,
-                                       probe_current=True)
+    report = claude_plugin_venv_ensure(CLAUDE_PLUGIN_ROOT, data)
     if report.get('action') != 'absent':
         return str(report.get('line') or '')
     log = data / 'venv-install.log'

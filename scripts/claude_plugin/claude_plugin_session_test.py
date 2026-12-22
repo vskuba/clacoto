@@ -38,7 +38,7 @@ def test_same_stamp_stays_silent(tmp_path, monkeypatch):
 
 
 def test_changed_requirements_reinstall(tmp_path, monkeypatch):
-    """The stamp did not match an existing venv — a synchronous sync with the import probe."""
+    """The stamp does not match a WORKING venv — the start uses it at once, no install, one line."""
     calls = _spawner(monkeypatch)
     _settle_hash(tmp_path)
     metadata = (tmp_path / 'data' / 'venvs' / 'current'
@@ -48,13 +48,9 @@ def test_changed_requirements_reinstall(tmp_path, monkeypatch):
         'stale-hash', encoding='utf-8')
     run_calls = _sync_runner(monkeypatch)
     line = claude_plugin_session._ensure_venv()
-    assert 'was synced' in line
-    assert any('-r' in call for call in run_calls)
-    assert any(call[1:2] == ['-c'] for call in run_calls if len(call) > 1)
-    stored = (tmp_path / 'data' / claude_plugin_session.CLAUDE_PLUGIN_SESSION_HASH_FILE).read_text(
-        encoding='utf-8')
-    assert stored == claude_plugin_session._venv_stamp()
-    assert calls == []
+    assert 'update it with:' in line and '\n' not in line     # one line, names the command
+    assert run_calls == []                                     # a start never installs anything
+    assert calls == []                                         # and starts no background build
 
 
 def test_session_never_fails(monkeypatch):
