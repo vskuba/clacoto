@@ -169,6 +169,23 @@ def deploy_regen_pages_and_blocks(repo, python=None) -> list:
     return sorted(set(_porcelain_files(root)) - set(before))
 
 
+def deploy_regen_output(repo, module: str, python=None) -> tuple:
+    """What a page generator of `repo` prints with `--docs`, run on the code of `repo` itself.
+
+    Search: render a generated page from a worktree's own code, generator output of a branch.
+
+    Args:
+        repo: the tree whose code renders the page.
+        module: the generator module, `clacoto_tools.config_.config_env`.
+        python: the interpreter; None — this process's one.
+
+    Returns:
+        (return code, stdout, stderr).
+    """
+    root = Path(repo).resolve()
+    return _run([python or sys.executable, '-m', module, '--docs'], root, _regen_env(root))
+
+
 def _porcelain_files(root: Path) -> list:
     """The dirty paths of a checkout, tracked changes and new files alike."""
     tracked = git_command_ask(root, 'diff', '--name-only')
